@@ -1,15 +1,34 @@
 # Lesson 08: Cache Invalidation Strategies — TTL, Delete, CDC, Versioned Keys
 
-> **Prerequisites:** [Lesson 02: Cache-Aside](../02-cache-aside/README.md), [Lesson 05: Cache TTL & Expiration](../05-cache-ttl-expiration/README.md), and [Track: Caching](../README.md) overview.  
-> **Estimated Reading Time:** 30–38 minutes  
-> **Target Audience:** Backend engineers keeping many derived copies fresh across Redis, CDN, and search — and interview candidates explaining why invalidation is hard.  
-> **Free PDF Notes:** [Download SD-F-008.pdf](https://backendroadmap.com/notes/system-design/SD-F-008.pdf)
+<!-- hero: hld -->
+**Track 07: Caching · Lesson 8 of 19** · Prerequisites: [Lesson 02: Cache-Aside](../02-cache-aside/README.md), [Lesson 05: Cache TTL & Expiration](../05-cache-ttl-expiration/README.md), and [Track: Caching](../README.md)
 
-> [!NOTE]
-> **In one line:** There are four main ways to keep a cache fresh: let entries expire (TTL), delete on write, publish change events (CDC) that invalidators consume, or avoid deleting with versioned keys and tags. It is hard because writes and reads race, messages can be late/duplicated/reordered, and one change affects many keys.
+> [!sixty]
+> 1. **Cache invalidation is hard because of races, fan-out, and message ordering.** One database write can affect Redis, CDN edges, search indexes, and embedded fragments—and async invalidation events can arrive late, twice, or out of order.
+> 2. **Combine one precise strategy with a TTL safety net.** Whether you use delete-on-write, CDC events, or versioned keys, always keep a finite TTL so missed invalidations self-heal.
+> 3. **CDC (Debezium $\to$ Kafka) decouples writers from caches.** Tailing the database transaction log ensures no batch job or admin script can forget to invalidate, while the Outbox pattern guarantees app-emitted events aren't lost.
+> 4. **Delete-based invalidators are naturally idempotent.** Emitting `DEL` twice has the same effect as once, whereas pushing updated payloads over events risks overwriting newer data if messages reorder.
+> 5. **Versioned keys and surrogate tags avoid fan-out deletes.** Bumping `product:42:v8` lets old keys expire harmlessly, and CDN surrogate-key tags purge entire groups of derived pages in one call.
 
 > [!TIP]
-> **The Golden Rule of Invalidation:** Combine one precise mechanism (delete, CDC, or version bump) with a TTL safety net — and store references, not embedded copies, whenever you can.
+> **Free PDF Notes:** [Download SD-F-008.pdf](/notes/system-design/SD-F-008.pdf)
+
+## Roadmap
+
+Invalidating a single key after a simple CRUD update is easy; keeping dozens of derived views across Redis, CDNs, and search fresh under concurrent writes is the real challenge.
+
+After this lecture you will be able to:
+- Compare the four invalidation families: TTL-only, delete-on-write, event-driven/CDC, and versioned keys/surrogate tags.
+- Design a CDC or Outbox-based invalidation pipeline with key-partitioned ordering and idempotent `DEL` consumers.
+- Eliminate fan-out invalidation nightmares by storing references instead of embedded copies, or using CDN surrogate keys.
+- Debug stale-data incidents by tracing every copy (browser, CDN, Redis, search) and its invalidation path.
+- Monitor invalidation consumer lag and bound worst-case staleness with TTL safety nets.
+
+> [!key]
+> Reliable cache invalidation pairs a precise mechanism—delete-on-write, CDC/Outbox events, or versioned keys/surrogate tags—with an explicit TTL safety net, idempotent `DEL` consumers, and minimal embedded data fan-out.
+
+> [!pitfall]
+> **Never run `KEYS *` or `SCAN` + wildcard delete on a hot production Redis cluster to invalidate fan-out keys.** `KEYS` blocks the single-threaded Redis event loop. Track derived keys explicitly, use versioned prefixes, or use surrogate-key tags.
 
 ---
 
@@ -522,29 +541,89 @@ The event is written in the same database transaction as the data, so you never 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is cache invalidation considered one of the hardest problems in distributed systems?**  
+> Caches and databases are updated separately without distributed transactions, so concurrent reads and writes race; invalidation events can be delayed, duplicated, or reordered; and a single entity update often fans out across many derived caches (Redis, CDN, search, embedded fragments).
+
+> [!interview]
+> **Why do event-driven invalidators prefer emitting `DEL` over pushing the new value?**  
+> `DEL` is idempotent and order-insensitive—deleting a key twice or out of order simply forces the next reader to load the latest truth from the database. Pushing payloads in events requires version checks to prevent an older delayed event from overwriting a newer value.
+
+> [!interview]
+> **How do CDC (Debezium) and the Outbox pattern solve "forgotten writer" bugs?**  
+> CDC tails the database's own commit log so every `INSERT`/`UPDATE`/`DELETE`—even from batch jobs or manual scripts—emits an invalidation event. When emitting application-level domain events, the Outbox pattern writes the event in the same DB transaction as the data so neither succeeds without the other.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Cache Invalidation Strategies Quiz](/practice/quizzes/cache-invalidation-strategies/).
+
+<details>
+<summary><strong>1. Why should invalidation events in Kafka be partitioned by entity key?</strong></summary>
+
+Partitioning by entity ID ensures all events for the same object are processed in commit order by a single consumer, preventing out-of-order handling.
+</details>
+
+<details>
+<summary><strong>2. How do versioned keys (`product:42:v8`) avoid the need for explicit cache deletion?</strong></summary>
+
+When the product changes, the version pointer bumps to `v9`. Readers immediately request `product:42:v9` (a clean miss), while `v8` is left to expire naturally.
+</details>
+
+<details>
+<summary><strong>3. How do you invalidate a product that appears on dozens of CDN-cached HTML pages and API responses?</strong></summary>
+
+Attach a surrogate key / cache tag (e.g., `product-42`) to every derived response and issue a single tag-based purge to the CDN on update.
+</details>
+
+<details>
+<summary><strong>4. Your Kafka invalidation consumer falls 1 hour behind during a traffic spike. What keeps staleness bounded?</strong></summary>
+
+The TTL safety net on every cached key bounds maximum staleness while you alert on consumer lag and scale consumers (or run a reconciliation job for critical keys).
+</details>
+
+<details>
+<summary><strong>5. Why is storing references (IDs) better than embedding full user objects inside cached feed fragments?</strong></summary>
+
+Embedding full objects creates massive fan-out—renaming one user forces invalidating thousands of feed entries. Storing user IDs and hydrating from a single profile cache localizes invalidation to one key.
+</details>
+
+<details>
+<summary><strong>6. What makes `DEL`-based invalidation safe against Kafka at-least-once duplicate deliveries?</strong></summary>
+
+`DEL` is idempotent: deleting a key that was already deleted is a harmless no-op.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                 CACHE INVALIDATION STRATEGIES  —  CHEAT SHEET (SD-F-008)
-====================================================================================================
-IN ONE LINE   TTL · delete-on-write · CDC/events · versioned keys/tags — combine precise + TTL
-
-TTL           simplest, self-healing, stale ≤ TTL; put one on every entry
-DELETE        precise but every writer must remember; one change → many keys
-CDC           Debezium → Kafka; no path can forget; consumers DEL their keys
-VERSION/TAGS  bump version / purge by tag; no lost delete; CDN surrogate keys
-HARD BECAUSE  races · delayed/reordered messages · fan-out across copies
-RULE          store references not copies; monitor consumer lag; outbox for app emits
-ANTI          only obvious key · KEYS in prod · non-idempotent consumers · no TTL
-====================================================================================================
-```
+> [!cheatsheet] Cache Invalidation Strategies — Master Cheat Sheet
+> ### 1. The Four Invalidation Families
+> - **TTL Only:** Simplest, self-healing, stale $\le$ TTL. Always use as a safety net.
+> - **Delete on Write:** Precise, but every writer must invalidate (watch for fan-out!).
+> - **Events / CDC:** Debezium $\to$ Kafka or Outbox pattern; no writer can forget; consumers `DEL`.
+> - **Versioned Keys / Tags:** `product:42:v8` or CDN surrogate keys; avoids lost deletes.
+>
+> ### 2. Engineering Rules
+> - **Idempotency:** Prefer `DEL` over payload-push in consumers; partition Kafka by entity key.
+> - **Avoid Fan-Out:** Store references (IDs) instead of embedding copies across feeds/pages.
+> - **Observability:** Alert on CDC/Kafka consumer lag; never run `KEYS *` in production Redis.
+>
+> ### 3. Production Checklist
+> - [ ] Every cached entry has a TTL safety net even with CDC/delete-on-write
+> - [ ] CDC or Outbox used when multiple services/jobs mutate the same data
+> - [ ] Invalidation consumers are idempotent (`DEL`) and key-partitioned
+> - [ ] CDN responses tagged with surrogate keys for group purges
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF with the four-strategy comparison, CDC sequence, and interview answers: [SD-F-008.pdf](https://backendroadmap.com/notes/system-design/SD-F-008.pdf).
+Download these notes as a printable PDF with the four-strategy comparison, CDC sequence, and interview answers: [SD-F-008.pdf](/notes/system-design/SD-F-008.pdf).
 
 ---
 
@@ -553,7 +632,7 @@ Download these notes as a printable PDF with the four-strategy comparison, CDC s
 - [Debezium docs — Change data capture and the outbox pattern](https://debezium.io/documentation/)
 - [Facebook — Scaling Memcache at Facebook](https://www.usenix.org/conference/nsdi13/technical-sessions/presentation/nishtala)
 - [Fastly docs — Surrogate keys](https://docs.fastly.com/en/guides/working-with-surrogate-keys)
-- [backendroadmap.com — SD-F-009 Cache Consistency](https://backendroadmap.com/notes/system-design/SD-F-009.pdf)
+- [SD-F-009 Cache Consistency](/notes/system-design/SD-F-009.pdf)
 
 ---
 

@@ -1,0 +1,211 @@
+{
+  "title": "Hot Keys in Redis",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/07-caching/12-hot-keys-in-redis/README.md",
+  "description": "Detecting hot keys in Redis Cluster, why adding shards cannot fix a single hot key, and mitigating read-hot and write-hot skew with L1 caching, key replication, and counter sharding.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does adding more primary shards to a Redis Cluster fail to relieve a single hot key?",
+      "options": [
+        { "id": "a", "text": "Each key maps via `CRC16(key) mod 16384` to one hash slot on one primary node, so all traffic for that key still hits that single node" },
+        { "id": "b", "text": "Redis Cluster disables pipelining when more than 6 shards exist" },
+        { "id": "c", "text": "Consistent hashing automatically replicates hot keys to every shard" },
+        { "id": "d", "text": "App servers always connect only to shard 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "A key lives in exactly one hash slot owned by one primary. Scaling out shards spreads different keys, not traffic to the same key."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A 10-shard Redis Cluster has 12% average CPU, yet clients see 500 ms timeouts. Which metric reveals the problem?",
+      "options": [
+        { "id": "a", "text": "Per-shard max CPU (`max(node_cpu)`), which will show one shard pinned near 100%" },
+        { "id": "b", "text": "Cluster-wide average memory usage" },
+        { "id": "c", "text": "Total number of hash slots (16,384)" },
+        { "id": "d", "text": "Average TTL across all keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cluster averages dilute one saturated shard across nine idle ones. Always alert on the busiest node's CPU, latency, and network egress."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "With 200 app servers and a 2-second in-process L1 cache, approximately how many reads/sec reach Redis for a key receiving 20,000 requests/sec?",
+      "options": [
+        { "id": "a", "text": "~100 reads/sec (`200 / 2`)" },
+        { "id": "b", "text": "~10,000 reads/sec" },
+        { "id": "c", "text": "~400 reads/sec" },
+        { "id": "d", "text": "0 reads/sec" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each app server refreshes its local L1 copy roughly once per TTL (`servers / TTL = 200 / 2 = 100/s`), independent of incoming read QPS."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Using Redis hash tags like `{celebrity:42}#1` and `{celebrity:42}#2` is the recommended way to spread replicated copies across different shards.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Redis Cluster hashes only the substring inside `{...}`, forcing all `{celebrity:42}#N` copies onto the exact same hash slot and shard."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you safely invalidate replicated read-hot keys (`item:42#1` .. `item:42#8`) when the underlying item is updated?",
+      "options": [
+        { "id": "a", "text": "Delete or update all `N` suffixed copies on write" },
+        { "id": "b", "text": "Delete only `item:42#1` and let Redis sync the rest" },
+        { "id": "c", "text": "Run `FLUSHDB` on the cluster" },
+        { "id": "d", "text": "Wait for `CRC16` to rehash the key" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because readers pick a random suffix `#1..#N`, the write path must delete (or overwrite) all `N` copies so stale values are not served."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which technique specifically solves a write-hot counter (e.g., 40,000 `INCR`s/sec on one post's like count)?",
+      "options": [
+        { "id": "a", "text": "Counter sharding across `N` keys (`likes:post#1..N`) with `INCR` to a random shard and summing on read" },
+        { "id": "b", "text": "Adding an in-process L1 read cache" },
+        { "id": "c", "text": "Adding Redis read replicas" },
+        { "id": "d", "text": "Putting a CDN in front of the write endpoint" }
+      ],
+      "answer": ["a"],
+      "explanation": "Read caches and read replicas do not absorb writes. Sharding the counter across `N` keys distributes `INCR` load across multiple shards."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should you avoid running `MONITOR` on a production primary Redis node to hunt for hot keys?",
+      "options": [
+        { "id": "a", "text": "`MONITOR` streams every command and severely degrades primary throughput, often worsening the outage" },
+        { "id": "b", "text": "`MONITOR` automatically evicts the hottest keys" },
+        { "id": "c", "text": "`MONITOR` only logs `DEL` commands" },
+        { "id": "d", "text": "`MONITOR` requires restarting Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "`MONITOR` adds heavy overhead to the single command thread. Prefer `redis-cli --hotkeys` (on a replica if possible) or 1% client-side sampling."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What prerequisite is required for `redis-cli --hotkeys` to work?",
+      "options": [
+        { "id": "a", "text": "An LFU eviction policy (such as `allkeys-lfu` or `volatile-lfu`)" },
+        { "id": "b", "text": "AOF persistence enabled with `appendfsync always`" },
+        { "id": "c", "text": "At least 16 cluster shards" },
+        { "id": "d", "text": "A Bloom filter module installed" }
+      ],
+      "answer": ["a"],
+      "explanation": "`--hotkeys` scans keys and reads `OBJECT FREQ`, which is only tracked when an LFU `maxmemory-policy` is configured."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What advantage does Redis `CLIENT TRACKING` offer over a plain fixed-TTL L1 cache?",
+      "options": [
+        { "id": "a", "text": "Redis pushes invalidation messages when tracked keys change, shrinking staleness windows while keeping L1 hit speed" },
+        { "id": "b", "text": "It eliminates the need for Redis primaries" },
+        { "id": "c", "text": "It automatically shards write-hot counters" },
+        { "id": "d", "text": "It compresses values by 90% in RAM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Server-assisted client-side caching (`CLIENT TRACKING`) notifies app servers to evict their local L1 entry as soon as the key mutates in Redis."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why can a hot key break unrelated keys on the same Redis shard?",
+      "options": [
+        { "id": "a", "text": "Redis executes commands on a single main thread per shard, so one key's flood queues behind-the-scenes work for all keys on that node" },
+        { "id": "b", "text": "Redis deletes unrelated keys when one key is read often" },
+        { "id": "c", "text": "Hot keys change the `CRC16` hash of neighboring keys" },
+        { "id": "d", "text": "Read replicas refuse to serve other keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every key in that shard shares the same command loop and NIC bandwidth; saturating it spikes latency for all co-located keys."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A hot key stores a 200 KB JSON blob and is read 10,000 times/sec. Which bottleneck often hits even before Redis CPU maxes out?",
+      "options": [
+        { "id": "a", "text": "Network interface bandwidth (`200 KB × 10,000/s = 2 GB/s ≈ 16 Gbps`)" },
+        { "id": "b", "text": "Disk IOPS on the RDB snapshot" },
+        { "id": "c", "text": "Number of `CRC16` hash slots" },
+        { "id": "d", "text": "DNS resolution time" }
+      ],
+      "answer": ["a"],
+      "explanation": "Large values multiplied by high QPS quickly saturate NIC bandwidth; shrinking payloads or caching in L1/CDN prevents network saturation."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Putting an L1 cache in front of a hot key requires accepting a small window of staleness (unless paired with invalidation such as `CLIENT TRACKING` or pub/sub).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Local L1 entries live in each app server's RAM until their TTL expires or an explicit invalidation message arrives."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the cleanest way to prevent a celebrity profile spike from taking down user login sessions?",
+      "options": [
+        { "id": "a", "text": "Isolate sessions/auth on a separate Redis cluster from public/event workloads" },
+        { "id": "b", "text": "Set `maxmemory-policy noeviction` on the shared cluster" },
+        { "id": "c", "text": "Disable L1 caching" },
+        { "id": "d", "text": "Store sessions in the same hash slot as celebrity profiles" }
+      ],
+      "answer": ["a"],
+      "explanation": "Workload isolation (bulkheading) ensures hot-key saturation on the public content cluster cannot starve critical auth/session traffic."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How can application clients detect hot keys with minimal overhead in production?",
+      "options": [
+        { "id": "a", "text": "Sample ~1% of cache lookups in a rolling window and log/emit top keys" },
+        { "id": "b", "text": "Run `KEYS *` every 5 seconds" },
+        { "id": "c", "text": "Enable `MONITOR` on all primaries permanently" },
+        { "id": "d", "text": "Flush the cache hourly and see what refills" }
+      ],
+      "answer": ["a"],
+      "explanation": "A hot key appears frequently even in a 1% client-side sample, giving real-time visibility with negligible CPU or network cost."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "For public, unauthenticated hot pages (e.g., homepage or ticket landing page), which layer stops the spike before it even reaches app servers or Redis?",
+      "options": [
+        { "id": "a", "text": "An Edge CDN (`Cache-Control`)" },
+        { "id": "b", "text": "Key replication with `#1..#8`" },
+        { "id": "c", "text": "AOF `everysec`" },
+        { "id": "d", "text": "Connection pooling" }
+      ],
+      "answer": ["a"],
+      "explanation": "CDNs serve cacheable public responses from edge POPs globally, shielding both your app fleet and Redis."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Read replicas within a Redis shard can scale read capacity for a hot key, but they introduce replication lag and do not help write-hot keys.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Redis replication is asynchronous, so replicas can serve slightly stale reads and cannot absorb `INCR`/`SET` write spikes."
+    }
+  ]
+}

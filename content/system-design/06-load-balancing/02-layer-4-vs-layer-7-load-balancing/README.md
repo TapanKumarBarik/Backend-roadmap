@@ -1,15 +1,34 @@
 # Lesson 02: Layer 4 vs Layer 7 Load Balancing — NLB vs ALB, TLS Placement
 
-> **Prerequisites:** [Lesson 01: Load Balancer Fundamentals](../01-load-balancer-fundamentals/README.md).  
-> **Estimated Reading Time:** 30–35 minutes  
-> **Target Audience:** Backend and platform engineers choosing connection-level vs request-level balancing.  
-> **Free PDF Notes:** [Download SD-G-002.pdf](https://backendroadmap.com/notes/system-design/SD-G-002.pdf)
+<!-- hero: hld -->
+**Track 06: Load Balancing · Lesson 2 of 14** · Prerequisites: [Lesson 01: Load Balancer Fundamentals](../01-load-balancer-fundamentals/README.md)
 
-> [!NOTE]
-> **In one line:** A layer 4 LB forwards TCP/UDP using only IPs and ports — fast and protocol-agnostic. A layer 7 LB terminates the connection, reads HTTP, and routes by path, host, header, or cookie — smarter and slower. Choose by what you need to decide on, and combine both at scale.
+> [!sixty]
+> 1. **L4 balances connections; L7 balances requests.** Layer 4 routes TCP/UDP by IP and port without reading payloads; Layer 7 terminates connections, parses HTTP, and routes by path, host, header, or cookie.
+> 2. **HTTP/2 and gRPC break L4 balancing.** Because one long-lived TCP connection multiplexes thousands of requests, L4 pins all work from a heavy client onto one backend.
+> 3. **Pick TLS placement deliberately.** Terminate at L7 for smart routing and cert centralization, passthrough at L4 for end-to-end encryption, or re-encrypt to backends on untrusted networks.
+> 4. **Combine L4 and L7 at massive scale.** Put an L4 edge (anycast or AWS NLB) in front of a horizontally scaled fleet of L7 proxies (ALB, Envoy, NGINX).
+> 5. **Watch per-backend RPS and CPU, not just connection counts.** L4 dashboards can show equal open TCP connections while two backends burn at 95% CPU.
 
 > [!TIP]
-> **The Golden Rule of L4 vs L7:** Ask “Do I need to decide based on request contents?” If yes → L7. If you have long-lived multiplexed HTTP/2 or gRPC → L7 (or client-side balancing), because L4 balances **connections**, not **requests**.
+> **Free PDF Notes:** [Download SD-G-002.pdf](/notes/system-design/SD-G-002.pdf)
+
+## Roadmap
+
+Choosing between Layer 4 and Layer 7 load balancing—and knowing where to terminate TLS—determines both your routing flexibility and how evenly multiplexed traffic is distributed.
+
+After this lecture you will be able to:
+- Contrast Layer 4 (transport) and Layer 7 (application) load balancing across routing signals, latency, and observability.
+- Explain why long-lived HTTP/2 and gRPC connections skew load behind an L4 balancer and how L7 or max connection age fixes it.
+- Choose between TLS termination, TLS passthrough, and re-encryption based on routing and security requirements.
+- Design a two-tier L4 edge → L7 proxy fleet architecture for millions of concurrent connections.
+- Identify idle-timeout mismatches and proxy body buffering traps before they cause 502s or OOMs.
+
+> [!key]
+> A Layer 4 load balancer forwards TCP/UDP by IP and port (fast, protocol-agnostic, connection-level), while a Layer 7 load balancer parses HTTP to route per request by path, host, header, or cookie—use L7 for HTTP/2 and gRPC, and combine L4 in front of L7 at scale.
+
+> [!model]
+> **Mental Model — Postal Envelope vs. Opened Letter:** An L4 load balancer only reads the outside of the envelope (source/destination IP and port) and hands the whole mailbag (TCP connection) to one clerk. An L7 load balancer opens the envelope, reads the letter (URL path, headers, cookies), and routes each individual request to the specialized clerk—slower per letter, but essential when one envelope holds 10,000 requests.
 
 ---
 
@@ -290,6 +309,9 @@ frontend game
 
 ---
 
+> [!pitfall]
+> **Common Pitfall — Multiplexing Blind Spot:** Rolling out gRPC or HTTP/2 behind an L4 NLB often looks balanced on a TCP connection graph while newly restarted backends sit nearly idle and older backends saturate at 95% CPU. Always use L7 per-request balancing or enforce `max_connection_age`.
+
 ## 13. Common Mistakes to Avoid
 
 - L4 for gRPC/HTTP/2 → skewed load.
@@ -407,24 +429,89 @@ It runs over UDP/QUIC; many balancers handle it at L4 using connection IDs, or t
 
 ## 16. One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-               L4 vs L7 LOAD BALANCING (SD-G-002)  —  MASTER CHEAT SHEET
-====================================================================================================
-L4         IP+port, fast, any protocol — balances CONNECTIONS
-L7         Reads HTTP — balances REQUESTS (path/host/header/cookie)
-TRAP       HTTP/2 & gRPC on L4 → hot backends; use L7 or client-side LB
-AWS        NLB = L4 · ALB = L7 · Big systems: L4 edge → L7 fleet
-TLS        Terminate for routing · Passthrough for E2E · Re-encrypt if needed
-ANTI       X L4 for gRPC   X single L7 SPOF   X idle timeout mismatch
-====================================================================================================
-```
+> [!cheatsheet] Layer 4 vs Layer 7 Load Balancing — Master Cheat Sheet
+> ### 1. Core Comparison
+> - **Layer 4 (Transport):** Routes by IP + port, sub-ms overhead, any TCP/UDP protocol, balances **connections** (e.g., AWS NLB, HAProxy `mode tcp`).
+> - **Layer 7 (Application):** Parses HTTP, ~1–5 ms overhead, routes by path/host/header/cookie, balances **requests** (e.g., AWS ALB, Envoy, NGINX).
+>
+> ### 2. TLS Placement Options
+> - **Terminate at LB:** Decrypt at L7 for routing, WAF, and central certs.
+> - **Passthrough:** Forward encrypted bytes untouched at L4 (true end-to-end TLS).
+> - **Re-encrypt:** Terminate at L7, open new TLS to backend on untrusted networks.
+>
+> ### 3. Multiplexing & Scale Rules
+> - **HTTP/2 & gRPC Trap:** L4 pins long-lived connections; use L7 or client-side LB + `max_connection_age`.
+> - **Mega-Scale Pattern:** L4 edge (static IPs, high CPS) → horizontally scaled L7 proxy fleet.
+>
+> ### 4. Architecture Checklist
+> - [ ] Use L7 (or client-side LB) for multiplexed HTTP/2 and gRPC traffic
+> - [ ] Align idle timeouts (LB > backend keep-alive) to prevent random 502s
+> - [ ] Monitor per-backend RPS and CPU p99, not just open connection counts
+> - [ ] Avoid buffering huge request/response bodies in L7 proxy RAM
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does gRPC traffic often become severely skewed behind an L4 Network Load Balancer?**  
+> gRPC multiplexes many RPCs over a single long-lived HTTP/2 TCP connection. An L4 balancer only routes once per TCP connection, so after rolling restarts or unequal client rates, a few backends hold the busiest connections and saturate while others sit idle. Use an L7 proxy (Envoy/ALB) or client-side balancing with a max connection age.
+
+> [!interview]
+> **When would you choose TLS passthrough over TLS termination at the load balancer?**  
+> Choose TLS passthrough (at L4) when strict compliance or zero-trust policy forbids the load balancer from holding private keys or decrypting payloads, or for non-HTTP TCP protocols. Choose TLS termination (at L7) when you need path/header routing, WAF inspection, or centralized certificate management.
+
+> [!interview]
+> **How do you design an entry tier for 5 million concurrent connections that also needs path-based HTTP routing?**  
+> Place a Layer 4 tier (anycast or AWS NLB) at the edge for static IPs and massive connection/CPS scale, forwarding into a horizontally scalable fleet of Layer 7 proxies (Envoy/NGINX/ALB) that parse HTTP and route per request.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Layer 4 vs Layer 7 Load Balancing Quiz](/practice/quizzes/lb-layer-4-vs-layer-7-load-balancing/).
+
+<details>
+<summary><strong>1. What is the balancing unit of a Layer 4 load balancer vs a Layer 7 load balancer?</strong></summary>
+
+Layer 4 balances **connections** (TCP/UDP flows); Layer 7 balances individual **requests** (HTTP/gRPC messages).
+</details>
+
+<details>
+<summary><strong>2. Can a Layer 4 load balancer route requests based on the `Host` header or URL path `/api/orders`?</strong></summary>
+
+No. Reading HTTP headers or paths requires terminating and parsing the application payload, which is Layer 7 behavior.
+</details>
+
+<details>
+<summary><strong>3. What happens if your L7 load balancer's idle timeout is longer than the backend server's keep-alive timeout?</strong></summary>
+
+The backend can close an idle connection right as the LB sends a new request over it, causing intermittent `502 Bad Gateway` errors.
+</details>
+
+<details>
+<summary><strong>4. Why does adding `max_connection_age` help even when L4 or sticky connections are used?</strong></summary>
+
+It forces long-lived clients to periodically close and reopen connections, allowing newly added or restarted backends to receive a fair share of traffic.
+</details>
+
+<details>
+<summary><strong>5. If you need end-to-end encryption where the load balancer never sees plaintext payloads, which TLS mode do you use?</strong></summary>
+
+TLS passthrough on a Layer 4 load balancer.
+</details>
+
+<details>
+<summary><strong>6. Why do large architectures put an L4 NLB in front of an L7 Envoy/NGINX fleet?</strong></summary>
+
+To combine L4's static IPs and ultra-high connection/CPS capacity at the edge with L7's per-request routing, retries, and observability behind it.
+</details>
 
 ---
 
 ## Free PDF notes
 
-[SD-G-002.pdf](https://backendroadmap.com/notes/system-design/SD-G-002.pdf)
+[SD-G-002.pdf](/notes/system-design/SD-G-002.pdf)
 
 ---
 

@@ -1,0 +1,211 @@
+{
+  "title": "HTTP Caching & CDNs",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/07-caching/17-http-caching-cdns/README.md",
+  "description": "HTTP Cache-Control directives (public, private, no-cache, no-store, s-maxage), immutable fingerprinted assets, deterministic ETag 304 revalidation, and CDN cache-key hygiene.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does `Cache-Control: no-cache` actually instruct browsers and CDNs to do?",
+      "options": [
+        { "id": "a", "text": "They may store the response, but must revalidate it with the origin before serving it" },
+        { "id": "b", "text": "Never store the response in RAM or on disk" },
+        { "id": "c", "text": "Cache the response for 24 hours without checking the origin" },
+        { "id": "d", "text": "Strip all `ETag` headers from the response" }
+      ],
+      "answer": ["a"],
+      "explanation": "`no-cache` means 'revalidate before reuse' (usually via `If-None-Match` → `304`); `no-store` is the directive that forbids storing."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which `Cache-Control` directive prevents a shared CDN from caching a user's `/account` page while still allowing the user's own browser to cache it?",
+      "options": [
+        { "id": "a", "text": "`private`" },
+        { "id": "b", "text": "`public`" },
+        { "id": "c", "text": "`s-maxage=300`" },
+        { "id": "d", "text": "`immutable`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`private` restricts caching to the end user's browser/private cache and forbids shared CDN or proxy caches from storing it."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which header combination is ideal for fingerprinted static assets like `/assets/app.9c4f2b.js`?",
+      "options": [
+        { "id": "a", "text": "`Cache-Control: public, max-age=31536000, immutable`" },
+        { "id": "b", "text": "`Cache-Control: no-store`" },
+        { "id": "c", "text": "`Cache-Control: private, max-age=5`" },
+        { "id": "d", "text": "`Vary: Cookie`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because the filename changes whenever the content changes, browsers and CDNs can safely cache it for 1 year without revalidating (`immutable`)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does `s-maxage=600` do when combined with `max-age=60`?",
+      "options": [
+        { "id": "a", "text": "Shared caches (CDNs/proxies) cache for 600 seconds while browsers cache for 60 seconds" },
+        { "id": "b", "text": "Browsers cache for 600 seconds and CDNs cache for 60 seconds" },
+        { "id": "c", "text": "Both caches add them together for 660 seconds" },
+        { "id": "d", "text": "The response is deleted after 60 seconds everywhere" }
+      ],
+      "answer": ["a"],
+      "explanation": "`s-maxage` (shared max-age) overrides `max-age` specifically for shared caches such as CDNs."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When a client sends `If-None-Match: \"v123\"` and the origin's current `ETag` is still `\"v123\"`, what should the origin return?",
+      "options": [
+        { "id": "a", "text": "`304 Not Modified` with no response body" },
+        { "id": "b", "text": "`200 OK` with the full JSON payload again" },
+        { "id": "c", "text": "`404 Not Found`" },
+        { "id": "d", "text": "`503 Service Unavailable`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`304 Not Modified` tells the client or CDN that its cached copy is still valid, saving bandwidth and serialization work."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should ETags be generated from a hash of the response body rather than local server inode/mtime?",
+      "options": [
+        { "id": "a", "text": "Different origin servers behind a load balancer have different inodes/mtimes for the same file, causing unnecessary `200` cache misses" },
+        { "id": "b", "text": "Browsers reject ETags that don't start with `SHA256`" },
+        { "id": "c", "text": "Inode-based ETags disable TLS" },
+        { "id": "d", "text": "CDNs only support numeric ETags" }
+      ],
+      "answer": ["a"],
+      "explanation": "A deterministic content hash ensures every origin replica produces the exact same `ETag` for identical content."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why do marketing query parameters like `?utm_source=twitter&fbclid=xyz` hurt CDN hit ratios?",
+      "options": [
+        { "id": "a", "text": "If included in the CDN cache key, each unique tracking URL creates a separate cache miss even though the page content is identical" },
+        { "id": "b", "text": "CDNs treat `utm_` parameters as `Cache-Control: no-store`" },
+        { "id": "c", "text": "Query parameters disable `ETag` headers" },
+        { "id": "d", "text": "Browsers refuse to send cookies on URLs with `utm_source`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Configure your CDN to strip tracking/marketing query params from the cache key so all visitors share the same cached object."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Adding `Vary: User-Agent` on a public CDN-cached API endpoint improves cache hit ratio by tailoring responses to each browser.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "There are thousands of distinct `User-Agent` strings; `Vary: User-Agent` fragments the CDN cache into thousands of tiny buckets and tanks hit ratio."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which `Cache-Control` directive should you use for sensitive pages like password-reset tokens or banking statements?",
+      "options": [
+        { "id": "a", "text": "`no-store`" },
+        { "id": "b", "text": "`public, max-age=60`" },
+        { "id": "c", "text": "`stale-while-revalidate=300`" },
+        { "id": "d", "text": "`immutable`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`no-store` instructs every browser and intermediary never to persist or cache the sensitive payload."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `Cache-Control: public, max-age=60, stale-while-revalidate=300` accomplish?",
+      "options": [
+        { "id": "a", "text": "For 60s it serves fresh; between 60s and 360s it serves the stale copy immediately while fetching a fresh copy asynchronously in the background" },
+        { "id": "b", "text": "It blocks the user for 300s until the origin responds" },
+        { "id": "c", "text": "It caches the response for 360s without ever revalidating" },
+        { "id": "d", "text": "It purges the CDN every 60s" }
+      ],
+      "answer": ["a"],
+      "explanation": "`stale-while-revalidate` hides origin revalidation latency from users while keeping content reasonably fresh."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do modern CDNs purge thousands of related cached URLs (e.g., all pages showing Product 42) in one API call on update?",
+      "options": [
+        { "id": "a", "text": "Tagging responses with `Surrogate-Key` / cache tags and purging by tag on write" },
+        { "id": "b", "text": "Running `KEYS *` on the CDN" },
+        { "id": "c", "text": "Setting `max-age=0` globally" },
+        { "id": "d", "text": "Changing the domain name on every deploy" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cache tags (`Surrogate-Key`) group related URLs so a single invalidation call evicts all affected pages at the edge."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is 'heuristic caching' and why should you avoid relying on it?",
+      "options": [
+        { "id": "a", "text": "When `Cache-Control` is omitted, browsers/CDNs may guess a TTL from `Last-Modified`, causing unpredictable staleness" },
+        { "id": "b", "text": "When Redis uses LFU eviction" },
+        { "id": "c", "text": "When a CDN strips `utm_` parameters" },
+        { "id": "d", "text": "When `304` responses include a body" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always emit explicit `Cache-Control` headers so caches never guess how long to keep a response."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A user logs in and sees another user's cached `/profile` page served from the CDN. What caused this security bug?",
+      "options": [
+        { "id": "a", "text": "The origin omitted `Cache-Control: private` (or `no-store`) on a user-specific response, allowing the CDN to cache and share it" },
+        { "id": "b", "text": "The browser used `If-None-Match`" },
+        { "id": "c", "text": "Static JS files used `immutable`" },
+        { "id": "d", "text": "The CDN stripped `utm_source`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Personalized or authenticated endpoints must always emit `Cache-Control: private` or `no-store` so shared edge caches never store them."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Including `Vary: Accept-Encoding` is standard and safe because there are only a handful of compression encodings (`gzip`, `br`, `zstd`, identity).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Unlike `User-Agent` or `Cookie`, `Accept-Encoding` has very low cardinality (a few normalized compression formats)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If a CDN caches a public API response with `s-maxage=30` and receives 10,000 req/s across 50 edge POPs, roughly how many req/s reach the origin?",
+      "options": [
+        { "id": "a", "text": "Roughly `50 / 30 ≈ 1.7 req/s` (one refresh per POP per 30s)" },
+        { "id": "b", "text": "10,000 req/s" },
+        { "id": "c", "text": "5,000 req/s" },
+        { "id": "d", "text": "0 req/s forever" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each edge POP refreshes its cached entry roughly once per `s-maxage` window, reducing 10,000 req/s to ~2 req/s at the origin."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Even with `Cache-Control: public, max-age=31536000, immutable`, you should avoid changing the contents of a fingerprinted URL without changing its filename hash.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Browsers will not revalidate `immutable` resources until `max-age` expires, so new content must always get a new filename hash."
+    }
+  ]
+}

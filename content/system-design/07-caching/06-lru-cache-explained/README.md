@@ -1,15 +1,34 @@
 # Lesson 06: LRU Cache Explained — O(1) Hash Map + Doubly Linked List
 
-> **Prerequisites:** [Lesson 01: Why Cache and Where](../01-why-cache-and-where/README.md) and [Track: Caching](../README.md) overview.  
-> **Estimated Reading Time:** 28–35 minutes  
-> **Target Audience:** Backend engineers implementing or sizing in-process caches, configuring Redis eviction, and interview candidates asked to code LRU on a whiteboard.  
-> **Free PDF Notes:** [Download SD-F-006.pdf](https://backendroadmap.com/notes/system-design/SD-F-006.pdf)
+<!-- hero: hld -->
+**Track 07: Caching · Lesson 6 of 19** · Prerequisites: [Lesson 01: Why Cache and Where](../01-why-cache-and-where/README.md) and [Track: Caching](../README.md)
 
-> [!NOTE]
-> **In one line:** LRU (least recently used) evicts the entry that hasn't been touched for the longest time, on the bet that recent use predicts near-future use. It is built from a hash map plus a doubly linked list so that both get and put run in $O(1)$, and it is the most common answer to "how do you evict?".
+> [!sixty]
+> 1. **LRU evicts the entry unused for the longest time.** It bets on temporal locality—what was accessed recently is likely to be accessed again soon.
+> 2. **$O(1)$ `get` and `put` require a hash map + doubly linked list.** The hash map jumps to any node in $O(1)$, and the doubly linked list unlinks and moves nodes to the MRU head in $O(1)$ using `prev`/`next` pointers.
+> 3. **Use sentinel head/tail nodes to eliminate edge-case bugs.** Dummy sentinels mean you never special-case an empty list or single-node eviction, and you must always delete evicted keys from *both* the list and the map.
+> 4. **Redis uses approximated LRU (`allkeys-lru`), not an exact doubly linked list.** Sampling `maxmemory-samples` keys (default 5) and evicting the oldest saves pointer memory while matching exact LRU hit ratios closely.
+> 5. **Sizing matters more than clever eviction.** If your cache is smaller than the active working set—or hit by a sequential scan—LRU thrashes; switch to LFU/TinyLFU or resize the cache.
 
 > [!TIP]
-> **The Golden Rule of LRU:** Hash map for $O(1)$ lookup + doubly linked list for $O(1)$ recency updates — and size the cache above the working set, or thrashing makes a correct LRU look "useless."
+> **Free PDF Notes:** [Download SD-F-006.pdf](/notes/system-design/SD-F-006.pdf)
+
+## Roadmap
+
+LRU is both a classic whiteboard coding interview problem and the default eviction mental model in production caches like Redis.
+
+After this lecture you will be able to:
+- Implement an $O(1)$ LRU cache using a hash map, doubly linked list, and sentinel nodes.
+- Explain why a singly linked list fails the $O(1)$ unlink requirement on middle nodes.
+- Configure Redis `maxmemory` and `maxmemory-policy` (`allkeys-lru` vs `volatile-lru`) safely.
+- Diagnose cache thrashing and scan pollution, and know when to move to LFU or TinyLFU.
+- Make in-process LRU caches thread-safe without turning a lock into a bottleneck.
+
+> [!key]
+> An LRU cache combines a hash map (key $\to$ node) and a doubly linked list (MRU head $\to$ LRU tail) for $O(1)$ lookups and recency updates, while production systems like Redis approximate it via key sampling (`allkeys-lru`) to save memory.
+
+> [!pitfall]
+> **Never use `volatile-lru` when your cache keys don't have TTLs.** If no keys carry an expiration, Redis finds nothing eligible to evict and writes fail with OOM errors. For dedicated caches, prefer `allkeys-lru` and always set TTLs.
 
 ---
 
@@ -587,29 +606,88 @@ Guard get/put with a lock, or shard by key hash into independent LRUs to reduce 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you implement an LRU cache with $O(1)$ `get` and `put`?**  
+> Pair a hash map (`key -> node`) with a doubly linked list ordered from most recently used (head) to least recently used (tail), using dummy head/tail sentinels. `get` looks up the node in the map and moves it to the head; `put` inserts/updates at the head and, if over capacity, removes the tail node and deletes its key from the map.
+
+> [!interview]
+> **Why does an $O(1)$ LRU cache need a doubly linked list instead of a singly linked list?**  
+> On a cache hit, the accessed node can sit anywhere in the middle of the list. To unlink it in $O(1)$ before moving it to the head, you need a direct `prev` pointer to its predecessor—a singly linked list would require an $O(n)$ scan.
+
+> [!interview]
+> **What is the worst-case access pattern for LRU, and how does Redis implement LRU?**  
+> LRU's worst case is a cyclic sequential scan over slightly more items than fit in cache—every entry is evicted right before it is needed again (0% hit ratio). Redis uses approximated LRU (`allkeys-lru`), sampling `maxmemory-samples` (default 5) keys and evicting the oldest to save pointer overhead.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question LRU Cache Quiz](/practice/quizzes/cache-lru-explained/).
+
+<details>
+<summary><strong>1. In a capacity-3 LRU cache, if you insert A, B, C, then call `get(A)`, then `put(D)`, which key is evicted?</strong></summary>
+
+`B` is evicted. Calling `get(A)` promotes `A` to MRU, leaving `B` as the least recently used tail.
+</details>
+
+<details>
+<summary><strong>2. Why do production LRU implementations use sentinel (dummy) head and tail nodes?</strong></summary>
+
+Sentinels guarantee that every real node always has a valid `prev` and `next`, eliminating null-pointer checks for empty lists or single-element unlinks.
+</details>
+
+<details>
+<summary><strong>3. Your gateway cache has a 15% hit ratio and thousands of evictions per minute. What is happening?</strong></summary>
+
+Cache thrashing: the cache capacity is smaller than the active working set (or polluted by unnormalized query-parameter keys), so hot entries are evicted before they can be reused.
+</details>
+
+<details>
+<summary><strong>4. Why does Redis approximate LRU instead of maintaining a global doubly linked list?</strong></summary>
+
+Storing two 64-bit pointers per key wastes significant RAM across millions of keys. Sampling 5 random keys yields nearly identical hit ratios at much lower memory cost.
+</details>
+
+<details>
+<summary><strong>5. What is a common pitfall when using Python's `@functools.lru_cache` on a class method in a web server?</strong></summary>
+
+Each worker process gets an isolated cache with no TTL, and decorating an instance method pins `self` in the cache, which can leak memory.
+</details>
+
+<details>
+<summary><strong>6. How can you make an in-process LRU cache thread-safe with low lock contention?</strong></summary>
+
+Shard the cache by key hash into N independent LRU segments (each with its own lock), or use a concurrent library like Caffeine.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                         LRU CACHE  —  CHEAT SHEET (SD-F-006)
-====================================================================================================
-IN ONE LINE   Evict the entry unused longest; temporal locality; map + DLL → O(1) get/put
-
-STRUCT        hash map (key→node) + DLL (head=MRU, tail=LRU)
-OPS           get: move to head | put: insert head; over cap → drop tail + map entry
-LANG          Python OrderedDict / lru_cache · JS Map · Java LinkedHashMap accessOrder · Go DIY
-REDIS         allkeys-lru + sampling (maxmemory-samples 5); set maxmemory
-WEAK          scans & loops > capacity → thrash; use LFU/TinyLFU (SD-F-007)
-SIZE          measure working set; high eviction + low hits = too small
-ANTI          forget map delete · no get-refresh · undersize · volatile-lru w/o TTLs
-====================================================================================================
-```
+> [!cheatsheet] LRU Cache Explained — Master Cheat Sheet
+> ### 1. Data Structure & Complexity
+> - **Hash Map (`key -> node`):** $O(1)$ lookup.
+> - **Doubly Linked List (MRU head $\leftrightarrow$ LRU tail):** $O(1)$ unlink and promote using `prev`/`next` + dummy sentinels.
+> - **Operations:** `get` promotes to head; `put` inserts/updates at head and evicts tail + removes from map when full.
+>
+> ### 2. Production & Redis Configuration
+> - **Language primitives:** Python `OrderedDict` / `lru_cache`, JS `Map`, Java `LinkedHashMap(accessOrder=true)`, Go map + `container/list`.
+> - **Redis:** `maxmemory-policy allkeys-lru` with `maxmemory-samples 5` (approximated LRU).
+> - **Weakness:** Sequential scans > capacity cause 0% hit ratio thrashing (use LFU/TinyLFU).
+>
+> ### 3. Implementation & Ops Checklist
+> - [ ] Always remove evicted tail key from *both* the linked list and the hash map
+> - [ ] Set `maxmemory` and use `allkeys-lru` (avoid `volatile-lru` if keys lack TTLs)
+> - [ ] Size cache above the active working set to prevent thrashing
+> - [ ] Shard locks or use Caffeine for multi-threaded in-process caches
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF with the capacity-3 trace, Redis sampling diagram, and interview answers: [SD-F-006.pdf](https://backendroadmap.com/notes/system-design/SD-F-006.pdf).
+Download these notes as a printable PDF with the capacity-3 trace, Redis sampling diagram, and interview answers: [SD-F-006.pdf](/notes/system-design/SD-F-006.pdf).
 
 ---
 
@@ -618,7 +696,7 @@ Download these notes as a printable PDF with the capacity-3 trace, Redis samplin
 - [Redis docs — Key eviction](https://redis.io/docs/latest/develop/reference/eviction/)
 - [Python docs — functools.lru_cache](https://docs.python.org/3/library/functools.html#functools.lru_cache) · [collections.OrderedDict](https://docs.python.org/3/library/collections.html#collections.OrderedDict)
 - [Ben Manes — Caffeine (W-TinyLFU)](https://github.com/ben-manes/caffeine)
-- [backendroadmap.com — SD-F-007 LFU and FIFO Eviction](https://backendroadmap.com/notes/system-design/SD-F-007.pdf)
+- [SD-F-007 LFU and FIFO Eviction](/notes/system-design/SD-F-007.pdf)
 
 ---
 

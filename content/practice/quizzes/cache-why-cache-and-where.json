@@ -1,0 +1,213 @@
+{
+  "title": "Why Cache and Where",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/07-caching/01-why-cache-and-where/README.md",
+  "description": "Hit ratio math, working-set locality, caching layers from browser to DB buffer pool, what not to cache, and cold-cache capacity planning.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary role of a cache in a backend architecture?",
+      "options": [
+        { "id": "a", "text": "A fast, disposable copy of expensive-to-fetch or expensive-to-compute data" },
+        { "id": "b", "text": "The authoritative, durable source of truth for transactional writes" },
+        { "id": "c", "text": "A replacement for database indexes on unindexed tables" },
+        { "id": "d", "text": "A message queue for asynchronous background jobs" }
+      ],
+      "answer": ["a"],
+      "explanation": "A cache stores a fast disposable copy of slow data; the database remains the durable source of truth."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does caching a small fraction of a dataset often eliminate most database read load?",
+      "options": [
+        { "id": "a", "text": "Real-world traffic exhibits locality and Zipf/Pareto skew where a small hot working set gets most requests" },
+        { "id": "b", "text": "RAM compresses data by 100x automatically" },
+        { "id": "c", "text": "Databases refuse to answer more than 10% of queries" },
+        { "id": "d", "text": "Every user requests every record uniformly at random" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because access patterns are skewed, caching the hottest ~10% of keys often absorbs 80–90% of read traffic."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "If a service receives 1,000 reads/s and the database can handle at most 150 queries/s (1 query per miss), what minimum cache hit rate is required?",
+      "options": [
+        { "id": "a", "text": "85%" },
+        { "id": "b", "text": "15%" },
+        { "id": "c", "text": "50%" },
+        { "id": "d", "text": "99%" }
+      ],
+      "answer": ["a"],
+      "explanation": "At most 150 of 1,000 reads may miss (15% miss rate), which requires at least an 85% hit rate."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Improving your cache hit ratio from 90% to 99% reduces database read QPS by what factor?",
+      "options": [
+        { "id": "a", "text": "10x (misses drop from 10% to 1%)" },
+        { "id": "b", "text": "9% (misses drop from 99% to 90%)" },
+        { "id": "c", "text": "2x" },
+        { "id": "d", "text": "1.1x" }
+      ],
+      "answer": ["a"],
+      "explanation": "The database only sees the miss ratio (1 - h). Going from 10% misses to 1% misses cuts database read traffic by 10x."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "With a 95% hit ratio, 1 ms cache latency, and 20 ms DB latency, what is the approximate average read latency?",
+      "options": [
+        { "id": "a", "text": "~2.0 ms" },
+        { "id": "b", "text": "~10.5 ms" },
+        { "id": "c", "text": "~21.0 ms" },
+        { "id": "d", "text": "~0.05 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "L_avg = 0.95 * 1 ms + 0.05 * (1 + 20) ms = 0.95 + 1.05 = 2.0 ms."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which caching layer is closest to the end user and hardest to invalidate on demand?",
+      "options": [
+        { "id": "a", "text": "Browser / client app cache" },
+        { "id": "b", "text": "Shared Redis cluster" },
+        { "id": "c", "text": "Database buffer pool" },
+        { "id": "d", "text": "Application in-process memory" }
+      ],
+      "answer": ["a"],
+      "explanation": "Browser caches sit on user devices outside your control; you cannot synchronously DEL them and must use versioned URLs or short TTLs."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Your system must remain functionally correct even if the cache is completely empty or unavailable.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A cache is disposable. Treating Redis as the only copy of important data turns a cache restart into permanent data loss."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which type of data should NOT be cached for transactional decisions?",
+      "options": [
+        { "id": "a", "text": "Account balance checked right before a money transfer or checkout stock count" },
+        { "id": "b", "text": "A product catalog page that updates once a day" },
+        { "id": "c", "text": "Static versioned JavaScript bundles" },
+        { "id": "d", "text": "Country and currency lookup tables" }
+      ],
+      "answer": ["a"],
+      "explanation": "Financial balances and checkout inventory checks must read the current source of truth to prevent overdrafts or overselling."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A teammate proposes caching a 4-second unindexed SQL query in Redis. What is the best engineering response?",
+      "options": [
+        { "id": "a", "text": "Fix the missing index or slow query first; caching only hides it on hits while misses and cold starts still take 4 seconds" },
+        { "id": "b", "text": "Cache it with an infinite TTL so it never misses" },
+        { "id": "c", "text": "Move the query to the browser cache" },
+        { "id": "d", "text": "Disable database connection pooling" }
+      ],
+      "answer": ["a"],
+      "explanation": "A cache is not a band-aid for broken queries; every miss, eviction, or cold start still pays the 4-second DB cost."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens if you size your database only for the 5% miss rate and restart Redis empty at peak traffic?",
+      "options": [
+        { "id": "a", "text": "Database read traffic spikes 20x (100% misses), potentially causing a cascading outage" },
+        { "id": "b", "text": "The database automatically serves from the browser cache" },
+        { "id": "c", "text": "Redis restores all keys from the DB buffer pool in 1 ms" },
+        { "id": "d", "text": "Latency improves because one network hop is skipped" }
+      ],
+      "answer": ["a"],
+      "explanation": "With a cold cache, every request misses simultaneously. You must plan cold-cache capacity, warm-up, and miss coalescing."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the database buffer pool?",
+      "options": [
+        { "id": "a", "text": "The database engine's own in-memory cache of disk pages" },
+        { "id": "b", "text": "A CDN edge server located in another region" },
+        { "id": "c", "text": "A client-side HTTP header" },
+        { "id": "d", "text": "A list of idle TCP connections in the app" }
+      ],
+      "answer": ["a"],
+      "explanation": "Databases like Postgres maintain an internal buffer pool in RAM so hot table/index pages are served without disk I/O."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Using a shared cache in front of a stateless app fleet eliminates all staleness concerns.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Caching always trades freshness for speed; you must explicitly bound staleness with TTLs and invalidation."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is caching per-user, one-off search queries usually counterproductive?",
+      "options": [
+        { "id": "a", "text": "Low reuse means low hit ratio, wasting cache memory and evicting genuinely hot shared keys" },
+        { "id": "b", "text": "Redis cannot store strings longer than 10 bytes" },
+        { "id": "c", "text": "It causes the database buffer pool to flush" },
+        { "id": "d", "text": "Browsers block responses from Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "One-off or unshared results rarely hit again and pollute the cache by evicting hot working-set entries."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which risk arises if you cache sensitive user data in a CDN or shared proxy without proper scoping?",
+      "options": [
+        { "id": "a", "text": "Cross-user data leakage where User B receives User A's cached private response" },
+        { "id": "b", "text": "The CDN compresses the JSON twice" },
+        { "id": "c", "text": "Database indexes become fragmented" },
+        { "id": "d", "text": "TTL jitter stops working" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shared caches must never store private responses unless keyed/authenticated safely or marked Cache-Control: private."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "You have 1M products of 2 KB each (2 GB total). With typical skewed traffic, how should you size your initial cache?",
+      "options": [
+        { "id": "a", "text": "Start sized for the hot working set (e.g., ~10% = ~200 MB plus overhead) and tune using measured hit ratio" },
+        { "id": "b", "text": "Always provision 20 GB minimum regardless of hit ratio" },
+        { "id": "c", "text": "Cache only 1 KB per product and truncate the rest" },
+        { "id": "d", "text": "Disable evictions so the cache crashes when full" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because of working-set skew, caching the hottest 10% (~200 MB) typically captures ~80%+ of hits."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which metric most directly tells you whether your cache is under-sized for the active working set?",
+      "options": [
+        { "id": "a", "text": "High eviction rate paired with a dropping hit ratio" },
+        { "id": "b", "text": "Total number of tables in PostgreSQL" },
+        { "id": "c", "text": "Uptime of the load balancer" },
+        { "id": "d", "text": "Length of the HTTP User-Agent header" }
+      ],
+      "answer": ["a"],
+      "explanation": "Frequent evictions mean hot keys are being pushed out before they can be reused, depressing the hit ratio."
+    }
+  ]
+}

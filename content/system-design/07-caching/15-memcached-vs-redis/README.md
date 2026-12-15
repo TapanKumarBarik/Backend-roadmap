@@ -1,12 +1,30 @@
 # Lesson 15: Memcached vs Redis — When the Simple Cache Wins
 
-> **Prerequisites:** [Lesson 14: Redis Replication, Sentinel & Cluster](../14-redis-replication-sentinel-cluster/README.md) and [Track: Caching](../README.md) overview.  
-> **Estimated Reading Time:** 28–35 minutes  
-> **Target Audience:** Backend engineers choosing a cache technology, tuning Memcached slabs, explaining multithreading vs single-threaded Redis, and avoiding “popularity-based” picks.  
-> **Free PDF Notes:** [Download SD-F-015.pdf](https://backendroadmap.com/notes/system-design/SD-F-015.pdf)
+<!-- hero: hld -->
+**Track 07: Caching · Lesson 15 of 19** · Prerequisites: [Lesson 14: Redis Replication, Sentinel & Cluster](../14-redis-replication-sentinel-cluster/README.md) · ~28–35 min read
 
-> [!NOTE]
-> **In one line:** Memcached is a deliberately simple, multithreaded, volatile key-value cache with slab memory and client-side sharding; Redis is a single-threaded data structure server with persistence, replication, and clustering. Pick Memcached for pure high-throughput blob caching; pick Redis (the usual default) when you need structures, atomics, durability, or HA.
+> [!sixty]
+> 1. **Memcached is a deliberately simple, multithreaded, volatile KV cache.** It scales across many CPU cores on one machine, uses a slab allocator, and shards across nodes purely on the client via consistent hashing (ketama).
+> 2. **Redis is a single-threaded data structure server and HA toolbox.** It gives you `hash`/`set`/`zset`/`stream`, Lua atomicity, RDB/AOF persistence, Sentinel failover, and Cluster sharding.
+> 3. **Slab calcification can make a "half-empty" Memcached evict hot items.** Memcached pre-allocates 1 MB pages into fixed size classes; if item sizes shift over time, free memory in old slabs stays trapped unless the slab automover/rebalancer is enabled.
+> 4. **Memcached's 1 MB item cap and volatile RAM are features, not bugs.** It expects a source-of-truth DB behind it, has zero replication/failover state to debug, and handles massive multi-core blob throughput cleanly.
+> 5. **Default to Redis unless pure multi-core blob caching is your bottleneck.** Pick Memcached when you want simple volatile KV blobs across big many-core boxes; pick Redis when you need structures, atomics, TTL/eviction flexibility, or HA.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-F-015.pdf](/notes/system-design/SD-F-015.pdf)
+
+## Roadmap
+
+"Redis vs. Memcached" is a classic interview question where naming features is not enough—you need to explain the architectural trade-offs behind multithreaded slab allocation vs. a single-threaded data structure server.
+
+After this lecture you will be able to:
+- Compare Memcached and Redis across threading, memory allocation, data structures, persistence, and sharding.
+- Explain Memcached's slab allocator, internal fragmentation, and slab calcification (and how slab rebalancing fixes it).
+- Decide when Memcached's multithreaded simplicity beats Redis, and when Redis is the clear default.
+- Avoid anti-patterns like mismatched client ketama rings, >1 MB Memcached values, or "just-in-case" Redis persistence.
+
+> [!key]
+> Memcached is a deliberately simple, multithreaded, volatile key-value cache with slab memory and client-side sharding; Redis is a single-threaded data structure server with persistence, replication, and clustering. Pick Memcached for pure high-throughput blob caching; pick Redis (the usual default) when you need structures, atomics, durability, or HA.
 
 > [!TIP]
 > **The Golden Rule of Cache Choice:** Match the tool to the job—**blobs on big many-core boxes → Memcached**; **structures / Lua / persistence / HA → Redis**. Measure with your value sizes and concurrency. Free memory that sits in the wrong slab class is not free capacity.
@@ -29,6 +47,12 @@
 ---
 
 ## Visual Mental Models & Architecture
+
+> [!model]
+> Think of **Memcached** as a **warehouse of standardized shipping lockers** (fixed-size slab classes) with 16 loading docks (worker threads)—blazingly fast for dropping off and picking up opaque boxes, and if the warehouse loses power, everything is gone. Think of **Redis** as a **smart workbench** with typed drawers (lists, sets, sorted sets), a backup generator (RDB/AOF), and standby twins (replicas).
+
+> [!pitfall]
+> **Assuming Memcached has "free RAM" just because total memory is below `maxbytes`.** If early traffic filled 90% of slabs with 2 KB items and later traffic shifts to 8 KB items, the 2 KB slabs sit idle while 8 KB items thrash and evict—unless `slab_automove` / rebalancer is enabled.
 
 ### Two Philosophies
 
@@ -321,6 +345,64 @@ redis-cli INFO memory
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **When would you choose Memcached over Redis in a modern system design?**  
+> When you only need a pure, volatile key-value cache for serialized blobs (HTML fragments, query results, ML feature blobs) on large multi-core servers, want minimal operational state (no replication/persistence), and are happy with client-side consistent hashing (ketama).
+
+> [!interview]
+> **What is Memcached slab calcification, and why does it cause premature evictions?**  
+> Memcached allocates memory in 1 MB pages assigned to fixed size classes (slabs). If your workload's item sizes shift over time, pages locked in an underused slab class cannot automatically serve another size class without slab rebalancing (`slab_automove`), causing hot items in the new size class to evict while total memory looks underutilized.
+
+> [!interview]
+> **How do Memcached and Redis differ in scaling across multiple CPU cores and multiple nodes?**  
+> Memcached is multithreaded, so one process uses many cores on a single box, and scales out across boxes via client-side consistent hashing (ketama). Redis's command execution is single-threaded per process, so it scales across cores/nodes via multiple instances or Redis Cluster (16,384 slots) with server-side routing metadata.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Memcached vs Redis Quiz](/practice/quizzes/cache-memcached-vs-redis/).
+
+<details>
+<summary><strong>1. What is the default maximum item size in Memcached?</strong></summary>
+
+`1 MB` (1 MiB, matching the default 1 MB slab page size).
+</details>
+
+<details>
+<summary><strong>2. Why does Memcached use a slab allocator instead of calling `malloc`/`free` for every item?</strong></summary>
+
+To eliminate heap fragmentation and keep memory allocation predictable and fast under high churn.
+</details>
+
+<details>
+<summary><strong>3. What happens if two app server deployments have slightly different Memcached node lists in their client ketama rings?</strong></summary>
+
+They route the same key to different Memcached nodes, causing cache misses, duplicate stale copies, and missed invalidations.
+</details>
+
+<details>
+<summary><strong>4. Does Memcached support built-in persistence (RDB/AOF) or primary-replica failover?</strong></summary>
+
+No. Memcached is purely in-memory and volatile by design; a node restart starts empty.
+</details>
+
+<details>
+<summary><strong>5. How does Memcached support optimistic concurrency without locks or Lua scripts?</strong></summary>
+
+Using `CAS` (Compare-And-Swap) tokens: `gets` returns a version token, and `cas` updates the key only if that token has not changed.
+</details>
+
+<details>
+<summary><strong>6. Why is Redis usually the safer default for teams that aren't sure yet?</strong></summary>
+
+Redis covers both simple KV caching and richer needs (sorted sets, hashes, Lua atomics, Sentinel/Cluster HA, optional persistence) in one widely supported operational model.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 <details>
@@ -411,27 +493,27 @@ More to configure (persistence, memory policy, failover) than you need. Turn unu
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                      MEMCACHED vs REDIS  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   Memcached = simple volatile multithreaded KV. Redis = data structures + HA toolbox.
-
-MEMCACHED     slabs · client ketama · no persist/repl · incr/CAS · 1MB items
-REDIS         structures · Lua · RDB/AOF · Sentinel/Cluster · 1 command thread
-PICK          Pure blobs / big many-core → Memcached    Richer / default → Redis
-SLABS         Watch stats slabs; calcification = free mem in wrong class; enable rebalancer
-SCALE         MC: client ring (±1/N on change)   Redis: Cluster slots or multi-instance
-ANTI-PATTERNS X choose by hype   X mismatched client rings   X Redis persistence "just in case"
-              X expect MC to survive restart   X >1MB in Memcached
-====================================================================================================
-```
+> [!cheatsheet] Memcached vs Redis — Master Cheat Sheet
+> ### 1. Core Comparison
+> - **Memcached:** Multithreaded, volatile KV blobs (≤ 1 MB), slab allocator, `CAS`/`INCR`, client-side ketama sharding, zero built-in persistence/HA.
+> - **Redis:** Single-threaded command loop, rich data structures (`hash`/`zset`/`stream`), Lua atomicity, RDB/AOF persistence, Sentinel/Cluster HA.
+>
+> ### 2. Decision & Operations Guide
+> - **Pick Memcached:** Pure opaque blob caching on big many-core hosts where volatility is acceptable and simplicity wins.
+> - **Pick Redis (default):** Need data structures, atomic multi-step Lua, TTL/eviction flexibility, or built-in HA/sharding.
+> - **Memcached slabs:** Watch `stats slabs`; enable slab automove/rebalancer to prevent calcification.
+>
+> ### 3. Production Checklist
+> - [ ] Keep all app servers' Memcached ketama node lists identical (service discovery / config sync)
+> - [ ] Never store >1 MB items in Memcached (compress or chunk, or use another store)
+> - [ ] Enable Redis persistence only when needed—don't pay `fork()` COW overhead on a pure volatile cache
+> - [ ] Monitor per-slab evictions in Memcached, not just total memory used
 
 ---
 
 ## Free PDF notes
 
-[SD-F-015.pdf](https://backendroadmap.com/notes/system-design/SD-F-015.pdf)
+[SD-F-015.pdf](/notes/system-design/SD-F-015.pdf)
 
 ---
 

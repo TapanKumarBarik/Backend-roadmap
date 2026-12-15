@@ -1,0 +1,213 @@
+{
+  "title": "Consistent Hashing Explained",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/06-load-balancing/05-consistent-hashing-explained/README.md",
+  "description": "Hash rings, virtual nodes, key movement math (1/N), Rendezvous/Jump/Maglev hashing, and hot-key mitigation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does modulo hashing (`hash(key) % N`) cause a massive cache miss storm when scaling from 8 to 9 nodes?",
+      "options": [
+        { "id": "a", "text": "Changing N remaps roughly 8/9 (~89%) of all keys, sending a flood of misses to the origin database" },
+        { "id": "b", "text": "Modulo hashing only works for prime numbers" },
+        { "id": "c", "text": "It deletes all keys in the database" },
+        { "id": "d", "text": "It forces every client to reopen TLS connections" }
+      ],
+      "answer": ["a"],
+      "explanation": "Almost every key's `hash(key) % 9` differs from `hash(key) % 8`, causing ~89% of cached keys to miss simultaneously."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "On a consistent hash ring with N nodes, roughly what fraction of keys move when you add one new node?",
+      "options": [
+        { "id": "a", "text": "About 1 / (N + 1)" },
+        { "id": "b", "text": "About N / (N + 1)" },
+        { "id": "c", "text": "50%" },
+        { "id": "d", "text": "100%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only the keys falling in the new node's clockwise arc (~1/(N+1) of the ring) change owners."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How is a key's owner determined on a consistent hash ring?",
+      "options": [
+        { "id": "a", "text": "Hash the key to a ring position and walk clockwise to the first server point" },
+        { "id": "b", "text": "Pick the server with the fewest active connections" },
+        { "id": "c", "text": "Divide the key length by the number of servers" },
+        { "id": "d", "text": "Always route to the server with the lowest IP address" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both keys and servers (via vnodes) are hashed onto the same circular space; the next server clockwise owns the key."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the primary purpose of virtual nodes (100–200 per physical server) on a hash ring?",
+      "options": [
+        { "id": "a", "text": "Even out ring arc sizes, spread a failed node's load across many survivors, and support server weights" },
+        { "id": "b", "text": "Encrypt cache keys with AES-256" },
+        { "id": "c", "text": "Eliminate the need for network sockets" },
+        { "id": "d", "text": "Make key lookups O(N^2)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Virtual nodes prevent lopsided arcs and ensure a dead server's keys are shared across all remaining nodes instead of overloading one neighbor."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you give a server with twice the RAM twice as many keys on a consistent hash ring?",
+      "options": [
+        { "id": "a", "text": "Assign it twice as many virtual nodes on the ring" },
+        { "id": "b", "text": "Use `hash(key) % 2` instead" },
+        { "id": "c", "text": "Hash its keys with SHA-512 instead of MD5" },
+        { "id": "d", "text": "Place all its vnodes at position 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Key ownership share is proportional to the number of vnodes a physical server places on the ring."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Consistent hashing automatically eliminates hot-key overload when one celebrity key receives 50% of all traffic.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A single key still hashes to one point and one owner node. Hot keys require replication, local L1 caching, or key splitting."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the lookup time complexity of Rendezvous (Highest Random Weight) hashing vs a sorted binary-search hash ring?",
+      "options": [
+        { "id": "a", "text": "Rendezvous is O(N) per lookup; a sorted ring with V vnodes is O(log(N * V))" },
+        { "id": "b", "text": "Rendezvous is O(1); a ring is O(N^2)" },
+        { "id": "c", "text": "Both are O(N!)" },
+        { "id": "d", "text": "Rendezvous is O(log N); a ring is O(N)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rendezvous computes score(server, key) for all N servers; a sorted ring uses binary search."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the key limitation of Jump Consistent Hash?",
+      "options": [
+        { "id": "a", "text": "Buckets are numbered 0..N-1, so you cannot remove an arbitrary middle node without renumbering" },
+        { "id": "b", "text": "It requires storing 10,000 virtual nodes per server" },
+        { "id": "c", "text": "It moves 90% of keys when adding a bucket" },
+        { "id": "d", "text": "It only works with string bucket names" }
+      ],
+      "answer": ["a"],
+      "explanation": "Jump hash is tiny and fast (O(ln N) time, O(1) memory) but only supports growing or shrinking N at the end."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens if two cache clients or LB nodes disagree on the active membership list of the hash ring?",
+      "options": [
+        { "id": "a", "text": "They compute different owners for the same key, causing phantom cache misses and duplicate fills" },
+        { "id": "b", "text": "The ring automatically merges both lists" },
+        { "id": "c", "text": "Key movement drops to 0%" },
+        { "id": "d", "text": "MD5 hashes become non-deterministic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consistent hashing requires consistent node membership and the same hash function across all callers."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Dynamo- or Cassandra-style replication with replication factor R, how are replica nodes chosen on the ring?",
+      "options": [
+        { "id": "a", "text": "Walk clockwise and pick the next R distinct physical nodes" },
+        { "id": "b", "text": "Pick R random nodes on every write" },
+        { "id": "c", "text": "Store all R copies on the first R vnodes even if they belong to the same server" },
+        { "id": "d", "text": "Always store replicas on nodes 0, 1, and 2" }
+      ],
+      "answer": ["a"],
+      "explanation": "Skipping duplicate vnodes of the same physical host (or rack/AZ) ensures true fault isolation across R distinct nodes."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which technique protects the origin database from a thundering herd during the ~1/N key misses of a ring resize?",
+      "options": [
+        { "id": "a", "text": "Request coalescing (singleflight) plus gradual off-peak resizes" },
+        { "id": "b", "text": "Switching to modulo hashing during peak hours" },
+        { "id": "c", "text": "Reducing virtual nodes to 1 per server" },
+        { "id": "d", "text": "Disabling cache TTLs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Singleflight collapses concurrent misses for the same key into a single origin query, and off-peak resizes minimize impact."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is Google's Maglev hashing designed for?",
+      "options": [
+        { "id": "a", "text": "Building fixed-size preference lookup tables for fast, consistent packet load balancing" },
+        { "id": "b", "text": "Replacing TCP with UDP" },
+        { "id": "c", "text": "Compressing HTTP headers" },
+        { "id": "d", "text": "Generating TLS certificates" }
+      ],
+      "answer": ["a"],
+      "explanation": "Maglev builds a lookup table from backend preference lists so LBs get O(1) forwarding with minimal disruption on backend changes."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Going from 100 to 101 servers, roughly what percentage of keys move under modulo hashing vs consistent hashing?",
+      "options": [
+        { "id": "a", "text": "Modulo moves ~99%; consistent hashing moves ~1%" },
+        { "id": "b", "text": "Modulo moves ~1%; consistent hashing moves ~99%" },
+        { "id": "c", "text": "Both move ~50%" },
+        { "id": "d", "text": "Both move ~1%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Modulo remaps N/(N+1) = 100/101 (~99%), whereas consistent hashing moves 1/(N+1) = 1/101 (~1%)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is Ketama?",
+      "options": [
+        { "id": "a", "text": "A widely used consistent hashing ring algorithm popularized by Memcached clients" },
+        { "id": "b", "text": "A Layer 4 hardware switch" },
+        { "id": "c", "text": "An HTTP cookie attribute" },
+        { "id": "d", "text": "A Linux kernel VRRP daemon" }
+      ],
+      "answer": ["a"],
+      "explanation": "Libketama uses MD5-based virtual nodes on a sorted ring to distribute Memcached keys evenly."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "If you use consistent hashing for a persistent stateful store (not just a cache), adding a node requires migrating the ~1/N moved keys to their new owner.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Caches simply miss and refill from the origin, but authoritative stores must actively stream/rebalance the ~1/N moved partitions."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which metric best detects a resize miss stampede in production?",
+      "options": [
+        { "id": "a", "text": "Cache miss rate and origin DB QPS spiked specifically during membership changes" },
+        { "id": "b", "text": "Weekly average cache hit ratio" },
+        { "id": "c", "text": "Total number of vnodes configured" },
+        { "id": "d", "text": "TLS handshake duration" }
+      ],
+      "answer": ["a"],
+      "explanation": "A steady-state weekly average hides brief, severe miss spikes during node additions or removals."
+    }
+  ]
+}

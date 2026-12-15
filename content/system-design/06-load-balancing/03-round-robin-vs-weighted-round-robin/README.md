@@ -1,15 +1,34 @@
 # Lesson 03: Round Robin vs Weighted Round Robin — When Taking Turns Fails
 
-> **Prerequisites:** [Lesson 02: Layer 4 vs Layer 7](../02-layer-4-vs-layer-7-load-balancing/README.md).  
-> **Estimated Reading Time:** 28–32 minutes  
-> **Target Audience:** Backend engineers configuring simple, fair algorithms for similar short requests.  
-> **Free PDF Notes:** [Download SD-G-003.pdf](https://backendroadmap.com/notes/system-design/SD-G-003.pdf)
+<!-- hero: hld -->
+**Track 06: Load Balancing · Lesson 3 of 14** · Prerequisites: [Lesson 02: Layer 4 vs Layer 7 Load Balancing](../02-layer-4-vs-layer-7-load-balancing/README.md)
 
-> [!NOTE]
-> **In one line:** Round robin hands requests to backends in turn — simple and fair for similar servers and short requests. Weighted round robin gives bigger servers a bigger share. Both count **requests**, not **work**, so use load-aware algorithms when requests vary.
+> [!sixty]
+> 1. **Round robin counts requests, not work.** It cycles through healthy servers in order—ideal when servers are identical and requests are short and uniform.
+> 2. **Weighted RR scales heterogeneous pools.** Give larger servers or canary deployments proportional shares ($\text{share}_i = w_i / \sum w$), and set weight to `0` to drain a node.
+> 3. **Use Smooth WRR to prevent bursts.** Naive WRR can send consecutive requests to a heavy node (`A, B, C, C`), whereas NGINX-style Smooth WRR interleaves them (`C, A, C, B`).
+> 4. **Mixed workloads break round robin.** If one endpoint runs 20 ms lookups and another runs 5 s reports, a single backend can hit 100% CPU while request counts look equal.
+> 5. **Randomize starting pointers across LB replicas.** Multiple LB nodes starting at index `0` can synchronize and herd onto the same backend in lockstep.
 
 > [!TIP]
-> **The Golden Rule of Round Robin:** Equal request counts ≠ equal load. If work duration varies (reports, streams, uploads), switch to least connections / P2C (lesson 4).
+> **Free PDF Notes:** [Download SD-G-003.pdf](/notes/system-design/SD-G-003.pdf)
+
+## Roadmap
+
+Round robin is the default starting point for load balancing, but knowing exactly when equal request counts produce unequal server load prevents subtle CPU saturation incidents.
+
+After this lecture you will be able to:
+- Implement both plain Round Robin and NGINX-style Smooth Weighted Round Robin.
+- Size weights from measured load-test throughput rather than raw vCPU marketing labels.
+- Configure weighted canary rollouts (e.g., 5% / 95%) and zero-downtime weight-0 draining.
+- Explain why high variance in request service time ($\text{Var}(S)$) or long-lived connections causes Round Robin to fail.
+- Prevent multi-LB pointer synchronization by randomizing start indices or switching to P2C.
+
+> [!key]
+> Round robin distributes requests in cyclic order and weighted round robin allocates shares proportional to server weights—both count requests rather than active work, so switch to least connections or P2C whenever request costs vary.
+
+> [!model]
+> **Mental Model — Supermarket Checkout Lines:** Round robin is a host assigning shoppers strictly one-by-one to lanes 1, 2, 3, 1, 2, 3. If every shopper has 5 items, all lanes move evenly. If two shoppers happen to have overflowing carts (expensive report queries), Lane 2 backs up while Lanes 1 and 3 sit empty—even though every cashier served the exact same number of customers.
 
 ---
 
@@ -312,6 +331,9 @@ upstream api {
 
 ---
 
+> [!pitfall]
+> **Common Pitfall — Equal Counts Blindness:** Pool-wide RPS graphs look completely flat under Round Robin even while one backend hits 100% CPU from a burst of slow report queries. Always pair request-count metrics with per-backend active requests and CPU utilization.
+
 ## 13. Common Mistakes to Avoid
 
 - RR for wildly different request costs.
@@ -428,24 +450,90 @@ Set weight to 0 so it gets no new requests, then wait for in-flight ones.
 
 ## 16. One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-               ROUND ROBIN / WEIGHTED RR (SD-G-003)  —  MASTER CHEAT SHEET
-====================================================================================================
-RR         Next healthy backend in turn
-WRR        share_i = w_i / Σw · Smooth WRR interleaves (avoid C,C bursts)
-MATH       Counts REQUESTS not WORK · Var(S) → unequal CPU under equal counts
-USE        Similar servers + short uniform APIs · Canary via weights · Drain = weight 0
-SWITCH     Variable work → least connections / P2C (SD-G-004)
-ANTI       X RR for reports/streams   X stale weights   X synced LB pointers
-====================================================================================================
-```
+> [!cheatsheet] Round Robin vs Weighted Round Robin — Master Cheat Sheet
+> ### 1. Core Algorithms
+> - **Round Robin (RR):** Cycles through healthy backends in order; best for identical servers + short uniform requests.
+> - **Weighted RR (WRR):** Allocates $\text{share}_i = w_i / \sum w_j$ for mixed instance sizes or canary rollouts.
+> - **Smooth WRR:** Adds $w_i$ to `current_i`, picks max, subtracts $W = \sum w_j$ to interleave picks and avoid bursts.
+>
+> ### 2. Common Patterns
+> - **Mixed Pool:** Two 4-core + one 8-core server $\rightarrow$ weights `1, 1, 2` (25% / 25% / 50%).
+> - **Canary Release:** Weight `5` on new version vs `95` on stable version.
+> - **Graceful Drain:** Set weight to `0`, wait for in-flight requests, then stop.
+>
+> ### 3. Failure Modes
+> - **Variance Trap:** High $\text{Var}(S)$ (e.g., reports + lookups) causes CPU skew under equal request counts.
+> - **Pointer Sync:** Multiple LB nodes starting at index `0` clump on the same backend.
+>
+> ### 4. Production Checklist
+> - [ ] Use Smooth WRR (default in NGINX) for weighted pools
+> - [ ] Set weights from load-test throughput, not vCPU labels alone
+> - [ ] Randomize initial pointer index across multi-node LB fleets
+> - [ ] Switch to Least Connections / P2C when request durations vary
+
+---
+
+## Interview questions
+
+> [!interview]
+> **When does Round Robin fail even when every backend receives the exact same number of requests?**  
+> When request service times have high variance (e.g., 5 ms lookups mixed with 5 s PDF exports) or when connections are long-lived (WebSockets/gRPC). Equal request counts do not guarantee equal CPU or memory work.
+
+> [!interview]
+> **What problem does Smooth Weighted Round Robin solve over naive Weighted Round Robin?**  
+> Naive WRR can send consecutive bursts to a high-weight server (e.g., `A, B, C, C`), creating micro-spikes. Smooth WRR interleaves selections (`C, A, C, B`) so traffic arrives at a steady rate proportional to weight.
+
+> [!interview]
+> **If you run 8 stateless NGINX load balancers all using Round Robin, what subtle clumping bug can happen?**  
+> Each LB maintains its own local index pointer. If they start at index `0` at the same time under similar traffic, they can synchronize and hit the same backend simultaneously. Randomize the starting index or use P2C.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Round Robin vs Weighted Round Robin Quiz](/practice/quizzes/lb-round-robin-vs-weighted-round-robin/).
+
+<details>
+<summary><strong>1. In a pool of two 4-core servers and one 8-core server, what weights give 25% / 25% / 50% traffic shares?</strong></summary>
+
+Weights `1, 1, 2` (total weight `4`, so `1/4 = 25%`, `1/4 = 25%`, `2/4 = 50%`).
+</details>
+
+<details>
+<summary><strong>2. In NGINX Smooth WRR, what happens in each selection step?</strong></summary>
+
+Each healthy backend adds its `weight` to `current`, the backend with the highest `current` is chosen, and the total sum of weights $W$ is subtracted from that chosen backend's `current`.
+</details>
+
+<details>
+<summary><strong>3. Why does Round Robin fail to rebalance long-lived WebSocket connections over time?</strong></summary>
+
+Round Robin only runs when the connection is initially opened; once established, the socket stays pinned to that backend regardless of how busy it later becomes.
+</details>
+
+<details>
+<summary><strong>4. How do you drain traffic from a backend using Weighted Round Robin?</strong></summary>
+
+Set its weight to `0` so it receives no new requests, wait for in-flight requests to finish, and then shut it down.
+</details>
+
+<details>
+<summary><strong>5. If a backend is slow (2 s responses) but still passes its `/healthz` check, what does Round Robin do?</strong></summary>
+
+It keeps sending an equal share of requests to that slow backend, degrading latency for that fraction of users until outlier detection or load-aware routing intervenes.
+</details>
+
+<details>
+<summary><strong>6. What is the safest way to determine weights for heterogeneous instance types?</strong></summary>
+
+Measure actual throughput under a representative load test rather than trusting marketing vCPU counts alone.
+</details>
 
 ---
 
 ## Free PDF notes
 
-[SD-G-003.pdf](https://backendroadmap.com/notes/system-design/SD-G-003.pdf)
+[SD-G-003.pdf](/notes/system-design/SD-G-003.pdf)
 
 ---
 

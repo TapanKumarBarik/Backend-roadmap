@@ -1,0 +1,213 @@
+{
+  "title": "Load Shedding & Traffic Shaping",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/06-load-balancing/10-load-shedding-traffic-shaping/README.md",
+  "description": "Preventing congestion collapse, preserving goodput, priority tiers, adaptive concurrency, LIFO queues, and full-jitter client backoff.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens to useful throughput (goodput) when an un-shedded server receives 2x–3x its capacity?",
+      "options": [
+        { "id": "a", "text": "Goodput collapses toward zero as queues grow, clients time out, and servers process abandoned work" },
+        { "id": "b", "text": "Goodput doubles automatically" },
+        { "id": "c", "text": "Goodput stays flat at 100% of capacity with zero timeouts" },
+        { "id": "d", "text": "CPU usage drops to 0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Congestion collapse occurs when servers spend 100% of their CPU on requests whose callers have already timed out and retried."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does load shedding differ from per-client rate limiting?",
+      "options": [
+        { "id": "a", "text": "Load shedding protects the server when aggregate demand exceeds capacity; rate limiting caps each client fairly" },
+        { "id": "b", "text": "Load shedding only works on UDP; rate limiting only works on HTTP" },
+        { "id": "c", "text": "Rate limiting returns 503; load shedding returns 200" },
+        { "id": "d", "text": "They are identical" }
+      ],
+      "answer": ["a"],
+      "explanation": "Even if every individual client stays within its rate limit, a million concurrent clients can still overload the server, requiring load shedding."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which HTTP status code and header should an overloaded gateway return when shedding excess requests?",
+      "options": [
+        { "id": "a", "text": "503 Service Unavailable (or 429) with a `Retry-After` header" },
+        { "id": "b", "text": "200 OK with an empty body" },
+        { "id": "c", "text": "301 Moved Permanently" },
+        { "id": "d", "text": "404 Not Found" }
+      ],
+      "answer": ["a"],
+      "explanation": "A fast `503`/`429` with `Retry-After` tells cooperative clients to back off instead of hammering immediately."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In a three-tier priority scheme (0 = checkout/login, 1 = search, 2 = analytics/recs), which tier should be shed first?",
+      "options": [
+        { "id": "a", "text": "Tier 2 (analytics and recommendations)" },
+        { "id": "b", "text": "Tier 0 (checkout and payments)" },
+        { "id": "c", "text": "All tiers equally at random" },
+        { "id": "d", "text": "Tier 1 before Tier 2" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shedding low-value beacons/recommendations first preserves capacity for revenue-critical checkout and login flows."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should an overloaded queue switch from FIFO (oldest-first) to LIFO (newest-first)?",
+      "options": [
+        { "id": "a", "text": "The oldest queued requests have likely already timed out on the client; serving newest requests maximizes goodput" },
+        { "id": "b", "text": "LIFO uses less RAM than FIFO" },
+        { "id": "c", "text": "FIFO cannot be implemented in Go or Python" },
+        { "id": "d", "text": "LIFO eliminates the need for `Retry-After`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Processing stale requests whose clients already disconnected wastes capacity."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does adaptive concurrency control work?",
+      "options": [
+        { "id": "a", "text": "It shrinks the in-flight concurrency limit when p99 latency rises and grows it when latency is flat" },
+        { "id": "b", "text": "It sets concurrency to infinity during peaks" },
+        { "id": "c", "text": "It doubles the queue size every second" },
+        { "id": "d", "text": "It restarts the server whenever CPU hits 80%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Inspired by TCP congestion control, adaptive concurrency finds the knee of the latency curve automatically."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why must clients add full jitter to exponential backoff when retrying?",
+      "options": [
+        { "id": "a", "text": "To spread out retry waves in time instead of 10,000 clients retrying at the exact same millisecond" },
+        { "id": "b", "text": "To encrypt the retry payload" },
+        { "id": "c", "text": "To bypass gateway rate limits" },
+        { "id": "d", "text": "To reduce DNS TTL to zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "Full jitter turns a synchronized thundering herd into a smooth, manageable retry rate."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "CPU utilization alone is a reliable signal to tell whether your system is in congestion collapse.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "During collapse, CPU is 100% busy working on abandoned requests while goodput is near zero. Track queue depth, p99 latency, and goodput by tier."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is 'goodput'?",
+      "options": [
+        { "id": "a", "text": "Useful completed throughput that clients actually receive before timing out" },
+        { "id": "b", "text": "Total raw network bytes transmitted including retries" },
+        { "id": "c", "text": "Peak CPU utilization percentage" },
+        { "id": "d", "text": "Number of `503` responses per second" }
+      ],
+      "answer": ["a"],
+      "explanation": "Goodput measures real business/user completions rather than wasted busywork."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Where should load shedding ideally happen first?",
+      "options": [
+        { "id": "a", "text": "As early as possible (at the edge / API gateway) before requests hit expensive app CPU and DB locks" },
+        { "id": "b", "text": "Inside the database storage engine after running a full table scan" },
+        { "id": "c", "text": "Only after the response is serialized" },
+        { "id": "d", "text": "Never—always accept every request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rejecting at the edge costs microseconds; rejecting after doing DB work wastes the very resources you are trying to protect."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a virtual waiting room used for during flash sales or ticket on-sales?",
+      "options": [
+        { "id": "a", "text": "Absorbing huge bursts at the edge and admitting users into the checkout flow at a steady, safe rate" },
+        { "id": "b", "text": "Storing user passwords in local server RAM" },
+        { "id": "c", "text": "Disabling TLS for VIP users" },
+        { "id": "d", "text": "Running database migrations during peak" }
+      ],
+      "answer": ["a"],
+      "explanation": "A waiting room shields origin checkout servers from 10x–50x on-sale stampedes."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why shouldn't intentional Tier-2 shed `503`s trigger the same pager alert as Tier-0 checkout `500`s?",
+      "options": [
+        { "id": "a", "text": "Intentional shedding is the safety valve working as designed; mixing them hides whether critical goodput is healthy" },
+        { "id": "b", "text": "Prometheus cannot count `503` status codes" },
+        { "id": "c", "text": "Tier-0 endpoints never return errors" },
+        { "id": "d", "text": "Clients treat `503` as `200 OK`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Track SLOs and error budgets per priority tier so shedding analytics doesn't look like a checkout outage."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the priority admit formula `admit(p, rho) = rho < L_p` with `L_0=1.20, L_1=0.95, L_2=0.80`, what happens at `rho = 0.90`?",
+      "options": [
+        { "id": "a", "text": "Tier 2 is shed; Tiers 0 and 1 are admitted" },
+        { "id": "b", "text": "All three tiers are shed" },
+        { "id": "c", "text": "Only Tier 2 is admitted" },
+        { "id": "d", "text": "Tier 0 is shed first" }
+      ],
+      "answer": ["a"],
+      "explanation": "0.90 >= 0.80 (Tier 2 shed), while 0.90 < 0.95 and 1.20 (Tiers 1 and 0 admitted)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the best early warning metric that a service is approaching overload?",
+      "options": [
+        { "id": "a", "text": "Rising queue depth / queue age and in-flight concurrency" },
+        { "id": "b", "text": "Disk free space" },
+        { "id": "c", "text": "TLS certificate expiration" },
+        { "id": "d", "text": "DNS TTL value" }
+      ],
+      "answer": ["a"],
+      "explanation": "Queue depth and age climb immediately when arrival rate exceeds service rate, before timeouts hit."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Load-shedding paths should be chaos- and load-tested before peak events like Black Friday.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Untested shedding configs often fail open, shed the wrong tier, or omit `Retry-After` when an actual peak hits."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How does backpressure differ from admission control?",
+      "options": [
+        { "id": "a", "text": "Admission control rejects excess work at the door; backpressure slows upstream producers (e.g., TCP window, consumer lag)" },
+        { "id": "b", "text": "Backpressure always returns HTTP 404" },
+        { "id": "c", "text": "Admission control only works in Kafka" },
+        { "id": "d", "text": "They are exact synonyms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Backpressure propagates slowdown to producers; admission control sheds excess requests immediately."
+    }
+  ]
+}

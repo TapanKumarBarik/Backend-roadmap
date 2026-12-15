@@ -1,15 +1,34 @@
 # Lesson 10: Load Shedding & Traffic Shaping — Survive Overload (Black Friday)
 
-> **Prerequisites:** [Lesson 09: Reverse Proxy Config in Production](../09-reverse-proxy-config-in-production/README.md), [Lesson 01: Load Balancer Fundamentals](../01-load-balancer-fundamentals/README.md), and [Load Balancing Overview](../README.md) (Lesson 10 of 14).  
-> **Estimated Reading Time:** 28–35 minutes  
-> **Target Audience:** Backend engineers and SREs preparing for traffic peaks, designing admission control and priority tiers, and explaining why accepting everything under overload collapses goodput.  
-> **Free PDF Notes:** [Download SD-G-010.pdf](https://backendroadmap.com/notes/system-design/SD-G-010.pdf) · [Phase 3 Notes (PDF)](https://backendroadmap.com/notes/system-design/Phase3_Notes.pdf)
+<!-- hero: hld -->
+**Track 06: Load Balancing · Lesson 10 of 14** · Prerequisites: [Lesson 09: Reverse Proxy Config in Production](../09-reverse-proxy-config-in-production/README.md), [Lesson 01: Load Balancer Fundamentals](../01-load-balancer-fundamentals/README.md)
 
-> [!NOTE]
-> **In one line:** under overload, accepting everything makes everything fail. Shed load early with fast rejections, prioritize critical traffic, cap in-flight work and queues, use adaptive concurrency limits, and make clients back off with jitter.
+> [!sixty]
+> 1. **Accepting everything collapses goodput.** Past capacity $C$, unbounded queues spike latency, clients time out and retry, and servers burn 100% CPU finishing work for departed users ($G \to 0$).
+> 2. **Shed early and cheaply with `503` + `Retry-After`.** Rejecting excess requests at the edge costs microseconds, keeping useful throughput near $C$ for admitted traffic.
+> 3. **Shed by priority tier.** Protect Tier 0 (`checkout`, `payments`, `login`) up to 120% headroom while shedding Tier 2 (`analytics`, `recommendations`) at 80% load.
+> 4. **Use adaptive concurrency & LIFO under overload.** Shrink concurrency limits automatically when p99 latency climbs (like TCP congestion control), and serve newest requests first because old queued ones are already abandoned.
+> 5. **Pair shedding with client backoff + full jitter.** Clients must honor `Retry-After`, add random jitter to avoid synchronized retry waves, and stay within a retry budget.
 
 > [!TIP]
-> **The Golden Rule of Load Shedding:** A fast `503`/`429` with `Retry-After` is kinder than a slow nothing. Prefer **admission control at the edge**, shed analytics before checkout, prefer **newest-first** under overload (old requests are abandoned), and never run unbounded queues into a peak you have not load-tested.
+> **Free PDF Notes:** [Download SD-G-010.pdf](/notes/system-design/SD-G-010.pdf) · [Phase 3 Notes (PDF)](/notes/system-design/Phase3_Notes.pdf)
+
+## Roadmap
+
+When Black Friday or a viral spike hits 3× capacity, load shedding and traffic shaping are the difference between serving 100% of your capacity cleanly versus collapsing to zero useful sales.
+
+After this lecture you will be able to:
+- Explain why goodput collapses to near zero without admission control once offered load $\lambda > C$.
+- Design priority tiers (Critical, Important, Sheddable) with distinct load thresholds and fast `503`/`429` + `Retry-After` rejections.
+- Distinguish static concurrency caps from adaptive concurrency limits (Netflix/Envoy) and FIFO vs LIFO (newest-first) queueing.
+- Prevent synchronized retry waves using exponential backoff with full jitter and client retry budgets.
+- Separate intentional load-shedding `503`s from unexpected error SLOs and test shedding paths before peak events.
+
+> [!key]
+> Under overload, accepting every request causes congestion collapse—shed excess work early and cheaply by priority tier (`503` + `Retry-After`), cap in-flight concurrency adaptively, serve newest-first under pressure, and require jittered client backoff so goodput stays near capacity.
+
+> [!model]
+> **Mental Model — Restaurant Door Policy:** A restaurant with 50 seats does not cram 300 diners into the kitchen and serve nobody. It seats 50 guests and politely turns others away at the door with a wait estimate (`503` + `Retry-After`), prioritizing confirmed reservations (`checkout`) over walk-in appetizers (`analytics`).
 
 ---
 
@@ -459,6 +478,9 @@ Expect `503`; in production also assert `Retry-After`.
 
 ---
 
+> [!pitfall]
+> **Common Pitfall — Unbounded Queues & Undifferentiated SLOs:** Letting queues grow to 40 seconds means servers spend 100% CPU processing requests whose browsers timed out at 30 seconds. Also, never lump intentional Tier-2 shed `503`s into your Tier-0 checkout error-budget alert—track goodput and error SLOs per priority tier.
+
 ## Common Mistakes to Avoid
 
 - Unbounded queues.
@@ -573,32 +595,91 @@ It increases the limit while latency is flat and decreases it when latency rises
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                 LOAD SHEDDING & TRAFFIC SHAPING  —  CHEAT SHEET (SD-G-010)
-====================================================================================================
-IN ONE LINE   Reject some work early so critical work survives; goodput > busy CPU
+> [!cheatsheet] Load Shedding & Traffic Shaping — Master Cheat Sheet
+> ### 1. Overload Spiral vs. Goodput
+> - **Without Shedding:** $\lambda \gg C \implies$ queues grow $\rightarrow$ timeouts + retries $\rightarrow$ goodput $G(\lambda) \to 0$.
+> - **With Shedding:** Admit up to $C$ $\implies G(\lambda) \approx \min(\lambda, C)$.
+>
+> ### 2. Priority Tiers ($\text{admit}(p, \rho) = \rho < L_p$)
+> - **Tier 0 (Critical):** Checkout, payments, login ($L_0 = 1.20$, protect to the end).
+> - **Tier 1 (Important):** Search, product pages ($L_1 = 0.95$).
+> - **Tier 2 (Sheddable):** Analytics beacons, recommendations ($L_2 = 0.80$, shed first).
+>
+> ### 3. Shaping & Adaptive Controls
+> - **Edge Reject:** Fast `503`/`429` + `Retry-After: 1–5s` (much cheaper than DB work).
+> - **Adaptive Concurrency:** Shrink in-flight limit when p99 rises (TCP-like congestion control).
+> - **Queue Order:** LIFO / newest-first under overload (oldest queued requests are already abandoned).
+> - **Client Recovery:** Full jitter backoff (`uniform(0, min(cap, base * 2^i))`) + $\le 10\text{–}20\%$ retry budget.
+>
+> ### 4. Production Checklist
+> - [ ] Cap queue depth and in-flight concurrency at both gateway and service
+> - [ ] Classify routes into priority tiers and shed Tier 2 before Tier 0
+> - [ ] Return `503`/`429` with `Retry-After` and require full-jitter backoff on clients
+> - [ ] Load-test shedding paths before peak events and alert on goodput by tier
 
-SPIRAL        overload → queues → latency → timeouts/retries → collapse
-FIX           shed early (503/429 + Retry-After) · priority tiers · cap inflight/queues
+---
 
-PRIORITY      0 checkout/login  1 search  2 analytics/recs (shed first)
-ADAPTIVE      shrink concurrency when p99 rises (TCP-like)
-CLIENTS       full jitter backoff · retry budget · honor Retry-After
-SERVE         newest-first under overload (abandon old work)
+## Interview questions
 
-MATH          with shed: G≈min(λ,C)   without: G→0 as λ≫C
+> [!interview]
+> **Why can 2× peak traffic cause useful throughput (goodput) to drop to 0.3× or 0?**  
+> Without admission control, queues grow past client timeouts. Browsers and callers time out and retry, adding even more load while servers burn 100% CPU finishing work for users who already left. Rejecting excess requests early at the edge keeps admitted work fast and preserves goodput near capacity $C$.
 
-ANTI-PATTERNS X unbounded queues  X sync retries  X shed checkout with beacons
-              X CPU-only signals  X untested peak behavior
-====================================================================================================
-```
+> [!interview]
+> **How does load shedding differ from rate limiting?**  
+> Rate limiting enforces per-client fairness (e.g., 100 req/s per API key) regardless of total server load. Load shedding protects the *server* when aggregate demand exceeds capacity, dropping low-priority traffic first so critical requests survive.
+
+> [!interview]
+> **Why should an overloaded queue switch from FIFO to LIFO (newest-first)?**  
+> Under severe overload, the oldest requests at the front of a FIFO queue have likely already exceeded the caller's timeout—processing them wastes CPU on abandoned work. Serving the newest requests first maximizes the chance that the client is still waiting for the response.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Load Shedding & Traffic Shaping Quiz](/practice/quizzes/lb-load-shedding-traffic-shaping/).
+
+<details>
+<summary><strong>1. In the priority admission rule (`Tier 0 = 1.20`, `Tier 1 = 0.95`, `Tier 2 = 0.80`), what happens at 85% load ($\rho = 0.85$)?</strong></summary>
+
+Tier 2 (analytics, recommendations) is shed immediately while Tier 1 (search) and Tier 0 (checkout) continue to be admitted.
+</details>
+
+<details>
+<summary><strong>2. Why is a fast `503` with `Retry-After` better than accepting every request into an unbounded queue?</strong></summary>
+
+A `503` takes microseconds and frees the server to complete admitted requests within SLO, whereas unbounded queues cause cascading timeouts and zero goodput.
+</details>
+
+<details>
+<summary><strong>3. How does adaptive concurrency control resemble TCP congestion control?</strong></summary>
+
+It gradually increases the concurrency limit while latency stays flat, and sharply decreases the limit as soon as p99 latency climbs.
+</details>
+
+<details>
+<summary><strong>4. Why must clients add full jitter to exponential backoff when retrying a `503`?</strong></summary>
+
+Without jitter, 10,000 failed clients all wait the exact same backoff duration and slam the server together in synchronized waves.
+</details>
+
+<details>
+<summary><strong>5. What is a "virtual waiting room" used for?</strong></summary>
+
+Holding excess users at the edge during extreme flash sales or ticket on-sales and admitting them at a controlled rate the origin checkout can sustain.
+</details>
+
+<details>
+<summary><strong>6. Why is CPU % alone a misleading metric during congestion collapse?</strong></summary>
+
+CPU can read 100% busy while actual business goodput (completed checkouts) is near zero because all CPU is spent on timed-out requests.
+</details>
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF: [SD-G-010.pdf](https://backendroadmap.com/notes/system-design/SD-G-010.pdf).
+Download these notes as a printable PDF: [SD-G-010.pdf](/notes/system-design/SD-G-010.pdf).
 
 ---
 

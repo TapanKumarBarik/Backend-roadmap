@@ -1,15 +1,34 @@
 # Lesson 14: Autoscaling Explained — Which Metric? (CPU vs RPS vs Queue Depth)
 
-> **Prerequisites:** [Lesson 13: Blue-Green & Canary Releases](../13-blue-green-deployments-canary-releases-with-weighted-traffic/README.md), [Lesson 10: Load Shedding & Traffic Shaping](../10-load-shedding-traffic-shaping/README.md), and [Load Balancing Overview](../README.md) (Lesson 14 of 14).  
-> **Estimated Reading Time:** 28–35 minutes  
-> **Target Audience:** Backend and platform engineers configuring HPA/KEDA/AWS target tracking, choosing scale signals for I/O-bound APIs vs queue workers, and avoiding scale-into-the-database-wall outages.  
-> **Free PDF Notes:** [Download SD-G-014.pdf](https://backendroadmap.com/notes/system-design/SD-G-014.pdf) · [Phase 3 Notes (PDF)](https://backendroadmap.com/notes/system-design/Phase3_Notes.pdf)
+<!-- hero: hld -->
+**Track 06: Load Balancing · Lesson 14 of 14** · Prerequisites: [Lesson 13: Blue-Green & Canary Releases](../13-blue-green-deployments-canary-releases-with-weighted-traffic/README.md), [Lesson 10: Load Shedding & Traffic Shaping](../10-load-shedding-traffic-shaping/README.md)
 
-> [!NOTE]
-> **In one line:** autoscaling adds and removes capacity automatically. Scale on the right signal (requests or concurrency per instance, latency, queue depth—not CPU alone), combine reactive, scheduled, and predictive scaling, scale up fast and down slowly, and remember that it can only add more of what you already have.
+> [!sixty]
+> 1. **Scale on the bottleneck signal, not CPU blindly.** CPU works for compute-bound services, but I/O-bound APIs saturate threads/connections long before CPU hits 70%—scale those on RPS/concurrency per pod, and scale async workers on queue depth.
+> 2. **Scale up fast, scale down slow.** Use a ~0 s scale-up stabilization window to catch spikes, and a ~300 s scale-down stabilization window to prevent flapping.
+> 3. **Combine reactive, scheduled, and predictive scaling.** Reactive HPA lags behind boot time; pre-warm before known 9 a.m. peaks (scheduled/predictive) and use warm pools to cut instance startup lag.
+> 4. **Never scale into a database wall.** Cap `maxPods <= DB_conn_budget / conns_per_pod`—adding 100 app pods in front of a saturated database only multiplies connection exhaustion and query contention.
+> 5. **Autoscaling adds more of what you already have.** It cannot fix a slow query, N+1 loop, or lock contention—it only scales healthy horizontal bottlenecks.
 
 > [!TIP]
-> **The Golden Rule of Autoscaling:** Pick the metric that reflects the **bottleneck**, set **min/max**, scale **up fast / down slow**, and load-test the scale-out path end-to-end—including downstream connection limits. Autoscaling cannot fix a slow query; it can multiply the damage.
+> **Free PDF Notes:** [Download SD-G-014.pdf](/notes/system-design/SD-G-014.pdf) · [Phase 3 Notes (PDF)](/notes/system-design/Phase3_Notes.pdf)
+
+## Roadmap
+
+Autoscaling closes the loop between load balancing and capacity, but picking the wrong metric or forgetting downstream limits turns elastic scaling into an expensive outage amplifier.
+
+After this lecture you will be able to:
+- Select the right autoscaling metric (CPU, RPS/concurrency per instance, queue depth, or latency) for compute-bound, I/O-bound, and async worker workloads.
+- Compute target replica counts using the HPA formula ($\text{desired} = \lceil \text{current} \times \text{metric} / \text{target} \rceil$) and queue-depth sizing.
+- Prevent thrashing/flapping with asymmetric scale-up (`~0 s`) vs scale-down (`~300 s`) stabilization windows.
+- Cap `maxReplicas` against downstream database connection budgets ($\text{maxPods} \le \text{DB\_conn\_budget} / \text{conns\_per\_pod}$).
+- Combine reactive scaling (HPA/KEDA) with scheduled/predictive pre-warming and warm pools for slow-booting workloads.
+
+> [!key]
+> Effective autoscaling matches the scaling signal to the true bottleneck (CPU for compute, RPS/concurrency for I/O APIs, queue depth for workers), scales up fast and down slowly, combines reactive with scheduled/predictive pre-warming, and caps `maxReplicas` before exhausting downstream databases.
+
+> [!model]
+> **Mental Model — Highway Toll Booths:** Scaling an I/O-bound API on CPU is like opening more highway toll booths only when the toll clerks start sweating—if the clerks are just waiting on a slow credit-card terminal (downstream DB), traffic backs up for miles while the clerks sit at 20% CPU. Count cars in line (concurrency/RPS) and make sure the highway bridge ahead (database) can actually hold the extra lanes.
 
 ---
 
@@ -359,6 +378,9 @@ Expected: `25` if each pod uses 20 conns against a 500 budget.
 
 ---
 
+> [!pitfall]
+> **Common Pitfall — Scaling Into the Database Wall & Sync Scale-to-Zero:** Setting `maxReplicas: 200` with 20 DB connections per pod lets HPA open 4,000 connections against a PostgreSQL instance capped at 500—crashing the entire site. Also, never scale synchronous user-facing APIs to zero (cold starts cause 10 s+ timeouts); reserve scale-to-zero for async KEDA queue workers.
+
 ## Common Mistakes to Avoid
 
 - Scaling on CPU for I/O-bound services.
@@ -474,33 +496,91 @@ No—it adds more of the same app instances and may even add database load. Fix 
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                         AUTOSCALING  —  CHEAT SHEET (SD-G-014)
-====================================================================================================
-IN ONE LINE   Scale on the bottleneck signal; fast up / slow down; min+max; mind the DB
+> [!cheatsheet] Autoscaling Explained — Master Cheat Sheet
+> ### 1. Choosing the Right Signal
+> - **CPU:** Compute-bound services (video transcoding, compression, ML inference).
+> - **RPS / In-Flight Concurrency:** I/O-bound APIs waiting on DB/HTTP calls.
+> - **Queue Depth (KEDA):** Async background workers; supports scale-to-zero safely.
+> - **Latency:** Noisy as a standalone trigger (can spike from a downstream DB).
+>
+> ### 2. Core Formulas
+> - **HPA:** $\text{desired} = \lceil \text{current} \times \text{metric} / \text{target} \rceil$.
+> - **Queue Sizing:** $\text{desired} = \lceil Q / \text{per\_pod} \rceil$.
+> - **DB Cap:** $\text{maxPods} \le \text{DB\_conn\_budget} / \text{conns\_per\_pod}$.
+>
+> ### 3. Modes & Stability
+> - **Reactive + Scheduled + Predictive:** Pre-warm before known peaks; use warm pools to cut boot lag.
+> - **Asymmetric Stabilization:** `scaleUp` $\approx 0\text{ s}$ (fast) · `scaleDown` $\approx 300\text{ s}$ (slow, avoids flapping).
+>
+> ### 4. Production Checklist
+> - [ ] Match scaling metric to the workload's true bottleneck (not CPU by default)
+> - [ ] Set `minReplicas` ($\ge 2$ for sync APIs) and `maxReplicas` bounded by DB limits
+> - [ ] Configure asymmetric stabilization (`0 s` up, `300 s` down) to prevent flapping
+> - [ ] Load-test the full scale-out path, including pod boot time and DB connection pools
 
-SIGNALS       CPU (CPU-bound) · RPS/concurrency (I/O API) · queue depth (workers) · latency (noisy)
-MODES         Reactive + scheduled + predictive · warm pools cut lag
+---
 
-MATH          desired = ceil(current × metric/target)
-              queue: desired = ceil(Q / per_pod)
-              maxPods ≤ DB_conn_budget / conns_per_pod
+## Interview questions
 
-BEHAVIOR      scaleUp stabilization ~0 · scaleDown ~300s · avoid flap
-KEDA          event-driven · scale to zero for async workers
+> [!interview]
+> **Why does CPU-based autoscaling fail for I/O-bound web APIs?**  
+> An I/O-bound API spends most of its time waiting on database queries, Redis, or external HTTP calls. Worker threads/connections saturate and p99 latency spikes while CPU sits at 25%, so a 70% CPU HPA target never triggers. Scale on in-flight concurrency or RPS per pod instead.
 
-LIMITS        Autoscaling adds more of what you have — cannot fix slow queries
-ANTI-PATTERNS X CPU-only for I/O APIs  X no max  X ignore warm-up
-              X scale into DB wall  X untested scale path  X sync API scale-to-zero
-====================================================================================================
-```
+> [!interview]
+> **How did autoscaling from 10 to 80 pods make a database-backed outage worse?**  
+> If each pod holds a pool of 20 DB connections, 80 pods attempt 1,600 connections against a database capped at 500, exhausting `max_connections` and amplifying lock contention. Always bound `maxReplicas <= DB_conn_budget / conns_per_pod` and use PgBouncer/connection pooling.
+
+> [!interview]
+> **Why should scale-up and scale-down stabilization windows be asymmetric?**  
+> Traffic spikes need immediate capacity (`scaleUp` stabilization $\approx 0\text{ s}$), whereas scaling down too aggressively causes thrashing (removing pods right before the next wave arrives) and wastes warm caches. A ~300 s scale-down cooldown keeps capacity steady.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Autoscaling Quiz](/practice/quizzes/lb-autoscaling-explained/).
+
+<details>
+<summary><strong>1. Using the HPA formula (`desired = ceil(current * metric / target)`), if you have 4 pods at 90 RPS/pod and your target is 50 RPS/pod, how many pods does HPA request?</strong></summary>
+
+`ceil(4 * 90 / 50) = ceil(7.2) = 8` pods.
+</details>
+
+<details>
+<summary><strong>2. Your PostgreSQL database allows 400 app connections total, and each pod opens a pool of 10 connections. What is the hard ceiling on `maxPods`?</strong></summary>
+
+`400 / 10 = 40` pods (unless you add a connection pooler like PgBouncer or shrink per-pod pool sizes).
+</details>
+
+<details>
+<summary><strong>3. Which autoscaler and metric fit an async Kafka/SQS consumer fleet that can safely scale to zero when idle?</strong></summary>
+
+**KEDA** scaling on **queue depth / consumer lag**.
+</details>
+
+<details>
+<summary><strong>4. Why shouldn't you rely purely on reactive autoscaling for a predictable 9:00 a.m. traffic surge when instances take 3 minutes to boot?</strong></summary>
+
+Reactive scaling only starts *after* the metric breaches at 9:00 a.m., leaving users degraded for 3+ minutes while instances boot. Combine with **scheduled** or **predictive** scaling (and warm pools).
+</details>
+
+<details>
+<summary><strong>5. Why is raw p99 latency risky as the sole autoscaling metric?</strong></summary>
+
+If p99 latency spikes because of a slow downstream database or external API, adding more app pods won't fix it and may worsen contention on that dependency.
+</details>
+
+<details>
+<summary><strong>6. Why should synchronous user-facing APIs avoid scaling to zero (`minReplicas: 0`)?</strong></summary>
+
+The first user request after idle must wait for container startup, runtime initialization, and cache warmup—causing multi-second cold-start timeouts.
+</details>
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF: [SD-G-014.pdf](https://backendroadmap.com/notes/system-design/SD-G-014.pdf).
+Download these notes as a printable PDF: [SD-G-014.pdf](/notes/system-design/SD-G-014.pdf).
 
 ---
 

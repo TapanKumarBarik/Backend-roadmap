@@ -1,0 +1,211 @@
+{
+  "title": "Multi-Level Caching (L1 + L2)",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/07-caching/18-multi-level-caching/README.md",
+  "description": "Combining in-process L1 caches with shared Redis L2 caches, calculating fleet RAM and staleness bounds, invalidating across pods with pub/sub or CLIENT TRACKING, and avoiding split-brain state.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary benefit of placing an in-process L1 cache in front of a shared Redis L2 cache?",
+      "options": [
+        { "id": "a", "text": "Hot reads finish in microseconds with zero network hops, cutting Redis QPS and tail latency" },
+        { "id": "b", "text": "It eliminates the need for a database" },
+        { "id": "c", "text": "It guarantees strict linearizable reads across all pods" },
+        { "id": "d", "text": "It reduces total fleet RAM usage" }
+      ],
+      "answer": ["a"],
+      "explanation": "L1 serves hot keys from local process memory in microseconds, shielding L2 (Redis) from repetitive network round trips."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "If you have 50 app pods and each holds a 200 MB L1 cache, how much RAM is consumed by L1 across the fleet?",
+      "options": [
+        { "id": "a", "text": "10 GB (`50 × 200 MB`)" },
+        { "id": "b", "text": "200 MB total" },
+        { "id": "c", "text": "4 MB per pod" },
+        { "id": "d", "text": "50 MB total" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every pod keeps its own private L1 copy, so memory multiplies linearly with the number of pods/workers."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Without deleting L2 on write, what is the worst-case staleness window in an L1 + L2 cache?",
+      "options": [
+        { "id": "a", "text": "`TTL_L1 + TTL_L2`" },
+        { "id": "b", "text": "`max(TTL_L1, TTL_L2)`" },
+        { "id": "c", "text": "`TTL_L1` only" },
+        { "id": "d", "text": "0 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "A pod can cache an entry in L1 right before L2's TTL expires, extending total staleness up to `TTL_L1 + TTL_L2`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which type of data is a good candidate for an in-process L1 cache?",
+      "options": [
+        { "id": "a", "text": "Small, hot, read-mostly data like feature flags, global config, or celebrity profiles that tolerate a few seconds of staleness" },
+        { "id": "b", "text": "User bank account balances" },
+        { "id": "c", "text": "Real-time flash-sale inventory counts" },
+        { "id": "d", "text": "Mutable per-user shopping carts" }
+      ],
+      "answer": ["a"],
+      "explanation": "L1 works best when data is small, heavily read, and can tolerate brief cross-pod staleness."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the correct order of operations on the write path in an L1 + L2 architecture?",
+      "options": [
+        { "id": "a", "text": "Update DB → `DEL` L2 (Redis) → `PUBLISH` invalidation to L1 pods" },
+        { "id": "b", "text": "`PUBLISH` to L1 → update DB → leave L2 untouched" },
+        { "id": "c", "text": "Update local L1 only → update DB asynchronously" },
+        { "id": "d", "text": "`DEL` L2 → wait 10 minutes → update DB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deleting L2 before broadcasting L1 invalidation ensures that pods refilling after the broadcast fetch the new DB value instead of stale L2."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "If you use Redis Pub/Sub to broadcast L1 invalidations, you can safely set the L1 TTL to 24 hours.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Redis Pub/Sub is fire-and-forget and does not replay missed messages after a brief network blip; always keep a short L1 TTL as the safety net."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A feature flag is updated, yet a user sees it flip back and forth between ON and OFF on consecutive page refreshes. Why?",
+      "options": [
+        { "id": "a", "text": "Some pods have the updated L1 value while other pods still serve their old L1 copy behind a round-robin load balancer" },
+        { "id": "b", "text": "Redis Cluster is using 16,384 slots" },
+        { "id": "c", "text": "The browser is using `no-store`" },
+        { "id": "d", "text": "L2 Redis is single-threaded" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-pod L1 caches diverge until all pods receive the invalidation broadcast or their short L1 TTLs expire."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens if an L1 cache has a TTL but no `maxsize` bound?",
+      "options": [
+        { "id": "a", "text": "A burst of unique keys (e.g., scraping or high-cardinality IDs) can grow L1 until the app container OOM-crashes" },
+        { "id": "b", "text": "Redis automatically evicts L1 entries" },
+        { "id": "c", "text": "L1 automatically spills to disk" },
+        { "id": "d", "text": "Latency drops to 0 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every in-process L1 cache must enforce a strict `maxsize` (e.g., LRU/LFU cap) to protect container memory."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does Redis `CLIENT TRACKING` improve over manual Pub/Sub for L1 invalidation?",
+      "options": [
+        { "id": "a", "text": "Redis automatically tracks which keys each client read and pushes invalidation messages only for those keys when they change" },
+        { "id": "b", "text": "It eliminates the need for L1 memory" },
+        { "id": "c", "text": "It makes Redis multi-threaded" },
+        { "id": "d", "text": "It guarantees zero staleness even during network partitions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Server-assisted client-side caching avoids broadcasting every cluster mutation to every pod."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should you stagger pod restarts during a deployment when using L1 caches?",
+      "options": [
+        { "id": "a", "text": "Restarting all pods at once flushes every L1 cache simultaneously, sending a sudden cold-start miss spike to L2 (Redis)" },
+        { "id": "b", "text": "Redis refuses connections from newly started pods" },
+        { "id": "c", "text": "Staggering increases `TTL_L1 + TTL_L2`" },
+        { "id": "d", "text": "L1 caches are persisted on pod disk" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rolling restarts keep most pods' L1 warm while only a small percentage of pods refill from L2 at a time."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "With 100 app pods and a 5-second L1 TTL for a hot key receiving 50,000 req/s, roughly how many reads/s reach L2 (Redis)?",
+      "options": [
+        { "id": "a", "text": "About `100 / 5 = 20 req/s`" },
+        { "id": "b", "text": "50,000 req/s" },
+        { "id": "c", "text": "10,000 req/s" },
+        { "id": "d", "text": "500 req/s" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each pod refreshes its L1 entry roughly once per `TTL_L1`, reducing 50,000 req/s to ~20 req/s at L2."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "If an L1 cache stores mutable Python/Java objects by reference, mutating the returned object in request handler code can corrupt the cached entry for future requests on that pod.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "In-process L1 returns direct object references unless frozen/immutable or copied; mutating them in place silently corrupts subsequent hits."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What should you write down in your design doc as the real contract of an L1 + L2 cache?",
+      "options": [
+        { "id": "a", "text": "The explicit staleness bound (e.g., 'feature flags may be up to 5 seconds stale')" },
+        { "id": "b", "text": "The exact memory address of every L1 object" },
+        { "id": "c", "text": "That L1 is always 100% consistent" },
+        { "id": "d", "text": "That L2 does not need monitoring" }
+      ],
+      "answer": ["a"],
+      "explanation": "Product and engineering teams must agree on the maximum tolerable staleness window."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you prevent 100 concurrent requests on the same pod from all missing L1 and calling L2 simultaneously when an L1 entry expires?",
+      "options": [
+        { "id": "a", "text": "In-process single-flight / per-key lock coalescing" },
+        { "id": "b", "text": "Setting `TTL_L1 = 0`" },
+        { "id": "c", "text": "Disabling L2" },
+        { "id": "d", "text": "Using `KEYS *`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Single-flight lets one goroutine/coroutine/thread fetch from L2 while concurrent callers on that pod await the same result."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is monitoring only L2 (Redis) hit ratio misleading once you add an L1 cache?",
+      "options": [
+        { "id": "a", "text": "L1 absorbs the hottest hits, so L2 now sees mostly the long-tail misses—making L2's own hit ratio look lower even though total system hit ratio improved" },
+        { "id": "b", "text": "L1 sends fake misses to L2" },
+        { "id": "c", "text": "Redis stops tracking `keyspace_hits` when L1 is used" },
+        { "id": "d", "text": "L1 increases L2 QPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "You must track L1 hit ratio, L2 hit ratio, and total DB miss rate together to see the true picture."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Multi-level caching (L1 + L2) is free of complexity and should be added to every service from day one.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "L1 adds cross-pod staleness, memory multiplication, and invalidation complexity; add it only when L2 latency or hot-key load justifies it."
+    }
+  ]
+}

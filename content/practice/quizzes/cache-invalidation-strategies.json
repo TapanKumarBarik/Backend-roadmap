@@ -1,0 +1,213 @@
+{
+  "title": "Cache Invalidation Strategies",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/07-caching/08-cache-invalidation-strategies/README.md",
+  "description": "TTL-only, delete-on-write, CDC (Debezium + Kafka), Outbox pattern, versioned keys, CDN surrogate tags, and avoiding fan-out.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is cache invalidation notoriously difficult in distributed systems?",
+      "options": [
+        { "id": "a", "text": "Reads and writes race across separate stores, events can be delayed/duplicated/reordered, and one change often fans out to many derived keys" },
+        { "id": "b", "text": "Redis does not support the `DEL` command" },
+        { "id": "c", "text": "Databases cannot commit transactions when a cache exists" },
+        { "id": "d", "text": "TTLs only work on integer values" }
+      ],
+      "answer": ["a"],
+      "explanation": "Distributed state without two-phase transactions creates races, ordering issues, and multi-layer fan-out."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What are the four main families of cache invalidation strategies?",
+      "options": [
+        { "id": "a", "text": "TTL expiry, delete-on-write, event-driven / CDC, and versioned keys / surrogate tags" },
+        { "id": "b", "text": "LRU, LFU, FIFO, and TinyLFU" },
+        { "id": "c", "text": "TCP, UDP, QUIC, and HTTP/2" },
+        { "id": "d", "text": "Write-ahead log, B-tree, LSM-tree, and heap" }
+      ],
+      "answer": ["a"],
+      "explanation": "Production systems typically pair one precise strategy (delete, CDC, or versions/tags) with a TTL safety net."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the main advantage of CDC (Change Data Capture, e.g., Debezium -> Kafka) for cache invalidation?",
+      "options": [
+        { "id": "a", "text": "It captures every commit from the database log so no service, cron job, or admin script can forget to invalidate" },
+        { "id": "b", "text": "It eliminates the need for a database" },
+        { "id": "c", "text": "It makes browser caches update synchronously" },
+        { "id": "d", "text": "It removes the need for TTLs completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because CDC tails the DB transaction log, writers are decoupled from caches and every mutation produces a change event."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does the Outbox pattern prevent lost invalidation events when emitting from application code?",
+      "options": [
+        { "id": "a", "text": "The application writes the domain change and the outbox event row in the same database transaction, and a relay publishes it" },
+        { "id": "b", "text": "It sends the Kafka message before opening the database transaction" },
+        { "id": "c", "text": "It stores events in browser cookies" },
+        { "id": "d", "text": "It runs `KEYS *` on Redis after every commit" }
+      ],
+      "answer": ["a"],
+      "explanation": "Atomic DB commit guarantees you never update data without recording the event (or vice versa)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should invalidation consumers in Kafka be partitioned by entity key?",
+      "options": [
+        { "id": "a", "text": "So all events for the same entity are processed in order by one consumer, preventing older events from overwriting newer ones" },
+        { "id": "b", "text": "Because Kafka rejects unpartitioned topics" },
+        { "id": "c", "text": "To double the TTL of every Redis key" },
+        { "id": "d", "text": "To bypass consumer lag" }
+      ],
+      "answer": ["a"],
+      "explanation": "Key-based partitioning preserves per-entity event ordering."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is emitting `DEL` preferred over pushing updated JSON payloads in event-driven cache invalidation?",
+      "options": [
+        { "id": "a", "text": "`DEL` is idempotent and order-insensitive, whereas pushing payloads risks an older delayed event overwriting newer data" },
+        { "id": "b", "text": "Kafka cannot serialize JSON payloads" },
+        { "id": "c", "text": "`DEL` updates the database automatically" },
+        { "id": "d", "text": "Pushing payloads bypasses `maxmemory`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Duplicate or slightly reordered `DEL`s are harmless and let the next read fetch the latest DB state."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do versioned keys (e.g., `product:42:v8`) avoid explicit cache deletion?",
+      "options": [
+        { "id": "a", "text": "Updating the entity bumps the version to `v9`; readers fetch `product:42:v9` while `v8` expires naturally" },
+        { "id": "b", "text": "Redis automatically deletes `v7` whenever `v8` is read" },
+        { "id": "c", "text": "Versioned keys never use RAM" },
+        { "id": "d", "text": "They store data inside DNS TXT records" }
+      ],
+      "answer": ["a"],
+      "explanation": "Version bumps turn invalidation into a clean miss on the new key name, avoiding delete races."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a CDN surrogate key (cache tag)?",
+      "options": [
+        { "id": "a", "text": "A metadata label attached to many cached responses so a single purge call invalidates the whole group" },
+        { "id": "b", "text": "A backup TLS private key" },
+        { "id": "c", "text": "A primary key in PostgreSQL" },
+        { "id": "d", "text": "A Redis Lua script" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tagging pages and API responses with `product-42` lets Fastly/Cloudflare purge all derived views of product 42 in one API call."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A user renames themselves from Anna to Anya, but cached feed fragments still show 'Anna'. What architectural habit prevents this fan-out nightmare?",
+      "options": [
+        { "id": "a", "text": "Store user IDs (references) in feed caches and hydrate profile data from a single profile cache instead of embedding copies" },
+        { "id": "b", "text": "Run `KEYS *` on Redis and delete every feed key on every profile edit" },
+        { "id": "c", "text": "Disable all caching on the entire platform" },
+        { "id": "d", "text": "Increase feed TTLs to 30 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "Storing references localizes invalidation to one profile key instead of fanning out to thousands of feed fragments."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Running `KEYS product:*` in production Redis is a safe way to find and delete all derived keys for a product.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`KEYS` scans the entire keyspace synchronously on Redis's single thread, stalling all traffic."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Your Kafka invalidation consumer falls 45 minutes behind during a traffic surge. What bounds staleness while you scale consumers?",
+      "options": [
+        { "id": "a", "text": "The TTL safety net attached to every cached entry (plus reconciliation jobs for critical keys)" },
+        { "id": "b", "text": "The Kafka partition count" },
+        { "id": "c", "text": "Redis `allkeys-lru` alone" },
+        { "id": "d", "text": "Browser localStorage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Even when async invalidation lags, finite TTLs guarantee entries expire within their staleness bound."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why are delete-based invalidation consumers easy to make idempotent?",
+      "options": [
+        { "id": "a", "text": "Deleting an already-deleted key has the exact same effect as deleting it once" },
+        { "id": "b", "text": "Redis refuses duplicate `DEL` commands with an exception" },
+        { "id": "c", "text": "`DEL` only runs on Mondays" },
+        { "id": "d", "text": "Kafka deduplicates every message globally forever" }
+      ],
+      "answer": ["a"],
+      "explanation": "At-least-once delivery is safe when the side effect (`DEL`) is idempotent."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When debugging a stale-data bug where some pages show old data after an update, what should you check first?",
+      "options": [
+        { "id": "a", "text": "Inventory every copy (browser, CDN, Redis, search index, embedded fragments), check its TTL, and trace which writer invalidates it" },
+        { "id": "b", "text": "Increase Redis `maxmemory`" },
+        { "id": "c", "text": "Switch from JSON to XML" },
+        { "id": "d", "text": "Restart the load balancer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stale views usually come from an overlooked copy (like a CDN edge, search index, or embedded fragment) lacking invalidation."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "If you use CDC (Debezium -> Kafka) to invalidate Redis, you no longer need to set TTLs on your Redis keys.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "CDC pipelines can lag, crash, or miss edge cases; a TTL safety net is still mandatory."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which combination best handles immutable product images alongside mutable product pricing?",
+      "options": [
+        { "id": "a", "text": "Versioned URLs with long TTLs for images; delete/CDC or surrogate-tag purge + short TTL for pricing" },
+        { "id": "b", "text": "No caching for images; 30-day browser cache for pricing" },
+        { "id": "c", "text": "Write-behind for both" },
+        { "id": "d", "text": "`KEYS *` purge on every request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Immutable versioned assets can be cached aggressively at the edge, while mutable prices need precise invalidation + short TTL."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What metric should you alert on when running an event-driven or CDC cache invalidation pipeline?",
+      "options": [
+        { "id": "a", "text": "Consumer lag (delay between DB commit and invalidation execution)" },
+        { "id": "b", "text": "Number of CPU cores on the developer's laptop" },
+        { "id": "c", "text": "Length of the database table name" },
+        { "id": "d", "text": "Total number of HTTP 200 responses" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rising consumer lag directly translates to a wider stale-data window across your caches."
+    }
+  ]
+}

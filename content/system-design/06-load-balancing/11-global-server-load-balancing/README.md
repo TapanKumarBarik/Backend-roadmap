@@ -1,15 +1,34 @@
 # Lesson 11: Global Server Load Balancing — GSLB, Anycast & Regional Failover
 
-> **Prerequisites:** [Lesson 10: Load Shedding & Traffic Shaping](../10-load-shedding-traffic-shaping/README.md), [Lesson 08: Service Discovery](../08-service-discovery/README.md), and [Load Balancing Overview](../README.md) (Lesson 11 of 14).  
-> **Estimated Reading Time:** 30–35 minutes  
-> **Target Audience:** Backend and platform engineers designing multi-region APIs, choosing DNS vs anycast steering, sizing N−1 regional capacity, and respecting data-residency constraints.  
-> **Free PDF Notes:** [Download SD-G-011.pdf](https://backendroadmap.com/notes/system-design/SD-G-011.pdf) · [Phase 3 Notes (PDF)](https://backendroadmap.com/notes/system-design/Phase3_Notes.pdf)
+<!-- hero: hld -->
+**Track 06: Load Balancing · Lesson 11 of 14** · Prerequisites: [Lesson 10: Load Shedding & Traffic Shaping](../10-load-shedding-traffic-shaping/README.md), [Lesson 08: Service Discovery](../08-service-discovery/README.md)
 
-> [!NOTE]
-> **In one line:** a GSLB chooses which region serves each user—by location, latency, health, load, and data-residency rules. Use DNS-based routing (simple, limited by TTL) or anycast (fast failover). Remember capacity in the surviving regions, and where the data lives.
+> [!sixty]
+> 1. **GSLB steers users across regions.** A global load balancer routes each request to the best region using geo, latency, weighted, or failover policies—before any regional LB sees it.
+> 2. **DNS GSLB is simple; Anycast is fast.** DNS routing is constrained by resolver TTLs (often floored at 30–60 s), whereas BGP Anycast and global edge proxies shift traffic in seconds.
+> 3. **Size every region for $N - 1$ capacity.** With $N$ equal regions, each must hold $\ge P / (N - 1)$ of global peak (50% each for 3 regions, 100% each for 2)—otherwise losing one region triggers a cascading failover storm.
+> 4. **Stage traffic shifts and pair with shedding.** Dumping 100% of a failed region onto a warm survivor all at once overloads cold pools; ramp shifts (`25% -> 50% -> 100%`) and shed low-priority traffic.
+> 5. **Respect data residency and home-region data.** Never route EU personal data out of the EU just because another region is 20 ms faster, and ensure survivors actually have the data before shifting writes.
 
 > [!TIP]
-> **The Golden Rule of GSLB:** Failover only works if survivors can carry the load **and** serve the data. Size for N−1 (with 3 regions, each ≈ 50% of peak), stage shifts to avoid failover storms, and never route EU personal data out of the EU just because another region is 20 ms faster.
+> **Free PDF Notes:** [Download SD-G-011.pdf](/notes/system-design/SD-G-011.pdf) · [Phase 3 Notes (PDF)](/notes/system-design/Phase3_Notes.pdf)
+
+## Roadmap
+
+Multi-region architectures promise low global latency and regional fault tolerance, yet poorly planned GSLB failovers routinely turn a single-region outage into a global dual-region meltdown.
+
+After this lecture you will be able to:
+- Compare DNS-based GSLB (geo, latency, weighted, failover) with BGP Anycast and global edge proxies (Front Door, Cloudflare).
+- Size multi-region clusters using the $N - 1$ capacity rule ($\text{capacity} \ge P / (N - 1)$) to prevent failover storms.
+- Enforce data-residency constraints (GDPR) and account for authoritative home-region writes during routing decisions.
+- Prevent false failovers using multi-location health probes with hysteresis and staged weight shifts.
+- Validate regional routing and failover paths with multi-geo RUM metrics and game-day drills.
+
+> [!key]
+> Global Server Load Balancing steers users across regions by location, latency, health, and residency rules using DNS or Anycast—and regional failover only succeeds if surviving regions hold $N - 1$ spare capacity, stage the shift, and can serve the user's data.
+
+> [!model]
+> **Mental Model — Airline Hub Rerouting:** A GSLB is an airline network dispatcher routing travelers to the closest open hub. If Mumbai closes, rerouting every flight to Singapore only works if Singapore has enough open gates ($N - 1$ capacity), staggers arrivals so the runways don't gridlock (staged shifts), and ensures passengers' luggage (data/residency) is actually cleared to land there.
 
 ---
 
@@ -438,6 +457,9 @@ Compare from multiple geos (CI runners / RUM) not one laptop.
 
 ---
 
+> [!pitfall]
+> **Common Pitfall — Routing Without Capacity or Data Residency:** Sizing two regions at 60% of global peak each guarantees a dual-region outage when one fails and 100% of traffic slams the survivor. Likewise, using pure latency routing for regulated data can silently violate GDPR by failing EU users over to `us-east-1`.
+
 ## Common Mistakes to Avoid
 
 - Counting on low DNS TTLs that resolvers ignore.
@@ -552,32 +574,89 @@ A CDN caches content at the edge; a GSLB steers traffic to dynamic origins—tho
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    GSLB / REGIONAL ROUTING  —  CHEAT SHEET (SD-G-011)
-====================================================================================================
-IN ONE LINE   Steer users by location, latency, health, load, law — survivors need capacity + data
+> [!cheatsheet] Global Server Load Balancing — Master Cheat Sheet
+> ### 1. Steering Mechanisms
+> - **DNS GSLB:** Geo, Latency, Weighted, or Failover policies (e.g., Route 53); simple, but failover is bound by resolver TTLs (often floored at `30–60 s`).
+> - **Anycast:** Same IP announced from many PoPs via BGP; shifts to nearest healthy edge in seconds.
+> - **Global Edge Proxy:** Terminates TLS near user and proxies over backbone to healthy origins (Front Door, Cloudflare).
+>
+> ### 2. Capacity & Failover Math
+> - **$N - 1$ Rule:** $\text{capacity per region} \ge P / (N - 1)$ ($N=2 \implies 100\%$, $N=3 \implies 50\%$, $N=4 \implies 33\%$).
+> - **Staged Shift:** Ramp `25% -> 50% -> 100%` + shed Tier-2 traffic to avoid failover storms.
+>
+> ### 3. Data & Health Guardrails
+> - **Data Residency:** Enforce geo rules before latency; check where authoritative writes live.
+> - **Health Checks:** Probe from $\ge 3$ independent locations with hysteresis to avoid single-monitor flaps.
+>
+> ### 4. Production Checklist
+> - [ ] Size regions for $N - 1$ peak capacity (or pair with explicit load shedding)
+> - [ ] Enforce data-residency constraints ahead of latency optimization
+> - [ ] Use multi-location health probes with hysteresis before triggering failover
+> - [ ] Run game-day failover drills with staged traffic shifts
 
-DNS           Geo / Latency / Weighted / Failover · simple · TTL-bound failover
-ANYCAST       One IP everywhere · BGP nearest · failover in seconds
-EDGE PROXY    Terminate near user · forward to healthy origin (Front Door)
+---
 
-N-1 MATH      capacity/region ≥ P/(N−1)   N=3 → 50% peak each
-STORMS        Stage shifts · shed · warm pools — don't dump 100% onto 60% box
+## Interview questions
 
-DATA          Residency & home region constrain routing; writes need promotion plan
-HEALTH        Probe from several locations · hysteresis · avoid flaps
+> [!interview]
+> **How do you choose between DNS-based GSLB and BGP Anycast for multi-region failover?**  
+> DNS GSLB is simple and works with any origin, but failover speed is bounded by DNS TTLs and resolvers that ignore very low TTLs (often 30–60 s+). Anycast announces one IP from multiple edge PoPs and shifts traffic via BGP in seconds—and is often paired with a global edge proxy for per-request origin routing.
 
-ANTI-PATTERNS X trust TTL=5s everywhere  X no spare capacity  X ignore GDPR geo
-              X single probe  X untested failover  X instant full shift
-====================================================================================================
-```
+> [!interview]
+> **Two regions are each provisioned for 60% of global peak traffic. What happens when Region A goes down?**  
+> Region B suddenly receives 100% of global peak on 60% capacity, saturates, and cascades into a dual-region outage. To survive $N - 1$ failure, each of $N$ regions needs $\ge P / (N - 1)$ capacity (100% each for 2 regions, 50% each for 3 regions), or an explicit load-shedding + staged-shift plan.
+
+> [!interview]
+> **Why can't you always use pure latency-based routing for global users?**  
+> Data-residency laws (like GDPR) may forbid routing a user's personal data outside their jurisdiction even if another region has lower RTT. Also, a user's authoritative write data may live in a specific home region, making cross-region writes slower or impossible without replication.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Global Server Load Balancing Quiz](/practice/quizzes/lb-global-server-load-balancing/).
+
+<details>
+<summary><strong>1. Under the $N - 1$ capacity rule, how much of global peak traffic must each of 3 equal regions be able to handle?</strong></summary>
+
+$P / (3 - 1) = 50\%$ of global peak each.
+</details>
+
+<details>
+<summary><strong>2. Why does DNS geo routing sometimes misplace users?</strong></summary>
+
+Authoritative DNS servers see the IP of the user's recursive *resolver*, not always the user's own IP (unless EDNS Client Subnet is supported and forwarded).
+</details>
+
+<details>
+<summary><strong>3. What is a "failover storm" and how do you prevent it?</strong></summary>
+
+When 100% of traffic from a failed region dumps onto surviving regions simultaneously and overloads them. Prevent it with $N - 1$ sizing, staged weight shifts (`25% -> 50% -> 100%`), and load shedding.
+</details>
+
+<details>
+<summary><strong>4. Why should GSLB health checks probe from at least 3 independent locations with hysteresis?</strong></summary>
+
+A single health-check monitor experiencing a local network blip could falsely declare a healthy region dead and trigger an unnecessary global failover.
+</details>
+
+<details>
+<summary><strong>5. How does a GSLB differ from a CDN?</strong></summary>
+
+A CDN caches static or cacheable content at edge PoPs; a GSLB steers traffic to dynamic origin regions (though modern edge platforms often combine both).
+</details>
+
+<details>
+<summary><strong>6. Why doesn't setting a Route 53 DNS TTL to `5 s` guarantee 5-second failover for all users?</strong></summary>
+
+Many ISP and corporate recursive resolvers enforce a minimum TTL floor (commonly `30–60 s`) and ignore lower values.
+</details>
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF: [SD-G-011.pdf](https://backendroadmap.com/notes/system-design/SD-G-011.pdf).
+Download these notes as a printable PDF: [SD-G-011.pdf](/notes/system-design/SD-G-011.pdf).
 
 ---
 

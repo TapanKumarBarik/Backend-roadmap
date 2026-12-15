@@ -1,0 +1,211 @@
+{
+  "title": "Cache Penetration & Avalanche",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/07-caching/11-cache-penetration-avalanche/README.md",
+  "description": "Defending databases against missing-key floods (penetration) and mass expiry or cache-node outages (avalanche) using negative caching, Bloom filters, TTL jitter, and circuit breakers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What defines cache penetration?",
+      "options": [
+        { "id": "a", "text": "Requests for keys that do not exist in the cache or the database, so every lookup misses and hits the database" },
+        { "id": "b", "text": "A single popular key expiring and causing concurrent threads to rebuild it" },
+        { "id": "c", "text": "One Redis shard saturating CPU because of a celebrity profile key" },
+        { "id": "d", "text": "Writing to the database before invalidating the cache" }
+      ],
+      "answer": ["a"],
+      "explanation": "In cache penetration, the requested key does not exist anywhere, so normal cache-aside never populates an entry and every request reaches the database."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which combination best describes a cache avalanche?",
+      "options": [
+        { "id": "a", "text": "A massive number of keys expire at the same time or the cache cluster restarts empty, flooding the database" },
+        { "id": "b", "text": "A Bloom filter rejects 1% of valid user requests" },
+        { "id": "c", "text": "A client sends `id=-1` in a tight loop" },
+        { "id": "d", "text": "A cache hit returns stale data for 5 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cache avalanche occurs when a large portion of the working set disappears at once (mass TTL expiry, key-prefix change, or node/cluster failure)."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "A properly populated standard Bloom filter can produce false positives, but never false negatives.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Bits in a standard Bloom filter are only set to 1, never cleared. If all valid keys were added, a 0 bit guarantees the key is absent."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Roughly how much memory does a Bloom filter require for 10 million keys at a 1% false-positive rate?",
+      "options": [
+        { "id": "a", "text": "~12 MB (~9.6 bits per key)" },
+        { "id": "b", "text": "~120 MB (~96 bits per key)" },
+        { "id": "c", "text": "~1.2 GB (~960 bits per key)" },
+        { "id": "d", "text": "~120 KB (~0.1 bits per key)" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 1% false-positive rate requires about 9.6 bits per element (~7 hash functions), which is ~96 million bits ≈ 12 MB for 10M keys."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should negative-cache null markers (`∅`) use a short TTL (e.g., 30–60 seconds)?",
+      "options": [
+        { "id": "a", "text": "To bound how long a newly created item could appear missing if invalidation fails, and to limit memory spent on bogus keys" },
+        { "id": "b", "text": "Because Redis refuses to store null strings for more than 60 seconds" },
+        { "id": "c", "text": "To force every valid key to expire every minute" },
+        { "id": "d", "text": "Because Bloom filters expire every 60 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Short TTLs keep staleness windows small if a record is created later and prevent one-off missing keys from filling cache RAM."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "An attacker floods your API with random non-existent UUIDs. Negative caching is enabled, yet database QPS stays high. Why?",
+      "options": [
+        { "id": "a", "text": "Every random UUID is a brand-new key, so its first request still misses the negative cache and hits the database" },
+        { "id": "b", "text": "Negative caching only works for integer IDs" },
+        { "id": "c", "text": "Redis evicts null markers before returning them" },
+        { "id": "d", "text": "Negative caching increases database connection pooling overhead" }
+      ],
+      "answer": ["a"],
+      "explanation": "Negative caching only helps on repeated requests for the same missing key. Random unique IDs require a Bloom filter, input validation, and rate limiting."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the correct order of layered defences for cache penetration (cheapest to most expensive)?",
+      "options": [
+        { "id": "a", "text": "Edge validation → rate limiting → Bloom filter → negative cache → database limits" },
+        { "id": "b", "text": "Database query → Bloom filter → edge validation → negative cache" },
+        { "id": "c", "text": "Negative cache → database limits → edge validation → Bloom filter" },
+        { "id": "d", "text": "Bloom filter → database query → rate limiting → edge validation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rejecting malformed requests and abusive clients first, then filtering non-existent IDs in a Bloom filter and negative cache, shields the database."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A user creates a new product, then immediately fetches it and gets 404 for 45 seconds. What went wrong?",
+      "options": [
+        { "id": "a", "text": "The create path failed to delete an existing negative-cache marker or failed to add the new ID to the Bloom filter" },
+        { "id": "b", "text": "TTL jitter made the key expire immediately" },
+        { "id": "c", "text": "The Bloom filter suffered a false positive" },
+        { "id": "d", "text": "The database experienced a cache stampede" }
+      ],
+      "answer": ["a"],
+      "explanation": "When a previously queried missing ID is created, you must delete its negative-cache entry and call `BF.ADD` so subsequent reads find it."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "A standard Bloom filter supports deleting individual keys safely when records are removed from the database.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Clearing a bit in a standard Bloom filter could break other keys that hash to that same bit. Use periodic rebuilds, counting filters, or cuckoo filters if deletes are required."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does TTL jitter protect against a cache avalanche?",
+      "options": [
+        { "id": "a", "text": "It adds a random offset to each key's TTL so bulk-loaded keys expire gradually instead of all at once" },
+        { "id": "b", "text": "It replicates every key to three Redis shards" },
+        { "id": "c", "text": "It rejects requests for non-existent keys" },
+        { "id": "d", "text": "It keeps Redis online during a power outage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adding random jitter (e.g., `base_ttl + rand(-10%, +10%)`) flattens synchronized expiry spikes."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is TTL jitter NOT enough to prevent every kind of cache avalanche?",
+      "options": [
+        { "id": "a", "text": "A Redis node crash, flush, or key-prefix deploy wipes keys regardless of their remaining TTL" },
+        { "id": "b", "text": "TTL jitter only works on Memcached, not Redis" },
+        { "id": "c", "text": "TTL jitter increases false negatives in Bloom filters" },
+        { "id": "d", "text": "Jittered keys cannot be evicted under memory pressure" }
+      ],
+      "answer": ["a"],
+      "explanation": "Jitter only spreads natural expiries; HA replicas, L1 caches, warm-up, and DB circuit breakers are still needed for node failures or cache flushes."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In monitoring, which signal distinguishes cache penetration from a cache stampede?",
+      "options": [
+        { "id": "a", "text": "Penetration shows many distinct keys with high DB '0 rows returned' rates, whereas a stampede shows one key with many concurrent identical DB queries" },
+        { "id": "b", "text": "Penetration always drops Redis hit ratio to 0%, whereas stampede keeps it at 100%" },
+        { "id": "c", "text": "Stampede only happens on write operations" },
+        { "id": "d", "text": "Penetration only happens when Redis is out of memory" }
+      ],
+      "answer": ["a"],
+      "explanation": "Penetration spreads across many non-existent keys returning empty rows; a stampede concentrates on one or a few valid hot keys."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why can overall cache hit ratio look healthy (e.g., 95%) while cache penetration is actively hurting your database?",
+      "options": [
+        { "id": "a", "text": "High-volume hits on popular valid keys mask a smaller stream of 100%-miss missing-key queries that still saturate DB connections" },
+        { "id": "b", "text": "Redis counts negative-cache misses as hits" },
+        { "id": "c", "text": "Bloom filters artificially inflate Redis hit ratio metrics" },
+        { "id": "d", "text": "Hit ratio only measures write operations" }
+      ],
+      "answer": ["a"],
+      "explanation": "If 100,000 valid reads hit Redis and 5,000 missing-key reads miss to the DB, the 95% hit ratio looks fine while the DB takes 5,000 slow queries/s."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens when a Bloom filter returns a false positive on a non-existent key?",
+      "options": [
+        { "id": "a", "text": "The request passes through to Redis/DB, which finds nothing and can store a short negative-cache marker" },
+        { "id": "b", "text": "The user receives someone else's private record" },
+        { "id": "c", "text": "The Bloom filter crashes and must be rebuilt" },
+        { "id": "d", "text": "A valid user receives an incorrect 404" }
+      ],
+      "answer": ["a"],
+      "explanation": "A false positive only means that 1% of invalid requests slip past the filter to the cache/DB—it never blocks a valid key."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the last line of defence if Redis goes down completely during peak traffic?",
+      "options": [
+        { "id": "a", "text": "Database-side protections: connection limits, query timeouts, circuit breakers, load shedding, and graceful degradation" },
+        { "id": "b", "text": "Increasing the Bloom filter false-positive rate" },
+        { "id": "c", "text": "Setting `TTL = 0` on all new keys" },
+        { "id": "d", "text": "Disabling edge rate limiting" }
+      ],
+      "answer": ["a"],
+      "explanation": "The database must protect itself from overload so it degrades gracefully rather than cascading into a full outage."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Deploying a new cache key format (e.g., changing `product:123` to `v2:product:123`) without warming or dual-reading can trigger a cache avalanche.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Changing the key prefix makes every existing cached entry unreachable at once, causing a 100% miss storm on the database."
+    }
+  ]
+}

@@ -1,15 +1,36 @@
 # Lesson 05: Consistent Hashing Explained — Hash Ring, Virtual Nodes, Rendezvous
 
-> **Prerequisites:** [Lesson 04: Least Connections, EWMA & P2C](../04-least-connections-ewma-power-of-two-choices-explained/README.md).  
-> **Estimated Reading Time:** 30–35 minutes  
-> **Target Audience:** Backend engineers scaling caches, shards, and sticky-by-key load balancers.  
-> **Free PDF Notes:** [Download SD-G-005.pdf](https://backendroadmap.com/notes/system-design/SD-G-005.pdf)
+<!-- hero: hld -->
+**Track 06: Load Balancing · Lesson 5 of 14** · Prerequisites: [Lesson 04: Least Connections, EWMA & P2C](../04-least-connections-ewma-power-of-two-choices-explained/README.md)
 
-> [!NOTE]
-> **In one line:** With `hash(key) % N`, changing $N$ remaps almost every key. Consistent hashing puts servers and keys on a ring, so adding or removing a node moves only about $1/N$ of the keys. Virtual nodes even out the load.
+> [!sixty]
+> 1. **Modulo hashing (`hash(key) % N`) breaks on resize.** Scaling from 8 to 9 cache nodes remaps ~89% of keys at once, turning a scale-out into a database stampede.
+> 2. **Consistent hashing limits movement to $\sim 1/N$.** Placing servers and keys on a circular ring means adding or removing one node only remaps keys in its immediate clockwise arc.
+> 3. **Virtual nodes (100–200 per server) are mandatory.** Without vnodes, physical nodes get uneven ring arcs, and one node dying dumps its entire load onto a single neighbor.
+> 4. **Consistent membership matters.** All clients or LBs must agree on the same node list and hash function, or they will route the same key to different owners.
+> 5. **Hashing does not cure hot keys.** A viral celebrity key still hits one owner node—handle hot keys with replication, local L1 caching, or key splitting.
 
 > [!TIP]
-> **The Golden Rule of Consistent Hashing:** Design for **minimum key movement** on resize — never scale a hot cache with modulo hashing at peak. Virtual nodes (≥100) are not optional for even arcs.
+> **Free PDF Notes:** [Download SD-G-005.pdf](/notes/system-design/SD-G-005.pdf)
+
+## Roadmap
+
+Consistent hashing is the backbone of distributed caches, sharded databases, and stateful L7 load balancers that must survive node additions and failures without mass key movement.
+
+After this lecture you will be able to:
+- Quantify why `hash(key) % N` triggers a cache-miss stampede on resize while consistent hashing moves only $\sim 1/N$ of keys.
+- Design a hash ring with virtual nodes (100–200 per physical server) to balance ownership, support heterogeneous weights, and spread failure recovery.
+- Compare ring hashing (Ketama), Rendezvous / HRW hashing ($O(N)$), Jump hash (append-only buckets), and Maglev preference tables.
+- Protect origin databases during membership changes with off-peak gradual resizes and request coalescing (singleflight).
+- Mitigate hot-key saturation that consistent hashing alone cannot fix.
+
+> [!key]
+> Consistent hashing maps servers and keys onto a ring so each key belongs to the next server clockwise—moving only $\sim 1/N$ of keys when nodes join or leave, with virtual nodes smoothing arc sizes and spreading failure recovery.
+
+<!-- play: sd-consistent-hashing -->
+
+> [!model]
+> **Mental Model — Clock Face Ownership:** Imagine a 360-degree clock face where every key and every server has an angle. To find a key's owner, start at the key's angle and walk clockwise until you bump into a server. Adding a new server at 3 o'clock only steals keys between 2 o'clock and 3 o'clock; every other key around the clock stays untouched.
 
 ---
 
@@ -343,6 +364,9 @@ print('ownership', Counter(g5(k) for k in keys))
 
 ---
 
+> [!pitfall]
+> **Common Pitfall — Few Virtual Nodes & Hot Keys:** Running a ring with only 1–5 vnodes per physical server creates wildly skewed arcs (some nodes get 3× traffic) and dumps a failed node's entire load onto one neighbor. Use 100–200 vnodes per server—and remember that consistent hashing still sends a single viral key to one node unless you replicate or split it.
+
 ## 13. Common Mistakes to Avoid
 
 - Modulo hashing for a cache that must scale.
@@ -460,23 +484,90 @@ They compute different owners → misses and duplicates; distribute membership c
 
 ## 16. One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-               CONSISTENT HASHING (SD-G-005)  —  MASTER CHEAT SHEET
-====================================================================================================
-PROBLEM    hash%N resize remaps ~all keys → cache stampede
-RING       next clockwise owns key · add/remove moves ~1/N
-VNODES     100–200/server · even load · failure spread · weights
-ALTS       Rendezvous O(N) · Jump append-only · Maglev tables
-ANTI       X modulo at peak   X few vnodes   X divergent membership   X ignore hot keys
-====================================================================================================
-```
+> [!cheatsheet] Consistent Hashing Explained — Master Cheat Sheet
+> ### 1. Modulo vs. Consistent Ring
+> - **Modulo (`hash(k) % N`):** Going $N \to N+1$ remaps $\sim N/(N+1)$ keys (8→9 moves ~89%) $\rightarrow$ DB stampede.
+> - **Consistent Ring:** Keys and servers hash onto $[0, 2^{32}-1]$; walk clockwise to owner. Adding/removing moves only $\sim 1/N$ of keys.
+>
+> ### 2. Virtual Nodes (Vnodes)
+> - **Count:** 100–200 vnodes per physical server.
+> - **Benefits:** Evens out ring arc sizes, spreads a dead node's keys across all survivors, and supports heterogeneous weights via vnode count.
+>
+> ### 3. Variants
+> - **Ketama Ring:** $O(\log(N \cdot V))$ binary search; standard for Memcached/caches.
+> - **Rendezvous (HRW):** Highest `score(server, key)` wins; no ring state, $O(N)$ per lookup.
+> - **Jump Hash:** $O(\ln N)$ bucket hash; zero memory, append-only $N$ (cannot remove arbitrary middle node).
+> - **Maglev:** Google LB fixed-size preference lookup table for $O(1)$ packet forwarding.
+>
+> ### 4. Production Checklist
+> - [ ] Use 100–200 virtual nodes per server (scale vnode count for mixed server weights)
+> - [ ] Keep node membership lists consistent across all clients/LBs
+> - [ ] Pair resizes with request coalescing (`singleflight`) to prevent miss storms
+> - [ ] Handle hot keys separately (local L1 cache, key salting, or read replicas)
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does `hash(key) % N` cause a database outage when you scale a cache cluster from 8 to 9 nodes?**  
+> Changing the modulus from 8 to 9 remaps roughly $8/9 \approx 89\%$ of all keys to different servers. Nearly every cache lookup misses simultaneously and falls through to the origin database, multiplying DB QPS by up to ~9×. Consistent hashing moves only $\sim 1/9 \approx 11\%$ of keys.
+
+> [!interview]
+> **Why are virtual nodes (vnodes) essential on a consistent hash ring?**  
+> With only 1 point per server, random hashing produces lopsided arcs, and if one server crashes, 100% of its keys shift onto a single clockwise neighbor (cascading overload). Assigning 100–200 vnodes per server smooths the distribution, spreads failure load across all survivors, and lets you weight bigger servers with more vnodes.
+
+> [!interview]
+> **Does consistent hashing solve a celebrity hot-key problem?**  
+> No. Consistent hashing maps a given key deterministically to one owner node (and its replicas), so 100% of reads for `celebrity:123` still hit that single node. Mitigate hot keys with local in-process L1 caches, read replicas, or key splitting (`celebrity:123#0..k`).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Consistent Hashing Quiz](/practice/quizzes/lb-consistent-hashing/).
+
+<details>
+<summary><strong>1. Roughly what fraction of keys move when you add a 5th node to a 4-node consistent hash ring?</strong></summary>
+
+About $1/5 = 20\%$ (compared to ~80% with `hash(key) % N`).
+</details>
+
+<details>
+<summary><strong>2. What is the lookup time complexity of a binary-searched hash ring vs Rendezvous (HRW) hashing?</strong></summary>
+
+A sorted ring with $N$ nodes and $V$ vnodes is $O(\log(NV))$, whereas Rendezvous hashing evaluates every server and is $O(N)$.
+</details>
+
+<details>
+<summary><strong>3. Why can't Jump Consistent Hash remove an arbitrary node in the middle of a cluster?</strong></summary>
+
+Jump hash outputs a bucket index in `0..N-1`; you can only grow or shrink `N` at the end, not remove an arbitrary middle server without renumbering.
+</details>
+
+<details>
+<summary><strong>4. How do you give an 8-core server twice as many keys as a 4-core server on a consistent hash ring?</strong></summary>
+
+Assign it twice as many virtual nodes (e.g., 200 vnodes vs 100 vnodes).
+</details>
+
+<details>
+<summary><strong>5. What happens if two load balancer or cache-client replicas disagree on the list of active nodes in the ring?</strong></summary>
+
+They compute different owners for the same keys, causing cache misses, duplicate fills, or split routing for stateful keys.
+</details>
+
+<details>
+<summary><strong>6. In Dynamo/Cassandra-style replication, how are $R$ replicas chosen on a consistent hash ring?</strong></summary>
+
+By walking clockwise from the key's position and selecting the next $R$ **distinct physical nodes** (skipping duplicate vnodes belonging to the same server or rack).
+</details>
 
 ---
 
 ## Free PDF notes
 
-[SD-G-005.pdf](https://backendroadmap.com/notes/system-design/SD-G-005.pdf)
+[SD-G-005.pdf](/notes/system-design/SD-G-005.pdf)
 
 ---
 

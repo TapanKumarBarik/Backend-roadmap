@@ -1,0 +1,213 @@
+{
+  "title": "Write-Behind vs Write-Around Caching",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/07-caching/04-write-behind-vs-write-around-caching/README.md",
+  "description": "Write-behind coalescing and durability risk windows, atomic GETDEL counter flushing, and write-around for preventing cache pollution.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does write-behind (write-back) caching handle incoming writes?",
+      "options": [
+        { "id": "a", "text": "It writes to and acknowledges from the cache immediately, then flushes buffered changes to the database asynchronously in batches" },
+        { "id": "b", "text": "It writes synchronously to both cache and database before acknowledging" },
+        { "id": "c", "text": "It writes only to the database and skips the cache" },
+        { "id": "d", "text": "It discards all writes after 10 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Write-behind decouples write acknowledgment latency from database disk/commit latency by batching flushes asynchronously."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why can write-behind dramatically reduce database write load for counters like video views?",
+      "options": [
+        { "id": "a", "text": "Coalescing merges many updates to the same key (e.g., 500,000 increments on 100 videos become 100 batched row updates)" },
+        { "id": "b", "text": "It drops 99% of writes randomly" },
+        { "id": "c", "text": "It stores counters in the browser's cookies" },
+        { "id": "d", "text": "It converts SQL UPDATEs into SELECTs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multiple updates to the same key during the flush window collapse into a single aggregated DB update."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which workload is appropriate for write-behind caching?",
+      "options": [
+        { "id": "a", "text": "Video view counts, likes, analytics events, or rate-limit counters" },
+        { "id": "b", "text": "Bank account transfers and payment settlements" },
+        { "id": "c", "text": "E-commerce order creation and billing ledgers" },
+        { "id": "d", "text": "Inventory reservation during checkout" }
+      ],
+      "answer": ["a"],
+      "explanation": "Write-behind is suited for high-rate updates where losing a few seconds of unflushed data on crash is acceptable."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Write-behind caching is safe for financial billing and order placement because Redis never crashes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Any process or host can crash. Unflushed writes in the risk window are lost on failure, making write-behind unsuitable for billing or orders."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the 'risk window' in write-behind caching?",
+      "options": [
+        { "id": "a", "text": "The time between acknowledging a write in the cache and flushing it durably to the database" },
+        { "id": "b", "text": "The time it takes to compile a Lua script" },
+        { "id": "c", "text": "The TTL of a static CDN asset" },
+        { "id": "d", "text": "The duration of a TCP 3-way handshake" }
+      ],
+      "answer": ["a"],
+      "explanation": "Data acknowledged in the cache during this window is vulnerable to loss if the cache fails before flushing."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why must a write-behind counter flusher read and reset a Redis counter atomically (e.g., via `GETDEL` or Lua)?",
+      "options": [
+        { "id": "a", "text": "Any `INCR` arriving between a separate `GET` and `SET 0` / `DEL` would be silently lost" },
+        { "id": "b", "text": "Redis forbids calling `GET` and `DEL` on the same connection" },
+        { "id": "c", "text": "Non-atomic reads cause PostgreSQL deadlocks" },
+        { "id": "d", "text": "`GETDEL` automatically writes the value to PostgreSQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "An atomic take-and-reset ensures concurrent increments are never overwritten or dropped."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What should a counter flusher do if it atomically claims a delta with `GETDEL` and the database batch `UPDATE` fails?",
+      "options": [
+        { "id": "a", "text": "Retry idempotently or re-add the claimed delta back to Redis (`INCRBY`) so counts are not lost" },
+        { "id": "b", "text": "Discard the delta and sleep for 10 minutes" },
+        { "id": "c", "text": "Flush the entire Redis instance" },
+        { "id": "d", "text": "Switch to browser caching" }
+      ],
+      "answer": ["a"],
+      "explanation": "Putting the delta back on failure (or using an idempotent transaction/claim) prevents silent count loss."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which Redis persistence setting bounds data loss to roughly 1 second while keeping write-behind fast?",
+      "options": [
+        { "id": "a", "text": "AOF with `appendfsync everysec`" },
+        { "id": "b", "text": "Disabling both RDB and AOF" },
+        { "id": "c", "text": "Setting `maxmemory` to 0" },
+        { "id": "d", "text": "Using `volatile-lru` eviction" }
+      ],
+      "answer": ["a"],
+      "explanation": "AOF `everysec` fsyncs the append-only log once per second, bounding crash loss to ~1 second without fsyncing every write."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is write-around caching?",
+      "options": [
+        { "id": "a", "text": "Writing directly to the database and skipping the cache (invalidating any stale key if updating)" },
+        { "id": "b", "text": "Writing to the cache first and flushing to the database later" },
+        { "id": "c", "text": "Writing to two different databases simultaneously" },
+        { "id": "d", "text": "Caching every write with an infinite TTL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Write-around bypasses the cache on writes so cold writes don't evict hot data."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A nightly bulk import of 20M rows ran through write-through and caused a morning slowdown across the site. Why?",
+      "options": [
+        { "id": "a", "text": "Cache pollution: the 20M cold rows evicted the hot working set from cache RAM" },
+        { "id": "b", "text": "Write-through deleted all database indexes" },
+        { "id": "c", "text": "The import used write-around" },
+        { "id": "d", "text": "TTL jitter was too high" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bulk imports are rarely read immediately; routing them through write-around protects the hot working set."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the main downside of write-around caching?",
+      "options": [
+        { "id": "a", "text": "The first read after a write is always a cache miss" },
+        { "id": "b", "text": "It loses unflushed writes on a cache crash" },
+        { "id": "c", "text": "It doubles write latency" },
+        { "id": "d", "text": "It cannot be used with relational databases" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because writes skip the cache, edit-then-read flows incur a miss on the first read."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If you use write-around for updates to records that might already be cached, what must you still do on write?",
+      "options": [
+        { "id": "a", "text": "Invalidate (`DEL`) the existing cache key so readers don't see stale data" },
+        { "id": "b", "text": "Set the key's TTL to infinite" },
+        { "id": "c", "text": "Run `GETDEL` on the entire keyspace" },
+        { "id": "d", "text": "Nothing—write-around automatically updates Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "Skipping the cache on an UPDATE without deleting an existing key would leave the old value cached until TTL expiry."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does write-behind compare to putting a durable message queue (like Kafka) in front of the database?",
+      "options": [
+        { "id": "a", "text": "Both smooth write spikes; Kafka provides durable log storage for critical events, while cache write-behind is faster and coalesces in-place but risks unflushed loss" },
+        { "id": "b", "text": "Kafka cannot batch writes to a database" },
+        { "id": "c", "text": "Write-behind is always more durable than Kafka" },
+        { "id": "d", "text": "They are identical protocols" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use a durable log like Kafka when every event matters (e.g., billing/audit), and cache write-behind for fast coalescing of loss-tolerant metrics."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In write-behind caching, other services reading directly from the database will see the latest cached writes immediately before the flush runs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Direct DB readers see stale values until the asynchronous flush commits to the database."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is having multiple uncoordinated flusher workers dangerous in write-behind?",
+      "options": [
+        { "id": "a", "text": "Workers can race to flush, overwrite newer values with older ones, or double-apply deltas" },
+        { "id": "b", "text": "Redis only allows one TCP connection total" },
+        { "id": "c", "text": "It turns write-behind into write-around" },
+        { "id": "d", "text": "It disables AOF persistence" }
+      ],
+      "answer": ["a"],
+      "explanation": "Flushers need clear partition ownership or atomic claims + idempotency so two workers don't corrupt or duplicate updates."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which pair of patterns is best for: (1) 50k/s like counters, and (2) 20M-row nightly catalog import?",
+      "options": [
+        { "id": "a", "text": "(1) Write-behind, (2) Write-around" },
+        { "id": "b", "text": "(1) Write-around, (2) Write-through" },
+        { "id": "c", "text": "(1) Write-through, (2) Write-behind" },
+        { "id": "d", "text": "(1) Write-around, (2) Write-behind" }
+      ],
+      "answer": ["a"],
+      "explanation": "Coalesce high-rate like counters with write-behind, and protect hot cache memory during bulk imports with write-around."
+    }
+  ]
+}

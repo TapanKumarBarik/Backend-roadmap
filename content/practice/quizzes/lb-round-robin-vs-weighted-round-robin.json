@@ -1,0 +1,211 @@
+{
+  "title": "Round Robin vs Weighted Round Robin",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/06-load-balancing/03-round-robin-vs-weighted-round-robin/README.md",
+  "description": "Plain round robin, weighted round robin, smooth interleaving, canary weights, and why equal request counts do not equal equal load.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When does plain Round Robin perform best?",
+      "options": [
+        { "id": "a", "text": "When backend servers have similar capacity and requests are short and uniform in cost" },
+        { "id": "b", "text": "When mixing 5 ms health pings with 30-second PDF report exports" },
+        { "id": "c", "text": "When balancing long-lived gRPC streams across heterogeneous hardware" },
+        { "id": "d", "text": "When stateful in-memory sessions are required on a specific host" }
+      ],
+      "answer": ["a"],
+      "explanation": "Round robin assumes every request costs roughly the same work and every server has equal capacity."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Weighted Round Robin, what share of traffic does backend i receive?",
+      "options": [
+        { "id": "a", "text": "w_i / sum(w)" },
+        { "id": "b", "text": "1 / w_i" },
+        { "id": "c", "text": "w_i * N" },
+        { "id": "d", "text": "Always 50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each backend receives a fraction equal to its weight divided by the sum of all healthy backend weights."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "You have two 4-core servers and one 8-core server. Which weight configuration gives 25%, 25%, and 50% shares?",
+      "options": [
+        { "id": "a", "text": "1, 1, 2" },
+        { "id": "b", "text": "4, 4, 4" },
+        { "id": "c", "text": "1, 2, 4" },
+        { "id": "d", "text": "2, 2, 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Total weight is 1 + 1 + 2 = 4, giving shares of 1/4 (25%), 1/4 (25%), and 2/4 (50%)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What problem does Smooth Weighted Round Robin (NGINX-style) solve?",
+      "options": [
+        { "id": "a", "text": "It interleaves weighted picks (e.g., C, A, C, B) so heavy backends do not receive bursty runs (A, B, C, C)" },
+        { "id": "b", "text": "It eliminates the need for health checks" },
+        { "id": "c", "text": "It automatically measures backend CPU usage" },
+        { "id": "d", "text": "It converts HTTP/1.1 into HTTP/3" }
+      ],
+      "answer": ["a"],
+      "explanation": "Smooth WRR spreads a high-weight server's selections evenly across the cycle instead of sending consecutive bursts."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Equal request counts per backend under Round Robin guarantee equal CPU utilization across all servers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Round robin counts requests, not work. If request service time has high variance, one server can hit 100% CPU from expensive requests while others sit lightly loaded."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you configure a 5% canary rollout using Weighted Round Robin?",
+      "options": [
+        { "id": "a", "text": "Assign weight 5 to the canary pool and weight 95 to the stable pool" },
+        { "id": "b", "text": "Assign weight 0 to both pools" },
+        { "id": "c", "text": "Set the canary as a backup server" },
+        { "id": "d", "text": "Use DNS TTL of 5 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Weights 5 and 95 sum to 100, routing 5% of requests to the canary."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you gracefully drain a backend using Weighted Round Robin?",
+      "options": [
+        { "id": "a", "text": "Set its weight to 0, wait for in-flight requests to finish, then stop it" },
+        { "id": "b", "text": "Set its weight to 100" },
+        { "id": "c", "text": "Kill the process immediately with SIGKILL" },
+        { "id": "d", "text": "Remove TLS certificates from the LB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Weight 0 stops new requests while allowing existing in-flight requests to complete."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In NGINX Smooth WRR, what happens right after the backend with the highest `current` value is selected?",
+      "options": [
+        { "id": "a", "text": "The total sum of all healthy weights W is subtracted from its `current` value" },
+        { "id": "b", "text": "Its `weight` is permanently set to 0" },
+        { "id": "c", "text": "All other backends reset `current` to 0" },
+        { "id": "d", "text": "Its `current` is multiplied by 2" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adding w_i each turn and subtracting total W from the winner guarantees smooth interleaving in exact weight proportions."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens when M independent load balancer nodes all run Round Robin starting at index 0?",
+      "options": [
+        { "id": "a", "text": "Their pointers can synchronize and clump traffic onto the same backend simultaneously" },
+        { "id": "b", "text": "They automatically form a Raft consensus cluster" },
+        { "id": "c", "text": "They share a single global pointer in kernel memory" },
+        { "id": "d", "text": "Latency drops to zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "Synchronized local pointers cause lumpy spikes; randomize the start index or use Power of Two Choices (P2C)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does NGINX's `backup` directive on an upstream server do?",
+      "options": [
+        { "id": "a", "text": "Sends traffic to that server only when all primary servers are unavailable" },
+        { "id": "b", "text": "Sends 50% of traffic to it at all times" },
+        { "id": "c", "text": "Replicates database writes to it" },
+        { "id": "d", "text": "Runs health checks twice as often" }
+      ],
+      "answer": ["a"],
+      "explanation": "A backup server stays idle unless the primary pool fails."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Long-lived WebSocket connections stay evenly balanced over hours when using Round Robin.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Round Robin only runs when the connection is opened; traffic inside those persistent sockets can drift severely over time."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A backend is responding in 3 seconds instead of 30 ms, but still returns 200 OK on `/healthz`. What does Round Robin do?",
+      "options": [
+        { "id": "a", "text": "Continues sending it an equal share of requests" },
+        { "id": "b", "text": "Automatically lowers its weight to 1" },
+        { "id": "c", "text": "Switches to Least Connections on its own" },
+        { "id": "d", "text": "Drops all traffic to the entire pool" }
+      ],
+      "answer": ["a"],
+      "explanation": "RR is blind to backend latency; as long as the health check passes, it keeps sending requests in turn."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How should you choose weights for a heterogeneous server pool?",
+      "options": [
+        { "id": "a", "text": "Based on measured load-test throughput rather than marketing vCPU labels alone" },
+        { "id": "b", "text": "Always set every server weight to 100" },
+        { "id": "c", "text": "Use the last octet of each server's IP address" },
+        { "id": "d", "text": "Set weights randomly on every restart" }
+      ],
+      "answer": ["a"],
+      "explanation": "Different CPU generations, memory bandwidth, and I/O limits mean vCPU counts alone do not reflect real throughput."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which metric exposes the Round Robin Observability Gap?",
+      "options": [
+        { "id": "a", "text": "Per-backend active requests and CPU utilization" },
+        { "id": "b", "text": "Total pool RPS" },
+        { "id": "c", "text": "Requests per backend" },
+        { "id": "d", "text": "Configured weight values" }
+      ],
+      "answer": ["a"],
+      "explanation": "Requests per backend can look perfectly even while one node's CPU and active requests spike from expensive endpoints."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When your API mixes cheap lookups with expensive report generation, which balancing change should you make?",
+      "options": [
+        { "id": "a", "text": "Switch to Least Connections / P2C (and consider isolating expensive reports into a separate pool)" },
+        { "id": "b", "text": "Disable Smooth WRR" },
+        { "id": "c", "text": "Move from L7 to L4" },
+        { "id": "d", "text": "Increase DNS TTL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Load-aware algorithms adapt to variable request durations, and isolating heavy endpoints prevents noisy-neighbor latency spikes."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Round Robin must skip unhealthy backends so failed nodes do not receive requests.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Cycling blindly into dead backends causes user-facing errors; RR always operates over the healthy backend set."
+    }
+  ]
+}

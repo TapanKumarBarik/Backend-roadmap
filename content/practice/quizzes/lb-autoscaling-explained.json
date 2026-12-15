@@ -1,0 +1,213 @@
+{
+  "title": "Autoscaling Explained",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/06-load-balancing/14-autoscaling-explained/README.md",
+  "description": "Choosing CPU vs RPS/concurrency vs queue depth, HPA math, asymmetric stabilization windows, KEDA, warm pools, and DB connection caps.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does CPU-based autoscaling often fail for I/O-bound web APIs?",
+      "options": [
+        { "id": "a", "text": "Threads and connections saturate waiting on DB/HTTP I/O while CPU stays low (e.g., 25%), so a 70% CPU trigger never fires" },
+        { "id": "b", "text": "Kubernetes HPA cannot read CPU metrics" },
+        { "id": "c", "text": "I/O-bound APIs always run at 100% CPU" },
+        { "id": "d", "text": "CPU autoscaling scales down during traffic spikes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scale I/O-bound APIs on in-flight concurrency or RPS per instance—the actual bottleneck."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which autoscaling metric is best suited for async background workers consuming from Kafka or SQS?",
+      "options": [
+        { "id": "a", "text": "Queue depth / consumer lag (e.g., via KEDA)" },
+        { "id": "b", "text": "HTTP 404 rate" },
+        { "id": "c", "text": "TLS handshake duration" },
+        { "id": "d", "text": "Disk inode count" }
+      ],
+      "answer": ["a"],
+      "explanation": "Queue depth directly measures backlog per worker (`desired = ceil(Q / per_pod)`)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Using `desired = ceil(current * metric / target)`, if `current = 5` pods, `metric = 85 RPS/pod`, and `target = 50 RPS/pod`, what is `desired`?",
+      "options": [
+        { "id": "a", "text": "9 pods" },
+        { "id": "b", "text": "8 pods" },
+        { "id": "c", "text": "5 pods" },
+        { "id": "d", "text": "17 pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "ceil(5 * 85 / 50) = ceil(8.5) = 9 pods."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Your PostgreSQL primary has a budget of 300 app connections, and each pod opens a pool of 15 connections. What is the maximum safe `maxPods`?",
+      "options": [
+        { "id": "a", "text": "20 pods" },
+        { "id": "b", "text": "300 pods" },
+        { "id": "c", "text": "4,500 pods" },
+        { "id": "d", "text": "Unlimited" }
+      ],
+      "answer": ["a"],
+      "explanation": "maxPods <= DB_conn_budget / conns_per_pod = 300 / 15 = 20 pods."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should scale-up and scale-down stabilization windows be asymmetric (e.g., `~0 s` up vs `~300 s` down)?",
+      "options": [
+        { "id": "a", "text": "Traffic spikes need fast scale-out, while slow scale-in prevents flapping and keeps warm caches ready for the next wave" },
+        { "id": "b", "text": "Scaling down takes more CPU than scaling up" },
+        { "id": "c", "text": "Kubernetes forbids scale-down windows under 1 hour" },
+        { "id": "d", "text": "Asymmetric windows eliminate the need for health checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scale up fast to protect SLOs; scale down slowly to avoid thrashing."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Autoscaling can fix a slow unindexed database query by adding more application pods.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Autoscaling only adds more of what you already have—adding app pods in front of a slow DB query just multiplies DB contention."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you handle a predictable daily 9:00 a.m. surge when new instances take 3 minutes to boot and warm up?",
+      "options": [
+        { "id": "a", "text": "Combine reactive scaling with scheduled (or predictive) pre-warming and warm pools" },
+        { "id": "b", "text": "Rely solely on reactive CPU HPA" },
+        { "id": "c", "text": "Set `minReplicas: 0` at 8:59 a.m." },
+        { "id": "d", "text": "Disable readiness probes so unready pods take traffic immediately" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scheduled/predictive scaling and warm pools have capacity ready before the surge arrives."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When is scaling to zero (`minReplicas: 0`) appropriate?",
+      "options": [
+        { "id": "a", "text": "Async event-driven queue workers (e.g., via KEDA), NOT synchronous user-facing APIs" },
+        { "id": "b", "text": "Latency-sensitive checkout APIs" },
+        { "id": "c", "text": "Primary databases" },
+        { "id": "d", "text": "Edge load balancers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sync APIs suffer multi-second cold-start timeouts from zero; async workers can wake up cleanly when messages arrive."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is raw p99 latency risky as the sole autoscaling signal?",
+      "options": [
+        { "id": "a", "text": "Latency can spike due to a slow downstream dependency or GC pause where adding app pods won't help" },
+        { "id": "b", "text": "p99 latency is always 0 ms" },
+        { "id": "c", "text": "Latency cannot be measured by a load balancer" },
+        { "id": "d", "text": "Latency scaling only works on UDP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Latency is a symptom that can have non-scalable downstream causes; use it as a secondary guard, not a blind standalone trigger."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is a 'warm pool' in cloud autoscaling?",
+      "options": [
+        { "id": "a", "text": "Pre-initialized instances kept stopped/standby so scale-out skips OS boot and package install lag" },
+        { "id": "b", "text": "A pool of expired TLS certificates" },
+        { "id": "c", "text": "A hot-standby database in another continent" },
+        { "id": "d", "text": "An unbounded HTTP request queue" }
+      ],
+      "answer": ["a"],
+      "explanation": "Warm pools cut scale-out boot time from minutes to seconds."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens if you set `maxReplicas` too high (or omit it) during a DDoS or retry storm?",
+      "options": [
+        { "id": "a", "text": "Unbounded scale-out can blow up cloud bills and overwhelm downstream databases/APIs" },
+        { "id": "b", "text": "The DDoS traffic is automatically blocked" },
+        { "id": "c", "text": "The database scales its `max_connections` infinitely" },
+        { "id": "d", "text": "Pod boot time drops to zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always set explicit `min` and `max` bounds and pair with edge rate limiting / load shedding."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In queue-depth scaling (`desired = ceil(Q / per_pod)`), you have `Q = 1,250` messages and each worker handles `100` messages. How many workers are needed?",
+      "options": [
+        { "id": "a", "text": "13 workers" },
+        { "id": "b", "text": "12 workers" },
+        { "id": "c", "text": "125 workers" },
+        { "id": "d", "text": "100 workers" }
+      ],
+      "answer": ["a"],
+      "explanation": "ceil(1250 / 100) = ceil(12.5) = 13 workers."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which workload is a good fit for CPU-based target tracking (e.g., 60–70% CPU)?",
+      "options": [
+        { "id": "a", "text": "Compute-bound services such as video transcoding, image resizing, or CPU ML inference" },
+        { "id": "b", "text": "A thin CRUD API waiting 95% of its time on PostgreSQL" },
+        { "id": "c", "text": "An idle WebSocket relay" },
+        { "id": "d", "text": "A static S3 bucket" }
+      ],
+      "answer": ["a"],
+      "explanation": "When CPU itself is the bottleneck, CPU utilization tracks capacity accurately."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "When autoscaling removes pods during scale-in, the load balancer must still drain in-flight requests and respect sticky sessions/readiness.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Scale-in without draining drops in-flight user requests just like a bad deploy."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How does predictive scaling differ from scheduled scaling?",
+      "options": [
+        { "id": "a", "text": "Predictive scaling uses historical ML/time-series forecasts to pre-scale; scheduled scaling uses fixed cron rules" },
+        { "id": "b", "text": "Predictive scaling only scales down" },
+        { "id": "c", "text": "Scheduled scaling requires KEDA" },
+        { "id": "d", "text": "They are identical" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scheduled scaling handles known calendar peaks (e.g., 9 a.m. weekdays); predictive scaling adapts automatically to evolving weekly curves."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What should you do before relying on autoscaling for a major traffic event?",
+      "options": [
+        { "id": "a", "text": "Load-test the full scale-out path end-to-end, including boot time, warmups, and downstream DB connection limits" },
+        { "id": "b", "text": "Remove `maxReplicas` so it can scale infinitely" },
+        { "id": "c", "text": "Switch all services to CPU-only scaling" },
+        { "id": "d", "text": "Set scale-down stabilization to 0 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "End-to-end scale testing catches boot-time lag, image-pull throttling, and DB connection exhaustion before real users hit it."
+    }
+  ]
+}

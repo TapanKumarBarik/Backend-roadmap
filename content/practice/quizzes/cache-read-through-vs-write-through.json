@@ -1,0 +1,213 @@
+{
+  "title": "Read-Through vs Write-Through Caching",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/07-caching/03-read-through-vs-write-through-caching/README.md",
+  "description": "Read-through loaders, synchronous write-through, request coalescing, Caffeine and DynamoDB DAX, rollback on DB failure, and cache pollution.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does read-through caching differ from cache-aside?",
+      "options": [
+        { "id": "a", "text": "In read-through, the cache layer itself runs a loader on a miss so the app talks only to the cache" },
+        { "id": "b", "text": "Read-through skips the database completely on every miss" },
+        { "id": "c", "text": "Read-through stores data only in the user's browser" },
+        { "id": "d", "text": "Cache-aside requires a specialized database plugin inside Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both follow the same miss-load-fill flow, but read-through moves the loader responsibility from application code into the cache provider."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens on a write in write-through caching?",
+      "options": [
+        { "id": "a", "text": "The write goes to the cache, which synchronously writes to the database before confirming success" },
+        { "id": "b", "text": "The cache acknowledges immediately and flushes to the database 30 seconds later" },
+        { "id": "c", "text": "The write goes only to the database and skips the cache" },
+        { "id": "d", "text": "The cache deletes the key without touching the database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Write-through updates both the cache and the database synchronously before returning OK to the caller."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Plain Redis supports native read-through and write-through against PostgreSQL without any wrapper or library.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Redis has no built-in DB loader; you must wrap it in application code or use a loader-capable cache like Caffeine, Hazelcast, or DAX."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which of the following is a real-world example of a managed read-through + write-through cache?",
+      "options": [
+        { "id": "a", "text": "Amazon DynamoDB Accelerator (DAX)" },
+        { "id": "b", "text": "Browser localStorage" },
+        { "id": "c", "text": "Nginx static file compression" },
+        { "id": "d", "text": "PostgreSQL WAL archiving" }
+      ],
+      "answer": ["a"],
+      "explanation": "DAX sits in front of DynamoDB, speaking the DynamoDB API and providing managed read-through and write-through caching."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the main latency cost of write-through caching?",
+      "options": [
+        { "id": "a", "text": "Every write pays synchronous latency for both the cache and the database" },
+        { "id": "b", "text": "Every read hits the database twice" },
+        { "id": "c", "text": "Reads immediately after a write always miss" },
+        { "id": "d", "text": "TTLs cannot be configured on cached keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because both stores must be updated before confirming, write latency is higher than cache-only or write-behind."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does write-through cause cache pollution on write-heavy, rarely-read workloads?",
+      "options": [
+        { "id": "a", "text": "Every written record enters the cache even if nobody ever reads it, evicting hot keys" },
+        { "id": "b", "text": "It compresses keys into invalid UTF-8" },
+        { "id": "c", "text": "It disables Redis eviction policies" },
+        { "id": "d", "text": "It duplicates database indexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Caching every write fills RAM with cold data; write-around is preferred for write-heavy, rarely-read data."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In write-through, if the cache is updated first and the subsequent database write fails, what risk occurs if you do not roll back?",
+      "options": [
+        { "id": "a", "text": "A phantom value remains in the cache that was never persisted in the database" },
+        { "id": "b", "text": "The database automatically copies the phantom value from Redis" },
+        { "id": "c", "text": "All other keys in the cache expire immediately" },
+        { "id": "d", "text": "Read-through stops calling the loader" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without rollback/deletion (or writing DB first), readers will see uncommitted data that doesn't exist in the source of truth."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does a read-through cache like Caffeine's `LoadingCache` help prevent cache stampedes?",
+      "options": [
+        { "id": "a", "text": "It coalesces concurrent misses for the same key so only one loader call runs while other callers wait" },
+        { "id": "b", "text": "It rejects all concurrent reads with HTTP 429" },
+        { "id": "c", "text": "It disables TTLs on hot keys" },
+        { "id": "d", "text": "It replicates every key to the browser" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because the cache owns the loader, it can deduplicate in-flight loads per key."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Your service ingests 5,000 sensor events per second that are almost never queried individually. Which write pattern fits best?",
+      "options": [
+        { "id": "a", "text": "Write-around (write straight to the DB and cache only what is read)" },
+        { "id": "b", "text": "Write-through" },
+        { "id": "c", "text": "Browser caching" },
+        { "id": "d", "text": "Read-through without a database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Write-around avoids paying the cache-write cost and avoids polluting RAM with 5,000 cold writes/sec."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Write-through caching eliminates the need for TTLs because every write updates the cache.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "TTLs are still needed to reclaim memory from unread writes and to bound staleness from out-of-band DB updates."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why are read-through and write-through usually paired together?",
+      "options": [
+        { "id": "a", "text": "Read-through handles misses via the loader while write-through keeps entries current on writes, keeping cache code out of app logic" },
+        { "id": "b", "text": "Read-through only works if write-through is enabled in the kernel" },
+        { "id": "c", "text": "Pairing them makes database writes asynchronous" },
+        { "id": "d", "text": "Pairing them removes the need for a database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Together they provide a unified cache abstraction where reads and writes stay in sync without per-caller boilerplate."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Does write-through guarantee strong consistency across a multi-node cache cluster with concurrent writers?",
+      "options": [
+        { "id": "a", "text": "No—concurrent writers, replication lag, or node failures can still cause brief divergence" },
+        { "id": "b", "text": "Yes—it is a full two-phase commit across all nodes and browsers" },
+        { "id": "c", "text": "Yes—unless TTLs are enabled" },
+        { "id": "d", "text": "No—because write-through never writes to the database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Write-through removes the normal stale window between one cache and one DB, but is not a distributed transaction."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is `refresh-ahead` (e.g., Caffeine `refreshAfterWrite`)?",
+      "options": [
+        { "id": "a", "text": "Reloading a key asynchronously before hard expiry so callers don't block on a cold miss" },
+        { "id": "b", "text": "Deleting all keys before a deployment" },
+        { "id": "c", "text": "Flushing writes to the database every 10 minutes" },
+        { "id": "d", "text": "Skipping the cache on every tenth read" }
+      ],
+      "answer": ["a"],
+      "explanation": "Refresh-ahead triggers an async reload via the loader before the entry expires, keeping hot reads fast."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When might you still choose cache-aside over read-through?",
+      "options": [
+        { "id": "a", "text": "When using plain Redis/Memcached, needing custom per-endpoint caching logic, or avoiding hidden DB dependencies in the cache layer" },
+        { "id": "b", "text": "When you want the cache to own SQL migrations" },
+        { "id": "c", "text": "When you want writes to never touch the database" },
+        { "id": "d", "text": "When your application has no reads" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cache-aside is simpler to adopt with Redis/Memcached and keeps DB dependencies explicit in your service."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which write order is safest when implementing write-through in a custom wrapper?",
+      "options": [
+        { "id": "a", "text": "Write the database first, then update the cache (or roll back the cache on DB error)" },
+        { "id": "b", "text": "Write the cache first and ignore database errors" },
+        { "id": "c", "text": "Write only to the cache and rely on AOF" },
+        { "id": "d", "text": "Write to the database on reads and the cache on deletes" }
+      ],
+      "answer": ["a"],
+      "explanation": "DB-first ensures the source of truth is durable before the cache reflects the new value."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If you wrap Redis in a helper that checks Redis, calls `loader(key)` on miss, coalesces concurrent loads, and sets with TTL, which pattern are you emulating?",
+      "options": [
+        { "id": "a", "text": "Read-through caching" },
+        { "id": "b", "text": "Write-behind caching" },
+        { "id": "c", "text": "Write-around caching" },
+        { "id": "d", "text": "FIFO eviction" }
+      ],
+      "answer": ["a"],
+      "explanation": "Centralizing the miss loader and coalescing behind a single `getOrLoad(key, loader)` interface emulates read-through."
+    }
+  ]
+}

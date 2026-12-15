@@ -1,12 +1,31 @@
 # Lesson 17: HTTP Caching & CDNs — Cache-Control, private vs public, ETags, 304
 
-> **Prerequisites:** [Lesson 16: Distributed Caching](../16-distributed-caching/README.md) and [Track: Caching](../README.md) overview.  
-> **Estimated Reading Time:** 28–35 minutes  
-> **Target Audience:** Backend and platform engineers configuring CDN/browser caches, preventing private-data leaks at the edge, designing ETag revalidation, and cleaning CDN cache keys.  
-> **Free PDF Notes:** [Download SD-F-017.pdf](https://backendroadmap.com/notes/system-design/SD-F-017.pdf)
+<!-- hero: hld -->
+**Track 07: Caching · Lesson 17 of 19** · Prerequisites: [Lesson 16: Distributed Caching](../16-distributed-caching/README.md) · ~28–35 min read
 
-> [!NOTE]
-> **In one line:** HTTP caching is controlled by response headers—`Cache-Control` says who may reuse a response and for how long (`max-age`, `s-maxage`, `public`, `private`, `no-store`), `ETag` lets stale copies revalidate with a cheap `304`, and `Vary` plus a clean CDN cache key decide how many variants you store.
+> [!sixty]
+> 1. **`Cache-Control` controls both who may cache and for how long.** Use `public` + `s-maxage` for shared CDN edges, `private` for per-user responses (never shared), and `no-store` for secrets or sensitive financial pages.
+> 2. **`no-cache` does NOT mean "do not cache."** It means the cache may store the response, but must revalidate with the origin (`If-None-Match` / `304 Not Modified`) before serving it.
+> 3. **Content-hash static assets and cache them for a year.** Fingerprinted JS/CSS/images (`app.8f3c1.js`) get `Cache-Control: public, max-age=31536000, immutable` so browsers never revalidate.
+> 4. **Strong ETags + `stale-while-revalidate` give fast APIs without serving dead bytes.** Compute a deterministic body hash across all app servers (never per-host inode) so `If-None-Match` returns a cheap `304` instead of resending the body.
+> 5. **Keep CDN cache keys clean to prevent hit-ratio collapse.** Strip tracking params (`utm_*`, `fbclid`), avoid `Vary: Cookie` or raw `Vary: User-Agent` on public content, and purge by `Surrogate-Key` on writes.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-F-017.pdf](/notes/system-design/SD-F-017.pdf)
+
+## Roadmap
+
+HTTP caching puts a global CDN and every user's browser to work for you—if your headers and cache keys are right. A single missing `private` directive or unstripped `utm_source` parameter can either leak private data or drop your CDN hit ratio to near zero.
+
+After this lecture you will be able to:
+- Distinguish `public`, `private`, `no-cache`, `no-store`, `max-age`, `s-maxage`, and `stale-while-revalidate`.
+- Design an immutable-asset strategy using content-hashed filenames (`max-age=31536000, immutable`).
+- Implement deterministic `ETag` / `If-None-Match` → `304 Not Modified` revalidation across a stateless fleet.
+- Prevent CDN cache-key explosion from tracking query params and high-cardinality `Vary` headers.
+- Pair edge caching with tag-based purging (`Surrogate-Key`) on writes.
+
+> [!key]
+> HTTP caching is controlled by response headers—`Cache-Control` says who may reuse a response and for how long (`max-age`, `s-maxage`, `public`, `private`, `no-store`), `ETag` lets stale copies revalidate with a cheap `304`, and `Vary` plus a clean CDN cache key decide how many variants you store.
 
 > [!TIP]
 > **The Golden Rule of HTTP Caching:** Fingerprinted static assets get `public, max-age=31536000, immutable`. User-specific responses get `private` (or `no-store` for secrets). Never confuse `no-cache` (revalidate) with `no-store` (never store)—and strip tracking params from the CDN cache key.
@@ -29,6 +48,12 @@
 ---
 
 ## Visual Mental Models & Architecture
+
+> [!model]
+> Think of `Cache-Control` as **shipping labels** on every HTTP response: `public, s-maxage=300` lets the regional post office (CDN) hand out copies for 5 minutes; `private` says "deliver only to this user's mailbox (browser)"; `no-store` says "burn after reading"; and `ETag` is a **checksum stamp** so the post office can ask "still `v8a1`?" and get a 1-line `304` confirmation.
+
+> [!pitfall]
+> **Setting `Vary: User-Agent` or `Vary: Cookie` on a CDN-cached public endpoint—or omitting `private` on `/account`.** `Vary: User-Agent` splits the CDN cache into thousands of browser strings (destroying hit ratio), while omitting `private` on a personalized endpoint lets a CDN serve User A's account page to User B.
 
 ### Two Problems, One Header Set
 
@@ -352,6 +377,64 @@ curl -sI -H 'If-None-Match: "v7"' https://example.com/logo.png | head
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is the difference between `Cache-Control: no-cache` and `Cache-Control: no-store`?**  
+> `no-store` forbids any browser or CDN from writing the response to disk or memory (used for secrets, tokens, and sensitive banking data). `no-cache` allows storing the response, but requires revalidating with the origin (`If-None-Match` / `304`) before serving it.
+
+> [!interview]
+> **How do you cache static assets aggressively (1 year) without breaking deployments when CSS/JS changes?**  
+> Fingerprint filenames with a content hash (e.g., `bundle.a94f1c.js`) and serve them with `Cache-Control: public, max-age=31536000, immutable`. When code changes, the HTML points to a new filename, while HTML itself uses a short TTL or `no-cache` + `ETag`.
+
+> [!interview]
+> **Your CDN hit ratio dropped from 95% to 20% after a marketing campaign launched. What likely happened?**  
+> The marketing links appended unique query parameters (`?utm_source=...&fbclid=...`) that were included in the CDN cache key, creating a separate cache entry per click. Strip tracking parameters from the CDN cache key and normalize query strings.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question HTTP Caching & CDNs Quiz](/practice/quizzes/cache-http-caching-and-cdns/).
+
+<details>
+<summary><strong>1. Which `Cache-Control` directive allows a browser to cache a response but forbids a shared CDN from caching it?</strong></summary>
+
+`Cache-Control: private`
+</details>
+
+<details>
+<summary><strong>2. What HTTP status code does the origin return when `If-None-Match` matches the current `ETag`?</strong></summary>
+
+`304 Not Modified` (with an empty body, saving bandwidth).
+</details>
+
+<details>
+<summary><strong>3. Why should `ETag` values be derived from a deterministic content hash rather than local filesystem metadata (like inode)?</strong></summary>
+
+Behind a load balancer, different app servers have different inodes for the same file, causing spurious `200` full-body responses instead of `304`s.
+</details>
+
+<details>
+<summary><strong>4. What is the difference between `max-age` and `s-maxage`?</strong></summary>
+
+`s-maxage` overrides `max-age` specifically for shared caches (like CDNs and reverse proxies), while browsers still follow `max-age`.
+</details>
+
+<details>
+<summary><strong>5. Why is `Vary: User-Agent` dangerous for CDN hit ratios?</strong></summary>
+
+Thousands of distinct `User-Agent` strings create thousands of separate cache variants per URL, fragmenting the cache and sending most requests to the origin.
+</details>
+
+<details>
+<summary><strong>6. How can you serve fast cached responses while refreshing stale content asynchronously in the background?</strong></summary>
+
+Use `stale-while-revalidate=<seconds>` alongside `max-age`/`s-maxage`.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 <details>
@@ -442,29 +525,29 @@ No. The CDN terminates TLS and caches as usual; headers matter, not the protocol
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    HTTP CACHING & CDNs  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   Headers decide who stores what and how long; clean keys; ETag → cheap 304.
-
-HEADERS       public+s-maxage shared · private per-user · no-store secrets
-              no-cache = revalidate (NOT "don't cache")
-STATIC        fingerprint URL + max-age=31536000, immutable
-API/HTML      short TTL + ETag + stale-while-revalidate; write the staleness budget down
-ETAG          If-None-Match → 304; hash body so all servers agree
-CDN KEY       drop utm_*/fbclid; avoid Vary Cookie/UA on public content
-PURGE         Surrogate-Key / cache tags on write path
-ANTI-PATTERNS X cache everything   X missing private on /account   X heuristic caching
-              X weak per-server ETags   X tracking params in key
-====================================================================================================
-```
+> [!cheatsheet] HTTP Caching & CDNs — Master Cheat Sheet
+> ### 1. `Cache-Control` Directives
+> - **`public, s-maxage=N`:** Shared CDN + browser cache; `s-maxage` overrides `max-age` on shared caches.
+> - **`private`:** Browser-only (per-user responses); never store on shared CDN.
+> - **`no-cache`:** Store allowed, but **must revalidate** (`ETag` → `304`) before reuse.
+> - **`no-store`:** Never store anywhere (secrets, auth tokens, sensitive PII).
+>
+> ### 2. Asset, API & CDN Key Rules
+> - **Static assets:** Content-hashed filenames + `public, max-age=31536000, immutable`.
+> - **APIs / HTML:** Short TTL + deterministic `ETag` + `stale-while-revalidate`.
+> - **CDN keys:** Strip `utm_*`/`fbclid`; avoid `Vary: Cookie`/`User-Agent` on public routes; purge by `Surrogate-Key` on writes.
+>
+> ### 3. Production Checklist
+> - [ ] Explicitly set `private` or `no-store` on all authenticated/user-specific endpoints
+> - [ ] Compute `ETag` from response content hash so all origin replicas agree
+> - [ ] Strip marketing/tracking query parameters from the CDN cache key
+> - [ ] Never rely on implicit heuristic caching (always emit explicit `Cache-Control`)
 
 ---
 
 ## Free PDF notes
 
-[SD-F-017.pdf](https://backendroadmap.com/notes/system-design/SD-F-017.pdf)
+[SD-F-017.pdf](/notes/system-design/SD-F-017.pdf)
 
 ---
 

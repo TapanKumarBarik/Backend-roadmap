@@ -1,15 +1,34 @@
 # Lesson 04: Least Connections, EWMA & Power of Two Choices
 
-> **Prerequisites:** [Lesson 03: Round Robin vs Weighted Round Robin](../03-round-robin-vs-weighted-round-robin/README.md).  
-> **Estimated Reading Time:** 30–35 minutes  
-> **Target Audience:** Backend engineers balancing variable-duration work and multi-proxy fleets.  
-> **Free PDF Notes:** [Download SD-G-004.pdf](https://backendroadmap.com/notes/system-design/SD-G-004.pdf)
+<!-- hero: hld -->
+**Track 06: Load Balancing · Lesson 4 of 14** · Prerequisites: [Lesson 03: Round Robin vs Weighted Round Robin](../03-round-robin-vs-weighted-round-robin/README.md)
 
-> [!NOTE]
-> **In one line:** Least connections sends each request to the backend with the fewest active requests; least response time uses measured latency (often EWMA). Both adapt to uneven work. Use **power of two choices (P2C)** so many LB nodes do not herd onto one idle server.
+> [!sixty]
+> 1. **Least connections tracks live work, not just request counts.** Sending the next request to the backend with the fewest active requests ($\text{active}_i / w_i$) prevents slow reports or LLM streams from piling onto one server.
+> 2. **EWMA adapts to recent latency.** Exponentially Weighted Moving Average ($\alpha \cdot x + (1-\alpha)\cdot \text{ewma}$) weights recent response times so the LB avoids slowing nodes quickly.
+> 3. **Never score on latency alone.** A broken backend returning `500` in 2 ms looks "fastest" and attracts a flood of traffic unless you penalize errors and eject outliers.
+> 4. **Power of Two Choices (P2C) stops herding.** When many LB nodes share no global state, picking 2 random backends and choosing the lighter one cuts worst-case imbalance from $\sim \log n / \log\log n$ down to $\sim \log\log n$.
+> 5. **Slow-start new nodes.** Gradually ramp weight on newly launched backends so cold caches and connection pools warm up without getting slammed.
 
 > [!TIP]
-> **The Golden Rule of Load-Aware Balancing:** Never score on latency alone — a backend that fails in 2 ms looks “fast.” Combine with health checks, error counting, and outlier ejection.
+> **Free PDF Notes:** [Download SD-G-004.pdf](/notes/system-design/SD-G-004.pdf)
+
+## Roadmap
+
+When request durations vary widely or multiple load balancer replicas operate without shared state, simple cyclic algorithms break down and global "pick the minimum" algorithms cause herding.
+
+After this lecture you will be able to:
+- Choose between Least Connections, Weighted Least Connections, and Least Response Time (EWMA) for variable-duration workloads.
+- Explain why Power of Two Choices (P2C) prevents multi-proxy herding while achieving $\sim \log\log n$ worst-case balance.
+- Protect against the "fast 500 error" trap by combining latency scoring with error counting and outlier ejection.
+- Configure slow-start warmups so newly added backends are not flooded before caches and pools initialize.
+- Detect herding across distributed LB replicas using per-backend `max - min` active connection skew.
+
+> [!key]
+> Least connections and EWMA route to backends with the least live work and lowest recent latency, while Power of Two Choices (P2C) samples two random backends and picks the lighter one to prevent multi-proxy herding—always paired with error penalties so fast failures never attract traffic.
+
+> [!model]
+> **Mental Model — Two-Lane Grocery Check:** Instead of scanning all 50 checkout lanes (global least connections, where everyone rushes the one newly opened lane at once), Power of Two Choices (P2C) glances at just 2 random lanes and picks the shorter one. You avoid the stampede and still get almost the exact same wait time as a full global scan.
 
 ---
 
@@ -320,6 +339,9 @@ upstream llm { least_conn; server 10.0.1.11:9000; server 10.0.1.12:9000; }
 
 ---
 
+> [!pitfall]
+> **Common Pitfall — Rewarding Fast Failures:** A backend that loses its DB connection and returns HTTP `500` in 2 ms will have the lowest EWMA latency in the entire pool. Without error penalties and outlier ejection, least-response-time LBs route *more* traffic to the broken node.
+
 ## 13. Common Mistakes to Avoid
 
 - Least response time without failure handling (rewards fast errors).
@@ -437,24 +459,90 @@ It weights recent samples, so the score follows sudden changes instead of laggin
 
 ## 16. One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-               LEAST CONN / EWMA / P2C (SD-G-004)  —  MASTER CHEAT SHEET
-====================================================================================================
-LEAST      Pick min active (weighted: active/weight)
-LATENCY    EWMA: αx+(1-α)ewma · score ≈ (active+1)*ewma · GUARD fast errors
-HERD       Many LBs → same empty host; fix with P2C or slow-start
-P2C        Sample 2, take lighter · worst load ~ log log n
-PAIR       Outlier ejection + real health checks + slow start
-ANTI       X latency-only scoring   X idle keepalives as active   X global view assumed
-====================================================================================================
-```
+> [!cheatsheet] Least Connections, EWMA & P2C — Master Cheat Sheet
+> ### 1. Load-Aware Algorithms
+> - **Least Connections:** Pick $\arg\min_i (\text{active}_i / w_i)$ for variable-duration work (streams, uploads, reports).
+> - **EWMA Latency:** $\text{ewma} \leftarrow \alpha \cdot x + (1-\alpha)\cdot \text{ewma}$ ($\alpha \approx 0.2\text{–}0.3$); score $\approx (\text{active}+1)\times \text{ewma}$.
+> - **Power of Two Choices (P2C):** Sample 2 random backends, pick the lighter one (Envoy `LEAST_REQUEST` default).
+>
+> ### 2. Scaling & Anti-Herd Math
+> - **Pure Random:** Worst-case load $\sim \log n / \log\log n$.
+> - **P2C:** Worst-case load drops exponentially to $\sim \log\log n$ with zero cross-LB coordination.
+> - **Herding:** $M$ independent LBs picking global `min` all flood a newly empty node ($0 \to M$ in 1 RTT).
+>
+> ### 3. Safety Guardrails
+> - **Fast-500 Guard:** Penalize 5xx/timeouts in score + enable outlier ejection.
+> - **Slow Start:** Ramp new backend weight gradually so cold caches warm up safely.
+>
+> ### 4. Production Checklist
+> - [ ] Use P2C (`choice_count: 2`) whenever multiple LB proxies run without shared state
+> - [ ] Never score on latency without error counting and outlier ejection
+> - [ ] Count active in-flight requests, not idle keep-alive sockets
+> - [ ] Alert on `max - min` active connections across backends to catch herding
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does Power of Two Choices (P2C) outperform both pure random and global least-connections in a multi-proxy fleet?**  
+> Pure random has a worst-case imbalance of $\sim \log n / \log\log n$. Global least-connections across $M$ independent proxies causes herding because every proxy sees the same "emptiest" backend and floods it simultaneously. Sampling 2 random nodes and picking the lighter one cuts worst-case load to $\sim \log\log n$ with zero coordination.
+
+> [!interview]
+> **A backend loses database connectivity and starts returning `500 Internal Server Error` in 2 ms. What happens under naive Least Response Time?**  
+> Because 2 ms is faster than healthy 40 ms DB-backed responses, the broken node's EWMA drops to the lowest in the pool and the LB routes *more* traffic to it. Always combine latency scoring with error penalties, consecutive-5xx outlier ejection, and dependency-aware health checks.
+
+> [!interview]
+> **Why do we use EWMA instead of a simple cumulative average for response-time balancing?**  
+> A cumulative average lags behind sudden slowdowns or recoveries because old samples dominate. EWMA ($\alpha \cdot x + (1-\alpha)\cdot \text{ewma}$) exponentially decays older observations so the score reacts quickly to current conditions.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Least Connections, EWMA & P2C Quiz](/practice/quizzes/lb-least-connections-ewma-power-of-two-choices/).
+
+<details>
+<summary><strong>1. How does Weighted Least Connections score a backend?</strong></summary>
+
+`score = active_requests / weight` (picking the lowest score so larger servers handle proportionally more concurrent work).
+</details>
+
+<details>
+<summary><strong>2. What is the "herd problem" in distributed load balancers?</strong></summary>
+
+When multiple independent LB nodes each maintain local counters and all pick the same newly idle or newly launched backend simultaneously, flooding it in one RTT.
+</details>
+
+<details>
+<summary><strong>3. What does Power of Two Choices (P2C) reduce worst-case bin imbalance to?</strong></summary>
+
+From $\sim \log n / \log\log n$ (pure random) down to $\sim \log\log n$.
+</details>
+
+<details>
+<summary><strong>4. Why should idle HTTP keep-alive connections NOT be counted as "active work" in Least Connections?</strong></summary>
+
+An idle keep-alive socket consumes negligible CPU compared to an in-flight request; counting idle sockets misleads the LB into avoiding lightly loaded servers.
+</details>
+
+<details>
+<summary><strong>5. What is "slow start" and when do you use it?</strong></summary>
+
+Gradually ramping up a newly registered backend's weight over seconds/minutes so its JIT, local caches, and DB connection pools warm up before taking full traffic.
+</details>
+
+<details>
+<summary><strong>6. Which workload is a classic fit for Least Connections over Round Robin?</strong></summary>
+
+LLM streaming, file uploads, or report generation where individual request durations range from seconds to minutes.
+</details>
 
 ---
 
 ## Free PDF notes
 
-[SD-G-004.pdf](https://backendroadmap.com/notes/system-design/SD-G-004.pdf)
+[SD-G-004.pdf](/notes/system-design/SD-G-004.pdf)
 
 ---
 

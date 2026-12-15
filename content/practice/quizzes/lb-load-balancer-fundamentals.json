@@ -1,0 +1,211 @@
+{
+  "title": "Load Balancer Fundamentals",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/06-load-balancing/01-load-balancer-fundamentals/README.md",
+  "description": "Load balancer responsibilities, VIP/VRRP redundancy, utilization math (rho/(1-rho)), connection draining, and TLS termination.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary role of a load balancer in a distributed system?",
+      "options": [
+        { "id": "a", "text": "Expose one virtual address and distribute traffic across a pool of healthy servers" },
+        { "id": "b", "text": "Store all user session data in a relational database" },
+        { "id": "c", "text": "Compile application source code before deployment" },
+        { "id": "d", "text": "Replace DNS entirely so clients never resolve hostnames" }
+      ],
+      "answer": ["a"],
+      "explanation": "A load balancer provides one VIP/DNS entry point, spreads load across healthy backends, and hides server additions, removals, and failures from clients."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "Putting a single HAProxy node in front of 12 redundant app servers eliminates all Single Points of Failure (SPOFs).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The single load balancer itself becomes a SPOF. If it reboots or fails, all 12 healthy app servers become unreachable."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do you make a self-hosted software load balancer (like HAProxy or NGINX) highly available?",
+      "options": [
+        { "id": "a", "text": "Run an active-passive pair sharing a floating VIP via VRRP/keepalived, or multiple nodes behind DNS/anycast" },
+        { "id": "b", "text": "Increase the backend server count from 4 to 16" },
+        { "id": "c", "text": "Disable health checks so the LB never drops targets" },
+        { "id": "d", "text": "Store session state in local memory on the LB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Making the front door redundant requires at least two LB nodes with VRRP VIP failover, multi-node anycast/DNS, or a managed multi-AZ LB."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the backend utilization formula rho = lambda / (N * mu), what target utilization range leaves safe headroom for spikes and AZ failures?",
+      "options": [
+        { "id": "a", "text": "60–70%" },
+        { "id": "b", "text": "95–99%" },
+        { "id": "c", "text": "5–10%" },
+        { "id": "d", "text": "100%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping utilization near 60–70% prevents queueing wait times from exploding and leaves headroom to survive an Availability Zone outage."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Using the M/M/1 queue wait approximation Wq proportional to rho / (1 - rho), how much worse is queue wait at 95% utilization compared to 50%?",
+      "options": [
+        { "id": "a", "text": "19x higher" },
+        { "id": "b", "text": "1.9x higher" },
+        { "id": "c", "text": "4x higher" },
+        { "id": "d", "text": "99x higher" }
+      ],
+      "answer": ["a"],
+      "explanation": "At 50%, 0.50 / (1 - 0.50) = 1.0. At 95%, 0.95 / (1 - 0.95) = 19.0, which is 19x higher."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If you have 100 backend servers and each has an independent 1% probability (p = 0.01) of being unhealthy, what is the probability at least one server is unhealthy?",
+      "options": [
+        { "id": "a", "text": "About 63%" },
+        { "id": "b", "text": "1%" },
+        { "id": "c", "text": "10%" },
+        { "id": "d", "text": "0.01%" }
+      ],
+      "answer": ["a"],
+      "explanation": "1 - (1 - 0.01)^100 is approximately 0.634 (63%), showing why automated health checks are mandatory at scale."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the purpose of connection draining (deregistration delay) during a deployment?",
+      "options": [
+        { "id": "a", "text": "Stop sending new requests to an old backend while letting its in-flight requests complete" },
+        { "id": "b", "text": "Flush all Redis cache keys before restarting the database" },
+        { "id": "c", "text": "Force-kill all active TCP sockets immediately to speed up deploys" },
+        { "id": "d", "text": "Bypass health checks for newly launched containers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Draining prevents 502 Bad Gateway errors by letting existing requests finish before the backend process terminates."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When TLS is terminated at the load balancer, how does the backend server learn the client's real IP address?",
+      "options": [
+        { "id": "a", "text": "From the X-Forwarded-For HTTP header added by the load balancer" },
+        { "id": "b", "text": "From the TCP source IP of the packet arriving from the load balancer" },
+        { "id": "c", "text": "From the backend's local /etc/hosts file" },
+        { "id": "d", "text": "From the TLS SNI certificate common name" }
+      ],
+      "answer": ["a"],
+      "explanation": "The TCP source IP seen by the backend is the load balancer's IP; the LB passes the client IP in X-Forwarded-For."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "A healthy pool-wide average latency guarantees that no individual backend server is stuck or failing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "If 11 of 12 servers respond in 40 ms and 1 is stuck at 2,000 ms, the average looks mild (~200 ms) while users hitting that one server time out. Always track per-backend p99."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the typical latency added by a Layer 4 load balancer hop vs a Layer 7 hop with TLS?",
+      "options": [
+        { "id": "a", "text": "L4 adds << 1 ms; L7 + TLS adds ~1–5 ms" },
+        { "id": "b", "text": "L4 adds ~50 ms; L7 + TLS adds ~500 ms" },
+        { "id": "c", "text": "Both add exactly 25 ms per packet" },
+        { "id": "d", "text": "L7 is always faster than L4" }
+      ],
+      "answer": ["a"],
+      "explanation": "L4 forwarding is sub-millisecond; L7 parsing and TLS termination typically add ~1–5 ms."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which category of load balancer includes NGINX, HAProxy, and Envoy?",
+      "options": [
+        { "id": "a", "text": "Software load balancers" },
+        { "id": "b", "text": "Hardware appliances" },
+        { "id": "c", "text": "Cloud-managed serverless DNS" },
+        { "id": "d", "text": "Physical layer switches" }
+      ],
+      "answer": ["a"],
+      "explanation": "NGINX, HAProxy, and Envoy are software load balancers: free and scriptable, though your team operates them."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why do users frequently see 502 errors during a rolling deployment?",
+      "options": [
+        { "id": "a", "text": "Old backends are stopped before draining, or new backends are marked healthy before they are ready" },
+        { "id": "b", "text": "DNS TTLs are set to 60 seconds" },
+        { "id": "c", "text": "TLS certificates are stored on the load balancer" },
+        { "id": "d", "text": "Backends are stateless" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cutting off in-flight requests without draining or routing to unready pods produces 502 Bad Gateway responses."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is DNS round-robin alone insufficient as a production load balancer?",
+      "options": [
+        { "id": "a", "text": "Clients cache DNS records and DNS has no live, per-request view of backend health" },
+        { "id": "b", "text": "DNS cannot return more than one IP address" },
+        { "id": "c", "text": "DNS only works over UDP port 443" },
+        { "id": "d", "text": "DNS requires TLS termination" }
+      ],
+      "answer": ["a"],
+      "explanation": "DNS caches ignore instant backend failures, whereas a load balancer probes health continuously and routes per connection or request."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A load balancer can make a slow backend server process individual database queries faster.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "An LB can route around a slow backend using health checks or latency-aware algorithms, but it cannot speed up the backend's own execution."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the Observability Gap with load balancers?",
+      "options": [
+        { "id": "a", "text": "App-tier dashboards look green while the LB itself hits CPU, CPS, or connection limits" },
+        { "id": "b", "text": "Load balancers cannot emit access logs" },
+        { "id": "c", "text": "Backends cannot log HTTP status codes" },
+        { "id": "d", "text": "VRRP blocks all Prometheus metrics" }
+      ],
+      "answer": ["a"],
+      "explanation": "If you only alert on backend `/healthz`, you will miss LB saturation or drain errors until clients report 502/504s."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should you prefer stateless backends behind a load balancer?",
+      "options": [
+        { "id": "a", "text": "Any healthy backend can serve any request, so the LB does not become a session SPOF" },
+        { "id": "b", "text": "Stateless backends never need health checks" },
+        { "id": "c", "text": "Stateless backends eliminate the need for TLS" },
+        { "id": "d", "text": "Stateless backends reduce utilization to 0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "When state lives in shared stores (Redis/PostgreSQL) rather than server RAM, any replica can handle any request seamlessly."
+    }
+  ]
+}

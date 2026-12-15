@@ -1,0 +1,213 @@
+{
+  "title": "Global Server Load Balancing",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/06-load-balancing/11-global-server-load-balancing/README.md",
+  "description": "DNS GSLB vs BGP Anycast, N-1 regional capacity sizing, failover storms, staged traffic shifts, and data-residency constraints.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary role of a Global Server Load Balancer (GSLB)?",
+      "options": [
+        { "id": "a", "text": "Route each user to the right region/data center based on location, latency, health, load, and residency rules" },
+        { "id": "b", "text": "Balance threads across CPU cores on a single server" },
+        { "id": "c", "text": "Replace PostgreSQL indexes" },
+        { "id": "d", "text": "Compile Kubernetes YAML manifests" }
+      ],
+      "answer": ["a"],
+      "explanation": "GSLB sits above regional load balancers to steer global user traffic across regions."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does BGP Anycast achieve faster failover than DNS-based GSLB?",
+      "options": [
+        { "id": "a", "text": "Every PoP announces the same IP; withdrawing a route shifts traffic in seconds without waiting for DNS TTLs" },
+        { "id": "b", "text": "Anycast forces browsers to clear their cache every millisecond" },
+        { "id": "c", "text": "Anycast does not use IP addresses" },
+        { "id": "d", "text": "DNS cannot return regional VIPs" }
+      ],
+      "answer": ["a"],
+      "explanation": "DNS failover is bounded by resolver TTLs (often 30–60 s+); Anycast/BGP withdraws unhealthy routes in seconds."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Using the N - 1 regional capacity rule (`capacity >= P / (N - 1)`), how much of global peak P must each of 3 equal regions hold?",
+      "options": [
+        { "id": "a", "text": "50% of global peak each" },
+        { "id": "b", "text": "33% of global peak each" },
+        { "id": "c", "text": "25% of global peak each" },
+        { "id": "d", "text": "10% of global peak each" }
+      ],
+      "answer": ["a"],
+      "explanation": "If 1 of 3 regions fails, the remaining 2 regions must carry 100% of P, so each needs P / (3 - 1) = 50%."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "You run 2 regions, each provisioned for 60% of global peak. Region A fails and GSLB shifts 100% of traffic to Region B. What happens?",
+      "options": [
+        { "id": "a", "text": "Region B is overloaded (100% load on 60% capacity) and cascades into a dual-region outage" },
+        { "id": "b", "text": "Region B automatically doubles its hardware in 1 ms" },
+        { "id": "c", "text": "DNS drops 40% of queries cleanly" },
+        { "id": "d", "text": "Users experience zero latency change" }
+      ],
+      "answer": ["a"],
+      "explanation": "Failover without N - 1 spare capacity (or planned load shedding) triggers a failover storm."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why shouldn't you always use pure latency-based routing for global users?",
+      "options": [
+        { "id": "a", "text": "Data-residency laws (e.g., GDPR) may forbid routing user data outside a legal region even if another is faster" },
+        { "id": "b", "text": "Latency routing is illegal in North America" },
+        { "id": "c", "text": "RTT is always 0 ms across oceans" },
+        { "id": "d", "text": "DNS cannot measure latency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Geo/residency constraints and home-region data ownership override raw RTT optimization."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why doesn't setting a DNS record TTL to `5 seconds` guarantee 5-second failover for all clients?",
+      "options": [
+        { "id": "a", "text": "Many recursive resolvers enforce a minimum TTL floor (commonly 30–60 s) and ignore lower values" },
+        { "id": "b", "text": "DNS TTL is measured in hours, not seconds" },
+        { "id": "c", "text": "Route 53 ignores TTLs below 10 minutes" },
+        { "id": "d", "text": "Browsers never cache DNS records" }
+      ],
+      "answer": ["a"],
+      "explanation": "Resolver disobedience and runtime caches mean DNS failover takes tens of seconds to minutes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why can DNS geo routing misplace a user's country or metro?",
+      "options": [
+        { "id": "a", "text": "Authoritative DNS sees the user's recursive resolver IP, which may be in a different region unless EDNS Client Subnet is used" },
+        { "id": "b", "text": "IPv4 addresses contain no routing tables" },
+        { "id": "c", "text": "BGP only routes UDP port 80" },
+        { "id": "d", "text": "TLS certificates override DNS geo" }
+      ],
+      "answer": ["a"],
+      "explanation": "If a user uses a distant corporate or public DNS resolver without ECS, geo-DNS routes based on the resolver's location."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you prevent a single flaky health monitor from triggering a false global failover?",
+      "options": [
+        { "id": "a", "text": "Probe from >= 3 independent locations and require hysteresis (multiple consecutive failures)" },
+        { "id": "b", "text": "Use a single health check with `failureThreshold: 1`" },
+        { "id": "c", "text": "Disable health checks and fail over manually once a year" },
+        { "id": "d", "text": "Set DNS TTL to 1 second" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-location quorum probes prevent a local network blip at one monitor from taking down a healthy region."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a 'staged traffic shift' during regional migration or failover?",
+      "options": [
+        { "id": "a", "text": "Shifting traffic gradually (e.g., 25% -> 50% -> 100%) so caches, pools, and autoscalers warm up safely" },
+        { "id": "b", "text": "Moving 100% of traffic in a single millisecond" },
+        { "id": "c", "text": "Shutting down all regions before bringing one back up" },
+        { "id": "d", "text": "Deleting DNS records for 10 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Staged shifts prevent cold-cache and connection-storm meltdowns on the receiving region."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Routing traffic to a surviving region is enough for failover even if that region does not have access to the user's data.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Failover requires both survivor compute capacity AND data availability (replication/promotion within RPO)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does a global edge proxy (like Azure Front Door or Cloudflare) combine Anycast and origin routing?",
+      "options": [
+        { "id": "a", "text": "Clients hit a nearby Anycast edge to terminate TLS, and the edge forwards over backbone to the best healthy origin" },
+        { "id": "b", "text": "It forces every user to connect directly to `us-east-1` over the public internet" },
+        { "id": "c", "text": "It only serves static HTML files" },
+        { "id": "d", "text": "It requires clients to install a custom VPN" }
+      ],
+      "answer": ["a"],
+      "explanation": "Edge termination cuts TLS handshake RTT and allows sub-second origin failover behind a stable Anycast IP."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does a GSLB differ from a CDN?",
+      "options": [
+        { "id": "a", "text": "A GSLB steers traffic to dynamic origin regions; a CDN caches content at edge PoPs (though many platforms do both)" },
+        { "id": "b", "text": "A CDN only works for TCP port 22" },
+        { "id": "c", "text": "A GSLB caches database rows in browser localStorage" },
+        { "id": "d", "text": "They are completely unrelated" }
+      ],
+      "answer": ["a"],
+      "explanation": "GSLB is regional traffic steering; CDN is edge caching."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the approximate round-trip time (RTT) between Mumbai and Virginia?",
+      "options": [
+        { "id": "a", "text": "~200 ms" },
+        { "id": "b", "text": "~2 ms" },
+        { "id": "c", "text": "~2,000 ms" },
+        { "id": "d", "text": "~15 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Transoceanic fiber RTT is roughly ~200 ms, which is why regional placement matters for multi-round-trip protocols."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If you have 2 regions and cannot afford 100% idle peak capacity in each, what must you pair failover with?",
+      "options": [
+        { "id": "a", "text": "Explicit load shedding of non-critical tiers during a single-region outage" },
+        { "id": "b", "text": "Turning off all health checks" },
+        { "id": "c", "text": "Setting DNS TTL to 86,400 s" },
+        { "id": "d", "text": "Disabling TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "If survivors cannot hold 100% of peak, shedding low-priority traffic protects core flows from collapsing."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is checking DNS with `dig` from your own laptop an Observability Gap during a failover?",
+      "options": [
+        { "id": "a", "text": "Your laptop's resolver shows one fresh answer while other ISPs/resolvers still cache the dead region's IP" },
+        { "id": "b", "text": "`dig` cannot query A records" },
+        { "id": "c", "text": "`dig` always returns Anycast BGP tables" },
+        { "id": "d", "text": "`dig` bypasses UDP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Measure per-region RPS, multi-location probes, and global RUM latency instead of trusting a single `dig`."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Weighted DNS routing can be used for gradual migrations or canarying a new cloud region.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Weighted GSLB records let you shift a small percentage (e.g., 5% -> 25% -> 100%) to a new region safely."
+    }
+  ]
+}

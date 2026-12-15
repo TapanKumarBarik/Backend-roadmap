@@ -1,0 +1,211 @@
+{
+  "title": "Memcached vs Redis",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/07-caching/15-memcached-vs-redis/README.md",
+  "description": "Comparing Memcached and Redis across threading models, slab allocation vs dynamic memory, data structures, persistence, HA, and sharding.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary architectural difference between Memcached and Redis?",
+      "options": [
+        { "id": "a", "text": "Memcached is a multithreaded, volatile KV blob cache; Redis is a single-threaded data structure server with optional persistence and built-in HA/Cluster" },
+        { "id": "b", "text": "Memcached stores data on SSDs while Redis uses only CPU L1 cache" },
+        { "id": "c", "text": "Redis is multithreaded for commands while Memcached is single-threaded" },
+        { "id": "d", "text": "Memcached supports Lua scripts and Sorted Sets while Redis only stores strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Memcached optimizes for simple, multithreaded volatile KV caching; Redis provides rich structures, Lua, persistence, Sentinel, and Cluster."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When does Memcached typically outperform a single Redis instance on a single many-core machine?",
+      "options": [
+        { "id": "a", "text": "For high-concurrency, pure opaque key-value blob reads/writes that can saturate multiple worker threads on one host" },
+        { "id": "b", "text": "For complex sorted-set leaderboards" },
+        { "id": "c", "text": "When atomic multi-step Lua scripts are required" },
+        { "id": "d", "text": "When values are 50 MB each" }
+      ],
+      "answer": ["a"],
+      "explanation": "Memcached's multithreaded architecture scales across CPU cores within one process for simple KV operations."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is Memcached's slab calcification problem?",
+      "options": [
+        { "id": "a", "text": "Memory pages assigned to an old item-size class stay locked there when workload sizes shift, causing evictions in a newer size class despite free total memory" },
+        { "id": "b", "text": "Slabs harden onto disk and cannot be deleted" },
+        { "id": "c", "text": "Keys longer than 16 bytes cannot be hashed" },
+        { "id": "d", "text": "Memcached refuses to evict expired keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without slab rebalancing (`slab_automove`), pages in underused slab classes are not reassigned to busier slab classes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the default maximum item size in Memcached?",
+      "options": [
+        { "id": "a", "text": "1 MB" },
+        { "id": "b", "text": "512 MB" },
+        { "id": "c", "text": "64 KB" },
+        { "id": "d", "text": "Unlimited" }
+      ],
+      "answer": ["a"],
+      "explanation": "Memcached allocates memory in 1 MB slab pages by default, capping individual items at 1 MB."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Memcached includes built-in primary-replica failover and RDB/AOF disk persistence out of the box.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Memcached is deliberately volatile with no built-in replication or disk persistence; a restarted node comes up empty."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does Memcached scale horizontally across multiple cache servers?",
+      "options": [
+        { "id": "a", "text": "Client-side consistent hashing (e.g., ketama) where clients hash each key to a node without server-to-server gossip" },
+        { "id": "b", "text": "Server-side 16,384 hash slots with `MOVED` redirects" },
+        { "id": "c", "text": "Automatic Raft consensus between Memcached nodes" },
+        { "id": "d", "text": "Shared NFS storage across all nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Memcached servers are independent and unaware of each other; clients or proxies (like mcrouter/twemproxy) own the hash ring."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which mechanism in Memcached prevents lost updates during concurrent read-modify-write cycles?",
+      "options": [
+        { "id": "a", "text": "`gets` + `cas` (Compare-And-Swap) optimistic locking" },
+        { "id": "b", "text": "Server-side Lua scripts" },
+        { "id": "c", "text": "PostgreSQL `SERIALIZABLE` transactions" },
+        { "id": "d", "text": "`MULTI`/`EXEC` blocks" }
+      ],
+      "answer": ["a"],
+      "explanation": "`gets` returns a 64-bit CAS token, and `cas` succeeds only if no other client modified the key in the meantime."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens if half of your app fleet has an outdated Memcached node list in its client ketama ring?",
+      "options": [
+        { "id": "a", "text": "Different app servers route the same key to different Memcached nodes, causing cache misses and stale reads after invalidation" },
+        { "id": "b", "text": "Memcached nodes automatically forward requests to the right node" },
+        { "id": "c", "text": "Memcached shuts down the mismatched app servers" },
+        { "id": "d", "text": "Slab rebalancing fixes the routing mismatch" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because Memcached has no server-side routing or `MOVED` redirects, all clients must share a consistent view of the server list."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does Memcached use a slab allocator instead of standard `malloc`?",
+      "options": [
+        { "id": "a", "text": "To avoid heap fragmentation and keep allocation latency predictable under heavy churn" },
+        { "id": "b", "text": "To compress JSON payloads automatically" },
+        { "id": "c", "text": "To persist slabs to RDB files" },
+        { "id": "d", "text": "To support sorted sets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pre-allocated fixed-size chunks inside 1 MB pages prevent long-term memory fragmentation."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which requirement immediately rules out Memcached in favor of Redis?",
+      "options": [
+        { "id": "a", "text": "Needing server-side sorted sets, atomic multi-key Lua scripts, or automatic primary-replica failover" },
+        { "id": "b", "text": "Caching 4 KB HTML fragments with a 60-second TTL" },
+        { "id": "c", "text": "Running on a 32-core Linux server" },
+        { "id": "d", "text": "Accepting cache loss on server reboot" }
+      ],
+      "answer": ["a"],
+      "explanation": "Memcached has no data structures beyond opaque strings/integers, no Lua, and no built-in HA failover."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Enabling RDB and AOF persistence on a pure volatile Redis cache 'just in case' is free and has no downside.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Persistence consumes disk I/O and requires extra RAM headroom for `fork()` copy-on-write; disable it if the cache is purely ephemeral."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which metric should you inspect in Memcached when you suspect slab calcification?",
+      "options": [
+        { "id": "a", "text": "`stats slabs` and per-slab `evictions` / `used_chunks`" },
+        { "id": "b", "text": "Only total `bytes` vs `limit_maxbytes`" },
+        { "id": "c", "text": "`INFO replication`" },
+        { "id": "d", "text": "`CLUSTER SLOTS`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-slab stats show whether one size class is evicting heavily while other slab classes hold unused chunks."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If you need to store a 5 MB serialized report in Memcached, what must you do?",
+      "options": [
+        { "id": "a", "text": "Compress it below 1 MB, chunk it across multiple keys, or store it in Redis/object storage instead" },
+        { "id": "b", "text": "Use `SET` directly; Memcached automatically splits 5 MB values" },
+        { "id": "c", "text": "Switch to `CAS` mode" },
+        { "id": "d", "text": "Enable `slab_automove`" }
+      ],
+      "answer": ["a"],
+      "explanation": "By default Memcached rejects items > 1 MB; large objects belong in compressed form, chunked, or in a store suited to large blobs."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the main trade-off of Redis's richer feature set compared to Memcached?",
+      "options": [
+        { "id": "a", "text": "Single-threaded command execution per process and higher operational complexity when configuring persistence or Cluster" },
+        { "id": "b", "text": "Redis cannot expire keys with a TTL" },
+        { "id": "c", "text": "Redis cannot run on Linux" },
+        { "id": "d", "text": "Redis has a 64 KB key-value limit" }
+      ],
+      "answer": ["a"],
+      "explanation": "Redis's single command thread and persistence/HA knobs give immense power, but require care around `O(n)` commands and `fork()` memory."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which tool is the usual default choice for new backend services unless benchmarks show a specific multi-core blob caching bottleneck?",
+      "options": [
+        { "id": "a", "text": "Redis" },
+        { "id": "b", "text": "Memcached" },
+        { "id": "c", "text": "Local Python `dict`" },
+        { "id": "d", "text": "SQLite in-memory per container" }
+      ],
+      "answer": ["a"],
+      "explanation": "Redis handles KV caching, rate limiting, locks, queues, and leaderboards in one operational stack, making it the pragmatic default."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Adding or removing one node in a Memcached ketama ring moves roughly `1/N` of the keys rather than almost all keys.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Ketama is consistent hashing, so resizing a cluster of `N` nodes remaps only about `1/N` of the keyspace."
+    }
+  ]
+}

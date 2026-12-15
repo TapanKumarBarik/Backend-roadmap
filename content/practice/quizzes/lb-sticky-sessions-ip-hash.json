@@ -1,0 +1,213 @@
+{
+  "title": "Sticky Sessions & IP Hash",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/06-load-balancing/06-sticky-sessions-ip-hash/README.md",
+  "description": "IP hash vs cookie stickiness, shared NAT hotspots, autoscaling lag, lossless statelessness with Redis/JWTs, and WebSocket backplanes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does session affinity (sticky sessions) do?",
+      "options": [
+        { "id": "a", "text": "Routes all requests from the same client to the same backend server" },
+        { "id": "b", "text": "Encrypts all cookies with RSA-4096" },
+        { "id": "c", "text": "Replicates process RAM across all servers automatically" },
+        { "id": "d", "text": "Disables load balancing completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Session affinity pins a client to one backend using source IP hashing or an L7 cookie."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does `ip_hash` cause severe hotspots for enterprise or mobile users?",
+      "options": [
+        { "id": "a", "text": "Thousands of users behind a shared corporate or carrier NAT share one public IP and all hash to one backend" },
+        { "id": "b", "text": "IPv4 addresses cannot be hashed" },
+        { "id": "c", "text": "IP hash only works over HTTP/3" },
+        { "id": "d", "text": "It rotates backends on every packet" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shared NAT gateways collapse many independent users onto a single source IP, overloading whichever backend owns that hash."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the Golden Rule of Affinity?",
+      "options": [
+        { "id": "a", "text": "Affinity may help speed (warm local caches), but correctness must never depend on it" },
+        { "id": "b", "text": "Always store shopping carts in local server RAM" },
+        { "id": "c", "text": "Never use Redis for session storage" },
+        { "id": "d", "text": "Set sticky cookie TTLs to 365 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "If a server restart or failover loses user state, state lives in the wrong place."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "You autoscale from 4 to 10 servers during peak traffic, but the new 6 servers stay nearly idle. Why?",
+      "options": [
+        { "id": "a", "text": "Existing users remain pinned to the original 4 servers via sticky sessions; only new sessions reach the new nodes" },
+        { "id": "b", "text": "The new servers lack an IP address" },
+        { "id": "c", "text": "Health checks always fail on servers 5 through 10" },
+        { "id": "d", "text": "Redis blocks connections from more than 4 servers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Long affinity TTLs trap existing traffic on old nodes, defeating horizontal autoscaling."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you eliminate the need for sticky sessions in a web application?",
+      "options": [
+        { "id": "a", "text": "Externalize sessions/carts to a shared store (Redis/PostgreSQL) or use signed tokens (JWT)" },
+        { "id": "b", "text": "Switch from cookie stickiness to IP hash" },
+        { "id": "c", "text": "Run only 1 backend server" },
+        { "id": "d", "text": "Disable rolling deployments" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stateless application servers backed by shared storage let any replica serve any request."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Cookie-based stickiness works for non-HTTP raw TCP protocols at Layer 4.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "HTTP cookies are a Layer 7 concept; non-HTTP TCP protocols must use source IP or a transport-level connection key."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why do mobile users frequently lose IP-hash affinity even when no server restarts?",
+      "options": [
+        { "id": "a", "text": "Switching between Wi-Fi and cellular networks changes their public IP address" },
+        { "id": "b", "text": "Mobile browsers strip TCP source ports" },
+        { "id": "c", "text": "HAProxy ignores mobile User-Agent headers" },
+        { "id": "d", "text": "IP hash expires every 5 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "When the client IP changes, `ip_hash` maps the user to a different backend."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens during a rolling deploy without connection draining when shopping carts live in server RAM?",
+      "options": [
+        { "id": "a", "text": "Users pinned to restarting servers lose their carts and get logged out" },
+        { "id": "b", "text": "Carts automatically migrate over VRRP" },
+        { "id": "c", "text": "The load balancer replays POST requests to Redis" },
+        { "id": "d", "text": "Zero users are affected" }
+      ],
+      "answer": ["a"],
+      "explanation": "Process memory vanishes on restart, wiping any unpersisted session state."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you scale WebSockets across multiple backend servers when each socket is inherently sticky?",
+      "options": [
+        { "id": "a", "text": "Use a shared pub/sub backplane (e.g., Redis Pub/Sub) so any server can route messages to any connected client" },
+        { "id": "b", "text": "Close and reopen the WebSocket on every HTTP request" },
+        { "id": "c", "text": "Disable TLS on WebSockets" },
+        { "id": "d", "text": "Force all WebSockets onto a single server" }
+      ],
+      "answer": ["a"],
+      "explanation": "A pub/sub backplane decouples which server holds the TCP socket from which server produces an event."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which security flags should be set on a sticky session cookie?",
+      "options": [
+        { "id": "a", "text": "Secure, HttpOnly, and a sensible expiry" },
+        { "id": "b", "text": "No expiry and plaintext HTTP only" },
+        { "id": "c", "text": "Store the user's password inside the cookie" },
+        { "id": "d", "text": "Allow JavaScript `document.cookie` access for third-party scripts" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Secure` restricts to HTTPS, `HttpOnly` blocks JS access, and a bounded expiry limits stale pinning."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a key drawback of JWTs compared to Redis-backed server sessions?",
+      "options": [
+        { "id": "a", "text": "JWTs are hard to revoke before expiry and bloat every request header if they hold large claims" },
+        { "id": "b", "text": "JWTs require sticky sessions on the load balancer" },
+        { "id": "c", "text": "JWTs cannot be verified by multiple backend servers" },
+        { "id": "d", "text": "JWTs only work over IPv6" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stateless JWTs remain valid until `exp` unless you add a revocation list, and every HTTP request carries the full token."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Can consistent hashing be used for soft affinity?",
+      "options": [
+        { "id": "a", "text": "Yes—hashing a session or tenant ID on a ring keeps most keys on the same cache-warm server across resizes" },
+        { "id": "b", "text": "No—consistent hashing only works for DNS" },
+        { "id": "c", "text": "No—it forces 100% of sessions to move on every deploy" },
+        { "id": "d", "text": "Only if `ip_hash` is also enabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consistent hashing on a session/tenant key preserves local cache locality across most scaling events."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which metric best reveals the Sticky Sessions Observability Gap during autoscaling?",
+      "options": [
+        { "id": "a", "text": "Per-backend active sessions and RPS plotted against node age" },
+        { "id": "b", "text": "Total desired replica count in Kubernetes" },
+        { "id": "c", "text": "Average DNS lookup latency" },
+        { "id": "d", "text": "Total number of cookies issued per month" }
+      ],
+      "answer": ["a"],
+      "explanation": "Comparing load against node age immediately shows new nodes sitting idle while older nodes stay saturated."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Cookie-based stickiness survives client IP changes (such as switching from Wi-Fi to 5G), unlike `ip_hash`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The client continues sending the same affinity cookie regardless of network IP changes."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What should you do if a legacy monolith requires sticky sessions while you migrate it?",
+      "options": [
+        { "id": "a", "text": "Use short-TTL cookie stickiness with connection draining temporarily while moving state into Redis" },
+        { "id": "b", "text": "Enable `ip_hash` with no draining" },
+        { "id": "c", "text": "Disable health checks so the backend never changes" },
+        { "id": "d", "text": "Store the entire database inside the cookie" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cookie stickiness + draining buys time safely while you refactor session state out of process RAM."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens in Redis when you store a session with `SETEX sess:<id> 1800 <json>`?",
+      "options": [
+        { "id": "a", "text": "The session is stored centrally with a 30-minute (1800 s) TTL so any stateless backend can read it" },
+        { "id": "b", "text": "The session is pinned to one app container's RAM" },
+        { "id": "c", "text": "The session expires after 1,800 days" },
+        { "id": "d", "text": "The load balancer stops checking `/healthz`" }
+      ],
+      "answer": ["a"],
+      "explanation": "1800 seconds = 30 minutes; any backend server can look up `sess:<id>` from Redis."
+    }
+  ]
+}

@@ -1,12 +1,31 @@
 # Lesson 13: Redis Fundamentals — Why Single-Threaded Is Fast, RDB vs AOF
 
-> **Prerequisites:** [Lesson 12: Hot Keys in Redis](../12-hot-keys-in-redis/README.md) and [Track: Caching](../README.md) overview.  
-> **Estimated Reading Time:** 32–38 minutes  
-> **Target Audience:** Backend engineers choosing Redis data structures, configuring persistence and eviction, avoiding `KEYS *` outages, and explaining single-threaded performance in interviews.  
-> **Free PDF Notes:** [Download SD-F-013.pdf](https://backendroadmap.com/notes/system-design/SD-F-013.pdf)
+<!-- hero: hld -->
+**Track 07: Caching · Lesson 13 of 19** · Prerequisites: [Lesson 12: Hot Keys in Redis](../12-hot-keys-in-redis/README.md) · ~32–38 min read
 
-> [!NOTE]
-> **In one line:** Redis is an in-memory data structure server—strings, hashes, lists, sets, sorted sets, streams—with atomic commands, a single command thread, optional persistence (RDB + AOF), and explicit eviction. It is fast because data lives in RAM and simple commands run lock-free in one event loop; it is dangerous when you run a slow O(n) command on it.
+> [!sixty]
+> 1. **Redis is a single-threaded, in-memory data structure server.** Commands run lock-free in RAM over an `epoll`/`kqueue` event loop, reaching hundreds of thousands of `O(1)`/`O(log n)` ops/s on one core.
+> 2. **One slow `O(n)` command freezes everyone.** Running `KEYS *`, huge `HGETALL`/`SMEMBERS`, or synchronous `DEL` on a million-element key blocks the entire event loop—use `SCAN` and `UNLINK` instead.
+> 3. **Pipelining crushes network RTT.** Sending 100 sequential commands at 0.5 ms RTT takes 50 ms; batching them in one pipeline takes ~1–2 ms, and Lua scripts run check-and-update logic atomically in one trip.
+> 4. **RDB and AOF trade restart speed for data loss.** RDB takes point-in-time snapshots (fast restarts, can lose minutes); AOF logs writes (`everysec` loses ~1 s); production often enables both—and leaves RAM headroom for `fork()` copy-on-write.
+> 5. **Always set `maxmemory` and an eviction policy.** Use `allkeys-lru`/`allkeys-lfu` for caches, and `noeviction` when Redis holds non-reconstructible state.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-F-013.pdf](/notes/system-design/SD-F-013.pdf)
+
+## Roadmap
+
+Redis powers caches, rate limiters, leaderboards, and distributed locks across modern backends—yet most production outages stem from misunderstanding its single-threaded event loop, persistence `fork()` overhead, or eviction defaults.
+
+After this lecture you will be able to:
+- Explain why a single command thread in Redis achieves ~100k+ ops/s without locks or context switching.
+- Choose the right Redis data structure (`string`, `hash`, `list`, `set`, `zset`, `stream`) and avoid `O(n)` blocking commands.
+- Use pipelining and atomic Lua scripts to eliminate round-trip latency and race conditions.
+- Compare RDB snapshots vs. AOF (`everysec` vs. `always`) and budget memory headroom for `fork()` copy-on-write.
+- Configure `maxmemory`, eviction policies, `SCAN`, and `UNLINK` safely for production.
+
+> [!key]
+> Redis is an in-memory data structure server—strings, hashes, lists, sets, sorted sets, streams—with atomic commands, a single command thread, optional persistence (RDB + AOF), and explicit eviction. It is fast because data lives in RAM and simple commands run lock-free in one event loop; it is dangerous when you run a slow `O(n)` command on it.
 
 > [!TIP]
 > **The Golden Rule of Redis:** Prefer O(1)/O(log n) commands, pipeline round trips, set `maxmemory` + an eviction policy, never run `KEYS` in production (use `SCAN` / `UNLINK`), and treat Redis as a durable store only when AOF + replication are intentional—not accidental.
@@ -29,6 +48,12 @@
 ---
 
 ## Visual Mental Models & Architecture
+
+> [!model]
+> Think of Redis as a **single master chef at a tiny, perfectly organized prep counter**. Because everything is within arm's reach (RAM) and there is only one chef (no mutexes, no arguing over ingredients), `100,000` quick orders per second fly out the window. Hand that chef one 10-minute catering order (`KEYS *` or `DEL` on a 5M-item set), and every espresso order behind it freezes.
+
+> [!pitfall]
+> **Assuming `MULTI`/`EXEC` in Redis works like a SQL transaction.** Redis transactions queue commands and execute them sequentially without isolation rollback—if one command fails at runtime (e.g., `INCR` on a string), prior and subsequent commands in the `MULTI` block still apply! Use Lua scripts for atomic conditional logic.
 
 ### Why One Thread Is Fast
 
@@ -364,6 +389,64 @@ redis-cli SCAN 0 MATCH 'session:*' COUNT 100
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How can single-threaded Redis serve 100,000+ operations per second?**  
+> All data resides in RAM (nanoseconds vs. milliseconds for disk), the `epoll`/`kqueue` event loop multiplexes thousands of sockets without thread-per-connection overhead, and executing commands sequentially avoids locks, mutexes, and CPU context switches. (Since Redis 6, network I/O parsing can also use I/O threads while command execution remains single-threaded.)
+
+> [!interview]
+> **What is the difference between RDB and AOF persistence, and what happens to memory during a snapshot?**  
+> RDB writes point-in-time binary snapshots (compact, fast restart, can lose minutes of writes). AOF logs every write operation (`appendfsync everysec` risks ~1 s of data). Both rely on `fork()` to snapshot/rewrite in the background; under heavy write traffic, OS copy-on-write can double RAM usage, so you must leave memory headroom.
+
+> [!interview]
+> **Why did running `KEYS *` or `DEL big_set` cause a production outage, and what should you use instead?**  
+> Both are `O(n)` synchronous operations on the main command thread, blocking every other client's reads and writes until finished. Use cursor-based `SCAN` (`HSCAN`/`SSCAN`/`ZSCAN`) to iterate incrementally, and `UNLINK` to unlink a key immediately and free its memory asynchronously in a background thread.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Redis Fundamentals Quiz](/practice/quizzes/cache-redis-fundamentals/).
+
+<details>
+<summary><strong>1. Why is Redis typically network-bound rather than CPU-bound for simple `GET`/`SET` workloads?</strong></summary>
+
+In-memory hash lookups take microseconds, whereas each unpipelined round trip over the network costs ~0.5–2 ms. Pipelining batches many commands into one RTT.
+</details>
+
+<details>
+<summary><strong>2. Which Redis data structure is best for a real-time top-100 gaming leaderboard?</strong></summary>
+
+Sorted Set (`ZSET`), which maintains elements ordered by score with `O(log n)` `ZADD` and `ZREVRANGE` lookups.
+</details>
+
+<details>
+<summary><strong>3. What is the difference between `DEL` and `UNLINK` on a key holding 2 million list items?</strong></summary>
+
+`DEL` frees all 2 million items synchronously on the main thread (freezing Redis); `UNLINK` removes the key from the keyspace in `O(1)` and reclaims memory asynchronously in a background thread.
+</details>
+
+<details>
+<summary><strong>4. Why should you leave 30–50% free RAM headroom on a Redis node that uses RDB or AOF rewrites?</strong></summary>
+
+Background saving (`BGSAVE` / `BGREWRITEAOF`) calls `fork()`. If writes mutate pages while the child process runs, OS copy-on-write duplicates those pages in RAM, risking an OOM kill.
+</details>
+
+<details>
+<summary><strong>5. Which `maxmemory-policy` should you use when Redis is a pure cache vs. when Redis holds queues or rate-limit state you cannot lose?</strong></summary>
+
+Use `allkeys-lru` or `allkeys-lfu` for a pure cache; use `noeviction` when silent eviction would break correctness.
+</details>
+
+<details>
+<summary><strong>6. Why is Redis Pub/Sub unsuitable for durable background job queues?</strong></summary>
+
+Pub/Sub is fire-and-forget: if a subscriber is disconnected or crashes, messages are lost forever. Use Redis Streams (with consumer groups) or a dedicated broker instead.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 <details>
@@ -454,31 +537,27 @@ Pub/Sub is fire-and-forget; offline subscribers miss messages. Streams persist w
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                       REDIS FUNDAMENTALS  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   In-memory data structure server; one command thread; optional RDB/AOF; set maxmemory.
-
-STRUCTURES    string · hash · list · set · zset · stream (+ HLL, bitmap, geo, modules)
-FAST BECAUSE  RAM + O(1)/O(log n) + no locks + epoll; network usually limits
-DANGER        KEYS / huge HGETALL / SMEMBERS / DEL big key → blocks EVERYONE
-SAFE ITER     SCAN / SSCAN / HSCAN; UNLINK for big deletes; ACL -keys
-
-PERSISTENCE   RDB = snapshot (fast, lose minutes)  AOF everysec ≈ lose 1s  often BOTH
-EVICTION      cache: allkeys-lru/lfu   primary-ish: noeviction / volatile-lru
-PIPELINE      100×0.5ms RTT = 50ms → pipeline ≈ 1–2ms; Lua = atomic + fewer RTTs
-CONFIG        maxmemory + policy; leave fork headroom; timeouts + pools on clients
-ANTI-PATTERNS X KEYS in prod   X no TTL on cache keys   X Pub/Sub for durable work
-              X MULTI = SQL rollback   X giant keys   X expose Redis to internet
-====================================================================================================
-```
+> [!cheatsheet] Redis Fundamentals — Master Cheat Sheet
+> ### 1. Core Architecture & Data Structures
+> - **Why it's fast:** RAM + `O(1)`/`O(log n)` ops + lock-free single command thread + `epoll` event loop (Redis 6+ adds optional I/O threads).
+> - **Core types:** `string` (counters/blobs), `hash` (objects), `list` (queues), `set` (unique tags), `zset` (leaderboards/rate windows), `stream` (durable consumer groups).
+>
+> ### 2. Latency, Safety & Persistence
+> - **Round trips:** Pipeline batches (`100 × 0.5 ms = 50 ms → ~1–2 ms`); Lua scripts run atomically server-side.
+> - **Never block the main thread:** Replace `KEYS` with `SCAN`; replace `DEL` on big keys with `UNLINK`; disable `KEYS` via ACLs.
+> - **Persistence:** `RDB` = fast-restart snapshot (lose minutes); `AOF everysec` = ~1 s loss; leave RAM headroom for `fork()` copy-on-write.
+>
+> ### 3. Production Checklist
+> - [ ] Set `maxmemory` + explicit eviction policy (`allkeys-lru`/`lfu` for cache, `noeviction` for durable state)
+> - [ ] Set client connect/read timeouts and bounded connection pools
+> - [ ] Never expose Redis directly to the public internet (bind private VPC, TLS, ACLs)
+> - [ ] Use Streams (not Pub/Sub) when consumers must not miss messages
 
 ---
 
 ## Free PDF notes
 
-[SD-F-013.pdf](https://backendroadmap.com/notes/system-design/SD-F-013.pdf)
+[SD-F-013.pdf](/notes/system-design/SD-F-013.pdf)
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "Failover Strategies",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/06-load-balancing/12-failover-strategies/README.md",
+  "description": "Active-active vs active-passive, hot/warm/cold standbys, RTO/RPO, split brain and monotonic fencing tokens, and safe failback.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the key trade-off between Active-Active and Active-Passive failover topologies?",
+      "options": [
+        { "id": "a", "text": "Active-Active fails over near-instantly across live sites but needs multi-writer conflict resolution; Active-Passive has one writer and simpler consistency" },
+        { "id": "b", "text": "Active-Passive has zero failover time; Active-Active takes hours" },
+        { "id": "c", "text": "Active-Active cannot use load balancers" },
+        { "id": "d", "text": "Active-Passive requires CRDTs on every table" }
+      ],
+      "answer": ["a"],
+      "explanation": "Active-Active serves from all sites continuously (fast failover, complex data conflicts); Active-Passive keeps one primary writer."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What do RTO and RPO measure?",
+      "options": [
+        { "id": "a", "text": "RTO = maximum tolerable downtime; RPO = maximum tolerable data loss" },
+        { "id": "b", "text": "RTO = data loss; RPO = downtime" },
+        { "id": "c", "text": "RTO = CPU utilization; RPO = memory limit" },
+        { "id": "d", "text": "RTO = DNS TTL; RPO = HTTP status code" }
+      ],
+      "answer": ["a"],
+      "explanation": "Recovery Time Objective bounds how long recovery takes; Recovery Point Objective bounds how much recent data may be lost."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do Hot, Warm, and Cold standbys compare in recovery time and cost?",
+      "options": [
+        { "id": "a", "text": "Hot recovers in seconds (highest cost), Warm in minutes (scaled-down), Cold in hours (lowest cost, restore from backups)" },
+        { "id": "b", "text": "Cold recovers in seconds; Hot takes hours" },
+        { "id": "c", "text": "All three recover in under 1 second" },
+        { "id": "d", "text": "Warm standby costs more than Hot standby" }
+      ],
+      "answer": ["a"],
+      "explanation": "Standby readiness trades steady-state infrastructure cost for faster RTO."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is 'split brain' during a primary failover?",
+      "options": [
+        { "id": "a", "text": "Two nodes both believe they are primary and accept concurrent writes, corrupting or diverging data" },
+        { "id": "b", "text": "Splitting a monolith into two microservices" },
+        { "id": "c", "text": "Using both IPv4 and IPv6 on a load balancer" },
+        { "id": "d", "text": "Running blue-green deployments" }
+      ],
+      "answer": ["a"],
+      "explanation": "Split brain occurs when a network partition or pause leaves an old primary writing after a standby promotes."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does a monotonic fencing token prevent split-brain writes?",
+      "options": [
+        { "id": "a", "text": "The consensus lease issues an increasing epoch number on each promotion, and storage rejects writes with an older token" },
+        { "id": "b", "text": "It encrypts HTTP cookies" },
+        { "id": "c", "text": "It lowers DNS TTL to 1 second" },
+        { "id": "d", "text": "It disables database replication" }
+      ],
+      "answer": ["a"],
+      "explanation": "Even if a paused old primary wakes up unaware its lease expired, the storage layer rejects its stale fencing token."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "With asynchronous database replication lagging by 10 seconds, what happens to your RPO if the primary fails catastrophically?",
+      "options": [
+        { "id": "a", "text": "Up to ~10 seconds of committed writes not yet replicated to the standby may be lost" },
+        { "id": "b", "text": "RPO is guaranteed to be 0 bytes" },
+        { "id": "c", "text": "The standby automatically waits 10 hours before booting" },
+        { "id": "d", "text": "No data can ever be lost" }
+      ],
+      "answer": ["a"],
+      "explanation": "Asynchronous replica lag directly defines your real-world RPO window."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Synchronous cross-region replication gives RPO near zero, at the cost of higher write latency on every transaction.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Waiting for a remote region's disk commit adds cross-region RTT to every write."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is failback (returning to the original primary after it recovers) often more dangerous than the initial failover?",
+      "options": [
+        { "id": "a", "text": "Rushing failback before resyncing writes made during the outage can overwrite or lose newer data" },
+        { "id": "b", "text": "Load balancers cannot route back to an old IP" },
+        { "id": "c", "text": "DNS only allows one failover per year" },
+        { "id": "d", "text": "Fencing tokens expire permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "You must resync from the active site, verify consistency, cleanly switch primary, and shift traffic gradually."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should automatic failover NEVER rely on a single health-check probe from one location?",
+      "options": [
+        { "id": "a", "text": "A local network blip at that single monitor can trigger a false promotion and unnecessary outage" },
+        { "id": "b", "text": "Single probes cannot use HTTPS" },
+        { "id": "c", "text": "Active-active requires zero probes" },
+        { "id": "d", "text": "Quorum leases forbid HTTP checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Require multi-location quorum agreement and hysteresis before declaring a primary dead."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the Golden Rule of Failover?",
+      "options": [
+        { "id": "a", "text": "An untested standby gives you confidence, not recovery—rehearse on scheduled game days and measure real RTO" },
+        { "id": "b", "text": "Never test failover in production because it might reveal bugs" },
+        { "id": "c", "text": "Always run a cold standby for 1-second RTO" },
+        { "id": "d", "text": "Skip fencing tokens to speed up promotion" }
+      ],
+      "answer": ["a"],
+      "explanation": "Untested DR plans routinely fail on missing permissions, stale configs, or undersized standbys."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How can Active-Active systems avoid write-write conflicts for user data?",
+      "options": [
+        { "id": "a", "text": "Partition writes by user home region or use conflict-free replicated data types (CRDTs)" },
+        { "id": "b", "text": "Disable all writes globally" },
+        { "id": "c", "text": "Use round-robin DNS for database commits without replication" },
+        { "id": "d", "text": "Turn off TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Home-region write routing or CRDTs/LWW resolve or avoid concurrent multi-region write conflicts."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which standby tier is sized down (e.g., smaller DB/fewer app nodes) and scales up during failover to hit minutes-level RTO?",
+      "options": [
+        { "id": "a", "text": "Warm standby" },
+        { "id": "b", "text": "Cold standby" },
+        { "id": "c", "text": "Hot standby" },
+        { "id": "d", "text": "Air-gapped tape archive" }
+      ],
+      "answer": ["a"],
+      "explanation": "Warm standbys keep core data replicating on smaller instances and scale out on promotion."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens if your standby environment is provisioned at only 25% of primary capacity with no autoscaling headroom?",
+      "options": [
+        { "id": "a", "text": "Promoting it during peak traffic will immediately overload and crash the standby" },
+        { "id": "b", "text": "RTO drops to 0 seconds" },
+        { "id": "c", "text": "RPO improves automatically" },
+        { "id": "d", "text": "Split brain is prevented" }
+      ],
+      "answer": ["a"],
+      "explanation": "A tiny standby cannot survive full production traffic unless scaled up or paired with aggressive load shedding."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Monitoring asynchronous replica lag in real time tells you your actual live RPO.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "If replica lag spikes to 5 minutes, your real RPO is 5 minutes regardless of what the SLA document says."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which layer actually enforces a fencing token to stop a zombie primary?",
+      "options": [
+        { "id": "a", "text": "The storage / database layer rejecting writes with a token smaller than the latest seen epoch" },
+        { "id": "b", "text": "The user's web browser" },
+        { "id": "c", "text": "The DNS resolver" },
+        { "id": "d", "text": "The CI/CD build server" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fencing only works if the shared storage resource itself validates and rejects stale monotonic tokens."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In a game-day failover drill, what should you measure?",
+      "options": [
+        { "id": "a", "text": "Actual end-to-end RTO, data loss (RPO), alert firing times, and survivor capacity headroom" },
+        { "id": "b", "text": "Only whether the slide deck is up to date" },
+        { "id": "c", "text": "Total lines of Terraform code" },
+        { "id": "d", "text": "Only localhost unit tests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Measuring real-world RTO and RPO under traffic exposes hidden bottlenecks in DNS TTLs, pools, and promotion scripts."
+    }
+  ]
+}

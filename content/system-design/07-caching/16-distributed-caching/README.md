@@ -1,12 +1,31 @@
 # Lesson 16: Distributed Caching — Sharding, Consistent Hashing & Scaling to 30 Nodes
 
-> **Prerequisites:** [Lesson 15: Memcached vs Redis](../15-memcached-vs-redis/README.md) and [Track: Caching](../README.md) overview.  
-> **Estimated Reading Time:** 30–35 minutes  
-> **Target Audience:** Backend engineers sharding caches past one machine, implementing consistent hashing with virtual nodes, choosing client vs proxy vs Redis Cluster routing, and surviving node add/loss without emptying the cache.  
-> **Free PDF Notes:** [Download SD-F-016.pdf](https://backendroadmap.com/notes/system-design/SD-F-016.pdf)
+<!-- hero: hld -->
+**Track 07: Caching · Lesson 16 of 19** · Prerequisites: [Lesson 15: Memcached vs Redis](../15-memcached-vs-redis/README.md) · ~30–35 min read
 
-> [!NOTE]
-> **In one line:** to spread a cache over many nodes, use consistent hashing with virtual nodes so adding or losing a node moves only about $1/N$ of the keys (plain `hash % N` moves almost all of them). Decide who routes (client, proxy, or Redis Cluster), expect a node failure to cost ~$1/N$ of hit ratio, and give the database headroom.
+> [!sixty]
+> 1. **Never shard a resizing cache with `hash(key) % N`.** Changing `N` from 3 to 4 remaps ~75% of all keys at once (`1 - 1/(N+1)`), triggering a massive database miss storm.
+> 2. **Consistent hashing + virtual nodes keeps remapping near `1/N`.** Placing 100–200 vnodes per physical node on a `0..2^32-1` ring ensures smooth key distribution and minimal movement when nodes join or leave.
+> 3. **Pick your routing layer deliberately.** Client-side ketama is lowest latency (must keep node lists in sync); proxies (Envoy/twemproxy/mcrouter) centralize topology; Redis Cluster uses server-owned 16,384 slots + `MOVED` redirects.
+> 4. **A node failure in an `N`-node cluster drops hit ratio by `~1/N` instantly.** Mitigate the blast radius with replicas, single-flight coalescing, gutter pools, and DB headroom.
+> 5. **Scale 3 → 30 nodes gradually, never all at once.** Add a few nodes during off-peak hours, pre-warm hot keys, pool connections, and watch per-node metrics.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-F-016.pdf](/notes/system-design/SD-F-016.pdf)
+
+## Roadmap
+
+When one cache machine runs out of RAM, network bandwidth, or CPU, you have to shard across a fleet. How you map keys to nodes determines whether adding capacity saves your system—or triggers a self-inflicted outage.
+
+After this lecture you will be able to:
+- Prove why `hash(key) % N` fails catastrophically when resizing a cache cluster.
+- Explain consistent hashing rings and why 100–200 virtual nodes per server prevent uneven load.
+- Compare client-side routing, proxy-based routing, and Redis Cluster slot routing.
+- Size database headroom and blast radius (`~1/N` miss spike) for node failures.
+- Execute a safe scale-out (e.g., 3 → 30 nodes) without overwhelming the database.
+
+> [!key]
+> To spread a cache over many nodes, use consistent hashing with virtual nodes so adding or losing a node moves only about $1/N$ of the keys (plain `hash % N` moves almost all of them). Decide who routes (client, proxy, or Redis Cluster), expect a node failure to cost ~$1/N$ of hit ratio, and give the database headroom.
 
 > [!TIP]
 > **The Golden Rule of Distributed Caching:** Never use `hash % N` for a cache that will resize. Use a ring + many virtual nodes, add capacity gradually at quiet hours, pre-warm hot keys, and size the database for a node-failure miss storm—not just steady state.
@@ -29,6 +48,12 @@
 ---
 
 ## Visual Mental Models & Architecture
+
+> [!model]
+> Imagine a **clock face (`0` to `2^32 - 1`)**. Each cache server gets **150 seats (virtual nodes)** scattered around the clock. To find a key's server, hash the key onto the clock and walk clockwise to the first seat. When you add a 4th server, it only steals slices from the seats right behind its 150 new seats—leaving ~75% of keys untouched.
+
+> [!pitfall]
+> **Using only 1 virtual node per physical server—or adding 27 new nodes in one deploy.** With 1 vnode per node, random hash placement causes massive memory/CPU skew (one node gets 40% of keys, another gets 8%). And jumping from 3 to 30 nodes in one shot moves 90% of keys at once, causing a database avalanche.
 
 ### Why One Node Is Not Enough
 
@@ -395,6 +420,64 @@ for a,b in ((3,4),(10,11)):
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does `hash(key) % N` fail when you scale a cache from 3 nodes to 4 nodes?**  
+> Changing the modulus from 3 to 4 alters the remainder for almost every key—roughly `75%` of keys remap to a different node at once. All those remapped keys immediately miss, flooding the database with a cold-cache storm.
+
+> [!interview]
+> **What problem do virtual nodes (vnodes) solve in consistent hashing?**  
+> With only 1 point per physical server on the hash ring, random hash gaps create severe imbalance (some nodes hold 2–3x more keys than others) and a dead node dumps its entire load onto one neighbor. Giving each server 100–200 virtual nodes evens out key distribution and spreads a failed node's load across many surviving nodes.
+
+> [!interview]
+> **Compare client-side routing, proxy routing, and Redis Cluster routing for a distributed cache.**  
+> **Client-side** (ketama) has zero extra network hop but requires keeping every client's node list synchronized. **Proxy routing** (Envoy, twemproxy, mcrouter) centralizes topology and connection pooling at the cost of one extra ~0.2 ms hop. **Redis Cluster** uses server-owned 16,384 hash slots with `MOVED`/`ASK` redirects, combining direct client hops with server-managed resharding.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed Caching Quiz](/practice/quizzes/cache-distributed-caching/).
+
+<details>
+<summary><strong>1. In a 10-node consistent-hashed cache, roughly what fraction of keys move when you add an 11th node?</strong></summary>
+
+About `1/11` (~9%) of keys—compared to `~10/11` (~91%) under `hash(key) % N`.
+</details>
+
+<details>
+<summary><strong>2. How many virtual nodes per physical cache server is a common production sweet spot?</strong></summary>
+
+`100–200` virtual nodes per physical server, balancing even key distribution against ring lookup memory/CPU.
+</details>
+
+<details>
+<summary><strong>3. What happens to your cache hit ratio if 1 node out of 5 crashes in a sharded cache without replicas?</strong></summary>
+
+Roughly `1/5` (20%) of keys are lost immediately, sending a ~20% miss storm to the database until surviving nodes warm up.
+</details>
+
+<details>
+<summary><strong>4. What is a "gutter pool" in distributed caching (as used at Meta/Facebook)?</strong></summary>
+
+A small standby pool of cache nodes that temporarily absorbs keys from a failed node so surviving primaries aren't overloaded and the database is shielded while the failed node recovers.
+</details>
+
+<details>
+<summary><strong>5. Why is jumping from 3 cache nodes to 30 cache nodes in a single deployment dangerous?</strong></summary>
+
+Even with consistent hashing, moving from 3 to 30 nodes remaps `27/30 = 90%` of keys at once, causing an instant database miss storm. Add nodes in small batches during off-peak hours.
+</details>
+
+<details>
+<summary><strong>6. Why should you pair distributed caching with single-flight (request coalescing) on misses?</strong></summary>
+
+When a node fails and `1/N` of keys miss simultaneously, single-flight collapses concurrent rebuilds for the same key into one database query.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 <details>
@@ -485,27 +568,26 @@ A mass miss storm hits the DB at the worst time. Moving only ~1/N keys keeps mos
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                     DISTRIBUTED CACHING  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   Shard with consistent hashing + vnodes; ~1/N moves; size DB for node failure.
-
-MODULO        hash % N — simple, remaps ~1-1/(N+1) on change. Avoid for resizing caches.
-CONSISTENT    Ring + clockwise owner; add/remove ≈ 1/N keys; 100–200 vnodes/node
-ROUTING       Client ketama | Proxy (Envoy/twemproxy) | Redis Cluster slots + MOVED
-FAILURE       ≈ 1/N misses → replicas, smaller N blast radius, single-flight, gutter, DB headroom
-SCALE 3→30    Add few at a time, pre-warm, jitter, pool conns, per-node metrics
-ANTI-PATTERNS X modulo in prod   X 1 vnode/node   X mismatched client rings
-              X add 27 nodes at once   X DB sized for steady state only
-====================================================================================================
-```
+> [!cheatsheet] Distributed Caching — Master Cheat Sheet
+> ### 1. Hashing & Key Placement
+> - **Modulo (`hash % N`):** Remaps `~1 - 1/(N+1)` keys on resize (e.g., 3 → 4 moves ~75%). Avoid for resizing caches.
+> - **Consistent Hashing + Vnodes:** Clockwise ring lookup; add/remove moves `~1/N` keys; use `100–200` vnodes/node for even balance.
+>
+> ### 2. Routing & Failure Blast Radius
+> - **Routing:** Client ketama (0 extra hop, sync lists) · Proxy/Envoy/mcrouter (centralized, +1 hop) · Redis Cluster (16,384 slots + `MOVED`/`ASK`).
+> - **Node failure:** Loses `~1/N` of keys → mitigate with HA replicas, single-flight coalescing, gutter pools, and DB headroom.
+>
+> ### 3. Scale-Out Checklist (3 → 30 Nodes)
+> - [ ] Add nodes in small batches during off-peak hours (never 3 → 30 in one jump)
+> - [ ] Pre-warm hot keys and apply TTL jitter on new entries
+> - [ ] Bound connection pools per app server (`app_servers × nodes` grows quadratically)
+> - [ ] Monitor per-node hit ratio, CPU, and evictions—not just fleet averages
 
 ---
 
 ## Free PDF notes
 
-[SD-F-016.pdf](https://backendroadmap.com/notes/system-design/SD-F-016.pdf)
+[SD-F-016.pdf](/notes/system-design/SD-F-016.pdf)
 
 ---
 

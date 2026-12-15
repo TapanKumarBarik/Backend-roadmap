@@ -1,0 +1,215 @@
+{
+  "title": "LFU vs LRU vs FIFO Cache Eviction",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/07-caching/07-lfu-vs-lru-vs-fifo-cache-eviction-explained/README.md",
+  "description": "Comparing LRU, LFU, FIFO, and W-TinyLFU; scan resistance, cache pollution, Redis 8-bit logarithmic LFU counters with decay, and Count-Min Sketch admission.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does LFU (Least Frequently Used) evict when the cache is full?",
+      "options": [
+        { "id": "a", "text": "The entry with the lowest access frequency count" },
+        { "id": "b", "text": "The entry that was inserted earliest regardless of hits" },
+        { "id": "c", "text": "The entry with the longest key string" },
+        { "id": "d", "text": "The entry accessed most recently" }
+      ],
+      "answer": ["a"],
+      "explanation": "LFU tracks how often entries are accessed and evicts the least frequently used one."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When does LFU clearly outperform LRU?",
+      "options": [
+        { "id": "a", "text": "On stable popularity distributions hit by one-time scans, batch jobs, or crawlers" },
+        { "id": "b", "text": "On short-lived user sessions where only the last few minutes matter" },
+        { "id": "c", "text": "When every key is accessed at most once" },
+        { "id": "d", "text": "When the cache has infinite memory" }
+      ],
+      "answer": ["a"],
+      "explanation": "One-time scans have frequency 1, so LFU keeps high-frequency hot items instead of flushing them."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is 'cache pollution'?",
+      "options": [
+        { "id": "a", "text": "Unreused one-off entries (scans, bots, bulk exports) entering the cache and evicting genuinely hot data" },
+        { "id": "b", "text": "Storing UTF-8 strings in Redis" },
+        { "id": "c", "text": "Adding ±15% jitter to TTLs" },
+        { "id": "d", "text": "Using a CDN in front of an origin server" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cache pollution lowers hit ratio by replacing valuable working-set items with entries that will not be read again."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What major flaw does pure LFU (without decay) suffer from?",
+      "options": [
+        { "id": "a", "text": "Old popularity never fades: an item that was viral last month keeps a huge count and blocks newly popular items" },
+        { "id": "b", "text": "It evicts the most frequently used item first" },
+        { "id": "c", "text": "It cannot count above 2" },
+        { "id": "d", "text": "It deletes keys on every read" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without counter decay, historical heavyweights starve new hot keys from staying in the cache."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does Redis solve stale frequency counts and counter memory overhead in `allkeys-lfu`?",
+      "options": [
+        { "id": "a", "text": "It uses an 8-bit probabilistic logarithmic counter (`lfu-log-factor`) paired with time-based decay (`lfu-decay-time`)" },
+        { "id": "b", "text": "It stores a 64-bit exact integer and resets the cache every hour" },
+        { "id": "c", "text": "It switches to FIFO every 10 minutes" },
+        { "id": "d", "text": "It writes every access count to PostgreSQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Redis packs a logarithmic frequency estimate into 8 bits of existing object metadata and halves/decays it over idle time."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does FIFO eviction do, and why is it still used in modern systems?",
+      "options": [
+        { "id": "a", "text": "It evicts the oldest inserted entry; it requires zero read-path bookkeeping/locks and works well for uniform or TTL-bound data" },
+        { "id": "b", "text": "It evicts the least frequently used entry using a Count-Min Sketch" },
+        { "id": "c", "text": "It never evicts keys until the server reboots" },
+        { "id": "d", "text": "It guarantees a 99% hit ratio on skewed traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because reads don't mutate queue order, FIFO has minimal CPU and lock overhead."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is TinyLFU?",
+      "options": [
+        { "id": "a", "text": "A frequency-sketch admission filter that only admits a new candidate if its estimated frequency exceeds the eviction victim's" },
+        { "id": "b", "text": "An LRU cache capped at 10 keys" },
+        { "id": "c", "text": "A Redis command for deleting expired keys" },
+        { "id": "d", "text": "A FIFO queue with no hash map" }
+      ],
+      "answer": ["a"],
+      "explanation": "TinyLFU uses a compact Count-Min Sketch to block one-hit wonders at admission time."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does W-TinyLFU (used in Caffeine) place a small ~1% LRU window in front of the main TinyLFU cache?",
+      "options": [
+        { "id": "a", "text": "To absorb short-term bursts and give newly launched items a chance to build frequency before competing with the main cache" },
+        { "id": "b", "text": "To disable the Count-Min Sketch" },
+        { "id": "c", "text": "To force all keys to expire in 1 second" },
+        { "id": "d", "text": "To store evicted keys on disk" }
+      ],
+      "answer": ["a"],
+      "explanation": "The small LRU window lets bursty or brand-new items accumulate hits before facing TinyLFU's admission test."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What data structure does TinyLFU use to estimate key frequencies in a tiny memory footprint?",
+      "options": [
+        { "id": "a", "text": "A Count-Min Sketch" },
+        { "id": "b", "text": "A B+ tree on disk" },
+        { "id": "c", "text": "A doubly linked list of all historical keys" },
+        { "id": "d", "text": "A SQLite table" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Count-Min Sketch tracks approximate frequencies for many keys in a fixed, compact array of counters."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A web crawler hits your product pages and collapses your LRU cache hit ratio. Which fix is most effective?",
+      "options": [
+        { "id": "a", "text": "Switch to LFU or W-TinyLFU, rate-limit/isolate crawler traffic, or admit long-tail keys only on a second request" },
+        { "id": "b", "text": "Switch to `noeviction`" },
+        { "id": "c", "text": "Remove all TTLs" },
+        { "id": "d", "text": "Switch from Redis to a singly linked list" }
+      ],
+      "answer": ["a"],
+      "explanation": "LFU/TinyLFU or two-hit admission prevents one-time crawler requests from evicting hot catalog items."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which eviction policy is best suited for a cache of active user sessions?",
+      "options": [
+        { "id": "a", "text": "LRU with a TTL" },
+        { "id": "b", "text": "Pure LFU without decay" },
+        { "id": "c", "text": "Write-around without reads" },
+        { "id": "d", "text": "No eviction" }
+      ],
+      "answer": ["a"],
+      "explanation": "Recently active users are most likely to make the next request, so recency (LRU) + TTL fits sessions best."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If Redis shares one instance between permanent keys (no TTL) and cache keys (with TTL), which eviction policy should you choose?",
+      "options": [
+        { "id": "a", "text": "`volatile-lru` or `volatile-lfu` (and ensure every cache key has a TTL)" },
+        { "id": "b", "text": "`allkeys-lru`" },
+        { "id": "c", "text": "`allkeys-random`" },
+        { "id": "d", "text": "`noeviction`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`volatile-*` policies only evict keys that have an expiration set, protecting permanent keys."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "LFU is always better than LRU for every caching workload.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "LFU reacts more slowly to sudden shifts in recency and costs slightly more bookkeeping; recency-driven workloads often favor LRU."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How should you validate changing a cache's eviction policy from LRU to LFU?",
+      "options": [
+        { "id": "a", "text": "Replay or shadow production traffic (including scan and burst windows) and compare hit ratio and p99 latency" },
+        { "id": "b", "text": "Change it directly in production without metrics" },
+        { "id": "c", "text": "Test only with 10 synthetic keys" },
+        { "id": "d", "text": "Check database disk usage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Real traffic mixes steady skew, bursts, and scans; shadowing or trace replay proves whether the policy actually helps."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why can switching from LRU to LFU fail to improve a 20% hit ratio?",
+      "options": [
+        { "id": "a", "text": "If the cache is severely undersized for the working set, any policy will thrash" },
+        { "id": "b", "text": "LFU only works on keys shorter than 8 bytes" },
+        { "id": "c", "text": "LFU disables Redis pipelining" },
+        { "id": "d", "text": "LFU ignores read hits" }
+      ],
+      "answer": ["a"],
+      "explanation": "Eviction policy tuning cannot fix a cache that lacks enough RAM to hold the active working set."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the key difference between cache eviction and TTL expiration?",
+      "options": [
+        { "id": "a", "text": "Eviction frees space when memory is full; expiration removes keys when their TTL age ends regardless of free memory" },
+        { "id": "b", "text": "Eviction only deletes expired keys" },
+        { "id": "c", "text": "Expiration only runs when memory is full" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "Eviction is triggered by memory pressure (`maxmemory`), whereas TTL expiration is triggered by time."
+    }
+  ]
+}

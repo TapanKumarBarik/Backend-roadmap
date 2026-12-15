@@ -1,0 +1,211 @@
+{
+  "title": "Redis Replication, Sentinel & Cluster",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/07-caching/14-redis-replication-sentinel-cluster/README.md",
+  "description": "Redis asynchronous replication, Sentinel HA quorum and failover, Redis Cluster 16,384 hash slots, MOVED/ASK redirects, hash tags, and split-brain write protection.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When should you choose Redis Sentinel over Redis Cluster?",
+      "options": [
+        { "id": "a", "text": "When your dataset and write throughput fit on a single primary node and you want HA failover without sharding constraints" },
+        { "id": "b", "text": "When you need to shard 500 GB of keys across 10 primaries" },
+        { "id": "c", "text": "When you want synchronous multi-primary conflict resolution" },
+        { "id": "d", "text": "When you want to avoid using replicas" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sentinel adds automatic failover for one logical primary without splitting multi-key operations across 16,384 hash slots."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many hash slots does Redis Cluster use to partition the keyspace?",
+      "options": [
+        { "id": "a", "text": "16,384 slots (`CRC16(key) mod 16384`)" },
+        { "id": "b", "text": "1,024 slots" },
+        { "id": "c", "text": "65,536 slots" },
+        { "id": "d", "text": "256 slots" }
+      ],
+      "answer": ["a"],
+      "explanation": "Redis Cluster maps every key to one of 16,384 slots (`0..16383`) using `CRC16(key) mod 16384`."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Because Redis replication is asynchronous by default, an unplanned failover can lose writes that were acknowledged by the old primary before reaching the promoted replica.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The primary replies `OK` to the client before replicating the command asynchronously; if it crashes immediately after, the replica lacks that write."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should Redis Sentinel be deployed as an odd number of at least 3 instances on separate hosts or AZs?",
+      "options": [
+        { "id": "a", "text": "So a majority quorum can detect primary failure and authorize failover even if one Sentinel or AZ fails" },
+        { "id": "b", "text": "Because each Sentinel stores one-third of the cached keys" },
+        { "id": "c", "text": "Because Redis only supports 3 TCP connections per node" },
+        { "id": "d", "text": "To double the hash slot count" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sentinel uses majority voting (e.g., 2 of 3) to agree on objective down state and elect a leader to promote a replica."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `min-replicas-to-write 1` with `min-replicas-max-lag 10` do on a Redis primary?",
+      "options": [
+        { "id": "a", "text": "Stops the primary from accepting writes if it loses contact with at least 1 healthy replica for more than 10 seconds, limiting split-brain write loss" },
+        { "id": "b", "text": "Forces synchronous disk fsync on every replica" },
+        { "id": "c", "text": "Deletes keys older than 10 seconds" },
+        { "id": "d", "text": "Promotes a replica every 10 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "If an isolated primary cannot see any replica within the lag window, it rejects writes rather than diverging from the newly promoted primary."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the difference between a `MOVED` and an `ASK` error in Redis Cluster?",
+      "options": [
+        { "id": "a", "text": "`MOVED` means the slot permanently moved to another node (update slot cache); `ASK` is a temporary redirect during active slot migration" },
+        { "id": "b", "text": "`MOVED` is for reads and `ASK` is for writes" },
+        { "id": "c", "text": "`ASK` means the key was evicted" },
+        { "id": "d", "text": "`MOVED` means the cluster is out of memory" }
+      ],
+      "answer": ["a"],
+      "explanation": "`MOVED` updates the client's routing table; `ASK` tells the client to send `ASKING` + the command to the target node for that single request while migration is in flight."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you run an atomic multi-key command like `MGET` or a Lua script on two keys in Redis Cluster?",
+      "options": [
+        { "id": "a", "text": "Co-locate both keys on the same hash slot using a `{hash_tag}`, such as `cart:{42}:items` and `cart:{42}:totals`" },
+        { "id": "b", "text": "Run `KEYS *` first to lock the cluster" },
+        { "id": "c", "text": "Disable `CRC16` hashing in `redis.conf`" },
+        { "id": "d", "text": "Use `WAIT` before `MGET`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Redis Cluster hashes only the text inside the first `{...}` pair, ensuring keys with the same `{tag}` land on the same slot and shard."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens if you use `{tenant:bigcorp}` as a hash tag for millions of keys belonging to your largest customer?",
+      "options": [
+        { "id": "a", "text": "All keys for that customer land on a single hash slot and single shard, creating a hot shard" },
+        { "id": "b", "text": "Redis Cluster automatically splits that slot across all shards" },
+        { "id": "c", "text": "Sentinel disables replication for that tenant" },
+        { "id": "d", "text": "Reads become synchronous" }
+      ],
+      "answer": ["a"],
+      "explanation": "Oversized hash-tag groups defeat sharding and concentrate memory and CPU on one node. Keep hash-tag groups small (e.g., per user or cart)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should you never hard-code the primary's IP address in an application connecting to a Sentinel-managed Redis deployment?",
+      "options": [
+        { "id": "a", "text": "After a failover, a different node becomes the new primary; clients must query Sentinel to discover the current primary" },
+        { "id": "b", "text": "Sentinel blocks IP-based connections" },
+        { "id": "c", "text": "Hard-coded IPs disable pipelining" },
+        { "id": "d", "text": "Replicas share the exact same IP as the primary" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Sentinel-aware client asks Sentinel for the current primary address on connect and reconnects automatically on failover notifications."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does the Redis `WAIT numreplicas timeout` command do?",
+      "options": [
+        { "id": "a", "text": "Blocks the client until prior writes on that connection are acknowledged by `numreplicas` replicas or `timeout` ms elapses" },
+        { "id": "b", "text": "Pauses all clients on the primary for `timeout` ms" },
+        { "id": "c", "text": "Guarantees linearizable consensus across all 16,384 slots" },
+        { "id": "d", "text": "Triggers an RDB snapshot on every replica" }
+      ],
+      "answer": ["a"],
+      "explanation": "`WAIT` reduces failover data loss on critical writes by waiting for replica acknowledgement, though it is still not full Raft/Paxos consensus."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Reading from a Redis replica guarantees strict read-your-own-writes consistency right after writing to the primary.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Because replication is asynchronous, a replica may lag behind the primary and serve stale values immediately after a write."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In a 3-primary Redis Cluster with 1 replica per primary (6 nodes total), what happens if 1 primary crashes?",
+      "options": [
+        { "id": "a", "text": "The remaining primaries and replicas elect/promote that primary's replica to take over its slots" },
+        { "id": "b", "text": "The entire cluster permanently loses one-third of all slots" },
+        { "id": "c", "text": "Sentinel restarts the crashed primary's host" },
+        { "id": "d", "text": "All 16,384 slots move to a single surviving node" }
+      ],
+      "answer": ["a"],
+      "explanation": "Redis Cluster primaries gossip health and promote the failed primary's replica automatically when a majority of primaries agree it is unreachable."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens in Redis Cluster if BOTH a primary and its only replica fail simultaneously (assuming default `cluster-require-full-coverage yes`)?",
+      "options": [
+        { "id": "a", "text": "The cluster stops serving queries because not all 16,384 hash slots are covered" },
+        { "id": "b", "text": "The cluster silently ignores missing slots and serves partial keys" },
+        { "id": "c", "text": "Other primaries regenerate the lost keys from memory" },
+        { "id": "d", "text": "Clients fall back to `MONITOR` mode" }
+      ],
+      "answer": ["a"],
+      "explanation": "With `cluster-require-full-coverage yes`, losing an entire shard (primary + its replicas) marks the cluster down until slots are restored or `no` is set."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is putting all 3 Redis Sentinels inside a single Availability Zone an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "If that AZ experiences an outage, all 3 Sentinels go down together and no quorum can promote a replica in another AZ" },
+        { "id": "b", "text": "Sentinels cannot communicate within the same AZ" },
+        { "id": "c", "text": "Redis disables `CRC16` across AZs" },
+        { "id": "d", "text": "It doubles AOF file size" }
+      ],
+      "answer": ["a"],
+      "explanation": "Quorum nodes must span independent failure domains (3 AZs or hosts) so a single AZ failure cannot take out the majority."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "During Redis Cluster resharding, how are keys moved between shards without taking the cluster offline?",
+      "options": [
+        { "id": "a", "text": "Slots are migrated incrementally; clients follow `ASK` redirects for keys already moved until slot ownership updates (`MOVED`)" },
+        { "id": "b", "text": "The entire cluster is flushed and rebuilt from RDB" },
+        { "id": "c", "text": "All writes are paused for 30 minutes" },
+        { "id": "d", "text": "Keys are copied via `KEYS *` on the client" }
+      ],
+      "answer": ["a"],
+      "explanation": "Live resharding moves individual slots key-by-key and uses `ASK` redirects during transition, avoiding full cluster downtime."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Even with Sentinel or Redis Cluster enabled, non-reconstructible source-of-truth data should still live in a durable database rather than Redis alone.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Async replication and AOF `everysec` mean small data-loss windows still exist on sudden crashes or partitions; a durable DB remains the source of truth."
+    }
+  ]
+}

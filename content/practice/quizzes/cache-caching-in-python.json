@@ -1,0 +1,211 @@
+{
+  "title": "Caching in Python",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/07-caching/19-caching-in-python/README.md",
+  "description": "Python caching tools (lru_cache, cachetools, alru_cache, redis.asyncio), multi-worker Gunicorn/Uvicorn pitfalls, tenant-safe key design, serialization trade-offs, and graceful fallback.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens when you apply `@functools.lru_cache` directly to an `async def` function in Python?",
+      "options": [
+        { "id": "a", "text": "It caches the coroutine object itself, causing `RuntimeError: cannot reuse already awaited coroutine` on the second call" },
+        { "id": "b", "text": "It automatically awaits and caches the return value in Redis" },
+        { "id": "c", "text": "It runs the coroutine in a background thread pool" },
+        { "id": "d", "text": "It adds a 60-second TTL automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "An `async def` returns a single-use coroutine object. Use `async-lru` (`alru_cache`) or an explicit async cache wrapper instead."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is `@functools.cache` (equivalent to `lru_cache(maxsize=None)`) dangerous on functions taking open-ended user inputs?",
+      "options": [
+        { "id": "a", "text": "It has no size limit and no TTL, so unique inputs accumulate in RAM until the worker OOM-crashes" },
+        { "id": "b", "text": "It raises `TypeError` on strings" },
+        { "id": "c", "text": "It flushes the entire cache every 10 seconds" },
+        { "id": "d", "text": "It blocks the GIL across all pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unbounded memoization turns high-cardinality user inputs into a guaranteed memory leak."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "You run FastAPI with 8 Gunicorn workers and use `cachetools.TTLCache` in process RAM. When an admin hits `/purge`, you call `cache.clear()`. What happens?",
+      "options": [
+        { "id": "a", "text": "Only the 1 worker that handled `/purge` clears its cache; the other 7 workers keep serving stale data" },
+        { "id": "b", "text": "All 8 workers share the same Python heap and clear together" },
+        { "id": "c", "text": "Gunicorn automatically restarts all 8 workers" },
+        { "id": "d", "text": "Redis broadcasts the clear to all workers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each Gunicorn/Uvicorn worker is a separate OS process; shared or mutable state must live in Redis."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens if you use the synchronous `redis.Redis` client inside a FastAPI `async def` endpoint?",
+      "options": [
+        { "id": "a", "text": "It blocks the `asyncio` event loop during every network call, stalling all concurrent requests on that worker" },
+        { "id": "b", "text": "FastAPI automatically converts it to `redis.asyncio`" },
+        { "id": "c", "text": "It doubles Redis throughput" },
+        { "id": "d", "text": "It disables TTL expiration" }
+      ],
+      "answer": ["a"],
+      "explanation": "Blocking I/O inside an async event loop freezes all other coroutines; always use `redis.asyncio` in async frameworks."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which cache key format prevents cross-tenant data leaks and stale schema deserialization?",
+      "options": [
+        { "id": "a", "text": "`namespace:v2:tenant_123:<sha256_of_canonical_inputs>`" },
+        { "id": "b", "text": "`report:<timestamp>`" },
+        { "id": "c", "text": "`report:<user_query_only>`" },
+        { "id": "d", "text": "`str(id(request))`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Including namespace, schema version, tenant ID, and a deterministic hash of all output-affecting inputs isolates tenants and avoids schema clashes."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Using `pickle` for Redis cache values is risky if an attacker can write to Redis or if you refactor Python module/class paths across deploys.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Unpickling untrusted bytes enables arbitrary code execution, and `pickle` ties cached bytes to exact Python class paths."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should you never include `time.time()` or a random UUID inside a cache key?",
+      "options": [
+        { "id": "a", "text": "Every request generates a brand-new key, dropping cache hit ratio to 0% and filling Redis with one-off entries" },
+        { "id": "b", "text": "Redis rejects keys containing digits" },
+        { "id": "c", "text": "It causes `lru_cache` to raise `TypeError`" },
+        { "id": "d", "text": "It disables `msgpack` serialization" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cache keys must be deterministic functions of the inputs—including timestamps defeats caching completely."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the recommended way to manage `redis.asyncio` connections in a FastAPI application?",
+      "options": [
+        { "id": "a", "text": "Create one shared pooled `redis.asyncio.Redis` client in the app's `lifespan` startup/shutdown hook with explicit timeouts" },
+        { "id": "b", "text": "Open and close a fresh TCP connection inside every route handler" },
+        { "id": "c", "text": "Create one global synchronous `redis.Redis` client without timeouts" },
+        { "id": "d", "text": "Store the Redis client inside `@lru_cache` with `maxsize=None`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reusing a single pooled async client avoids per-request TCP/TLS handshakes and cleans up sockets on shutdown."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does `functools.lru_cache` require function arguments to be hashable?",
+      "options": [
+        { "id": "a", "text": "It uses a Python `dict` keyed by a tuple of the arguments, so unhashable types like `dict` or `list` raise `TypeError`" },
+        { "id": "b", "text": "It hashes arguments with `CRC16` for Redis Cluster" },
+        { "id": "c", "text": "It pickles every argument" },
+        { "id": "d", "text": "It stores keys in a SQLite table" }
+      ],
+      "answer": ["a"],
+      "explanation": "Passing a `list` or `dict` to `@lru_cache` raises `TypeError: unhashable type`; convert inputs to immutable tuples or hash them first."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens if `cachetools.TTLCache` is shared across multiple threads in a synchronous Python web server without a lock?",
+      "options": [
+        { "id": "a", "text": "Concurrent mutations and TTL expirations can raise `RuntimeError` or corrupt internal cache structures" },
+        { "id": "b", "text": "Python's GIL makes `TTLCache` operations atomic across multi-step eviction" },
+        { "id": "c", "text": "`TTLCache` automatically acquires a Redis distributed lock" },
+        { "id": "d", "text": "Nothing—`TTLCache` is lock-free" }
+      ],
+      "answer": ["a"],
+      "explanation": "`cachetools` caches are not thread-safe by themselves; wrap reads/writes with `threading.Lock` or `@cached(cache, lock=Lock())`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How should a Python service handle `redis.exceptions.RedisError` or a timeout during a cache read?",
+      "options": [
+        { "id": "a", "text": "Log/metric the error and fall back gracefully to the source of truth (database) so a cache outage doesn't take down the API" },
+        { "id": "b", "text": "Return `500 Internal Server Error` immediately" },
+        { "id": "c", "text": "Retry infinitely without backoff" },
+        { "id": "d", "text": "Disable timeouts on the Redis client" }
+      ],
+      "answer": ["a"],
+      "explanation": "A cache is an optimization; short timeouts plus graceful DB fallback keep your service available when Redis blips."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is caching expensive ML embeddings or LLM responses in Redis such a high-leverage optimization in Python?",
+      "options": [
+        { "id": "a", "text": "An embedding/LLM call can take 50–1,000 ms and cost API tokens, whereas a Redis hit takes ~1 ms and costs zero tokens" },
+        { "id": "b", "text": "Redis computes cosine similarity on `@lru_cache`" },
+        { "id": "c", "text": "Python cannot hold floats in RAM" },
+        { "id": "d", "text": "Redis compresses embeddings to 1 byte" }
+      ],
+      "answer": ["a"],
+      "explanation": "The higher the upstream latency and compute cost, the greater the payoff from caching deterministic inputs."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "If you cache a mutable Python `dict` in `cachetools.TTLCache` and a caller mutates that returned `dict`, subsequent cache hits in the same worker will see the mutated dictionary.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "In-process caches store object references; return immutable types (e.g., frozen dataclasses/tuples) or copies to prevent silent corruption."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When comparing `json` vs `msgpack` for Redis serialization in Python, what is `msgpack`'s main advantage?",
+      "options": [
+        { "id": "a", "text": "Smaller binary payloads and faster encode/decode for numeric/binary-heavy data while staying cross-language" },
+        { "id": "b", "text": "It is human-readable in `redis-cli GET`" },
+        { "id": "c", "text": "It executes arbitrary Python classes on decode" },
+        { "id": "d", "text": "It requires no schema versioning" }
+      ],
+      "answer": ["a"],
+      "explanation": "`msgpack` is compact and fast like binary formats while avoiding `pickle`'s security and Python-lock-in drawbacks."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do you safely roll out a breaking change to the JSON shape stored under `user:profile:<id>` without flushing all of Redis?",
+      "options": [
+        { "id": "a", "text": "Bump the key version prefix (e.g., `user:profile:v2:<id>`) so old and new code never collide during a rolling deploy" },
+        { "id": "b", "text": "Run `FLUSHALL` before deploying" },
+        { "id": "c", "text": "Switch to `@lru_cache`" },
+        { "id": "d", "text": "Remove TTLs from all keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Versioned key prefixes let old and new app versions coexist cleanly during rolling deployments while old keys expire naturally."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Running 8 Gunicorn workers with a 256 MB `TTLCache` each consumes roughly 2 GB of total RAM on that host just for the local caches.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Worker processes do not share Python object heaps (`8 × 256 MB = 2,048 MB`)."
+    }
+  ]
+}

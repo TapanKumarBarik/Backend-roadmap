@@ -1,15 +1,34 @@
 # Lesson 07: Health Checks — Liveness vs Readiness & Why Deep Checks Are Dangerous
 
-> **Prerequisites:** [Lesson 06: Sticky Sessions & IP Hash](../06-sticky-sessions-ip-hash/README.md).  
-> **Estimated Reading Time:** 30–35 minutes  
-> **Target Audience:** Backend and platform engineers wiring LB and Kubernetes probes without cascading outages.  
-> **Free PDF Notes:** [Download SD-G-007.pdf](https://backendroadmap.com/notes/system-design/SD-G-007.pdf)
+<!-- hero: hld -->
+**Track 06: Load Balancing · Lesson 7 of 14** · Prerequisites: [Lesson 06: Sticky Sessions & IP Hash](../06-sticky-sessions-ip-hash/README.md)
 
-> [!NOTE]
-> **In one line:** Health checks decide which servers receive traffic. Use active probes plus passive outlier detection, separate **liveness** from **readiness**, keep liveness shallow, and be careful with deep checks of shared dependencies — they can take every server out at once.
+> [!sixty]
+> 1. **Health checks decide who gets traffic.** Pair scheduled active probes (`/readyz`) with passive outlier detection (ejecting backends on consecutive 5xxs or timeouts).
+> 2. **Separate liveness from readiness.** Liveness (`/livez`) asks *"should we restart this process?"*; readiness (`/readyz`) asks *"can this instance serve traffic right now?"*
+> 3. **Never put shared dependencies in liveness or broad readiness.** If 40 pods check PostgreSQL in `/readyz`, a 15-second DB failover evicts all 40 pods at once—causing a total 503 outage long after the DB recovers.
+> 4. **Use a panic threshold (fail-open).** When too many backends look unhealthy (e.g., >50%), Envoy's panic threshold routes to all hosts rather than dropping the pool to zero.
+> 5. **Fail readiness first on shutdown.** Mark `/readyz` `503` on `SIGTERM`, wait for the LB to drain in-flight requests, and only then exit.
 
 > [!TIP]
-> **The Golden Rule of Health Checks:** Health should answer “can **this instance** help?” — not “is the whole world perfect?” Fail open when too many hosts look bad (panic threshold).
+> **Free PDF Notes:** [Download SD-G-007.pdf](/notes/system-design/SD-G-007.pdf)
+
+## Roadmap
+
+Health checks protect users from dead servers, but misconfigured probes are one of the fastest ways to turn a minor dependency hiccup into a full-cluster outage.
+
+After this lecture you will be able to:
+- Combine active health probes with passive outlier detection to catch both dead processes and partial failures.
+- Design separate `/livez`, `/readyz`, and startup probes without triggering restart loops or cascading evictions.
+- Calculate detection time ($t_{\text{detect}} \approx F \times T$) and tune failure thresholds (`2–3`) to prevent flapping.
+- Explain why deep readiness checks on shared databases cause correlated zero-target outages—and use degraded responses + panic thresholds instead.
+- Implement zero-downtime graceful shutdown by failing readiness before draining connections.
+
+> [!key]
+> Health checks should answer "can this instance help?" rather than "is every downstream dependency perfect?"—keep liveness shallow, scope readiness locally, combine active probes with passive outlier ejection, and fail open via a panic threshold.
+
+> [!model]
+> **Mental Model — Hospital Triage vs. Power Grid:** Liveness is checking if a doctor is conscious (if not, replace them). Readiness is checking if their exam room is prepped for the next patient (if not, skip them temporarily). Putting a shared database check inside `/readyz` is like firing every doctor in the hospital simultaneously because the city water pressure dipped for 15 seconds.
 
 ---
 
@@ -290,6 +309,9 @@ startupProbe:
 
 ---
 
+> [!pitfall]
+> **Common Pitfall — Liveness Restart Loops & Deep Readiness Cascades:** Using a strict liveness probe for a 40-second cache warmup kills the container before it ever boots. Worse, checking a shared database inside `/readyz` causes all $N$ pods to fail simultaneously during a brief DB failover, leaving the LB with 0 targets.
+
 ## 13. Common Mistakes to Avoid
 
 - Deep checks that fail every instance when a shared dependency slows.
@@ -407,24 +429,88 @@ A failing dependency would restart healthy processes, worsening the outage.
 
 ## 16. One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-               HEALTH CHECKS (SD-G-007)  —  MASTER CHEAT SHEET
-====================================================================================================
-KINDS      Active probes + passive outlier detection
-K8s        Liveness = restart · Readiness = gate traffic · Startup = slow boot grace
-DEPTH      Liveness SHALLOW · Readiness local · shared-dep deep checks → total outage
-MATH       detect ≈ period × failureThreshold · use thr 2–3
-OPS        Fail open (panic) · cheap /health · exclude from rate limits · ready-fail then drain
-ANTI       X always-200   X liveness for warmup   X DB in every readiness   X threshold=1
-====================================================================================================
-```
+> [!cheatsheet] Health Checks — Master Cheat Sheet
+> ### 1. Probe Types
+> - **Active Check:** LB/kubelet polls `/livez` or `/readyz` on an interval $T$.
+> - **Passive / Outlier Detection:** LB watches live traffic and ejects hosts on consecutive 5xxs or timeouts.
+> - **Liveness (`/livez`):** Process alive? Failure $\rightarrow$ **restart**. Keep strictly shallow (no DB/cache).
+> - **Readiness (`/readyz`):** Ready for traffic? Failure $\rightarrow$ **remove from rotation**. Scope to instance-local state.
+> - **Startup Probe:** Grace period for slow-booting apps (e.g., `30 × 5s = 150s`).
+>
+> ### 2. Timing & Cascade Math
+> - **Detection Time:** $t_{\text{detect}} \approx F \times T$ (use $F = 2\text{–}3$ to avoid flapping).
+> - **Correlated Failure:** Deep check on shared DB turns a 15 s DB blip into $P(\text{zero healthy}) \approx 1$.
+> - **Panic Threshold:** Fail open (route to all hosts) if healthy share drops too low.
+>
+> ### 3. Production Checklist
+> - [ ] Keep `/livez` process-only with zero external dependencies
+> - [ ] Exclude `/livez` and `/readyz` from rate limiters and heavy auth middleware
+> - [ ] Pair active probes with passive outlier ejection and a panic threshold
+> - [ ] On `SIGTERM`, flip `/readyz` to `503` first, drain in-flight requests, then exit
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the difference between a liveness probe and a readiness probe?**  
+> Liveness asks whether the process is alive and un-wedged; failing it triggers a container restart. Readiness asks whether the instance can accept traffic right now (e.g., cache warmed, not draining); failing it removes the pod from the load balancer's rotation without restarting it.
+
+> [!interview]
+> **Why did all 40 pods get removed from the load balancer during a 15-second database failover?**  
+> Every pod's `/readyz` endpoint ran a deep query against the shared database. When the DB slowed down, all 40 pods failed readiness together, leaving 0 healthy targets and causing a total `503` outage that lasted minutes after the DB recovered. Keep readiness instance-local, return degraded responses on partial dependency loss, and enable an LB panic threshold.
+
+> [!interview]
+> **How do you shut down a backend pod gracefully during a Kubernetes rolling update?**  
+> On `SIGTERM`, immediately fail `/readyz` (`503`) so the load balancer/Endpoints remove the pod, wait for the propagation + drain window (`preStop` sleep / deregistration delay) while finishing in-flight requests, and only then close the server.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Health Checks Quiz](/practice/quizzes/lb-health-checks/).
+
+<details>
+<summary><strong>1. With probe interval T = 5 s and failureThreshold F = 2, roughly how long does it take to mark a dead server unready?</strong></summary>
+
+About `5 s × 2 = 10 seconds`.
+</details>
+
+<details>
+<summary><strong>2. Why should you avoid `failureThreshold: 1` on active health checks?</strong></summary>
+
+A single transient packet drop or GC pause will immediately eject a healthy server, causing "flapping" (rapidly toggling in and out of rotation).
+</details>
+
+<details>
+<summary><strong>3. A service needs 45 seconds to load an in-memory ML model on boot. Which probe(s) should handle this?</strong></summary>
+
+A `startupProbe` (giving boot grace) and/or `readinessProbe` (holding traffic until loaded)—never `livenessProbe`, which would kill the pod mid-load.
+</details>
+
+<details>
+<summary><strong>4. What does Envoy's panic threshold do?</strong></summary>
+
+When the fraction of healthy hosts falls below a threshold (e.g., 50%), it fails open and routes traffic across all hosts rather than overloading the few remaining ones or dropping to zero targets.
+</details>
+
+<details>
+<summary><strong>5. Why must `/livez` and `/readyz` be excluded from API rate limiting?</strong></summary>
+
+Multiple LB nodes and kubelets probe frequently; rate-limiting them into `429` responses will falsely mark healthy servers as dead.
+</details>
+
+<details>
+<summary><strong>6. What problem does passive outlier detection catch that an always-200 `/healthz` misses?</strong></summary>
+
+A server whose `/healthz` returns `200 OK` while real user endpoints are returning `500` errors or timing out.
+</details>
 
 ---
 
 ## Free PDF notes
 
-[SD-G-007.pdf](https://backendroadmap.com/notes/system-design/SD-G-007.pdf)
+[SD-G-007.pdf](/notes/system-design/SD-G-007.pdf)
 
 ---
 

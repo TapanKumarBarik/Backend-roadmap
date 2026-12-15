@@ -1,0 +1,213 @@
+{
+  "title": "Blue-Green Deployments & Canary Releases with Weighted Traffic",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/06-load-balancing/13-blue-green-deployments-canary-releases-with-weighted-traffic/README.md",
+  "description": "Blue-green cutovers, weighted canary ramps, automated progressive delivery, expand/contract DB migrations, sample size math, and traffic mirroring.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does a Blue-Green deployment work at the load balancer?",
+      "options": [
+        { "id": "a", "text": "Two full environments exist; the LB flips 100% of traffic from Blue to Green (and flips back for instant rollback)" },
+        { "id": "b", "text": "It sends 1% of traffic to Green for 6 months" },
+        { "id": "c", "text": "It restarts servers in-place one by one with no second environment" },
+        { "id": "d", "text": "It duplicates writes to two separate databases without replication" }
+      ],
+      "answer": ["a"],
+      "explanation": "Blue-Green maintains two complete environments so cutover and rollback are a single LB routing flip."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does a weighted Canary release differ from Blue-Green?",
+      "options": [
+        { "id": "a", "text": "Canary shifts traffic gradually (e.g., 5% -> 25% -> 50% -> 100%) gated by live metrics, limiting initial blast radius" },
+        { "id": "b", "text": "Canary flips 100% of traffic immediately" },
+        { "id": "c", "text": "Canary cannot be automated" },
+        { "id": "d", "text": "Canary requires deleting the old version before testing the new one" }
+      ],
+      "answer": ["a"],
+      "explanation": "Weighted canaries expose a small fraction of users first and advance only if error, latency, and business metrics stay healthy."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the Expand -> Migrate -> Contract pattern for database schema changes?",
+      "options": [
+        { "id": "a", "text": "Add backward-compatible schema (Expand) -> backfill & dual-read/write (Migrate) -> drop old schema after bake (Contract)" },
+        { "id": "b", "text": "Drop old columns immediately -> deploy new code -> hope no rollback is needed" },
+        { "id": "c", "text": "Take the database offline for 4 hours on every deploy" },
+        { "id": "d", "text": "Store all data in HTTP cookies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Expand/contract keeps both old and new app versions compatible with the database so LB rollback remains safe."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Using the canary sample-size formula `n = alpha * lambda * T`, how many requests hit a 5% (`0.05`) canary over `60 s` at `10 RPS`?",
+      "options": [
+        { "id": "a", "text": "30 requests" },
+        { "id": "b", "text": "300 requests" },
+        { "id": "c", "text": "600 requests" },
+        { "id": "d", "text": "3,000 requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "0.05 * 10 * 60 = 30 requests—too few to catch a 1–2% regression with statistical confidence."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does Traffic Mirroring (shadow traffic) do?",
+      "options": [
+        { "id": "a", "text": "Copies live requests asynchronously to a new version for testing and discards its responses" },
+        { "id": "b", "text": "Serves the shadow version's responses directly to 50% of users" },
+        { "id": "c", "text": "Doubles the user's browser requests" },
+        { "id": "d", "text": "Replaces unit tests with DNS round-robin" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shadowing tests real production payloads safely without impacting live user responses (careful with side-effectful writes)."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "If you drop a database column in the same deployment as a canary release, flipping the LB weight back to 0% will cleanly restore the old version.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The old version will crash querying the dropped column. Rollback is only as safe as your schema compatibility."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What tools automate metric-gated progressive delivery in Kubernetes?",
+      "options": [
+        { "id": "a", "text": "Argo Rollouts and Flagger" },
+        { "id": "b", "text": "VRRP and keepalived" },
+        { "id": "c", "text": "CoreDNS and dig" },
+        { "id": "d", "text": "Memcached Ketama" }
+      ],
+      "answer": ["a"],
+      "explanation": "Argo Rollouts and Flagger automate weighted shifts, Prometheus/Datadog metric analysis, and auto-rollback."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What metrics should gate each canary step?",
+      "options": [
+        { "id": "a", "text": "RED metrics (Rate, Errors, Duration/latency) plus key business KPIs (e.g., checkout conversion)" },
+        { "id": "b", "text": "Only pod uptime" },
+        { "id": "c", "text": "Only disk free space" },
+        { "id": "d", "text": "Total lines of code changed" }
+      ],
+      "answer": ["a"],
+      "explanation": "A canary can return 200 OK quickly while silently breaking checkout conversions—watch both RED and business metrics."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens if you terminate the Blue environment immediately after flipping 100% of new traffic to Green without draining?",
+      "options": [
+        { "id": "a", "text": "In-flight requests still running on Blue are cut off, causing 502 errors" },
+        { "id": "b", "text": "Green automatically finishes Blue's in-flight TCP sockets" },
+        { "id": "c", "text": "Clients automatically replay non-idempotent POSTs" },
+        { "id": "d", "text": "Zero errors occur" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always drain in-flight requests on Blue before shutting it down."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why do sticky sessions complicate weighted canary rollouts?",
+      "options": [
+        { "id": "a", "text": "Pinned users may never shift to the canary, or unpinned users may flip-flop between incompatible Blue and Green versions" },
+        { "id": "b", "text": "Sticky sessions disable TLS" },
+        { "id": "c", "text": "ALB target groups forbid cookies" },
+        { "id": "d", "text": "Sticky sessions force 100% traffic to Green" }
+      ],
+      "answer": ["a"],
+      "explanation": "Version-aware routing or stateless backends prevent mid-session version flip-flops."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the main infrastructure cost downside of Blue-Green deployments?",
+      "options": [
+        { "id": "a", "text": "You must run 2x full environment capacity during the release and bake window" },
+        { "id": "b", "text": "Rollback takes 4 hours of recompilation" },
+        { "id": "c", "text": "It cannot be used behind an AWS ALB" },
+        { "id": "d", "text": "It requires manual DNS edits for every pod" }
+      ],
+      "answer": ["a"],
+      "explanation": "Maintaining two full-sized environments costs ~2x compute until Blue is decommissioned."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Besides code releases, what else can weighted LB target groups be used for?",
+      "options": [
+        { "id": "a", "text": "Strangler-fig monolith-to-microservice path splits and gradual region migrations" },
+        { "id": "b", "text": "Generating SSL private keys" },
+        { "id": "c", "text": "Replacing PostgreSQL indexes" },
+        { "id": "d", "text": "Compressing PNG images" }
+      ],
+      "answer": ["a"],
+      "explanation": "Weighted routing cleanly migrates specific endpoints from a legacy monolith to a new service."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you roll back a failing canary in an automated progressive delivery pipeline?",
+      "options": [
+        { "id": "a", "text": "Set the canary weight back to 0% immediately upon metric threshold breach" },
+        { "id": "b", "text": "Wait 24 hours and manually rebuild the old Docker image" },
+        { "id": "c", "text": "Delete the database" },
+        { "id": "d", "text": "Increase canary weight to 100%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rollback is an instant routing weight change back to 0%, not a slow CI/CD rebuild."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Leaving old Blue environments running indefinitely after every release is harmless and recommended.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Forgetting to decommission old environments wastes 2x infra cost and leaves unpatched zombies running."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When using Traffic Mirroring for a write endpoint (like `POST /orders`), what must you be careful of?",
+      "options": [
+        { "id": "a", "text": "Ensuring the shadow environment does not trigger real side effects like charging cards or sending duplicate emails" },
+        { "id": "b", "text": "Making sure the shadow response is returned to the user faster" },
+        { "id": "c", "text": "Using `ip_hash` on the mirror" },
+        { "id": "d", "text": "Disabling HTTP keep-alive" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shadow environments must stub or isolate external side effects and production databases."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should canary analysis compare the canary cohort against the concurrent baseline cohort rather than yesterday's metrics?",
+      "options": [
+        { "id": "a", "text": "Concurrent comparison controls for time-of-day traffic shifts, external campaigns, and shared dependency blips" },
+        { "id": "b", "text": "Yesterday's metrics are never stored in Prometheus" },
+        { "id": "c", "text": "Concurrent comparison requires zero traffic" },
+        { "id": "d", "text": "Yesterday's latency is always 0 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Comparing canary vs baseline at the exact same moment isolates regressions caused by the new release."
+    }
+  ]
+}

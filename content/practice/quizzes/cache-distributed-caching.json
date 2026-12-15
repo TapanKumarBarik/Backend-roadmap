@@ -1,0 +1,211 @@
+{
+  "title": "Distributed Caching",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/07-caching/16-distributed-caching/README.md",
+  "description": "Scaling caches across multiple nodes with consistent hashing and virtual nodes, comparing client/proxy/Cluster routing, and surviving node failures and scale-outs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is `hash(key) % N` avoided for distributed caches that need to add or remove nodes?",
+      "options": [
+        { "id": "a", "text": "Changing `N` remaps almost every key (`~75%` when going from 3 to 4 nodes), triggering a database miss storm" },
+        { "id": "b", "text": "Modulo hashing only works with integer keys" },
+        { "id": "c", "text": "Consistent hashing is faster per CPU instruction than modulo" },
+        { "id": "d", "text": "Modulo hashing disables TTL expiration" }
+      ],
+      "answer": ["a"],
+      "explanation": "Changing the divisor changes `hash % N` for nearly the entire keyspace, turning a cluster resize into a near-total cache flush."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Under consistent hashing, approximately what fraction of keys move when you add 1 node to a 9-node cluster (making 10 nodes)?",
+      "options": [
+        { "id": "a", "text": "About `1/10` (10%)" },
+        { "id": "b", "text": "About `9/10` (90%)" },
+        { "id": "c", "text": "About `50%`" },
+        { "id": "d", "text": "0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consistent hashing moves only the keys that fall into the new node's ring segments—roughly `1/N` of the keyspace."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why do production consistent hash rings assign 100–200 virtual nodes (vnodes) per physical server instead of 1?",
+      "options": [
+        { "id": "a", "text": "To smooth out key distribution across servers and spread a failed node's traffic across many surviving nodes" },
+        { "id": "b", "text": "To replicate every key 100–200 times" },
+        { "id": "c", "text": "To bypass TCP connection limits" },
+        { "id": "d", "text": "Because `CRC16` requires 100 hashes per key" }
+      ],
+      "answer": ["a"],
+      "explanation": "With 1 point per server, random placement creates huge skew; 100–200 vnodes per server keep variance low and distribute failure recovery evenly."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "If 1 node in a 4-node sharded cache (without replicas) crashes, roughly what happens to cache misses?",
+      "options": [
+        { "id": "a", "text": "About `1/4` (25%) of keys immediately miss and hit the database until rebuilt" },
+        { "id": "b", "text": "100% of keys miss across all 4 nodes" },
+        { "id": "c", "text": "0% of keys miss" },
+        { "id": "d", "text": "The remaining 3 nodes double their TTLs automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each node holds roughly `1/N` of the keyspace, so losing one node drops hit ratio by `~1/N`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which routing architecture avoids an extra network proxy hop while still letting the server cluster manage slot resharding?",
+      "options": [
+        { "id": "a", "text": "Redis Cluster (smart clients cache the 16,384-slot map and follow `MOVED`/`ASK` redirects)" },
+        { "id": "b", "text": "Twemproxy" },
+        { "id": "c", "text": "Envoy sidecar proxy" },
+        { "id": "d", "text": "Round-robin DNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Redis Cluster clients talk directly to the owning shard (zero proxy hop) and refresh their slot map on `MOVED` responses."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the main operational advantage of a caching proxy (like twemproxy, Envoy, or mcrouter) over client-side ketama?",
+      "options": [
+        { "id": "a", "text": "Centralized topology management and connection pooling, so polyglot app servers don't need consistent-hashing ring logic" },
+        { "id": "b", "text": "Zero network latency" },
+        { "id": "c", "text": "Automatic SQL query caching without TTLs" },
+        { "id": "d", "text": "Elimination of hot keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Proxies keep hash rings consistent in one place and multiplex client connections, trading a small extra network hop (~0.2 ms) for simpler clients."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Even with consistent hashing, scaling a cache from 3 nodes to 30 nodes in a single step moves ~90% of keys at once and can overload the database.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "27 of the 30 nodes are new, so `27/30 = 90%` of keys remap to new owners simultaneously. Always add capacity in small steps."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a 'gutter pool' in distributed caching?",
+      "options": [
+        { "id": "a", "text": "A small standby pool of cache servers that temporarily absorbs keys when a primary cache node fails, shielding the database" },
+        { "id": "b", "text": "A disk-backed swap partition for evicted keys" },
+        { "id": "c", "text": "A list of expired keys waiting for `UNLINK`" },
+        { "id": "d", "text": "A Bloom filter for negative caching" }
+      ],
+      "answer": ["a"],
+      "explanation": "Instead of letting `1/N` misses hammer the DB or pollute other shards' LRU, failed-node lookups temporarily populate short-TTL entries in the gutter pool."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "As a cache cluster grows from 3 to 30 nodes and your app fleet has 100 servers, what client-side resource can explode if unchecked?",
+      "options": [
+        { "id": "a", "text": "TCP connections (`app_servers × cache_nodes × pool_size`)" },
+        { "id": "b", "text": "Number of `CRC16` hash slots" },
+        { "id": "c", "text": "Bloom filter false negatives" },
+        { "id": "d", "text": "DNS TTLs" }
+      ],
+      "answer": ["a"],
+      "explanation": "100 app servers × 30 nodes × 20 pooled connections = 60,000 open sockets; bound pool sizes or use a connection-multiplexing proxy."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When using consistent hashing, what happens if you assign heterogeneous weights poorly (e.g., giving a 16 GB node and a 64 GB node the same vnode count)?",
+      "options": [
+        { "id": "a", "text": "Both nodes receive equal key shares, so the 16 GB node runs out of RAM and evicts heavily while the 64 GB node sits underutilized" },
+        { "id": "b", "text": "The 64 GB node automatically transfers RAM to the 16 GB node" },
+        { "id": "c", "text": "Consistent hashing refuses to start" },
+        { "id": "d", "text": "Keys are stored on both nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Vnode counts should be proportional to node capacity when hardware sizes differ."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which practice helps protect the database when a sharded cache node fails and restarts empty?",
+      "options": [
+        { "id": "a", "text": "Single-flight request coalescing, HA replicas, pre-warming hot keys, and sizing DB headroom for `1/N` miss spikes" },
+        { "id": "b", "text": "Switching from consistent hashing to `hash % N`" },
+        { "id": "c", "text": "Setting `maxmemory-policy noeviction` on all remaining nodes" },
+        { "id": "d", "text": "Disabling client timeouts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Combining replicas, coalescing duplicate misses, and pre-warming prevents a single node loss from cascading into a DB outage."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Consistent hashing by itself prevents a single viral hot key from overloading the node that owns it.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Consistent hashing still maps each key to one owner node; hot keys still require L1 caching, key replication, or CDN shielding."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens if two app servers use different hash functions (e.g., MD5 vs Murmur3) on the same consistent hash ring?",
+      "options": [
+        { "id": "a", "text": "They map the same key to different cache nodes, breaking cache hits and invalidations" },
+        { "id": "b", "text": "The ring averages both hashes automatically" },
+        { "id": "c", "text": "The cache server rehashes the key on arrival" },
+        { "id": "d", "text": "Only write operations are affected" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every client or proxy routing to the same ring must use the exact same hash function, key normalization, and vnode list."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is it risky to size your database connection pool and CPU solely for a 98% steady-state cache hit ratio?",
+      "options": [
+        { "id": "a", "text": "Losing even 1 node in a 10-node cluster drops hit ratio by ~10%, multiplying database QPS by 6x instantly (`2% → 12%` miss rate)" },
+        { "id": "b", "text": "Cache hits still consume 1 database connection each" },
+        { "id": "c", "text": "Redis Cluster requires 98% free DB connections" },
+        { "id": "d", "text": "Consistent hashing reduces hit ratio to 50% every hour" }
+      ],
+      "answer": ["a"],
+      "explanation": "Going from 2% misses to 12% misses is a 6x jump in DB load—your database needs headroom for node-loss events."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When scaling out a cache from 3 to 6 nodes, what is the safest rollout strategy?",
+      "options": [
+        { "id": "a", "text": "Add nodes gradually during off-peak traffic, optionally pre-warming or dual-reading, and watch DB load at each step" },
+        { "id": "b", "text": "Flush all 3 existing nodes before adding the 3 new ones" },
+        { "id": "c", "text": "Disable all TTLs during the rollout" },
+        { "id": "d", "text": "Route 100% of writes directly to the database without invalidation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Gradual expansion during low traffic keeps the `1/N` miss spike well within database capacity."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Monitoring only cluster-wide average hit ratio and CPU can hide an imbalanced consistent hash ring or a failing shard.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Always monitor per-node hit ratio, memory, evictions, and CPU so skewed vnodes or hot shards are caught immediately."
+    }
+  ]
+}

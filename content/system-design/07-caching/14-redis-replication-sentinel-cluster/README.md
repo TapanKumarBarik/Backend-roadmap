@@ -1,12 +1,31 @@
 # Lesson 14: Redis Replication, Sentinel & Cluster — Hash Slots and Failover
 
-> **Prerequisites:** [Lesson 13: Redis Fundamentals](../13-redis-fundamentals/README.md) and [Track: Caching](../README.md) overview.  
-> **Estimated Reading Time:** 30–35 minutes  
-> **Target Audience:** Backend engineers choosing HA vs sharding for Redis, wiring Sentinel/Cluster clients, hashing with tags, and reasoning about failover data loss.  
-> **Free PDF Notes:** [Download SD-F-014.pdf](https://backendroadmap.com/notes/system-design/SD-F-014.pdf)
+<!-- hero: hld -->
+**Track 07: Caching · Lesson 14 of 19** · Prerequisites: [Lesson 13: Redis Fundamentals](../13-redis-fundamentals/README.md) · ~30–35 min read
 
-> [!NOTE]
-> **In one line:** replication copies a primary’s data to replicas asynchronously; Sentinel detects a dead primary and promotes a replica for HA; Redis Cluster shards keys over 16,384 hash slots across primaries (each with replicas) for memory and write scale. Failover can lose writes that had not been copied yet.
+> [!sixty]
+> 1. **Redis replication is asynchronous by default.** The primary acknowledges writes immediately before copying them to replicas, so a sudden failover can lose recent writes (and replica reads can be slightly stale).
+> 2. **Sentinel provides high availability for a single logical primary.** Run at least 3 Sentinels across separate failure domains (quorum = majority) to detect a dead primary and promote a replica automatically.
+> 3. **Redis Cluster shards data across 16,384 hash slots.** Keys map via `CRC16(key) mod 16384`; clients cache the slot map and follow `MOVED`/`ASK` redirects during resharding.
+> 4. **Multi-key commands in Cluster require the same hash slot.** Wrap the shared entity ID in `{hash_tag}` (e.g., `cart:{42}:items` and `cart:{42}:totals`), and keep tag groups small so you don't create hot shards.
+> 5. **Prevent split-brain writes with `min-replicas-to-write`.** Configure `min-replicas-to-write 1` + `min-replicas-max-lag 10` so an isolated primary stops accepting writes instead of diverging.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-F-014.pdf](/notes/system-design/SD-F-014.pdf)
+
+## Roadmap
+
+Single-node Redis is a single point of failure and caps out at one machine's RAM and single-thread CPU. Choosing between Sentinel (HA) and Cluster (HA + sharding)—and understanding failover write loss—is essential for production Redis design.
+
+After this lecture you will be able to:
+- Explain why Redis asynchronous replication trades zero-loss durability for low write latency.
+- Design a Redis Sentinel quorum (odd count ≥ 3 across AZs) and configure Sentinel-aware clients.
+- Explain Redis Cluster's 16,384 hash slots, `MOVED`/`ASK` redirects, and `{hash_tag}` co-location rules.
+- Bound split-brain write loss using `min-replicas-to-write`, `min-replicas-max-lag`, and `WAIT`.
+- Choose between Standalone, Sentinel, and Redis Cluster based on dataset size and throughput.
+
+> [!key]
+> Replication copies a primary's data to replicas asynchronously; Sentinel detects a dead primary and promotes a replica for HA; Redis Cluster shards keys over 16,384 hash slots across primaries (each with replicas) for memory and write scale. Failover can lose writes that had not been copied yet.
 
 > [!TIP]
 > **The Golden Rule of Redis HA:** Pick the simplest topology that fits—Sentinel when data fits one node, Cluster when it doesn’t. Always use Sentinel-aware or cluster-aware clients, set `min-replicas-to-write` so an isolated primary stops accepting writes, and keep anything you cannot lose in a real database.
@@ -29,6 +48,12 @@
 ---
 
 ## Visual Mental Models & Architecture
+
+> [!model]
+> Think of **Sentinel** as an **umpire panel** watching one pitcher (primary) and two bullpen backups (replicas): when the pitcher collapses, a majority of umpires crown a backup. Think of **Redis Cluster** as **16,384 numbered mailboxes** divided among multiple post offices—each post office has its own backup, and `{hash_tags}` let you force two letters into the same mailbox.
+
+> [!pitfall]
+> **Hard-coding the primary's IP or placing all 3 Sentinels in one Availability Zone.** If clients hard-code the old primary IP, they keep writing to a stale node or fail after failover; if all Sentinels share one AZ and that AZ drops, no quorum can form and failover never happens.
 
 ### Replication Is Asynchronous
 
@@ -337,6 +362,64 @@ redis-cli CLUSTER KEYSLOT 'user:{42}:profile'   # same slot if tagged
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **When should you pick Redis Sentinel vs. Redis Cluster?**  
+> Pick **Sentinel** when your dataset fits comfortably in one node's RAM and one primary handles your write throughput—it keeps multi-key operations simple without slot restrictions. Pick **Redis Cluster** when you outgrow one node's RAM or single-thread write/CPU capacity and need horizontal sharding across multiple primaries (each with replicas).
+
+> [!interview]
+> **How can a Redis failover lose acknowledged writes, and how do you shrink that window?**  
+> Because replication is asynchronous, a primary can acknowledge a `SET` to a client and crash before streaming that write to its replica; Sentinel then promotes the replica without that write. Shrink the window with `min-replicas-to-write 1` and `min-replicas-max-lag 10` (refusing writes if isolated), and use `WAIT` for critical writes—while still treating a real database as the source of truth.
+
+> [!interview]
+> **Why do multi-key commands (`MGET`, Lua scripts) fail in Redis Cluster, and what is the fix?**  
+> Keys in a multi-key command may hash to different slots on different shards (`CROSSSLOT` error). Wrap the shared entity identifier in `{hash_tag}` (e.g., `cart:{user42}:items` and `cart:{user42}:total`) so `CRC16` hashes only `{user42}` and places both keys on the same slot—keeping tag groups small to avoid hot shards.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Redis Replication, Sentinel & Cluster Quiz](/practice/quizzes/cache-redis-replication-sentinel-cluster/).
+
+<details>
+<summary><strong>1. How many hash slots does Redis Cluster divide the keyspace into?</strong></summary>
+
+`16,384` slots (`CRC16(key) mod 16384`).
+</details>
+
+<details>
+<summary><strong>2. Why must you deploy an odd number of Sentinels (≥ 3) across separate hosts/AZs?</strong></summary>
+
+So a majority quorum can agree on primary failure even if one Sentinel or one AZ goes down, avoiding split-brain elections.
+</details>
+
+<details>
+<summary><strong>3. What is the difference between a `MOVED` and an `ASK` redirect in Redis Cluster?</strong></summary>
+
+`MOVED` means the slot permanently belongs to another node (update your local slot map). `ASK` is a temporary one-request redirect while a slot is actively migrating during resharding.
+</details>
+
+<details>
+<summary><strong>4. What happens if you use `{tenant:acme}` as a hash tag for all keys of a huge enterprise customer?</strong></summary>
+
+Every key for that tenant lands on a single hash slot and single shard, creating a hot shard that cannot be split across the cluster.
+</details>
+
+<details>
+<summary><strong>5. What does `min-replicas-to-write 1` with `min-replicas-max-lag 10` prevent?</strong></summary>
+
+If a network partition isolates the old primary from all replicas for more than 10 seconds, it stops accepting writes—preventing long split-brain divergence after Sentinel promotes a replica.
+</details>
+
+<details>
+<summary><strong>6. Why shouldn't you read from a Redis replica immediately after writing to the primary if strong read-your-own-writes is required?</strong></summary>
+
+Because replication is asynchronous; the replica may not have received the latest write yet and can return stale data.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 <details>
@@ -427,28 +510,28 @@ They enable multi-key ops by co-locating keys, but too many keys under one tag c
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-              REDIS REPLICATION / SENTINEL / CLUSTER  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   Async replica copies; Sentinel = HA; Cluster = 16384 slots for scale. Failover can lose writes.
-
-REPLICATION   Primary → replicas async; WAIT n ms; replica reads may be stale
-SENTINEL      ≥3, odd, separate hosts; quorum → promote; clients ask Sentinel
-CLUSTER       slot = CRC16(key) % 16384; MOVED/ASK; reshard moves slots
-MULTI-KEY     Same slot only → hash tags {userId}; keep groups small
-LOSS CONTROL  min-replicas-to-write 1 + max-lag; WAIT for critical; DB as SoT
-PICK          1 node → Sentinel (fits RAM) → Cluster (need shards)
-ANTI-PATTERNS X hard-code primary   X Sentinels in one AZ   X giant {tenant} tag
-              X treat Redis as durable DB   X read-after-write from replica
-====================================================================================================
-```
+> [!cheatsheet] Redis Replication, Sentinel & Cluster — Master Cheat Sheet
+> ### 1. Topology Selection
+> - **Sentinel:** Dataset & write QPS fit on 1 primary; ≥ 3 odd Sentinels across separate AZs for HA failover.
+> - **Cluster:** Horizontal sharding across `16,384` slots (`CRC16(key) mod 16384`), each primary backed by ≥ 1 replica.
+>
+> ### 2. Mechanics & Data Safety
+> - **Async replication:** Fast writes, but failover can lose un-replicated writes and replicas can lag on reads.
+> - **Split-brain guard:** `min-replicas-to-write 1` + `min-replicas-max-lag 10` (plus `WAIT` for critical paths).
+> - **Multi-key ops in Cluster:** Use `{hash_tags}` to force co-location on one slot; never use huge tenant-wide tags.
+> - **Redirects:** `MOVED` = permanent slot update; `ASK` = temporary redirect mid-resharding.
+>
+> ### 3. Production Checklist
+> - [ ] Use Sentinel-aware or Cluster-aware client libraries (never hard-code primary IPs)
+> - [ ] Spread Sentinels and Cluster primaries/replicas across separate hosts and AZs
+> - [ ] Keep the source of truth in a durable database (PostgreSQL/DynamoDB), not Redis alone
+> - [ ] Avoid reading from replicas on strict read-your-own-writes flows
 
 ---
 
 ## Free PDF notes
 
-[SD-F-014.pdf](https://backendroadmap.com/notes/system-design/SD-F-014.pdf)
+[SD-F-014.pdf](/notes/system-design/SD-F-014.pdf)
 
 ---
 

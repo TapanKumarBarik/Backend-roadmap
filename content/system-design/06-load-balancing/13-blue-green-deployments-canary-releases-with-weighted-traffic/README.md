@@ -1,15 +1,34 @@
 # Lesson 13: Blue-Green Deployments & Canary Releases with Weighted Traffic
 
-> **Prerequisites:** [Lesson 12: Failover Strategies](../12-failover-strategies/README.md), [Lesson 03: Round Robin vs Weighted Round Robin](../03-round-robin-vs-weighted-round-robin/README.md), and [Load Balancing Overview](../README.md) (Lesson 13 of 14).  
-> **Estimated Reading Time:** 28–35 minutes  
-> **Target Audience:** Backend and platform engineers shipping with ALB weighted target groups, Istio/Argo Rollouts canaries, and expand/contract schema migrations so rollback stays a routing change.  
-> **Free PDF Notes:** [Download SD-G-013.pdf](https://backendroadmap.com/notes/system-design/SD-G-013.pdf) · [Phase 3 Notes (PDF)](https://backendroadmap.com/notes/system-design/Phase3_Notes.pdf)
+<!-- hero: hld -->
+**Track 06: Load Balancing · Lesson 13 of 14** · Prerequisites: [Lesson 12: Failover Strategies](../12-failover-strategies/README.md), [Lesson 03: Round Robin vs Weighted Round Robin](../03-round-robin-vs-weighted-round-robin/README.md)
 
-> [!NOTE]
-> **In one line:** a load balancer makes safe releases cheap—blue-green flips all traffic between two environments; weighted splitting moves traffic gradually (canary). Rollback becomes a routing change, not a redeploy. Automate the steps and watch real metrics.
+> [!sixty]
+> 1. **Load balancers turn rollback into a routing change.** Blue-green flips 100% of traffic between two full environments; weighted canary ramps gradually (`5% -> 25% -> 50% -> 100%`) so bugs hit only a small slice first.
+> 2. **Automate metric gates with progressive delivery.** Tools like Argo Rollouts and Flagger analyze RED (Rate, Errors, Duration) and business metrics at each step, auto-reverting weight to `0` on breach.
+> 3. **Make database schemas backward-compatible.** Use **expand $\to$ migrate $\to$ contract** so both old (blue) and new (green) code run safely side-by-side during a canary or instant rollback.
+> 4. **Mind sample size on low-traffic canaries.** Total canary samples equal $n = \alpha \cdot \lambda \cdot T$; a 5% canary on a quiet endpoint may see only 12 requests in 5 minutes—giving false confidence.
+> 5. **Drain in-flight requests and watch sticky sessions.** Never terminate old targets before draining, and keep sticky sessions from bouncing users randomly between incompatible versions.
 
 > [!TIP]
-> **The Golden Rule of Progressive Delivery:** Rollback is only as safe as your **data changes are reversible**. Use expand→migrate→contract for schemas, keep sticky sessions from bouncing users between versions, gate each weight step on error/latency/**business** metrics, and never trust a 5% canary with too little traffic.
+> **Free PDF Notes:** [Download SD-G-013.pdf](/notes/system-design/SD-G-013.pdf) · [Phase 3 Notes (PDF)](/notes/system-design/Phase3_Notes.pdf)
+
+## Roadmap
+
+Weighted load balancing turns risky all-at-once deployments into controlled experiments—provided your database migrations and sample sizes don't undermine your rollback path.
+
+After this lecture you will be able to:
+- Contrast Blue-Green deployments, Weighted Canary releases, and Traffic Mirroring (shadow testing).
+- Design automated progressive delivery pipelines (ALB weighted target groups, Istio, Argo Rollouts) gated on RED and business metrics.
+- Execute zero-downtime backward-compatible database changes using the Expand $\to$ Migrate $\to$ Contract pattern.
+- Calculate required canary duration using $n = \alpha \cdot \lambda \cdot T$ so low-traffic endpoints aren't promoted on insufficient data.
+- Avoid sticky-session version flip-flops and drain connections cleanly before decommissioning old environments.
+
+> [!key]
+> Blue-green deployments flip 100% of traffic between two environments for instant rollback, while weighted canary releases ramp traffic gradually with automated metric gates—and both depend on backward-compatible expand/contract schema changes so rollback stays a pure routing change.
+
+> [!model]
+> **Mental Model — Two Bridges vs. Gradual Lane Shift:** Blue-green builds a brand-new parallel bridge (Green) next to the old one (Blue), tests it, and moves the highway barrier in one flip—if anything shakes, flip the barrier back. Canary opens just one lane on the new bridge for 5% of cars, checks the sensors, and widens to 25%, 50%, and 100% only while the bridge holds steady.
 
 ---
 
@@ -388,6 +407,9 @@ curl -sS -H "Host: checkout" http://v2/healthz
 
 ---
 
+> [!pitfall]
+> **Common Pitfall — Breaking-Schema Rollbacks & Tiny Canary Samples:** Dropping a column or renaming a field in the same deploy as a canary makes rolling back to the old version crash in production. Equally common is promoting a 5% canary after 2 minutes when only 15 requests hit it—not enough statistical power to catch a 2% bug.
+
 ## Common Mistakes to Avoid
 
 - Schema changes incompatible with the old version.
@@ -501,30 +523,89 @@ Prefer automation on clear thresholds, with human override for ambiguous judgmen
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-               BLUE-GREEN & WEIGHTED CANARY  —  CHEAT SHEET (SD-G-013)
-====================================================================================================
-IN ONE LINE   LB makes releases safe: flip (blue-green) or ramp weights (canary); rollback = routing
+> [!cheatsheet] Blue-Green & Weighted Canary — Master Cheat Sheet
+> ### 1. Release Patterns
+> - **Blue-Green:** Two full environments; LB flips `100%` Blue $\leftrightarrow$ Green. Instant rollback, 2× peak infra cost during cutover.
+> - **Weighted Canary:** Ramp weights (`95/5 -> 75/25 -> 50/50 -> 0/100`) on ALB/Istio/Envoy; blast radius bounded by weight $\alpha$.
+> - **Traffic Mirroring (Shadow):** Copy live requests asynchronously to new version and discard responses (safe migration testing).
+>
+> ### 2. Schema & Sample Math
+> - **Expand $\to$ Migrate $\to$ Contract:** Add new column/table (both versions work) $\to$ backfill & switch reads $\to$ drop old column later.
+> - **Sample Size:** $n = \alpha \cdot \lambda \cdot T$ (don't promote a 5% canary on 12 requests).
+>
+> ### 3. Progressive Delivery Gates
+> - **Automate:** Argo Rollouts / Flagger checking RED metrics (Rate, Errors, Duration) + business KPIs; auto-set weight `0` on breach.
+> - **Drain:** Finish in-flight requests before decommissioning old targets.
+>
+> ### 4. Production Checklist
+> - [ ] Use expand/contract DB migrations so old and new code run safely together
+> - [ ] Gate each canary step on error rate, p99 latency, and business metrics
+> - [ ] Verify sufficient sample count ($n = \alpha \cdot \lambda \cdot T$) before advancing steps
+> - [ ] Drain in-flight connections and decommission old environments after bake time
 
-BLUE-GREEN    Two envs · flip 100% · flip back · drain in-flight
-CANARY        95/5 → 25 → 50 → 100 · analyze each step · weight 0 on breach
-AUTOMATE      Argo Rollouts / Flagger · business + RED metrics
+---
 
-DATA          Expand → migrate → contract · never break old version mid-canary
-SAMPLES       n = α·λ·T · tiny n ⇒ false confidence
-OTHER USES    Monolith path split · region migrate · traffic mirror/shadow
+## Interview questions
 
-ANTI-PATTERNS X incompatible schema  X no auto criteria  X sticky flip-flop
-              X no drain  X skip decommission  X judge on 12 requests
-====================================================================================================
-```
+> [!interview]
+> **How do you roll back safely if a canary or blue-green release includes a database schema change?**  
+> Use the **Expand $\to$ Migrate $\to$ Contract** pattern. First, expand the schema compatibly (e.g., add the new nullable column while keeping the old one) so both Blue and Green run cleanly. Only after 100% of traffic is on Green and the bake window passes do you contract (drop the old column).
+
+> [!interview]
+> **Why can a 5% canary pass all checks in staging/production yet still cause an outage at 50%?**  
+> On low-traffic endpoints, 5% for a short window yields too few samples ($n = \alpha \cdot \lambda \cdot T$) to detect a 1–2% error rate, or the bug only triggers under higher concurrency/cache-eviction pressure. Size the canary window for statistical significance and gate each ramp step (`5% -> 25% -> 50% -> 100%`).
+
+> [!interview]
+> **When would you use traffic mirroring (shadow traffic) instead of a live 5% canary?**  
+> When testing a risky rewrite, new storage engine, or ML model where you want real production payloads and concurrency patterns without exposing any live users to errors or latency regressions—while ensuring shadow writes don't mutate production state.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Blue-Green & Canary Quiz](/practice/quizzes/lb-blue-green-deployments-canary-releases-with-weighted-traffic/).
+
+<details>
+<summary><strong>1. What is the main cost/benefit trade-off between Blue-Green and Weighted Canary?</strong></summary>
+
+Blue-Green gives instant 100% cutover and rollback but requires running 2× full environments; Canary limits initial blast radius (e.g., 5%) and needs less extra capacity, at the cost of running two versions concurrently.
+</details>
+
+<details>
+<summary><strong>2. In the Expand $\to$ Migrate $\to$ Contract pattern, when is it safe to drop the old database column?</strong></summary>
+
+Only in the final **Contract** phase, after 100% of traffic is on the new version and the rollback bake window has safely passed.
+</details>
+
+<details>
+<summary><strong>3. With $\lambda = 20$ RPS, canary weight $\alpha = 0.05$ (5%), and window $T = 60$ s, how many requests hit the canary?</strong></summary>
+
+$n = 0.05 \times 20 \times 60 = 60$ requests—too few to reliably detect a 1% error regression.
+</details>
+
+<details>
+<summary><strong>4. What does traffic mirroring (shadowing) do with the response from the shadow environment?</strong></summary>
+
+It compares/logs metrics or diffs asynchronously and **discards** the shadow response so the user only ever sees the production primary's response.
+</details>
+
+<details>
+<summary><strong>5. Why should you keep an eye on sticky sessions during a 95/5 canary?</strong></summary>
+
+Without care, sticky cookies can keep users trapped on one version even after weights change, or lack of stickiness can bounce a user between old and new UI/API versions mid-session.
+</details>
+
+<details>
+<summary><strong>6. What happens if you decommission the Blue environment immediately after flipping 100% to Green without draining?</strong></summary>
+
+In-flight requests still running on Blue are severed mid-flight, causing `502` errors for users.
+</details>
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF: [SD-G-013.pdf](https://backendroadmap.com/notes/system-design/SD-G-013.pdf).
+Download these notes as a printable PDF: [SD-G-013.pdf](/notes/system-design/SD-G-013.pdf).
 
 ---
 

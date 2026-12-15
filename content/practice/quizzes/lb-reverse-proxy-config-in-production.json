@@ -1,0 +1,213 @@
+{
+  "title": "Reverse Proxy Config in Production",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/06-load-balancing/09-reverse-proxy-config-in-production/README.md",
+  "description": "Inward-nested timeouts, retry amplification (R^L), idempotent retry budgets, buffering vs streaming, Slowloris limits, and upstream keepalive.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why are NGINX's default 60-second `proxy_read_timeout` and `proxy_connect_timeout` dangerous in production?",
+      "options": [
+        { "id": "a", "text": "A single hung dependency ties up proxy workers and file descriptors for 60 s per request, exhausting concurrency by Little's Law" },
+        { "id": "b", "text": "60 seconds is too short for a 200 ms API" },
+        { "id": "c", "text": "NGINX refuses to start if timeouts are 60 seconds" },
+        { "id": "d", "text": "60-second timeouts disable TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "By Little's Law (L = lambda * W), waiting 60 s instead of 0.2 s increases in-flight concurrency 300x, exhausting workers and FDs."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How should timeouts be nested across a call chain (Browser -> Gateway -> Proxy -> Service -> DB)?",
+      "options": [
+        { "id": "a", "text": "Strictly shrinking inward: each inner hop must have a shorter timeout than its outer caller" },
+        { "id": "b", "text": "Strictly growing inward: the DB should have the longest timeout" },
+        { "id": "c", "text": "Set every layer to exactly 10 seconds" },
+        { "id": "d", "text": "Disable timeouts on internal hops" }
+      ],
+      "answer": ["a"],
+      "explanation": "If inner hops outlive outer callers, backends waste CPU and DB locks on requests whose callers already gave up and retried."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "If 3 layers in a call stack each retry up to 3 attempts (R = 3, L = 3), what is the worst-case traffic amplification at the leaf?",
+      "options": [
+        { "id": "a", "text": "27x (3^3)" },
+        { "id": "b", "text": "9x (3 * 3)" },
+        { "id": "c", "text": "6x (3 + 3)" },
+        { "id": "d", "text": "3x" }
+      ],
+      "answer": ["a"],
+      "explanation": "Retries multiply across layers as R^L, turning 10% unhealthy pods into a massive retry storm."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is a reasonable production `proxy_connect_timeout`?",
+      "options": [
+        { "id": "a", "text": "1–2 seconds so dead backends fail fast" },
+        { "id": "b", "text": "60 seconds" },
+        { "id": "c", "text": "300 seconds" },
+        { "id": "d", "text": "0.1 milliseconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "TCP connect to a healthy in-VPC backend takes milliseconds; 1–2 s fails fast on dead hosts."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "A reverse proxy should automatically retry timed-out `POST /payments/charge` requests by default.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Retrying non-idempotent POST requests risks double-charging users; only retry idempotent methods or requests with idempotency keys."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does a retry budget (e.g., <= 20%) do?",
+      "options": [
+        { "id": "a", "text": "Caps the fraction of total traffic that may be retries so outages do not amplify into storms" },
+        { "id": "b", "text": "Guarantees every failed request is retried 10 times" },
+        { "id": "c", "text": "Limits the dollar cost of AWS NAT gateways" },
+        { "id": "d", "text": "Increases `proxy_read_timeout` during peak" }
+      ],
+      "answer": ["a"],
+      "explanation": "A retry budget ensures retries stay bounded even when many requests fail simultaneously."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When should you set `proxy_buffering off` in NGINX?",
+      "options": [
+        { "id": "a", "text": "For Server-Sent Events (SSE) and LLM token streams that must flush chunks immediately to clients" },
+        { "id": "b", "text": "For slow mobile uploads to a JSON API" },
+        { "id": "c", "text": "For static 10 KB CSS files" },
+        { "id": "d", "text": "Always, on every route" }
+      ],
+      "answer": ["a"],
+      "explanation": "Buffering shields app workers from slow clients on normal APIs, but breaks real-time streaming if left on."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why do you enable `proxy_buffering on` for standard API responses?",
+      "options": [
+        { "id": "a", "text": "The proxy absorbs the response quickly and frees the backend worker while trickling bytes to a slow client" },
+        { "id": "b", "text": "It skips TLS encryption" },
+        { "id": "c", "text": "It allows unlimited request body sizes" },
+        { "id": "d", "text": "It disables HTTP keep-alive" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without buffering, a slow 3G client ties up an expensive backend worker thread for the entire download."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which NGINX directive protects proxy memory and disk from giant unauthenticated uploads?",
+      "options": [
+        { "id": "a", "text": "client_max_body_size" },
+        { "id": "b", "text": "keepalive 64" },
+        { "id": "c", "text": "proxy_buffering off" },
+        { "id": "d", "text": "gzip on" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting an explicit `client_max_body_size` (e.g., `5m`) rejects oversized payloads at the edge with 413."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What attack do short `client_header_timeout` and `client_body_timeout` settings mitigate?",
+      "options": [
+        { "id": "a", "text": "Slowloris (clients holding proxy connections open by sending headers/bodies painfully slowly)" },
+        { "id": "b", "text": "SQL injection" },
+        { "id": "c", "text": "DNS cache poisoning" },
+        { "id": "d", "text": "BGP route hijacking" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cutting off slow-dripping clients in 10–15 s prevents connection slot exhaustion."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should you configure `keepalive 32–128` in an NGINX `upstream` block?",
+      "options": [
+        { "id": "a", "text": "To reuse persistent TCP/TLS connections to backends instead of paying a handshake on every request" },
+        { "id": "b", "text": "To keep dead backends in rotation for 64 minutes" },
+        { "id": "c", "text": "To disable `X-Request-Id` headers" },
+        { "id": "d", "text": "To cap request bodies at 64 KB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Upstream keepalive pools dramatically cut latency, CPU, and ephemeral port exhaustion."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the difference between a reverse proxy and a forward proxy?",
+      "options": [
+        { "id": "a", "text": "A reverse proxy fronts servers for inbound traffic; a forward proxy fronts clients for outbound egress" },
+        { "id": "b", "text": "A forward proxy is always Layer 4; a reverse proxy is always Layer 2" },
+        { "id": "c", "text": "They are identical terms" },
+        { "id": "d", "text": "A forward proxy cannot use TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reverse proxies protect and balance your backend fleet; forward proxies mediate client outbound access."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the Observability Gap when looking only at backend APM duration?",
+      "options": [
+        { "id": "a", "text": "Backend APM misses time spent waiting in proxy queues, buffering, or retries before reaching the app" },
+        { "id": "b", "text": "Backend APM cannot measure database queries" },
+        { "id": "c", "text": "Proxy logs cannot record HTTP status codes" },
+        { "id": "d", "text": "CPU usage always matches p99 latency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Correlating `X-Request-Id` across client RUM, proxy `upstream_response_time`, and backend APM exposes where the budget went."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How should you size `proxy_read_timeout` for an API whose normal mean latency is 200 ms and p99 is 1.5 s?",
+      "options": [
+        { "id": "a", "text": "From p99 plus reasonable headroom (e.g., 5 s), not from the mean or the 60 s default" },
+        { "id": "b", "text": "Exactly 200 ms" },
+        { "id": "c", "text": "600 seconds" },
+        { "id": "d", "text": "Disable read timeouts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sizing from the mean cuts off valid p99 traffic; sizing at 60 s causes concurrency collapse on hangs."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "To prevent retry storms, retries should generally happen at only ONE layer of the architecture rather than at every hop.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Retrying at a single designated layer prevents multiplicative R^L amplification."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is a hedged request compared to a standard retry?",
+      "options": [
+        { "id": "a", "text": "A speculative parallel copy sent after a short tail delay, rather than waiting for an error first" },
+        { "id": "b", "text": "A retry sent only on HTTP 404" },
+        { "id": "c", "text": "A request buffered on disk" },
+        { "id": "d", "text": "A request without an `X-Request-Id`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hedging trades a small amount of extra work for lower tail latency on idempotent reads, and should also be tightly budgeted."
+    }
+  ]
+}

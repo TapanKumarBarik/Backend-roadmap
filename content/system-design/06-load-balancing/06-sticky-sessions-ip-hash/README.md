@@ -1,15 +1,34 @@
 # Lesson 06: Sticky Sessions & IP Hash — Why Session Affinity Bites
 
-> **Prerequisites:** [Lesson 05: Consistent Hashing](../05-consistent-hashing-explained/README.md).  
-> **Estimated Reading Time:** 28–32 minutes  
-> **Target Audience:** Backend engineers dealing with in-memory sessions, WebSockets, and affinity trade-offs.  
-> **Free PDF Notes:** [Download SD-G-006.pdf](https://backendroadmap.com/notes/system-design/SD-G-006.pdf)
+<!-- hero: hld -->
+**Track 06: Load Balancing · Lesson 6 of 14** · Prerequisites: [Lesson 05: Consistent Hashing](../05-consistent-hashing-explained/README.md)
 
-> [!NOTE]
-> **In one line:** Sticky sessions route all of a client’s requests to one backend, by source IP or by cookie. They rescue apps that keep state in server memory, but cost you even load, easy failover, and easy deploys. The real fix is **stateless servers** with externalized state.
+> [!sixty]
+> 1. **Sticky sessions trade resilience for convenience.** Routing a client's requests to the same backend (by IP hash or cookie) rescues apps with in-memory state, but breaks even load, failover, and zero-downtime deploys.
+> 2. **IP hash fails behind shared NATs.** Corporate offices, universities, and mobile carrier NATs put thousands of users behind one public IP—pinning all of them onto a single backend.
+> 3. **Affinity stalls autoscaling.** When you scale out from $N$ to $N+k$, existing pinned users stay on the old overloaded nodes while new servers sit nearly idle.
+> 4. **Externalize state to make backends stateless.** Store sessions and carts in Redis/PostgreSQL or signed JWTs so any healthy replica can serve any request.
+> 5. **Use affinity for speed, never correctness.** Warm local L1 caches are a valid use of soft affinity; if a server restart loses user state, state lives in the wrong place.
 
 > [!TIP]
-> **The Golden Rule of Affinity:** Affinity may help **speed** (warm local caches); **correctness** must never depend on it. If a restart loses user state, state lives in the wrong place.
+> **Free PDF Notes:** [Download SD-G-006.pdf](/notes/system-design/SD-G-006.pdf)
+
+## Roadmap
+
+Session affinity is one of the most common shortcuts in web architectures—and one of the most frequent causes of uneven autoscaling and lost user state during deployments.
+
+After this lecture you will be able to:
+- Contrast IP-hash affinity and cookie-based stickiness (ALB/HAProxy) and identify when each breaks.
+- Explain why corporate/carrier NATs create hotspots under `ip_hash` and why mobile IP changes break it.
+- Quantify why long affinity TTLs prevent newly autoscaled servers from absorbing existing traffic.
+- Migrate stateful in-memory sessions to Redis or signed JWTs so deployments and failovers are lossless.
+- Handle inherently sticky WebSocket connections at scale using a shared pub/sub backplane.
+
+> [!key]
+> Sticky sessions pin a client to one backend via IP hash or cookies, which hurts load balance, autoscaling, and deploy safety—externalize session state to Redis, a database, or JWTs so affinity is at most a performance hint, never required for correctness.
+
+> [!model]
+> **Mental Model — Assigned Seating vs. Shared Locker Room:** Sticky sessions give every customer an assigned chair inside one specific restaurant kitchen; if that kitchen closes for cleaning (a deploy), your meal disappears. Stateless servers with Redis are a shared locker room: any chef can grab your order ticket from the shared board and finish serving you seamlessly.
 
 ---
 
@@ -307,6 +326,9 @@ server app1 10.0.1.11:8000 check cookie s1
 
 ---
 
+> [!pitfall]
+> **Common Pitfall — Autoscaling While Pinned:** Engineers often watch an autoscaler launch 6 new containers during a traffic spike, yet CPU on the original 4 containers stays at 95%. Because existing users are pinned by long-lived sticky cookies, only brand-new sessions reach the new nodes.
+
 ## 13. Common Mistakes to Avoid
 
 - Relying on stickiness for correctness.
@@ -424,23 +446,90 @@ No — use source IP or a connection-level key at layer 4.
 
 ## 16. One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-               STICKY SESSIONS / IP HASH (SD-G-006)  —  MASTER CHEAT SHEET
-====================================================================================================
-WHAT       Same client → same server via IP hash or cookie
-COST       Uneven load · lost state on failure · hard deploys · slow scale-out
-IP HASH    Breaks behind NAT / mobile IP changes
-FIX        Redis/DB sessions or JWT · drain on deploy · affinity for SPEED only
-ANTI       X stickiness for correctness   X no cookie flags   X scale-out while pinned forever
-====================================================================================================
-```
+> [!cheatsheet] Sticky Sessions & IP Hash — Master Cheat Sheet
+> ### 1. Affinity Mechanisms
+> - **IP Hash (`ip_hash`):** Hashes client source IP; works at L4/L7 without cookies, but breaks behind shared NATs and changing mobile IPs.
+> - **Cookie Stickiness (`SRV=s2`):** L7 LB or app sets a cookie; survives IP changes, but still pins load and breaks on node death.
+>
+> ### 2. Hidden Costs
+> - **NAT Hotspots:** All $U$ users behind one corporate NAT IP land on 1 backend.
+> - **Scale-Out Lag:** New nodes only receive $\lambda_{\text{new sessions}}$ until old sticky TTLs expire.
+> - **Deploy Losses:** Rolling restarts without draining wipe in-memory carts/sessions.
+>
+> ### 3. The Stateless Fix
+> - **Shared Store:** Redis (`SETEX sess:{id} 1800 ...`) or PostgreSQL for revocable sessions.
+> - **Signed Tokens:** JWTs for stateless auth (keep claims small; hard to revoke before expiry).
+> - **WebSockets:** Inherently sticky per socket; use Redis Pub/Sub or Kafka backplane for cross-node fan-out.
+>
+> ### 4. Production Checklist
+> - [ ] Externalize carts/sessions to Redis or DB; never rely on stickiness for correctness
+> - [ ] Avoid `ip_hash` when clients sit behind corporate or mobile carrier NATs
+> - [ ] Set `Secure`, `HttpOnly`, and short TTLs on any temporary affinity cookies
+> - [ ] Always drain sticky connections before restarting or terminating instances
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does `ip_hash` often cause severe load imbalance even when total user traffic is high?**  
+> Corporate offices, universities, and mobile carrier NATs map thousands of users behind a single public IP address. `ip_hash` hashes that one IP to a single backend, overloading it while other servers sit idle. Conversely, mobile users switching between Wi-Fi and cellular change IPs and lose affinity.
+
+> [!interview]
+> **You autoscale from 4 to 10 servers during a sale, but the original 4 servers stay overloaded while the 6 new servers sit idle. Why?**  
+> Long-lived sticky sessions keep all existing active users pinned to the original 4 servers. Only brand-new sessions route to the 6 new servers until sticky TTLs expire. Externalize state to Redis and turn off stickiness so traffic spreads immediately.
+
+> [!interview]
+> **How do you scale WebSockets if every WebSocket connection is inherently sticky to one server?**  
+> Accept that individual TCP sockets stay pinned to one server for their lifetime, but keep user state external (Redis/DB) and connect all WebSocket servers via a shared pub/sub backplane (e.g., Redis Pub/Sub or NATS) so any server can push messages to a user connected to any other server.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Sticky Sessions & IP Hash Quiz](/practice/quizzes/lb-sticky-sessions-ip-hash/).
+
+<details>
+<summary><strong>1. What is the difference between IP hash and cookie-based stickiness?</strong></summary>
+
+IP hash routes by hashing the client's source IP (works at L4/L7, breaks behind NAT or IP changes); cookie stickiness uses an L7 HTTP cookie to identify the target backend (survives IP changes, L7 only).
+</details>
+
+<details>
+<summary><strong>2. When is session affinity acceptable in a modern architecture?</strong></summary>
+
+Only as a performance optimization (e.g., keeping a warm local L1 cache) where losing affinity on a deploy or failover is completely harmless to correctness, or as a short-term bridge for legacy apps.
+</details>
+
+<details>
+<summary><strong>3. What happens during a rolling deploy if an app stores shopping carts in server RAM with sticky sessions and no draining?</strong></summary>
+
+Each server restart wipes the in-memory carts of all users pinned to that server, causing empty carts and forced logouts.
+</details>
+
+<details>
+<summary><strong>4. Why can't you use HTTP cookie stickiness for a raw TCP game server?</strong></summary>
+
+Non-HTTP TCP protocols do not carry HTTP cookies; you must use L4 source-IP hashing or a protocol-level connection ID.
+</details>
+
+<details>
+<summary><strong>5. What is a key trade-off of JWTs compared to Redis-backed server sessions?</strong></summary>
+
+JWTs avoid a central session store lookup, but they are difficult to revoke before expiration and bloat request headers if stuffed with large claims.
+</details>
+
+<details>
+<summary><strong>6. How can consistent hashing improve soft affinity compared to `hash(ip) % N`?</strong></summary>
+
+Hashing a session ID onto a consistent hash ring keeps most existing sessions mapped to the same cache-warm node when servers are added or removed.
+</details>
 
 ---
 
 ## Free PDF notes
 
-[SD-G-006.pdf](https://backendroadmap.com/notes/system-design/SD-G-006.pdf)
+[SD-G-006.pdf](/notes/system-design/SD-G-006.pdf)
 
 ---
 

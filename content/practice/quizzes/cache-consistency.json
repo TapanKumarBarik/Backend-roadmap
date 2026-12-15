@@ -1,0 +1,215 @@
+{
+  "title": "Cache Consistency",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/07-caching/09-cache-consistency/README.md",
+  "description": "Stale-set read-write races, delayed double delete, atomic Redis Lua CAS, Facebook Memcache leases, replica-lag poisoning, and bounded staleness.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How can a cache-aside system end up serving a stale value forever?",
+      "options": [
+        { "id": "a", "text": "A slow reader misses and reads `v1`, a writer updates DB to `v2` and deletes the key, then the reader writes `v1` into a cache entry with no TTL" },
+        { "id": "b", "text": "Two readers hit the same key in the same millisecond" },
+        { "id": "c", "text": "A writer deletes the key after committing `v2` and the key has a 60 s TTL" },
+        { "id": "d", "text": "Redis uses `allkeys-lru` eviction" }
+      ],
+      "answer": ["a"],
+      "explanation": "A late write-back (`SET v1`) after the writer's `DEL` leaves stale data in the cache indefinitely if no TTL was set."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should you delete the cache key AFTER updating the database rather than BEFORE?",
+      "options": [
+        { "id": "a", "text": "Deleting before the DB commit lets a concurrent reader miss and immediately refill the cache with the old pre-update value" },
+        { "id": "b", "text": "Redis forbids `DEL` before SQL `UPDATE`" },
+        { "id": "c", "text": "Deleting after guarantees zero stale reads ever" },
+        { "id": "d", "text": "Deleting before doubles the TTL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deleting first creates a wide window for concurrent readers to reload stale data before the DB transaction commits."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does a 'delayed double delete' do, and what is its limitation?",
+      "options": [
+        { "id": "a", "text": "It deletes the key after DB commit, waits briefly, and deletes it again to clear late write-backs; it is a heuristic that fails if a reader is slower than the delay" },
+        { "id": "b", "text": "It deletes the row from both the database and Redis permanently" },
+        { "id": "c", "text": "It guarantees strict linearizability across all regions" },
+        { "id": "d", "text": "It replaces the need for TTLs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Set the delay $\\ge$ miss-fill p99.9 to catch most late write-backs, while keeping a TTL as the hard bound."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do Facebook Memcache leases prevent stale sets?",
+      "options": [
+        { "id": "a", "text": "Memcache issues a lease token on a miss and invalidates it on `DEL`, so a slow reader's late `SET` with an invalidated token is rejected" },
+        { "id": "b", "text": "Leases lock the entire database table for 10 seconds" },
+        { "id": "c", "text": "Leases disable all cache deletions" },
+        { "id": "d", "text": "Leases replicate keys to the browser" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because the writer's `DEL` invalidates the outstanding lease token, stale `SET`s cannot overwrite fresh state."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Besides preventing stale sets, what second problem do Memcache leases mitigate?",
+      "options": [
+        { "id": "a", "text": "Thundering herds (stampedes), by issuing at most ~1 lease token per key per 10 seconds" },
+        { "id": "b", "text": "SQL syntax errors" },
+        { "id": "c", "text": "Disk fragmentation on SSDs" },
+        { "id": "d", "text": "TLS certificate expiration" }
+      ],
+      "answer": ["a"],
+      "explanation": "Throttling lease issuance per key prevents thousands of concurrent misses from all querying the DB at once."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How can you implement a lease pattern in Redis?",
+      "options": [
+        { "id": "a", "text": "Acquire `lease:key` with a random token via `SET NX EX`, have writers delete both key and `lease:key`, and use a Lua script to `SET` only if the token matches" },
+        { "id": "b", "text": "Run `GET lease:key` followed by `SET key val` in Python without Lua" },
+        { "id": "c", "text": "Use `FLUSHDB` on every write" },
+        { "id": "d", "text": "Set `maxmemory-policy noeviction`" }
+      ],
+      "answer": ["a"],
+      "explanation": "The token check and `SET` must run atomically in a Lua script so a writer's `DEL` cannot slip in between."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why must compare-and-set (CAS) version checks in Redis be executed inside a Lua script rather than separate `GET` + `SET` calls?",
+      "options": [
+        { "id": "a", "text": "Another writer or deleter can interleave between `GET` and `SET`, causing a race condition" },
+        { "id": "b", "text": "Redis does not allow `GET` and `SET` on the same key" },
+        { "id": "c", "text": "Lua scripts bypass network latency completely for all clients" },
+        { "id": "d", "text": "Separate `GET` + `SET` ignores TTLs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Redis executes a Lua script atomically as a single unit, preventing interleaved mutations."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do versioned keys (`product:42:v8`) avoid the stale-set race?",
+      "options": [
+        { "id": "a", "text": "A slow reader writes to the old version's key (`v8`), while writers have already pointed readers to `v9`" },
+        { "id": "b", "text": "Versioned keys lock the database row until Redis confirms" },
+        { "id": "c", "text": "Redis automatically merges `v8` and `v9`" },
+        { "id": "d", "text": "Versioned keys never miss" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because each version has a distinct key name, a late write to `v8` is invisible to readers requesting `v9`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is 'replica-lag cache poisoning'?",
+      "options": [
+        { "id": "a", "text": "A cache miss queries a lagging read replica right after a write and caches the pre-update value" },
+        { "id": "b", "text": "A read replica runs out of disk space" },
+        { "id": "c", "text": "Redis replicates keys to a browser cache" },
+        { "id": "d", "text": "Two Redis nodes have different `maxmemory` settings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Even if your write deleted the cache key, a miss hitting a lagging replica immediately refills the cache with stale data."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you prevent replica-lag cache poisoning after a write?",
+      "options": [
+        { "id": "a", "text": "Fill misses for recently mutated keys from the primary DB, or schedule a delayed delete after the expected replication lag" },
+        { "id": "b", "text": "Remove all TTLs from Redis" },
+        { "id": "c", "text": "Send all writes to the read replica" },
+        { "id": "d", "text": "Switch from LRU to FIFO" }
+      ],
+      "answer": ["a"],
+      "explanation": "Routing recent-write misses to the primary (or re-invalidating after lag) prevents stale replica data from sticking in Redis."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A user edits their profile and immediately refreshes the page, seeing their old bio. How do you guarantee 'read-your-writes'?",
+      "options": [
+        { "id": "a", "text": "Set a short session marker to route that user's reads to the primary DB for a few seconds after a write, or return the updated object from the write" },
+        { "id": "b", "text": "Ask the user to clear their browser cache after every edit" },
+        { "id": "c", "text": "Increase the Redis TTL to 24 hours" },
+        { "id": "d", "text": "Use write-behind caching without flushing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Read-your-writes markers keep the editing user's reads on the authoritative primary until caches and replicas converge."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Cache-aside with delete-on-write provides strong (linearizable) consistency.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "It is eventually consistent with a small stale window and rare race windows; exact transactional reads must hit the primary DB."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which data should ALWAYS bypass the cache and read the authoritative database?",
+      "options": [
+        { "id": "a", "text": "Balances checked during transfers, checkout inventory locks, and security permission checks" },
+        { "id": "b", "text": "Public marketing landing pages" },
+        { "id": "c", "text": "Static CSS and JS bundles" },
+        { "id": "d", "text": "Trending article lists" }
+      ],
+      "answer": ["a"],
+      "explanation": "Any decision where a stale read causes financial loss, overselling, or unauthorized access must read the source of truth."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How should you state cache consistency guarantees in a system design review?",
+      "options": [
+        { "id": "a", "text": "State an explicit bounded staleness number (e.g., 'at most 60 s stale, usually ms via DEL; checkout reads primary DB')" },
+        { "id": "b", "text": "Claim 'Redis makes the whole system 100% strongly consistent'" },
+        { "id": "c", "text": "Avoid mentioning staleness altogether" },
+        { "id": "d", "text": "Say 'consistent whenever the network is fast'" }
+      ],
+      "answer": ["a"],
+      "explanation": "Senior engineers state concrete numerical staleness bounds and separate eventually consistent reads from exact primary reads."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a 'tombstone' in cache consistency?",
+      "options": [
+        { "id": "a", "text": "A short-lived delete marker carrying a version/timestamp that blocks older stale sets from repopulating the key" },
+        { "id": "b", "text": "A permanently crashed Redis node" },
+        { "id": "c", "text": "A database table without a primary key" },
+        { "id": "d", "text": "An unindexed SQL query" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tombstones record that a key was deleted at version V so late readers carrying version < V are rejected."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why do unit tests on the happy path often miss cache consistency bugs?",
+      "options": [
+        { "id": "a", "text": "Stale-set and replica-lag races only trigger under concurrent interleaving, delays, and fault injection" },
+        { "id": "b", "text": "Unit tests cannot connect to Redis" },
+        { "id": "c", "text": "TTLs are always 0 in unit tests" },
+        { "id": "d", "text": "Lua scripts don't run in tests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Concurrency tests with artificial reader pauses and fault injection are needed to expose stale-set races."
+    }
+  ]
+}

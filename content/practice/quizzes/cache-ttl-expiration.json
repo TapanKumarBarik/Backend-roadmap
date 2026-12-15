@@ -1,0 +1,215 @@
+{
+  "title": "Cache TTL & Expiration",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/07-caching/05-cache-ttl-expiration/README.md",
+  "description": "Choosing TTLs from staleness budgets, absolute vs sliding TTLs, ±10–20% jitter, Redis lazy + active expiration, and KEEPTTL.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary purpose of a cache TTL (Time To Live)?",
+      "options": [
+        { "id": "a", "text": "To bound how stale a cached entry can become and ensure memory is eventually reclaimed" },
+        { "id": "b", "text": "To encrypt cached values at rest" },
+        { "id": "c", "text": "To replicate keys across availability zones" },
+        { "id": "d", "text": "To guarantee strong linearizable consistency" }
+      ],
+      "answer": ["a"],
+      "explanation": "TTL sets an upper bound on staleness even if a delete-on-write fails or is missed."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How should you choose a TTL for a given piece of data?",
+      "options": [
+        { "id": "a", "text": "Start from the business staleness budget (max acceptable age) and pick the longest TTL within it, adding delete-on-write when updates must show sooner" },
+        { "id": "b", "text": "Use a single 24-hour TTL for every key in Redis" },
+        { "id": "c", "text": "Set TTL to 1 millisecond for everything" },
+        { "id": "d", "text": "Never set TTLs on read-heavy keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Different data has different staleness budgets—permissions need seconds + invalidation, while product descriptions may tolerate minutes or hours."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the difference between an absolute TTL and a sliding TTL?",
+      "options": [
+        { "id": "a", "text": "Absolute TTL expires a fixed time after write; sliding TTL resets on every read" },
+        { "id": "b", "text": "Absolute TTL only works in browsers; sliding TTL only works in Postgres" },
+        { "id": "c", "text": "Sliding TTL never expires even if idle" },
+        { "id": "d", "text": "Absolute TTL resets on every read" }
+      ],
+      "answer": ["a"],
+      "explanation": "Absolute TTLs bound age from write time; sliding TTLs keep active entries alive while expiring idle ones."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should a sliding TTL (e.g., for user sessions) always be paired with a maximum absolute lifetime?",
+      "options": [
+        { "id": "a", "text": "Otherwise a continuously read key or active session could stay cached/valid forever with stale data" },
+        { "id": "b", "text": "Redis throws a syntax error without two TTLs" },
+        { "id": "c", "text": "Sliding TTLs disable lazy expiration" },
+        { "id": "d", "text": "It doubles the session's network throughput" }
+      ],
+      "answer": ["a"],
+      "explanation": "Capping with a max absolute lifetime prevents infinite staleness or immortal sessions."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Your database CPU spikes sharply every 5 minutes like clockwork. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "Synchronized expiry of keys loaded together with a flat 5-minute TTL (missing jitter)" },
+        { "id": "b", "text": "Redis active sampling running too fast" },
+        { "id": "c", "text": "Use of `KEEPTTL` on writes" },
+        { "id": "d", "text": "A 100% cache hit ratio" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keys warmed or populated at the same time with an identical TTL expire together, creating a periodic sawtooth spike on the DB."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How much random jitter is typically recommended on bulk-loaded or warmed cache TTLs?",
+      "options": [
+        { "id": "a", "text": "±10–20% of the base TTL" },
+        { "id": "b", "text": "±0.001%" },
+        { "id": "c", "text": "±500%" },
+        { "id": "d", "text": "0%—jitter is an anti-pattern" }
+      ],
+      "answer": ["a"],
+      "explanation": "A ±10–20% spread smoothly desynchronizes expirations without meaningfully shrinking or inflating the staleness window."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does Redis expire keys?",
+      "options": [
+        { "id": "a", "text": "Lazily on access, plus actively by sampling keys with TTLs ~10 times per second in the background" },
+        { "id": "b", "text": "By scanning 100% of all keys every millisecond" },
+        { "id": "c", "text": "Only when the client sends `EXPIRE`" },
+        { "id": "d", "text": "Only when memory hits 100% full" }
+      ],
+      "answer": ["a"],
+      "explanation": "Combining lazy check-on-read with periodic random active sampling avoids scanning millions of keys on every tick."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens in Redis if you overwrite an existing key with `SET mykey newval` (without `EX` or `KEEPTTL`)?",
+      "options": [
+        { "id": "a", "text": "Its existing TTL is cleared and the key becomes persistent" },
+        { "id": "b", "text": "It automatically inherits the old TTL" },
+        { "id": "c", "text": "Redis rejects the command with an error" },
+        { "id": "d", "text": "The TTL is doubled" }
+      ],
+      "answer": ["a"],
+      "explanation": "A plain `SET` removes any prior TTL. Always specify `EX`/`PX` or `KEEPTTL` when overwriting."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How is TTL expiration different from cache eviction?",
+      "options": [
+        { "id": "a", "text": "Expiration removes keys by age regardless of free memory; eviction removes keys under memory pressure using policies like LRU/LFU" },
+        { "id": "b", "text": "Eviction only applies to expired keys" },
+        { "id": "c", "text": "TTL expiration only happens when RAM is full" },
+        { "id": "d", "text": "They are two names for the exact same mechanism" }
+      ],
+      "answer": ["a"],
+      "explanation": "A key can be evicted before its TTL expires if `maxmemory` is reached, and an expired key is removed even if RAM is mostly empty."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Product prices are cached for 1 hour, but a flash sale price change must appear immediately. What should you do?",
+      "options": [
+        { "id": "a", "text": "Delete/invalidate the key on price update and keep a shorter safety-net TTL (e.g., 60 s + jitter)" },
+        { "id": "b", "text": "Increase the TTL to 24 hours" },
+        { "id": "c", "text": "Restart Redis on every price edit" },
+        { "id": "d", "text": "Use a sliding TTL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Explicit invalidation on write handles immediate updates while the TTL acts as a bounded safety net."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "For permissions or revoked auth tokens, why is relying solely on a 10-minute TTL an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "A revoked user could retain access for up to 10 minutes—security state needs short TTLs plus immediate invalidation" },
+        { "id": "b", "text": "Redis cannot store auth tokens for 10 minutes" },
+        { "id": "c", "text": "It causes synchronized expiry cliffs" },
+        { "id": "d", "text": "10 minutes is too short for Redis active sampling" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stale permissions are a security vulnerability; keep TTLs very short and explicitly invalidate on revocation or role change."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does a soft TTL / stale-while-revalidate (SWR) pattern do when the soft TTL expires?",
+      "options": [
+        { "id": "a", "text": "It serves the slightly stale cached value immediately while refreshing asynchronously in the background" },
+        { "id": "b", "text": "It returns HTTP 503 until the DB responds" },
+        { "id": "c", "text": "It deletes all keys in the cache" },
+        { "id": "d", "text": "It blocks every concurrent reader on a global mutex" }
+      ],
+      "answer": ["a"],
+      "explanation": "Soft TTLs hide recomputation latency from end users while a single background refresh updates the entry."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "A longer TTL is always better because it maximizes the cache hit ratio.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Longer TTLs increase staleness and prolong recovery if an invalidation message is lost; choose the longest TTL within your staleness budget."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is 'negative caching'?",
+      "options": [
+        { "id": "a", "text": "Briefly caching 'not found' results so repeated lookups for missing IDs don't hammer the database" },
+        { "id": "b", "text": "Setting a negative TTL number in Redis" },
+        { "id": "c", "text": "Subtracting cache hits from total requests" },
+        { "id": "d", "text": "Evicting keys with the lowest scores" }
+      ],
+      "answer": ["a"],
+      "explanation": "Caching a short-lived sentinel for non-existent keys protects the database from repeated miss queries."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which Redis command updates a key's expiration at the same time it reads the value (useful for sliding TTLs)?",
+      "options": [
+        { "id": "a", "text": "`GETEX`" },
+        { "id": "b", "text": "`GETDEL`" },
+        { "id": "c", "text": "`INCR`" },
+        { "id": "d", "text": "`FLUSHDB`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`GETEX` atomically gets the value and sets/updates its expiration, ideal for sliding session TTLs."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How should you cache user sessions?",
+      "options": [
+        { "id": "a", "text": "Sliding TTL (e.g., 30 min idle) capped by a max absolute lifetime, plus explicit delete on logout or password change" },
+        { "id": "b", "text": "Infinite TTL with no logout deletion" },
+        { "id": "c", "text": "Write-behind without persistence" },
+        { "id": "d", "text": "Public CDN caching with `max-age=86400`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sessions naturally use a sliding idle timeout, bounded by a max lifetime and explicit revocation on security events."
+    }
+  ]
+}

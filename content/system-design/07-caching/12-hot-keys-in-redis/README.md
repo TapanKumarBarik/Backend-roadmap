@@ -1,12 +1,31 @@
 # Lesson 12: Hot Keys in Redis — Celebrity Problem, L1 Cache & Key Replication
 
-> **Prerequisites:** [Lesson 11: Cache Penetration & Avalanche](../11-cache-penetration-avalanche/README.md) and [Track: Caching](../README.md) overview.  
-> **Estimated Reading Time:** 30–35 minutes  
-> **Target Audience:** Backend engineers debugging one-node Redis CPU cliffs, celebrity/profile traffic spikes, write-hot counters, and cluster averages that hide hot shards.  
-> **Free PDF Notes:** [Download SD-F-012.pdf](https://backendroadmap.com/notes/system-design/SD-F-012.pdf)
+<!-- hero: hld -->
+**Track 07: Caching · Lesson 12 of 19** · Prerequisites: [Lesson 11: Cache Penetration & Avalanche](../11-cache-penetration-avalanche/README.md) · ~30–35 min read
 
-> [!NOTE]
-> **In one line:** a hot key is a single key so popular that the one cache node holding it becomes the bottleneck—and adding nodes doesn't help because a key lives in only one place. Detect it, then spread load with a short L1 cache, key replication under suffixes, and read replicas, accepting a few seconds of staleness.
+> [!sixty]
+> 1. **One key lives on one hash slot and one primary node.** Adding more shards to a Redis Cluster never helps a single hot key because `CRC16(key) mod 16384` still maps it to the same primary.
+> 2. **Cluster averages hide hot shards.** A 10-node cluster at 15% average CPU can have one shard at 100% CPU—always alert on `max(node_cpu)` and `p99` per shard.
+> 3. **In-process L1 caching is usually the first and biggest win.** A 1–5 second L1 cache across 200 app servers turns 17,000 Redis reads/s into ~100 reads/s (`servers / TTL`), at the cost of bounded staleness.
+> 4. **Key replication and counter sharding split read-hot and write-hot load.** Replicate read-hot keys as `key#1..N` (never wrap in `{hash_tag}`) and delete all copies on write; shard write-hot counters across `N` keys and sum on read.
+> 5. **Isolate critical workloads.** Keep sessions, auth tokens, and rate limits on a separate Redis cluster from celebrity profiles or flash-sale event keys.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-F-012.pdf](/notes/system-design/SD-F-012.pdf)
+
+## Roadmap
+
+A single viral key can melt one Redis shard while 90% of your cluster sits idle. Knowing how to detect hot keys and spread their traffic—without breaking consistency or cluster routing—is a staple of senior backend interviews.
+
+After this lecture you will be able to:
+- Explain why Redis Cluster sharding cannot distribute load for a single hot key.
+- Detect hot keys safely using `max(node_cpu)`, `redis-cli --hotkeys` (LFU), `OBJECT FREQ`, and 1% client-side sampling.
+- Calculate Redis read reduction from a short-TTL L1 in-process cache (`reads ≈ app_servers / TTL`).
+- Apply key replication (`key#1..N`), `CLIENT TRACKING` invalidation, read replicas, and write-hot counter sharding.
+- Avoid the `{hash_tag}` trap that forces replicated keys back onto the same hash slot.
+
+> [!key]
+> A hot key is a single key so popular that the one cache node holding it becomes the bottleneck—and adding shards doesn't help because a key lives in only one place. Detect it on the busiest node, then spread load with a short L1 cache, key replication under suffixes, and sharded counters, accepting a few seconds of staleness.
 
 > [!TIP]
 > **The Golden Rule of Hot Keys:** Watch the **busiest node**, not the cluster average. First fix is almost always a **1–5 s in-process L1** on app servers; only then replicate under suffixes or split write-hot counters—and never put `{hash tags}` around copies you need on different slots.
@@ -29,6 +48,12 @@
 ---
 
 ## Visual Mental Models & Architecture
+
+> [!model]
+> Think of Redis Cluster as a **16,384-drawer filing cabinet** split across 10 rooms. If 50,000 people line up for **one folder** in Room 3, adding 10 more empty rooms does nothing—everyone still queues at Room 3's door. Either hand out photocopies at the building entrance (**L1 cache / CDN**), or put copies in drawers across all 10 rooms (**key replication**).
+
+> [!pitfall]
+> **Wrapping replicated keys in Redis hash tags (`{celebrity:42}#1`, `{celebrity:42}#2`).** Redis Cluster hashes only the substring inside `{...}`, which forces every replica onto the exact same hash slot and the exact same overloaded shard!
 
 ### The Question: Why Does Cluster CPU Look Fine While Users Time Out?
 
@@ -430,6 +455,64 @@ python -c "print('L1 reduction:', 200/2, 'Redis reads/s vs 17000')"
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Your 10-node Redis Cluster shows 12% average CPU, yet p99 latency just spiked to 800 ms. What is happening?**  
+> A hot key (or hot slot) is saturating one shard to 100% CPU or NIC bandwidth while the other 9 nodes sit nearly idle. Because all keys on that shard share its single command thread, unrelated keys on that node also time out.
+
+> [!interview]
+> **Why does adding more Redis Cluster shards fail to fix a single hot key?**  
+> Redis Cluster maps each key deterministically via `CRC16(key) mod 16384` to one hash slot owned by one primary node. Doubling the cluster from 10 to 20 nodes still routes 100% of requests for that key to the single node owning its slot.
+
+> [!interview]
+> **How do you handle a write-hot counter (e.g., 50,000 `INCR`s/sec on a viral livestream's like count)?**  
+> An L1 read cache does not help writes. Shard the counter across `N` keys (`likes:stream42#1` .. `likes:stream42#N` without `{hash tags}`), have writers `INCR` a random shard, and sum all `N` shards on read (optionally caching the summed total in L1 for 1–2 seconds).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Hot Keys in Redis Quiz](/practice/quizzes/cache-hot-keys-in-redis/).
+
+<details>
+<summary><strong>1. If 200 app servers each hold a 2-second L1 cache for a key receiving 20,000 reads/s, roughly how many reads/s still reach Redis?</strong></summary>
+
+`200 / 2 = 100 reads/s` (down from 20,000 reads/s—a 99.5% reduction).
+</details>
+
+<details>
+<summary><strong>2. Why must you NOT run `MONITOR` on a busy primary Redis node to find hot keys?</strong></summary>
+
+`MONITOR` streams every command to the client and can cut Redis throughput in half or worse, worsening the outage. Use `redis-cli --hotkeys` (with an LFU eviction policy, preferably on a replica) or 1% client-side sampling instead.
+</details>
+
+<details>
+<summary><strong>3. What happens if you name replicated hot-key copies `{user:99}#1` through `{user:99}#8` in Redis Cluster?</strong></summary>
+
+The `{user:99}` hash tag forces all 8 copies into the same hash slot on the same shard, completely defeating key replication.
+</details>
+
+<details>
+<summary><strong>4. What does `CLIENT TRACKING` in Redis 6+ solve for L1 caches?</strong></summary>
+
+Redis tracks which keys each client read and pushes invalidation messages when those keys change, giving L1 caches near-instant freshness instead of waiting for a fixed TTL.
+</details>
+
+<details>
+<summary><strong>5. Why are read replicas alone often an incomplete fix for a hot key?</strong></summary>
+
+Replicas only help reads (not write-hot keys), introduce asynchronous replication lag, and still have per-node network/CPU limits if one key is big and traffic grows faster than replica count.
+</details>
+
+<details>
+<summary><strong>6. Why should session/auth keys live on a separate Redis cluster from public celebrity or flash-sale keys?</strong></summary>
+
+Workload isolation (bulkheading): a viral hot key saturating one shard should not cause login, session, or checkout timeouts for unrelated users.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 <details>
@@ -520,30 +603,28 @@ Isolate critical data in a separate cluster, use L1 so the hot key rarely reache
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                         HOT KEYS IN REDIS  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   One key → one slot → one node. Detect max-node load; spread with L1 / copies / split.
-
-DETECT        Busiest-node CPU · --hotkeys (LFU) · OBJECT FREQ · 1% client sampling
-L1 MATH       Redis reads ≈ servers / TTL     e.g. 200 / 2s ≈ 100/s vs 17,000/s
-REPLICATE     key#1..N on different shards; random read; DELETE ALL on write
-              NEVER wrap copies in {hash tag} or they share one slot
-WRITE-HOT     Shard counters (likes:id#1..N); sum on read; optional L1 on sum
-REPLICAS      Help reads within shard only; may lag; not a full fix alone
-CDN           Public pages: stop traffic before app/Redis
-ISOLATE       Sessions ≠ celebrity/event keys (separate cluster)
-ANTI-PATTERNS X add nodes for one key   X average CPU only   X long L1 on mutable data
-              X MONITOR on primary at peak   X forget delete-all
-====================================================================================================
-```
+> [!cheatsheet] Hot Keys in Redis — Master Cheat Sheet
+> ### 1. Why Hot Keys Break Clusters
+> - **One key → one hash slot (`CRC16(key) mod 16384`) → one primary node.**
+> - Adding shards does not split traffic for a single key; unrelated keys on that shard suffer too.
+>
+> ### 2. Detection & Mitigation Toolbox
+> - **Detect:** Alert on `max(node_cpu)` (never cluster average), `redis-cli --hotkeys` (requires LFU), `OBJECT FREQ`, or 1% client sampling.
+> - **L1 In-Process Cache:** `Redis reads/s ≈ app_servers / L1_TTL` (e.g., `200 / 2s = 100/s`); use `CLIENT TRACKING` for fast invalidation.
+> - **Key Replication (Reads):** Store `key#1..N` on different slots (no `{hash tags}`!); read random suffix; delete all `N` on write.
+> - **Sharded Counters (Writes):** `INCR` random `counter#1..N`; sum on read (+ optional 1–2s L1 on sum).
+>
+> ### 3. Production Checklist
+> - [ ] Alert on busiest-node CPU, memory, and network egress—not cluster averages
+> - [ ] Keep L1 TTL short (1–5 s) and never cache mutable per-user secrets in shared L1 without isolation
+> - [ ] Avoid `MONITOR` on production primaries during peak load
+> - [ ] Isolate critical session/auth Redis from high-skew public/event workloads
 
 ---
 
 ## Free PDF notes
 
-[SD-F-012.pdf](https://backendroadmap.com/notes/system-design/SD-F-012.pdf)
+[SD-F-012.pdf](/notes/system-design/SD-F-012.pdf)
 
 ---
 

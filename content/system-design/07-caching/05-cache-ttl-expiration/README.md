@@ -1,15 +1,34 @@
 # Lesson 05: Cache TTL & Expiration — How to Choose a TTL and Why Add Jitter
 
-> **Prerequisites:** [Lesson 02: Cache-Aside](../02-cache-aside/README.md).  
-> **Estimated Reading Time:** 28–35 minutes  
-> **Target Audience:** Engineers turning the freshness↔load dial on purpose — and eliminating the “heartbeat of pain” from synchronised expiry.  
-> **Free PDF Notes:** [Download SD-F-005.pdf](https://backendroadmap.com/notes/system-design/SD-F-005.pdf)
+<!-- hero: hld -->
+**Track 07: Caching · Lesson 5 of 19** · Prerequisites: [Lesson 02: Cache-Aside](../02-cache-aside/README.md)
 
-> [!NOTE]
-> **In one line:** A TTL (time to live) bounds how stale a cache entry can be. Choose it from a staleness budget (the longest your data may be old without causing harm), add jitter so keys don't all expire together, and use explicit invalidation for data that must change quickly.
+> [!sixty]
+> 1. **Choose a TTL from your business staleness budget.** Pick the longest lifetime the business can tolerate without harm, and pair it with delete-on-write when updates must appear faster.
+> 2. **Add ±10–20% jitter to every bulk or warm-up TTL.** Without jitter, keys loaded together expire at the exact same second and hammer the database in a repeating sawtooth spike.
+> 3. **Know absolute vs. sliding TTLs.** Absolute TTLs expire a fixed time after write (prices, feeds); sliding TTLs reset on each read (sessions) and must be capped with a max absolute lifetime.
+> 4. **Redis expires keys both lazily and actively.** Keys are checked on access (lazy) and sampled ~10 times per second in the background (active)—separate from memory-pressure eviction.
+> 5. **Watch out for plain `SET` wiping out TTLs.** Overwriting a Redis key with `SET key val` clears its expiry; always pass `EX` or `KEEPTTL`.
 
 > [!TIP]
-> **The Golden Rule of TTLs:** *Longest TTL inside the business staleness budget, always with ±10–20% jitter on bulk loads, and delete-on-write when freshness must beat the TTL.*
+> **Free PDF Notes:** [Download SD-F-005.pdf](/notes/system-design/SD-F-005.pdf)
+
+## Roadmap
+
+TTL is the primary dial balancing cache hit ratio against data freshness, and misconfiguring it is one of the most common sources of periodic database spikes.
+
+After this lecture you will be able to:
+- Derive concrete TTLs for different data types from a business staleness budget.
+- Distinguish absolute TTLs from sliding TTLs and cap sliding sessions safely.
+- Eliminate synchronized expiry cliffs using ±10–20% TTL jitter.
+- Explain how Redis combines lazy expiration on access with active background sampling.
+- Avoid subtle Redis TTL bugs such as `SET` clearing an existing expiration.
+
+> [!key]
+> A TTL bounds maximum cache staleness; you choose the longest duration inside your staleness budget, spread expirations with ±10–20% jitter to prevent synchronized DB spikes, and combine TTLs with explicit invalidation for fast-changing or security-sensitive data.
+
+> [!pitfall]
+> **Overwriting a Redis key with a plain `SET` silently removes its TTL.** If you refresh a key without `EX` or `KEEPTTL`, it becomes immortal and can serve stale data or leak memory indefinitely.
 
 ---
 
@@ -410,27 +429,89 @@ Soft TTL + stale-while-revalidate, or probabilistic early refresh, so one backgr
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you decide what TTL to put on a cached entity?**  
+> Start from the business staleness budget—the longest the data can be out of date without causing harm. Pick the longest TTL inside that budget to maximize hit ratio, and add explicit delete-on-write invalidation when changes (like prices or permissions) must appear sooner.
+
+> [!interview]
+> **Database CPU spikes sharply every 5 minutes like clockwork. What is your first hypothesis?**  
+> Synchronized expiration of keys that were warmed or loaded together with a flat 5-minute TTL. Add ±10–20% random jitter to TTLs, and use soft TTLs (stale-while-revalidate) or request coalescing for the hottest keys.
+
+> [!interview]
+> **What is the difference between TTL expiration and cache eviction?**  
+> Expiration removes a key because its configured age (`TTL`) elapsed, regardless of free RAM. Eviction removes keys because the cache hit its memory limit (`maxmemory`) and must free space using a policy like LRU or LFU.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Cache TTL & Expiration Quiz](/practice/quizzes/cache-ttl-expiration/).
+
+<details>
+<summary><strong>1. What is the risk of using a sliding TTL without a maximum absolute lifetime?</strong></summary>
+
+Frequently accessed keys keep resetting their TTL forever, meaning stale data (or an old session) can remain cached indefinitely.
+</details>
+
+<details>
+<summary><strong>2. How does Redis expire keys without scanning the entire keyspace on every tick?</strong></summary>
+
+It uses lazy expiration (checking TTL when a key is read) plus active expiration (randomly sampling keys with TTLs ~10 times per second and deleting expired ones).
+</details>
+
+<details>
+<summary><strong>3. What happens to a key's existing TTL if you run `SET product:42 new_json` without `EX` or `KEEPTTL`?</strong></summary>
+
+Redis clears the TTL and the key becomes persistent (no expiration).
+</details>
+
+<details>
+<summary><strong>4. Why should permissions or revoked-token caches never rely solely on a long TTL?</strong></summary>
+
+Stale permissions are a security risk, not just a UI annoyance. Keep the TTL very short (seconds) AND explicitly invalidate on role/logout/password changes.
+</details>
+
+<details>
+<summary><strong>5. How does a soft TTL (stale-while-revalidate) improve tail latency at expiration?</strong></summary>
+
+Instead of blocking users while the expired key is recomputed, the cache serves the slightly stale value immediately and triggers one background refresh.
+</details>
+
+<details>
+<summary><strong>6. Is a longer TTL always better for system health?</strong></summary>
+
+No. A longer TTL raises hit ratio, but it widens the staleness window and delays recovery if a write invalidation fails or is missed.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    TTL & EXPIRATION — CHEAT SHEET (SD-F-005)
-====================================================================================================
-CHOOSE     staleness budget → longest TTL inside it; invalidate on write when needed
-KINDS      absolute (from write) · sliding (reset on read + max lifetime)
-JITTER     ±10–20% on every bulk/warm TTL  |  sync expiry = DB sawtooth at period T
-REDIS      SET EX · EXPIRE · TTL · GETEX · KEEPTTL  |  plain SET clears TTL
-EXPIRY     lazy on access + active sampling; eviction is a separate policy
-BEYOND     soft TTL / SWR · probabilistic early refresh (Lesson 10)
-ANTI       one TTL for all · no jitter · SET drops TTL · TTL-only security
-====================================================================================================
-```
+> [!cheatsheet] Cache TTL & Expiration — Master Cheat Sheet
+> ### 1. Choosing & Tuning TTLs
+> - **Staleness Budget:** Longest TTL allowed before business/security harm; pair with `DEL` on write for fast updates.
+> - **Absolute TTL:** Fixed from write time (prices, feeds, API responses).
+> - **Sliding TTL:** Resets on each read (sessions) — always cap with a max absolute lifetime.
+> - **Jitter:** Add ±10–20% randomness so bulk-loaded keys don't expire in a synchronized cliff.
+>
+> ### 2. Redis Expiration Mechanics
+> - **Lazy + Active:** Checked on read + ~10 Hz background random sampling.
+> - **Expiry vs Eviction:** Expiry = age limit; Eviction = memory limit (`maxmemory`).
+> - **Commands:** `SET key val EX 60`, `EXPIRE`, `TTL`, `GETEX`, `KEEPTTL` (plain `SET` clears TTL!).
+>
+> ### 3. Production Checklist
+> - [ ] Assign per-entity TTLs from staleness budgets (never one global TTL for everything)
+> - [ ] Add ±10–20% jitter on all warm-ups and bulk loads
+> - [ ] Pass `EX` or `KEEPTTL` on every `SET` overwrite
+> - [ ] Pair short TTLs with explicit invalidation for security/permission keys
 
 ---
 
 ## Free PDF notes
 
-[SD-F-005.pdf](https://backendroadmap.com/notes/system-design/SD-F-005.pdf)
+[SD-F-005.pdf](/notes/system-design/SD-F-005.pdf)
 
 ---
 

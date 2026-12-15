@@ -1,12 +1,31 @@
 # Lesson 19: Caching in Python — lru_cache Pitfalls, cachetools, Async Redis, Keys
 
-> **Prerequisites:** [Lesson 18: Multi-Level Caching](../18-multi-level-caching/README.md) and [Track: Caching](../README.md) overview.  
-> **Estimated Reading Time:** 30–35 minutes  
-> **Target Audience:** Python backend engineers using FastAPI/Django/Gunicorn, choosing between `lru_cache`, cachetools, and Redis, and designing safe cache keys for multi-tenant apps.  
-> **Free PDF Notes:** [Download SD-F-019.pdf](https://backendroadmap.com/notes/system-design/SD-F-019.pdf)
+<!-- hero: hld -->
+**Track 07: Caching · Lesson 19 of 19** · Prerequisites: [Lesson 18: Multi-Level Caching](../18-multi-level-caching/README.md) · ~30–35 min read
 
-> [!NOTE]
-> **In one line:** `functools.lru_cache` suits pure functions in one process but has no TTL and is per worker; cachetools adds TTL and size bounds; with many workers and pods, shared or changing data belongs in Redis via `redis.asyncio`; choose serialization deliberately, and build keys from namespace, version, and every input that changes the result.
+> [!sixty]
+> 1. **Know the Python caching ladder by process scope.** `functools.lru_cache` is per-process with no TTL; `cachetools` adds `TTLCache` + `maxsize`; `redis.asyncio` shares state across all Gunicorn/Uvicorn workers and pods.
+> 2. **Never decorate `async def` with `@functools.lru_cache`.** It caches the coroutine object itself—the first caller awaits it, and the second caller crashes with `RuntimeError: cannot reuse already awaited coroutine`. Use `alru_cache` or explicit `TTLCache`/Redis.
+> 3. **Every worker is an isolated heap.** With 8 Gunicorn workers, `@lru_cache` creates 8 independent caches, multiplies RAM by 8, and `cache_clear()` only clears the one worker that handled the request.
+> 4. **Build deterministic, tenant-safe cache keys.** Include `namespace:version:tenant:hash(inputs)`—never omit `tenant_id`, never include timestamps, and bump `version` when the cached schema changes.
+> 5. **Never let a Redis outage crash your FastAPI/Django app.** Share one pooled `redis.asyncio` client, set tight connect/socket timeouts, choose portable JSON/msgpack over untrusted `pickle`, and fall back to the DB on cache errors.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-F-019.pdf](/notes/system-design/SD-F-019.pdf)
+
+## Roadmap
+
+In Python backends (FastAPI, Django, Gunicorn/Uvicorn), caching bugs rarely come from Redis itself—they come from `@lru_cache` on `async def`, multi-worker memory multiplication, missing tenant IDs in keys, and `pickle` security or schema traps.
+
+After this lecture you will be able to:
+- Choose accurately between `functools.lru_cache`, `cachetools.TTLCache`, `alru_cache`, and `redis.asyncio`.
+- Explain why `@lru_cache` breaks `async def` and why `cache_clear()` fails across multi-worker Gunicorn/Uvicorn fleets.
+- Design collision-free, multi-tenant cache keys (`namespace:version:tenant:hash(inputs)`).
+- Compare `json`, `msgpack`, and `pickle` serialization for portability, speed, and security.
+- Wire a single pooled `redis.asyncio` client in FastAPI with timeouts and graceful DB fallback.
+
+> [!key]
+> `functools.lru_cache` suits pure functions in one process but has no TTL and is per worker; `cachetools` adds TTL and size bounds; with many workers and pods, shared or changing data belongs in Redis via `redis.asyncio`; choose serialization deliberately, and build keys from namespace, version, and every input that changes the result.
 
 > [!TIP]
 > **The Golden Rule of Python Caching:** Per-process caches for immutable/tiny reference data; Redis for anything shared or changing. Never put `@lru_cache` on `async def` (it caches the coroutine), never omit tenant/user from keys, and never let a cache outage take down the app—short timeouts + fallback to the source of truth.
@@ -29,6 +48,12 @@
 ---
 
 ## Visual Mental Models & Architecture
+
+> [!model]
+> Think of a **Gunicorn/Uvicorn server with 8 workers** as **8 separate apartment kitchens**. Putting `@lru_cache` inside your Python module gives each kitchen its own tiny spice rack—great for static salt/pepper (immutable reference tables), terrible for shared milk (mutable user data), because throwing out spoiled milk in Kitchen 1 leaves Kitchens 2–8 serving it!
+
+> [!pitfall]
+> **Using `@lru_cache` on `async def` or `@cache` (`maxsize=None`) on user inputs—or omitting `tenant_id` from keys.** `@lru_cache` caches the single-use coroutine object; `@cache` with unbounded `maxsize=None` leaks memory until OOM; and omitting `tenant_id` leaks Tenant A's cached data to Tenant B!
 
 ### Pick the Tool by Scope
 
@@ -412,6 +437,64 @@ asyncio.run(main())"
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does `@functools.lru_cache` break when applied to a Python `async def` function?**  
+> Calling an `async def` function returns a coroutine object, not the resolved value. `@lru_cache` memoizes that coroutine object; the first caller awaits and exhausts it, and the second caller receives the same exhausted coroutine and raises `RuntimeError: cannot reuse already awaited coroutine`. Use `async-lru` (`alru_cache`) or an explicit `TTLCache`/Redis wrapper.
+
+> [!interview]
+> **You run FastAPI with 8 Uvicorn/Gunicorn workers and call `my_func.cache_clear()` in an admin endpoint. Why do users still see stale data?**  
+> Each worker is a separate OS process with its own Python heap. The HTTP request to `/admin/clear-cache` only hits 1 of the 8 workers, leaving the other 7 workers' `lru_cache` untouched. Shared or mutable state belongs in Redis, not per-worker RAM.
+
+> [!interview]
+> **What belongs in a production Python cache key, and why should you avoid `pickle` for shared Redis caches?**  
+> A safe key includes `namespace:version:tenant_id:hash(canonical_inputs)`—including every parameter that affects the output (locale, role, query params) and bumping `version` on schema deploys. Avoid `pickle` for shared caches because unpickling untrusted data allows arbitrary code execution and breaks across Python/class refactors; prefer `json` or `msgpack`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Caching in Python Quiz](/practice/quizzes/cache-caching-in-python/).
+
+<details>
+<summary><strong>1. What happens if you decorate `async def get_user(id)` with `@functools.lru_cache`?</strong></summary>
+
+It caches the coroutine object rather than the awaited result, causing `RuntimeError: cannot reuse already awaited coroutine` on the second call.
+</details>
+
+<details>
+<summary><strong>2. Why is `@functools.cache` (`maxsize=None`) dangerous on functions taking user-supplied IDs or search queries?</strong></summary>
+
+It is completely unbounded—every unique input stays in RAM forever until the Python worker OOM-crashes.
+</details>
+
+<details>
+<summary><strong>3. What happens if you use the synchronous `redis.Redis` client inside a FastAPI `async def` route?</strong></summary>
+
+The synchronous socket call blocks the entire `asyncio` event loop thread, stalling all concurrent requests in that worker. Use `redis.asyncio` instead.
+</details>
+
+<details>
+<summary><strong>4. Why should multi-tenant cache keys always include `tenant_id` (and any role/locale that changes output)?</strong></summary>
+
+Omitting `tenant_id` lets Tenant B hit and read Tenant A's cached response—a severe cross-tenant data leak.
+</details>
+
+<details>
+<summary><strong>5. Why is `json` or `msgpack` usually preferred over `pickle` for Redis values?</strong></summary>
+
+`json` and `msgpack` are language-agnostic, safe against code-execution exploits, and don't break when Python class paths are refactored.
+</details>
+
+<details>
+<summary><strong>6. How should a FastAPI app instantiate and manage its `redis.asyncio` client?</strong></summary>
+
+Create one shared pooled client in the app's `lifespan` context (with explicit connect/socket timeouts) and close it cleanly on shutdown—never create a new connection per request.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 <details>
@@ -502,30 +585,28 @@ No. `lru_cache` is safe for its bookkeeping, but concurrent misses can all compu
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    CACHING IN PYTHON  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   lru_cache = local pure; cachetools = TTL; Redis = shared. Keys include tenant+version.
-
-TOOLS         lru_cache: hashable, 1 process, no TTL
-              cachetools: TTL + maxsize (+ Lock)
-              alru_cache: async results (NOT bare lru_cache on async def)
-              redis.asyncio: one pooled client, timeouts, fallback
-
-WORKERS       N workers = N caches; cache_clear() is local → use Redis for shared/changing data
-KEYS          namespace:version:tenant:hash(inputs) — never timestamps; bump version on schema change
-SERIALIZE     JSON portable · msgpack compact · pickle Python-only & unsafe if writable by others
-ANTI-PATTERNS X lru_cache(async)   X omit tenant   X sync Redis in async   X unbounded @cache
-              X pickle untrusted   X mutable cached objects
-====================================================================================================
-```
+> [!cheatsheet] Caching in Python — Master Cheat Sheet
+> ### 1. Tool Selection by Scope
+> - **`functools.lru_cache`:** Pure, hashable, 1 process, no TTL. **Never** on `async def` or unbounded `@cache` on user inputs.
+> - **`cachetools.TTLCache`:** Bounded `maxsize` + `TTL` (+ `threading.Lock` in multi-threaded apps).
+> - **`alru_cache`:** Safe `lru_cache` equivalent for `async def` coroutines.
+> - **`redis.asyncio`:** Shared across all workers/pods; one pooled client in app `lifespan` + timeouts + DB fallback.
+>
+> ### 2. Keys & Serialization
+> - **Key anatomy:** `namespace:version:tenant:hash(canonical_inputs)` (bump `version` on schema change).
+> - **Serialization:** `json` (portable, inspectable) · `msgpack` (compact/fast) · avoid `pickle` (security + refactor fragility).
+>
+> ### 3. Production Checklist
+> - [ ] Never put `@lru_cache` on `async def` or use sync `redis` inside `async def` routes
+> - [ ] Include `tenant_id`, user/role, and locale in keys whenever they affect the response
+> - [ ] Set `socket_connect_timeout` / `socket_timeout` on Redis and fall back to DB on errors
+> - [ ] Remember `N` Gunicorn workers = `N` separate in-process caches (`cache_clear()` is local)
 
 ---
 
 ## Free PDF notes
 
-[SD-F-019.pdf](https://backendroadmap.com/notes/system-design/SD-F-019.pdf)
+[SD-F-019.pdf](/notes/system-design/SD-F-019.pdf)
 
 ---
 

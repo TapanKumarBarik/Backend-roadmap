@@ -1,15 +1,34 @@
 # Lesson 03: Read-Through vs Write-Through Caching (vs Cache-Aside, DAX)
 
-> **Prerequisites:** [Lesson 02: Cache-Aside](../02-cache-aside/README.md).  
-> **Estimated Reading Time:** 28–35 minutes  
-> **Target Audience:** Engineers choosing between owning miss logic in the app vs a loader-capable cache (Caffeine, DAX, Hazelcast).  
-> **Free PDF Notes:** [Download SD-F-003.pdf](https://backendroadmap.com/notes/system-design/SD-F-003.pdf)
+<!-- hero: hld -->
+**Track 07: Caching · Lesson 3 of 19** · Prerequisites: [Lesson 02: Cache-Aside](../02-cache-aside/README.md)
 
-> [!NOTE]
-> **In one line:** In read-through the application only talks to the cache and the cache loads missing data from the database itself; in write-through every write goes to the cache, which writes it to the database synchronously before confirming. Together they keep cache logic out of application code and keep the cache in sync, at the cost of slower writes and a cache that must support loaders.
+> [!sixty]
+> 1. **Read-through moves the miss loader into the cache layer.** The application only talks to the cache; on a miss, the cache itself runs a configured loader function against the database and stores the result.
+> 2. **Write-through keeps cache and database synchronized on writes.** Every write goes to the cache, which synchronously writes to the database before confirming—eliminating the post-write stale window at the cost of higher write latency.
+> 3. **Read-through + write-through pair naturally.** Reads fill via the loader while writes keep entries current, keeping caching boilerplate out of business logic (e.g., Caffeine, Hazelcast, DynamoDB DAX).
+> 4. **Plain Redis is NOT natively read-through.** Redis has no built-in SQL/API loader—to get read-through behavior with Redis, you wrap it in an application helper or proxy that owns loading and coalescing.
+> 5. **Write-through still needs TTLs and DB-first safety.** Writing everything to the cache pollutes RAM with write-heavy, rarely-read records, and cache-first writes without rollback create phantom cache values if the DB write fails.
 
 > [!TIP]
-> **The Golden Rule of Read/Write-Through:** *Write the database first (or roll back the cache on failure), keep TTLs, and use read-through only when your cache actually supports a loader — plain Redis needs a wrapper.*
+> **Free PDF Notes:** [Download SD-F-003.pdf](/notes/system-design/SD-F-003.pdf)
+
+## Roadmap
+
+Read-through and write-through shift caching ownership from every caller into a unified cache abstraction, which changes both your code boundaries and your failure modes.
+
+After this lecture you will be able to:
+- Contrast cache-aside with read-through in terms of loader ownership and request coalescing.
+- Trace synchronous write-through and explain why DB-first or rollback is required on DB failure.
+- Identify when write-through pollutes the cache (write-heavy, rarely-read data) and when to switch to write-around.
+- Explain why plain Redis requires a wrapper or library to behave like a read-through cache, unlike Caffeine or DAX.
+- Decide when to pair read-through + write-through versus sticking with cache-aside.
+
+> [!key]
+> Read-through and write-through delegate miss loading and synchronous DB writes to the cache layer itself, centralizing logic and keeping reads fresh after writes at the cost of slower writes, unread-write caching, and requiring a loader-capable cache.
+
+> [!pitfall]
+> **Avoid write-through on write-heavy, rarely-read workloads.** If you ingest 5,000 logs or events per second through write-through, every write pays two network hops and fills RAM with cold records that evict your hot working set. Use write-around or cache-aside instead.
 
 ---
 
@@ -529,27 +548,87 @@ It caches everything written, including unread data. TTLs and eviction remove it
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How does read-through differ from cache-aside?**  
+> Both follow the same miss-load-fill path, but ownership moves. In cache-aside, application code checks the cache and queries the DB on a miss. In read-through, the app talks only to the cache, and the cache layer itself invokes a registered loader function (often coalescing concurrent misses per key).
+
+> [!interview]
+> **Why does write-through still need TTLs?**  
+> Write-through populates the cache on every write, even for records that are never read again. TTLs and eviction policies are still needed to reclaim memory from cold writes and to bound any divergence from out-of-band DB updates.
+
+> [!interview]
+> **In write-through, what happens if the cache write succeeds and the database write fails?**  
+> If you wrote to the cache first and didn't roll back or delete on DB failure, the cache holds a phantom value that never committed. Either write to the database first or roll back/delete the cache key on error.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Read-Through vs Write-Through Quiz](/practice/quizzes/cache-read-through-vs-write-through/).
+
+<details>
+<summary><strong>1. Can plain Redis act as a native read-through cache out of the box?</strong></summary>
+
+No. Redis is a key-value store with no built-in database loader. To get read-through semantics with Redis, you wrap it in an application helper or use a loader-capable cache like Caffeine, Hazelcast, or DynamoDB DAX.
+</details>
+
+<details>
+<summary><strong>2. Why are read-through and write-through commonly paired together?</strong></summary>
+
+Read-through handles lazy population on misses via the loader, while write-through updates the cache synchronously on writes—keeping application code free of cache-aside boilerplate and minimizing stale windows.
+</details>
+
+<details>
+<summary><strong>3. Which workload is a bad fit for write-through?</strong></summary>
+
+Write-heavy, rarely-read data (e.g., audit logs or 5,000/sec sensor writes): write-through adds synchronous latency to every write and fills cache memory with data nobody reads.
+</details>
+
+<details>
+<summary><strong>4. How can a read-through cache naturally reduce cache stampedes?</strong></summary>
+
+Because the cache layer owns the loader, implementations like Caffeine's `LoadingCache` can coalesce concurrent misses on the same key so only one DB load runs while other callers wait.
+</details>
+
+<details>
+<summary><strong>5. Does write-through guarantee strong consistency across a multi-node distributed cache?</strong></summary>
+
+No. Between a single cache and a single DB it eliminates the typical stale window, but concurrent writers, network partitions, or multi-node replication lag can still cause brief divergence.
+</details>
+
+<details>
+<summary><strong>6. What is DynamoDB DAX an example of?</strong></summary>
+
+A managed read-through and write-through cache sitting in front of DynamoDB that speaks the DynamoDB API directly.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    READ-THROUGH / WRITE-THROUGH — CHEAT SHEET (SD-F-003)
-====================================================================================================
-READ-THROUGH   app → cache only; cache runs loader on miss; often 1 load/key (coalesce)
-WRITE-THROUGH  app → cache → DB (confirm both); prefer DB-first + TTL
-PAIRING        RT + WT classic; needs loader-capable cache (Caffeine, Hazelcast, DAX)
-REDIS          no native loader → wrapper / library
-AVOID WT       write-heavy, rarely-read data → write-around
-FAILURES       phantom cache values if cache-first without rollback
-ANTI           no TTL · assume strong consistency · Redis "is" read-through
-====================================================================================================
-```
+> [!cheatsheet] Read-Through vs Write-Through — Master Cheat Sheet
+> ### 1. Core Patterns
+> - **Read-Through:** App $\to$ Cache only; Cache runs `loader(key)` on miss and often coalesces concurrent loads.
+> - **Write-Through:** App $\to$ Cache $\to$ DB synchronously; confirms only after both succeed.
+> - **Pairing:** RT + WT keeps cache code out of business logic (Caffeine, Hazelcast, DAX).
+>
+> ### 2. Trade-Offs vs Cache-Aside
+> - **Pros:** Centralized loader/coalescing, fresh reads right after writes, clean app code.
+> - **Cons:** Higher write latency (two sync hops), caches unread writes, requires loader-capable cache (plain Redis needs a wrapper).
+>
+> ### 3. Safety Checklist
+> - [ ] Write DB first or roll back/delete cache entry if DB write fails
+> - [ ] Keep TTLs on write-through keys to evict unread writes
+> - [ ] Switch to write-around for write-heavy, rarely-read workloads
+> - [ ] Add a coalescing wrapper if using Redis for read-through
 
 ---
 
 ## Free PDF notes
 
-[SD-F-003.pdf](https://backendroadmap.com/notes/system-design/SD-F-003.pdf)
+[SD-F-003.pdf](/notes/system-design/SD-F-003.pdf)
 
 ---
 

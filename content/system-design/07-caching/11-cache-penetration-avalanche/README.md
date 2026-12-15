@@ -1,12 +1,31 @@
 # Lesson 11: Cache Penetration & Avalanche — Negative Caching and Bloom Filters
 
-> **Prerequisites:** [Lesson 10: Cache Stampede & Thundering Herd](../10-cache-stampede-thundering-herd/README.md) and [Track: Caching](../README.md) overview.  
-> **Estimated Reading Time:** 30–35 minutes  
-> **Target Audience:** Backend engineers protecting databases from missing-key floods, sizing Bloom filters, hardening Redis against mass expiry, and answering “penetration vs stampede vs avalanche” in interviews.  
-> **Free PDF Notes:** [Download SD-F-011.pdf](https://backendroadmap.com/notes/system-design/SD-F-011.pdf)
+<!-- hero: hld -->
+**Track 07: Caching · Lesson 11 of 19** · Prerequisites: [Lesson 10: Cache Stampede & Thundering Herd](../10-cache-stampede-thundering-herd/README.md) · ~30–35 min read
 
-> [!NOTE]
-> **In one line:** penetration is traffic for keys that don't exist (always miss → database; fix with negative caching, Bloom filters, validation, rate limits); avalanche is a mass expiry or cache failure that floods the database at once (fix with TTL jitter, replicas, warm-up, and database protection).
+> [!sixty]
+> 1. **Penetration means missing keys bypass the cache.** Requests for IDs that do not exist in either Redis or the DB (`id=-1`, deleted accounts, random scraper IDs) always miss and hammer the database.
+> 2. **Avalanche means mass cache failure or synchronized expiry.** When millions of keys share the same TTL or an entire Redis cluster restarts empty, all misses hit the database simultaneously.
+> 3. **Layer cheap defences before the database.** Validate ID format at the edge, rate-limit abusive clients, check a Bloom filter (~9.6 bits/key at 1% false-positive rate), and cache null markers (`∅`) with a short TTL (30–60s).
+> 4. **Never forget Bloom and negative-cache lifecycle updates.** On item creation, delete any cached negative marker and call `BF.ADD`—otherwise valid new records return 404 until the negative TTL expires.
+> 5. **Size the database for a cold-cache day, not yesterday's hit ratio.** Jitter TTLs to prevent expiry walls, run HA replicas, warm hot keys on restart, and protect the DB with connection limits and circuit breakers.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-F-011.pdf](/notes/system-design/SD-F-011.pdf)
+
+## Roadmap
+
+Cache penetration and cache avalanche are the two failure modes where a healthy-looking cache stops shielding your database—either because requested keys never existed, or because valid keys vanish all at once.
+
+After this lecture you will be able to:
+- Distinguish cache penetration, cache avalanche, and cache breakdown (stampede) by symptoms and root cause.
+- Size a Bloom filter for millions of IDs using bits-per-key and false-positive rate formulas.
+- Implement negative caching with short jittered TTLs and safe create-path invalidation.
+- Prevent expiry walls with TTL jitter and survive node restarts with HA replicas, warm-up, and DB circuit breakers.
+- Detect silent penetration in monitoring when aggregate hit ratio looks deceptively healthy.
+
+> [!key]
+> Penetration is traffic for keys that don't exist (always miss → database; fix with validation, rate limits, Bloom filters, and short-TTL negative caching); avalanche is a mass expiry or cache failure that floods the database at once (fix with TTL jitter, HA replicas, warm-up, and database protection).
 
 > [!TIP]
 > **The Golden Rule of Penetration & Avalanche:** Layer cheap filters first (validate → rate-limit → Bloom → cache → DB). Cache “not found” briefly, add every real id to the Bloom filter on create, jitter TTLs so keys never expire as a wall, and size the database for a cold-cache day—not for yesterday’s hit ratio.
@@ -29,6 +48,12 @@
 ---
 
 ## Visual Mental Models & Architecture
+
+> [!model]
+> Think of **penetration** as strangers knocking on houses that were never built—every knock reaches the city registry. A **Bloom filter** is a pocket guestbook at the gate that immediately says "no such address exists," while **negative caching** posts a temporary "vacant lot" sign for 30 seconds.
+
+> [!pitfall]
+> **Assuming a Bloom filter is zero-maintenance.** Plain Bloom filters cannot delete keys, degrade in false-positive rate as items grow past capacity, and cause silent 404s (false negatives) if a code path creates a record in the DB without calling `BF.ADD`.
 
 ### The Question: Why Is the Cache Useless Against Missing Keys?
 
@@ -452,6 +477,64 @@ python -c "import math; n=10_000_000; p=0.01; m=-n*math.log(p)/(math.log(2)**2);
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you tell cache penetration, cache stampede, and cache avalanche apart in production?**  
+> Penetration shows many distinct missing keys and a high DB "0 rows returned" rate. A stampede shows one hot key expiring and many identical concurrent queries hitting the DB. An avalanche shows a sudden, broad miss storm across thousands of keys—from synchronized TTLs, a deploy changing key prefixes, or a cache node/cluster restart.
+
+> [!interview]
+> **Attackers send 20,000 req/s of random non-existent UUIDs, and negative caching isn't helping. Why, and how do you fix it?**  
+> Each random UUID is unique, so its first request still misses the negative cache and hits the DB. Put a Bloom filter of all valid IDs in front of Redis (rejecting ~99% of invalid IDs in RAM), validate UUID format at the edge, and apply per-IP/per-client rate limiting.
+
+> [!interview]
+> **Why does TTL jitter prevent an avalanche from bulk loading, but not from a Redis node crash?**  
+> Jitter spreads key expiries across a time window so they do not expire as a single wall. A Redis node crash or flush wipes keys regardless of their remaining TTL—so you still need HA replicas with automatic failover, an L1 cache for the hottest keys, warm-up scripts, and DB connection limits/circuit breakers.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Cache Penetration & Avalanche Quiz](/practice/quizzes/cache-penetration-and-avalanche/).
+
+<details>
+<summary><strong>1. Why does negative caching alone fail against a random-ID scraping attack?</strong></summary>
+
+Because every random ID is seen for the first time, so each unique bad ID still misses the negative cache once and reaches the database—and storing millions of one-off null markers pollutes cache memory.
+</details>
+
+<details>
+<summary><strong>2. Approximately how much memory does a Bloom filter need for 10 million keys at a 1% false-positive rate?</strong></summary>
+
+About `9.6` bits per key (~12 MB total) using ~7 hash functions.
+</details>
+
+<details>
+<summary><strong>3. Can a properly populated Bloom filter ever return a false negative?</strong></summary>
+
+No. A Bloom filter only sets bits to `1` and never clears them, so if every valid key was added on creation and during initial load, it will never falsely say a valid key is absent.
+</details>
+
+<details>
+<summary><strong>4. A user creates a new product and immediately gets 404 for 45 seconds. What two cache steps were missed on write?</strong></summary>
+
+Deleting any existing negative-cache marker (`DEL`) and adding the new product ID to the Bloom filter (`BF.ADD`).
+</details>
+
+<details>
+<summary><strong>5. How do you prevent a nightly 00:00 bulk cache load of 500,000 keys with `TTL = 3600` from causing an avalanche at 01:00?</strong></summary>
+
+Add random TTL jitter (e.g., `3600 + rand(-300, +300)`) so expiries spread smoothly over 10 minutes instead of firing simultaneously.
+</details>
+
+<details>
+<summary><strong>6. What is the last line of defence when the entire Redis cluster is empty or unreachable?</strong></summary>
+
+The database's own protection: bounded connection pools, query timeouts, circuit breakers, load shedding, and graceful degradation.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 <details>
@@ -542,34 +625,28 @@ The database’s own protection: connection limits, circuit breakers, queueing, 
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-              CACHE PENETRATION & AVALANCHE  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   Penetration = missing keys. Avalanche = mass expiry / cache death. Protect the DB.
-
-PENETRATION   Keys that don't exist → always miss → DB. Often a bug (id=-1), not only attacks.
-DEFENCES      1 validate  2 rate-limit  3 Bloom  4 negative cache (short TTL)  5 DB limits
-
-NEGATIVE TTL  30–60s + jitter; DELETE marker (and BF.ADD) on create
-BLOOM @ 1%    ~9.6 bits/key → 10M ids ≈ 12 MB, ~7 hashes; never false-neg if fully loaded
-              No deletes in plain Bloom → rebuild / counting / cuckoo if needed
-
-AVALANCHE     Mass same-TTL expiry | node/cluster empty | key-format deploy
-DEFENCES      TTL jitter · HA replicas · warm-up · L1 · versioned keys · DB breakers
-
-vs STAMPEDE   Stampede = ONE hot key expiry. Penetration = missing. Avalanche = MANY / failure.
-OBSERVE       not-found rate, top missing keys, Bloom reject %, DB no-rows/s, miss storms
-ANTI-PATTERNS X long negative TTL   X Bloom missing valid ids   X size DB for hit ratio only
-              X one cache node, no warm-up   X identical TTLs on bulk load
-====================================================================================================
-```
+> [!cheatsheet] Cache Penetration & Avalanche — Master Cheat Sheet
+> ### 1. Core Distinction
+> - **Penetration:** Requests for keys that do not exist (`id=-1`, random IDs) → always miss → DB.
+> - **Avalanche:** Mass synchronized TTL expiry, key-format deploy, or cache cluster death → miss storm → DB.
+> - **Breakdown (Stampede):** One hot key expires → many concurrent rebuilds.
+>
+> ### 2. Layered Defences
+> - **Penetration:** `1. Validate` → `2. Rate-limit` → `3. Bloom filter` → `4. Negative cache (30–60s + jitter)` → `5. DB limits`.
+> - **Bloom @ 1% FP:** ~9.6 bits/key (`10M keys ≈ 12 MB`, ~7 hashes); never false-negatives if fully loaded; no deletes in plain Bloom.
+> - **Avalanche:** TTL jitter · HA replicas · cache warm-up · L1 hot-key shield · versioned key prefixes · DB circuit breakers.
+>
+> ### 3. Interview & Production Checklist
+> - [ ] Delete negative-cache marker and call `BF.ADD` on every record creation
+> - [ ] Never size the database solely on yesterday's 99% cache hit ratio
+> - [ ] Monitor `not-found` rate, DB `0 rows` QPS, and Bloom reject % (not just aggregate hit ratio)
+> - [ ] Add random jitter to bulk-loaded TTLs so keys never expire as a wall
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF with the Bloom sizing table, layered defence diagram, and interview answers: [SD-F-011.pdf](https://backendroadmap.com/notes/system-design/SD-F-011.pdf).
+Download these notes as a printable PDF with the Bloom sizing table, layered defence diagram, and interview answers: [SD-F-011.pdf](/notes/system-design/SD-F-011.pdf).
 
 ---
 
@@ -578,7 +655,7 @@ Download these notes as a printable PDF with the Bloom sizing table, layered def
 - [Burton H. Bloom, Space/Time Trade-offs in Hash Coding with Allowable Errors (1970)](https://dl.acm.org/doi/10.1145/362686.362692)
 - [Redis Stack / RedisBloom documentation](https://redis.io/docs/latest/develop/data-types/probabilistic/bloom-filter/)
 - [Fan et al., Cuckoo Filter: Practically Better Than Bloom](https://www.cs.cmu.edu/~dga/papers/cuckoo-conext2014.pdf)
-- [backendroadmap.com — SD-F-012 Hot Keys](https://backendroadmap.com/notes/system-design/SD-F-012.pdf)
+- [backendroadmap.com — SD-F-012 Hot Keys](/notes/system-design/SD-F-012.pdf)
 
 ---
 

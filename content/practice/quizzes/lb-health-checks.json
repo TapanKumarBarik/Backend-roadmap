@@ -1,0 +1,213 @@
+{
+  "title": "Health Checks",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/06-load-balancing/07-health-checks/README.md",
+  "description": "Active vs passive outlier health checks, liveness vs readiness vs startup probes, deep-check cascades, panic thresholds, and graceful shutdown.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the key difference between a liveness probe and a readiness probe in Kubernetes?",
+      "options": [
+        { "id": "a", "text": "Failing liveness restarts the container; failing readiness removes it from load-balancer rotation without restarting" },
+        { "id": "b", "text": "Failing readiness restarts the container; failing liveness only logs a warning" },
+        { "id": "c", "text": "Both probes restart the container immediately" },
+        { "id": "d", "text": "Liveness checks external databases; readiness checks only local memory" }
+      ],
+      "answer": ["a"],
+      "explanation": "Liveness recovers wedged processes via restarts; readiness gates live traffic cleanly during warmups, overloads, or shutdowns."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is putting a shared database query inside `/readyz` on all 40 pods dangerous?",
+      "options": [
+        { "id": "a", "text": "A brief DB slowdown causes all 40 pods to fail readiness simultaneously, leaving 0 targets in the LB" },
+        { "id": "b", "text": "PostgreSQL blocks HTTP GET requests" },
+        { "id": "c", "text": "Readiness probes cannot return HTTP 503" },
+        { "id": "d", "text": "It disables TLS termination on the load balancer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Correlated failures across a shared dependency turn a minor DB blip into a total 503 outage."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does Envoy's panic threshold (fail-open) do?",
+      "options": [
+        { "id": "a", "text": "When too many hosts look unhealthy, it routes traffic to all hosts rather than dropping to zero targets" },
+        { "id": "b", "text": "It shuts down the load balancer when CPU hits 50%" },
+        { "id": "c", "text": "It restarts all backend containers at once" },
+        { "id": "d", "text": "It drops all incoming TCP connections with RST" }
+      ],
+      "answer": ["a"],
+      "explanation": "Failing open prevents a health-check cascade or misconfiguration from blackholing the entire service."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "With a probe period T = 5 seconds and failureThreshold F = 3, roughly how long does it take to detect a dead backend?",
+      "options": [
+        { "id": "a", "text": "About 15 seconds" },
+        { "id": "b", "text": "5 seconds" },
+        { "id": "c", "text": "3 seconds" },
+        { "id": "d", "text": "125 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Detection time is approximately F * T = 3 * 5 s = 15 seconds."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should you avoid `failureThreshold: 1` on active health checks?",
+      "options": [
+        { "id": "a", "text": "A single transient timeout or GC pause causes flapping (rapidly toggling healthy/unhealthy)" },
+        { "id": "b", "text": "Kubernetes rejects failureThreshold: 1 as invalid YAML" },
+        { "id": "c", "text": "It takes 10 minutes to detect a dead server" },
+        { "id": "d", "text": "It disables passive outlier detection" }
+      ],
+      "answer": ["a"],
+      "explanation": "Thresholds of 2–3 smooth out momentary jitter while still detecting real failures quickly."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A service needs 45 seconds to warm an in-memory cache on boot. Which probe configuration prevents premature restarts?",
+      "options": [
+        { "id": "a", "text": "Use a startupProbe (or readinessProbe) for warmup, and keep livenessProbe separate and shallow" },
+        { "id": "b", "text": "Set livenessProbe periodSeconds: 5, failureThreshold: 2 on `/readyz`" },
+        { "id": "c", "text": "Disable all probes permanently" },
+        { "id": "d", "text": "Return 200 OK on `/readyz` before the cache is loaded" }
+      ],
+      "answer": ["a"],
+      "explanation": "Startup probes give slow-booting apps grace before liveness/readiness take over, and readiness holds traffic until the cache is warm."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is passive health checking (outlier detection)?",
+      "options": [
+        { "id": "a", "text": "Monitoring live user requests and temporarily ejecting backends that emit consecutive 5xx errors or timeouts" },
+        { "id": "b", "text": "Sending ICMP ping packets every 60 seconds" },
+        { "id": "c", "text": "Restarting containers on a nightly cron job" },
+        { "id": "d", "text": "Checking `/healthz` only once at deploy time" }
+      ],
+      "answer": ["a"],
+      "explanation": "Passive checks catch backends that pass `/healthz` yet fail real user traffic."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Liveness probes (`/livez`) should query external databases and third-party APIs so dead dependencies restart the app container.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Restarting healthy app containers when an external DB is down only makes the outage worse and causes crash loops."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why must `/livez` and `/readyz` endpoints be excluded from rate limiters?",
+      "options": [
+        { "id": "a", "text": "Frequent probes from multiple LBs and kubelets could get 429-throttled and falsely mark healthy servers dead" },
+        { "id": "b", "text": "Rate limiters only work on POST requests" },
+        { "id": "c", "text": "Health endpoints always return 10 MB JSON payloads" },
+        { "id": "d", "text": "TLS does not work on `/readyz`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Throttling health checks with 429s tricks the LB into removing healthy servers."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the correct sequence for graceful shutdown on `SIGTERM`?",
+      "options": [
+        { "id": "a", "text": "Fail `/readyz` (503) -> wait for LB deregistration/drain -> finish in-flight requests -> exit" },
+        { "id": "b", "text": "Exit immediately -> fail `/readyz`" },
+        { "id": "c", "text": "Close all active sockets -> wait 30 seconds -> return 200 on `/readyz`" },
+        { "id": "d", "text": "Fail `/livez` so Kubernetes force-kills the pod" }
+      ],
+      "answer": ["a"],
+      "explanation": "Failing readiness first lets the LB stop sending new requests while in-flight work finishes cleanly."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the danger of an always-200 `/healthz` stub?",
+      "options": [
+        { "id": "a", "text": "It hides real instance failures (e.g., corrupted local state or deadlocked worker pool) from active probes" },
+        { "id": "b", "text": "It causes immediate flapping" },
+        { "id": "c", "text": "It triggers Envoy's panic threshold" },
+        { "id": "d", "text": "It consumes 100% database CPU" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pair shallow liveness with meaningful instance-local readiness and passive outlier detection."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the Kubernetes startupProbe example (`failureThreshold: 30`, `periodSeconds: 5`), what is the maximum boot grace period?",
+      "options": [
+        { "id": "a", "text": "150 seconds" },
+        { "id": "b", "text": "35 seconds" },
+        { "id": "c", "text": "6 seconds" },
+        { "id": "d", "text": "300 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "30 * 5 seconds = 150 seconds of startup grace before liveness/readiness probes begin."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What should an app do instead of failing `/readyz` across all pods when a non-critical dependency (like recommendations) is down?",
+      "options": [
+        { "id": "a", "text": "Stay ready and return degraded responses (e.g., fallback or cached data) while alerting on the dependency" },
+        { "id": "b", "text": "Fail `/livez` on every pod" },
+        { "id": "c", "text": "Drop all traffic with 503" },
+        { "id": "d", "text": "Set `failureThreshold` to 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Degrading gracefully keeps the core service available instead of taking down the whole fleet."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which metric exposes the Health Checks Observability Gap during a brief DB blip?",
+      "options": [
+        { "id": "a", "text": "Correlating readiness failure counts and healthy target count drops with dependency latency" },
+        { "id": "b", "text": "Counting total lines of YAML in Deployment manifests" },
+        { "id": "c", "text": "Measuring average TLS certificate age" },
+        { "id": "d", "text": "Checking only static disk usage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without correlating dependency latency, '0 healthy targets' looks like an app crash when it was actually a deep-check cascade."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Combining active health probes with passive outlier detection gives faster protection than active probes alone.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Passive outlier detection reacts to live traffic 5xxs/timeouts immediately without waiting for the next scheduled active probe."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should `/health` endpoints be cheap to compute?",
+      "options": [
+        { "id": "a", "text": "They are called every few seconds by every LB node and kubelet; expensive probes waste CPU and timeout under load" },
+        { "id": "b", "text": "Expensive probes cannot return JSON" },
+        { "id": "c", "text": "HTTP GET requests have a 10-byte limit" },
+        { "id": "d", "text": "Load balancers charge per CPU cycle of `/health`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Under high load, an expensive `/health` endpoint will time out and falsely evict healthy servers right when you need them most."
+    }
+  ]
+}

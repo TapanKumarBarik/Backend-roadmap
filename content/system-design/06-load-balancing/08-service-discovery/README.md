@@ -1,15 +1,34 @@
 # Lesson 08: Service Discovery — Client-Side vs Server-Side, DNS & Kubernetes
 
-> **Prerequisites:** [Lesson 07: Health Checks](../07-health-checks/README.md), [Lesson 01: Load Balancer Fundamentals](../01-load-balancer-fundamentals/README.md), and [Load Balancing Overview](../README.md) (Lesson 08 of 14).  
-> **Estimated Reading Time:** 28–35 minutes  
-> **Target Audience:** Backend and platform engineers wiring microservices whose IPs change on every deploy, choosing between client-side, server-side, DNS, and mesh discovery, and debugging stale endpoints after scaling events.  
-> **Free PDF Notes:** [Download SD-G-008.pdf](https://backendroadmap.com/notes/system-design/SD-G-008.pdf) · [Phase 3 Notes (PDF)](https://backendroadmap.com/notes/system-design/Phase3_Notes.pdf)
+<!-- hero: hld -->
+**Track 06: Load Balancing · Lesson 8 of 14** · Prerequisites: [Lesson 07: Health Checks](../07-health-checks/README.md), [Lesson 01: Load Balancer Fundamentals](../01-load-balancer-fundamentals/README.md)
 
-> [!NOTE]
-> **In one line:** service discovery keeps a live directory of healthy instances so callers can find them by name. Choose client-side, server-side, DNS, or a service mesh depending on where you want the lookup and balancing to happen.
+> [!sixty]
+> 1. **Service discovery is a live phone book.** When container IPs change on every deploy and autoscale, callers dial a logical name (`payments`) and discovery maps it to currently healthy endpoints.
+> 2. **Pick your discovery topology deliberately.** Client-side (Consul/xDS) removes the middle hop but needs per-language logic; server-side (K8s Service VIP, ALB) keeps clients dumb; service meshes (Istio/Linkerd) give you both via sidecars.
+> 3. **Freshness equals the slowest cache on the path.** Stale window $\approx T_{\text{DNS}} + T_{\text{runtime}} + T_{\text{pool}}$—a 30 s DNS TTL still breaks for 10 minutes if your JVM caches DNS forever or your TCP pool never re-resolves.
+> 4. **IP reuse turns stale caches into silent corruption.** In cloud VPCs and Kubernetes, recycled pod IPs can route pooled requests to the *wrong* service unless you cap `MaxConnAge` and re-resolve on errors.
+> 5. **Run the registry as an HA quorum.** A single-node Consul/etcd is a global SPOF; run a Raft/Zab quorum and let clients cache the last-known-good endpoint list.
 
 > [!TIP]
-> **The Golden Rule of Service Discovery:** Discovery is only as fresh as the **slowest cache** on the path—registry TTLs, DNS resolvers, JVM/runtime DNS caches, and long-lived connection pools. Prefer heartbeats plus health-gated registration, re-resolve on connection failure, cap connection lifetime, and never hard-code instance IPs.
+> **Free PDF Notes:** [Download SD-G-008.pdf](/notes/system-design/SD-G-008.pdf) · [Phase 3 Notes (PDF)](/notes/system-design/Phase3_Notes.pdf)
+
+## Roadmap
+
+Dynamic microservice fleets cannot rely on hard-coded IPs, yet naive DNS or connection pooling introduces subtle stale-endpoint outages that look like random network ghosts.
+
+After this lecture you will be able to:
+- Compare client-side discovery, server-side discovery, DNS-based discovery, and service mesh sidecars.
+- Calculate worst-case discovery staleness across DNS TTLs, runtime DNS caches (JVM/Go), and long-lived TCP connection pools.
+- Explain how Kubernetes `ClusterIP` Services, `EndpointSlices`, and Headless Services (`clusterIP: None`) work under the hood.
+- Prevent stale-IP and recycled-IP failures using watch-based registries, `MaxConnAge`, and re-resolve-on-error policies.
+- Design highly available service registries (CP vs AP trade-offs) with graceful `SIGTERM` deregistration.
+
+> [!key]
+> Service discovery maps a logical service name to the live set of healthy endpoints via client-side registries, server-side VIPs, DNS, or mesh sidecars—and its real-world freshness is always bounded by the slowest cache on the path (DNS TTL, runtime cache, or connection pool lifetime).
+
+> [!model]
+> **Mental Model — Company Badge Directory:** Instead of memorizing everyone's temporary desk extension, you dial `"payments"` in the company directory. When an employee badges in (passes `/readyz`), their extension appears; when they leave (`SIGTERM` or missed heartbeats), it disappears. If you write their extension on a sticky note (`MaxConnAge = ∞`), you will eventually dial a stranger who moved into that desk.
 
 ---
 
@@ -431,6 +450,9 @@ Expected ≈ `0.40` — 40% chance at least one of ten deps is stale at $p=5\%$.
 
 ---
 
+> [!pitfall]
+> **Common Pitfall — The Infinite Runtime DNS & Pool Cache:** Lowering a DNS record's TTL to `10 s` does nothing if the caller's JVM caches DNS forever or its HTTP/DB connection pool holds sockets open for hours. Always cap `MaxConnAge` (e.g., `30–120 s`), configure runtime DNS TTLs, and re-resolve on connection errors.
+
 ## Common Mistakes to Avoid
 
 - Hard-coded IPs or manually edited host lists.
@@ -548,39 +570,90 @@ No. It follows TTLs and resolver/runtime caches, so it lags behind instance chan
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                         SERVICE DISCOVERY  —  CHEAT SHEET (SD-G-008)
-====================================================================================================
-IN ONE LINE   Live directory of healthy instances; callers find them by name
+> [!cheatsheet] Service Discovery — Master Cheat Sheet
+> ### 1. Discovery Patterns
+> - **Client-Side:** Caller queries registry (Consul, Eureka, gRPC xDS) and balances directly—no extra hop, requires per-language client logic.
+> - **Server-Side:** Caller dials a fixed VIP/LB (K8s `ClusterIP`, AWS ALB) that resolves Ready backends—dumb clients, extra hop.
+> - **DNS-Based:** Returns A/AAAA/SRV records—language-universal, but lags by DNS TTL + runtime cache + pool lifetime.
+> - **Service Mesh:** Sidecar proxy (Envoy/Istio/Linkerd) watches control plane and handles LB, retries, and mTLS transparently.
+>
+> ### 2. Kubernetes Primitives
+> - **ClusterIP Service:** Stable DNS + VIP; `kube-proxy`/eBPF routes to Ready pods in `EndpointSlices`.
+> - **Headless Service (`clusterIP: None`):** DNS returns individual pod IPs directly (used for StatefulSets).
+>
+> ### 3. Freshness & Reliability Math
+> - **Stale Window:** $\approx T_{\text{DNS}} + T_{\text{runtime}} + T_{\text{pool}}$ (target $\le 5\text{–}15\text{ s}$ or use watches).
+> - **Fan-out Risk:** $P(\ge 1\text{ stale among } N\text{ deps}) = 1 - (1 - p)^N$ ($40\%$ at $N=10, p=0.05$).
+>
+> ### 4. Production Checklist
+> - [ ] Run the registry as a Raft/Zab quorum and cache last-known endpoints on clients
+> - [ ] Gate registration on `/readyz` and deregister immediately on `SIGTERM`
+> - [ ] Cap `MaxConnAge` (`30–120 s`) and re-resolve DNS on connection failure
+> - [ ] Alert on connect errors **per target IP** to catch recycled-IP blackholes
 
-PATTERNS      Client-side: caller queries + balances (Eureka, gRPC xDS)
-              Server-side: fixed VIP/LB looks up (K8s Service, ALB)
-              DNS-based: A/SRV answers — lags by TTL + client caches
-              Mesh: sidecar does client-side work; app dials a name
+---
 
-KUBERNETES    Service = stable DNS + VIP; kube-proxy/eBPF spreads to Ready pods
-              Headless (clusterIP: None) = DNS returns pod IPs (StatefulSet)
+## Interview questions
 
-FRESHNESS     stale window ≈ DNS TTL + runtime cache + pool lifetime
-              Re-resolve on failure · MaxConnAge · short TTL for dynamic backends
+> [!interview]
+> **What is the trade-off between client-side and server-side service discovery?**  
+> Client-side discovery (e.g., Eureka or gRPC xDS) eliminates the extra network hop and lets the client use smart algorithms like P2C, but requires maintaining discovery/LB libraries across every language. Server-side discovery (e.g., Kubernetes `ClusterIP` or AWS ALB) keeps clients simple and language-agnostic at the cost of an extra proxy hop that must itself be highly available.
 
-MATH          P(≥1 stale among N deps) = 1 − (1−p)^N
+> [!interview]
+> **Why did lowering DNS TTL to 15 seconds not stop traffic from hitting terminated pods?**  
+> Discovery freshness is bounded by the *slowest* cache on the path: `T_DNS + T_runtime + T_pool`. Even with a 15 s DNS TTL, older JVM defaults cache DNS forever, and HTTP/DB connection pools keep sockets open to old IPs for minutes. You must configure runtime DNS TTLs, cap `MaxConnAge`, and re-resolve on connection errors—or use a watch-based client/mesh.
 
-REGISTRY HA   Raft/Zab quorum; clients cache last-known list
-HEARTBEATS    register on start, deregister on SIGTERM, miss N heartbeats → remove
+> [!interview]
+> **Should a service registry be AP (like Eureka) or CP (like Consul/etcd/ZooKeeper)?**  
+> CP registries (Raft/Zab quorum) guarantee a consistent view of membership across callers, though they reject writes during quorum loss (clients rely on their cached last-known list). AP registries (Eureka) stay writable during partitions and favor availability, at the risk of serving slightly stale endpoint lists.
 
-OBSERVE       healthy count, connect errors per target IP, pool re-resolve rate
-ANTI-PATTERNS X hard-coded IPs  X single-node registry  X DNS without TTL awareness
-              X no health gating  X pools that never re-resolve  X skip deregister
-====================================================================================================
-```
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Service Discovery Quiz](/practice/quizzes/lb-service-discovery/).
+
+<details>
+<summary><strong>1. When should you use a Kubernetes Headless Service (`clusterIP: None`) instead of a standard `ClusterIP` Service?</strong></summary>
+
+When callers need individual pod IPs directly (such as StatefulSet peers in Kafka, Cassandra, or sharded databases) rather than a single load-balanced VIP.
+</details>
+
+<details>
+<summary><strong>2. What extra information does a DNS `SRV` record carry compared to an `A` record?</strong></summary>
+
+Both the target hostname **and the port number** (plus priority and weight), which is essential when services run on dynamic ports.
+</details>
+
+<details>
+<summary><strong>3. If each of 10 downstream dependencies has a 5% chance ($p = 0.05$) of returning a stale endpoint, what is the probability at least one is stale?</strong></summary>
+
+$1 - (1 - 0.05)^{10} \approx 40\%$.
+</details>
+
+<details>
+<summary><strong>4. Why is IP recycling in cloud VPCs or Kubernetes especially dangerous with long-lived connection pools?</strong></summary>
+
+A pooled socket pointing to a terminated pod's IP may silently connect to a *different* service that later got assigned that recycled IP.
+</details>
+
+<details>
+<summary><strong>5. How does a service mesh (Istio/Linkerd) combine client-side and server-side discovery ergonomics?</strong></summary>
+
+Application code makes a simple call to a logical name (server-side ergonomics), while the local sidecar proxy watches the control plane and performs client-side P2C balancing, retries, and mTLS.
+</details>
+
+<details>
+<summary><strong>6. What happens to a Kubernetes pod's `EndpointSlice` entry when its `/readyz` probe fails?</strong></summary>
+
+The pod is marked unready/removed from active endpoints within seconds so `kube-proxy`/eBPF stops sending new traffic to it without killing the pod.
+</details>
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF: [SD-G-008.pdf](https://backendroadmap.com/notes/system-design/SD-G-008.pdf).
+Download these notes as a printable PDF: [SD-G-008.pdf](/notes/system-design/SD-G-008.pdf).
 
 ---
 

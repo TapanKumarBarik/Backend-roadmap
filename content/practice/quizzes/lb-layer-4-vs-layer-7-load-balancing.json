@@ -1,0 +1,213 @@
+{
+  "title": "Layer 4 vs Layer 7 Load Balancing",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/06-load-balancing/02-layer-4-vs-layer-7-load-balancing/README.md",
+  "description": "Connection-level L4 vs request-level L7 balancing, HTTP/2 and gRPC multiplexing skew, TLS placement, and L4-to-L7 architectures.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What information does a Layer 4 load balancer use to route traffic?",
+      "options": [
+        { "id": "a", "text": "Transport-layer IP addresses and TCP/UDP ports" },
+        { "id": "b", "text": "HTTP URL paths and query parameters" },
+        { "id": "c", "text": "JSON body fields and JWT claims" },
+        { "id": "d", "text": "HTTP cookies and Host headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "L4 operates at the transport layer (IP + port) without parsing application-layer payloads."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the key difference in balancing unit between Layer 4 and Layer 7?",
+      "options": [
+        { "id": "a", "text": "L4 balances connections; L7 balances individual requests" },
+        { "id": "b", "text": "L4 balances requests; L7 balances packets" },
+        { "id": "c", "text": "Both balance individual HTTP requests" },
+        { "id": "d", "text": "L7 only balances UDP datagrams" }
+      ],
+      "answer": ["a"],
+      "explanation": "L4 makes one routing decision per TCP/UDP connection, whereas L7 parses HTTP and routes each request independently."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does an L4 load balancer often cause severe load skew for gRPC and HTTP/2 services?",
+      "options": [
+        { "id": "a", "text": "gRPC multiplexes many requests over one long-lived TCP connection, pinning all that work to one backend" },
+        { "id": "b", "text": "gRPC uses UDP which L4 cannot forward" },
+        { "id": "c", "text": "L4 load balancers drop HTTP/2 headers" },
+        { "id": "d", "text": "gRPC opens a brand-new TCP connection for every RPC" }
+      ],
+      "answer": ["a"],
+      "explanation": "With multiplexed long-lived connections, balancing connections equally does not balance request work equally—especially after rolling restarts."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "A Layer 4 load balancer can read HTTP cookies to route canary traffic without terminating the connection.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Inspecting HTTP cookies requires terminating and parsing the HTTP stream, which is Layer 7 behavior."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which AWS load balancer is Layer 4 vs Layer 7?",
+      "options": [
+        { "id": "a", "text": "NLB is Layer 4; ALB is Layer 7" },
+        { "id": "b", "text": "ALB is Layer 4; NLB is Layer 7" },
+        { "id": "c", "text": "Both NLB and ALB are strictly Layer 4" },
+        { "id": "d", "text": "Both NLB and ALB are strictly Layer 7" }
+      ],
+      "answer": ["a"],
+      "explanation": "AWS Network Load Balancer (NLB) operates at Layer 4; Application Load Balancer (ALB) operates at Layer 7."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When should you choose TLS passthrough?",
+      "options": [
+        { "id": "a", "text": "When the load balancer must never decrypt traffic or hold private keys (true end-to-end encryption)" },
+        { "id": "b", "text": "When you want to route by HTTP path /api/orders" },
+        { "id": "c", "text": "When you want the LB to enforce WAF rules on request bodies" },
+        { "id": "d", "text": "When you want to inject X-Forwarded-For headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "TLS passthrough forwards encrypted bytes untouched at L4, preserving end-to-end encryption at the cost of no L7 visibility."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is TLS re-encryption at an L7 load balancer?",
+      "options": [
+        { "id": "a", "text": "Terminate client TLS to inspect/route, then open a new TLS connection to the backend" },
+        { "id": "b", "text": "Forward client TLS bytes untouched without decrypting" },
+        { "id": "c", "text": "Send plaintext HTTP over the public internet" },
+        { "id": "d", "text": "Compress HTTP responses with gzip" }
+      ],
+      "answer": ["a"],
+      "explanation": "Re-encryption gives you L7 routing and WAF features while keeping internal network hops encrypted."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do large-scale architectures handle 5 million concurrent connections while still needing L7 path routing?",
+      "options": [
+        { "id": "a", "text": "Put an L4 edge tier (NLB/anycast) in front of a horizontally scaled fleet of L7 proxies" },
+        { "id": "b", "text": "Run one giant L7 proxy instance with 1 TB of RAM" },
+        { "id": "c", "text": "Disable TLS for all external clients" },
+        { "id": "d", "text": "Use DNS round-robin directly to application containers" }
+      ],
+      "answer": ["a"],
+      "explanation": "An L4 edge absorbs massive connection counts and provides static IPs, while a scalable L7 fleet handles smart HTTP routing."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which mitigation helps rebalance long-lived HTTP/2 or gRPC connections even if an L4 tier is involved?",
+      "options": [
+        { "id": "a", "text": "Enforcing a max connection age so clients periodically reconnect" },
+        { "id": "b", "text": "Setting keep-alive timeout to infinity" },
+        { "id": "c", "text": "Disabling health checks" },
+        { "id": "d", "text": "Using a single backend server" }
+      ],
+      "answer": ["a"],
+      "explanation": "Max connection age forces clients to close and re-establish connections periodically, spreading load onto newly launched backends."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why do idle-timeout mismatches between an LB and a backend cause random 502 errors?",
+      "options": [
+        { "id": "a", "text": "The backend closes an idle keep-alive socket just as the LB writes a new request to it" },
+        { "id": "b", "text": "The LB cannot parse JSON responses" },
+        { "id": "c", "text": "TLS certificates expire every 60 seconds" },
+        { "id": "d", "text": "L4 balancers buffer HTTP request bodies" }
+      ],
+      "answer": ["a"],
+      "explanation": "If the backend's idle timeout is shorter than the LB's pool timeout, race conditions occur on reused connections."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Because Layer 7 costs more CPU per request than Layer 4, it never saves work on the backend.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "L7 proxies can offload TLS, compression, caching, auth, and smart retries, often reducing total backend CPU and latency."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why are WebSockets tricky for load balancing?",
+      "options": [
+        { "id": "a", "text": "The backend is chosen once at HTTP upgrade and stays pinned for the lifetime of the socket" },
+        { "id": "b", "text": "WebSockets cannot use TLS" },
+        { "id": "c", "text": "WebSockets open a new TCP connection for every frame" },
+        { "id": "d", "text": "WebSockets only work over UDP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Once upgraded, a WebSocket is a persistent bidirectional connection, so load and stickiness remain tied to that initial backend."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which metric best reveals an L4 multiplexing skew problem?",
+      "options": [
+        { "id": "a", "text": "Per-backend RPS and CPU p99" },
+        { "id": "b", "text": "Total open TCP connections across the cluster" },
+        { "id": "c", "text": "DNS TTL value" },
+        { "id": "d", "text": "Number of TLS certificates installed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Open TCP connections can look identical across backends while per-backend RPS and CPU p99 show one server drowning in multiplexed requests."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "You need to route `/api` to microservices and `/static` to an object-storage origin. Which layer do you need?",
+      "options": [
+        { "id": "a", "text": "Layer 7" },
+        { "id": "b", "text": "Layer 4" },
+        { "id": "c", "text": "Layer 2" },
+        { "id": "d", "text": "DNS round-robin" }
+      ],
+      "answer": ["a"],
+      "explanation": "Path-based routing requires reading the HTTP request URI, which only Layer 7 load balancers can do."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens if an L7 proxy buffers huge upload/download bodies in memory?",
+      "options": [
+        { "id": "a", "text": "The proxy fleet can run out of memory (OOM) under concurrent large transfers" },
+        { "id": "b", "text": "L4 throughput doubles automatically" },
+        { "id": "c", "text": "TLS passthrough is enabled" },
+        { "id": "d", "text": "gRPC connections become stateless" }
+      ],
+      "answer": ["a"],
+      "explanation": "Buffering large bodies in proxy RAM causes memory spikes and OOM crashes; stream large payloads instead."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How is HTTP/3 (QUIC over UDP) typically balanced?",
+      "options": [
+        { "id": "a", "text": "At L4 using QUIC connection IDs, or terminated at L7" },
+        { "id": "b", "text": "Only via TCP SYN cookies" },
+        { "id": "c", "text": "It cannot be load balanced" },
+        { "id": "d", "text": "Only via round-robin DNS with zero proxy" }
+      ],
+      "answer": ["a"],
+      "explanation": "QUIC runs over UDP and embeds a connection ID so L4 balancers can route consistently even if a mobile client's IP changes, or L7 proxies can terminate HTTP/3."
+    }
+  ]
+}

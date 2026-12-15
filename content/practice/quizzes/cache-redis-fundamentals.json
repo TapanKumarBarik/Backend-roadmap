@@ -1,0 +1,213 @@
+{
+  "title": "Redis Fundamentals",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/07-caching/13-redis-fundamentals/README.md",
+  "description": "Redis's single-threaded event loop, core data structures, pipelining and Lua atomicity, RDB vs AOF persistence, fork copy-on-write headroom, and safe production operations.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why can single-threaded Redis achieve 100,000+ operations per second?",
+      "options": [
+        { "id": "a", "text": "Data lives in RAM, commands are `O(1)`/`O(log n)`, and one event loop avoids lock contention and thread context switches" },
+        { "id": "b", "text": "Redis automatically compiles every query into GPU shaders" },
+        { "id": "c", "text": "Redis stores all keys on NVMe SSDs and skips RAM" },
+        { "id": "d", "text": "Redis spawns one OS thread per key" }
+      ],
+      "answer": ["a"],
+      "explanation": "In-memory access combined with `epoll`/`kqueue` I/O multiplexing and lock-free sequential command execution keeps per-op overhead in microseconds."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which Redis command can freeze the entire server in production on a large keyspace?",
+      "options": [
+        { "id": "a", "text": "`KEYS *`" },
+        { "id": "b", "text": "`SCAN 0 COUNT 100`" },
+        { "id": "c", "text": "`UNLINK big_key`" },
+        { "id": "d", "text": "`GET user:42`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`KEYS *` scans the entire keyspace synchronously in `O(n)` on the single command thread, blocking all other clients."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does `UNLINK` differ from `DEL` when removing a key with millions of elements?",
+      "options": [
+        { "id": "a", "text": "`UNLINK` removes the key reference immediately in `O(1)` and frees memory asynchronously on a background thread" },
+        { "id": "b", "text": "`UNLINK` only removes the TTL and keeps the value" },
+        { "id": "c", "text": "`UNLINK` blocks all clients until disk compaction finishes" },
+        { "id": "d", "text": "`UNLINK` works only on `string` keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "`DEL` reclaims large structures synchronously on the main thread; `UNLINK` avoids blocking latency spikes by freeing memory in the background."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which Redis data structure is best suited for a real-time leaderboard ranked by score?",
+      "options": [
+        { "id": "a", "text": "Sorted Set (`ZSET`)" },
+        { "id": "b", "text": "List (`LPUSH`/`RPOP`)" },
+        { "id": "c", "text": "Pub/Sub channel" },
+        { "id": "d", "text": "HyperLogLog" }
+      ],
+      "answer": ["a"],
+      "explanation": "`ZSET` keeps members sorted by floating-point score with `O(log n)` updates (`ZADD`) and range queries (`ZREVRANGE`)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Sending 100 sequential `GET` commands over a 0.5 ms RTT link takes ~50 ms. How does pipelining reduce this to ~1–2 ms?",
+      "options": [
+        { "id": "a", "text": "It writes all 100 commands to the socket without waiting for each individual reply, paying only one network round trip" },
+        { "id": "b", "text": "It compresses the 100 keys into a single `ZSET`" },
+        { "id": "c", "text": "It bypasses TCP and uses UDP" },
+        { "id": "d", "text": "It executes all 100 commands on 100 CPU cores" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pipelining amortizes network round-trip latency across a batch of commands instead of paying RTT per command."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Redis `MULTI`/`EXEC` blocks support SQL-style rollback if a command fails at runtime inside the block.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Redis `MULTI`/`EXEC` executes queued commands sequentially without rolling back prior commands on runtime errors. Use Lua scripts for atomic conditional logic."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why do Redis Lua scripts eliminate race conditions in rate limiters?",
+      "options": [
+        { "id": "a", "text": "The entire Lua script runs atomically on the single command thread with no other commands interleaved" },
+        { "id": "b", "text": "Lua scripts acquire a distributed PostgreSQL lock" },
+        { "id": "c", "text": "Lua scripts run on client app servers" },
+        { "id": "d", "text": "Lua scripts automatically shard keys across 16 nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because Redis runs one command—or one Lua script—at a time, read-check-increment logic executes atomically in one network round trip."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do RDB and AOF (`everysec`) compare for persistence?",
+      "options": [
+        { "id": "a", "text": "RDB takes periodic snapshots (fast restart, can lose minutes); AOF logs writes and with `everysec` loses at most ~1 second" },
+        { "id": "b", "text": "RDB guarantees zero data loss; AOF loses up to 15 minutes" },
+        { "id": "c", "text": "AOF cannot be used alongside RDB" },
+        { "id": "d", "text": "RDB stores only TTLs while AOF stores only values" }
+      ],
+      "answer": ["a"],
+      "explanation": "RDB is great for compact backups and fast restarts; AOF (`everysec`) minimizes data loss; many production setups enable both."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why must you leave free RAM headroom on a Redis server using RDB `BGSAVE` or AOF rewrite?",
+      "options": [
+        { "id": "a", "text": "`fork()` uses OS copy-on-write, so heavy concurrent writes can duplicate memory pages up to ~2x RAM" },
+        { "id": "b", "text": "Redis refuses to accept `GET` requests above 50% RAM" },
+        { "id": "c", "text": "Pipelining allocates 1 GB per client" },
+        { "id": "d", "text": "`SCAN` copies the entire database into RAM" }
+      ],
+      "answer": ["a"],
+      "explanation": "When the child process snapshots memory while the parent mutates keys, copy-on-write allocates new physical pages, potentially causing OOM if RAM is near 100%."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens if `maxmemory` is reached and `maxmemory-policy` is set to `noeviction`?",
+      "options": [
+        { "id": "a", "text": "Redis rejects write commands that consume memory with an OOM error while still serving reads" },
+        { "id": "b", "text": "Redis silently deletes the oldest keys" },
+        { "id": "c", "text": "Redis spills keys to PostgreSQL" },
+        { "id": "d", "text": "Redis restarts automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "`noeviction` protects non-reconstructible data from silent deletion by returning errors on new memory-allocating writes."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which `maxmemory-policy` is usually best for a general cache where frequency matters more than recency?",
+      "options": [
+        { "id": "a", "text": "`allkeys-lfu`" },
+        { "id": "b", "text": "`noeviction`" },
+        { "id": "c", "text": "`volatile-ttl`" },
+        { "id": "d", "text": "`allkeys-random`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`allkeys-lfu` evicts the least frequently used keys across the entire keyspace, protecting hot items from one-off scan pollution."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why should you use Redis Streams instead of Redis Pub/Sub for background job queues?",
+      "options": [
+        { "id": "a", "text": "Streams persist messages and support consumer groups with acknowledgements, whereas Pub/Sub drops messages if consumers are offline" },
+        { "id": "b", "text": "Pub/Sub only works on single-node Redis" },
+        { "id": "c", "text": "Streams are stored only on disk" },
+        { "id": "d", "text": "Pub/Sub cannot send JSON strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pub/Sub is fire-and-forget with no persistence or replay; Streams provide durable logs, consumer groups, and pending-entry tracking."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Redis 6+ introduced optional I/O threads to speed up socket reading and parsing, while command execution itself remains single-threaded.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "I/O threads parallelize network reads/writes, but commands still execute sequentially on the main thread so atomicity is preserved."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which command safely iterates keys in production without blocking the Redis event loop?",
+      "options": [
+        { "id": "a", "text": "`SCAN`" },
+        { "id": "b", "text": "`KEYS *`" },
+        { "id": "c", "text": "`DUMP *`" },
+        { "id": "d", "text": "`MONITOR`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`SCAN` uses a cursor to return small batches per call, allowing other client commands to interleave between batches."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does `appendfsync always` do compared to `appendfsync everysec`?",
+      "options": [
+        { "id": "a", "text": "Calls `fsync` on every write for minimal data loss at a steep latency/throughput penalty" },
+        { "id": "b", "text": "Disables AOF completely" },
+        { "id": "c", "text": "Takes an RDB snapshot every millisecond" },
+        { "id": "d", "text": "Automatically replicates to 3 regions" }
+      ],
+      "answer": ["a"],
+      "explanation": "`always` fsyncs every single write command to disk, trading Redis's memory-speed throughput for per-write durability."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How can you prevent an accidental `KEYS *` or `FLUSHALL` from ever running in production Redis?",
+      "options": [
+        { "id": "a", "text": "Disable dangerous commands via Redis ACLs (e.g., `-keys -flushall`)" },
+        { "id": "b", "text": "Set `maxmemory-policy allkeys-lru`" },
+        { "id": "c", "text": "Use `BGSAVE` every 10 seconds" },
+        { "id": "d", "text": "Increase `COUNT` on `SCAN`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Redis ACLs (or `rename-command` on older versions) block destructive or `O(n)` admin commands for application users."
+    }
+  ]
+}

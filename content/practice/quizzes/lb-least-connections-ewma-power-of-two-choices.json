@@ -1,0 +1,213 @@
+{
+  "title": "Least Connections, EWMA & Power of Two Choices",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/06-load-balancing/04-least-connections-ewma-power-of-two-choices-explained/README.md",
+  "description": "Load-aware balancing with Least Connections, Weighted Least Connections, EWMA latency scoring, Power of Two Choices (P2C), and fast-failure traps.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does the Least Connections algorithm choose the next backend?",
+      "options": [
+        { "id": "a", "text": "It picks the healthy backend with the fewest active in-flight requests" },
+        { "id": "b", "text": "It cycles through backends in fixed order" },
+        { "id": "c", "text": "It hashes the client's IP address" },
+        { "id": "d", "text": "It picks the backend with the lowest uptime" }
+      ],
+      "answer": ["a"],
+      "explanation": "Least connections tracks live in-flight work per backend and routes new requests to the least busy server."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Weighted Least Connections, what score is minimized across backends?",
+      "options": [
+        { "id": "a", "text": "active_i / weight_i" },
+        { "id": "b", "text": "active_i * weight_i" },
+        { "id": "c", "text": "weight_i / active_i" },
+        { "id": "d", "text": "active_i + weight_i" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dividing active requests by weight lets larger-capacity servers handle proportionally more concurrent work."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does Power of Two Choices (P2C) do on each request?",
+      "options": [
+        { "id": "a", "text": "Samples 2 random healthy backends and routes to the less loaded one" },
+        { "id": "b", "text": "Sends every request to 2 backends in parallel and keeps the fastest reply" },
+        { "id": "c", "text": "Maintains 2 separate load balancer clusters" },
+        { "id": "d", "text": "Alternates between Round Robin and IP Hash" }
+      ],
+      "answer": ["a"],
+      "explanation": "P2C compares just two randomly sampled backends and picks the lighter one, avoiding global scans and multi-proxy herding."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "According to Mitzenmacher's result, what does P2C reduce worst-case bin imbalance to compared to pure random placement?",
+      "options": [
+        { "id": "a", "text": "From ~ log(n) / log(log(n)) down to ~ log(log(n))" },
+        { "id": "b", "text": "From O(n) down to O(1) exact equality" },
+        { "id": "c", "text": "From log(n) up to n^2" },
+        { "id": "d", "text": "It has no effect on worst-case imbalance" }
+      ],
+      "answer": ["a"],
+      "explanation": "Having two choices yields an exponential improvement in worst-case load balance."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does global Least Connections cause a 'herd problem' when you run 10 independent LB proxies?",
+      "options": [
+        { "id": "a", "text": "Each proxy has a local view and all 10 pick the same empty backend at once, flooding it in one RTT" },
+        { "id": "b", "text": "The proxies refuse to send traffic to new backends" },
+        { "id": "c", "text": "P2C forces all 10 proxies to use the same seed" },
+        { "id": "d", "text": "TCP connections cannot be opened to more than 1 backend" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without shared state, every proxy sees the newly idle node as best and sends its next wave of requests there simultaneously."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens if a Least Response Time balancer scores purely on latency and a backend starts returning HTTP 500 in 2 ms?",
+      "options": [
+        { "id": "a", "text": "The broken backend looks fastest and attracts even more traffic, spiking overall error rates" },
+        { "id": "b", "text": "The LB automatically ejects it based on latency alone" },
+        { "id": "c", "text": "Its EWMA rises to infinity" },
+        { "id": "d", "text": "Clients automatically retry on another DNS record" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fast failures look like ultra-low latency unless errors are penalized and outlier ejection removes failing hosts."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the EWMA formula ewma = alpha * x + (1 - alpha) * ewma, what does a higher alpha (e.g., 0.3 vs 0.05) do?",
+      "options": [
+        { "id": "a", "text": "Makes the score react faster to recent latency samples" },
+        { "id": "b", "text": "Makes the score ignore recent samples" },
+        { "id": "c", "text": "Turns EWMA into a static arithmetic mean" },
+        { "id": "d", "text": "Disables health checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Higher alpha weights the latest observation more heavily, adapting faster to sudden slowdowns (with more sensitivity to noise)."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Least Connections is a completely stateless algorithm that requires zero per-backend tracking.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Least connections must track live in-flight request counts per backend (local to each LB node unless shared)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which Envoy load balancing policy uses Power of Two Choices (`choice_count: 2`) by default?",
+      "options": [
+        { "id": "a", "text": "LEAST_REQUEST" },
+        { "id": "b", "text": "ROUND_ROBIN" },
+        { "id": "c", "text": "RING_HASH" },
+        { "id": "d", "text": "RANDOM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Envoy's LEAST_REQUEST implements P2C with choice_count: 2 by default to avoid herding."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is 'slow start' for a newly added backend server?",
+      "options": [
+        { "id": "a", "text": "Gradually increasing the new backend's weight so cold caches and pools warm up safely" },
+        { "id": "b", "text": "Delaying process startup by 10 minutes" },
+        { "id": "c", "text": "Sending 100% of traffic to the new node immediately" },
+        { "id": "d", "text": "Disabling TLS for the first 1,000 requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Slow start protects cold nodes from being flooded before caches, JIT compilers, and DB pools are warm."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should you NOT count idle HTTP keep-alive connections as active requests in Least Connections?",
+      "options": [
+        { "id": "a", "text": "Idle sockets do not represent active CPU/IO work and distort the load estimate" },
+        { "id": "b", "text": "Keep-alive connections cannot carry HTTP requests" },
+        { "id": "c", "text": "Idle sockets always return 500 errors" },
+        { "id": "d", "text": "NGINX crashes if keep-alive is enabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "Least active *requests* reflects true concurrency, whereas idle pooled sockets are waiting for future work."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which workload benefits most from Least Connections over Round Robin?",
+      "options": [
+        { "id": "a", "text": "LLM inference streaming where responses take anywhere from 2 seconds to 2 minutes" },
+        { "id": "b", "text": "Static 1 KB health-check pings" },
+        { "id": "c", "text": "Uniform 3 ms cache lookups on identical nodes" },
+        { "id": "d", "text": "Sticky session routing by user ID" }
+      ],
+      "answer": ["a"],
+      "explanation": "When request durations vary by orders of magnitude, tracking in-flight concurrency prevents long streams from piling onto one node."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which metric best detects herding across multiple LB nodes?",
+      "options": [
+        { "id": "a", "text": "The max - min spread of active connections across backends" },
+        { "id": "b", "text": "Pool-wide average latency" },
+        { "id": "c", "text": "Total DNS queries per second" },
+        { "id": "d", "text": "Number of TLS handshakes" }
+      ],
+      "answer": ["a"],
+      "explanation": "A large max - min active connection gap across identical backends reveals that proxies are herding onto a subset of hosts."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does outlier ejection complement Least Response Time?",
+      "options": [
+        { "id": "a", "text": "It temporarily removes backends that emit consecutive 5xx errors or timeouts, even if they respond quickly" },
+        { "id": "b", "text": "It increases the EWMA alpha to 1.0" },
+        { "id": "c", "text": "It disables all active health checks" },
+        { "id": "d", "text": "It forces Round Robin on all routes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Outlier ejection catches failing hosts immediately from live traffic errors so they cannot attract requests with fast 500s."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Using EWMA is better than a simple all-time average for response time balancing because EWMA reacts faster to sudden backend degradation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "EWMA decays old samples exponentially so recent slowdowns immediately raise the backend's latency score."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In a combined latency + concurrency score like `(active + 1) * ewma`, why is `+ 1` added to `active`?",
+      "options": [
+        { "id": "a", "text": "So an idle backend (`active = 0`) still differentiates by its EWMA latency instead of scoring 0" },
+        { "id": "b", "text": "To double the weight of every server" },
+        { "id": "c", "text": "To avoid division by zero" },
+        { "id": "d", "text": "To count the load balancer itself as a backend" }
+      ],
+      "answer": ["a"],
+      "explanation": "If `active` were multiplied directly without `+ 1`, any idle backend would score 0 regardless of how slow its recent EWMA was."
+    }
+  ]
+}

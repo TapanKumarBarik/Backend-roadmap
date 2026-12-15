@@ -1,0 +1,215 @@
+{
+  "title": "Cache Stampede & Thundering Herd",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/07-caching/10-cache-stampede-thundering-herd/README.md",
+  "description": "Stampede blast radius via Little's Law, single-flight coalescing, Redis SET NX EX locks with owner tokens, XFetch early refresh, and stale-while-revalidate.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is a cache stampede (dogpile / thundering herd)?",
+      "options": [
+        { "id": "a", "text": "When a hot key expires or is evicted and many concurrent requests miss at once and all rebuild it simultaneously, overloading the database" },
+        { "id": "b", "text": "When a cache hits 100% hit ratio" },
+        { "id": "c", "text": "When Redis runs `BGSAVE` in the background" },
+        { "id": "d", "text": "When a browser caches static images for 30 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without coordination, every concurrent miss on an expired hot key launches an identical expensive DB rebuild."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Using Little's Law ($L = \\lambda W$), if a hot key receives 50,000 req/s and takes 200 ms (0.2 s) to rebuild, how many concurrent DB rebuilds pile up at expiry?",
+      "options": [
+        { "id": "a", "text": "Up to 10,000 concurrent rebuilds" },
+        { "id": "b", "text": "Up to 250 concurrent rebuilds" },
+        { "id": "c", "text": "1 rebuild" },
+        { "id": "d", "text": "50,000,000 rebuilds" }
+      ],
+      "answer": ["a"],
+      "explanation": "L = 50,000 req/s * 0.2 s = 10,000 concurrent in-flight DB queries."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does per-process `singleflight` (request coalescing) do?",
+      "options": [
+        { "id": "a", "text": "Allows only one in-flight rebuild per key inside an application process while other local callers wait and share its result" },
+        { "id": "b", "text": "Rejects all concurrent requests with HTTP 503" },
+        { "id": "c", "text": "Forces the database to run single-threaded" },
+        { "id": "d", "text": "Disables TTLs on hot keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Single-flight collapses N concurrent misses on the same key inside a single process into 1 database query."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is per-process `singleflight` NOT enough on its own in a large microservice fleet?",
+      "options": [
+        { "id": "a", "text": "With 200 application pods, each pod still sends 1 rebuild, resulting in 200 concurrent DB queries" },
+        { "id": "b", "text": "`singleflight` only works for integer keys" },
+        { "id": "c", "text": "`singleflight` deletes keys from Redis" },
+        { "id": "d", "text": "It cannot be used in Go or Python" }
+      ],
+      "answer": ["a"],
+      "explanation": "Combine per-process `singleflight` with a fleet-wide distributed lock, XFetch, or background refresh for ultra-hot keys."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you acquire a fleet-wide rebuild lock in Redis safely?",
+      "options": [
+        { "id": "a", "text": "`SET lock:key <random-token> NX EX <ttl>`" },
+        { "id": "b", "text": "`SET lock:key 1` without `NX` or `EX`" },
+        { "id": "c", "text": "`KEYS lock:*`" },
+        { "id": "d", "text": "`GETDEL lock:key`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`NX` ensures mutual exclusion (only one winner) and `EX` ensures the lock expires if the holder crashes."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why must releasing a Redis distributed lock check the random owner token inside a Lua script?",
+      "options": [
+        { "id": "a", "text": "If the original holder paused past the lock TTL, a plain `DEL` would delete another worker's newly acquired lock" },
+        { "id": "b", "text": "Redis `DEL` cannot delete keys created with `NX`" },
+        { "id": "c", "text": "Lua scripts double the lock TTL" },
+        { "id": "d", "text": "To bypass `singleflight`" }
+      ],
+      "answer": ["a"],
+      "explanation": "An atomic `if GET(key) == token then DEL(key)` Lua script ensures a slow worker never deletes someone else's lock."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens if a distributed rebuild lock has NO timeout (`EX`)?",
+      "options": [
+        { "id": "a", "text": "If the lock holder crashes mid-rebuild, every request for that key is blocked forever" },
+        { "id": "b", "text": "The lock automatically turns into `singleflight`" },
+        { "id": "c", "text": "Redis evicts the lock in 1 millisecond" },
+        { "id": "d", "text": "The database rebuilds faster" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a TTL, a crashed holder leaves the lock stuck permanently."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What should requests that fail to acquire the rebuild lock do instead of waiting forever?",
+      "options": [
+        { "id": "a", "text": "Wait with a bounded timeout, then fall back to a stale value, degraded response, or load shedding" },
+        { "id": "b", "text": "Spin in a tight infinite loop retrying Redis every microsecond" },
+        { "id": "c", "text": "Flush Redis and retry" },
+        { "id": "d", "text": "Ignore the lock and query the DB immediately" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounded waiting with a graceful fallback prevents thread/connection exhaustion when a rebuild is slow."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is XFetch (probabilistic early refresh)?",
+      "options": [
+        { "id": "a", "text": "An algorithm where requests probabilistically trigger a refresh slightly before TTL expiry, with probability rising as expiry nears and rebuild time grows" },
+        { "id": "b", "text": "A Redis command that fetches 10 keys at once" },
+        { "id": "c", "text": "A browser header that disables caching" },
+        { "id": "d", "text": "An eviction policy for FIFO queues" }
+      ],
+      "answer": ["a"],
+      "explanation": "XFetch refreshes hot keys just before hard expiry without needing a distributed lock, avoiding the expiry cliff."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does `stale-while-revalidate` (SWR) with soft and hard TTLs protect tail latency?",
+      "options": [
+        { "id": "a", "text": "After the soft TTL passes, readers still get the stale value immediately while one background task refreshes before the hard TTL" },
+        { "id": "b", "text": "It blocks all readers until the background task finishes" },
+        { "id": "c", "text": "It deletes the key as soon as the soft TTL passes" },
+        { "id": "d", "text": "It sends every read to the database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Users never wait on the rebuild; only one background worker refreshes the entry."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do XFetch / SWR and distributed locks complement each other?",
+      "options": [
+        { "id": "a", "text": "Early refresh/SWR avoids the expiry cliff during steady traffic, while locks/single-flight protect against cold misses after evictions or restarts" },
+        { "id": "b", "text": "They cannot be used in the same system" },
+        { "id": "c", "text": "Locks replace the need for TTLs" },
+        { "id": "d", "text": "XFetch only works when Redis is down" }
+      ],
+      "answer": ["a"],
+      "explanation": "Early refresh handles predictable TTL expirations; locks/coalescing handle unexpected cold misses."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Using a Redis distributed lock guarantees that two workers can never rebuild the same key concurrently.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "If a rebuild takes longer than the lock's TTL, a second worker can acquire the lock—so rebuilds must be safe if executed twice."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "After a deployment, database CPU spikes for 10 minutes. What likely happened?",
+      "options": [
+        { "id": "a", "text": "A cold cache or changed key-version prefix caused all hot keys to miss simultaneously without warm-up or coalescing" },
+        { "id": "b", "text": "TTL jitter was enabled" },
+        { "id": "c", "text": "SWR served too many stale hits" },
+        { "id": "d", "text": "Single-flight collapsed too many requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Warming hot keys before shifting traffic, keeping old key versions valid during rollout, and coalescing misses prevent post-deploy stampedes."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which set of defenses best protects a flash-sale landing page?",
+      "options": [
+        { "id": "a", "text": "Pre-warm before the sale, background refresh every few seconds, SWR, `singleflight` + Redis lock, and DB concurrency caps" },
+        { "id": "b", "text": "No caching so every user sees live SQL counts" },
+        { "id": "c", "text": "Flat 60 s TTL with no jitter and no coalescing" },
+        { "id": "d", "text": "Write-behind on checkout orders" }
+      ],
+      "answer": ["a"],
+      "explanation": "Layered defenses—warming, background refresh/SWR, coalescing/locks, and DB pool limits—keep flash-sale pages fast and safe."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is 'load shedding' as a last line of defense against a stampede?",
+      "options": [
+        { "id": "a", "text": "Rejecting excess miss/rebuild requests (e.g., HTTP 503 / Retry-After) when DB concurrency hits a cap so the database stays alive" },
+        { "id": "b", "text": "Deleting all keys in Redis" },
+        { "id": "c", "text": "Increasing the DB connection pool to 100,000" },
+        { "id": "d", "text": "Removing all timeouts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shedding excess load protects the database from collapsing under a retry storm."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How should you test stampede protection before a major launch?",
+      "options": [
+        { "id": "a", "text": "Run a load test at peak RPS, `DEL` the hot key mid-test, and verify ~1 DB rebuild, flat p99 latency, and bounded waiter timeouts" },
+        { "id": "b", "text": "Send 1 `curl` request to localhost" },
+        { "id": "c", "text": "Disable Redis and check if the app boots" },
+        { "id": "d", "text": "Only test with 100% cache hits" }
+      ],
+      "answer": ["a"],
+      "explanation": "Actively deleting a hot key under realistic concurrent traffic proves that coalescing, locks, and fallbacks actually hold."
+    }
+  ]
+}

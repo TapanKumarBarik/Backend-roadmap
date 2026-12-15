@@ -1,15 +1,34 @@
 # Lesson 01: Load Balancer Fundamentals — One Address, Many Healthy Servers
 
-> **Prerequisites:** [Horizontal Scaling](../../01-core-fundamentals/07-horizontal-scaling/README.md) · [Single Points of Failure](../../01-core-fundamentals/17-single-point-of-failure/README.md).  
-> **Estimated Reading Time:** 30–35 minutes  
-> **Target Audience:** Backend engineers, SREs, and architects putting a redundant front door in front of a server pool.  
-> **Free PDF Notes:** [Download SD-G-001.pdf](https://backendroadmap.com/notes/system-design/SD-G-001.pdf)
+<!-- hero: hld -->
+**Track 06: Load Balancing · Lesson 1 of 14** · Prerequisites: [Horizontal Scaling](../../01-core-fundamentals/07-horizontal-scaling/README.md), [Single Points of Failure](../../01-core-fundamentals/17-single-point-of-failure/README.md)
 
-> [!NOTE]
-> **In one line:** A load balancer gives clients one address and spreads traffic across a pool of healthy servers, removing failed ones with health checks and letting you add or remove servers unseen. Run it redundantly, or it becomes your single point of failure.
+> [!sixty]
+> 1. **One address, many healthy servers.** A load balancer exposes a single VIP or DNS name and distributes traffic across a pool of healthy backends, hiding deployments and failures from clients.
+> 2. **Run the front door redundantly.** Redundancy behind a single load balancer is an illusion—use an active-passive VRRP pair, multi-node DNS/anycast, or a managed multi-AZ LB.
+> 3. **Keep utilization near 60–70%.** Queue wait time scales as $\rho / (1 - \rho)$, exploding near 95% and leaving zero headroom for an AZ loss.
+> 4. **Drain before you stop.** Graceful deregistration stops new requests while letting in-flight requests finish, preventing 502 spikes during deploys.
+> 5. **Watch LB capacity, not just app health.** App dashboards can look green while a single LB hits its CPS, connection, or CPU ceiling.
 
 > [!TIP]
-> **The Golden Rule of Load Balancers:** Redundancy behind a single entry point is worth little — make the front door redundant too (VRRP pair, multi-node DNS/anycast, or a managed multi-AZ LB).
+> **Free PDF Notes:** [Download SD-G-001.pdf](/notes/system-design/SD-G-001.pdf)
+
+## Roadmap
+
+Every horizontally scaled system needs a resilient front door that routes traffic only to healthy instances without becoming a bottleneck or single point of failure itself.
+
+After this lecture you will be able to:
+- Explain the core responsibilities of a load balancer: routing, health checking, TLS termination, connection draining, and rate/timeout enforcement.
+- Size backend pools using utilization ($\rho = \lambda / (N\mu)$) and queueing wait multipliers ($\rho / (1 - \rho)$).
+- Distinguish hardware, software (NGINX, HAProxy, Envoy), and cloud-managed (ALB, NLB) load balancers and their trade-offs.
+- Eliminate the load balancer as a Single Point of Failure using VRRP VIPs, multi-node anycast/DNS, or multi-AZ managed services.
+- Prevent 502/504 deploy errors with connection draining and readiness checks.
+
+> [!key]
+> A load balancer gives clients one address and spreads traffic across a pool of healthy servers, removing failed ones with health checks and letting you add or remove servers unseen—provided the load balancer itself is redundant.
+
+> [!model]
+> **Mental Model — Air Traffic Control:** Think of the load balancer as an air traffic control tower. Planes (requests) only know the airport's radio frequency (the VIP/DNS), while the tower assigns each plane to an open, healthy runway (backend server), closes damaged runways automatically, and drains a runway before maintenance. If there is only one controller with no backup, the whole airport shuts down even when all runways are clear.
 
 ---
 
@@ -342,6 +361,9 @@ backend app
 
 ---
 
+> [!pitfall]
+> **Common Pitfall — App-Only Monitoring:** Alerting only on backend `/healthz` or app CPU misses LB saturation and drain misconfigurations. Always monitor LB node count, active connections, new connections per second (CPS), and per-backend p99 latency skew.
+
 ## 13. Common Mistakes to Avoid
 
 - One LB node in front of redundant servers.
@@ -459,25 +481,90 @@ They add a hop and processing — typically sub-ms to a few ms; layer 7 costs mo
 
 ## 16. One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-               LOAD BALANCER FUNDAMENTALS (SD-G-001)  —  MASTER CHEAT SHEET
-====================================================================================================
-JOB        One address → many healthy servers; health checks remove the dead
-KINDS      Hardware | Software (NGINX/HAProxy/Envoy) | Cloud (ALB/NLB)
-PLACE      Edge (TLS/WAF) · Internal · Mesh sidecars
-HA         LB is a SPOF unless redundant: VRRP VIP, multi-node, or managed multi-AZ
-DEPLOY     Drain → wait → stop; readiness before traffic; alert on LB node count
-MATH       rho = λ/(Nμ); keep 60–70%; Wq ∝ ρ/(1-ρ) cliffs near 95%
-ANTI       X single LB node   X no drain   X cert expiry blind   X sticky for correctness
-====================================================================================================
-```
+> [!cheatsheet] Load Balancer Fundamentals — Master Cheat Sheet
+> ### 1. Core Definition
+> A load balancer provides one virtual address (VIP/DNS) in front of a pool of servers, spreading traffic, removing unhealthy targets via health checks, terminating TLS, and draining connections during deploys.
+>
+> ### 2. Kinds & Placement
+> - **Hardware:** F5, Citrix ADC (fast, expensive, slow to change).
+> - **Software:** NGINX, HAProxy, Envoy (free, scriptable, you operate it).
+> - **Cloud Managed:** AWS ALB/NLB, GCP/Azure LB (multi-AZ, zero patching, per-GB cost).
+> - **Placement:** Edge LB (TLS/WAF), Internal LB, or Service Mesh sidecars.
+>
+> ### 3. Key Math & Numbers
+> - **Utilization:** $\rho = \lambda / (N\mu)$; target 60–70% headroom for AZ loss.
+> - **Queue Wait:** $W_q \propto \rho / (1 - \rho)$ (9× at 90%, 19× at 95%, 99× at 99%).
+> - **Latencies:** L4 hop $\ll 1\text{ ms}$; L7 + TLS $\sim 1\text{–}5\text{ ms}$; VRRP failover $\sim 1\text{–}3\text{ s}$; ALB default drain $300\text{ s}$.
+>
+> ### 4. Production Checklist
+> - [ ] Run the LB redundantly (VRRP pair, anycast, or managed multi-AZ)
+> - [ ] Configure connection draining (`deregistration_delay`) on every deploy
+> - [ ] Alert on LB node count, CPS, active connections, and TLS cert expiry
+> - [ ] Keep backends stateless so LB stickiness is never required for correctness
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is a single load balancer in front of 12 app servers still a Single Point of Failure?**  
+> If that single LB node crashes, reboots, or hits its connection limit, 100% of client traffic fails even though all 12 app servers are healthy. Always deploy LBs redundantly (active-passive VRRP VIP, multi-node DNS/anycast, or managed multi-AZ).
+
+> [!interview]
+> **How do you deploy new backend code behind a load balancer without dropping in-flight requests?**  
+> Enable connection draining (deregistration delay) so the LB stops sending new requests to old instances while allowing in-flight requests to finish, and require new instances to pass readiness health checks before receiving traffic.
+
+> [!interview]
+> **Why do we target 60–70% utilization instead of 95% on a backend pool?**  
+> Queueing wait time grows as $\rho / (1 - \rho)$—at 95% utilization wait time is 19× higher than at 50%. Keeping headroom around 60–70% also ensures the remaining servers can absorb a full Availability Zone failure without cascading timeouts.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Load Balancer Fundamentals Quiz](/practice/quizzes/lb-load-balancer-fundamentals/).
+
+<details>
+<summary><strong>1. If a backend pool runs at 95% utilization, how much higher is its relative queue wait ($\rho / (1 - \rho)$) compared to 50% utilization?</strong></summary>
+
+19× higher (`0.95 / 0.05 = 19` vs `0.50 / 0.50 = 1`).
+</details>
+
+<details>
+<summary><strong>2. Where does the backend server find the real client IP address when TLS is terminated at an L7 load balancer?</strong></summary>
+
+In the `X-Forwarded-For` (or `Forwarded`) HTTP header, because the TCP source IP seen by the backend is the load balancer's IP.
+</details>
+
+<details>
+<summary><strong>3. What happens during a deploy if connection draining is disabled on the load balancer?</strong></summary>
+
+The backend shuts down while requests are still in flight, causing clients to receive `502 Bad Gateway` or reset connections.
+</details>
+
+<details>
+<summary><strong>4. Why does average pool latency hide a single stuck backend?</strong></summary>
+
+If 11 of 12 servers respond in 40 ms and 1 is stuck at 2,000 ms, the pool mean is ~200 ms, masking the severe per-backend tail latency; always monitor per-backend p99.
+</details>
+
+<details>
+<summary><strong>5. Why is DNS round-robin alone not a complete replacement for a load balancer?</strong></summary>
+
+Clients and resolvers cache DNS records past their TTL and DNS has no live, per-request view of backend health or connection counts.
+</details>
+
+<details>
+<summary><strong>6. If each of 50 backends has an independent 5% probability of being unhealthy ($p = 0.05$), roughly what is the chance at least one server is unhealthy?</strong></summary>
+
+$1 - (1 - 0.05)^{50} \approx 92\%$. At scale, unhealthy nodes are the normal state, making automated health checks mandatory.
+</details>
 
 ---
 
 ## Free PDF notes
 
-[SD-G-001.pdf](https://backendroadmap.com/notes/system-design/SD-G-001.pdf)
+[SD-G-001.pdf](/notes/system-design/SD-G-001.pdf)
 
 ---
 

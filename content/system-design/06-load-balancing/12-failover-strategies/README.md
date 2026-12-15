@@ -1,15 +1,34 @@
 # Lesson 12: Failover Strategies — Active-Active vs Active-Passive, Hot/Warm/Cold
 
-> **Prerequisites:** [Lesson 11: Global Server Load Balancing](../11-global-server-load-balancing/README.md), [Lesson 07: Health Checks](../07-health-checks/README.md), and [Load Balancing Overview](../README.md) (Lesson 12 of 14).  
-> **Estimated Reading Time:** 28–35 minutes  
-> **Target Audience:** Backend and SRE engineers setting RTO/RPO targets, choosing active-active vs active-passive, preventing split brain with fencing, and rehearsing failovers on game days.  
-> **Free PDF Notes:** [Download SD-G-012.pdf](https://backendroadmap.com/notes/system-design/SD-G-012.pdf) · [Phase 3 Notes (PDF)](https://backendroadmap.com/notes/system-design/Phase3_Notes.pdf)
+<!-- hero: hld -->
+**Track 06: Load Balancing · Lesson 12 of 14** · Prerequisites: [Lesson 11: Global Server Load Balancing](../11-global-server-load-balancing/README.md), [Lesson 07: Health Checks](../07-health-checks/README.md)
 
-> [!NOTE]
-> **In one line:** active-active serves from every site and fails over almost instantly but needs conflict handling for data; active-passive with a hot, warm, or cold standby is simpler but slower and riskier. Detect carefully, avoid split brain, know your RPO, fail back slowly, and rehearse.
+> [!sixty]
+> 1. **Active-active vs. active-passive is a data-model trade-off.** Active-active serves from every site and fails over almost instantly, but requires multi-writer conflict handling; active-passive is simpler (one writer) but slower to promote.
+> 2. **Hot, warm, and cold standbys trade cost for RTO.** Hot standby recovers in seconds (high cost), warm in minutes (scale-up needed), and cold in hours (backups/provisioning).
+> 3. **RTO is downtime; RPO is data loss.** Synchronous replication gives $\text{RPO} \approx 0$ at the cost of cross-site write latency; async replication gives fast writes but risks losing the replication lag window.
+> 4. **Prevent split brain with quorum leases and fencing tokens.** Two primaries accepting writes at once corrupt data—storage must reject stale writers via monotonic fencing tokens.
+> 5. **Fail back slowly and rehearse on game days.** An untested standby is false confidence; measure actual RTO in drills and never rush failback before resyncing data.
 
 > [!TIP]
-> **The Golden Rule of Failover:** An untested standby gives you **confidence, not recovery**. Require multi-location detection, fencing tokens/leases so only one primary can write, monitor replica lag (your real RPO), and run scheduled game days that measure actual RTO—not the slide-deck number.
+> **Free PDF Notes:** [Download SD-G-012.pdf](/notes/system-design/SD-G-012.pdf) · [Phase 3 Notes (PDF)](/notes/system-design/Phase3_Notes.pdf)
+
+## Roadmap
+
+Failover is where load balancing, health detection, and distributed data guarantees collide—getting routing right without fencing or replica-lag discipline causes silent data corruption.
+
+After this lecture you will be able to:
+- Choose between active-active and active-passive topologies based on RTO, RPO, and write-conflict complexity.
+- Size hot, warm, and cold standbys to meet business Recovery Time and Recovery Point Objectives.
+- Prevent split-brain dual-primary corruption using consensus quorums, leases, and monotonic fencing tokens.
+- Execute safe, gradual failback after resynchronizing and verifying replicated data.
+- Design game-day failover drills that measure real end-to-end RTO and replica lag.
+
+> [!key]
+> Active-active topologies serve from every site for near-instant failover at the cost of conflict resolution, while active-passive standbys (hot, warm, or cold) trade recovery speed for simpler single-writer consistency—both require multi-location detection, fencing tokens against split brain, and regular game-day testing.
+
+> [!model]
+> **Mental Model — Cockpit Co-Pilot & Baton Pass:** In active-passive, only one pilot holds the yoke (primary) while the co-pilot watches instruments (standby); if the pilot passes out, the co-pilot must verify they are truly incapacitated and take a physical key (fencing token) so both pilots never steer in opposite directions at once (split brain).
 
 ---
 
@@ -411,6 +430,9 @@ printf '%s\n' "1 detect" "2 promote" "3 scale" "4 shift" "5 verify" "6 fence old
 
 ---
 
+> [!pitfall]
+> **Common Pitfall — Unfenced Auto-Promotion & Hasty Failback:** Promoting a standby on a single-monitor network blip without fencing tokens creates two live primaries (split brain) that silently diverge. Equally dangerous is rushing failback to the original region before its database has resynced—overwriting newer writes.
+
 ## Common Mistakes to Avoid
 
 - Standby never tested.
@@ -525,30 +547,90 @@ Game days with real failovers, measuring RTO and RPO against targets.
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                      FAILOVER STRATEGIES  —  CHEAT SHEET (SD-G-012)
-====================================================================================================
-IN ONE LINE   Active-active vs active-passive (hot/warm/cold); detect, fence, know RPO, rehearse
+> [!cheatsheet] Failover Strategies — Master Cheat Sheet
+> ### 1. Topologies & Standby Tiers
+> - **Active-Active:** All sites serve live traffic; near-instant failover, requires conflict resolution (CRDTs, LWW, partitioned writes).
+> - **Active-Passive:** Single writer; simpler consistency, slower cutover.
+> - **Standby Levels:** **Hot** (seconds RTO, full cost) · **Warm** (minutes RTO, scaled-down) · **Cold** (hours RTO, backups/IaC).
+>
+> ### 2. Objectives & Safety
+> - **RTO:** Maximum tolerable downtime (drives hot/warm/cold + DNS vs Anycast).
+> - **RPO:** Maximum tolerable data loss (sync $\implies \approx 0$; async $\implies$ replica lag).
+> - **Split Brain Prevention:** Quorum + lease + **monotonic fencing token** checked by storage to reject stale writers.
+>
+> ### 3. Failover & Failback Protocol
+> - **Detect:** Multi-location probes with hysteresis (never single-probe auto-promote).
+> - **Failback:** Resync $\rightarrow$ verify $\rightarrow$ gradual staged shift (never rush).
+>
+> ### 4. Production Checklist
+> - [ ] Enforce monotonic fencing tokens at the storage/DB layer to prevent split brain
+> - [ ] Monitor actual async replica lag continuously as your live RPO indicator
+> - [ ] Require multi-location detection before promoting a standby
+> - [ ] Run scheduled game days to measure real RTO end-to-end
 
-RTO / RPO     RTO = downtime budget · RPO = data-loss budget
-STANDY        Hot seconds · Warm minutes · Cold hours — cheaper ⇒ slower
+---
 
-DETECT        Multi-location · thresholds · avoid flaps
-SPLIT BRAIN   Quorum + lease + fencing token · storage rejects stale writers
-TRAFFIC       DNS (TTL) · anycast · LB/Front Door
-FAILBACK      Resync → verify → gradual · don't rush
+## Interview questions
 
-ANTI-PATTERNS X untested standby  X unknown lag  X single probe failover
-              X auto-promote without fencing  X tiny standby  X hasty failback
-====================================================================================================
-```
+> [!interview]
+> **What is the difference between RTO and RPO, and how do they drive architecture?**  
+> RTO (Recovery Time Objective) is how long the system may be down—it dictates hot vs. warm vs. cold standby and Anycast vs. DNS failover. RPO (Recovery Point Objective) is how much data you can afford to lose—it dictates synchronous replication ($\text{RPO} \approx 0$) vs. asynchronous replication ($\text{RPO} \ge \text{replica lag}$).
+
+> [!interview]
+> **What is split brain during failover, and how do fencing tokens prevent it?**  
+> Split brain happens when a network partition tricks a standby into promoting itself while the old primary is still alive and accepting writes, causing divergent data. A fencing token is a monotonically increasing epoch/generation number issued by the consensus lease; the storage layer rejects any write carrying an older token from the deposed primary.
+
+> [!interview]
+> **Why is failback (returning to the primary site after recovery) often riskier than the initial failover?**  
+> During the outage, the promoted standby accepted new writes. If you flip traffic back to the original primary immediately upon recovery without resyncing, verifying replication, and draining writes in order, you lose or overwrite transactions written during the outage.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Failover Strategies Quiz](/practice/quizzes/lb-failover-strategies/).
+
+<details>
+<summary><strong>1. Which standby tier offers recovery in seconds vs minutes vs hours?</strong></summary>
+
+**Hot** standby recovers in seconds, **Warm** standby in minutes (requires scaling up), and **Cold** standby in hours (provisioning + backup restore).
+</details>
+
+<details>
+<summary><strong>2. Why does Active-Active require conflict resolution while Active-Passive does not?</strong></summary>
+
+In Active-Active, multiple regions can accept concurrent writes to the same logical record, requiring CRDTs, Last-Write-Wins, or strict home-region partitioning. Active-Passive has a single writer.
+</details>
+
+<details>
+<summary><strong>3. If your async database replica lag is 12 seconds when the primary burns down, what is your actual data loss (RPO)?</strong></summary>
+
+Up to the last ~12 seconds of committed writes that had not yet replicated to the standby.
+</details>
+
+<details>
+<summary><strong>4. Why isn't a lease timeout alone enough to prevent split brain without a fencing token?</strong></summary>
+
+A paused process (e.g., long GC pause or VM freeze) can wake up unaware its lease expired and send a stale write; only the storage layer checking a monotonic fencing token can reject it.
+</details>
+
+<details>
+<summary><strong>5. What is the single biggest mistake teams make with disaster recovery standbys?</strong></summary>
+
+Never testing them in live game days—discovering during a real outage that backups are corrupt, IAM roles are missing, or the standby lacks capacity.
+</details>
+
+<details>
+<summary><strong>6. What is the correct order of steps for a safe failback?</strong></summary>
+
+Resync data from the active site to the recovered site $\rightarrow$ verify consistency/lag $\rightarrow$ fence/freeze writes briefly or switch primary cleanly $\rightarrow$ shift traffic gradually.
+</details>
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF: [SD-G-012.pdf](https://backendroadmap.com/notes/system-design/SD-G-012.pdf).
+Download these notes as a printable PDF: [SD-G-012.pdf](/notes/system-design/SD-G-012.pdf).
 
 ---
 

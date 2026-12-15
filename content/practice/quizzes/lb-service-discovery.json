@@ -1,0 +1,215 @@
+{
+  "title": "Service Discovery",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/06-load-balancing/08-service-discovery/README.md",
+  "description": "Client-side vs server-side discovery, DNS TTL and runtime/pool staleness math, Kubernetes Services and EndpointSlices, and service meshes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the core job of service discovery?",
+      "options": [
+        { "id": "a", "text": "Map a logical service name to the current set of healthy network endpoints" },
+        { "id": "b", "text": "Encrypt database columns at rest" },
+        { "id": "c", "text": "Compile microservices into a single monolith" },
+        { "id": "d", "text": "Replace HTTP with raw Ethernet frames" }
+      ],
+      "answer": ["a"],
+      "explanation": "Service discovery maintains a live directory of healthy instance addresses so callers never hard-code ephemeral container IPs."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does client-side discovery differ from server-side discovery?",
+      "options": [
+        { "id": "a", "text": "In client-side, the caller queries the registry and picks an instance directly; in server-side, the caller hits a fixed VIP/LB that does the lookup" },
+        { "id": "b", "text": "In client-side, browsers run Consul; in server-side, clients hard-code IPs" },
+        { "id": "c", "text": "Server-side discovery cannot work in Kubernetes" },
+        { "id": "d", "text": "Client-side discovery always adds an extra proxy hop" }
+      ],
+      "answer": ["a"],
+      "explanation": "Client-side skips the middle hop but needs client libraries; server-side keeps callers simple behind a fixed VIP/LB."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What determines the worst-case stale discovery window when using DNS?",
+      "options": [
+        { "id": "a", "text": "The sum of caches along the path: T_DNS + T_runtime + T_pool" },
+        { "id": "b", "text": "Only the DNS TTL configured in Route53/CoreDNS" },
+        { "id": "c", "text": "The speed of light between client and server" },
+        { "id": "d", "text": "The number of CPU cores on the client" }
+      ],
+      "answer": ["a"],
+      "explanation": "Discovery is only as fresh as the slowest cache—runtime DNS caches (e.g., JVM) and long-lived TCP pools often outlive DNS TTL by minutes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does a Kubernetes Headless Service (`clusterIP: None`) return when queried via DNS?",
+      "options": [
+        { "id": "a", "text": "Individual pod IP records directly, rather than a single ClusterIP VIP" },
+        { "id": "b", "text": "NXDOMAIN for all pods" },
+        { "id": "c", "text": "Only the API server's public IP" },
+        { "id": "d", "text": "A single AWS ALB hostname" }
+      ],
+      "answer": ["a"],
+      "explanation": "Headless Services are used for StatefulSets or client-side peer discovery where callers need direct pod IPs."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which Kubernetes object acts as the live registry of Ready pod endpoints for a Service?",
+      "options": [
+        { "id": "a", "text": "Endpoints / EndpointSlice" },
+        { "id": "b", "text": "ConfigMap" },
+        { "id": "c", "text": "PersistentVolumeClaim" },
+        { "id": "d", "text": "HorizontalPodAutoscaler" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only pods passing their readiness probes are included in active EndpointSlices."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens when a cloud/pod IP is recycled and a caller's connection pool never re-resolves DNS?",
+      "options": [
+        { "id": "a", "text": "Pooled requests can silently hit the wrong service that was later assigned that recycled IP" },
+        { "id": "b", "text": "The pool automatically switches to gRPC xDS" },
+        { "id": "c", "text": "DNS TTL drops to 0 seconds" },
+        { "id": "d", "text": "TLS certificates automatically update the pool" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stale pooled IPs can cause mysterious intermittent errors or wrong-service responses when IPs are reused."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which two pool settings fix stale DNS caching in long-lived HTTP/DB clients?",
+      "options": [
+        { "id": "a", "text": "Cap connection lifetime (`MaxConnAge`) and re-resolve DNS on connection failure" },
+        { "id": "b", "text": "Set `MaxConnAge` to infinity and ignore connect errors" },
+        { "id": "c", "text": "Increase DNS TTL to 86,400 seconds" },
+        { "id": "d", "text": "Disable health checks in the registry" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounded connection lifetimes force periodic re-resolution, and re-resolving on dial errors recovers immediately."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "With N = 10 downstream dependencies and a 5% stale probability (p = 0.05) per dependency, roughly what is the chance at least one resolution is stale?",
+      "options": [
+        { "id": "a", "text": "About 40%" },
+        { "id": "b", "text": "5%" },
+        { "id": "c", "text": "0.5%" },
+        { "id": "d", "text": "99.9%" }
+      ],
+      "answer": ["a"],
+      "explanation": "1 - (1 - 0.05)^10 = 1 - 0.95^10 ≈ 0.401 (40%)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What extra information does a DNS `SRV` record provide compared to an `A` record?",
+      "options": [
+        { "id": "a", "text": "Port number (plus priority and weight) in addition to the target host" },
+        { "id": "b", "text": "The pod's TLS private key" },
+        { "id": "c", "text": "The service's Prometheus CPU usage" },
+        { "id": "d", "text": "A list of all HTTP routes" }
+      ],
+      "answer": ["a"],
+      "explanation": "SRV records are useful when services bind to dynamic ports rather than fixed well-known ports."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why do polyglot microservice organizations often prefer server-side discovery or a service mesh over pure client-side libraries?",
+      "options": [
+        { "id": "a", "text": "You don't have to build and maintain registry/LB/retry logic in every programming language" },
+        { "id": "b", "text": "Go and Python cannot make HTTP requests to Consul" },
+        { "id": "c", "text": "Service meshes require zero infrastructure" },
+        { "id": "d", "text": "Server-side discovery eliminates TCP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Centralizing discovery and LB policy in a VIP or sidecar avoids duplicating complex client libraries across Go, Java, Python, and Node."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do Consul, etcd, and ZooKeeper compare to Eureka under the CAP theorem?",
+      "options": [
+        { "id": "a", "text": "Consul/etcd/ZooKeeper favor consistency (CP via quorum); Eureka favors availability (AP) and may serve stale entries" },
+        { "id": "b", "text": "Eureka is CP; etcd is AP" },
+        { "id": "c", "text": "All four are strictly single-node databases" },
+        { "id": "d", "text": "None of them use heartbeats" }
+      ],
+      "answer": ["a"],
+      "explanation": "CP registries use Raft/Zab consensus quorums; AP registries remain writable during network partitions."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "DNS-based service discovery provides instant, real-time endpoint updates across all clients the millisecond a pod terminates.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "DNS is eventually consistent and lags behind by resolver TTLs, runtime DNS caches, and open connection pools."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does a service registry detect a silent crash (e.g., `SIGKILL` or host power loss) where the instance couldn't deregister?",
+      "options": [
+        { "id": "a", "text": "Missed periodic heartbeats / TTL lease expiration" },
+        { "id": "b", "text": "Waiting for the next CI/CD deploy" },
+        { "id": "c", "text": "Reading the pod's `/var/log/syslog` over SSH" },
+        { "id": "d", "text": "It cannot detect silent crashes" }
+      ],
+      "answer": ["a"],
+      "explanation": "If an instance misses N consecutive heartbeats (e.g., 3 x 5–10 s), the registry automatically evicts it."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you prevent a CP service registry (like Consul or etcd) from becoming a Single Point of Failure?",
+      "options": [
+        { "id": "a", "text": "Run a multi-node Raft/Zab quorum and have clients cache their last-known-good endpoint list" },
+        { "id": "b", "text": "Run one large registry VM with 128 GB RAM" },
+        { "id": "c", "text": "Hard-code all backend IPs in `/etc/hosts`" },
+        { "id": "d", "text": "Disable heartbeats" }
+      ],
+      "answer": ["a"],
+      "explanation": "Quorum replication survives node loss, and client-side caching lets existing RPCs continue during brief control-plane blips."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What advantage do watch-based registries (etcd watch, K8s informers, gRPC xDS) have over polling DNS?",
+      "options": [
+        { "id": "a", "text": "Endpoint changes are pushed in ~10–100 ms instead of waiting for DNS TTL expiration" },
+        { "id": "b", "text": "They eliminate the need for health checks" },
+        { "id": "c", "text": "They only work on localhost" },
+        { "id": "d", "text": "They increase stale windows to 5 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Push/watch streams notify proxies or clients nearly immediately when endpoints join or leave."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which metric best reveals stale service discovery in production?",
+      "options": [
+        { "id": "a", "text": "TCP connect-error rate broken down per target IP" },
+        { "id": "b", "text": "Average CPU across the registry cluster" },
+        { "id": "c", "text": "Total number of DNS zones" },
+        { "id": "d", "text": "Fleet-wide mean health percentage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-target-IP connect errors immediately expose callers still dialing terminated or recycled addresses."
+    }
+  ]
+}

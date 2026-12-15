@@ -1,15 +1,34 @@
 # Lesson 01: Why Cache and Where — Hit Ratio, Cache Layers & What Not to Cache
 
-> **Prerequisites:** [Track: Load Balancing](../../06-load-balancing/README.md) (optional) and a solid grip on latency budgets from Core Fundamentals.  
-> **Estimated Reading Time:** 28–35 minutes  
-> **Target Audience:** Backend engineers adding Redis “because the DB is hot,” SREs sizing cold-cache capacity, and interview candidates who must defend *where* and *what* to cache.  
-> **Free PDF Notes:** [Download SD-F-001.pdf](https://backendroadmap.com/notes/system-design/SD-F-001.pdf)
+<!-- hero: hld -->
+**Track 07: Caching · Lesson 1 of 19** · Prerequisites: [Track: Load Balancing](../../06-load-balancing/README.md) (optional) and latency budgets from Core Fundamentals
 
-> [!NOTE]
-> **In one line:** A cache is a fast copy of data that is slow to fetch or compute. It works because a small hot set receives most requests, so the hit ratio decides how much load disappears; caching can sit at every layer from browser to database, and it costs you freshness, an extra system, and new ways to fail.
+> [!sixty]
+> 1. **A cache is a fast, disposable copy—never the source of truth.** It sits in faster storage (RAM, edge POPs) to skip slow database queries or recomputation; the system must stay correct even if the cache is wiped.
+> 2. **Hit ratio is the lever that controls database load.** Because traffic follows Zipf/Pareto skew, caching the hottest 10% of keys often absorbs 80–90% of reads; moving from 90% to 99% hit ratio cuts DB load by 10x.
+> 3. **Latency follows the weighted average of hits and misses.** $L_{\text{avg}} = h \cdot t_{\text{cache}} + (1 - h) \cdot (t_{\text{cache}} + t_{\text{db}})$, so a small miss rate on a slow query still dominates tail latency.
+> 4. **Closer to the user means faster reads, harder invalidation.** The caching stack spans browser $\to$ CDN $\to$ gateway $\to$ app RAM $\to$ Redis/Memcached $\to$ DB buffer pool; use long TTLs only for immutable/versioned assets.
+> 5. **Plan for cold-cache capacity before you ship.** Databases sized only for steady-state misses will collapse when a cache restarts empty or a hot key expires without request coalescing.
 
 > [!TIP]
-> **The Golden Rule of Caching:** *Cache what is read often, slow to get, and safe to be N seconds stale — and always plan for the day the cache is empty.* Hit ratio is the dial; cold-start capacity is the safety net.
+> **Free PDF Notes:** [Download SD-F-001.pdf](/notes/system-design/SD-F-001.pdf)
+
+## Roadmap
+
+Caching is the highest-leverage latency and throughput optimization in backend systems, and also one of the easiest ways to introduce stale data and catastrophic cold-start outages.
+
+After this lecture you will be able to:
+- Calculate how hit ratio translates into database QPS reduction and average read latency.
+- Explain why skewed access patterns (working set locality) let a small cache absorb most traffic.
+- Place data in the right caching layer—from browser and CDN down to Redis and the DB buffer pool—based on invalidation needs.
+- Identify data that should never be cached (strictly fresh, low-reuse, unscoped sensitive, or unindexed slow queries).
+- Size cold-cache fallback capacity so a Redis restart does not cascade into a database outage.
+
+> [!key]
+> A cache is a fast, disposable copy of expensive data that relies on working-set locality to cut latency and database load, trading freshness and operational simplicity for speed—so you must bound staleness and plan for cold-cache capacity.
+
+> [!pitfall]
+> **Never size your database for steady-state cache hits alone.** If Redis holds 95% of your reads and restarts empty at peak, database traffic spikes 20x instantaneously. Always know your uncached capacity and pair caches with warm-up or request coalescing.
 
 ### Can a healthy cache still overload the database?
 
@@ -586,30 +605,91 @@ No. A cache is disposable and can be wrong or empty at any time; the system must
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is a cache, and why does a small cache remove most database load?**  
+> A cache is a fast, disposable copy of data that is slow to fetch or compute. Real-world traffic has strong temporal and popularity locality (often 80/20 or 90/10 skew), so keeping just the hot working set in RAM absorbs the vast majority of reads.
+
+> [!interview]
+> **Your hit ratio improves from 90% to 99%. How much does database read load drop?**  
+> Misses drop from 10% to 1%, which is a 10x reduction in database read QPS. In caching, you should always reason about the *miss ratio* $(1 - h)$, because that is what hits the origin.
+
+> [!interview]
+> **Why can adding a cache make a database outage worse?**  
+> Teams often size the database only for the 5–10% miss traffic. If the cache flushes, restarts empty, or goes down at peak, 100% of reads slam the database simultaneously. Mitigate this with warm-up, request coalescing, rate limiting, and knowing your uncached ceiling.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Why Cache & Where Quiz](/practice/quizzes/cache-why-cache-and-where/).
+
+<details>
+<summary><strong>1. At 10,000 reads/s with a 95% hit ratio (1 ms cache, 20 ms DB), how many QPS reach the database?</strong></summary>
+
+`10,000 × (1 - 0.95) = 500 QPS`. Average latency is roughly `0.95 × 1 + 0.05 × (1 + 20) = 2.0 ms`.
+</details>
+
+<details>
+<summary><strong>2. Why is a browser or CDN cache harder to invalidate than Redis?</strong></summary>
+
+Browser and CDN caches sit across millions of user devices or global edge POPs outside your private network. You cannot synchronously `DEL` a key on every user's device; you must rely on short TTLs, versioned URLs, or async CDN Purge APIs.
+</details>
+
+<details>
+<summary><strong>3. Which type of data should NOT be cached for decision-making?</strong></summary>
+
+Strictly current transactional state like account balances during a transfer or checkout inventory counts—those decisions must read the authoritative source of truth.
+</details>
+
+<details>
+<summary><strong>4. A teammate wants to put Redis in front of a 4-second unindexed SQL query. Why push back?</strong></summary>
+
+The cache only hides the slow query on hits. Every cold start, cache miss, or TTL expiry still triggers a 4-second query that ties up DB connections and risks cascading timeouts. Fix the index/query first, then cache if load justifies it.
+</details>
+
+<details>
+<summary><strong>5. What is the difference between a cache and a database?</strong></summary>
+
+A database is the durable source of truth; a cache is a disposable performance layer. Your application must remain functionally correct (even if slower) when the cache is empty or unavailable.
+</details>
+
+<details>
+<summary><strong>6. What four metrics should you monitor on every production cache?</strong></summary>
+
+Hit ratio per key prefix, cache latency (p50/p99), eviction rate (memory pressure), and cold-start / miss-path DB QPS.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    WHY CACHE & WHERE — CHEAT SHEET (SD-F-001)
-====================================================================================================
-CACHE      = fast disposable copy of slow data; source of truth stays authoritative
-WHY        = locality + skew: small working set gets most requests
-LATENCY    L_avg = h*tc + (1-h)*(tc+tdb)     DB load = (1-h)*traffic
-TARGETS    aim 90%+ hit ratio on read-heavy data; start by caching hottest ~10%
-LAYERS     browser → CDN → gateway → app memory → Redis → DB buffer pool
-           closer to user = faster, harder to invalidate
-DON'T      must-be-fresh · low-reuse · one-off personal · unscoped sensitive · slow-query band-aid
-COSTS      staleness · extra system · complexity · cold-start risk
-MEASURE    hit ratio per key type · miss latency · evictions · plan for cache-down capacity
-ANTI       restart Redis at peak · size DB for hits only · cache without TTL/invalidation
-====================================================================================================
-```
+> [!cheatsheet] Why Cache and Where — Master Cheat Sheet
+> ### 1. Core Formula & Working Set
+> - **Hit Ratio:** $h = \text{hits} / (\text{hits} + \text{misses})$ — DB only sees $(1 - h) \times \text{traffic}$.
+> - **Average Latency:** $L_{\text{avg}} = h \cdot t_{\text{cache}} + (1 - h) \cdot (t_{\text{cache}} + t_{\text{db}})$.
+> - **Working Set:** Skewed traffic means caching the hottest ~10% of keys often yields 80–90%+ hits.
+>
+> ### 2. Caching Layers (Fastest $\to$ Deepest)
+> - **Browser / App:** Sub-ms, zero server load, impossible to revoke synchronously (use versioned URLs).
+> - **CDN Edge:** Global POPs, offloads static/public reads, requires async Purge API or short `max-age`.
+> - **API Gateway / Reverse Proxy:** Protects upstream app servers for shared public responses.
+> - **App In-Process RAM:** Nanosecond reads, but diverges across replicas (use only for immutable/short-TTL data).
+> - **Shared Cache (Redis / Memcached):** ~0.5–1 ms, single shared view across all app replicas.
+> - **DB Buffer Pool:** Built-in page cache; avoids disk I/O without adding a new system.
+>
+> ### 3. What Not to Cache & Safety Checklist
+> - [ ] Never cache must-be-exact transactional state (payments, stock locks) or unscoped sensitive data
+> - [ ] Fix slow unindexed queries before putting a cache in front of them
+> - [ ] Attach a TTL or explicit invalidation to every key
+> - [ ] Size DB fallback capacity and warm-up procedures for cold-cache restarts
 
 ---
 
 ## Free PDF notes
 
-[SD-F-001.pdf](https://backendroadmap.com/notes/system-design/SD-F-001.pdf)
+[SD-F-001.pdf](/notes/system-design/SD-F-001.pdf)
 
 ---
 

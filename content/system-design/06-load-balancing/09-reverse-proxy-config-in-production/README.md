@@ -1,15 +1,34 @@
 # Lesson 09: Reverse Proxy Config in Production — Timeouts, Retries, Buffering
 
-> **Prerequisites:** [Lesson 08: Service Discovery](../08-service-discovery/README.md), [Lesson 02: Layer 4 vs Layer 7](../02-layer-4-vs-layer-7-load-balancing/README.md), and [Load Balancing Overview](../README.md) (Lesson 09 of 14).  
-> **Estimated Reading Time:** 30–35 minutes  
-> **Target Audience:** Backend and platform engineers shipping NGINX/Envoy/HAProxy in production, tuning timeouts and retries without causing storms, and protecting upstreams from slow clients and huge uploads.  
-> **Free PDF Notes:** [Download SD-G-009.pdf](https://backendroadmap.com/notes/system-design/SD-G-009.pdf) · [Phase 3 Notes (PDF)](https://backendroadmap.com/notes/system-design/Phase3_Notes.pdf)
+<!-- hero: hld -->
+**Track 06: Load Balancing · Lesson 9 of 14** · Prerequisites: [Lesson 08: Service Discovery](../08-service-discovery/README.md), [Lesson 02: Layer 4 vs Layer 7](../02-layer-4-vs-layer-7-load-balancing/README.md)
 
-> [!NOTE]
-> **In one line:** a reverse proxy is only as good as its config. Set routing, buffering, timeouts, bounded retries for idempotent requests, connection and rate limits, body-size limits, compression, and logging. Default timeouts are too long and unlimited retries can cause a storm.
+> [!sixty]
+> 1. **Defaults are laptop settings, not production config.** NGINX's default `60 s` read timeout lets one hung dependency tie up every worker and exhaust file descriptors within seconds.
+> 2. **Nest timeouts strictly inward.** Every inner hop must have a shorter timeout than its caller ($T_{\text{inner}} < T_{\text{outer}} - \text{slack}$), or backends waste CPU on requests the client already abandoned.
+> 3. **Bound retries to idempotent methods with a budget.** Unbounded retries across $L$ layers multiply load by $R^L$ ($3^3 = 27\times$); retry at one layer, only on safe/idempotent calls, and cap retries at $\le 20\%$ of traffic.
+> 4. **Buffer normal APIs; disable buffering for streams.** Buffering shields app workers from slow mobile clients, but must be turned off (`proxy_buffering off`) for SSE and LLM token streams.
+> 5. **Enforce limits and upstream keepalive.** Always set `client_max_body_size`, client header/body timeouts (Slowloris defense), rate limits, and `keepalive` pools to upstreams.
 
 > [!TIP]
-> **The Golden Rule of Reverse Proxy Config:** Every timeout must be **shorter than the caller's timeout upstream of it**, and retries must be **bounded, idempotent-only, and budgeted**. Defaults (`60 s` read, unlimited `proxy_next_upstream`) are laptop settings—production adds slow clients, hung dependencies, and nested retry amplification ($3^3 = 27\times$).
+> **Free PDF Notes:** [Download SD-G-009.pdf](/notes/system-design/SD-G-009.pdf) · [Phase 3 Notes (PDF)](/notes/system-design/Phase3_Notes.pdf)
+
+## Roadmap
+
+A reverse proxy is only as reliable as its timeouts, retry budgets, and buffering rules—misconfiguring any of them turns a minor downstream slowdown into a cascading outage.
+
+After this lecture you will be able to:
+- Size connect, read, and client-idle timeouts using Little's Law ($L = \lambda W$) and strict inward deadline nesting.
+- Prevent $R^L$ retry amplification storms using idempotent-only retries, per-try timeouts, retry budgets ($\le 20\%$), and circuit breakers.
+- Choose when to enable request/response buffering versus `proxy_buffering off` for SSE and LLM streaming.
+- Configure upstream keepalive pools, `client_max_body_size`, and Slowloris protections in NGINX/Envoy.
+- Instrument proxy observability (`X-Request-Id`, `upstream_addr`, `upstream_response_time`, and `upstream_rq_retry`).
+
+> [!key]
+> Production reverse-proxy config replaces generous defaults with short connect timeouts, inward-nested read deadlines, idempotent-only budgeted retries at a single layer, intentional buffering rules, and explicit body/rate/keepalive limits.
+
+> [!model]
+> **Mental Model — Hotel Concierge:** A reverse proxy is a hotel concierge who keeps guests out of the back corridors. The concierge stops guests from dumping truckloads of luggage in the lobby (`client_max_body_size`), refuses to wait 60 seconds for a stalled kitchen (`proxy_read_timeout`), never re-orders a non-refundable steak three times (`idempotent retries`), and passes live updates straight through when a guest is on a streaming call (`proxy_buffering off`).
 
 ---
 
@@ -515,6 +534,9 @@ curl -sS -o /dev/null -w "dns:%{time_namelookup} tcp:%{time_connect} tls:%{time_
 
 ---
 
+> [!pitfall]
+> **Common Pitfall — Nested Retry Amplification & Buffered Streams:** Enabling 3 retries at the client, gateway, and service simultaneously multiplies outage load by $3^3 = 27\times$. Similarly, leaving `proxy_buffering on` for an SSE or LLM endpoint buffers tokens in proxy memory until the response finishes or times out.
+
 ## Common Mistakes to Avoid
 
 - Keeping default `60 s` timeouts.
@@ -630,33 +652,91 @@ A reverse proxy fronts servers for inbound client requests; a forward proxy fron
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    REVERSE PROXY CONFIG  —  CHEAT SHEET (SD-G-009)
-====================================================================================================
-IN ONE LINE   Defaults ≠ production: timeouts, bounded retries, limits, buffering policy
+> [!cheatsheet] Reverse Proxy Config in Production — Master Cheat Sheet
+> ### 1. Timeout Nesting
+> - **Rule:** $T_{\text{inner}} < T_{\text{outer}} - \text{slack}$ (e.g., Browser `15s` $\rightarrow$ Gateway `10s` $\rightarrow$ Proxy `8s` $\rightarrow$ Per-try `2s` $\rightarrow$ DB `1–2s`).
+> - **Connect Timeout:** `1–2 s` so dead upstreams fail fast.
+> - **Read Timeout:** Fit slowest normal request (`5–30 s`), never `60 s` default.
+> - **Client Idle:** `10–15 s` header/body timeouts to block Slowloris.
+>
+> ### 2. Bounded Retries & Circuit Breakers
+> - **Amplification Math:** $L$ layers with $R$ attempts $\Rightarrow$ $R^L$ worst-case fan-out ($3^3 = 27\times$).
+> - **Policy:** Retry at **one** layer, **idempotent methods only** (`GET`, `HEAD`, `PUT`, `DELETE`), `tries <= 2`, and cap with a **retry budget** ($\le 20\%$).
+>
+> ### 3. Buffering, Limits & Keepalive
+> - **Buffering:** `ON` for standard APIs (shields workers from slow clients); `OFF` for SSE / LLM streams.
+> - **Limits:** Explicit `client_max_body_size` (`5–10m`), rate limits, and connection caps.
+> - **Upstream Keepalive:** Reuse TCP/TLS pools (`keepalive 32–128`, HTTP/1.1 `Connection ""`).
+>
+> ### 4. Production Checklist
+> - [ ] Replace `60 s` default read/connect timeouts with inward-nested budgets
+> - [ ] Restrict retries to idempotent methods with a $\le 20\%$ retry budget
+> - [ ] Set `proxy_buffering off` on all SSE / LLM streaming locations
+> - [ ] Log `X-Request-Id`, `upstream_addr`, `upstream_response_time`, and retry counts
 
-TIMEOUTS      Connect 1–2s · Read = slowest normal + headroom · Client idle short
-              Inner < Outer always (nested deadline budget)
+---
 
-RETRIES       Idempotent only · tries≤2 · per-try timeout · budget ~20% · one layer
-              Fan-out = R^L  (3^3 = 27×)
+## Interview questions
 
-BUFFERING     ON for APIs (protect workers) · OFF for SSE / LLM streams
-LIMITS        rate · connections · client_max_body_size · circuit breaker
-KEEPALIVE     upstream keepalive pools · HTTP/1.1 Connection "" clear
-LOGS          X-Request-Id · upstream_addr · upstream_response_time
+> [!interview]
+> **Why did a 200 ms API suffer a full outage when a downstream dependency hung behind a proxy with default `60 s` timeouts?**  
+> By Little's Law ($L = \lambda W$), increasing wait time $W$ from `0.2 s` to `60 s` multiplies in-flight concurrency by $300\times$. Proxy workers and file descriptors exhaust long before CPU looks busy, and client retries multiply incoming traffic into a full collapse.
 
-ANTI-PATTERNS X 60s defaults  X retry POST  X nested unlimited retries
-              X buffer streams  X no body limit  X no upstream keepalive
-====================================================================================================
-```
+> [!interview]
+> **How do you prevent a retry storm across microservices?**  
+> Retry at only one layer (not client + gateway + service, which amplifies by $R^L$), restrict retries to idempotent operations (`GET`/`PUT` with idempotency keys), set per-try timeouts shorter than the parent deadline, and enforce a retry budget ($\le 10\text{–}20\%$ of traffic) plus circuit breaking.
+
+> [!interview]
+> **When should you turn proxy response buffering ON vs OFF?**  
+> Keep buffering ON for standard request/response APIs so slow mobile clients don't hold backend app workers open while trickling bytes. Turn buffering OFF (`proxy_buffering off`) for Server-Sent Events (SSE), chunked downloads, or LLM token streams that must reach the client immediately.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Reverse Proxy Config Quiz](/practice/quizzes/lb-reverse-proxy-config-in-production/).
+
+<details>
+<summary><strong>1. If 3 service layers each retry up to 3 attempts, what is the worst-case traffic amplification at the leaf dependency?</strong></summary>
+
+$3^3 = 27\times$ normal traffic.
+</details>
+
+<details>
+<summary><strong>2. Why must an inner service timeout always be shorter than the caller's outer timeout?</strong></summary>
+
+If the inner timeout is longer, the outer caller times out and may retry while the inner server continues wasting CPU and DB connections on an abandoned request.
+</details>
+
+<details>
+<summary><strong>3. Should a reverse proxy automatically retry a timed-out `POST /payments/charge` request?</strong></summary>
+
+No—unless the endpoint enforces an idempotency key, retrying a non-idempotent `POST` can double-charge the customer.
+</details>
+
+<details>
+<summary><strong>4. What happens to an LLM streaming endpoint if `proxy_buffering` is left `on`?</strong></summary>
+
+The proxy buffers chunks in memory instead of flushing tokens immediately, ruining time-to-first-token (TTFT) and risking proxy OOM or timeouts.
+</details>
+
+<details>
+<summary><strong>5. Why do we configure `keepalive 64` on an NGINX `upstream` block?</strong></summary>
+
+To reuse persistent TCP/TLS connections to backend servers instead of paying a fresh TCP + TLS handshake on every proxied request.
+</details>
+
+<details>
+<summary><strong>6. Which NGINX settings protect against Slowloris attacks and oversized uploads?</strong></summary>
+
+Short `client_header_timeout` / `client_body_timeout` (`10–15 s`) and an explicit `client_max_body_size` (e.g., `5m`).
+</details>
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF: [SD-G-009.pdf](https://backendroadmap.com/notes/system-design/SD-G-009.pdf).
+Download these notes as a printable PDF: [SD-G-009.pdf](/notes/system-design/SD-G-009.pdf).
 
 ---
 

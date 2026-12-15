@@ -1,15 +1,36 @@
 # Lesson 10: Cache Stampede & Thundering Herd — Single-Flight, Locks, SWR
 
-> **Prerequisites:** [Lesson 05: Cache TTL & Expiration](../05-cache-ttl-expiration/README.md), [Lesson 09: Cache Consistency](../09-cache-consistency/README.md), and [Track: Caching](../README.md) overview.  
-> **Estimated Reading Time:** 28–35 minutes  
-> **Target Audience:** Backend engineers protecting hot keys (homepage, flash sale) from expiry cliffs that take down the database.  
-> **Free PDF Notes:** [Download SD-F-010.pdf](https://backendroadmap.com/notes/system-design/SD-F-010.pdf)
+<!-- hero: hld -->
+**Track 07: Caching · Lesson 10 of 19** · Prerequisites: [Lesson 05: Cache TTL & Expiration](../05-cache-ttl-expiration/README.md), [Lesson 09: Cache Consistency](../09-cache-consistency/README.md), and [Track: Caching](../README.md)
 
-> [!NOTE]
-> **In one line:** A stampede (dogpile, thundering herd) happens when a hot key expires or is evicted and many concurrent requests all miss and regenerate it, overloading the database. Prevent it with request coalescing, a lock, early (probabilistic) refresh, background refresh and stale-while-revalidate.
+> [!sixty]
+> 1. **A cache stampede (dogpile) happens when a hot key expires and N requests rebuild it at once.** By Little's Law ($L = \lambda W$), 50,000 req/s $\times$ 0.2 s rebuild time spawns 10,000 concurrent DB queries that exhaust connection pools.
+> 2. **Coalesce per process with `singleflight`, and across the fleet with a Redis lock.** Single-flight collapses N waiters inside one app instance into 1 query; a `SET NX EX` lock with an owner token collapses fleet-wide rebuilds.
+> 3. **Locks must always have a TTL, owner-checked release, and waiter fallback.** Without an expiry, a crashed holder blocks the key forever; waiters must time out and fall back to stale data or a bounded retry.
+> 4. **Avoid the expiry cliff altogether with XFetch, background refresh, or SWR.** Probabilistic early refresh (XFetch) and soft-TTL `stale-while-revalidate` trigger one background rebuild before users ever hit a cold miss.
+> 5. **Pair stampede defenses with TTL jitter, cache warming, and DB concurrency caps.** Test your protection by deleting a hot key under load and verifying only ~1 rebuild hits the database.
 
 > [!TIP]
-> **The Golden Rule of Stampede Control:** Never let N waiters become N identical rebuilds — coalesce per process, lock across the fleet, and prefer refreshing before the cliff (XFetch / SWR / background jobs).
+> **Free PDF Notes:** [Download SD-F-010.pdf](/notes/system-design/SD-F-010.pdf)
+
+## Roadmap
+
+When a hot key expires at 50,000 RPS, nothing in your stack is "broken"—the cache is doing exactly what you asked, and the database still melts unless you coalesce or refresh early.
+
+After this lecture you will be able to:
+- Quantify stampede blast radius using Little's Law ($L = \lambda W$).
+- Combine per-process request coalescing (`singleflight`) with fleet-wide Redis locks (`SET NX EX` + owner token).
+- Implement safe lock timeouts, owner-checked unlock Lua scripts, and waiter fallbacks.
+- Eliminate expiry cliffs using probabilistic early refresh (XFetch), background refresh, and soft-TTL `stale-while-revalidate`.
+- Design a load test that verifies stampede protection under live key deletion.
+
+> [!key]
+> A cache stampede turns a single hot-key expiry into thousands of redundant database rebuilds; prevent it by coalescing per-process (`singleflight`), locking across the fleet (`SET NX EX` with owner token + fallback), and refreshing before hard expiry (XFetch, background jobs, or SWR).
+
+<!-- play: cache-stampede-guard -->
+
+> [!pitfall]
+> **Never release a distributed rebuild lock with a plain `DEL lock:key`.** If the lock holder pauses (GC/network) past the lock TTL, another worker acquires the lock; a plain `DEL` from the first worker would delete the second worker's active lock. Always check the random owner token atomically via Lua.
 
 ---
 
@@ -566,29 +587,88 @@ A rebuild holds a database connection for its whole duration, so concurrency = m
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How does Little's Law explain why a single hot-key expiry can take down your database?**  
+> Little's Law states $L = \lambda W$. If a hot key receives $\lambda = 50{,}000$ req/s and takes $W = 0.2\text{ s}$ to rebuild from the DB, up to $10{,}000$ concurrent rebuilds pile onto the database simultaneously—exhausting connection pools and triggering retry storms.
+
+> [!interview]
+> **Is per-process `singleflight` enough on its own to stop a cache stampede?**  
+> No. `singleflight` collapses concurrent misses to 1 query *per application process*. If you run 200 pods behind a load balancer, you still send 200 concurrent rebuilds to the DB—so pair `singleflight` with a Redis distributed lock, XFetch, or background refresh for hot keys.
+
+> [!interview]
+> **How do XFetch (probabilistic early refresh) and stale-while-revalidate (SWR) complement distributed locks?**  
+> XFetch and SWR prevent the expiry cliff during normal traffic by having one request refresh the key *before* hard expiration while others still get fast responses. A distributed lock remains essential as the fallback when a cold miss still happens (eviction, deploy, or restart).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Cache Stampede & Thundering Herd Quiz](/practice/quizzes/cache-stampede-thundering-herd/).
+
+<details>
+<summary><strong>1. Why must a Redis distributed rebuild lock (`SET NX EX`) always include a TTL?</strong></summary>
+
+If the worker holding the lock crashes or gets killed before releasing it, an expiring lock guarantees the key isn't deadlocked forever.
+</details>
+
+<details>
+<summary><strong>2. What should waiting requests do if they fail to acquire the rebuild lock within their wait timeout?</strong></summary>
+
+Fall back gracefully: serve a slightly stale value (if available via soft TTL), return a degraded/cached fallback, or shed load rather than blocking indefinitely or slamming the DB.
+</details>
+
+<details>
+<summary><strong>3. How does `stale-while-revalidate` (SWR) keep p99 latency flat at expiration?</strong></summary>
+
+When the soft TTL passes, readers immediately receive the stale value at cache speed while a single asynchronous background task refreshes the key before the hard TTL expires.
+</details>
+
+<details>
+<summary><strong>4. Why does a distributed lock not guarantee that only one rebuild ever runs?</strong></summary>
+
+If a slow rebuild exceeds the lock's TTL, a second worker can acquire the lock and start a concurrent rebuild—so the rebuild operation itself must be idempotent and harmless if run twice.
+</details>
+
+<details>
+<summary><strong>5. How would you design caching for a high-traffic flash-sale landing page?</strong></summary>
+
+Pre-warm the page before the sale, refresh it on a background schedule every few seconds, serve via soft-TTL SWR, guard misses with `singleflight` + Redis lock, and cap DB concurrency with a circuit breaker/pool limit.
+</details>
+
+<details>
+<summary><strong>6. How do you verify stampede protection in a load test?</strong></summary>
+
+Run steady peak read traffic against a hot key, issue `DEL hot_key`, and assert that the DB receives ~1 rebuild query (not hundreds), p99 latency stays flat, and no request hangs past the lock timeout.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-              CACHE STAMPEDE / THUNDERING HERD  —  CHEAT SHEET (SD-F-010)
-====================================================================================================
-IN ONE LINE   Hot key expires → many concurrent misses → many identical rebuilds → DB cliff
-
-LOAD          L = λW  (e.g. 50k rps × 0.2s = 10k concurrent queries)
-PER PROCESS   single-flight / request coalescing
-ACROSS FLEET  Redis lock: SET NX EX + token; release only if owner; rebuild twice OK
-AVOID CLIFF   XFetch early refresh · background refresh · soft TTL + SWR
-ALSO          TTL jitter on bulk · warm before traffic · DB pool + breaker
-TEST          DEL hot key under load → expect ~1 rebuild, flat p99
-ANTI          lock no EX · DEL others' lock · wait forever · no fallback · no jitter
-====================================================================================================
-```
+> [!cheatsheet] Cache Stampede & Thundering Herd — Master Cheat Sheet
+> ### 1. Stampede Math & Core Defenses
+> - **Blast Radius (Little's Law):** $L = \lambda W$ (e.g., $50{,}000\text{ rps} \times 0.2\text{ s} = 10{,}000$ concurrent DB queries).
+> - **Per-Process:** `singleflight` / request coalescing (1 rebuild per pod).
+> - **Across Fleet:** Redis lock (`SET lock:key token NX EX ttl`) + atomic Lua owner-check unlock.
+>
+> ### 2. Avoiding the Expiry Cliff
+> - **XFetch:** Probabilistic early refresh before TTL ends (no thundering herd at $t = \text{TTL}$).
+> - **Soft + Hard TTL (SWR):** Serve stale after soft TTL while 1 background job refreshes.
+> - **Warm-Up & Jitter:** Preload hot keys before deploys/sales; add ±10–20% TTL jitter.
+>
+> ### 3. Production Checklist
+> - [ ] Every distributed lock has an `EX` timeout, random owner token, and Lua unlock
+> - [ ] Waiters time out quickly and fall back (stale value or load shed), never hang
+> - [ ] Rebuild logic is safe/idempotent if a lock expires mid-flight
+> - [ ] Load-test by deleting the hot key under traffic and verifying ~1 DB rebuild
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF with the Little's Law worked example, technique comparison, and interview answers: [SD-F-010.pdf](https://backendroadmap.com/notes/system-design/SD-F-010.pdf).
+Download these notes as a printable PDF with the Little's Law worked example, technique comparison, and interview answers: [SD-F-010.pdf](/notes/system-design/SD-F-010.pdf).
 
 ---
 
@@ -597,7 +677,7 @@ Download these notes as a printable PDF with the Little's Law worked example, te
 - [Vattani et al. — Optimal Probabilistic Cache Stampede Prevention (VLDB 2015)](https://www.vldb.org/pvldb/vol8/p886-vattani.pdf)
 - [Go docs — golang.org/x/sync/singleflight](https://pkg.go.dev/golang.org/x/sync/singleflight)
 - [RFC 5861 — HTTP Cache-Control Extensions for Stale Content](https://datatracker.ietf.org/doc/html/rfc5861)
-- [backendroadmap.com — SD-F-011 Cache Penetration and Avalanche](https://backendroadmap.com/notes/system-design/SD-F-011.pdf)
+- [SD-F-011 Cache Penetration and Avalanche](/notes/system-design/SD-F-011.pdf)
 
 ---
 

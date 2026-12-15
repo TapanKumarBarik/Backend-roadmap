@@ -1,15 +1,34 @@
 # Lesson 02: Cache-Aside (Lazy Loading) — Reads, Writes & Why Delete on Write
 
-> **Prerequisites:** [Lesson 01: Why Cache and Where](../01-why-cache-and-where/README.md).  
-> **Estimated Reading Time:** 28–35 minutes  
-> **Target Audience:** Backend engineers wiring Redis beside Postgres, and interview candidates who must walk the read/write path and the delete-on-write race.  
-> **Free PDF Notes:** [Download SD-F-002.pdf](https://backendroadmap.com/notes/system-design/SD-F-002.pdf)
+<!-- hero: hld -->
+**Track 07: Caching · Lesson 2 of 19** · Prerequisites: [Lesson 01: Why Cache and Where](../01-why-cache-and-where/README.md)
 
-> [!NOTE]
-> **In one line:** In cache-aside the application owns the cache logic. On a read it checks the cache and, on a miss, loads from the database and stores the result with a TTL. On a write it updates the database and then deletes the cache key. It is the most common caching pattern; its traps are the stale window, races, and cold-start behaviour.
+> [!sixty]
+> 1. **The application owns the cache in cache-aside.** On a read, check Redis first; on a miss, query the DB, `SET` the value with a TTL, and return it.
+> 2. **Lazy loading keeps only the working set in RAM.** Nothing is preloaded at startup—data enters the cache only when requested, saving memory at the cost of a slow first read per key.
+> 3. **On write, update the DB first, then `DEL` the key.** Never `SET` the new value on write: concurrent writers can arrive at Redis out of order and leave an older value cached.
+> 4. **Always pair invalidation with a jittered TTL.** A ±10–20% jitter spreads out expirations, while the TTL bounds staleness if a `DEL` fails or a rare read-write race writes back stale data.
+> 5. **Fail open with short cache timeouts.** If Redis hangs or crashes, time out in milliseconds and fall back to the DB behind rate limits or a circuit breaker rather than stalling every request.
 
 > [!TIP]
-> **The Golden Rule of Cache-Aside:** *Database first, then DELETE the key — never SET the new value on write.* Always attach a TTL with jitter, and make every write path invalidate the same keys.
+> **Free PDF Notes:** [Download SD-F-002.pdf](/notes/system-design/SD-F-002.pdf)
+
+## Roadmap
+
+Cache-aside is the default caching pattern for Redis and Memcached because it works with any database and keeps the cache disposable.
+
+After this lecture you will be able to:
+- Trace the exact read-hit, read-miss, and write-invalidation sequences in cache-aside.
+- Explain why `UPDATE DB` followed by `DEL key` beats `SET key` on concurrent writes.
+- Identify the read-miss vs. write-delete race window and bound it with TTLs, double-delete, or versioning.
+- Add ±10–20% TTL jitter to prevent synchronized expiration spikes.
+- Configure short timeouts and fail-open behavior so a Redis outage does not hang your application.
+
+> [!key]
+> In cache-aside, the application checks the cache on reads (filling misses lazily with a jittered TTL) and updates the database first then deletes the cache key on writes, trading a brief stale window and cold-start misses for simplicity and resilience.
+
+> [!model]
+> **Why `DEL` beats `SET` on write:** Two concurrent writers (`W1` then `W2`) can commit to the database in order `W1 -> W2`, yet hit Redis in reverse order `W2 -> W1`. `SET` leaves `W1`'s stale value in Redis until TTL expiry; `DEL` is idempotent and forces the next reader to load the authoritative `W2` row.
 
 ---
 
@@ -560,28 +579,88 @@ Keys loaded together expire together and cause a burst of misses. A random sprea
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Walk through the read and write paths of cache-aside.**  
+> On a read, the app queries Redis; on a hit it returns immediately, and on a miss it queries the database, writes the result to Redis with a jittered TTL, and returns it. On a write, it updates the database first and then sends `DEL` to Redis so the next reader reloads fresh data.
+
+> [!interview]
+> **Why do we `DEL` the cache key on write instead of `SET`ting the new value?**  
+> Concurrent writes can interleave differently at the database and the cache, leaving an older write's value stuck in Redis until the TTL expires. Deleting the key is idempotent and also avoids populating the cache with writes that nobody reads.
+
+> [!interview]
+> **What race condition still exists with update-DB-then-delete, and how do you bound it?**  
+> A reader can miss, read an old row from the DB, pause, let a writer update the DB and `DEL` the key, and then resume and `SET` the stale row into Redis. You bound this with a finite TTL, and optionally reduce it with delayed double-delete, versioned values, or Memcache leases.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Cache-Aside Quiz](/practice/quizzes/cache-aside/).
+
+<details>
+<summary><strong>1. Why is cache-aside also called lazy loading?</strong></summary>
+
+Data is never preloaded into the cache; entries are populated only when a read request actually misses on them, keeping memory focused on the active working set.
+</details>
+
+<details>
+<summary><strong>2. Why must you update the database before deleting the cache key?</strong></summary>
+
+If you delete first and crash or get preempted before updating the DB, a concurrent reader will miss and immediately refill the cache with the old database value. Updating the DB first ensures the source of truth is authoritative.
+</details>
+
+<details>
+<summary><strong>3. What happens if a background cron job updates a product price in Postgres without deleting the Redis key?</strong></summary>
+
+Users will see the stale cached price until the key's TTL expires. Every write path (web handlers, admin tools, batch jobs) must invalidate the same key, or you must use CDC (Change Data Capture) from the DB log.
+</details>
+
+<details>
+<summary><strong>4. Why add ±10–20% jitter to cache TTLs?</strong></summary>
+
+Keys loaded in a batch or during a warm-up would otherwise expire at the exact same second, causing a synchronized burst of database misses.
+</details>
+
+<details>
+<summary><strong>5. What should your application do when Redis times out during a peak read?</strong></summary>
+
+Fail open with a short timeout (e.g., 5–20 ms), log/metric the error, and fall back to the database—protected by circuit breakers and rate limits so the DB isn't overwhelmed.
+</details>
+
+<details>
+<summary><strong>6. What is the main operational downside of cache-aside compared to read-through?</strong></summary>
+
+The application owns the miss-loading and invalidation code, so every service or writer that touches the data must implement the exact same key naming and deletion logic.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    CACHE-ASIDE — CHEAT SHEET (SD-F-002)
-====================================================================================================
-READ       cache → (miss) DB → SET with TTL(+jitter) → return
-WRITE      DB first, then DELETE key  |  never SET new value on write path
-TTL        always; jitter ±10–20%; bounds every staleness mode
-RACES      tiny stale window; late write-back → delayed double delete / versions / leases
-WRITERS    every path must invalidate (web, jobs, scripts) or CDC
-FAILURE    short Redis timeout; fail open to DB; know cold-cache / cache-down capacity
-COMPARE    vs read-through: you own loader; works with plain Redis/Memcached
-ANTI       SET-on-write · delete-before-DB · no TTL · hang on Redis · forgotten job writers
-====================================================================================================
-```
+> [!cheatsheet] Cache-Aside (Lazy Loading) — Master Cheat Sheet
+> ### 1. Core Read & Write Paths
+> - **Read:** `GET key` $\to$ hit? return $\to$ miss? `SELECT` DB $\to$ `SET key val EX ttl+jitter` $\to$ return.
+> - **Write:** `UPDATE` DB first $\to$ `DEL key` (never `SET` new value on write).
+>
+> ### 2. Failure Modes & Mitigations
+> - **Stale write-back race:** Reader misses, writer updates + deletes, reader `SET`s old row $\to$ bound with TTL, delayed double-delete, or versioned keys.
+> - **Forgotten writers:** Batch jobs / admin scripts skip `DEL` $\to$ centralize write helpers or use CDC.
+> - **Synchronized expiry:** Keys expire together $\to$ add ±10–20% TTL jitter.
+> - **Redis outage:** Never hang on Redis $\to$ short timeout + fail open to rate-limited DB.
+>
+> ### 3. Production Checklist
+> - [ ] Every `SET` includes an explicit TTL with jitter
+> - [ ] Version key prefixes (e.g., `product:v1:42`) for safe schema changes
+> - [ ] Every write path (API, worker, migration) invalidates the same key
+> - [ ] Redis client uses short connect/read timeouts and fails open
 
 ---
 
 ## Free PDF notes
 
-[SD-F-002.pdf](https://backendroadmap.com/notes/system-design/SD-F-002.pdf)
+[SD-F-002.pdf](/notes/system-design/SD-F-002.pdf)
 
 ---
 

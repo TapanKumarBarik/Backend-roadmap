@@ -1,15 +1,34 @@
 # Lesson 04: Write-Behind vs Write-Around Caching — Speed vs Durability
 
-> **Prerequisites:** [Lesson 03: Read-Through vs Write-Through](../03-read-through-vs-write-through-caching/README.md).  
-> **Estimated Reading Time:** 28–35 minutes  
-> **Target Audience:** Engineers absorbing write spikes (counters, analytics) without melting the database — and knowing when loss is unacceptable.  
-> **Free PDF Notes:** [Download SD-F-004.pdf](https://backendroadmap.com/notes/system-design/SD-F-004.pdf)
+<!-- hero: hld -->
+**Track 07: Caching · Lesson 4 of 19** · Prerequisites: [Lesson 03: Read-Through vs Write-Through](../03-read-through-vs-write-through-caching/README.md)
 
-> [!NOTE]
-> **In one line:** Write-behind acknowledges writes from the cache and flushes them to the database later in batches (very fast, can lose the last few seconds); write-around writes straight to the database and skips the cache so write-heavy, rarely-read data doesn't push hot data out.
+> [!sixty]
+> 1. **Write-behind acknowledges writes from RAM and flushes to the DB asynchronously.** Batching and coalescing can turn 500,000 increments into 100 row updates, slashing DB write load.
+> 2. **Write-behind trades durability for speed.** Unflushed writes in the risk window are lost if the cache crashes—use it for views, likes, and analytics, never for payments, balances, or orders.
+> 3. **Atomic take-and-reset (`GETDEL` / Lua) is mandatory when flushing counters.** A non-atomic `GET` followed by `DEL` or `SET 0` silently erases increments that arrive in between.
+> 4. **Write-around writes straight to the DB and skips the cache.** It prevents bulk imports, audit logs, and cold writes from polluting the cache and evicting your hot working set.
+> 5. **The cost of write-around is a cold first read.** Any newly written record that *is* read soon after will miss once before lazy loading populates the cache.
 
 > [!TIP]
-> **The Golden Rule of Write Patterns:** *Write-behind for numbers people look at; never for numbers people are billed on. Write-around for cold writes that would pollute the cache.*
+> **Free PDF Notes:** [Download SD-F-004.pdf](/notes/system-design/SD-F-004.pdf)
+
+## Roadmap
+
+Write-behind and write-around sit at opposite ends of the caching write spectrum: one buffers hot writes in memory for speed, and the other bypasses the cache entirely to protect hit ratios.
+
+After this lecture you will be able to:
+- Decide when write-behind coalescing is safe versus when unflushed data loss is unacceptable.
+- Design a safe counter-flushing pipeline using atomic `GETDEL`/Lua, single-flusher ownership, and failure re-addition.
+- Harden write-behind durability using AOF `everysec`, replicas, or a durable log like Kafka.
+- Use write-around to prevent bulk imports and write-heavy logs from evicting hot cached data.
+- Compare write-behind against a durable message queue for absorbing write spikes.
+
+> [!key]
+> Write-behind buffers and coalesces writes in the cache before flushing in batches to the database (high speed, bounded loss risk), while write-around writes directly to the database and skips the cache to prevent cold writes from polluting hot memory.
+
+> [!pitfall]
+> **Never run a non-atomic `GET` then `SET 0` in a write-behind flusher.** Any `INCR` arriving between `GET` and `SET 0` is permanently erased. Always claim deltas atomically with `GETDEL` or a Lua script, and re-add the delta if the DB flush fails.
 
 ---
 
@@ -458,26 +477,89 @@ Both smooth bursts. A durable queue is safer; write-behind in cache is faster bu
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **When is write-behind caching acceptable, and when is it dangerous?**  
+> Write-behind is great for high-rate, loss-tolerant writes like view counters, likes, analytics, and rate-limiters where coalescing cuts DB writes dramatically. It is dangerous for financial balances, orders, billing, or inventory because unflushed writes in memory can be lost on a crash.
+
+> [!interview]
+> **Why must a write-behind counter flusher read and reset atomically?**  
+> If a worker runs `GET key` and then `SET key 0` (or `DEL`), any `INCR` that arrives between those two commands is wiped out. Using `GETDEL` or a Lua script atomically claims the accumulated delta without dropping concurrent increments.
+
+> [!interview]
+> **A nightly 20M-row bulk import made the entire site slow all morning. Why, and how do you fix it?**  
+> The import ran through write-through (or populated the cache), flooding RAM with 20M cold rows and evicting the hot working set (cache pollution). Switch the import to write-around (DB only, invalidate if updating existing keys) and warm hot keys afterward if needed.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Write-Behind vs Write-Around Quiz](/practice/quizzes/cache-write-behind-vs-write-around/).
+
+<details>
+<summary><strong>1. How does write-behind reduce database write QPS by orders of magnitude?</strong></summary>
+
+Through batching and coalescing: 500,000 increments across 100 videos over 10 seconds collapse into just 100 row updates in a single batched flush.
+</details>
+
+<details>
+<summary><strong>2. What is the "risk window" in write-behind caching?</strong></summary>
+
+The interval between acknowledging a write in the cache and flushing it to durable database storage—data written in that window is at risk if the cache node crashes.
+</details>
+
+<details>
+<summary><strong>3. How can you narrow the durability gap in Redis write-behind without losing write speed?</strong></summary>
+
+Enable Redis AOF (`appendfsync everysec` bounds loss to ~1 second), add replication, shorten flush intervals, or place a durable log like Kafka in front for billing-grade streams.
+</details>
+
+<details>
+<summary><strong>4. Why does write-around pair well with audit logs and bulk imports?</strong></summary>
+
+Those writes are rarely read immediately. Writing straight to the DB skips the cache and avoids evicting hot working-set keys.
+</details>
+
+<details>
+<summary><strong>5. What is the main trade-off of write-around for edit-then-read workflows?</strong></summary>
+
+Because the write skips the cache, the very first read after a write is guaranteed to be a cache miss (and you must still invalidate any old cached entry for updated records).
+</details>
+
+<details>
+<summary><strong>6. What happens if a write-behind flusher crashes after `GETDEL` but before committing to Postgres?</strong></summary>
+
+The claimed delta is lost unless the worker wraps the DB write in a transaction/idempotent retry and re-adds (`INCRBY`) the delta back to Redis on failure.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    WRITE-BEHIND / WRITE-AROUND — CHEAT SHEET (SD-F-004)
-====================================================================================================
-WRITE-BEHIND  cache → ack → flush DB later (coalesce); risk = unflushed loss
-GOOD FOR      views, likes, analytics, rate limits   | BAD FOR money/orders/balances
-FLUSH         GETDEL/Lua atomic; retry+put-back; AOF/Kafka for durability ladder
-WRITE-AROUND  DB only + invalidate; protects hit ratio from cold writes / imports
-TRADE-OFF     first read after write misses
-ANTI          write-behind billing · non-atomic reset · multi-flusher · WT bulk import
-====================================================================================================
-```
+> [!cheatsheet] Write-Behind vs Write-Around — Master Cheat Sheet
+> ### 1. Write-Behind (Write-Back)
+> - **Flow:** App $\to$ Cache (ack immediately) $\to$ async batch flush to DB every few seconds.
+> - **Superpower:** Coalesces many updates to the same key (e.g., 500k `INCR` $\to$ 100 rows).
+> - **Safe for:** Views, likes, analytics, rate limits, leaderboards.
+> - **Never for:** Payments, orders, inventory, billing.
+>
+> ### 2. Write-Around
+> - **Flow:** App $\to$ DB directly (plus `DEL key` if updating an existing cached record).
+> - **Superpower:** Prevents bulk imports and cold writes from causing cache pollution.
+> - **Trade-off:** First read after a write is always a miss.
+>
+> ### 3. Flusher Safety Checklist
+> - [ ] Claim counter deltas atomically (`GETDEL` or Lua), never `GET` + `DEL`
+> - [ ] Re-add deltas on DB flush failure and ensure single-flusher / idempotency
+> - [ ] Bound loss with AOF `everysec`, replicas, or Kafka for critical streams
+> - [ ] Use write-around for bulk imports so hot working sets stay in RAM
 
 ---
 
 ## Free PDF notes
 
-[SD-F-004.pdf](https://backendroadmap.com/notes/system-design/SD-F-004.pdf)
+[SD-F-004.pdf](/notes/system-design/SD-F-004.pdf)
 
 ---
 

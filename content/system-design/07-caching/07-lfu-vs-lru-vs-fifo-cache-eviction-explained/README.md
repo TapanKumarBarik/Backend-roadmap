@@ -1,15 +1,36 @@
 # Lesson 07: LFU vs LRU vs FIFO Cache Eviction (and TinyLFU) Explained
 
-> **Prerequisites:** [Lesson 06: LRU Cache Explained](../06-lru-cache-explained/README.md) and [Track: Caching](../README.md) overview.  
-> **Estimated Reading Time:** 28–35 minutes  
-> **Target Audience:** Backend engineers fighting cache pollution from crawlers and batch jobs, choosing Redis/Caffeine eviction policies, and comparing LRU vs LFU in interviews.  
-> **Free PDF Notes:** [Download SD-F-007.pdf](https://backendroadmap.com/notes/system-design/SD-F-007.pdf)
+<!-- hero: hld -->
+**Track 07: Caching · Lesson 7 of 19** · Prerequisites: [Lesson 06: LRU Cache Explained](../06-lru-cache-explained/README.md) and [Track: Caching](../README.md)
 
-> [!NOTE]
-> **In one line:** LFU evicts the least frequently used entry, so long-term popular items survive scans and one-off bursts (but needs decay so old popularity fades); FIFO evicts the oldest entry and is cheap but ignores use; modern caches such as TinyLFU combine frequency and recency to resist cache pollution.
+> [!sixty]
+> 1. **LRU tracks recency; LFU tracks frequency; FIFO tracks insertion age.** LRU is the default for recency-driven workloads (sessions), while LFU protects long-term popular items from one-time scans.
+> 2. **Cache pollution happens when one-off scans flush hot data.** A nightly batch job or web crawler reading 1M items once pushes best-sellers out of an LRU cache; LFU and TinyLFU resist this because single-hit items have low frequency.
+> 3. **Pure LFU suffers from stale popularity without decay.** Items that were viral last month keep high counts and block new hot items—Redis solves this with an 8-bit logarithmic counter and `lfu-decay-time`.
+> 4. **FIFO is cheap and lock-friendly when entries have uniform value.** With zero read-path pointer updates, FIFO (and modern S3-FIFO variants) shines for TTL-bound or uniform workloads.
+> 5. **W-TinyLFU combines a small LRU window with a Count-Min Sketch admission filter.** Used in Caffeine and Ristretto, it admits new candidates only if their estimated frequency beats the eviction victim.
 
 > [!TIP]
-> **The Golden Rule of Eviction:** Default to LRU; switch to LFU when scans/crawlers pollute a stable catalogue; prefer W-TinyLFU for in-process caches — and always measure hit ratio before and after changing a policy.
+> **Free PDF Notes:** [Download SD-F-007.pdf](/notes/system-design/SD-F-007.pdf)
+
+## Roadmap
+
+Choosing an eviction policy is choosing what kind of access history your cache remembers when memory runs out.
+
+After this lecture you will be able to:
+- Compare LRU, LFU, FIFO, and W-TinyLFU across hit ratio, scan resistance, and memory overhead.
+- Explain why pure LFU requires counter decay (`lfu-decay-time`) and how Redis packs frequency into an 8-bit logarithmic counter.
+- Describe how W-TinyLFU uses a ~1% LRU window and a Count-Min Sketch admission filter to stop one-hit wonders.
+- Select the right Redis `maxmemory-policy` (`allkeys-lru`, `allkeys-lfu`, `volatile-*`) for shared vs. dedicated caches.
+- Validate eviction policy changes using shadow/replay traffic before rolling them to production.
+
+> [!key]
+> LRU evicts by recency (great for sessions, vulnerable to scans), LFU evicts by frequency with decay (scan-resistant for stable catalogs), FIFO evicts by age cheaply, and W-TinyLFU pairs a small LRU window with a Count-Min Sketch admission filter for near-optimal hit ratios.
+
+<!-- play: cache-eviction-lab -->
+
+> [!pitfall]
+> **Never blame the eviction policy for an undersized cache.** Switching from LRU to LFU or TinyLFU cannot rescue a cache that is smaller than the active working set—measure evictions and hit ratio, and size RAM first.
 
 ---
 
@@ -556,30 +577,88 @@ Eviction removes entries because memory is full, by policy. Expiry removes them 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **When does LFU beat LRU, and what problem does pure LFU have?**  
+> LFU beats LRU when popularity is stable over time and one-off scans or crawlers would otherwise flush hot items out of an LRU cache. Pure LFU's flaw is that old viral items keep huge counts forever and block new hot items—which is fixed by counter decay (like Redis `lfu-decay-time`).
+
+> [!interview]
+> **How does W-TinyLFU (used in Caffeine) achieve both scan resistance and burst adaptability?**  
+> New items first enter a tiny (~1%) LRU window to absorb short-term bursts. When evicted from that window, TinyLFU compares the candidate's estimated frequency in a Count-Min Sketch against the victim in the main cache—rejecting one-hit wonders before they pollute the main area.
+
+> [!interview]
+> **Why does Redis use an 8-bit logarithmic counter for LFU instead of an exact integer?**  
+> An 8-bit field fits inside Redis's existing per-object metadata without extra memory overhead, yet probabilistic logarithmic increments (`lfu-log-factor 10`) can represent millions of hits while decaying smoothly over idle time.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question LFU vs LRU vs FIFO Quiz](/practice/quizzes/cache-lfu-vs-lru-vs-fifo/).
+
+<details>
+<summary><strong>1. A nightly batch job scans 1M cold products once each, tanking your LRU hit ratio. Why does LFU survive?</strong></summary>
+
+Each scanned product has a frequency of 1, whereas best-sellers have high accumulated counts, so the one-time scan entries are evicted instead of the hot catalog items.
+</details>
+
+<details>
+<summary><strong>2. When is FIFO eviction an acceptable—or even preferable—choice?</strong></summary>
+
+When entries have roughly uniform value or short TTLs, because FIFO requires zero bookkeeping or lock contention on cache hits.
+</details>
+
+<details>
+<summary><strong>3. What role does the Count-Min Sketch play in TinyLFU?</strong></summary>
+
+It estimates key access frequencies in a compact, fixed-size bit array so TinyLFU can reject low-frequency candidates at admission time without storing per-key counters for evicted keys.
+</details>
+
+<details>
+<summary><strong>4. Which policy fits a user-session cache better: LRU or LFU?</strong></summary>
+
+LRU (with a TTL), because recently active sessions are the most likely to make the next request, regardless of how many total hits a session had hours ago.
+</details>
+
+<details>
+<summary><strong>5. If Redis shares an instance between permanent keys (no TTL) and cache keys (with TTL), which policy should you use?</strong></summary>
+
+`volatile-lru` or `volatile-lfu`, ensuring every cache key has a TTL so permanent keys are never evicted.
+</details>
+
+<details>
+<summary><strong>6. How should you validate switching an eviction policy in production?</strong></summary>
+
+Replay or shadow production traffic (including scan and burst windows) against both policies and compare hit ratio and p99 latency rather than guessing from averages.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    LFU / LRU / FIFO / TinyLFU  —  CHEAT SHEET (SD-F-007)
-====================================================================================================
-IN ONE LINE   Recency (LRU) vs frequency (LFU) vs age (FIFO); TinyLFU admits by estimated freq
-
-LRU           recency; fooled by scans
-LFU           frequency; resists pollution; needs decay
-FIFO          oldest inserted; no read bookkeeping; uniform/TTL-bound OK
-POLLUTION     unreused entries (scans, bots, one-off reports)
-REDIS         allkeys-lfu + lfu-log-factor 10 + lfu-decay-time 1
-TinyLFU       Count-Min admission; W-TinyLFU = +~1% LRU window (Caffeine)
-RULE          default LRU; LFU for stable+scans; measure hit ratio A/B
-ANTI          LFU no decay · FIFO on skew · shared bot cache · eviction ≠ expiry
-====================================================================================================
-```
+> [!cheatsheet] LFU vs LRU vs FIFO (and TinyLFU) — Master Cheat Sheet
+> ### 1. Policy Comparison
+> - **LRU:** Evicts least recently used. Great for sessions/recency; vulnerable to sequential scans.
+> - **LFU:** Evicts least frequently used. Resists scan pollution; requires decay so old hits age out.
+> - **FIFO:** Evicts oldest inserted. Zero read-path bookkeeping; good for uniform/TTL-bound items.
+> - **W-TinyLFU:** ~1% LRU window + Count-Min Sketch admission filter (Caffeine, Ristretto).
+>
+> ### 2. Redis LFU Tuning
+> - **Policy:** `allkeys-lfu` (dedicated cache) or `volatile-lfu` (shared with permanent keys).
+> - **Knobs:** `lfu-log-factor 10` (8-bit probabilistic counter) + `lfu-decay-time 1` (minutes to decay).
+>
+> ### 3. Selection Checklist
+> - [ ] Default to LRU for recency-heavy workloads; switch to LFU when bots/scans pollute
+> - [ ] Enable counter decay whenever using LFU
+> - [ ] Use W-TinyLFU for in-process JVM/Go caches (Caffeine/Ristretto)
+> - [ ] Shadow-test policy changes across both steady-state and scan traffic
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF with the policy comparison table, W-TinyLFU diagram, and interview answers: [SD-F-007.pdf](https://backendroadmap.com/notes/system-design/SD-F-007.pdf).
+Download these notes as a printable PDF with the policy comparison table, W-TinyLFU diagram, and interview answers: [SD-F-007.pdf](/notes/system-design/SD-F-007.pdf).
 
 ---
 
@@ -588,7 +667,7 @@ Download these notes as a printable PDF with the policy comparison table, W-Tiny
 - [Einziger, Friedman, Manes — TinyLFU: A Highly Efficient Cache Admission Policy](https://arxiv.org/abs/1512.00727)
 - [Redis docs — Using Redis as an LRU/LFU cache](https://redis.io/docs/latest/develop/reference/eviction/)
 - [Yang et al. — FIFO queues are all you need for cache eviction (SOSP 2023)](https://dl.acm.org/doi/10.1145/3600006.3613147)
-- [backendroadmap.com — SD-F-008 Cache Invalidation Strategies](https://backendroadmap.com/notes/system-design/SD-F-008.pdf)
+- [SD-F-008 Cache Invalidation Strategies](/notes/system-design/SD-F-008.pdf)
 
 ---
 

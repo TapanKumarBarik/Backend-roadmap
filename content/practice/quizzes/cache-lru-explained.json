@@ -1,0 +1,215 @@
+{
+  "title": "LRU Cache Explained",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/07-caching/06-lru-cache-explained/README.md",
+  "description": "O(1) LRU cache with hash map + doubly linked list, sentinel nodes, Redis approximated LRU (allkeys-lru), thrashing, and thread safety.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What principle does an LRU (Least Recently Used) eviction policy bet on?",
+      "options": [
+        { "id": "a", "text": "Temporal locality: entries accessed recently are likely to be accessed again soon" },
+        { "id": "b", "text": "Entries inserted first are always the most valuable" },
+        { "id": "c", "text": "Keys with longer names should be evicted first" },
+        { "id": "d", "text": "Only keys without a TTL should be evicted" }
+      ],
+      "answer": ["a"],
+      "explanation": "LRU evicts the entry unused for the longest time, assuming recent use predicts near-future use."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which two data structures are combined to implement an exact LRU cache with $O(1)$ `get` and `put`?",
+      "options": [
+        { "id": "a", "text": "A hash map (key -> node) and a doubly linked list ordered by recency" },
+        { "id": "b", "text": "A binary search tree and a stack" },
+        { "id": "c", "text": "A hash map and a singly linked list" },
+        { "id": "d", "text": "Two arrays sorted by key name" }
+      ],
+      "answer": ["a"],
+      "explanation": "The hash map gives O(1) lookup to any node, and the doubly linked list gives O(1) removal and promotion to head."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does an $O(1)$ LRU cache require a doubly linked list rather than a singly linked list?",
+      "options": [
+        { "id": "a", "text": "To unlink an arbitrary middle node in $O(1)$, you need a direct `prev` pointer to its predecessor" },
+        { "id": "b", "text": "Singly linked lists cannot store strings" },
+        { "id": "c", "text": "Doubly linked lists use half as much memory per node" },
+        { "id": "d", "text": "Hash maps only accept doubly linked list nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a `prev` pointer, finding the predecessor of a middle node during `get` would require an O(n) traversal."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In a capacity-3 LRU cache, you run `put(A)`, `put(B)`, `put(C)`, `get(A)`, `put(D)`. Which key is evicted?",
+      "options": [
+        { "id": "a", "text": "B" },
+        { "id": "b", "text": "A" },
+        { "id": "c", "text": "C" },
+        { "id": "d", "text": "D" }
+      ],
+      "answer": ["a"],
+      "explanation": "After put(A, B, C), order is C->B->A. `get(A)` promotes A to MRU (A->C->B), so `put(D)` evicts the LRU tail B."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why do clean LRU implementations use dummy sentinel head and tail nodes?",
+      "options": [
+        { "id": "a", "text": "They eliminate null/empty-list edge cases when inserting or unlinking nodes" },
+        { "id": "b", "text": "They double the cache capacity automatically" },
+        { "id": "c", "text": "They replace the need for a hash map" },
+        { "id": "d", "text": "They add TTL expiration to linked list nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "With dummy head and tail sentinels, every real node always has non-null `prev` and `next` pointers."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What bug occurs if `put` evicts the tail node from the doubly linked list without removing its key from the hash map?",
+      "options": [
+        { "id": "a", "text": "The structures drift apart: memory leaks and subsequent `get` calls return stale evicted nodes" },
+        { "id": "b", "text": "The doubly linked list sorts itself alphabetically" },
+        { "id": "c", "text": "Time complexity improves to O(0)" },
+        { "id": "d", "text": "Redis switches to LFU automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Eviction must atomically remove the victim from both the linked list and the hash map."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does Redis implement LRU eviction in production?",
+      "options": [
+        { "id": "a", "text": "Approximated LRU: it randomly samples `maxmemory-samples` (default 5) keys and evicts the least recently used among them" },
+        { "id": "b", "text": "It maintains an exact global doubly linked list across all keys" },
+        { "id": "c", "text": "It sorts all keys alphabetically on every write" },
+        { "id": "d", "text": "It only evicts keys when `FLUSHALL` is called" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sampling avoids storing two extra 64-bit pointers per key while achieving hit ratios very close to exact LRU."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Your Redis instance is full and writes fail with OOM errors. Which `maxmemory-policy` misconfiguration commonly causes this?",
+      "options": [
+        { "id": "a", "text": "`noeviction`, or `volatile-lru` when your cached keys have no TTLs set" },
+        { "id": "b", "text": "`allkeys-lru` with `maxmemory-samples 5`" },
+        { "id": "c", "text": "`allkeys-lfu`" },
+        { "id": "d", "text": "Setting `maxmemory` to 4 GB" }
+      ],
+      "answer": ["a"],
+      "explanation": "`noeviction` refuses writes when full, and `volatile-lru` can only evict keys with a TTL—if none have TTLs, writes fail."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is cache thrashing?",
+      "options": [
+        { "id": "a", "text": "Constant eviction of entries that are needed again shortly, caused by a cache smaller than the active working set" },
+        { "id": "b", "text": "Running `GET` and `PUT` concurrently on different keys" },
+        { "id": "c", "text": "Compressing JSON values before storing them in Redis" },
+        { "id": "d", "text": "Using sentinel nodes in a doubly linked list" }
+      ],
+      "answer": ["a"],
+      "explanation": "When capacity < working set, items are evicted before they can be reused, yielding high evictions and a terrible hit ratio."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the worst-case access pattern for an LRU cache of capacity $N$?",
+      "options": [
+        { "id": "a", "text": "A cyclic sequential scan over $N + 1$ items—every item is evicted right before it is requested again (0% hit ratio)" },
+        { "id": "b", "text": "Repeatedly reading the same 2 hot keys" },
+        { "id": "c", "text": "Writing 1 key once and reading it 1,000 times" },
+        { "id": "d", "text": "Reading keys with short TTLs" }
+      ],
+      "answer": ["a"],
+      "explanation": "A loop slightly larger than capacity evicts the oldest item right before the loop wraps back to it."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A nightly analytics job scans every product once, and the site is slow all morning. Why did LRU fail here?",
+      "options": [
+        { "id": "a", "text": "The one-time scan filled the LRU head and pushed best-sellers out the tail" },
+        { "id": "b", "text": "LRU cannot cache product IDs" },
+        { "id": "c", "text": "LRU crashed the database" },
+        { "id": "d", "text": "LRU only works for integer values" }
+      ],
+      "answer": ["a"],
+      "explanation": "LRU treats a single access as 'most recently used', making it vulnerable to scan pollution; LFU/TinyLFU or scan isolation helps."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which built-in Python data structure provides insertion/move-to-end ordering for a concise LRU implementation?",
+      "options": [
+        { "id": "a", "text": "`collections.OrderedDict` (with `move_to_end` and `popitem(last=False)`)" },
+        { "id": "b", "text": "`collections.deque` alone" },
+        { "id": "c", "text": "`set`" },
+        { "id": "d", "text": "`heapq` alone" }
+      ],
+      "answer": ["a"],
+      "explanation": "`OrderedDict` combines a hash table and doubly linked list under the hood, supporting O(1) `move_to_end` and `popitem`."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Using `@functools.lru_cache` in Python is a good substitute for Redis when you need a shared, TTL-expiring cache across multiple Gunicorn/Uvicorn workers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`functools.lru_cache` is per-process, has no built-in TTL, and cannot be invalidated across workers."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is an exact global doubly linked list usually avoided in very large multi-threaded in-process caches?",
+      "options": [
+        { "id": "a", "text": "Every read (`get`) mutates list pointers and requires synchronization, creating lock contention" },
+        { "id": "b", "text": "Doubly linked lists are O(n) on `get`" },
+        { "id": "c", "text": "CPUs cannot dereference pointers in multi-threaded code" },
+        { "id": "d", "text": "Java and Go forbid doubly linked lists" }
+      ],
+      "answer": ["a"],
+      "explanation": "Even reads must acquire a lock to move nodes to head; sharding or buffered/sampled policies (like Caffeine) avoid this contention."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How can you reduce lock contention in a thread-safe in-process LRU cache?",
+      "options": [
+        { "id": "a", "text": "Shard the cache by key hash into independent LRU segments, each with its own lock" },
+        { "id": "b", "text": "Remove the lock and ignore race conditions" },
+        { "id": "c", "text": "Store all keys in a single global array" },
+        { "id": "d", "text": "Disable `get` promotion" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharding distributes reads/writes across N locks, reducing contention by roughly N×."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In `put(key, value)` for an existing key in an LRU cache, what must happen?",
+      "options": [
+        { "id": "a", "text": "Update its value, move it to the MRU head, and do NOT evict another key (since size didn't grow)" },
+        { "id": "b", "text": "Evict the tail first, then insert a duplicate node" },
+        { "id": "c", "text": "Ignore the new value" },
+        { "id": "d", "text": "Clear the entire hash map" }
+      ],
+      "answer": ["a"],
+      "explanation": "Updating an existing key keeps total item count unchanged, so no eviction should occur."
+    }
+  ]
+}

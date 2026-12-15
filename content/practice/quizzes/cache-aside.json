@@ -1,0 +1,213 @@
+{
+  "title": "Cache-Aside (Lazy Loading)",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/07-caching/02-cache-aside/README.md",
+  "description": "Cache-aside read/write flows, lazy loading, delete-on-write vs set-on-write races, TTL jitter, double delete, and fail-open resilience.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the cache-aside pattern, which component is responsible for checking the cache and loading from the database on a miss?",
+      "options": [
+        { "id": "a", "text": "The application code" },
+        { "id": "b", "text": "Redis itself via a built-in SQL driver" },
+        { "id": "c", "text": "The client browser" },
+        { "id": "d", "text": "The load balancer" }
+      ],
+      "answer": ["a"],
+      "explanation": "In cache-aside, the application owns both the cache lookup/fill on reads and the invalidation on writes."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is cache-aside referred to as 'lazy loading'?",
+      "options": [
+        { "id": "a", "text": "Data is loaded into the cache only when it is first requested, not preloaded in advance" },
+        { "id": "b", "text": "The cache waits 5 seconds before returning hits" },
+        { "id": "c", "text": "Writes are queued and flushed to the database once an hour" },
+        { "id": "d", "text": "Keys never expire once written" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only requested keys enter the cache, keeping memory focused on the active working set."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "On a write in cache-aside, what is the standard sequence of operations?",
+      "options": [
+        { "id": "a", "text": "Update the database first, then DELETE the cache key" },
+        { "id": "b", "text": "SET the new value in the cache first, then update the database" },
+        { "id": "c", "text": "DELETE the cache key first, then update the database" },
+        { "id": "d", "text": "Update the cache only and let TTL sync the database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Updating the database first preserves the source of truth, and deleting the cache key forces the next read to load fresh data."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is `DEL key` preferred over `SET key new_val` on the write path?",
+      "options": [
+        { "id": "a", "text": "Concurrent writers can reach the cache out of order and leave an older value cached; DEL is idempotent and avoids caching unread writes" },
+        { "id": "b", "text": "Redis does not support the SET command after a SQL UPDATE" },
+        { "id": "c", "text": "DEL automatically updates all browser caches" },
+        { "id": "d", "text": "SET cannot accept a TTL argument" }
+      ],
+      "answer": ["a"],
+      "explanation": "If Writer 1 commits before Writer 2 in the DB but arrives at Redis after Writer 2, SET leaves Writer 1's stale value cached."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What goes wrong if you delete the cache key BEFORE updating the database?",
+      "options": [
+        { "id": "a", "text": "A concurrent reader can miss and refill the cache with the old database value before the update commits" },
+        { "id": "b", "text": "The database refuses the UPDATE statement" },
+        { "id": "c", "text": "Redis deletes the entire keyspace" },
+        { "id": "d", "text": "TTL jitter is disabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deleting before committing opens a wide window for a concurrent reader to cache the pre-update value."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Even with 'update DB, then DELETE key', what rare race can still leave stale data in the cache?",
+      "options": [
+        { "id": "a", "text": "A reader misses and reads the old DB row, pauses while a writer updates DB and deletes the key, then resumes and SETs the old row" },
+        { "id": "b", "text": "Two cache hits happen in the same millisecond" },
+        { "id": "c", "text": "A key with a TTL expires early" },
+        { "id": "d", "text": "A reader reads from the cache twice" }
+      ],
+      "answer": ["a"],
+      "explanation": "This late write-back race is why every cached key must still carry a TTL (and optionally use double-delete, versioning, or leases)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why do we add ±10–20% random jitter to cache TTLs?",
+      "options": [
+        { "id": "a", "text": "To spread out expirations so keys loaded together do not expire simultaneously and spike the DB" },
+        { "id": "b", "text": "To encrypt cache keys against enumeration" },
+        { "id": "c", "text": "To double the amount of RAM Redis can address" },
+        { "id": "d", "text": "To eliminate the need for cache invalidation on writes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Jitter desynchronizes TTL expirations and smooths out database miss load."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is 'delayed double delete'?",
+      "options": [
+        { "id": "a", "text": "Deleting the cache key after the DB update, waiting briefly, and deleting it again to clear any late stale write-back" },
+        { "id": "b", "text": "Running two SQL DELETE statements on the database" },
+        { "id": "c", "text": "Deleting the key from both primary and replica DBs" },
+        { "id": "d", "text": "Setting TTL to 0 twice in a row" }
+      ],
+      "answer": ["a"],
+      "explanation": "A short delayed second delete cleans up a stale value written by an in-flight reader that raced with the write."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A user updates their profile and immediately sees the old profile. Which is the LEAST likely cause?",
+      "options": [
+        { "id": "a", "text": "TTL jitter was set to ±15%" },
+        { "id": "b", "text": "A write path forgot to DEL the cache key or used a different key format" },
+        { "id": "c", "text": "Read-replica lag caused a miss-fill from a stale replica" },
+        { "id": "d", "text": "A late write-back race wrote the old value after DEL" }
+      ],
+      "answer": ["a"],
+      "explanation": "TTL jitter only varies expiry duration slightly; stale reads after a write point to missed invalidation, mismatched keys, replica lag, or write-back races."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does 'fail open' mean when Redis becomes unreachable in a cache-aside setup?",
+      "options": [
+        { "id": "a", "text": "Time out quickly on Redis errors and fall back to querying the database (with rate limits / circuit breakers)" },
+        { "id": "b", "text": "Return HTTP 500 for every request until Redis is manually restarted" },
+        { "id": "c", "text": "Block all application threads indefinitely waiting for Redis" },
+        { "id": "d", "text": "Flush the database to match the empty cache" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because the cache is disposable, failing open with short timeouts keeps the service available using the database."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Cache-aside guarantees strong consistency (linearizable reads) across all application replicas.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Cache-aside is eventually consistent; there is always a brief stale window between DB commit and cache deletion plus rare race windows."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why should cache keys include a schema/format version prefix such as `product:v1:42`?",
+      "options": [
+        { "id": "a", "text": "So deploying a new payload shape (`v2`) does not crash or corrupt old code reading `v1` during rolling deploys" },
+        { "id": "b", "text": "Because Redis refuses keys without `:v1:`" },
+        { "id": "c", "text": "To bypass TTL expiration" },
+        { "id": "d", "text": "To make keys longer so they hash better" }
+      ],
+      "answer": ["a"],
+      "explanation": "Versioned key prefixes allow old and new application versions to coexist safely without deserialization errors."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How can Change Data Capture (CDC) help in a cache-aside architecture?",
+      "options": [
+        { "id": "a", "text": "It streams database commit events to an invalidator so keys are deleted even when batch jobs or other services forget" },
+        { "id": "b", "text": "It replaces the database with Redis" },
+        { "id": "c", "text": "It eliminates the need for a database primary key" },
+        { "id": "d", "text": "It pre-warms browser caches automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "CDC tails the DB transaction log (e.g., Debezium) and triggers cache deletes reliably across all write sources."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the main disadvantage of cache-aside on a cold cache?",
+      "options": [
+        { "id": "a", "text": "The first request for every key misses and pays the full database round-trip latency" },
+        { "id": "b", "text": "It writes every database mutation synchronously to disk twice" },
+        { "id": "c", "text": "It cannot work with Redis or Memcached" },
+        { "id": "d", "text": "It caches keys that are never read" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lazy loading means cold keys always incur a miss penalty on their first access."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "If you always delete the cache key on every write, you no longer need to attach a TTL to cached entries.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A delete can fail (network blip, crash) or lose a race; a TTL is the safety net that bounds staleness."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Compared to read-through caching, what is a key operational trade-off of cache-aside?",
+      "options": [
+        { "id": "a", "text": "The application owns the loader/invalidation logic and must keep it consistent across callers, though it works with any plain cache" },
+        { "id": "b", "text": "Cache-aside requires a specialized database plugin in Redis" },
+        { "id": "c", "text": "Cache-aside cannot be used with PostgreSQL" },
+        { "id": "d", "text": "Cache-aside preloads the entire database on startup" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cache-aside works with plain Redis/Memcached, but the app must centralize its read/invalidate helper so callers don't drift."
+    }
+  ]
+}

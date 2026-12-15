@@ -1,15 +1,34 @@
 # Lesson 09: Cache Consistency — Stale Sets, Double Delete & Memcache Leases
 
-> **Prerequisites:** [Lesson 08: Cache Invalidation Strategies](../08-cache-invalidation-strategies/README.md) and [Track: Caching](../README.md) overview.  
-> **Estimated Reading Time:** 28–35 minutes  
-> **Target Audience:** Backend engineers closing the late write-back race, avoiding replica-lag fills, and stating explicit staleness bounds in design reviews.  
-> **Free PDF Notes:** [Download SD-F-009.pdf](https://backendroadmap.com/notes/system-design/SD-F-009.pdf)
+<!-- hero: hld -->
+**Track 07: Caching · Lesson 9 of 19** · Prerequisites: [Lesson 08: Cache Invalidation Strategies](../08-cache-invalidation-strategies/README.md) and [Track: Caching](../README.md)
 
-> [!NOTE]
-> **In one line:** A slow reader can write an old value into the cache after a writer's delete, and without a TTL it stays forever. Prevent it with delete-after-write, TTLs, delayed double delete, versioned writes and leases (the Facebook memcache approach), and then decide explicitly how much staleness each kind of data may have.
+> [!sixty]
+> 1. **A slow reader can poison the cache forever without a TTL.** If a reader misses, reads old row `v1`, pauses while a writer commits `v2` and deletes the key, and then runs `SET v1`, that stale value sticks until TTL expiry.
+> 2. **Follow the defence ladder from cheap to strict.** Always attach a TTL and delete *after* DB commit; escalate to delayed double-delete, versioned CAS (Redis Lua), or Memcache-style leases when staleness hurts.
+> 3. **Memcache leases solve both stale sets and thundering herds.** On a miss, the cache issues a lease token; a writer's `DEL` invalidates the token, so any late stale `SET` is rejected.
+> 4. **Read-replica lag is the second hidden source of stale fills.** If a miss queries a lagging replica right after a write, it refills the cache with pre-update data—route recent writes to the primary or re-delete after lag.
+> 5. **Always state an explicit staleness bound in design reviews.** Say *"entries are at most 60 s stale, usually fresher via delete-on-write, and checkout reads the DB"*—never promise vague "strong consistency."
 
 > [!TIP]
-> **The Golden Rule of Cache Consistency:** Always TTL + delete after DB write; escalate to double-delete, CAS, or leases when staleness hurts — and never fill from a lagging replica for recently changed keys.
+> **Free PDF Notes:** [Download SD-F-009.pdf](/notes/system-design/SD-F-009.pdf)
+
+## Roadmap
+
+Even with delete-on-write, distributed concurrency introduces subtle read-write races and replica-lag hazards that separate senior cache designs from fragile ones.
+
+After this lecture you will be able to:
+- Trace the classic late write-back ("stale set") race and explain why a TTL is mandatory.
+- Apply the consistency defence ladder: delete-after-write, delayed double-delete, atomic Lua CAS, and leases.
+- Implement a Redis lease pattern (`SET NX EX` token + Lua check-and-set) to reject stale writes.
+- Prevent read-replica lag from refilling the cache with stale data and support read-your-writes.
+- Articulate concrete, bounded staleness SLAs for different data domains.
+
+> [!key]
+> Cache-aside is eventually consistent because concurrent reads, writes, and replica lag can race to write stale values; combining delete-after-write and TTLs with delayed double-delete, atomic Lua CAS, or Memcache-style leases bounds or eliminates stale sets.
+
+> [!pitfall]
+> **Never implement compare-and-set (CAS) as separate `GET` then `SET` calls in application code.** Another client can interleave between `GET` and `SET`, breaking the version check. Always execute CAS or lease checks atomically in a single Redis Lua script.
 
 ---
 
@@ -529,29 +548,88 @@ For example: "entries are at most 60 seconds old, usually fresher because update
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How can a cache-aside setup end up serving stale data forever?**  
+> A reader misses, queries `v1` from the DB, and pauses. Meanwhile a writer commits `v2` and runs `DEL`. When the slow reader resumes and executes `SET v1`, the old value overwrites the empty slot—and without a TTL, nothing ever removes it.
+
+> [!interview]
+> **How do Facebook Memcache leases prevent both stale sets and thundering herds?**  
+> On a miss, Memcache issues a unique lease token (at most one per key every ~10 seconds, throttling herds). If a writer deletes the key while the reader is loading, the token is invalidated, so the reader's late `SET` with the old token is rejected.
+
+> [!interview]
+> **How do you prevent read-replica lag from poisoning your cache after a write?**  
+> Avoid filling misses from a replica for recently mutated keys: route miss-fills for recently written IDs (or the writer's session) to the primary for a short window, or schedule a delayed delete after the expected replication lag.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Cache Consistency Quiz](/practice/quizzes/cache-consistency/).
+
+<details>
+<summary><strong>1. Why is delayed double delete considered a heuristic rather than a strict guarantee?</strong></summary>
+
+If a slow reader takes longer than the double-delete delay (e.g., due to a long GC pause or network stall), it can still write its stale value after the second delete completes.
+</details>
+
+<details>
+<summary><strong>2. How do you implement a lease pattern in Redis?</strong></summary>
+
+On a miss, acquire `lease:key` with a random token via `SET NX EX`; the writer's invalidation deletes both the data key and `lease:key`; the reader runs a Lua script that writes the data only if `lease:key` still matches its token.
+</details>
+
+<details>
+<summary><strong>3. How do versioned keys (`product:42:v8`) prevent the stale-set race?</strong></summary>
+
+A slow reader loads `v8` and writes to `product:42:v8`, while writers have already bumped readers to `product:42:v9`—so nobody reads the stale `v8` key.
+</details>
+
+<details>
+<summary><strong>4. Why must a user's profile edit immediately show the new profile to that user (read-your-writes)?</strong></summary>
+
+Users perceive missing their own edit as a broken save. Route that user's reads to the primary (or return the updated object from the write response) for a few seconds until caches/replicas catch up.
+</details>
+
+<details>
+<summary><strong>5. Why is "our cache is strongly consistent" almost always the wrong answer in an interview?</strong></summary>
+
+Cache-aside with delete-on-write is eventually consistent. State an explicit numerical bound (e.g., "at most 60 s stale, usually ms via `DEL`") and route must-be-exact reads (balances, checkout) directly to the primary DB.
+</details>
+
+<details>
+<summary><strong>6. Why should you never fill a cache from a read replica immediately after a bulk price update?</strong></summary>
+
+If the replica lags behind the primary, a cache miss hits the lagging replica and caches the old price until TTL expiry.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    CACHE CONSISTENCY  —  CHEAT SHEET (SD-F-009)
-====================================================================================================
-IN ONE LINE   Race: miss → writer updates+DEL → slow reader SETs old. No TTL = forever stale
-
-CHEAP         delete AFTER write · always TTL · delayed double delete (≥ fill p99.9)
-STRICT        versioned CAS (Lua) · leases (token invalidated by DEL) · tombstones
-LEASES        also stop herds: ~1 lease/key/10s
-REPLICA LAG   don't fill recent keys from lagging replica; primary or second DEL after lag
-RYW           marker → primary for a few seconds after write
-BOUND         state N seconds aloud; exact data reads the database
-ANTI          no TTL · DEL before write · non-atomic CAS · promise "consistent" w/o number
-====================================================================================================
-```
+> [!cheatsheet] Cache Consistency — Master Cheat Sheet
+> ### 1. The Stale-Set Race & Defence Ladder
+> - **Race:** Reader misses $\to$ reads `v1` $\to$ Writer commits `v2` + `DEL` $\to$ Reader `SET v1` (no TTL = forever stale).
+> - **Cheap (Always):** Delete *after* DB commit + explicit TTL.
+> - **Heuristic:** Delayed double-delete (delay $\ge$ miss-fill p99.9).
+> - **Strict:** Versioned CAS (atomic Redis Lua), Memcache-style leases, or tombstones.
+>
+> ### 2. Replica Lag & Read-Your-Writes
+> - **Replica Lag:** Don't fill recently written keys from lagging replicas; read primary or re-delete after lag.
+> - **Read-Your-Writes:** Set a short session marker to read from primary for a few seconds post-write.
+>
+> ### 3. Consistency Checklist
+> - [ ] State explicit staleness bounds (e.g., $\le 60\text{ s}$) for every cached entity
+> - [ ] Execute CAS / lease checks atomically in Lua (never separate `GET` + `SET`)
+> - [ ] Route critical exact-read paths (transfers, checkout) directly to the primary DB
+> - [ ] Test concurrency races with fault injection, not just happy-path unit tests
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF with the defence ladder, lease sequence, and interview answers: [SD-F-009.pdf](https://backendroadmap.com/notes/system-design/SD-F-009.pdf).
+Download these notes as a printable PDF with the defence ladder, lease sequence, and interview answers: [SD-F-009.pdf](/notes/system-design/SD-F-009.pdf).
 
 ---
 
@@ -560,7 +638,7 @@ Download these notes as a printable PDF with the defence ladder, lease sequence,
 - [Nishtala et al. — Scaling Memcache at Facebook (NSDI 2013)](https://www.usenix.org/conference/nsdi13/technical-sessions/presentation/nishtala)
 - [Redis docs — Scripting with Lua](https://redis.io/docs/latest/develop/programmability/eval-intro/)
 - Martin Kleppmann — Designing Data-Intensive Applications (replication lag & read-your-writes)
-- [backendroadmap.com — SD-F-010 Cache Stampede](https://backendroadmap.com/notes/system-design/SD-F-010.pdf)
+- [SD-F-010 Cache Stampede](/notes/system-design/SD-F-010.pdf)
 
 ---
 

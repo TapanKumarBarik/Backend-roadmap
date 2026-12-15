@@ -1,12 +1,31 @@
 # Lesson 18: Multi-Level Caching — In-Process L1 + Redis L2 (and Its Risks)
 
-> **Prerequisites:** [Lesson 17: HTTP Caching & CDNs](../17-http-caching-cdns/README.md), [Lesson 12: Hot Keys](../12-hot-keys-in-redis/README.md), and [Track: Caching](../README.md) overview.  
-> **Estimated Reading Time:** 28–35 minutes  
-> **Target Audience:** Backend engineers stacking in-process caches in front of Redis, bounding staleness across pods, and invalidating L1 without lying to users.  
-> **Free PDF Notes:** [Download SD-F-018.pdf](https://backendroadmap.com/notes/system-design/SD-F-018.pdf)
+<!-- hero: hld -->
+**Track 07: Caching · Lesson 18 of 19** · Prerequisites: [Lesson 17: HTTP Caching & CDNs](../17-http-caching-cdns/README.md), [Lesson 12: Hot Keys](../12-hot-keys-in-redis/README.md) · ~28–35 min read
 
-> [!NOTE]
-> **In one line:** stack caches from fast and small to slow and large—L1 in-process (µs, per instance), L2 Redis (ms, shared), then the database. L1 removes most network calls for hot data, but you pay with cross-pod inconsistency, duplicated memory, and harder invalidation—so bound staleness with a short TTL and broadcasts.
+> [!sixty]
+> 1. **Stack caches from fastest/smallest to slowest/largest.** In-process **L1** serves in microseconds with zero network hops; shared **L2 (Redis)** serves in ~1 ms; the **DB** is the source of truth.
+> 2. **L1 removes massive Redis load, but multiplies RAM and staleness.** With 100 pods, a 100 MB L1 uses 10 GB of fleet RAM—and without L2 deletion, worst-case staleness is `TTL_L1 + TTL_L2`.
+> 3. **Use L1 only for small, hot, read-mostly data.** Feature flags, config, reference tables, and celebrity hot keys belong in L1; account balances, inventory, and fast-changing personal state do not.
+> 4. **Invalidate L2 first, then broadcast to L1—with short L1 TTL as the safety net.** On write: update DB → `DEL` L2 → `PUBLISH` invalidation (or `CLIENT TRACKING`). Because pub/sub is fire-and-forget, never rely on it without a short L1 TTL.
+> 5. **Stagger deploys and coalesce misses.** Rolling restarts flush every pod's L1; stagger rollouts, pre-warm hot keys, and use single-flight so L1 cold starts don't hammer L2 or the DB.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-F-018.pdf](/notes/system-design/SD-F-018.pdf)
+
+## Roadmap
+
+Adding an in-process L1 cache in front of Redis can cut network calls by 99% and shave milliseconds off p99 latency—but it also brings back split-brain pod state if you don't bound staleness and design invalidation carefully.
+
+After this lecture you will be able to:
+- Design the L1 (in-process) → L2 (Redis) → DB read and fill path.
+- Calculate fleet memory multiplication (`entry_size × pods`) and Redis call reduction (`pods / TTL_L1`).
+- Prevent `TTL_L1 + TTL_L2` worst-case staleness by deleting L2 and broadcasting L1 invalidations on write.
+- Decide which data is safe for L1 (flags, config, hot read-mostly keys) and which must stay out of L1 (balances, inventory).
+- Protect L2 and the DB during rolling deploys using staggered rollouts and single-flight coalescing.
+
+> [!key]
+> Stack caches from fast and small to slow and large—L1 in-process (µs, per instance), L2 Redis (ms, shared), then the database. L1 removes most network calls for hot data, but you pay with cross-pod inconsistency, duplicated memory, and harder invalidation—so bound staleness with a short TTL and broadcasts.
 
 > [!TIP]
 > **The Golden Rule of Multi-Level Caching:** L1 only for **small, hot, read-mostly** data that tolerates seconds of staleness. Always set `maxsize` + short TTL; on write **delete L2 and notify L1** (pub/sub or CLIENT TRACKING); treat TTL as the safety net because pub/sub is fire-and-forget. Write the staleness bound down—it is the real contract.
@@ -29,6 +48,12 @@
 ---
 
 ## Visual Mental Models & Architecture
+
+> [!model]
+> Think of **L1 + L2** like **notes on your desk (L1)** backed by a **team whiteboard (L2)** and the **company ledger (DB)**. Reading from your desk is instant, but if a teammate updates the ledger and erases the whiteboard without shouting across the room (`PUBLISH` / `CLIENT TRACKING`), your desk note stays wrong until its 5-second sticky note expires.
+
+> [!pitfall]
+> **Relying on Redis Pub/Sub alone with a 1-hour L1 TTL—or forgetting `maxsize`.** Redis Pub/Sub is fire-and-forget: a brief reconnect or dropped packet leaves a pod serving stale data for the full hour! Always keep L1 TTL short (seconds) as the hard safety net, and always bound `maxsize` so L1 never OOMs the app container.
 
 ### Why L1 Exists
 
@@ -430,6 +455,64 @@ redis-cli GET flag:my-flag
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is worst-case staleness `TTL_L1 + TTL_L2` if you don't invalidate L2 on write?**  
+> Suppose L2 (Redis) already holds a 60-second-old value near the end of its 60 s `TTL_L2`, and an app pod misses L1 and caches that almost-expired value for its own 10 s `TTL_L1`. Even after L2 expires, that pod can serve the stale value for up to `TTL_L1 + TTL_L2` unless you delete L2 and broadcast invalidation to L1 on write.
+
+> [!interview]
+> **What data should NEVER go into an in-process L1 cache?**  
+> Fast-changing, strongly consistent, or high-cardinality per-user data: account balances, inventory/seat counts, rate-limit counters, and mutable user sessions. L1 has no cross-pod atomicity and would cause split-brain reads (a user refreshes and sees an old state on another pod).
+
+> [!interview]
+> **How do you invalidate L1 caches across 100 app pods when an admin toggles a feature flag?**  
+> On write: update the database, `DEL` the key in L2 (Redis), and `PUBLISH` an invalidation message (or rely on Redis `CLIENT TRACKING` push invalidations) so all connected pods evict their local L1 entry immediately—while keeping a short L1 TTL (e.g., 5 s) as a fallback if a pub/sub message is missed.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Multi-Level Caching Quiz](/practice/quizzes/cache-multi-level-caching/).
+
+<details>
+<summary><strong>1. If you have 80 app pods and each keeps a 150 MB L1 cache, how much total RAM is spent on L1 across the fleet?</strong></summary>
+
+`80 × 150 MB = 12,000 MB` (~12 GB) of duplicated RAM across the fleet.
+</details>
+
+<details>
+<summary><strong>2. Why does a user sometimes see a feature flag flip back and forth on page refreshes when L1 has no broadcast invalidation?</strong></summary>
+
+Pod A received the new flag value (or refreshed L1) while Pod B is still serving its older L1 copy until Pod B's L1 TTL expires; round-robin load balancing alternates between them.
+</details>
+
+<details>
+<summary><strong>3. What is the correct write-path invalidation order for L1 + L2 caching?</strong></summary>
+
+Update DB → `DEL` L2 (Redis) → `PUBLISH` invalidation to L1 pods (so any pod that misses L1 after the broadcast reads fresh data rather than re-reading stale L2).
+</details>
+
+<details>
+<summary><strong>4. Why is a short L1 TTL still mandatory even when using Redis Pub/Sub invalidation?</strong></summary>
+
+Redis Pub/Sub is fire-and-forget: if a pod briefly disconnects or misses a message, the short L1 TTL guarantees bounded staleness.
+</details>
+
+<details>
+<summary><strong>5. What happens if you omit `maxsize` on an in-process L1 cache?</strong></summary>
+
+An unbounded L1 cache grows until the app container hits its memory limit and gets OOM-killed.
+</details>
+
+<details>
+<summary><strong>6. Why should rolling deployments stagger pod restarts when L1 caches are warm?</strong></summary>
+
+Restarting all pods simultaneously wipes every L1 cache at once, sending a sudden cold-L1 spike into L2 (Redis). Staggered rollouts + single-flight keep L2 traffic smooth.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 <details>
@@ -520,27 +603,28 @@ Memory × pods, larger GC pauses, worse cold starts, diminishing hit-ratio retur
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                     MULTI-LEVEL CACHING  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   L1 (µs) → L2 Redis (ms) → DB. Fill on the way back. Bound L1 staleness in writing.
-
-L1 FOR        Small, hot, read-mostly (flags, config, reference, hot keys)
-L1 NOT FOR    Balances, stock, sessions, fast-changing personal data
-INVALIDATE    DB write → DEL L2 → PUBLISH; L1 TTL = safety net (pub/sub loses messages)
-MATH          Fleet RAM ≈ size × pods; without DEL L2, staleness ≤ TTL_L1 + TTL_L2
-DEPLOY        Stagger + warm + single-flight to protect L2
-CONTRACT      Write the staleness bound down ("flags ≤ 5s")
-ANTI-PATTERNS X unbounded L1   X pub/sub only   X long L1 TTL   X forget L2 delete
-====================================================================================================
-```
+> [!cheatsheet] Multi-Level Caching — Master Cheat Sheet
+> ### 1. Hierarchy & Fit
+> - **L1 (In-process, µs):** Small, hot, read-mostly data (feature flags, config, reference data, hot keys).
+> - **L2 (Redis, ms):** Shared across all pods; absorbs L1 misses and coordinates invalidations.
+> - **Never in L1:** Balances, inventory, sessions, fast-changing per-user state.
+>
+> ### 2. Math & Invalidation
+> - **Fleet RAM:** `L1_size × pod_count` (duplicated per pod).
+> - **Worst-case staleness without L2 delete:** `TTL_L1 + TTL_L2`.
+> - **Write path:** `Update DB` → `DEL L2` → `PUBLISH / CLIENT TRACKING` to L1; keep short L1 TTL as safety net.
+>
+> ### 3. Production Checklist
+> - [ ] Set both `maxsize` and a short `TTL` on every L1 cache
+> - [ ] Write down the explicit staleness contract (e.g., *"feature flags ≤ 5 s stale"*)
+> - [ ] Stagger pod rollouts and use single-flight so cold L1 restarts don't spike L2
+> - [ ] Monitor L1 hit ratio, L1 evictions, and L2 QPS separately
 
 ---
 
 ## Free PDF notes
 
-[SD-F-018.pdf](https://backendroadmap.com/notes/system-design/SD-F-018.pdf)
+[SD-F-018.pdf](/notes/system-design/SD-F-018.pdf)
 
 ---
 
