@@ -102,6 +102,21 @@ flowchart LR
 ```
 Figure: Every subarray that contains a[i] is one choice of start on the left and one choice of end on the right, so the count is a product.
 
+The slow way visits every subarray, keeping a running sum for each start, and adds each sum to the total:
+
+```pseudo
+function sum_of_all_subarray_sums_slow(a)       // O(n^2): visits n(n + 1)/2 subarrays
+    total = 0
+    for i from 0 to length(a) - 1
+        running = 0
+        for j from i to length(a) - 1
+            running = running + a[j]
+            total = total + running
+    return total
+```
+
+For n = 100,000 that is 5,000,050,000 subarrays. Counting the subarrays per item replaces both loops with one:
+
 ```pseudo
 function sum_of_all_subarray_sums(a)            // O(n), no subarray listed
     n = length(a)
@@ -139,6 +154,18 @@ The last row of the table shows where the idea goes next. a[i] is the minimum of
 
 The second idea: every subarray ends somewhere. Split the n(n + 1)/2 subarrays into n groups by their last index, and ask what one number about the group ending at i - 1 tells you about the group ending at i. Then a single pass carries that number from left to right.
 
+The slow way tests every subarray, growing the end until a value that is not positive stops it (every longer subarray contains that value too):
+
+```pseudo
+function count_positive_subarrays_slow(a)       // O(n^2) when every value is positive
+    count = 0
+    for i from 0 to length(a) - 1
+        for j from i to length(a) - 1
+            if a[j] <= 0: stop growing this start
+            count = count + 1
+    return count
+```
+
 The simplest carried value is the **length of a run**. If a property holds for a subarray exactly when it holds for every adjacent pair (all positive, strictly increasing, all equal), then the good subarrays ending at i are the last 1, 2, ..., L items, where L is the length of the good run ending at i. Count L at each index and add them up.
 
 ```pseudo
@@ -175,6 +202,21 @@ Figure: Grouping by the end index. Each step turns the summary of one group into
 The largest sum of any non-empty subarray is the same idea with a different carried value. Let **here** be the best sum of a subarray that ends exactly at index i. That subarray is either a[i] alone, or a[i] added to the best subarray ending at i - 1. Adding the past is worth it unless the past is negative, so:
 
 **here = a[i] if here < 0, otherwise here + a[i]**, and the answer is the best value of here at any index.
+
+The slow way adds up every subarray, with a running sum for each start, and keeps the best: n(n + 1)/2 sums, 5,000,050,000 for n = 100,000.
+
+```pseudo
+function max_subarray_slow(a)                   // O(n^2)
+    best = a[0]
+    for i from 0 to length(a) - 1
+        running = 0
+        for j from i to length(a) - 1
+            running = running + a[j]
+            best = max(best, running)
+    return best
+```
+
+Kadane's algorithm removes the inner loop and adds the range:
 
 ```pseudo
 function max_subarray(a)                        // non-empty; O(n) time, O(1) space
@@ -230,6 +272,18 @@ Kadane's algorithm and its variants come back in lecture 31 (Arrays 1).
 ## Subsequences and subsets
 
 A subsequence keeps the order but may skip items, so "is b inside a?" has two different answers depending on the word. The subarray check tries every start; the subsequence check walks both lists once, matching greedily.
+
+The slow way makes every subsequence of a with a bitmask and compares each with b: 2ⁿ of them, over a billion for n = 30.
+
+```pseudo
+function is_subsequence_slow(b, a)              // O(2^n * n)
+    for mask from 0 to 2^length(a) - 1
+        picked = the items a[k] whose bit k of mask is 1, in order
+        if picked == b: return true
+    return false
+```
+
+The greedy check needs none of that:
 
 ```pseudo
 function is_subsequence(b, a)                   // O(len(a) + len(b))
