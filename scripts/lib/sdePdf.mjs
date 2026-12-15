@@ -208,9 +208,9 @@ export const FOOTER = 'SDE Program · Free study notes · backendroadmap.com';
 /**
  * The whole page to print. `facts` (sdeProgram.guideFacts): the kicker above the title ("Track 01: Introduction · Lecture 2 of 182"), the lecture's address
  * (offered in the header, where the reader finds the code that runs) and the next lecture (the last line).
- * @param {{ title: string, tagline?: string, html: string, facts?: { kicker?: string, url?: string, next?: string }, fonts?: string }} page
+ * @param {{ title: string, tagline?: string, html: string, facts?: { kicker?: string, url?: string, next?: string }, fonts?: string, brand?: string }} page
  */
-export function guideDocument({ title, tagline, html, facts = {}, fonts = '' }) {
+export function guideDocument({ title, tagline, html, facts = {}, fonts = '', brand = 'SDE Program' }) {
   const url = facts.url || SITE;
   const shortUrl = url.replace(/^https?:\/\//, '');
   return `<!doctype html>
@@ -304,7 +304,7 @@ code, pre, pre * { font-variant-ligatures: none !important; }
 </style></head>
 <body>
 <header class="top">
-  <div><p class="kicker">SDE Program${facts.kicker ? ` · ${esc(facts.kicker)}` : ''}</p><h1>${esc(title)}</h1>${tagline ? `<p class="tagline">${esc(tagline)}</p>` : ''}</div>
+  <div><p class="kicker">${esc(brand)}${facts.kicker ? ` · ${esc(facts.kicker)}` : ''}</p><h1>${esc(title)}</h1>${tagline ? `<p class="tagline">${esc(tagline)}</p>` : ''}</div>
   <div class="lecture-link"><b>The full lecture</b>with code you can run, exercises and a quiz:<br><a href="${esc(url)}">${esc(shortUrl).replace(/\//g, '/<wbr>')}</a></div>
 </header>
 ${closeWith(html, `<div class="end"><span>${facts.next ? `Next: ${esc(facts.next)}` : ''}</span><span>backendroadmap.com</span></div>`)}

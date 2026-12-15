@@ -55,6 +55,7 @@ export default function PracticeView({ item, onOpenItem, onOpenFile, onOpenPath,
   const setTab = setPick;
   const [topic, setTopic] = useState('');
   const [level, setLevel] = useState('');
+  const [interviewType, setInterviewType] = useState('');
   const [query, setQuery] = useState('');
   const [unsolved, setUnsolved] = useState(false);
   const [area, setArea] = useState(''); // a shelf of the coding problems ('' is all of them)
@@ -117,11 +118,12 @@ export default function PracticeView({ item, onOpenItem, onOpenFile, onOpenPath,
 
   const list = catalog && !isCodeTab ? catalog[tab] : [];
   const topics = [...new Set(list.map((c) => c.topic).filter(Boolean))].sort();
-  const shown = list.filter((c) => (!topic || c.topic === topic) && (!level || c.difficulty === level));
+  const shown = list.filter((c) => (!topic || c.topic === topic) && (!level || c.difficulty === level)
+    && (tab !== 'interview' || !interviewType || (interviewType === 'coding' ? c.section === 'coding' : c.section !== 'coding')));
   const current = PRACTICE.tabs.find((t) => t.id === tab);
   const { solved, total } = tally(shelf, statusMap);
   const drills = drillsDone(statusMap);
-  const changeTab = (id) => { setTab(id); setTopic(''); };
+  const changeTab = (id) => { setTab(id); setTopic(''); setInterviewType(''); };
 
   const levelChips = (
     <div className="pr-filters" role="group" aria-label="Filter by level">
@@ -159,6 +161,7 @@ export default function PracticeView({ item, onOpenItem, onOpenFile, onOpenPath,
               );
             })}
           </ul>
+          <p className="pr-ask__roadmap"><a href="/practice/problem-map/?status=exists">Browse DSA problems ready to solve <span aria-hidden="true">→</span></a><span> · </span><a href="/practice/problem-map/">View the full DSA curriculum</a></p>
         </section>
       )}
 
@@ -199,6 +202,28 @@ export default function PracticeView({ item, onOpenItem, onOpenFile, onOpenPath,
       {pick && <TabPanel id={tab} value={tab} idPrefix="practice">
         {error && <LoadError error={error} what={LOAD_WHAT.practice} onRetry={reload} />}
         {!catalog && !error && <Loading />}
+
+        {catalog && tab === 'interview' && (
+          <section className="pr-interview-guide" aria-labelledby="pr-interview-guide-h">
+            <div>
+              <h3 id="pr-interview-guide-h">Practice the answer before you reveal it</h3>
+              <p>Pick a topic, answer out loud, then compare your reasoning with the model answer. Short sets can be studied as flash cards; coding sets include worked solutions.</p>
+            </div>
+            <Button size="sm" variant="secondary" onClick={() => onOpenItem('mock')}>Start a timed mock interview</Button>
+          </section>
+        )}
+
+        {catalog && tab === 'interview' && (
+          <div className="pr-filters" role="group" aria-label="Filter by interview question type">
+            <ChoiceChip selected={!interviewType} onClick={() => setInterviewType('')}>All sets ({list.length})</ChoiceChip>
+            <ChoiceChip selected={interviewType === 'concepts'} onClick={() => setInterviewType(interviewType === 'concepts' ? '' : 'concepts')}>
+              Concept questions ({list.filter((c) => c.section !== 'coding').length})
+            </ChoiceChip>
+            <ChoiceChip selected={interviewType === 'coding'} onClick={() => setInterviewType(interviewType === 'coding' ? '' : 'coding')}>
+              Coding questions ({list.filter((c) => c.section === 'coding').length})
+            </ChoiceChip>
+          </div>
+        )}
 
         {catalog && isCodeTab && (
           <>

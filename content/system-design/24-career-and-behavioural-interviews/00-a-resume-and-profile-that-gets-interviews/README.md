@@ -11,6 +11,19 @@
 - Describing impact, not duties
 - Keeping it honest and short
 
+## One-Page Master Cheat Sheet
+
+> [!cheatsheet] Resume and Profile — Master Cheat Sheet
+> ### 1. Lead with impact
+> - State the problem, your contribution, and the outcome; use numbers only when you can explain their source.
+> - Replace duty lists with specific evidence of scope and results.
+> ### 2. Match the role
+> - Put the most relevant experience first and use the employer's vocabulary accurately.
+> - Keep claims concrete, brief, and easy to discuss in an interview.
+> ### 3. Keep it defensible
+> - Be accurate about ownership, dates, metrics, and technologies.
+> - Remove detail that does not help a reader assess fit.
+
 ---
 
 Next: [What a Behavioural Interview Tests](../01-what-a-behavioural-interview-tests/README.md) · Track overview: [Track: Career and Behavioural Interviews](../README.md)

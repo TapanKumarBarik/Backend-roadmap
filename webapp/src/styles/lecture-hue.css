@@ -73,9 +73,9 @@ html[data-theme="dark"] body[data-area]:has(.lec-hero[data-hue="lld"])         {
 .lec-hero__art .m-big2 { font-size: 18px; font-weight: 800; }
 .lec-hero__art .m-mono { font-variant-numeric: tabular-nums; }
 
-@media (max-width: 900px) {
+@media (max-width: 1300px) {
   #content .lec-hero { grid-template-columns: auto minmax(0, 1fr); }
-  .lec-hero__art { grid-column: 1 / -1; width: min(100%, 300px); justify-self: start; }
+  .lec-hero__art { grid-column: 1 / -1; width: min(100%, 220px); justify-self: start; }
 }
 @media (max-width: 520px) {
   #content .lec-hero { grid-template-columns: 1fr; padding: 18px 18px 18px 16px; border-left-width: 8px; }

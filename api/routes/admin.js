@@ -19,6 +19,7 @@ const admin = createRouter();
 
 const DAILY_WINDOW = 30;
 const RECENT_SCAN = 2000;
+const CONVERSION_EVENTS = new Set(['sign_in_started', 'learning_path_opened', 'practice_started']);
 
 /* ---------------------------------------------------------------- track */
 
@@ -26,6 +27,11 @@ admin.post('/track', async (c) => {
   let body;
   try { body = await c.req.json(); } catch { return c.json({ error: 'invalid body' }, 400); }
   const path = typeof body.path === 'string' ? body.path.slice(0, 500) : null;
+  if (body.event !== undefined) {
+    if (!CONVERSION_EVENTS.has(body.event) || !path || !path.startsWith('/') || path.startsWith('//')) return c.json({ error: 'invalid event' }, 400);
+    await run(c.env, 'INSERT INTO conversion_events (id, event, path, created_at) VALUES (?1, ?2, ?3, ?4)', timeId(3), body.event, path, new Date().toISOString());
+    return c.body(null, 204);
+  }
   if (!path) return c.json({ error: 'path is required' }, 400);
 
   const session = await getSession(c);
@@ -238,6 +244,18 @@ admin.get('/manage/pageviews', async (c) => {
   });
 });
 
+/* ------------------------------------------------------ manage/conversions */
+
+admin.get('/manage/conversions', async (c) => {
+  const denied = await requireAdmin(c);
+  if (denied) return denied;
+  const since = new Date(Date.now() - DAILY_WINDOW * 24 * 60 * 60 * 1000).toISOString();
+  const rows = await all(c.env, 'SELECT event FROM conversion_events WHERE created_at >= ?1 ORDER BY created_at DESC LIMIT ?2', since, RECENT_SCAN);
+  const counts = Object.fromEntries([...CONVERSION_EVENTS].map((event) => [event, 0]));
+  for (const row of rows) counts[row.event] = (counts[row.event] || 0) + 1;
+  return c.json({ days: DAILY_WINDOW, counts, total: rows.length, capped: rows.length >= RECENT_SCAN });
+});
+
 /* ------------------------------------------------------------ manage/usage */
 
 const USAGE_TABLES = {
@@ -249,6 +267,7 @@ const USAGE_TABLES = {
   Comments: 'comments',
   CommentVotes: 'comment_votes',
   PageViews: 'page_views',
+  ConversionEvents: 'conversion_events',
   Messages: 'messages',
   RateLimits: 'rate_limits'
 };

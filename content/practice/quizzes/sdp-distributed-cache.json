@@ -1,0 +1,213 @@
+{
+  "title": "Distributed Cache System Design",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/27-distributed-cache/README.md",
+  "description": "Designing a 5 TB, 1M RPS, sub-2 ms distributed cache cluster with consistent hashing, W-TinyLFU eviction, Singleflight stampede protection, hot-key salting, and CDC invalidation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does modulo hashing (`hash(key) % N`) cause a catastrophic miss storm when scaling from 80 to 81 cache shards?",
+      "options": [
+        { "id": "a", "text": "Approximately 80/81 (98.7%) of keys remap to different nodes simultaneously, flooding the backing database" },
+        { "id": "b", "text": "Modulo hashing cannot hash string keys" },
+        { "id": "c", "text": "Modulo hashing deletes all TTLs on every `GET`" },
+        { "id": "d", "text": "It forces every node to run W-TinyLFU" }
+      ],
+      "answer": ["a"],
+      "explanation": "Changing the divisor N invalidates almost every key's slot assignment, whereas consistent hashing with vnodes moves only ~1/N (~1.2%) of keys."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the role of Virtual Nodes (e.g., 150 vnodes per physical node) in consistent hashing?",
+      "options": [
+        { "id": "a", "text": "They interleave each physical node around the hash ring, keeping key distribution variance under 5% and smoothing failover load" },
+        { "id": "b", "text": "They compress 2 KB values down to 150 bytes" },
+        { "id": "c", "text": "They replace the need for `RF = 2` replication" },
+        { "id": "d", "text": "They convert Cache-Aside into Write-Behind" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without vnodes, a small number of physical nodes on a ring can create uneven arc lengths and hot spots."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "For a 5 TB working set, 1M RPS, 64 GB usable RAM/node, and 100K RPS/node capacity, how many primary shards and total RF=2 nodes are needed?",
+      "options": [
+        { "id": "a", "text": "~80 primary shards and 160 total nodes (memory-bound)" },
+        { "id": "b", "text": "10 primary shards and 20 total nodes (throughput-bound)" },
+        { "id": "c", "text": "5 primary shards and 10 total nodes" },
+        { "id": "d", "text": "800 primary shards and 1,600 total nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Throughput only needs 10 nodes, but 5,000 GB / 64 GB = 79 (~80) primary shards are required for RAM, giving 160 nodes at RF = 2."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does W-TinyLFU improve hit rates by 5–15% over classic LRU on skewed workloads?",
+      "options": [
+        { "id": "a", "text": "It uses a 1% LRU window and a 4-bit Count-Min Sketch frequency filter so one-off batch scans do not evict the hot working set from the 99% Segmented LRU main space" },
+        { "id": "b", "text": "It never evicts any key even when `maxmemory` is reached" },
+        { "id": "c", "text": "It stores all values on NVMe SSD instead of RAM" },
+        { "id": "d", "text": "It disables TTL expiration globally" }
+      ],
+      "answer": ["a"],
+      "explanation": "Classic LRU suffers from scan pollution; W-TinyLFU admits items into the main cache only if their estimated frequency beats the eviction victim."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What caused the SEV-1 'Synchronized Midnight TTL Stampede' (120,000 RPS hitting PostgreSQL)?",
+      "options": [
+        { "id": "a", "text": "40,000 keys populated by a midnight cron had a fixed 3,600 s TTL without jitter, Singleflight, or DB miss rate limits" },
+        { "id": "b", "text": "Consistent hashing used 150 vnodes instead of 10" },
+        { "id": "c", "text": "W-TinyLFU rejected a cold batch scan" },
+        { "id": "d", "text": "Clients sent `MGET` batches of 10 keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "All 40,000 keys expired in the exact same second at 01:00:00 UTC. Adding ±15% TTL jitter + Singleflight + DB circuit breakers prevents this."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does Singleflight (request coalescing) protect the backing database when a hot key expires?",
+      "options": [
+        { "id": "a", "text": "A per-key mutex/future lets only 1 concurrent cache miss query the DB while thousands of other waiters share its result" },
+        { "id": "b", "text": "It drops all concurrent `GET` requests with HTTP 500" },
+        { "id": "c", "text": "It replicates the key to all 160 cache nodes synchronously" },
+        { "id": "d", "text": "It switches the cache to Write-Behind mode" }
+      ],
+      "answer": ["a"],
+      "explanation": "Singleflight collapses N concurrent identical misses in an app server into a single DB round-trip."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do Memcache 64-bit leases solve both thundering herds and stale-write race conditions?",
+      "options": [
+        { "id": "a", "text": "Memcache gives a lease token to the first misser, tells others to retry briefly, and invalidates the token if a `DELETE` happens before the delayed `SET`" },
+        { "id": "b", "text": "They lock the entire cluster for 64 seconds on every miss" },
+        { "id": "c", "text": "They store a full copy of PostgreSQL inside each Memcached client" },
+        { "id": "d", "text": "They eliminate the need for TTLs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lease tokens coalesce concurrent misses and fence out stale `SET`s after a concurrent invalidation."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you prevent a single celebrity hot key (e.g., 200K RPS) from saturating 1 cache shard's CPU and NIC?",
+      "options": [
+        { "id": "a", "text": "Combine a short-TTL (5 s) L1 in-process app cache with key salting (`hotkey#0..9`) across 10 shards" },
+        { "id": "b", "text": "Switch from consistent hashing to modulo hashing" },
+        { "id": "c", "text": "Remove all replicas from that shard" },
+        { "id": "d", "text": "Set the key's TTL to 1 millisecond" }
+      ],
+      "answer": ["a"],
+      "explanation": "L1 in-process caching absorbs most reads locally, and key salting spreads remaining cache reads across multiple shards."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you defend against 'Cache Penetration' where attackers repeatedly query non-existent IDs like `user:-1`?",
+      "options": [
+        { "id": "a", "text": "Use Negative Caching (cache a `NULL` sentinel for 60 s) and a Bloom Filter in front of the database" },
+        { "id": "b", "text": "Increase `maxmemory` by 10x" },
+        { "id": "c", "text": "Disable `DELETE(key)` on writes" },
+        { "id": "d", "text": "Use Write-Behind caching" }
+      ],
+      "answer": ["a"],
+      "explanation": "Negative caching and Bloom filters stop repeated queries for non-existent keys from reaching the database."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Write-Behind (write-back) caching offers ultra-fast writes because it updates the cache first and flushes asynchronously to the database, but risks data loss if a cache node crashes before flushing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Write-Behind trades durability for write latency, which is why Cache-Aside is preferred for most general-purpose caches."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why can a cache node run out of memory even when `SUM(key + value sizes) < maxmemory`?",
+      "options": [
+        { "id": "a", "text": "Slab calcification (fixed Memcached slab classes locked to old item sizes) or `jemalloc` page fragmentation in Redis (`mem_fragmentation_ratio > 1.5`)" },
+        { "id": "b", "text": "Because consistent hashing duplicates every key 150 times in RAM" },
+        { "id": "c", "text": "Because `MGET` allocates permanent disk files" },
+        { "id": "d", "text": "Because TTL jitter doubles value sizes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shifting item-size distributions can leave free memory trapped in the wrong slab class or fragmented `jemalloc` pages."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How should you maintain cache consistency across two geographic regions?",
+      "options": [
+        { "id": "a", "text": "Replicate the source-of-truth DB across regions and run a CDC pipeline (binlog -> Kafka -> regional invalidator) issuing `DELETE(key)` to each region's cache" },
+        { "id": "b", "text": "Replicate raw `SET` commands synchronously between cache clusters over WAN" },
+        { "id": "c", "text": "Disable caching in the secondary region" },
+        { "id": "d", "text": "Run 2PC across all 160 cache nodes globally" }
+      ],
+      "answer": ["a"],
+      "explanation": "Replicating cache writes over WAN causes race conditions; CDC-driven regional `DELETE(key)` invalidation keeps caches consistent with DB replication."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is Probabilistic Early Expiration (XFetch)?",
+      "options": [
+        { "id": "a", "text": "Before TTL expires, reads probabilistically refresh the key early (proportional to remaining TTL and recompute time) so only 1 reader recomputes before expiry" },
+        { "id": "b", "text": "Evicting 50% of keys randomly every minute" },
+        { "id": "c", "text": "Deleting keys immediately after `SET`" },
+        { "id": "d", "text": "Routing all misses to a Dead-Letter Queue" }
+      ],
+      "answer": ["a"],
+      "explanation": "XFetch prevents synchronized expiration spikes by letting one lucky read refresh a hot key just before its TTL lapses."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "At 900K `GET` RPS and 2 KB average payload, what is the cluster's aggregate network egress, and how much reaches each of 80 primary nodes?",
+      "options": [
+        { "id": "a", "text": "~14.4 Gbps aggregate (~180 Mbps per primary node)" },
+        { "id": "b", "text": "~144 Gbps aggregate (~1.8 Gbps per node)" },
+        { "id": "c", "text": "~1.4 Gbps aggregate (~18 Mbps per node)" },
+        { "id": "d", "text": "~1.8 Mbps aggregate" }
+      ],
+      "answer": ["a"],
+      "explanation": "900,000 × 2 KB = 1.8 GB/s ≈ 14.4 Gbps; divided across 80 primary shards is ~180 Mbps/node."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In Cache-Aside, if a primary cache shard crashes and its replica is promoted, the backing database should still be protected by a token-bucket rate limiter on cache misses.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Even brief 1–5 s shard unavailability or cold failover can spike DB misses 10x–20x, so rate limiting / circuit breaking DB fallbacks is essential."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How does Redis Cluster partition keys compared to Memcached consistent hashing?",
+      "options": [
+        { "id": "a", "text": "Redis Cluster uses 16,384 fixed hash slots assigned to nodes, migrating specific slots explicitly when nodes are added or removed" },
+        { "id": "b", "text": "Redis Cluster uses modulo hashing (`hash % N`)" },
+        { "id": "c", "text": "Redis Cluster stores all keys on a single coordinator node" },
+        { "id": "d", "text": "Redis Cluster does not support replication" }
+      ],
+      "answer": ["a"],
+      "explanation": "16,384 fixed hash slots give deterministic slot ownership and controlled slot migration during cluster resizes."
+    }
+  ]
+}

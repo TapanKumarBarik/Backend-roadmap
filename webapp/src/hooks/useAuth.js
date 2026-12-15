@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { fetchAuthUser } from '../lib/api.js';
+import { fetchAuthUser, trackConversion } from '../lib/api.js';
 
 export function useAuth() {
   const [user, setUser] = useState(null);
@@ -20,6 +20,7 @@ export function useAuth() {
   // The address includes the fragment: the app's screens live there, and signing in from the feed should come back to the feed.
   const login = useCallback(() => {
     const redirect = encodeURIComponent(location.pathname + location.search + location.hash);
+    trackConversion('sign_in_started');
     location.href = `/api/auth/login?redirect=${redirect}`;
   }, []);
 

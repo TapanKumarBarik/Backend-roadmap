@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { fetchPageViews } from '../../lib/api.js';
+import { fetchConversions, fetchPageViews } from '../../lib/api.js';
 import { useLoader } from '../../hooks/useLoader.js';
 import LoadError from '../common/LoadError.jsx';
 import { LOAD_WHAT } from '../../config/messages.js';
@@ -25,6 +25,7 @@ function relative(ts) {
 
 export default function VisitorStats({ onOpenFile }) {
   const { data, error, reload } = useLoader(fetchPageViews);
+  const { data: conversions, error: conversionsError, reload: reloadConversions } = useLoader(fetchConversions);
   const [tab, setTab] = useState('pages');
 
   const busiest = useMemo(() => {
@@ -57,6 +58,23 @@ export default function VisitorStats({ onOpenFile }) {
             )}
           </div>
         </div>
+      </div>
+
+      <div className="panel">
+        <div className="panel-h"><span>Learning actions</span><span className="panel-sub">last 30 days</span></div>
+        {conversionsError
+          ? <LoadError error={conversionsError} what="conversion stats" onRetry={reloadConversions} />
+          : conversions
+            ? <>
+              <div className="kpi-row">
+                <div className="kpi"><div className="kpi-n">{conversions.counts.sign_in_started.toLocaleString()}</div><div className="kpi-l">sign-in starts</div></div>
+                <div className="kpi"><div className="kpi-n">{conversions.counts.learning_path_opened.toLocaleString()}</div><div className="kpi-l">learning paths opened</div></div>
+                <div className="kpi"><div className="kpi-n">{conversions.counts.practice_started.toLocaleString()}</div><div className="kpi-l">practice starts</div></div>
+              </div>
+              <p className="analytics-note">These count starts, not completed sign-ins or finished practice. Events are anonymous and do not include an email address or referrer.</p>
+              {conversions.capped && <p className="analytics-note">The event scan reached its {conversions.total.toLocaleString()}-event cap, so older starts in this period may be missing.</p>}
+            </>
+            : <p style={{ color: 'var(--fg-subtle)' }}>Loading learning actions…</p>}
       </div>
 
       {data.capped && (

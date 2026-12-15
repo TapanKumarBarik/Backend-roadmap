@@ -257,6 +257,13 @@ html[data-theme="dark"] .pr-level[data-level="advanced"] { --lvl: #ff8a80; }
 .pr-ask__name { font-size: var(--text-md); font-weight: 600; }
 .pr-ask__text { font-size: var(--text-sm); color: var(--fg-muted); }
 .pr-ask__count { position: absolute; top: var(--space-3); right: var(--space-3); font-size: var(--text-xs); color: var(--fg-subtle); font-variant-numeric: tabular-nums; }
+.pr-ask__roadmap { margin: calc(-1 * var(--space-4)) 0 var(--space-6); font-size: var(--text-sm); color: var(--fg-muted); }
+.pr-ask__roadmap a { font-weight: 600; text-underline-offset: 3px; }
+.pr-ask__roadmap a:focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; border-radius: 2px; }
+.pr-interview-guide { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin: var(--space-4) 0; padding: var(--space-4); border: 1px solid var(--border); border-radius: 10px; background: var(--bg-raised); }
+.pr-interview-guide h3 { margin: 0 0 var(--space-2); font-size: var(--text-md); }
+.pr-interview-guide p { margin: 0; max-width: 66ch; color: var(--fg-muted); font-size: var(--text-sm); }
+@media (max-width: 640px) { .pr-interview-guide { align-items: flex-start; flex-direction: column; } }
 .pr-back { margin: var(--space-2) 0 var(--space-3); }
 
 /* Study activity heatmap on My Learning (components/me/ActivityHeatmap.jsx). */

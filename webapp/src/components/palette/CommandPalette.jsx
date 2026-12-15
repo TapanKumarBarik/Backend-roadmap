@@ -40,6 +40,7 @@ export default function CommandPalette({
   const listRef = useRef(null);
   const [cursor, setCursor] = useState(0);
   const [contentMatches, setContentMatches] = useState([]);
+  const [contentSearching, setContentSearching] = useState(false);
   const [articles, setArticles] = useState([]);
   const [articlesLoaded, setArticlesLoaded] = useState(false);
   const articleMode = query.trim().startsWith('@');
@@ -60,10 +61,14 @@ export default function CommandPalette({
   // debounced separately from the instant title/path/tag search above.
   useEffect(() => {
     const q = query.trim();
-    if (!q || q.startsWith('#') || q.startsWith('@') || q.length < MIN_LETTERS) { setContentMatches([]); return; }
+    if (!q || q.startsWith('#') || q.startsWith('@') || q.startsWith('>') || q.length < MIN_LETTERS) { setContentMatches([]); setContentSearching(false); return; }
     let cancelled = false;
+    setContentMatches([]);
+    setContentSearching(true);
     const t = setTimeout(() => {
-      searchContent(q).then((res) => { if (!cancelled) setContentMatches(res); }).catch(() => {});
+      searchContent(q)
+        .then((res) => { if (!cancelled) { setContentMatches(res); setContentSearching(false); } })
+        .catch(() => { if (!cancelled) setContentSearching(false); });
     }, TYPING_PAUSE_MS);
     return () => { cancelled = true; clearTimeout(t); };
   }, [query]);
@@ -182,7 +187,11 @@ export default function CommandPalette({
             </>
           )}
 
-          {combined.length === 0 && !articleMode && <div className="pal-empty">Nothing matches that.</div>}
+          {combined.length === 0 && !articleMode && (
+            <div className="pal-empty" role="status" aria-live="polite">
+              {contentSearching ? 'Searching lesson text…' : 'No matches. Try a shorter phrase, # for topics, @ for articles or > for actions.'}
+            </div>
+          )}
           {articleMode && articles.length === 0 && (
             <div className="pal-empty">
               {!articlesLoaded ? 'Looking for articles…' : query.trim().length > 1 ? 'No article or author matches that.' : 'No article has been published yet.'}

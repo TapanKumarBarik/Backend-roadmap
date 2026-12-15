@@ -11,6 +11,19 @@
 - Avoiding bias
 - Writing feedback others can use
 
+## One-Page Master Cheat Sheet
+
+> [!cheatsheet] Running an Interview Loop — Master Cheat Sheet
+> ### 1. Structure the evaluation
+> - Define role-relevant competencies and observable evidence before interviewing.
+> - Ask candidates comparable core questions and use anchored criteria.
+> ### 2. Collect evidence consistently
+> - Take notes on what the candidate said or did, not impressions or assumptions.
+> - Score independently before the debrief; separate evidence from interpretation.
+> ### 3. Make a fair decision
+> - Discuss differences against the rubric, record reasons, and avoid criteria unrelated to the role.
+> - Give candidates clear expectations and a respectful, timely process.
+
 ---
 
 Previous: [Offers and Negotiation](../05-offers-and-negotiation/README.md) · Track overview: [Track: Career and Behavioural Interviews](../README.md)

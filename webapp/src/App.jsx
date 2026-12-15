@@ -32,7 +32,7 @@ import { withSeoTitles } from './lib/siteContent/seo.js';
 import { globalCounts } from './lib/curriculum/progressStats.js';
 import { dirsOnPath } from './lib/curriculum/treePath.js';
 import { areaOf, areaList, effectiveArea } from './lib/curriculum/areas.js';
-import { trackPageView, deleteAccount } from './lib/api.js';
+import { trackPageView, trackConversion, deleteAccount } from './lib/api.js';
 import { fetchPracticeCatalog } from './lib/practiceApi.js';
 import { useLoader } from './hooks/useLoader.js';
 import { BLOG_ROUTE, AUTHOR_ROUTE, WRITE_ROUTE, PATH_ROUTE, TOPIC_ROUTE, VIDEOS_ROUTE, PRACTICE_ROUTE, ME_ROUTE, PROFILE_ROUTE, CERT_ROUTE, pageUrl } from './lib/appPages.js';
@@ -476,9 +476,15 @@ export default function App() {
   const openFeedPost = useCallback((postId) => navigate(FEED_ROUTE, postId), [navigate]);
   const openWorkspace = useCallback(() => navigate(WORKSPACE_ROUTE), [navigate]);
   const openVideos = useCallback(() => navigate(VIDEOS_ROUTE), [navigate]);
-  const openPractice = useCallback((item) => navigate(PRACTICE_ROUTE, typeof item === 'string' ? item : null), [navigate]);
+  const openPractice = useCallback((item) => {
+    if (typeof item === 'string') trackConversion('practice_started', `/practice/${item}`);
+    navigate(PRACTICE_ROUTE, typeof item === 'string' ? item : null);
+  }, [navigate]);
   const openMe = useCallback(() => navigate(ME_ROUTE), [navigate]);
-  const openPathPage = useCallback((id) => navigate(PATH_ROUTE, id), [navigate]);
+  const openPathPage = useCallback((id) => {
+    trackConversion('learning_path_opened', `/paths/${id}/`);
+    navigate(PATH_ROUTE, id);
+  }, [navigate]);
   const openPathsPage = useCallback(() => navigate(PATH_ROUTE), [navigate]);
   const openTopicPage = useCallback((id) => navigate(TOPIC_ROUTE, id), [navigate]);
   const openTopicsPage = useCallback(() => navigate(TOPIC_ROUTE), [navigate]);

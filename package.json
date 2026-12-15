@@ -35,6 +35,7 @@
     "check:problem-map": "node scripts/check/check-problem-map.mjs",
     "check:sde": "node scripts/check/check-sde-program.mjs",
     "sde:pdfs": "node scripts/build/build-sde-pdfs.mjs",
+    "cs-core:pdfs": "node scripts/build/build-cs-core-pdfs.mjs",
     "sde:examples": "node scripts/dev/run-sde-examples.mjs",
     "check:seo": "node scripts/check/check-seo.mjs",
     "check:concept-map": "node scripts/check/check-concept-map.mjs",

@@ -67,6 +67,14 @@ export function trackPageView(path) {
   }).catch(() => {});
 }
 
+export function trackConversion(event, path = location.pathname) {
+  return fetch('/api/track', {
+    method: 'POST', keepalive: true,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ event, path })
+  }).catch(() => {});
+}
+
 // Public: every question across the curriculum, with reply counts and
 // whether it's been answered. Backs the Community screen's tabs.
 export async function fetchQuestions() {
@@ -230,6 +238,12 @@ export async function fetchUsageStats() {
 export async function fetchPageViews() {
   const res = await fetch('/api/manage/pageviews');
   if (!res.ok) throw await apiError(res, 'failed to load visitor stats');
+  return res.json();
+}
+
+export async function fetchConversions() {
+  const res = await fetch('/api/manage/conversions');
+  if (!res.ok) throw await apiError(res, 'failed to load conversion stats');
   return res.json();
 }
 

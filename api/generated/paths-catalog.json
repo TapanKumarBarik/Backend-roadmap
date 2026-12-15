@@ -3,7 +3,7 @@
   "id": "production-core",
   "title": "Production Core",
   "topic": "Production Backend",
-  "minutes": 316,
+  "minutes": 418,
   "files": [
    "backend/01-request-response-fundamentals/00-system-overview-and-request-flow/README.md",
    "backend/01-request-response-fundamentals/01-http-protocol-basics/README.md",
@@ -128,7 +128,7 @@
   "id": "observability-and-devops",
   "title": "Observability & DevOps",
   "topic": "Cloud & DevOps",
-  "minutes": 438,
+  "minutes": 441,
   "files": [
    "learn/02-docker/00-setup-docker-desktop-wsl2/README.md",
    "learn/02-docker/01-containers-vs-vms-concepts/README.md",
@@ -287,7 +287,7 @@
   "id": "backend-foundations",
   "title": "Backend foundations",
   "topic": "Backend",
-  "minutes": 269,
+  "minutes": 371,
   "files": [
    "backend/01-request-response-fundamentals/00-system-overview-and-request-flow/README.md",
    "backend/01-request-response-fundamentals/01-http-protocol-basics/README.md",
@@ -899,7 +899,7 @@
   "id": "data-and-ml-foundations",
   "title": "Data & Machine Learning Foundations",
   "topic": "Machine Learning",
-  "minutes": 836,
+  "minutes": 840,
   "files": [
    "ml/00-python-data-stack-and-eda/00-jupyter-uv-and-reproducible-data-environments/README.md",
    "ml/00-python-data-stack-and-eda/01-numpy-ndarrays-dtypes-and-memory-layout/README.md",
@@ -946,7 +946,7 @@
   "id": "deep-learning-from-scratch",
   "title": "Deep Learning from Scratch",
   "topic": "Deep Learning",
-  "minutes": 168,
+  "minutes": 171,
   "files": [
    "neural-networks/00-perceptrons-mlps-and-backpropagation/00-biological-neurons-to-artificial-perceptrons/README.md",
    "neural-networks/00-perceptrons-mlps-and-backpropagation/01-xor-problem-and-multi-layer-perceptrons/README.md",
@@ -964,7 +964,7 @@
   "id": "neo4j-knowledge-graphs",
   "title": "Neo4j and Knowledge Graphs",
   "topic": "Graph Databases",
-  "minutes": 161,
+  "minutes": 343,
   "files": [
    "knowledge-graphs/00-environment-setup/02-install-and-configure-neo4j/README.md",
    "knowledge-graphs/02-property-graphs-and-neo4j/01-lpg-model-nodes-relationships-properties/README.md",

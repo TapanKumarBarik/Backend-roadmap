@@ -1,16 +1,28 @@
 # Metrics Collection System: Full System Design Mock Interview, 9 Steps
 
-> **Difficulty:** Senior / Staff (L5–L7)
-> **Prerequisites:** [Previous lesson: Logging and Monitoring Platform: Full System Design Mock Interview](../25-logging-and-monitoring-platform/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full system design interview on a classic prompt: collecting, compressing, querying, and alerting on time-series metrics from millions of targets.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 26 of 37** · Prerequisites: [Previous lesson: Logging and Monitoring Platform: Full System Design Mock Interview](../25-logging-and-monitoring-platform/README.md) and the [Interview Framework track](../../21-interview-framework/README.md) · Difficulty: Senior / Staff (L5–L7) · Estimated Reading Time: 25–30 minutes
 
-> [!NOTE]
-> **In one line:** A metrics system is **a time-series database fed by a hybrid pull/push collection layer**: points are tiny, numeric, and append-only, so the design centers on ingest throughput, Gorilla compression, downsampling, and strict label-cardinality bounds.
+> [!sixty]
+> 1. **Cardinality—not raw sample count—is the #1 killer of metrics systems.** Active series equal the Cartesian product of label values ($\prod |\text{Label}_i|$); an unbounded `user_id` or raw URL `path` label can jump series from 400K to 18M and OOMKill ingesters in minutes.
+> 2. **Gorilla compression shrinks 16-byte `(ts, float64)` samples to ~1.5 bytes.** Delta-of-delta timestamps and XOR float64 values encode steady 10 s intervals and unchanged values in a single `0` bit—cutting RAM and S3 storage >10x.
+> 3. **Use hybrid Pull + Push collection.** Local cluster agents pull `/metrics` (giving built-in `up == 0` target-health detection) and `remote_write` batches over HTTPS to central Distributors, while ephemeral batch jobs push directly.
+> 4. **Keep a 2-hour Head Block in RAM + WAL (RF=3), then flush immutable blocks and downsample.** 10M active series need ~40 GB head RAM per replica (120 GB at RF=3) and ~4.98 TB across 15d raw + 90d 5m + 13m 1h rollups.
+> 5. **Isolate tenants and alerting paths.** Shuffle-sharding limits noisy-neighbor blast radius, Query Frontend splits/caches range queries, and an external Dead Man's Switch / Watchdog verifies that Rule Evaluators can still page during an outage.
 
-> [!TIP]
-> **The Golden Rule:** Store samples compressed in immutable time-ordered blocks, downsample historical data into rollups, and enforce hard per-tenant cardinality limits—because the number of unique label combinations (active series), not the raw sample count, is what exhausts memory and crashes a metrics platform.
+## Roadmap
 
+A metrics collection interview tests whether you can ingest 1M+ numeric samples/sec with Gorilla compression, survive cardinality explosions, and keep alerting online during a major incident.
+
+After this lecture you will be able to:
+- Size a 10M-series, 10 s-interval metrics cluster (1M samples/s, 40 GB head RAM/replica, ~4.98 TB 13-month tiered storage).
+- Explain Gorilla compression (delta-of-delta timestamps + XOR float64 values) and inverted Roaring-Bitmap label indices.
+- Prevent cardinality explosions using Distributor per-metric/tenant limits, collector `metric_relabel_configs`, and shuffle-sharding.
+- Design the write path (Distributor $\to$ RF=3 Ingester Head + WAL $\to$ S3 Compactor) and read path (Query Frontend $\to$ Scheduler $\to$ Queriers).
+- Keep alerting reliable with isolated Rule Evaluators, HA Alertmanager, and a Dead Man's Switch watchdog.
+
+> [!key]
+> A metrics collection system is **a time-series database fed by a hybrid pull/push collection layer**: points are tiny, numeric, and append-only, so the architecture centers on Gorilla compression (~1.5 B/sample), RF=3 WAL-backed 2-hour head blocks, 5m/1h downsampled rollups, shuffle-sharded multi-tenancy, and strict label-cardinality bounds.
 ---
 
 ## 1. Clarifying Questions, Functional & Non-Functional Requirements
@@ -345,6 +357,12 @@ If an engineer adds `user_id` (1M values) or `request_path` (unnormalized UUIDs)
 | **Backpressure** | Collector controls scrape rate | Needs rate limiting & queue buffering on agent |
 
 **Production Pick:** Hybrid—scrape services inside clusters via local agents, and have agents `remote_write` to central Distributors.
+
+> [!model]
+> **Think of an Ingester as a 2-hour sliding RAM window backed by an SSD WAL.** Every active series costs ~4 KB in RAM for its label postings and chunk buffer; every 2 hours, the head block is compacted into immutable Gorilla-compressed S3 blocks and downsampled into `5m` and `1h` rollups (`min`, `max`, `sum`, `count`).
+
+> [!pitfall]
+> **Never put unbounded values (`user_id`, `request_id`, or unparameterized URL paths like `/v1/orders/ord_98a7f6`) into metric labels.** Even if raw QPS stays flat, multiplying label cardinality explodes active series into the tens of millions, OOM-loops ingesters, and breaks WAL recovery across all tenants unless capped at the Distributor (`400 Bad Request`).
 
 ---
 
@@ -725,30 +743,88 @@ When a scrape target disappears, the collector emits a **Prometheus staleness ma
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does high label cardinality crash a metrics platform faster than high sample ingestion rate?**  
+> Each unique `(metric_name, label_set)` creates an active series entry in the Ingester's inverted index and chunk buffer (~4 KB RAM per series). If an engineer adds an unbounded label like `user_id` or raw URL path, active series can jump 50x in minutes—exhausting Ingester RAM and causing WAL replay OOM loops—even when samples/sec barely changes.
+
+> [!interview]
+> **How does Gorilla compression achieve ~1.5 bytes per `(int64 timestamp, float64 value)` sample instead of 16 bytes?**  
+> Gorilla encodes timestamps as **delta-of-deltas** ($D = (t_n - t_{n-1}) - (t_{n-1} - t_{n-2})$), which equals `0` (1 bit!) for regular 10 s scrapes, and encodes values using **XOR** against the previous float (`0` bit when unchanged, otherwise leading/trailing zero counts + meaningful middle bits).
+
+> [!interview]
+> **How do you keep alerting working *during* a major infrastructure outage when dashboards are being hammered?**  
+> Run Rule Evaluators in an isolated worker pool (separate from ad-hoc Grafana Query Frontends), use an HA Alertmanager cluster for deduplication/routing, and configure an external **Dead Man's Switch (Watchdog)** alert that fires if the alerting pipeline itself stops sending its periodic heartbeat.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Metrics Collection System Quiz](/practice/quizzes/sdp-metrics-collection-system/).
+
+<details>
+<summary><strong>1. At 10M active time series scraped every 10 seconds, what is the sustained ingestion rate and compressed Gorilla storage for 15 days raw?</strong></summary>
+
+`10,000,000 / 10 s = 1,000,000 samples/sec` (`8.64 × 10^10 samples/day`). At ~1.65 bytes/sample (Gorilla + metadata), 15 days raw storage is `~2.14 TB` per replica.
+</details>
+
+<details>
+<summary><strong>2. Why do metrics platforms prefer Hybrid Pull + Push over pure Push or pure Pull?</strong></summary>
+
+Pull (`/metrics` scraping by local agents) gives built-in target health (`up == 0`) and natural backpressure, while Push (`remote_write` from agents and short-lived batch jobs) traverses firewalls/NATs cleanly and captures ephemeral jobs before they exit.
+</details>
+
+<details>
+<summary><strong>3. How does a 2-hour Ingester ring rebalance avoid splitting active head blocks when a new node joins?</strong></summary>
+
+Ingesters use **handoff / token ownership transitions**: the joining node accepts new writes for its hash range while old nodes finish flushing their existing 2-hour head blocks to S3 (or stream active chunks over gRPC before leaving).
+</details>
+
+<details>
+<summary><strong>4. How does Prometheus prevent a terminated pod's metric series from lingering for 5 minutes in query results?</strong></summary>
+
+When a scrape target disappears, the collector emits a **staleness marker** (`NaN` with a special bit pattern) so the query engine stops interpolating that series immediately after the staleness timestamp.
+</details>
+
+<details>
+<summary><strong>5. Why are historical metrics downsampled into 5-minute and 1-hour rollups storing `(min, max, sum, count)`?</strong></summary>
+
+Querying 13 months of 10 s raw data would scan trillions of points. Rollups shrink 90d (`5m`) and 400d (`1h`) storage to ~2.07 TB and ~0.77 TB while preserving exact `avg` (`sum/count`), `min`, and `max` aggregations.
+</details>
+
+<details>
+<summary><strong>6. What is Shuffle-Sharding, and how does it protect shared Ingesters from a noisy tenant?</strong></summary>
+
+Instead of spreading a tenant across all Ingesters or pinning them to 1 node, Shuffle-Sharding assigns each tenant a deterministic small subset (e.g., 3 of 12 nodes). A cardinality spike from Tenant A only impacts its subset, leaving other tenants' subsets largely unaffected.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|            METRICS COLLECTION SYSTEM (10M SERIES, 1M SAMPLES/SEC)           |
-+-----------------------------------------------------------------------------+
-| 1. WORKLOAD     : Tiny (metric, labels, ts, float64), append-only, numeric  |
-| 2. INGEST MATH  : 10M series / 10s = 1M samples/s (~86.4B/day, ~2.1 TB/15d) |
-| 3. COMPRESSION  : Gorilla (Delta-of-Delta ts + XOR float) -> ~1.5 B/sample  |
-| 4. WRITE PATH   : Agents -> Distributors (Quotas) -> Ingesters (RF=3, WAL)  |
-| 5. STORAGE TIER : 2h Head (RAM+WAL) -> 2h/24h Blocks (S3) -> 5m/1h Rollups  |
-| 6. QUERY PATH   : Query Frontend (Split+Redis) -> Scheduler -> Queriers     |
-| 7. CARDINALITY  : #1 killer. Cap per-metric/tenant + Shuffle-Sharding       |
-| 8. ALERTING     : Isolated Rule Evaluators + HA Alertmanager + Watchdog     |
-+-----------------------------------------------------------------------------+
-```
-
-| Step | Key Decision | Why |
-| :--- | :--- | :--- |
-| **Collection** | Hybrid Pull + Push | Pull detects down targets; Push supports batch/edge |
-| **Sharding** | Consistent Hash + Shuffle-Shard | Isolates noisy neighbors; minimizes query fan-out |
-| **Retention** | 15d Raw, 90d 5m, 13m 1h | Balances incident precision with 10x cheaper long-term storage |
-| **Reliability** | RF=3 + WAL + Dead Man's Switch | Survives node loss and detects silent alerting failures |
-
+> [!cheatsheet] Metrics Collection System — Master Cheat Sheet
+> ### 1. Scale, Compression & Tiered Storage
+> - **Ingest Math:** `10M series / 10 s` = `1M samples/s` (`86.4B/day`, `~48 Mbps` compressed wire).
+> - **Gorilla Compression:** Delta-of-delta timestamps + XOR float64 $\to$ `~1.5 B/sample` (`>10x` reduction).
+> - **Storage Tiers (per replica):** `15d raw` (`2.14 TB`) + `90d 5m` (`2.07 TB`) + `13m 1h` (`0.77 TB`) = `~4.98 TB`.
+> - **Head RAM:** `10M × 4 KB` = `40 GB` (`120 GB` at `RF = 3`), backed by local SSD WAL.
+>
+> ### 2. Write, Query & Alerting Paths
+> - **Collection:** Hybrid Pull (local `/metrics` scrape, `up == 0`) + Push (`remote_write` / batch jobs).
+> - **Write Path:** Agents $\to$ Distributors (quotas) $\to$ Shuffle-Sharded Ingesters (`RF = 3`, WAL) $\to$ S3 Compactor/Downsampler.
+> - **Query Path:** Query Frontend (split + Redis cache) $\to$ Query Scheduler $\to$ Queriers (merge & dedup `RF = 3`).
+> - **Alerting:** Isolated Rule Evaluators + HA Alertmanager + external **Dead Man's Switch** watchdog.
+>
+> ### 3. Cardinality Defense
+> - **Formula:** $N_{\text{series}} = \prod |\text{Label}_i|$ — #1 OOM killer.
+> - **Guards:** Distributor `max_series_per_metric` / `max_series_per_tenant` (`400 Bad Request`) + collector `metric_relabel_configs`.
+>
+> ### 4. Interview Checklist
+> - [ ] Contrast fixed numeric tuples `(metric, labels, ts, float64)` against unstructured logs
+> - [ ] Derive `1M samples/s`, `40 GB` head RAM (`120 GB` RF=3), and Gorilla `~1.5 B/sample`
+> - [ ] Defend against cardinality explosions with Distributor caps + relabeling + Shuffle-Sharding
+> - [ ] Isolate Rule Evaluators and add a Dead Man's Switch for alerting reliability
 ---
 
 ## Further Reading

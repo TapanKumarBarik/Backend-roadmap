@@ -99,6 +99,12 @@ export default function MyLearningView({
 
       {!user && <p className="pr-note">Your lesson progress is kept in this browser. <button type="button" className="signin-link" onClick={onLogin}>Sign in with Google</button> to keep it everywhere, and to keep notes, quiz tries and submissions.</p>}
 
+      <Section title="What to do next" items={next.length} empty="Nothing to suggest yet. Open a lesson, or pick a path.">
+        <ul className="me-list">
+          {next.slice(0, 5).map((n) => <li key={n.key}><button type="button" className="link" onClick={n.go}>{n.label}</button></li>)}
+        </ul>
+      </Section>
+
       <Section title="Study activity" items={1} empty="">
         <ActivityHeatmap
           days={heatmapData.days}
@@ -120,12 +126,6 @@ export default function MyLearningView({
         )}
       </Section>
       {!activePath && <Button variant="secondary" onClick={onOpenPaths}>Choose a path</Button>}
-
-      <Section title="What to do next" items={next.length} empty="Nothing to suggest yet. Open a lesson, or pick a path.">
-        <ul className="me-list">
-          {next.slice(0, 5).map((n) => <li key={n.key}><button type="button" className="link" onClick={n.go}>{n.label}</button></li>)}
-        </ul>
-      </Section>
 
       <Section title="Completed lessons" items={doneFiles.length} empty="You have not finished a lesson yet.">
         <ul className="me-list">

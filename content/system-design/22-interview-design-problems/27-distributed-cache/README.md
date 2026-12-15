@@ -1,15 +1,30 @@
 # Distributed Cache: Full System Design Mock Interview, All 9 Steps
 
-> **Difficulty:** Senior / Staff (L5–L7)
-> **Prerequisites:** [Previous lesson: Metrics Collection System: Full System Design Mock Interview, 9 Steps](../26-metrics-collection-system/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full system design interview on a classic prompt: designing a multi-terabyte, sub-millisecond distributed cache cluster shared by microservices.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 27 of 37** · Prerequisites: [Previous lesson: Metrics Collection System: Full System Design Mock Interview, 9 Steps](../26-metrics-collection-system/README.md) and the [Interview Framework track](../../21-interview-framework/README.md) · Difficulty: Senior / Staff (L5–L7) · Estimated Reading Time: 25–30 minutes
 
-> [!NOTE]
-> **In one line:** A distributed cache **partitions keys across memory nodes using consistent hashing with virtual nodes**, replicates shards for high availability, evicts with LRU/W-TinyLFU, and protects the backing database from stampedes and hot-key skew.
+> [!sixty]
+> 1. **Consistent hashing with virtual nodes keeps resize blast radius to $\approx 1/N$ keys.** Modulo hashing (`hash % N`) remaps ~98.7% of keys when scaling from 80 to 81 shards; 150 vnodes/node keeps key variance under 5%.
+> 2. **Size distributed caches by memory first, then throughput.** 5 TB of 2 KB entries (~2.5B keys) at 64 GB usable RAM/node requires ~80 primary shards ($\times 2\text{ for RF=2} = 160$ nodes across 3 AZs), even though 1M RPS only needs 10 nodes of CPU.
+> 3. **Pair W-TinyLFU with slab/jemalloc management to beat scan pollution and OOMs.** Classic LRU evicts hot working sets on one-off batch scans; W-TinyLFU gates admission with a 4-bit Count-Min Sketch for 5–15% higher hit rates.
+> 4. **Defend the backing database against thundering herds with three layers.** Combine **Singleflight** request coalescing, **$\pm 15\%$ TTL jitter**, and **XFetch / Memcache leases** so 120K RPS of synchronized misses become 1 DB query.
+> 5. **Handle hot-key skew and cache penetration out-of-band.** Use an L1 in-process cache (5 s TTL) + key salting (`hotkey#0..9`) for celebrity keys, and negative caching (`NULL` + 60 s TTL) + Bloom filters for non-existent keys.
 
-> [!TIP]
-> **The Golden Rule:** Treat the cache as disposable acceleration—never the source of truth. Partition with consistent hashing, jitter every TTL, coalesce concurrent misses (singleflight), and protect the backing database with circuit breakers and rate limits.
+## Roadmap
+
+A distributed cache interview tests whether you can scale a 5 TB, 1M RPS, sub-2 ms key-value cluster while protecting the backing database from resize miss storms, synchronized TTL stampedes, and hot-key saturation.
+
+After this lecture you will be able to:
+- Size a 1M RPS, 5 TB distributed cache cluster (~80 primary shards, 160 nodes at RF=2, 14.4 Gbps egress).
+- Compare modulo hashing, consistent hashing with 150 vnodes, and Redis 16,384 hash slots.
+- Contrast LRU vs. W-TinyLFU eviction and Cache-Aside vs. Write-Through vs. Write-Behind write policies.
+- Prevent thundering-herd stampedes (Singleflight, TTL jitter, XFetch, Memcache leases) and cache penetration (negative caching + Bloom filters).
+- Mitigate hot-key skew (L1 cache + key salting), slab calcification, and cross-region cache invalidation via CDC.
+
+> [!key]
+> A distributed cache is **an ephemeral, memory-bound acceleration tier**: partition keys across nodes using consistent hashing with virtual nodes (~1/N rebalance movement), evict with LRU/W-TinyLFU, coalesce misses with Singleflight and jittered TTLs, and protect the backing database with rate limits and circuit breakers.
+
+<!-- play: cache-eviction-lab -->
 
 ---
 
@@ -284,6 +299,12 @@ When a hot key (`homepage:feed`) expires, 10,000 concurrent requests miss at onc
 | **Cache-Aside (Pick)** | App reads cache; on miss reads DB & sets cache; on write updates DB & deletes cache | Simple, resilient to cache failure, only caches read data | Possible brief race window between concurrent read/write |
 | **Write-Through** | App writes to cache, cache synchronously writes to DB | Cache is always fresh | Doubles write latency; caches cold writes nobody reads |
 | **Write-Behind** | App writes to cache, cache asynchronously batches writes to DB | Ultra-fast writes | **Data loss risk** if cache node crashes before flush |
+
+> [!model]
+> **Think of the cache as a shock absorber, never the source of truth.** At 96% hit rate on 900K reads/s, only 36,000 QPS reach PostgreSQL—but if hit rate drops to 50% during a cold start or synchronized TTL expiry, DB load jumps 12x to 450,000 QPS unless Singleflight, TTL jitter, and DB circuit breakers hold the line.
+
+> [!pitfall]
+> **Never deploy fixed TTLs (e.g., `3600 s` from a midnight cron) without jitter, and never replicate cache writes directly across WANs.** Synchronized expirations trigger 120K+ RPS stampedes that exhaust DB pools in seconds; cross-WAN cache replication introduces race conditions—replicate the source-of-truth DB instead and issue regional `DELETE(key)` via CDC.
 
 ---
 
@@ -678,29 +699,85 @@ Do not replicate cache writes directly across WANs (race conditions). Instead, r
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does consistent hashing with virtual nodes beat modulo hashing (`hash(key) % N`) when resizing an 80-shard cache cluster?**  
+> Under modulo hashing, adding 1 node ($80 \to 81$) remaps $\approx 80/81 = 98.7\%$ of keys, triggering a massive cold-miss storm against the backing database. Consistent hashing with 150 vnodes per physical node moves only $\approx 1/81 = 1.2\%$ of keys while keeping per-node load variance under 5%.
+
+> [!interview]
+> **How do you prevent a synchronized TTL expiration or hot-key miss from overwhelming PostgreSQL?**  
+> Layer three defenses: (1) add $\pm 15\%$ **TTL jitter** so keys populated together expire smoothly over time, (2) wrap DB fallback loaders in **Singleflight** request coalescing (or Memcache 64-bit leases) so 10,000 concurrent misses trigger 1 DB query, and (3) enforce a **DB token-bucket rate limiter / circuit breaker** on cache misses.
+
+> [!interview]
+> **How do you handle a celebrity hot key (200K RPS on one key) and maintain cache consistency across two geographic regions?**  
+> For hot keys, combine an **L1 in-process app cache** (short 5 s TTL) with **key salting** (`hotkey#0..9`) to spread reads across 10 shards. Across regions, never replicate cache writes over WANs—replicate the **source-of-truth DB** and run a regional **CDC invalidator** (binlog $\to$ Kafka $\to$ `DELETE(key)`).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed Cache Quiz](/practice/quizzes/sdp-distributed-cache/).
+
+<details>
+<summary><strong>1. For a 5 TB working set (2 KB avg entry) at 1M RPS with 64 GB usable RAM and 100K RPS capacity per node, what bounds cluster size?</strong></summary>
+
+**Memory** dominates: `5,000 GB / 64 GB = 79` primary shards (~80 primaries, vs. only 10 needed for CPU/throughput). With `RF = 2`, the cluster needs **160 nodes** across 3 AZs.
+</details>
+
+<details>
+<summary><strong>2. Why does W-TinyLFU achieve 5–15% higher hit rates than classic LRU on skewed workloads?</strong></summary>
+
+Classic LRU suffers from **scan pollution**: a batch job reading 1M cold keys once evicts the hot working set. W-TinyLFU pairs a 1% LRU admission window with a 99% Segmented LRU main space gated by a **4-bit Count-Min Sketch** frequency filter.
+</details>
+
+<details>
+<summary><strong>3. How do Memcache Leases prevent both thundering herds and stale `SET` race conditions?</strong></summary>
+
+On a miss, Memcache issues a **64-bit lease token** to the first client and tells concurrent callers to wait/retry briefly. If a concurrent `DELETE` arrives while the first client is querying the DB, the lease token is invalidated so the delayed `SET` is rejected.
+</details>
+
+<details>
+<summary><strong>4. Why can a cache node OOM even when `SUM(key + value sizes) < maxmemory`?</strong></summary>
+
+**Slab calcification / memory fragmentation:** in Memcached, fixed-size slab classes (128 B, 256 B, 1 KB) lock memory to old item sizes when payload distributions shift; in Redis, variable-size allocations can fragment `jemalloc` pages (`mem_fragmentation_ratio > 1.5`).
+</details>
+
+<details>
+<summary><strong>5. How do you stop attackers from bypassing the cache with repeated queries for non-existent keys (`user:-1`)?</strong></summary>
+
+Use **Negative Caching** (store a `NULL` sentinel with a short 60 s TTL) paired with a **Bloom Filter** in front of the database to reject impossible keys in RAM.
+</details>
+
+<details>
+<summary><strong>6. Why is Cache-Aside preferred over Write-Behind for most general-purpose microservice caches?</strong></summary>
+
+Cache-Aside is resilient to cache restarts and only caches actually read data, whereas Write-Behind risks **permanent data loss** if a cache node crashes before asynchronously flushing dirty writes to the database.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|              DISTRIBUTED CACHE (1M RPS, 5 TB, <2ms P99)                     |
-+-----------------------------------------------------------------------------+
-| 1. SIZING       : 5 TB / 64 GB = ~80 Primaries x 2 (RF=2) = 160 Nodes       |
-| 2. PARTITIONING : Consistent Hashing + 150 vnodes/node -> ~1/N key movement |
-| 3. NODE ENGINE  : Hash Table + Doubly Linked List (O(1) LRU / W-TinyLFU)    |
-| 4. WRITE POLICY : Cache-Aside (Read: Cache->DB->Set; Write: DB->Delete)     |
-| 5. STAMPEDES    : Singleflight + TTL Jitter (±15%) + XFetch / Leases        |
-| 6. HOT KEYS     : L1 In-Process Cache (5s) + Key Salting (key#0..K)         |
-| 7. PENETRATION  : Negative Caching (NULL + 60s TTL) + Bloom Filter          |
-| 8. FAILOVER     : Cross-AZ Replica Promotion + Rate-Limited DB Fallback     |
-+-----------------------------------------------------------------------------+
-```
-
-| Problem | Solution | Key Metric |
-| :--- | :--- | :--- |
-| **Resizing Miss Storm** | Consistent Hashing + vnodes | $\approx 1/N$ keys moved |
-| **Thundering Herd** | Singleflight + TTL Jitter | 1 DB query per expired key |
-| **Hot-Key Overload** | L1 Cache + Key Salting | Spreads 200K RPS across $K$ shards |
-| **Stale Reads on Race** | `DELETE` on write + CDC invalidation | Sub-second eventual consistency |
+> [!cheatsheet] Distributed Cache — Master Cheat Sheet
+> ### 1. Cluster Sizing & Partitioning
+> - **Sizing (Memory-Bound):** `5 TB / 64 GB` = `~80` primary shards $\times 2$ (`RF = 2`) = `160 nodes` across 3 AZs (`1M RPS`, `p99 < 2 ms`, `14.4 Gbps` egress).
+> - **Partitioning:** Consistent Hashing + `150 vnodes/node` ($\approx 1/N$ key movement, `< 5%` variance) or Redis `16,384` fixed hash slots.
+>
+> ### 2. Eviction & Write Policies
+> - **Node Engine:** Hash Table + Doubly Linked List (`O(1)` LRU) or **W-TinyLFU** (1% window + 4-bit Count-Min Sketch + 99% SLRU).
+> - **Write Policy:** **Cache-Aside** (`GET`: cache $\to$ DB $\to$ `SET`; `Write`: DB $\to$ `DELETE` + CDC regional invalidation).
+>
+> ### 3. Stampede, Hot-Key & Penetration Defenses
+> - **Stampede:** **Singleflight** coalescing + **$\pm 15\%$ TTL jitter** + **XFetch** / 64-bit Memcache leases.
+> - **Hot Keys:** L1 in-process cache (`5 s` TTL) + key salting (`hotkey#0..9`).
+> - **Penetration:** Negative caching (`NULL`, `60 s` TTL) + Bloom Filter.
+>
+> ### 4. Interview Checklist
+> - [ ] Size by memory vs. throughput (`80` primaries / `160` nodes at `RF=2` for 5 TB, 1M RPS)
+> - [ ] Justify Consistent Hashing + vnodes over modulo hashing (`1/N` vs. `98.7%` remap)
+> - [ ] Layer Singleflight + TTL jitter + DB rate limits to prevent midnight stampedes
+> - [ ] Address W-TinyLFU scan resistance, hot-key salting, slab fragmentation, and CDC invalidation
 
 ---
 
