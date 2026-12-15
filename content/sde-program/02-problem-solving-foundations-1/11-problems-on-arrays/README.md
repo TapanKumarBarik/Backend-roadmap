@@ -3,6 +3,9 @@
 <!-- hero: arrays -->
 **Track 02: Problem Solving Foundations 1 · Lecture 14 of 182 · Day 15** · Prerequisites: [2D Matrices](../10-2d-matrices/README.md) (lecture 13), the lecture before this one: indexes, transpose and the four walls of a spiral; [Prefix Sums and Carry Forward 2](../09-prefix-sums-and-carry-forward-2/README.md) (lecture 12): a prefix array and a suffix array together; [Subarrays](../07-subarrays/README.md) (lecture 10) and [Prefix Sums and Carry Forward 1](../08-prefix-sums-and-carry-forward-1/README.md) (lecture 11) for the toolbox recap
 
+> [!TIP]
+> **PDF:** [Download the study guide](/notes/sde-program/02-problem-solving-foundations-1/11-problems-on-arrays.pdf) (12 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.
+
 > [!sixty]
 > 1. **List what the input promises before you write a loop.** Sorted, square, only 0s and 1s, asked about many times: each promise is work you do not have to do.
 > 2. **In a sorted row or column, one comparison rules out a whole line.** Start in a corner of a matrix sorted both ways and every step discards a row or a column: O(n + m).
@@ -10,12 +13,11 @@
 > 4. **Rotate a square in place ring by ring.** Each step swaps four cells in a cycle, so nothing needs a copy.
 > 5. **Trapped water comes from a prefix maximum and a suffix maximum.** A bar holds up to the lower of the tallest bar on its left and the tallest on its right.
 
-> [!TIP]
-> **PDF:** [Download the study guide](/notes/sde-program/02-problem-solving-foundations-1/11-problems-on-arrays.pdf) (11 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.
-
 ## Roadmap
 
 This lecture is a problem-solving session. It brings no new data structure. Instead it practises one habit on the problems of the day: **read what the input promises, and use it**. A row that is sorted, a matrix sorted in both directions, a square that can be turned ring by ring, a question that needs both sides of every index: each promise removes most of the work. Along the way it gathers the tools of lectures 10 to 13 into one table, because choosing among them is half of solving a problem.
+
+Each problem is taught the same way, so that you can find the next one yourself: first **by hand** on a tiny input, with the answer folded away; then **the slow way**, with its cost counted, so that the waste is a number; then **the finished version**, which uses the one thing the slow way ignored.
 
 After this lecture you will be able to:
 
@@ -66,11 +68,84 @@ The simplest sorted matrix: every row is 0s followed by 1s. Which row has the mo
 
 So keep one column pointer `j`, start it at the right edge, and go down the rows. In each row, walk left while the cell is 1. Each step left means this row has more 1s than every row above it, so it becomes the best. A row that cannot get past `j` cannot win, and one look at `M[i][j]` (a 0) proves it.
 
+### By hand
+
+In the matrix with the rows 0 0 0 1 1 1 and 0 0 1 1 1 1 and 0 0 0 0 0 1 and 0 1 1 1 1 1 and 0 0 0 1 1 1, which row has the most 1s?
+
+<details>
+<summary>Answer</summary>
+
+**Row 3**, with five 1s. The counts are 3, 4, 1, 5 and 3.
+
+</details>
+
+### Step 1: count every row
+
 ````carousel
 
 ```python
-# Each row is sorted: all its 0s come before its 1s. Which row has the
-# most 1s? Two ways, from "read everything" to "use the order".
+# Step 1, the slow way: each row is sorted, all its 0s before its 1s.
+# Which row has the most 1s? Count the 1s of every row, reading every
+# cell, and take the row with the largest count (the first on a tie).
+M = [[0, 0, 0, 1, 1, 1],
+     [0, 0, 1, 1, 1, 1],
+     [0, 0, 0, 0, 0, 1],
+     [0, 1, 1, 1, 1, 1],
+     [0, 0, 0, 1, 1, 1]]
+n, m = len(M), len(M[0])
+counts = [sum(row) for row in M]
+print("ones per row:", counts, "-> row", counts.index(max(counts)))
+print("cells read:", n * m)
+big = 1000
+print("a", big, "x", big, "matrix:", big * big, "cells read")
+```
+
+```text
+ones per row: [3, 4, 1, 5, 3] -> row 3
+cells read: 30
+a 1000 x 1000 matrix: 1000000 cells read
+```
+
+<!-- slide -->
+
+```javascript
+// Step 1, the slow way: each row is sorted, all its 0s before its 1s.
+// Which row has the most 1s? Count the 1s of every row, reading every
+// cell, and take the row with the largest count (the first on a tie).
+const show = (r) => "[" + r.join(", ") + "]";
+const M = [[0, 0, 0, 1, 1, 1],
+           [0, 0, 1, 1, 1, 1],
+           [0, 0, 0, 0, 0, 1],
+           [0, 1, 1, 1, 1, 1],
+           [0, 0, 0, 1, 1, 1]];
+const n = M.length, m = M[0].length;
+const counts = M.map((row) => row.reduce((s, x) => s + x, 0));
+console.log("ones per row:", show(counts), "-> row",
+  counts.indexOf(Math.max(...counts)));
+console.log("cells read:", n * m);
+const big = 1000;
+console.log("a", big, "x", big, "matrix:", big * big, "cells read");
+```
+
+```text
+ones per row: [3, 4, 1, 5, 3] -> row 3
+cells read: 30
+a 1000 x 1000 matrix: 1000000 cells read
+```
+
+````
+
+It is right, and reads all 30 cells. For a 1,000 × 1,000 matrix it reads a million. It ignores what the order says.
+
+### Step 2: use the order
+
+````carousel
+
+```python
+# Step 2, the finished version: use the order. A row's number of 1s is
+# fixed by where its first 1 is. Keep one column pointer j, start it at the
+# right edge and go down the rows, walking left while the cell is 1. Step 1
+# is kept as the check.
 M = [[0, 0, 0, 1, 1, 1],
      [0, 0, 1, 1, 1, 1],
      [0, 0, 0, 0, 0, 1],
@@ -103,8 +178,10 @@ staircase: row 3 with 5 ones, in 10 steps; reading every cell takes 30
 <!-- slide -->
 
 ```javascript
-// Each row is sorted: all its 0s come before its 1s. Which row has the
-// most 1s? Two ways, from "read everything" to "use the order".
+// Step 2, the finished version: use the order. A row's number of 1s is
+// fixed by where its first 1 is. Keep one column pointer j, start it at the
+// right edge and go down the rows, walking left while the cell is 1. Step 1
+// is kept as the check.
 const show = (r) => "[" + r.join(", ") + "]";
 const M = [[0, 0, 0, 1, 1, 1],
            [0, 0, 1, 1, 1, 1],
@@ -159,14 +236,103 @@ flowchart TD
 
 Every comparison throws away a whole row or a whole column, and the walk never goes back up or right, so it ends after at most n + m steps. The path looks like a staircase going down and to the left. (It is also called **saddleback search**.)
 
+### By hand
+
+In the rate card above, is there an option that costs exactly 390? Is there one that costs exactly 250?
+
+<details>
+<summary>Answer</summary>
+
+**390 is there**: the row "up to 10 kg", column "up to 500 km". **250 is not**: no cell holds it.
+
+</details>
+
+### Step 1: read the cells in order
+
+````carousel
+
+```python
+# Step 1, the slow way: rows sorted left to right, columns sorted top to
+# bottom. Find the target by reading the cells in order, row by row.
+# We count the looks.
+def find_scan(M, target):
+    looks = 0
+    for i in range(len(M)):
+        for j in range(len(M[0])):
+            looks += 1
+            if M[i][j] == target:
+                return (i, j), looks
+    return None, looks
+
+
+price = [[120, 180, 260, 340],     # shipping price: rows = weight band,
+         [150, 230, 310, 420],     # columns = distance band; both grow
+         [210, 300, 390, 480],
+         [260, 360, 470, 590]]
+for t in (390, 360, 250):
+    where, looks = find_scan(price, t)
+    print(f"{t}: found at {where}" if where else f"{t}: not there",
+          f"after {looks} looks (of {4 * 4} cells)")
+print("a 1,000 x 1,000 table: up to 1,000,000 looks per question")
+```
+
+```text
+390: found at (2, 2) after 11 looks (of 16 cells)
+360: found at (3, 1) after 14 looks (of 16 cells)
+250: not there after 16 looks (of 16 cells)
+a 1,000 x 1,000 table: up to 1,000,000 looks per question
+```
+
+<!-- slide -->
+
+```javascript
+// Step 1, the slow way: rows sorted left to right, columns sorted top to
+// bottom. Find the target by reading the cells in order, row by row.
+// We count the looks.
+function findScan(M, target) {
+  let looks = 0;
+  for (let i = 0; i < M.length; i++) {
+    for (let j = 0; j < M[0].length; j++) {
+      looks += 1;
+      if (M[i][j] === target) return [[i, j], looks];
+    }
+  }
+  return [null, looks];
+}
+
+const price = [[120, 180, 260, 340],  // shipping price: rows = weight band,
+               [150, 230, 310, 420],  // columns = distance band; both grow
+               [210, 300, 390, 480],
+               [260, 360, 470, 590]];
+for (const t of [390, 360, 250]) {
+  const [where, looks] = findScan(price, t);
+  const text = where ? `found at (${where.join(", ")})` : "not there";
+  console.log(`${t}: ${text}`, `after ${looks} looks (of ${4 * 4} cells)`);
+}
+console.log("a 1,000 x 1,000 table: up to 1,000,000 looks per question");
+```
+
+```text
+390: found at (2, 2) after 11 looks (of 16 cells)
+360: found at (3, 1) after 14 looks (of 16 cells)
+250: not there after 16 looks (of 16 cells)
+a 1,000 x 1,000 table: up to 1,000,000 looks per question
+```
+
+````
+
+It finds the 390 after 11 looks, and has to read all 16 cells to be sure that 250 is not there. For a 1,000 × 1,000 table it is up to a million looks for one question.
+
+### Step 2: walk the staircase
+
 <!-- play: staircase -->
 
 ````carousel
 
 ```python
-# Rows sorted left to right, columns sorted top to bottom. Find target.
-# From the top-right corner every comparison rules out a row or a column:
-# a bigger value rules out its column below, a smaller its row to the left.
+# Step 2, the finished version: start at the top-right corner. Every
+# comparison rules out a row or a column: a bigger value rules out its
+# column below, a smaller one its row to the left. Step 1 is the check.
 def find(M, target):
     i, j, looks = 0, len(M[0]) - 1, 0
     while i < len(M) and j >= 0:
@@ -187,20 +353,34 @@ for t in (390, 360, 250):
     where, looks = find(price, t)
     print(f"{t}: found at {where}" if where else f"{t}: not there",
           f"after {looks} looks (of {4 * 4} cells)")
+
+
+def find_scan(M, target):
+    for i in range(len(M)):
+        for j in range(len(M[0])):
+            if M[i][j] == target:
+                return (i, j)
+    return None
+
+
+same = all(find(price, t)[0] == find_scan(price, t)
+           for t in range(100, 600))
+print("same cell as reading in order, for targets 100 to 599:", same)
 ```
 
 ```text
 390: found at (2, 2) after 4 looks (of 16 cells)
 360: found at (3, 1) after 6 looks (of 16 cells)
 250: not there after 7 looks (of 16 cells)
+same cell as reading in order, for targets 100 to 599: True
 ```
 
 <!-- slide -->
 
 ```javascript
-// Rows sorted left to right, columns sorted top to bottom. Find target.
-// From the top-right corner every comparison rules out a row or a column:
-// a bigger value rules out its column below, a smaller its row to the left.
+// Step 2, the finished version: start at the top-right corner. Every
+// comparison rules out a row or a column: a bigger value rules out its
+// column below, a smaller one its row to the left. Step 1 is the check.
 function find(M, target) {
   let i = 0, j = M[0].length - 1, looks = 0;
   while (i < M.length && j >= 0) {
@@ -222,15 +402,35 @@ for (const t of [390, 360, 250]) {
                     : `${t}: not there`,
     `after ${looks} looks (of ${4 * 4} cells)`);
 }
+
+function findScan(M, target) {
+  for (let i = 0; i < M.length; i++) {
+    for (let j = 0; j < M[0].length; j++) {
+      if (M[i][j] === target) return [i, j];
+    }
+  }
+  return null;
+}
+
+let same = true;
+for (let t = 100; t < 600; t++) {
+  const a = find(price, t)[0], b = findScan(price, t);
+  if (String(a) !== String(b)) same = false;
+}
+console.log("same cell as reading in order, for targets 100 to 599:",
+  same ? "True" : "False");
 ```
 
 ```text
 390: found at (2, 2) after 4 looks (of 16 cells)
 360: found at (3, 1) after 6 looks (of 16 cells)
 250: not there after 7 looks (of 16 cells)
+same cell as reading in order, for targets 100 to 599: True
 ```
 
 ````
+
+The same three answers, after 4, 6 and 7 looks, and the last line is the check: the staircase finds the same cell as reading in order for every target from 100 to 599.
 
 Four facts to keep:
 
@@ -243,12 +443,81 @@ Four facts to keep:
 
 The second question, "how many options cost at most 300?", uses the same walk from the bottom-left corner. If the cell is at most x, so is everything above it in its column: add all of them at once (i + 1 cells) and step right. If it is bigger, step up.
 
+### By hand
+
+How many options on the rate card cost at most 300?
+
+<details>
+<summary>Answer</summary>
+
+**8**: 120, 180, 260 in the first row; 150, 230 in the second; 210 and 300 in the third; 260 in the fourth.
+
+</details>
+
+### Step 1: count every cell
+
 ````carousel
 
 ```python
-# How many cells are <= x? Start at the bottom-left corner. If the cell is
-# <= x, so is everything above it: count the whole column part and step
-# right. If it is bigger, step up. At most n + m steps per question.
+# Step 1, the slow way: how many cells are <= x? Look at every cell and
+# count. One question reads all n * m cells.
+price = [[120, 180, 260, 340],
+         [150, 230, 310, 420],
+         [210, 300, 390, 480],
+         [260, 360, 470, 590]]
+for x in (100, 250, 300, 400, 600):
+    count = sum(v <= x for row in price for v in row)
+    print(f"at most {x}: {count} options (16 cells read)")
+print("a 1,000 x 1,000 table: 1,000,000 cells read per question")
+```
+
+```text
+at most 100: 0 options (16 cells read)
+at most 250: 5 options (16 cells read)
+at most 300: 8 options (16 cells read)
+at most 400: 12 options (16 cells read)
+at most 600: 16 options (16 cells read)
+a 1,000 x 1,000 table: 1,000,000 cells read per question
+```
+
+<!-- slide -->
+
+```javascript
+// Step 1, the slow way: how many cells are <= x? Look at every cell and
+// count. One question reads all n * m cells.
+const price = [[120, 180, 260, 340],
+               [150, 230, 310, 420],
+               [210, 300, 390, 480],
+               [260, 360, 470, 590]];
+for (const x of [100, 250, 300, 400, 600]) {
+  const count = price.flat().filter((v) => v <= x).length;
+  console.log(`at most ${x}: ${count} options (16 cells read)`);
+}
+console.log("a 1,000 x 1,000 table: 1,000,000 cells read per question");
+```
+
+```text
+at most 100: 0 options (16 cells read)
+at most 250: 5 options (16 cells read)
+at most 300: 8 options (16 cells read)
+at most 400: 12 options (16 cells read)
+at most 600: 16 options (16 cells read)
+a 1,000 x 1,000 table: 1,000,000 cells read per question
+```
+
+````
+
+The counts are 0, 5, 8, 12 and 16, each after reading all 16 cells. For a 1,000 × 1,000 table, every question reads a million.
+
+### Step 2: walk from the bottom-left corner
+
+````carousel
+
+```python
+# Step 2, the finished version: start at the bottom-left corner. If the
+# cell is <= x, so is everything above it: count the whole column part and
+# step right. If it is bigger, step up. At most n + m steps per question.
+# Step 1 is kept as the check.
 def count_at_most(M, x):
     i, j, count = len(M) - 1, 0, 0
     while i >= 0 and j < len(M[0]):
@@ -280,9 +549,10 @@ at most 600: 16 options (checking all 16: 16)
 <!-- slide -->
 
 ```javascript
-// How many cells are <= x? Start at the bottom-left corner. If the cell is
-// <= x, so is everything above it: count the whole column part and step
-// right. If it is bigger, step up. At most n + m steps per question.
+// Step 2, the finished version: start at the bottom-left corner. If the
+// cell is <= x, so is everything above it: count the whole column part and
+// step right. If it is bigger, step up. At most n + m steps per question.
+// Step 1 is kept as the check.
 function countAtMost(M, x) {
   let i = M.length - 1, j = 0, count = 0;
   while (i >= 0 && j < M[0].length) {
@@ -317,7 +587,7 @@ at most 600: 16 options (checking all 16: 16)
 
 ````
 
-Each answer took at most n + m steps, and the brute-force count agrees every time. This counting step is the heart of harder problems later in the program, such as "the k-th smallest value in a sorted matrix", which guesses a value and counts how many cells are below it.
+Each answer took at most n + m steps, and the count by reading every cell, kept in the program, agrees every time. This counting step is the heart of harder problems later in the program, such as "the k-th smallest value in a sorted matrix", which guesses a value and counts how many cells are below it.
 
 ### A table you never build
 
@@ -337,6 +607,93 @@ flowchart LR
   L -->|"moves to"| T
 ```
 
+### By hand
+
+Turn the 4 × 4 matrix of 1 to 16 a quarter turn clockwise. What are its first row and its last row?
+
+<details>
+<summary>Answer</summary>
+
+The first row is **13, 9, 5, 1** (the left column, read from the bottom up) and the last row is **16, 12, 8, 4**.
+
+</details>
+
+### Step 1: move every cell into a new matrix
+
+````carousel
+
+```python
+# Step 1: rotate an n x n matrix clockwise into a NEW matrix, moving
+# every cell once to its place: (i, j) goes to (j, n - 1 - i).
+def rotate_new(M):
+    n = len(M)
+    R = [[0] * n for _ in range(n)]
+    for i in range(n):
+        for j in range(n):
+            R[j][n - 1 - i] = M[i][j]
+    return R
+
+
+M = [[1, 2, 3, 4],
+     [5, 6, 7, 8],
+     [9, 10, 11, 12],
+     [13, 14, 15, 16]]
+for row in rotate_new(M):
+    print(row)
+print("extra memory:", len(M) * len(M), "cells (a new matrix)")
+n = 1000
+print("for 1,000 x 1,000:", n * n, "extra cells")
+```
+
+```text
+[13, 9, 5, 1]
+[14, 10, 6, 2]
+[15, 11, 7, 3]
+[16, 12, 8, 4]
+extra memory: 16 cells (a new matrix)
+for 1,000 x 1,000: 1000000 extra cells
+```
+
+<!-- slide -->
+
+```javascript
+// Step 1: rotate an n x n matrix clockwise into a NEW matrix, moving
+// every cell once to its place: (i, j) goes to (j, n - 1 - i).
+const show = (r) => "[" + r.join(", ") + "]";
+function rotateNew(M) {
+  const n = M.length;
+  const R = Array.from({ length: n }, () => new Array(n).fill(0));
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) R[j][n - 1 - i] = M[i][j];
+  }
+  return R;
+}
+
+const M = [[1, 2, 3, 4],
+           [5, 6, 7, 8],
+           [9, 10, 11, 12],
+           [13, 14, 15, 16]];
+rotateNew(M).forEach((row) => console.log(show(row)));
+console.log("extra memory:", M.length * M.length, "cells (a new matrix)");
+const n = 1000;
+console.log("for 1,000 x 1,000:", n * n, "extra cells");
+```
+
+```text
+[13, 9, 5, 1]
+[14, 10, 6, 2]
+[15, 11, 7, 3]
+[16, 12, 8, 4]
+extra memory: 16 cells (a new matrix)
+for 1,000 x 1,000: 1000000 extra cells
+```
+
+````
+
+It is right, and needs a second matrix as big as the first: a million extra cells for 1,000 × 1,000.
+
+### Step 2: move four cells at a time, in place
+
 The code saves the top value, then fills the four cells in the opposite order, so that every cell is read before it is overwritten:
 
 <!-- play: ring-rotate -->
@@ -344,8 +701,9 @@ The code saves the top value, then fills the four cells in the opposite order, s
 ````carousel
 
 ```python
-# Rotate an n x n matrix clockwise in place, one ring at a time. Each
-# step moves four cells at once: left -> top -> right -> bottom -> left.
+# Step 2, the finished version: rotate in place, one ring at a time. Four
+# cells form a cycle (left -> top -> right -> bottom -> left), so save one
+# value and copy the other three round. The check is step 1's new matrix.
 def rotate(M):
     n = len(M)
     for layer in range(n // 2):
@@ -382,8 +740,9 @@ same as transpose + reverse: True
 <!-- slide -->
 
 ```javascript
-// Rotate an n x n matrix clockwise in place, one ring at a time. Each
-// step moves four cells at once: left -> top -> right -> bottom -> left.
+// Step 2, the finished version: rotate in place, one ring at a time. Four
+// cells form a cycle (left -> top -> right -> bottom -> left), so save one
+// value and copy the other three round. The check is step 1's new matrix.
 const show = (r) => "[" + r.join(", ") + "]";
 function rotate(M) {
   const n = M.length;
@@ -429,12 +788,139 @@ An n × n matrix has n // 2 rings (the centre cell of an odd n stays where it is
 
 Lecture 13 read a matrix in spiral order with four walls. Writing the numbers 1 to n² in spiral order can use the same walls, or a second idea that is often shorter to get right: keep a **direction**, and **turn right** whenever the next cell is off the grid or already filled.
 
+### By hand
+
+Fill a 3 × 3 grid with 1 to 9 in spiral order. What does the middle row look like?
+
+<details>
+<summary>Answer</summary>
+
+The grid is 1, 2, 3 / 8, 9, 4 / 7, 6, 5, so the middle row is **8, 9, 4**.
+
+</details>
+
+### Step 1: four walls
+
+The walls of the last lecture, used to write instead of to read.
+
 ````carousel
 
 ```python
-# Fill an n x n grid with 1, 2, ..., n * n in spiral order. Instead of
-# four walls, keep a direction and turn right whenever the next cell is
-# off the grid or already filled.
+# Step 1: fill an n x n grid with 1, 2, ..., n * n in spiral order with
+# four walls. Fill the top row, then the right column, then the bottom
+# row, then the left column, and move each wall in after its side.
+def spiral_fill_walls(n):
+    grid = [[0] * n for _ in range(n)]
+    top, bottom, left, right = 0, n - 1, 0, n - 1
+    v = 1
+    while top <= bottom and left <= right:
+        for j in range(left, right + 1):
+            grid[top][j] = v
+            v += 1
+        top += 1
+        for i in range(top, bottom + 1):
+            grid[i][right] = v
+            v += 1
+        right -= 1
+        if top <= bottom:
+            for j in range(right, left - 1, -1):
+                grid[bottom][j] = v
+                v += 1
+            bottom -= 1
+        if left <= right:
+            for i in range(bottom, top - 1, -1):
+                grid[i][left] = v
+                v += 1
+            left += 1
+    return grid
+
+
+for n in (1, 3, 4):
+    print(f"n = {n}:")
+    for row in spiral_fill_walls(n):
+        print("  " + " ".join(f"{v:2}" for v in row))
+print("four walls, four loops, and two guards to get right")
+```
+
+```text
+n = 1:
+   1
+n = 3:
+   1  2  3
+   8  9  4
+   7  6  5
+n = 4:
+   1  2  3  4
+  12 13 14  5
+  11 16 15  6
+  10  9  8  7
+four walls, four loops, and two guards to get right
+```
+
+<!-- slide -->
+
+```javascript
+// Step 1: fill an n x n grid with 1, 2, ..., n * n in spiral order with
+// four walls. Fill the top row, then the right column, then the bottom
+// row, then the left column, and move each wall in after its side.
+function spiralFillWalls(n) {
+  const grid = Array.from({ length: n }, () => new Array(n).fill(0));
+  let top = 0, bottom = n - 1, left = 0, right = n - 1, v = 1;
+  while (top <= bottom && left <= right) {
+    for (let j = left; j <= right; j++) grid[top][j] = v++;
+    top += 1;
+    for (let i = top; i <= bottom; i++) grid[i][right] = v++;
+    right -= 1;
+    if (top <= bottom) {
+      for (let j = right; j >= left; j--) grid[bottom][j] = v++;
+      bottom -= 1;
+    }
+    if (left <= right) {
+      for (let i = bottom; i >= top; i--) grid[i][left] = v++;
+      left += 1;
+    }
+  }
+  return grid;
+}
+
+for (const n of [1, 3, 4]) {
+  console.log(`n = ${n}:`);
+  for (const row of spiralFillWalls(n)) {
+    console.log("  " + row.map((v) => String(v).padStart(2)).join(" "));
+  }
+}
+console.log("four walls, four loops, and two guards to get right");
+```
+
+```text
+n = 1:
+   1
+n = 3:
+   1  2  3
+   8  9  4
+   7  6  5
+n = 4:
+   1  2  3  4
+  12 13 14  5
+  11 16 15  6
+  10  9  8  7
+four walls, four loops, and two guards to get right
+```
+
+````
+
+It gives the same grids as below. It is right, and has four loops and two guards, and every one of them is a place for an off-by-one.
+
+### Step 2: a direction, and a turn
+
+````carousel
+
+```python
+# Step 2, the finished version: keep a direction and turn right whenever
+# the next cell is off the grid or already filled. The filled cells act as
+# walls that the walk builds behind itself. The check is the corners the
+# lecture names: the top-right holds n, the bottom-right 2n - 1, the
+# bottom-left 3n - 2.
 def spiral_fill(n):
     grid = [[0] * n for _ in range(n)]
     moves = [(0, 1), (1, 0), (0, -1), (-1, 0)]   # right, down, left, up
@@ -454,6 +940,13 @@ for n in (1, 3, 4):
     print(f"n = {n}:")
     for row in spiral_fill(n):
         print("  " + " ".join(f"{v:2}" for v in row))
+
+ok = True
+for n in range(2, 10):
+    g = spiral_fill(n)
+    ok = ok and g[0][n - 1] == n and g[n - 1][n - 1] == 2 * n - 1 \
+        and g[n - 1][0] == 3 * n - 2
+print("corners n, 2n - 1, 3n - 2 for n = 2..9:", ok)
 ```
 
 ```text
@@ -468,14 +961,17 @@ n = 4:
   12 13 14  5
   11 16 15  6
   10  9  8  7
+corners n, 2n - 1, 3n - 2 for n = 2..9: True
 ```
 
 <!-- slide -->
 
 ```javascript
-// Fill an n x n grid with 1, 2, ..., n * n in spiral order. Instead of
-// four walls, keep a direction and turn right whenever the next cell is
-// off the grid or already filled.
+// Step 2, the finished version: keep a direction and turn right whenever
+// the next cell is off the grid or already filled. The filled cells act as
+// walls that the walk builds behind itself. The check is the corners the
+// lecture names: the top-right holds n, the bottom-right 2n - 1, the
+// bottom-left 3n - 2.
 function spiralFill(n) {
   const grid = Array.from({ length: n }, () => Array(n).fill(0));
   // right, down, left, up
@@ -499,6 +995,15 @@ for (const n of [1, 3, 4]) {
     console.log("  " + row.map((v) => String(v).padStart(2)).join(" "));
   }
 }
+
+let ok = true;
+for (let n = 2; n < 10; n++) {
+  const g = spiralFill(n);
+  if (g[0][n - 1] !== n || g[n - 1][n - 1] !== 2 * n - 1 ||
+      g[n - 1][0] !== 3 * n - 2) ok = false;
+}
+console.log("corners n, 2n - 1, 3n - 2 for n = 2..9:",
+  ok ? "True" : "False");
 ```
 
 ```text
@@ -513,6 +1018,7 @@ n = 4:
   12 13 14  5
   11 16 15  6
   10  9  8  7
+corners n, 2n - 1, 3n - 2 for n = 2..9: True
 ```
 
 ````
@@ -523,12 +1029,124 @@ Keep the four directions in clockwise order (right, down, left, up); then `d = (
 
 A string of 0s and 1s, and one swap of any two characters. How long can the longest run of 1s get? A useful swap moves a 1 into a 0. For a 0 at index i, the new run is the 1s ending just before it, the moved 1, and the 1s starting just after it. Those two counts for every i come from two arrays, one carried in from each end, as in lecture 12.
 
+### By hand
+
+What is the longest run of 1s that one swap can make in "11011"? In "111011101"?
+
+<details>
+<summary>Answer</summary>
+
+"11011" has four 1s, and joining the two runs would need a third 1 from elsewhere: there is none, so the best is **4**. "111011101" has seven 1s; swapping the 1 at the end into the 0 makes 1111111, a run of **7**.
+
+</details>
+
+### Step 1: try every swap
+
 ````carousel
 
 ```python
-# Longest run of 1s after at most one swap of a 0 with a 1 from elsewhere.
-# For each 0: the run of 1s just left of it + the run just right of it,
-# plus 1 for the 1 moved into the gap, but only if a spare 1 exists.
+# Step 1, the slow way: the longest run of 1s after at most one swap of
+# two characters. Try every swap of a 0 with a 1, and measure the longest
+# run of 1s in each result. We count the swaps tried.
+def longest_run(s):
+    best = run = 0
+    for ch in s:
+        run = run + 1 if ch == "1" else 0
+        best = max(best, run)
+    return best
+
+
+def swap_brute(s):
+    best, tried = longest_run(s), 0
+    for i in range(len(s)):
+        for j in range(len(s)):
+            if s[i] == "0" and s[j] == "1":
+                tried += 1
+                t = list(s)
+                t[i], t[j] = "1", "0"
+                best = max(best, longest_run(t))
+    return best, tried
+
+
+for s in ["111011101", "11011", "1110111", "000", "0101"]:
+    print(f"{s:>10}: {swap_brute(s)}")
+n = 1000
+print("500 zeros and 500 ones:", 500 * 500, "swaps, each followed by a")
+print("pass over", n, "characters:", 500 * 500 * n, "steps")
+```
+
+```text
+ 111011101: (7, 14)
+     11011: (4, 4)
+   1110111: (6, 6)
+       000: (0, 0)
+      0101: (2, 4)
+500 zeros and 500 ones: 250000 swaps, each followed by a
+pass over 1000 characters: 250000000 steps
+```
+
+<!-- slide -->
+
+```javascript
+// Step 1, the slow way: the longest run of 1s after at most one swap of
+// two characters. Try every swap of a 0 with a 1, and measure the longest
+// run of 1s in each result. We count the swaps tried.
+function longestRun(s) {
+  let best = 0, run = 0;
+  for (const ch of s) {
+    run = ch === "1" ? run + 1 : 0;
+    best = Math.max(best, run);
+  }
+  return best;
+}
+
+function swapBrute(s) {
+  let best = longestRun(s), tried = 0;
+  for (let i = 0; i < s.length; i++) {
+    for (let j = 0; j < s.length; j++) {
+      if (s[i] === "0" && s[j] === "1") {
+        tried += 1;
+        const t = [...s];
+        [t[i], t[j]] = ["1", "0"];
+        best = Math.max(best, longestRun(t));
+      }
+    }
+  }
+  return [best, tried];
+}
+
+for (const s of ["111011101", "11011", "1110111", "000", "0101"]) {
+  console.log(`${s.padStart(10)}: (${swapBrute(s).join(", ")})`);
+}
+const n = 1000;
+console.log("500 zeros and 500 ones:", 500 * 500,
+  "swaps, each followed by a");
+console.log("pass over", n, "characters:", 500 * 500 * n, "steps");
+```
+
+```text
+ 111011101: (7, 14)
+     11011: (4, 4)
+   1110111: (6, 6)
+       000: (0, 0)
+      0101: (2, 4)
+500 zeros and 500 ones: 250000 swaps, each followed by a
+pass over 1000 characters: 250000000 steps
+```
+
+````
+
+The answers are 7, 4, 6, 0 and 2, and the second number is how many swaps were tried. For a string of 500 zeros and 500 ones it is 250,000 swaps, each followed by a pass over 1,000 characters: **250 million** steps.
+
+### Step 2: count the runs on both sides of each 0
+
+````carousel
+
+```python
+# Step 2, the finished version: for each 0, the run of 1s just left of it
+# plus the run just right of it, plus 1 for the 1 moved into the gap, but
+# only if a spare 1 exists. Two arrays carried in from the two ends. Step 1
+# is kept as the check.
 def longest_after_swap(s):
     n, total = len(s), s.count("1")
     left = [0] * n                  # 1s ending just before i
@@ -546,6 +1164,30 @@ def longest_after_swap(s):
 
 for s in ["111011101", "11011", "1110111", "000", "0101"]:
     print(f"{s:>10}: {longest_after_swap(s)}")
+
+
+def longest_run(s):
+    best = run = 0
+    for ch in s:
+        run = run + 1 if ch == "1" else 0
+        best = max(best, run)
+    return best
+
+
+def swap_brute(s):
+    best = longest_run(s)
+    for i in range(len(s)):
+        for j in range(len(s)):
+            if s[i] == "0" and s[j] == "1":
+                t = list(s)
+                t[i], t[j] = "1", "0"
+                best = max(best, longest_run(t))
+    return best
+
+
+every = [format(k, f"0{n}b") for n in range(1, 9) for k in range(2 ** n)]
+print("same as step 1 on all", len(every), "strings of 1 to 8 characters:",
+      all(longest_after_swap(s) == swap_brute(s) for s in every))
 ```
 
 ```text
@@ -554,14 +1196,16 @@ for s in ["111011101", "11011", "1110111", "000", "0101"]:
    1110111: 6
        000: 0
       0101: 2
+same as step 1 on all 510 strings of 1 to 8 characters: True
 ```
 
 <!-- slide -->
 
 ```javascript
-// Longest run of 1s after at most one swap of a 0 with a 1 from elsewhere.
-// For each 0: the run of 1s just left of it + the run just right of it,
-// plus 1 for the 1 moved into the gap, but only if a spare 1 exists.
+// Step 2, the finished version: for each 0, the run of 1s just left of it
+// plus the run just right of it, plus 1 for the 1 moved into the gap, but
+// only if a spare 1 exists. Two arrays carried in from the two ends. Step 1
+// is kept as the check.
 function longestAfterSwap(s) {
   const n = s.length, total = [...s].filter((c) => c === "1").length;
   const left = Array(n).fill(0);    // 1s ending just before i
@@ -585,6 +1229,39 @@ function longestAfterSwap(s) {
 for (const s of ["111011101", "11011", "1110111", "000", "0101"]) {
   console.log(`${s.padStart(10)}: ${longestAfterSwap(s)}`);
 }
+
+function longestRun(s) {
+  let best = 0, run = 0;
+  for (const ch of s) {
+    run = ch === "1" ? run + 1 : 0;
+    best = Math.max(best, run);
+  }
+  return best;
+}
+
+function swapBrute(s) {
+  let best = longestRun(s);
+  for (let i = 0; i < s.length; i++) {
+    for (let j = 0; j < s.length; j++) {
+      if (s[i] === "0" && s[j] === "1") {
+        const t = [...s];
+        [t[i], t[j]] = ["1", "0"];
+        best = Math.max(best, longestRun(t));
+      }
+    }
+  }
+  return best;
+}
+
+const every = [];
+for (let n = 1; n <= 8; n++) {
+  for (let k = 0; k < 2 ** n; k++) {
+    every.push(k.toString(2).padStart(n, "0"));
+  }
+}
+const agree = every.every((s) => longestAfterSwap(s) === swapBrute(s));
+console.log("same as step 1 on all", every.length,
+  "strings of 1 to 8 characters:", agree ? "True" : "False");
 ```
 
 ```text
@@ -593,6 +1270,7 @@ for (const s of ["111011101", "11011", "1110111", "000", "0101"]) {
    1110111: 6
        000: 0
       0101: 2
+same as step 1 on all 510 strings of 1 to 8 characters: True
 ```
 
 ````
@@ -612,6 +1290,86 @@ Bars of width 1 stand side by side. After rain, water sits between them. How muc
 
 "The tallest on the left" for every i is a **prefix maximum**, and "the tallest on the right" a **suffix maximum**: one pass each, the "prefix and suffix together" pattern from lecture 12.
 
+### By hand
+
+The bars have the heights [3, 0, 2, 0, 4]. How much water sits above each bar, and how much in all?
+
+<details>
+<summary>Answer</summary>
+
+The first and last bar hold nothing. Bar 1 (height 0): min(3, 4) - 0 = **3**. Bar 2 (height 2): min(3, 4) - 2 = **1**. Bar 3 (height 0): min(3, 4) - 0 = **3**. In all **7**.
+
+</details>
+
+### Step 1: search both sides of every bar
+
+````carousel
+
+```python
+# Step 1, the slow way: the water above bar i is min(tallest bar on its
+# left, tallest bar on its right) - its own height. For every bar, search
+# both sides for the tallest. We count the bars looked at.
+h = [3, 0, 2, 0, 4, 1, 0, 2, 3, 1]
+n = len(h)
+water, looked = [], 0
+for i in range(n):
+    left = max(h[:i + 1])
+    right = max(h[i:])
+    looked += n + 1
+    water.append(min(left, right) - h[i])
+print("heights:", h)
+print("water:  ", water, "total", sum(water))
+print("bars looked at:", looked)
+big = 100000
+print("n = 100,000:", big * (big + 1), "bars looked at")
+```
+
+```text
+heights: [3, 0, 2, 0, 4, 1, 0, 2, 3, 1]
+water:   [0, 3, 1, 3, 0, 2, 3, 1, 0, 0] total 13
+bars looked at: 110
+n = 100,000: 10000100000 bars looked at
+```
+
+<!-- slide -->
+
+```javascript
+// Step 1, the slow way: the water above bar i is min(tallest bar on its
+// left, tallest bar on its right) - its own height. For every bar, search
+// both sides for the tallest. We count the bars looked at.
+const show = (r) => "[" + r.join(", ") + "]";
+const maxOf = (xs) => xs.reduce((x, y) => Math.max(x, y), 0);
+const h = [3, 0, 2, 0, 4, 1, 0, 2, 3, 1];
+const n = h.length;
+const water = [];
+let looked = 0;
+for (let i = 0; i < n; i++) {
+  const left = maxOf(h.slice(0, i + 1));
+  const right = maxOf(h.slice(i));
+  looked += n + 1;
+  water.push(Math.min(left, right) - h[i]);
+}
+console.log("heights:", show(h));
+const total = water.reduce((s, x) => s + x, 0);
+console.log("water:  ", show(water), "total", total);
+console.log("bars looked at:", looked);
+const big = 100000;
+console.log("n = 100,000:", big * (big + 1), "bars looked at");
+```
+
+```text
+heights: [3, 0, 2, 0, 4, 1, 0, 2, 3, 1]
+water:   [0, 3, 1, 3, 0, 2, 3, 1, 0, 0] total 13
+bars looked at: 110
+n = 100,000: 10000100000 bars looked at
+```
+
+````
+
+The water is 13 for the lecture's bars, found by looking at 110 bars for ten of them. For n = 100,000 it is **10,000,100,000** looks.
+
+### Step 2: carry the tallest from each end
+
 ```mermaid
 flowchart LR
   H["heights<br>3 0 2 0 4 ..."] --> P["left max, from the left<br>3 3 3 3 4 ..."]
@@ -626,9 +1384,9 @@ flowchart LR
 ````carousel
 
 ```python
-# Rain water: the water above bar i is min(tallest on its left, tallest
-# on its right) - its own height. Both "tallest" arrays are carried in one
-# pass each: a prefix max from the left, a suffix max from the right.
+# Step 2, the finished version: carry the tallest bar in one pass from each
+# end: a prefix maximum from the left and a suffix maximum from the right.
+# Then every bar is a lookup. The picture: # is a bar, ~ is water.
 h = [3, 0, 2, 0, 4, 1, 0, 2, 3, 1]
 n = len(h)
 left = [0] * n
@@ -665,9 +1423,9 @@ water:   [0, 3, 1, 3, 0, 2, 3, 1, 0, 0] total 13
 <!-- slide -->
 
 ```javascript
-// Rain water: the water above bar i is min(tallest on its left, tallest
-// on its right) - its own height. Both "tallest" arrays are carried in one
-// pass each: a prefix max from the left, a suffix max from the right.
+// Step 2, the finished version: carry the tallest bar in one pass from each
+// end: a prefix maximum from the left and a suffix maximum from the right.
+// Then every bar is a lookup. The picture: # is a bar, ~ is water.
 const show = (r) => "[" + r.join(", ") + "]";
 const h = [3, 0, 2, 0, 4, 1, 0, 2, 3, 1];
 const n = h.length;

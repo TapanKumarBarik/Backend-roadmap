@@ -31,6 +31,19 @@ Figure: The first minute of a problem. Name the promise, and the tool usually fo
 
 Start with the simplest sorted matrix: every row is 0s followed by 1s. The number of 1s in a row depends only on where its first 1 is, and more 1s means a first 1 further to the left. Keep one column pointer `j` that starts at the right edge and only ever moves left. In each row, walk left while the cell is 1; every step means this row beats every row above.
 
+The slow way counts the 1s of every row, reading all n × m cells:
+
+```pseudo
+function row_with_most_ones_slow(M)              // O(n × m): ignores the order
+    best_row = 0, best_count = count of 1s in row 0
+    for i from 1 to n - 1
+        if count of 1s in row i > best_count
+            best_row = i, best_count = that count
+    return best_row
+```
+
+The pointer version uses the order, in at most n + m steps:
+
 ```pseudo
 function row_with_most_ones(M)                   // rows sorted: 0s, then 1s
     n = number of rows, m = number of columns
@@ -61,6 +74,17 @@ flowchart TB
 ```
 Figure: The staircase decision. Each comparison removes a column or a row, so the walk ends within n + m steps.
 
+The slow way reads the cells in order, up to n × m looks for one question:
+
+```pseudo
+function search_slow(M, target)                  // O(n × m) per question
+    for every cell (i, j), row by row
+        if M[i][j] == target: return (i, j)
+    return not found
+```
+
+The staircase throws away a row or a column at every look:
+
 ```pseudo
 function search(M, target)                       // rows and columns sorted
     i = 0, j = m - 1                             // the top-right corner
@@ -82,6 +106,18 @@ The walk only leaves a row when nothing in it can be the target, so the first ro
 > A shop estimates delivery minutes by order size (rows) and distance band (columns): [[15, 20, 30, 45], [20, 25, 35, 50], [25, 35, 45, 60], [40, 45, 55, 75]]. Searching for 35: 45 is bigger (left), 30 is smaller (down), 35: found at (1, 2), the smallest of the two rows holding 35. Searching for 40: 45, 30, 35, 45, 35, 45 and then 40 at (3, 0), 7 looks out of 16, and in the last row, because no earlier row holds 40. Searching for 45 stops at the first look: (0, 3), although 45 is also at (2, 2) and (3, 1).
 
 **Counting** uses the same walk from the bottom-left corner. If the cell is at most x, the whole column part above it is too: add i + 1 and step right. Otherwise step up.
+
+Counting by reading every cell is n × m per question again:
+
+```pseudo
+function count_at_most_slow(M, x)                // O(n × m) per question
+    count = 0
+    for every cell (i, j)
+        if M[i][j] <= x: count = count + 1
+    return count
+```
+
+The same staircase, from the bottom-left corner, counts a whole column part at a time:
 
 ```pseudo
 function count_at_most(M, x)                     // also O(n + m)
@@ -133,6 +169,18 @@ flowchart LR
 ```
 Figure: One four-cell cycle of a ring. Each value moves one place clockwise; only the top value needs saving.
 
+The direct way fills a new matrix, which costs a second matrix as big as the first:
+
+```pseudo
+function rotate_new(M)                           // O(n^2) time, O(n^2) extra space
+    R = new n × n matrix
+    for every cell (i, j)
+        R[j][n - 1 - i] = M[i][j]
+    return R
+```
+
+Moving four cells at a time needs only one saved value:
+
 ```pseudo
 function rotate_rings(M)                         // n × n, clockwise, in place
     for layer from 0 to floor(n / 2) - 1
@@ -153,6 +201,20 @@ The writes go round the cycle against the direction the values move, so each cel
 ## Spirals: four walls, or turn right when blocked
 
 Filling 1 to n² in clockwise spiral order can reuse the four walls of lecture 13, or keep a direction and turn right whenever the next cell is off the grid or already filled. Filled cells are walls that the walk builds behind itself.
+
+With four walls, as in lecture 13 but writing instead of reading:
+
+```pseudo
+function spiral_fill_walls(n)                    // four loops, two guards
+    top = 0, bottom = n - 1, left = 0, right = n - 1, v = 1
+    while top <= bottom and left <= right
+        fill the top row from left to right, v increasing;   top = top + 1
+        fill the right column downwards;                     right = right - 1
+        if top <= bottom: fill the bottom row leftwards;     bottom = bottom - 1
+        if left <= right: fill the left column upwards;      left = left + 1
+```
+
+A direction and a turn is shorter and has fewer places for an off-by-one:
 
 ```pseudo
 function spiral_fill(n)
@@ -180,6 +242,19 @@ function spiral_fill(n)
 ## Runs of 1s and the spare 1
 
 With one swap of any two characters, the useful move puts a 1 into a 0. For a 0 at index i the new run is the 1s ending just before it, plus the moved 1, plus the 1s starting just after it. Both counts, for every i, come from two arrays carried in from each end.
+
+The slow way tries every swap of a 0 with a 1 and measures the longest run of 1s in each result: for 500 zeros and 500 ones that is 250,000 swaps of 1,000 characters each.
+
+```pseudo
+function longest_after_swap_slow(s)              // O(n^3) for a balanced string
+    best = longest run of 1s in s
+    for every 0 at i and every 1 at j
+        t = s with the characters at i and j swapped
+        best = max(best, longest run of 1s in t)
+    return best
+```
+
+Counting the runs on both sides of each 0 replaces the swaps:
 
 ```pseudo
 function longest_after_swap(s)                   // s holds '0' and '1'
@@ -219,6 +294,19 @@ flowchart LR
   S --> W
 ```
 Figure: Rain water is a both-sides question: one maximum carried from each end, combined at every index.
+
+The slow way searches both sides of every bar for the tallest:
+
+```pseudo
+function trapped_water_slow(h)                   // O(n^2): two searches per bar
+    total = 0
+    for i from 0 to length(h) - 1
+        left = largest of h[0 .. i], right = largest of h[i .. end]
+        total = total + min(left, right) - h[i]
+    return total
+```
+
+Carrying the two maximums in one pass each makes every bar a lookup:
 
 ```pseudo
 function trapped_water(h)                        // O(n) time, O(n) space
