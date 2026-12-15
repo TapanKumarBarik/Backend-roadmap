@@ -214,3 +214,29 @@ export function firstMissingSteps(values) {
   steps.push({ kind: 'answer', a: [...a], i: null, j: null, answer });
   return { steps, answer, swaps: steps.length - 2 };
 }
+
+// ── lecture 32: picking B items from the two ends ──
+
+/**
+ * Taking exactly `b` items from the ends of `a`: `k` from the front and `b - k` from the back (lecture 32). It starts with all `b` from the front and moves one item at a time
+ * from the front to the back, so each step changes the total by two numbers: `+ the new back item − the front item let go`. `back` is the index of the item that came in.
+ *
+ * @param {number[]} a
+ * @param {number} b
+ */
+export function pickSidesSteps(a, b) {
+  const n = a.length;
+  let total = 0;
+  for (let i = 0; i < b; i++) total += a[i];
+  let best = total;
+  let bestK = b;
+  /** @type {Array<{ k: number, total: number, best: number, bestK: number, out: number | null, back: number | null }>} */
+  const steps = [{ k: b, total, best, bestK, out: null, back: null }];
+  for (let k = b - 1; k >= 0; k--) {
+    const back = n - (b - k);
+    total += a[back] - a[k];
+    if (total > best) { best = total; bestK = k; }
+    steps.push({ k, total, best, bestK, out: k, back });
+  }
+  return { steps, best, bestK };
+}

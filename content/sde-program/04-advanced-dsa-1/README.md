@@ -2,14 +2,14 @@
 
 Advanced arrays, number theory (modular arithmetic, GCD, primes, combinatorics), bit manipulation, recursion and sorting.
 
-Track 04 of the [SDE Program: DSA, LLD, HLD and Data](../README.md). 1 of the 14 lectures below is written (**Ready**); the others are being added one lecture at a time and are marked *Soon* until then.
+Track 04 of the [SDE Program: DSA, LLD, HLD and Data](../README.md). 2 of the 14 lectures below are written (**Ready**); the others are being added one lecture at a time and are marked *Soon* until then.
 
 ## Lectures
 
 | # | Lecture | Practice problems | Status |
 |---|---------|-------------------|--------|
 | 01 | [Arrays 1](01-arrays-1/README.md) | 7 | **Ready** |
-| 02 | [Arrays 2](02-arrays-2/README.md) | 5 | *Soon* |
+| 02 | [Arrays 2](02-arrays-2/README.md) | 5 | **Ready** |
 | 03 | [Arrays 3](03-arrays-3/README.md) | 8 | *Soon* |
 | 04 | [Maths: Modular Arithmetic](04-maths-modular-arithmetic/README.md) | 7 | *Soon* |
 | 05 | [Maths: GCD](05-maths-gcd/README.md) | 8 | *Soon* |

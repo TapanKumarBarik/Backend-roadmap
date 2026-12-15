@@ -1,0 +1,52 @@
+{
+  "title": "Flip",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/02-arrays-2/README.md",
+  "description": "Flip one stretch of a binary string so that it has as many 1s as possible: a 0 gains one and a 1 loses one, so the best stretch to flip is the one with the largest sum.",
+  "related": [
+    {
+      "slug": "max-sum-contiguous-subarray",
+      "why": "The best-sum stretch that a flip turns into, once 0 counts +1 and 1 counts -1."
+    },
+    {
+      "slug": "length-of-longest-consecutive-ones",
+      "why": "Another best stretch of a binary string."
+    },
+    {
+      "slug": "best-time-to-buy-and-sell-stock",
+      "why": "Another best later-minus-earlier, found by carrying one value."
+    }
+  ],
+  "statement": "You are given a string `bits` of the characters `'0'` and `'1'`. You may choose **one stretch** of it (consecutive characters) and **flip** it: every `'0'` in the stretch becomes `'1'` and every `'1'` becomes `'0'`. Write `flip(bits)`, which returns the stretch to flip so that the string has the **most** `'1'`s afterwards, as `[L, R]`: the positions of its first and last character, **numbered from 1**.\n\n- If several stretches give the same most 1s, return the one with the **smallest L**, and if there are still several, the one with the smallest R.\n- If no flip gives **more** 1s than the string already has (it has no `'0'`), return `[]`.\n- `1 <= len(bits) <= 10**5`.\n- The large tests have 100,000 characters: trying every stretch is too slow.\n\n**Examples**\n\n```python\nflip(\"010\")        # [1, 1]   (\"110\" has two 1s; so do \"011\" and \"101\", but L = 1 is the smallest)\nflip(\"1101001\")    # [3, 6]   (\"1110111\": six 1s; flipping [5, 6] also gives six, but L = 3 is smaller)\nflip(\"0000\")       # [1, 4]\nflip(\"1111\")       # []\n```",
+  "starter": "def flip(bits):\n    \"\"\"The stretch [L, R] (from 1) to flip for the most ones: smallest L, then smallest R; [] if it cannot help.\"\"\"\n    ...\n",
+  "tests": [
+    "assert flip(\"010\") == [1, 1]",
+    "assert flip(\"1101001\") == [3, 6], \"a tie with [5, 6]: the smaller L\"",
+    "assert flip(\"0000\") == [1, 4]",
+    "assert flip(\"1111\") == []",
+    "assert flip(\"0\") == [1, 1]",
+    "assert flip(\"1\") == []",
+    "assert flip(\"10\") == [2, 2]",
+    "assert flip(\"01\") == [1, 1]",
+    "assert flip(\"0110\") == [1, 1], \"ties with [4, 4]\"",
+    "assert flip(\"001\") == [1, 2], \"flipping both zeros gives three ones\"",
+    "assert flip(\"1010\") == [2, 2], \"ties with [2, 4] and [4, 4]: smallest L, then smallest R\"",
+    "assert flip(\"100001\") == [2, 5]",
+    "assert flip(\"1\" * 10) == []",
+    "def flipped(s):\n    return \"\".join(\"1\" if c == \"0\" else \"0\" for c in s)\ndef slow(bits):\n    best, answer = bits.count(\"1\"), []\n    for lo in range(len(bits)):\n        for hi in range(lo, len(bits)):\n            after = bits[:lo] + flipped(bits[lo:hi + 1]) + bits[hi + 1:]\n            if after.count(\"1\") > best:\n                best, answer = after.count(\"1\"), [lo + 1, hi + 1]\n    return answer\nseed = 6\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    word = \"\"\n    for _ in range(1 + seed % 12):\n        seed = (seed * 75 + 74) % 65537\n        word += \"1\" if seed % 5 < 2 else \"0\"\n    assert flip(word) == slow(word), word",
+    "assert flip(\"0\" * 100000) == [1, 100000], \"all zeros\"",
+    "assert flip(\"1\" * 100000) == [], \"all ones\"",
+    "assert flip(\"10\" * 50000) == [2, 2], \"alternating: every 0 alone, the first one\"",
+    "assert flip(\"1\" * 50000 + \"0\" + \"1\" * 49999) == [50001, 50001], \"one zero among ones\"",
+    "assert flip(\"0\" * 40000 + \"1\" + \"0\" * 59999) == [1, 100000], \"one 1 among zeros: flip it too\"",
+    "assert flip(\"0\" * 10 + \"1\" * 30 + \"0\" * 25) == [41, 65], \"the long run of ones is worth more than the zeros before it\""
+  ],
+  "hints": [
+    "Work out `1101001` by hand: how many 1s does it have, and what does flipping the stretch from position 5 to 6 do? What does flipping a single `'1'` do?",
+    "Flipping a stretch adds one for each `'0'` in it and takes one away for each `'1'`. Write `+1` for a `'0'` and `-1` for a `'1'`: the number of 1s gained is the sum of the stretch.",
+    "So the best stretch to flip is the stretch with the largest sum: Kadane's algorithm, with the range. Return `[]` when the best sum is not above 0, and remember that the positions are numbered from 1."
+  ],
+  "solution": "def flip(bits):\n    best = here = 1 if bits[0] == \"0\" else -1\n    lo = hi = start = 0\n    for i in range(1, len(bits)):\n        gain = 1 if bits[i] == \"0\" else -1\n        if here < 0:\n            here, start = gain, i\n        else:\n            here += gain\n        if here > best:\n            best, lo, hi = here, start, i\n    return [lo + 1, hi + 1] if best > 0 else []\n",
+  "explanation": "**The idea.** Flipping a stretch changes the number of 1s by **(the 0s in it) minus (the 1s in it)**: each 0 becomes a 1, each 1 becomes a 0. So give every `'0'` the value `+1` and every `'1'` the value `-1`. The change from flipping a stretch is the **sum** of its values, and the best stretch to flip is the stretch with the **largest sum**: the maximum subarray problem, solved by Kadane's algorithm.\n\n**Whether to flip at all.** The largest sum is the number of 1s gained. If there is a `'0'` anywhere it is at least 1; if there is none, every value is `-1` and the largest sum is `-1`. So `best > 0` is exactly \"some flip helps\".\n\n**The tie-break.** Kadane's rule with a strict `>` keeps the first stretch found, and a stretch that starts again only when the running sum is negative: together that gives the smallest L, and then the smallest R, which the tests check against a slow version that tries every stretch on 300 random strings.\n\n**Checking it.** The tests cover the cases of the lecture (a tie, all zeros, all ones, alternating, a single 1 among zeros, a long run of 1s that is worth more than the zeros before it) and run 100,000 characters.\n\n**Complexity.** O(n) time, O(1) memory. Mistakes to avoid: giving a `'1'` the value `+1`, returning a stretch when nothing improves, taking the last of equal stretches, and answering with positions numbered from 0."
+}

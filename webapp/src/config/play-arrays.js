@@ -124,5 +124,19 @@ export const PLAY_ARRAYS = {
     start: (values) => `The list has ${values.length} items, so the answer is at most ${values.length + 1} and only the values 1 to ${values.length} matter. Each one will be swapped to its own place: value v goes to index v − 1. A cell turns solid when it holds its own number.`,
     swap: (s) => `Index ${s.i} holds ${s.j + 1}, which belongs at index ${s.j}: swap them. The ${s.j + 1} is home for good, and index ${s.i} now holds ${s.a[s.i]}${s.a[s.i] >= 1 && s.a[s.i] <= s.a.length && s.a[s.a[s.i] - 1] !== s.a[s.i] ? ', which is not home either, so look at it again' : ', which does not need moving'}.`,
     done: (s, n) => (s.answer <= n ? `Nothing more to swap. The first cell that does not hold its own number is index ${s.answer - 1}, so ${s.answer} is the first missing positive.` : `Nothing more to swap. Every cell holds its own number, so the answer is ${n + 1}.`)
+  },
+  pickSides: {
+    choose: 'The list',
+    unit: 'Move',
+    presets: [
+      { label: "The lecture's list", values: [5, -2, 3, 1, 2], take: 3 },
+      { label: 'Ends beat the middle', values: [6, 1, -5, -4, 2, 7], take: 3 },
+      { label: 'All from one side', values: [1, 2, 3, 4, 5], take: 2 }
+    ],
+    total: 'total of the items taken',
+    best: 'best total so far',
+    start: (step, b) => `Take exactly ${b} items from the two ends. Start with all ${b} from the front (the solid cells): the total is ${step.total}. Each move lets go of the last item taken at the front and takes the next item from the back.`,
+    move: (step, values, b) => `${b - step.k} from the back now: let go of the ${values[step.out]} at index ${step.out} and take the ${values[step.back]} at index ${step.back}. The total changes by ${values[step.back]} minus ${values[step.out]}, which is ${values[step.back] - values[step.out]}, and is now ${step.total}. ${step.total === step.best && step.bestK === step.k ? `A new best: ${step.best}.` : `The best so far stays ${step.best}.`}`,
+    done: (step, b) => ` Every split has been seen. The best total is ${step.best}, with ${step.bestK} from the front and ${b - step.bestK} from the back.`
   }
 };

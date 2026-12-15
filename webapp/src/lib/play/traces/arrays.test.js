@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { growthRun, reverseSteps, rotationPhases, rotationWrites, referenceRun, REFERENCE_SCENARIOS, subarraySums, contributions, kadaneSteps, rainPointersSteps, firstMissingSteps } from './arrays.js';
+import { growthRun, reverseSteps, rotationPhases, rotationWrites, referenceRun, REFERENCE_SCENARIOS, subarraySums, contributions, kadaneSteps, rainPointersSteps, firstMissingSteps, pickSidesSteps } from './arrays.js';
 
 test('a dynamic array doubles when it is full, as the lecture prints: size and capacity after appending 5, 7, 9, 11, 13', () => {
   const run = growthRun([5, 7, 9, 11, 13]);
@@ -146,5 +146,33 @@ test('the first missing positive by swaps agrees with a set on 600 random lists 
     const run = firstMissingSteps(items);
     assert.equal(run.answer, k, JSON.stringify(items));
     assert.ok(run.swaps <= n, `${run.swaps} swaps for ${n} items`);
+  }
+});
+
+test('picking 3 items from the ends of [5, -2, 3, 1, 2] gives the table of the lecture: totals 6, 5, 8, 6, best 8 with one item from the front', () => {
+  const run = pickSidesSteps([5, -2, 3, 1, 2], 3);
+  assert.deepEqual(run.steps.map((s) => [s.k, s.total]), [[3, 6], [2, 5], [1, 8], [0, 6]]);
+  assert.deepEqual([run.best, run.bestK], [8, 1]);
+  assert.deepEqual(run.steps.map((s) => [s.out, s.back]), [[null, null], [2, 4], [1, 3], [0, 2]], 'each move lets go of a front item and takes the next item from the back');
+  assert.deepEqual(run.steps.map((s) => s.best), [6, 6, 8, 8]);
+});
+
+test('picking from the ends agrees with the slow way and with the smallest middle block on 600 random lists', () => {
+  let seed = 8;
+  const next = () => { seed = (seed * 75 + 74) % 65537; return seed; };
+  const sum = (xs) => xs.reduce((x, y) => x + y, 0);
+  for (let t = 0; t < 600; t++) {
+    const n = 1 + (next() % 12);
+    const items = Array.from({ length: n }, () => (next() % 21) - 10);
+    const b = 1 + (next() % n);
+    let slow = -Infinity;
+    for (let k = 0; k <= b; k++) slow = Math.max(slow, sum(items.slice(0, k)) + (b - k ? sum(items.slice(n - (b - k))) : 0));
+    let smallest = Infinity;
+    for (let i = 0; i <= b; i++) smallest = Math.min(smallest, sum(items.slice(i, i + n - b)));
+    const run = pickSidesSteps(items, b);
+    assert.equal(run.best, slow, JSON.stringify([items, b]));
+    assert.equal(run.best, sum(items) - smallest);
+    assert.equal(run.steps.length, b + 1);
+    assert.equal(sum(items.slice(0, run.bestK)) + (b - run.bestK ? sum(items.slice(n - (b - run.bestK))) : 0), run.best);
   }
 });

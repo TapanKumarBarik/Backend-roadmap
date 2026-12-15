@@ -371,6 +371,10 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'Swapping each value to its own place'
   },
+  'pick-sides': {
+    kind: 'Step through',
+    title: 'Picking items from both ends'
+  },
   'db-btree-vs-lsm': {
     kind: 'Playground',
     title: 'B-Tree vs. LSM-Tree write, read, and space amplification'

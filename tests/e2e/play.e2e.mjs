@@ -1000,6 +1000,28 @@ test('lecture 31: the two pointers work out the lower end first and meet on the 
   await context.close();
 });
 
+test('lecture 32: taking 3 items from the ends of [5, -2, 3, 1, 2] moves one item at a time, 6, 5, 8, 6, and the best is 8 with one from the front', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const pick = await piece(page, 'pick-sides');
+  const cells = pick.locator('.ar').nth(0);
+  assert.match(await caption(pick), /Take exactly 3 items from the two ends\. Start with all 3 from the front \(the solid cells\): the total is 6\./);
+  assert.deepEqual(await cells.locator('.ar__v').allInnerTexts(), ['5', '-2', '3', '1', '2']);
+  assert.equal(await cells.locator('.ar__cell.is-hit').count(), 3, 'the first three are taken');
+  await next(pick);
+  assert.match(await caption(pick), /1 from the back now: let go of the 3 at index 2 and take the 2 at index 4\. The total changes by 2 minus 3, which is -1, and is now 5\. The best so far stays 6\./);
+  assert.equal(await pick.locator('.ar__n').nth(0).innerText(), '5');
+  await next(pick);
+  assert.match(await caption(pick), /2 from the back now: let go of the -2 at index 1 and take the 1 at index 3\. The total changes by 1 minus -2, which is 3, and is now 8\. A new best: 8\./);
+  assert.match(await finish(page, pick), /Every split has been seen\. The best total is 8, with 1 from the front and 2 from the back\./);
+  assert.equal(await pick.locator('.ar__n').nth(1).innerText(), '8');
+  await pick.getByRole('button', { name: 'All from one side', exact: true }).click();
+  assert.match(await finish(page, pick), /The best total is 9, with 0 from the front and 2 from the back\./);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

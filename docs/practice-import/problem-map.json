@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 601,
-    "exists": 159
+    "todo": 599,
+    "exists": 161
   },
   "problems": [
     {
@@ -432,8 +432,8 @@
       "companies": [],
       "description": "In a binary string, flip one substring to maximise the number of 1s; return the range to flip.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "flip",
+      "status": "exists"
     },
     {
       "slug": "good-pair",
@@ -1077,8 +1077,8 @@
       ],
       "description": "Pick exactly B elements from the front and/or back of the array to maximise their sum.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "pick-from-both-sides",
+      "status": "exists"
     },
     {
       "slug": "points-on-same-line",

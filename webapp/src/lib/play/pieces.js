@@ -106,5 +106,6 @@ export const PIECES = {
   'queens-search': () => import('./widgets/queensBoard.js'),
   'list-pointers': () => import('./widgets/listPointers.js'),
   'rain-pointers': () => import('./widgets/rainPointers.js'),
-  'first-missing': () => import('./widgets/firstMissing.js')
+  'first-missing': () => import('./widgets/firstMissing.js'),
+  'pick-sides': () => import('./widgets/pickSides.js')
 };

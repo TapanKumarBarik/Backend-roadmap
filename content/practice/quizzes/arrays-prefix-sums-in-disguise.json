@@ -1,0 +1,441 @@
+{
+  "title": "Arrays: prefix sums in disguise",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/02-arrays-2/README.md",
+  "description": "The prefix sum and the sum of a stretch as one subtraction; the difference array for range updates, its marks and its size; the equilibrium index with a carried left sum, including the empty list and a list of one; the best stretch as a prefix sum minus the smallest earlier prefix sum; Flip as the best stretch of +1 and -1 values, with its tie-break and its empty answer; and taking items from the two ends by moving one item at a time.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "The prefix sums of [3, -1, 4, 1, 5] are [0, 3, 2, 6, 7, 12]. What is the sum of the items a[1], a[2] and a[3]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "9"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The stretch a[1..3] adds up to P[4] - P[1] = 7 - 3 = 4, which is -1 + 4 + 1."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does the prefix array of a list of n items have n + 1 entries, starting with 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "So that a stretch that starts at the first item has a prefix sum to subtract"
+        },
+        {
+          "id": "b",
+          "text": "To make the array look even"
+        },
+        {
+          "id": "c",
+          "text": "To store the length of the list"
+        },
+        {
+          "id": "d",
+          "text": "To avoid negative numbers"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The stretch a[i..j] is P[j + 1] - P[i]. For i = 0 the first term to subtract is P[0] = 0, the sum of no items."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In a difference array of size n + 1 for stalls numbered from 1, which two places get marks for a gift [3, 5, 2] (first, last, coins)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Index 3 gets +2 and index 5 gets -2"
+        },
+        {
+          "id": "b",
+          "text": "Index 2 gets +2 and index 4 gets -2"
+        },
+        {
+          "id": "c",
+          "text": "Index 2 gets +2 and index 5 gets -2"
+        },
+        {
+          "id": "d",
+          "text": "Index 3 gets +2 and index 6 gets -2"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "marks[first - 1] += coins and marks[last] -= coins: the stalls are numbered from 1 and the array from 0, so the gift starts at index 2 and stops just after stall 5, at index 5."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "The marks [10, 5, 0, -9, -5, 0, -1] are added up with a running total. What does stall 4 hold?",
+      "options": [
+        {
+          "id": "a",
+          "text": "-9"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "15"
+        },
+        {
+          "id": "d",
+          "text": "6"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The running totals are 10, 15, 15, 6, 1, 1: stall 4 is the fourth, 10 + 5 + 0 - 9 = 6."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does the marks array have n + 1 places for n stalls?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The first stall is counted twice"
+        },
+        {
+          "id": "b",
+          "text": "A gift that reaches the last stall needs a place for its stop mark"
+        },
+        {
+          "id": "c",
+          "text": "One place holds the total"
+        },
+        {
+          "id": "d",
+          "text": "To keep the array sorted"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The stop mark of a gift is at index `last`, which is n for a gift that reaches stall n."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How many steps does a difference array take for 100,000 gifts and 100,000 stalls (2 marks a gift and one pass over the stalls)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "300,000"
+        },
+        {
+          "id": "b",
+          "text": "100,000"
+        },
+        {
+          "id": "c",
+          "text": "200,000"
+        },
+        {
+          "id": "d",
+          "text": "9,999,900,000"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "2 × 100,000 marks plus 100,000 steps of the running total. Giving each gift to each stall one by one is 9,999,900,000 additions when each gift reaches 99,999 stalls."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the equilibrium index of [2, 3, 1, 4, 5, 1]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        },
+        {
+          "id": "d",
+          "text": "There is none"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The total is 16. At index 3 the left side is 2 + 3 + 1 = 6 and the right side is 5 + 1 = 6."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does the equilibrium function return for [5], a list of one item?",
+      "options": [
+        {
+          "id": "a",
+          "text": "-1"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "1"
+        },
+        {
+          "id": "d",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Both sides of the only item are empty, with the sum 0, so they are equal: index 0. (For the empty list it returns -1: there is no index.)"
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "For [1, 7, 3, 6, 5, 6] the total is 28. At index 3 the left sum is 11. What is the right side, as total - left - a[i]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "11"
+        },
+        {
+          "id": "b",
+          "text": "17"
+        },
+        {
+          "id": "c",
+          "text": "12"
+        },
+        {
+          "id": "d",
+          "text": "28"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "28 - 11 - 6 = 11, which equals the left side, so index 3 is the equilibrium index."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "The best stretch ending at index j is P[j + 1] minus which prefix sum?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The largest of P[0] to P[j]"
+        },
+        {
+          "id": "b",
+          "text": "The smallest of all the prefix sums"
+        },
+        {
+          "id": "c",
+          "text": "The smallest of P[0] to P[j]"
+        },
+        {
+          "id": "d",
+          "text": "P[j]"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "To make P[j + 1] - P[i] as large as possible, P[i] must be as small as possible among those that are earlier. The later ones would make the stretch end before it starts."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "For [4, -1, 2, -5, 3] the prefix sums are [0, 4, 3, 5, 0, 3]. What is the sum of the best stretch?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "7"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        },
+        {
+          "id": "d",
+          "text": "5"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The smallest earlier prefix is 0 at every index, so the best is 5 - 0, the stretch [4, -1, 2]."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Flip, flipping a stretch changes the number of 1s by the sum of which values?",
+      "options": [
+        {
+          "id": "a",
+          "text": "+1 for each 1 and -1 for each 0"
+        },
+        {
+          "id": "b",
+          "text": "+1 for each 0 and -1 for each 1"
+        },
+        {
+          "id": "c",
+          "text": "+1 for every character"
+        },
+        {
+          "id": "d",
+          "text": "0 for each 0 and +1 for each 1"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each 0 becomes a 1 (one more) and each 1 becomes a 0 (one fewer). The best stretch to flip is the stretch with the largest sum of these values."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which stretch does Flip choose for \"0110\" (smallest L, then smallest R)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[1, 1]"
+        },
+        {
+          "id": "b",
+          "text": "[1, 4]"
+        },
+        {
+          "id": "c",
+          "text": "[4, 4]"
+        },
+        {
+          "id": "d",
+          "text": "[2, 3]"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The values are +1, -1, -1, +1. The largest sum is 1, for [1, 1] and for [4, 4]; [1, 4] sums to 0. The smaller L is 1."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does Flip return for \"111\"?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[1, 3]"
+        },
+        {
+          "id": "b",
+          "text": "[1, 1]"
+        },
+        {
+          "id": "c",
+          "text": "[]"
+        },
+        {
+          "id": "d",
+          "text": "[3, 3]"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The values are -1, -1, -1: the largest sum is -1, which is not above 0. Every flip loses a 1, so nothing is flipped."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Taking exactly 4 items from the ends of [2, 9, -4, 1, 7, 3], what is the best total, and from where?",
+      "options": [
+        {
+          "id": "a",
+          "text": "18: all from the front"
+        },
+        {
+          "id": "b",
+          "text": "13: 1 from the front and 3 from the back"
+        },
+        {
+          "id": "c",
+          "text": "8: 4 from the front"
+        },
+        {
+          "id": "d",
+          "text": "21: 2 from the front and 2 from the back"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The totals for 4, 3, 2, 1, 0 from the front are 8, 10, 21, 13, 7. The best is 21 = 2 + 9 + 7 + 3."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When items are taken from the two ends, moving from k from the front to k - 1 from the front changes the total by what?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The front item minus the back item"
+        },
+        {
+          "id": "b",
+          "text": "The new back item minus the front item let go"
+        },
+        {
+          "id": "c",
+          "text": "Nothing"
+        },
+        {
+          "id": "d",
+          "text": "Twice the new back item"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "One item is let go at the front and one more is taken at the back: two numbers, instead of adding up B items again."
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "title": "Pick from both sides!",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/02-arrays-2/README.md",
+  "description": "Take exactly B items from the two ends of a list to get the largest sum: start with all B from the front and move one item at a time to the back, changing the total by two numbers.",
+  "related": [
+    {
+      "slug": "subarray-with-least-average",
+      "why": "A fixed-size window slid along the list, by adding one item and dropping one."
+    },
+    {
+      "slug": "max-sum-contiguous-subarray",
+      "why": "Another best sum, over a stretch in the middle instead of at the ends."
+    },
+    {
+      "slug": "range-sum-queries",
+      "why": "Prefix sums, which give the sum of the middle block that is not taken."
+    }
+  ],
+  "statement": "Write `pick_from_both_sides(a, b)`. You must take **exactly `b` items** from the list `a`, each from either end: after taking an item, the next one may be taken from the front or from the back. Return the **largest possible sum** of the items taken.\n\n- `1 <= b <= len(a) <= 10**5`, and each value is between `-10**9` and `10**9`.\n- The items taken are always `k` from the front and `b - k` from the back, for some `k` from 0 to `b`. If `b == len(a)` every item is taken.\n- Do not change `a`.\n- The large tests have 100,000 items and `b` up to 100,000: adding up every choice from scratch is too slow.\n\n**Examples**\n\n```python\npick_from_both_sides([5, -2, 3, 1, 2], 3)    # 8   (5 from the front, 1 + 2 from the back)\npick_from_both_sides([1, 2], 1)              # 2\npick_from_both_sides([-1, -2, -3], 3)        # -6  (all must be taken)\npick_from_both_sides([2, 3, -5, 4, 1], 2)    # 5   (4 + 1 from the back, or 2 + 3 from the front)\n```",
+  "starter": "def pick_from_both_sides(a, b):\n    \"\"\"The largest sum of exactly b items taken from the two ends of a.\"\"\"\n    ...\n",
+  "tests": [
+    "assert pick_from_both_sides([5, -2, 3, 1, 2], 3) == 8",
+    "assert pick_from_both_sides([1, 2], 1) == 2",
+    "assert pick_from_both_sides([-1, -2, -3], 3) == -6, \"all negative, all taken\"",
+    "assert pick_from_both_sides([2, 3, -5, 4, 1], 2) == 5",
+    "assert pick_from_both_sides([7], 1) == 7",
+    "assert pick_from_both_sides([4, 1, 2, 9], 2) == 13, \"one from each end\"",
+    "assert pick_from_both_sides([2, 9, -4, 1, 7, 3], 4) == 21, \"two from each end\"",
+    "assert pick_from_both_sides([1, 2, 3, 4, 5], 2) == 9, \"both from the back\"",
+    "assert pick_from_both_sides([5, 4, 3, 2, 1], 2) == 9, \"both from the front\"",
+    "assert pick_from_both_sides([3, -10, 4], 2) == 7, \"one from each end, the dip is never taken\"",
+    "assert pick_from_both_sides([1, 2, 3, 4], 4) == 10, \"b is the length: everything\"",
+    "assert pick_from_both_sides([-5, 8, -5], 1) == -5",
+    "nums = [5, -2, 3, 1, 2]\ncopy = list(nums)\npick_from_both_sides(nums, 3)",
+    "assert nums == copy, \"the input must not change\"",
+    "def slow(a, b):\n    return max(sum(a[:k]) + (sum(a[len(a) - (b - k):]) if b - k else 0) for k in range(b + 1))\nseed = 8\nfor _ in range(300):\n    items = []\n    seed = (seed * 75 + 74) % 65537\n    n = 1 + seed % 12\n    for _ in range(n):\n        seed = (seed * 75 + 74) % 65537\n        items.append(seed % 21 - 10)\n    seed = (seed * 75 + 74) % 65537\n    b = 1 + seed % n\n    assert pick_from_both_sides(items, b) == slow(items, b), f\"{items}, {b}\"",
+    "assert pick_from_both_sides([1] * 100000, 50000) == 50000, \"100,000 items\"",
+    "assert pick_from_both_sides(list(range(100000)), 3) == 99999 + 99998 + 99997, \"the back is the best\"",
+    "assert pick_from_both_sides([5] * 30000 + [-10**9] * 40000 + [7] * 30000, 60000) == 30000 * 5 + 30000 * 7, \"both ends are good, the middle is never touched\"",
+    "assert pick_from_both_sides(list(range(100000, 0, -1)), 99999) == 5000050000 - 1, \"all but one: leave the smallest, at the end\"",
+    "assert pick_from_both_sides([10**9] * 100000, 100000) == 10**14, \"everything\"",
+    "assert pick_from_both_sides([-1] * 100000, 1) == -1"
+  ],
+  "hints": [
+    "Work out `[5, -2, 3, 1, 2]` with `b = 3` by hand: list every way to take 3 items from the two ends (k from the front, 3 - k from the back) and add each up.",
+    "Compare two neighbouring ways: 2 from the front and 1 from the back, against 1 from the front and 2 from the back. Which items are the same, and which two differ?",
+    "Start with all `b` items from the front. Then, for each move, let go of the last front item taken and take the next item from the back: `total += a[back] - a[front]`. Keep the best total seen, including the first."
+  ],
+  "solution": "def pick_from_both_sides(a, b):\n    n = len(a)\n    total = sum(a[:b])\n    best = total\n    for k in range(b - 1, -1, -1):\n        total += a[n - (b - k)] - a[k]\n        if total > best:\n            best = total\n    return best\n",
+  "explanation": "**The idea.** The items taken are `k` from the front and `b - k` from the back, for some `k` from 0 to `b`, so there are only `b + 1` choices. Adding each up from scratch costs `b` items a choice. But two neighbouring choices differ by **two items**: going from `k` from the front to `k - 1` from the front lets go of the front item `a[k - 1]` and takes one more item from the back, `a[n - (b - k + 1)]`. So the total changes by `a[back] - a[front]`, and one pass of `b` moves visits every choice.\n\n**The same thing from the middle.** The items that are not taken are a block of `n - b` consecutive items in the middle, so the best choice is the total of the list minus the smallest such block; prefix sums give the sum of every block. The two views must agree, and the lecture checks that they do.\n\n**Edge cases.** `b == len(a)`: no moves are needed, the answer is the total. `b = 1`: the larger of the two ends. All values negative: the answer is negative, and `best` must start at the first total and not at 0.\n\n**Checking it.** The tests compare with the slow version on 300 random lists and run 100,000 items in five shapes whose answers are worked out by hand.\n\n**Complexity.** O(b) time after the first sum, O(1) memory. Mistakes to avoid: the back index (`n - (b - k)` when `k` are taken from the front), starting `best` at 0, and leaving out the two extremes (all from the front, all from the back)."
+}
