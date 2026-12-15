@@ -3,6 +3,9 @@
 <!-- hero: matrices -->
 **Track 02: Problem Solving Foundations 1 · Lecture 13 of 182 · Day 14** · Prerequisites: [Arrays and Dynamic Arrays](../06-arrays-and-dynamic-arrays/README.md) (lecture 9): indexes and building lists; [Time Complexity 1](../04-time-complexity-1/README.md) (lecture 7): nested loops and O(n × m); [Prefix Sums and Carry Forward 2](../09-prefix-sums-and-carry-forward-2/README.md) (lecture 12), the lecture before this one
 
+> [!TIP]
+> **PDF:** [Download the study guide](/notes/sde-program/02-problem-solving-foundations-1/10-2d-matrices.pdf) (11 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.
+
 > [!sixty]
 > 1. **A cell is a pair (i, j): row first, then column.** A matrix is a list of rows, so build each row in a loop; one row written twice is the same row.
 > 2. **Every line through a grid keeps one number fixed.** A row keeps *i*, a column keeps *j*, a diagonal keeps *i − j* and an anti-diagonal keeps *i + j*.
@@ -10,12 +13,11 @@
 > 4. **Read a spiral with four walls.** Walk along the top, the right, the bottom and the left, then shrink every wall by one.
 > 5. **Matrix multiplication is dot products.** An n × m matrix times an m × p one is n × p and costs O(n · m · p); skip the zeros when most of it is zeros.
 
-> [!TIP]
-> **PDF:** [Download the study guide](/notes/sde-program/02-problem-solving-foundations-1/10-2d-matrices.pdf) (10 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.
-
 ## Roadmap
 
 So far every structure has been a line of values. Many things are not lines but **grids**: the pixels of a photo, the cells of a spreadsheet, a chess board, the seats of a cinema, the distances between every pair of cities. A grid of numbers is a **matrix**, and in Python or JavaScript it is simply a list of rows. This lecture is about walking such grids in every useful order (by rows, by columns, along diagonals, in a spiral), reshaping them (transpose and rotation), and combining them (addition and multiplication), together with the traps that only appear in two dimensions.
+
+Each idea is taught the same way, so that you can find the next one yourself: first **by hand** on a tiny input, with the answer folded away; then **the slow way** (or the tempting way), with its cost counted or its mistake shown; then **one change at a time**; and the **finished version last**.
 
 After this lecture you will be able to:
 
@@ -143,12 +145,88 @@ Walking a whole matrix is O(n × m): every cell once. That is the baseline for e
 
 ## Totals along rows and columns
 
-A table of sales (one row per store, one column per day) is the classic case: the total per store is a **row sum**, the total per day a **column sum**. Both come out of one pass, with one running total per row and one per column.
+A table of sales (one row per store, one column per day) is the classic case: the total per store is a **row sum**, the total per day a **column sum**. ### By hand
+
+In the table of units sold below (rows are stores, columns are days), what is the total for the second store, and for the third day?
+
+```text
+12   7   9  15
+ 5  11   8   6
+ 9   4  13  10
+```
+
+<details>
+<summary>Answer</summary>
+
+The second store sold 5 + 11 + 8 + 6 = **30**. The third day (the third column) sold 9 + 8 + 13 = **30**.
+
+</details>
+
+### Step 1: one pass for the rows, another for the columns
 
 ````carousel
 
 ```python
-# Units sold: one row per store, one column per day (Mon to Thu).
+# Step 1: units sold, one row per store, one column per day. The total
+# per store is a row sum and the total per day a column sum. The direct
+# way takes one pass for the rows and a second pass for the columns.
+sales = [[12, 7, 9, 15],
+         [5, 11, 8, 6],
+         [9, 4, 13, 10]]
+n, m = len(sales), len(sales[0])
+row_sum = [sum(sales[i][j] for j in range(m)) for i in range(n)]
+col_sum = [sum(sales[i][j] for i in range(n)) for j in range(m)]
+print("per store:", row_sum)
+print("per day:  ", col_sum)
+print("cells read:", 2 * n * m, "(two passes over the matrix)")
+```
+
+```text
+per store: [43, 30, 36]
+per day:   [26, 22, 30, 31]
+cells read: 24 (two passes over the matrix)
+```
+
+<!-- slide -->
+
+```javascript
+// Step 1: units sold, one row per store, one column per day. The total
+// per store is a row sum and the total per day a column sum. The direct
+// way takes one pass for the rows and a second pass for the columns.
+const show = (r) => "[" + r.join(", ") + "]";
+const sales = [[12, 7, 9, 15],
+               [5, 11, 8, 6],
+               [9, 4, 13, 10]];
+const n = sales.length, m = sales[0].length;
+const total = (a) => a.reduce((s, x) => s + x, 0);
+const rowSum = sales.map((row) => total(row));
+const colSum = Array.from({ length: m },
+  (_, j) => total(sales.map((row) => row[j])));
+console.log("per store:", show(rowSum));
+console.log("per day:  ", show(colSum));
+console.log("cells read:", 2 * n * m, "(two passes over the matrix)");
+```
+
+```text
+per store: [43, 30, 36]
+per day:   [26, 22, 30, 31]
+cells read: 24 (two passes over the matrix)
+```
+
+````
+
+It is right, and it reads every cell twice: 24 reads for 12 cells.
+
+### Step 2: both totals in one pass
+
+Both come out of one pass, with one running total per row and one per column.
+
+````carousel
+
+```python
+# Step 2, the finished version: one pass fills both, one running total
+# per row and one per column, so each cell is read once. Units sold: one
+# row per store, one column per day (Mon to Thu).
 sales = [[12, 7, 9, 15],
          [5, 11, 8, 6],
          [9, 4, 13, 10]]
@@ -164,6 +242,7 @@ print("per day:  ", col_sum)
 print("total:", sum(row_sum), "=", sum(col_sum))
 best_day = col_sum.index(max(col_sum))
 print("busiest day: column", best_day, "with", col_sum[best_day], "units")
+print("cells read:", n * m, "(one pass)")
 ```
 
 ```text
@@ -171,12 +250,15 @@ per store: [43, 30, 36]
 per day:   [26, 22, 30, 31]
 total: 109 = 109
 busiest day: column 3 with 31 units
+cells read: 12 (one pass)
 ```
 
 <!-- slide -->
 
 ```javascript
-// Units sold: one row per store, one column per day (Mon to Thu).
+// Step 2, the finished version: one pass fills both, one running total
+// per row and one per column, so each cell is read once. Units sold: one
+// row per store, one column per day (Mon to Thu).
 const show = (r) => "[" + r.join(", ") + "]";
 const sales = [[12, 7, 9, 15],
                [5, 11, 8, 6],
@@ -197,6 +279,7 @@ console.log("total:", total(rowSum), "=", total(colSum));
 const bestDay = colSum.indexOf(Math.max(...colSum));
 console.log("busiest day: column", bestDay, "with", colSum[bestDay],
   "units");
+console.log("cells read:", n * m, "(one pass)");
 ```
 
 ```text
@@ -204,6 +287,7 @@ per store: [43, 30, 36]
 per day:   [26, 22, 30, 31]
 total: 109 = 109
 busiest day: column 3 with 31 units
+cells read: 12 (one pass)
 ```
 
 ````
@@ -217,13 +301,104 @@ A square n × n matrix has two long diagonals:
 - the **main diagonal**, top-left to bottom-right: the cells with **i == j**;
 - the **minor diagonal** (or anti-diagonal), top-right to bottom-left: the cells with **i + j == n - 1**, so the cell of row i is `M[i][n - 1 - i]`.
 
-Each has n cells, so one loop over i reads it in O(n). Two nested loops with an `if i == j` give the same answer after reading all n² cells.
+Each has n cells, so one loop over i reads it in O(n).
+
+### By hand
+
+In the 4 × 4 matrix of the numbers 1 to 16 (four rows of four, the first row 1, 2, 3, 4), what are the sums of the two long diagonals?
+
+<details>
+<summary>Answer</summary>
+
+The main diagonal is 1, 6, 11, 16 and adds up to **34**. The minor diagonal is 4, 7, 10, 13 and also adds up to **34**.
+
+</details>
+
+### Step 1: look at every cell
+
+Two nested loops, with an `if i == j` and an `if i + j == n - 1` inside, give the right answer after reading all n² cells.
 
 ````carousel
 
 ```python
-# The two long diagonals of a square matrix.
-# Main diagonal: i == j. Minor (anti) diagonal: i + j == n - 1.
+# Step 1, the slow way: the two long diagonals of a square matrix.
+# Main diagonal: i == j. Minor (anti) diagonal: i + j == n - 1. Look at
+# every cell and test whether it is on a diagonal. We count the cells read.
+def diagonal_sums_slow(M):
+    n = len(M)
+    main = minor = reads = 0
+    for i in range(n):
+        for j in range(n):
+            reads += 1
+            if i == j:
+                main += M[i][j]
+            if i + j == n - 1:
+                minor += M[i][j]
+    return main, minor, reads
+
+
+A = [[1, 2, 3, 4],
+     [5, 6, 7, 8],
+     [9, 10, 11, 12],
+     [13, 14, 15, 16]]
+print("4 x 4: main, minor, cells read:", diagonal_sums_slow(A))
+n = 1000
+print("n = 1,000:", n * n, "cells read, for 2,000 cells that matter")
+```
+
+```text
+4 x 4: main, minor, cells read: (34, 34, 16)
+n = 1,000: 1000000 cells read, for 2,000 cells that matter
+```
+
+<!-- slide -->
+
+```javascript
+// Step 1, the slow way: the two long diagonals of a square matrix.
+// Main diagonal: i === j. Minor (anti) diagonal: i + j === n - 1. Look at
+// every cell and test whether it is on a diagonal. We count the cells read.
+function diagonalSumsSlow(M) {
+  const n = M.length;
+  let main = 0, minor = 0, reads = 0;
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      reads += 1;
+      if (i === j) main += M[i][j];
+      if (i + j === n - 1) minor += M[i][j];
+    }
+  }
+  return [main, minor, reads];
+}
+
+const A = [[1, 2, 3, 4],
+           [5, 6, 7, 8],
+           [9, 10, 11, 12],
+           [13, 14, 15, 16]];
+console.log("4 x 4: main, minor, cells read:",
+  "(" + diagonalSumsSlow(A).join(", ") + ")");
+const n = 1000;
+console.log("n = 1,000:", n * n, "cells read, for 2,000 cells that matter");
+```
+
+```text
+4 x 4: main, minor, cells read: (34, 34, 16)
+n = 1,000: 1000000 cells read, for 2,000 cells that matter
+```
+
+````
+
+For the 4 × 4 matrix it reads 16 cells to use 8 of them. For n = 1,000 it reads a million cells to use 2,000.
+
+### Step 2: one loop over i
+
+The cell of row i on the main diagonal is `M[i][i]`, and on the minor diagonal `M[i][n - 1 - i]`, so one loop reads exactly the 2n cells that matter.
+
+````carousel
+
+```python
+# Step 2, the finished version: each diagonal has n cells and the cell
+# of row i is M[i][i] or M[i][n - 1 - i], so one loop over i reads them,
+# 2n cells and not n * n. The two long diagonals of a square matrix.
 def diagonal_sums(M):
     n = len(M)
     main = sum(M[i][i] for i in range(n))          # one loop, not two
@@ -235,7 +410,7 @@ A = [[1, 2, 3, 4],
      [9, 10, 11, 12],
      [13, 14, 15, 16]]
 main, minor = diagonal_sums(A)
-print("4 x 4: main", main, " minor", minor)
+print("4 x 4: main", main, " minor", minor, " cells read:", 2 * 4)
 print("  main cells: ", [A[i][i] for i in range(4)])
 print("  minor cells:", [A[i][3 - i] for i in range(4)])
 
@@ -251,7 +426,7 @@ print("  both diagonals, centre counted once:", both)
 ```
 
 ```text
-4 x 4: main 34  minor 34
+4 x 4: main 34  minor 34  cells read: 8
   main cells:  [1, 6, 11, 16]
   minor cells: [4, 7, 10, 13]
 3 x 3: main 15  minor 15
@@ -261,8 +436,9 @@ print("  both diagonals, centre counted once:", both)
 <!-- slide -->
 
 ```javascript
-// The two long diagonals of a square matrix.
-// Main diagonal: i === j. Minor (anti) diagonal: i + j === n - 1.
+// Step 2, the finished version: each diagonal has n cells and the cell
+// of row i is M[i][i] or M[i][n - 1 - i], so one loop over i reads them,
+// 2n cells and not n * n. The two long diagonals of a square matrix.
 const show = (r) => "[" + r.join(", ") + "]";
 function diagonalSums(M) {
   const n = M.length;
@@ -279,7 +455,7 @@ const A = [[1, 2, 3, 4],
            [9, 10, 11, 12],
            [13, 14, 15, 16]];
 const [aMain, aMinor] = diagonalSums(A);
-console.log("4 x 4: main", aMain, " minor", aMinor);
+console.log("4 x 4: main", aMain, " minor", aMinor, " cells read:", 2 * 4);
 console.log("  main cells: ", show([0, 1, 2, 3].map((i) => A[i][i])));
 console.log("  minor cells:", show([0, 1, 2, 3].map((i) => A[i][3 - i])));
 
@@ -295,7 +471,7 @@ console.log("  both diagonals, centre counted once:", both);
 ```
 
 ```text
-4 x 4: main 34  minor 34
+4 x 4: main 34  minor 34  cells read: 8
   main cells:  [1, 6, 11, 16]
   minor cells: [4, 7, 10, 13]
 3 x 3: main 15  minor 15
@@ -319,13 +495,109 @@ Every straight line through a grid keeps one number the same:
 
 So to collect every diagonal, do not trace each one with index arithmetic: walk the matrix once and drop each cell into the group for its i + j (or i - j, shifted to start at 0).
 
+### By hand
+
+In the 3 × 3 matrix of 1 to 9, which cells are on the line with i + j = 2, and which on the line with i - j = 1?
+
+<details>
+<summary>Answer</summary>
+
+i + j = 2 gives (0, 2), (1, 1) and (2, 0): the cells **3, 5 and 7**. i - j = 1 gives (1, 0) and (2, 1): the cells **4 and 8**.
+
+</details>
+
+### Step 1: scan the matrix for each diagonal
+
+The direct way takes each value of i + j in turn and scans the whole matrix for the cells that have it.
+
+````carousel
+
+```python
+# Step 1, the slow way: collect every anti-diagonal. For each value of
+# i + j from 0 to 2n - 2, scan the whole matrix for the cells that have
+# it. We count the cells looked at.
+M = [[1, 2, 3],
+     [4, 5, 6],
+     [7, 8, 9]]
+n = len(M)
+looked = 0
+for d in range(2 * n - 1):
+    cells = []
+    for i in range(n):
+        for j in range(n):
+            looked += 1
+            if i + j == d:
+                cells.append(M[i][j])
+    print(f"  i + j = {d}: {cells}")
+print("cells looked at:", looked)
+n = 1000
+print("n = 1,000:", (2 * n - 1) * n * n, "cells looked at")
+```
+
+```text
+  i + j = 0: [1]
+  i + j = 1: [2, 4]
+  i + j = 2: [3, 5, 7]
+  i + j = 3: [6, 8]
+  i + j = 4: [9]
+cells looked at: 45
+n = 1,000: 1999000000 cells looked at
+```
+
+<!-- slide -->
+
+```javascript
+// Step 1, the slow way: collect every anti-diagonal. For each value of
+// i + j from 0 to 2n - 2, scan the whole matrix for the cells that have
+// it. We count the cells looked at.
+const show = (r) => "[" + r.join(", ") + "]";
+const M = [[1, 2, 3],
+           [4, 5, 6],
+           [7, 8, 9]];
+const n = M.length;
+let looked = 0;
+for (let d = 0; d < 2 * n - 1; d++) {
+  const cells = [];
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      looked += 1;
+      if (i + j === d) cells.push(M[i][j]);
+    }
+  }
+  console.log(`  i + j = ${d}: ${show(cells)}`);
+}
+console.log("cells looked at:", looked);
+const big = 1000;
+console.log("n = 1,000:", (2 * big - 1) * big * big, "cells looked at");
+```
+
+```text
+  i + j = 0: [1]
+  i + j = 1: [2, 4]
+  i + j = 2: [3, 5, 7]
+  i + j = 3: [6, 8]
+  i + j = 4: [9]
+cells looked at: 45
+n = 1,000: 1999000000 cells looked at
+```
+
+````
+
+It collects the five anti-diagonals of the 3 × 3 matrix after looking at 45 cells (5 scans of 9), and for n = 1,000 it would look at **1,999,000,000** cells: one scan of n² cells for each of the 2n - 1 lines.
+
+### Step 2: group by the number that stays the same
+
+Each cell can say which line it is on, so no scan is needed: walk the matrix once and drop each cell into its group.
+
 <!-- play: line-through -->
 
 ````carousel
 
 ```python
-# Every cell on one anti-diagonal has the same i + j; every cell on one
-# diagonal has the same i - j. Group by that number: one pass, no search.
+# Step 2, the finished version: every cell on one anti-diagonal has the
+# same i + j, and every cell on one diagonal the same i - j. Walk the
+# matrix once and drop each cell into the group for that number: n * n
+# reads, no search.
 M = [[1, 2, 3],
      [4, 5, 6],
      [7, 8, 9]]
@@ -362,8 +634,10 @@ diagonals (i - j = -2, -1, ...):
 <!-- slide -->
 
 ```javascript
-// Every cell on one anti-diagonal has the same i + j; every cell on one
-// diagonal has the same i - j. Group by that number: one pass, no search.
+// Step 2, the finished version: every cell on one anti-diagonal has the
+// same i + j, and every cell on one diagonal the same i - j. Walk the
+// matrix once and drop each cell into the group for that number: n * n
+// reads, no search.
 const show = (r) => "[" + r.join(", ") + "]";
 const M = [[1, 2, 3],
            [4, 5, 6],
@@ -410,51 +684,50 @@ Walking the rows from the top means every group fills from its top cell down, wi
 
 The **transpose** of M mirrors it across the main diagonal: the value at (i, j) moves to (j, i). Rows become columns, so an n × m matrix becomes an m × n one.
 
+### By hand
+
+What is the transpose of the 2 × 3 matrix with rows 1, 2, 3 and 4, 5, 6?
+
+<details>
+<summary>Answer</summary>
+
+A 3 × 2 matrix with the rows **1, 4** and **2, 5** and **3, 6**: the first row of the original became the first column.
+
+</details>
+
+### Step 1: build a new matrix
+
 ````carousel
 
 ```python
-# Transpose: row i becomes column i, so T[j][i] = M[i][j].
-# An n x m matrix becomes m x n, so in general it needs a new matrix.
+# Step 1: transpose with a new matrix. Row i becomes column i, so
+# T[j][i] = M[i][j]. An n x m matrix becomes m x n, so a matrix that is
+# not square needs a new one. It works for a square matrix too, at the
+# price of a second matrix as big as the first.
 M = [[1, 2, 3],
      [4, 5, 6]]                    # 2 x 3
 n, m = len(M), len(M[0])
 T = [[M[i][j] for i in range(n)] for j in range(m)]   # 3 x 2
 print("M is", n, "x", m, "->", M)
 print("T is", m, "x", n, "->", T)
-
-# A square matrix can be transposed in place, by swapping across the
-# main diagonal. Visit each pair once: only the cells with j > i.
-def transpose_in_place(S):
-    k = len(S)
-    for i in range(k):
-        for j in range(i + 1, k):  # above the diagonal only
-            S[i][j], S[j][i] = S[j][i], S[i][j]
-    return S
-
-def transpose_wrong(S):            # visits every pair twice
-    k = len(S)
-    for i in range(k):
-        for j in range(k):
-            S[i][j], S[j][i] = S[j][i], S[i][j]
-    return S
-
-print("in place:", transpose_in_place([[1, 2, 3], [4, 5, 6], [7, 8, 9]]))
-print("wrong:   ", transpose_wrong([[1, 2, 3], [4, 5, 6], [7, 8, 9]]),
-      "<- every swap was undone")
+S = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]
+print("a square one:", [[S[i][j] for i in range(3)] for j in range(3)],
+      "(3 x 3 more cells)")
 ```
 
 ```text
 M is 2 x 3 -> [[1, 2, 3], [4, 5, 6]]
 T is 3 x 2 -> [[1, 4], [2, 5], [3, 6]]
-in place: [[1, 4, 7], [2, 5, 8], [3, 6, 9]]
-wrong:    [[1, 2, 3], [4, 5, 6], [7, 8, 9]] <- every swap was undone
+a square one: [[1, 4, 7], [2, 5, 8], [3, 6, 9]] (3 x 3 more cells)
 ```
 
 <!-- slide -->
 
 ```javascript
-// Transpose: row i becomes column i, so T[j][i] = M[i][j].
-// An n x m matrix becomes m x n, so in general it needs a new matrix.
+// Step 1: transpose with a new matrix. Row i becomes column i, so
+// T[j][i] = M[i][j]. An n x m matrix becomes m x n, so a matrix that is
+// not square needs a new one. It works for a square matrix too, at the
+// price of a second matrix as big as the first.
 const showAll = (M) => "[" + M.map((r) => "[" + r.join(", ") + "]")
   .join(", ") + "]";
 const M = [[1, 2, 3],
@@ -464,9 +737,122 @@ const T = Array.from({ length: m },
   (_, j) => Array.from({ length: n }, (_, i) => M[i][j]));  // 3 x 2
 console.log("M is", n, "x", m, "->", showAll(M));
 console.log("T is", m, "x", n, "->", showAll(T));
+const S = [[1, 2, 3], [4, 5, 6], [7, 8, 9]];
+const R = [0, 1, 2].map((j) => [0, 1, 2].map((i) => S[i][j]));
+console.log("a square one:", showAll(R), "(3 x 3 more cells)");
+```
 
-// A square matrix can be transposed in place, by swapping across the
-// main diagonal. Visit each pair once: only the cells with j > i.
+```text
+M is 2 x 3 -> [[1, 2, 3], [4, 5, 6]]
+T is 3 x 2 -> [[1, 4], [2, 5], [3, 6]]
+a square one: [[1, 4, 7], [2, 5, 8], [3, 6, 9]] (3 x 3 more cells)
+```
+
+````
+
+An n × m matrix that is not square changes shape, so its transpose needs a new matrix. It works for a square matrix too, but costs a second matrix as big as the first.
+
+### Step 2: swap in place, the tempting way
+
+A square matrix can be transposed **in place**, swapping `M[i][j]` with `M[j][i]`. The tempting way visits every cell.
+
+````carousel
+
+```python
+# Step 2, the tempting in-place version: a square matrix can be
+# transposed without a second matrix, by swapping M[i][j] with M[j][i].
+# Visiting EVERY cell swaps each pair twice, and the second swap undoes
+# the first.
+def transpose_wrong(S):
+    k = len(S)
+    for i in range(k):
+        for j in range(k):
+            S[i][j], S[j][i] = S[j][i], S[i][j]
+    return S
+
+
+print("every cell:", transpose_wrong([[1, 2, 3], [4, 5, 6], [7, 8, 9]]),
+      "<- every swap was undone")
+```
+
+```text
+every cell: [[1, 2, 3], [4, 5, 6], [7, 8, 9]] <- every swap was undone
+```
+
+<!-- slide -->
+
+```javascript
+// Step 2, the tempting in-place version: a square matrix can be
+// transposed without a second matrix, by swapping M[i][j] with M[j][i].
+// Visiting EVERY cell swaps each pair twice, and the second swap undoes
+// the first.
+const showAll = (M) => "[" + M.map((r) => "[" + r.join(", ") + "]")
+  .join(", ") + "]";
+function transposeWrong(S) {
+  const k = S.length;
+  for (let i = 0; i < k; i++) {
+    for (let j = 0; j < k; j++) {
+      [S[i][j], S[j][i]] = [S[j][i], S[i][j]];
+    }
+  }
+  return S;
+}
+
+console.log("every cell:",
+  showAll(transposeWrong([[1, 2, 3], [4, 5, 6], [7, 8, 9]])),
+  "<- every swap was undone");
+```
+
+```text
+every cell: [[1, 2, 3], [4, 5, 6], [7, 8, 9]] <- every swap was undone
+```
+
+````
+
+It leaves the matrix as it was. Visiting every cell swaps each pair twice, and the second swap undoes the first.
+
+### Step 3: swap each pair once
+
+Swap only the cells above the diagonal (j > i), so that each pair is visited once.
+
+````carousel
+
+```python
+# Step 3, the finished version: visit each pair once, only the cells
+# above the diagonal (j > i). The check is step 1, the new matrix.
+def transpose_in_place(S):
+    k = len(S)
+    for i in range(k):
+        for j in range(i + 1, k):  # above the diagonal only
+            S[i][j], S[j][i] = S[j][i], S[i][j]
+    return S
+
+
+def transpose_new(S):
+    return [[S[i][j] for i in range(len(S))] for j in range(len(S))]
+
+
+print("in place:", transpose_in_place([[1, 2, 3], [4, 5, 6], [7, 8, 9]]))
+same = True
+for k in range(1, 8):
+    grid = [[i * k + j for j in range(k)] for i in range(k)]
+    same = same and transpose_in_place([r[:] for r in grid]) \
+        == transpose_new(grid)
+print("same as step 1 for every size from 1 to 7:", same)
+```
+
+```text
+in place: [[1, 4, 7], [2, 5, 8], [3, 6, 9]]
+same as step 1 for every size from 1 to 7: True
+```
+
+<!-- slide -->
+
+```javascript
+// Step 3, the finished version: visit each pair once, only the cells
+// above the diagonal (j > i). The check is step 1, the new matrix.
+const showAll = (M) => "[" + M.map((r) => "[" + r.join(", ") + "]")
+  .join(", ") + "]";
 function transposeInPlace(S) {
   const k = S.length;
   for (let i = 0; i < k; i++) {
@@ -477,37 +863,114 @@ function transposeInPlace(S) {
   return S;
 }
 
-function transposeWrong(S) {       // visits every pair twice
-  const k = S.length;
-  for (let i = 0; i < k; i++) {
-    for (let j = 0; j < k; j++) {
-      [S[i][j], S[j][i]] = [S[j][i], S[i][j]];
-    }
-  }
-  return S;
-}
+const transposeNew = (S) => S.map((_, j) => S.map((row) => row[j]));
 
 console.log("in place:",
   showAll(transposeInPlace([[1, 2, 3], [4, 5, 6], [7, 8, 9]])));
-console.log("wrong:   ",
-  showAll(transposeWrong([[1, 2, 3], [4, 5, 6], [7, 8, 9]])),
-  "<- every swap was undone");
+let same = true;
+for (let k = 1; k < 8; k++) {
+  const grid = Array.from({ length: k },
+    (_, i) => Array.from({ length: k }, (_, j) => i * k + j));
+  const copy = grid.map((r) => [...r]);
+  if (showAll(transposeInPlace(copy)) !== showAll(transposeNew(grid))) {
+    same = false;
+  }
+}
+console.log("same as step 1 for every size from 1 to 7:",
+  same ? "True" : "False");
 ```
 
 ```text
-M is 2 x 3 -> [[1, 2, 3], [4, 5, 6]]
-T is 3 x 2 -> [[1, 4], [2, 5], [3, 6]]
 in place: [[1, 4, 7], [2, 5, 8], [3, 6, 9]]
-wrong:    [[1, 2, 3], [4, 5, 6], [7, 8, 9]] <- every swap was undone
+same as step 1 for every size from 1 to 7: True
 ```
 
 ````
 
-An n × m matrix that is not square changes shape, so its transpose needs a new matrix. A square matrix can be transposed **in place**, swapping `M[i][j]` with `M[j][i]`, but only for the cells above the diagonal (j > i). Visiting every cell swaps each pair twice, and the second swap undoes the first: the "transposed" matrix is the original.
-
 ## Rotation by 90 degrees
 
-Back to the photo. A clockwise quarter turn sends (i, j) to (j, n - 1 - i). Split that into two moves that are easy to check:
+Back to the photo. A clockwise quarter turn sends (i, j) to (j, n - 1 - i).
+
+### By hand
+
+Turn the 3 × 3 matrix of 1 to 9 a quarter turn clockwise. What is its first row?
+
+<details>
+<summary>Answer</summary>
+
+**7, 4, 1**: the left column (1, 4, 7) has become the top row, read from the bottom up. The whole result has the rows 7, 4, 1 and 8, 5, 2 and 9, 6, 3.
+
+</details>
+
+### Step 1: use the formula
+
+Fill a new matrix cell by cell with (i, j) going to (j, n - 1 - i).
+
+````carousel
+
+```python
+# Step 1: rotate a square matrix 90 degrees clockwise with the formula:
+# cell (i, j) goes to (j, n - 1 - i). Fill a new matrix cell by cell.
+def rotate_formula(M):
+    n = len(M)
+    R = [[0] * n for _ in range(n)]
+    for i in range(n):
+        for j in range(n):
+            R[j][n - 1 - i] = M[i][j]
+    return R
+
+
+M = [[1, 2, 3],
+     [4, 5, 6],
+     [7, 8, 9]]
+print("clockwise:")
+for row in rotate_formula(M):
+    print("  ", row)
+```
+
+```text
+clockwise:
+   [7, 4, 1]
+   [8, 5, 2]
+   [9, 6, 3]
+```
+
+<!-- slide -->
+
+```javascript
+// Step 1: rotate a square matrix 90 degrees clockwise with the formula:
+// cell (i, j) goes to (j, n - 1 - i). Fill a new matrix cell by cell.
+const show = (r) => "[" + r.join(", ") + "]";
+function rotateFormula(M) {
+  const n = M.length;
+  const R = Array.from({ length: n }, () => new Array(n).fill(0));
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) R[j][n - 1 - i] = M[i][j];
+  }
+  return R;
+}
+
+const M = [[1, 2, 3],
+           [4, 5, 6],
+           [7, 8, 9]];
+console.log("clockwise:");
+rotateFormula(M).forEach((row) => console.log("  ", show(row)));
+```
+
+```text
+clockwise:
+   [7, 4, 1]
+   [8, 5, 2]
+   [9, 6, 3]
+```
+
+````
+
+It is right, but it needs a second matrix, and the formula is easy to get wrong under pressure: swapping j and n - 1 - i gives a turn the other way, and nothing says that it is wrong.
+
+### Step 2: two moves you can check by eye
+
+Split that into two moves that are easy to check:
 
 1. **Transpose:** (i, j) goes to (j, i).
 2. **Reverse each row:** column i becomes column n - 1 - i, so (j, i) goes to (j, n - 1 - i).
@@ -526,9 +989,10 @@ flowchart LR
 ````carousel
 
 ```python
-# Rotating a square matrix 90 degrees clockwise moves cell (i, j) to
-# (j, n - 1 - i). Two simple steps do it: transpose, then reverse
-# every row. Anticlockwise: transpose, then reverse the order of rows.
+# Step 2, the finished version: rotate by two moves that are easy to check
+# by eye. Clockwise: transpose, then reverse every row. Anticlockwise:
+# transpose, then reverse the order of the rows. The check is step 1's
+# formula, cell by cell.
 def transpose(M):
     return [list(col) for col in zip(*M)]
 
@@ -572,9 +1036,10 @@ four clockwise turns give M back: True
 <!-- slide -->
 
 ```javascript
-// Rotating a square matrix 90 degrees clockwise moves cell (i, j) to
-// (j, n - 1 - i). Two simple steps do it: transpose, then reverse
-// every row. Anticlockwise: transpose, then reverse the order of rows.
+// Step 2, the finished version: rotate by two moves that are easy to check
+// by eye. Clockwise: transpose, then reverse every row. Anticlockwise:
+// transpose, then reverse the order of the rows. The check is step 1's
+// formula, cell by cell.
 const show = (r) => "[" + r.join(", ") + "]";
 const transpose = (M) => M[0].map((_, j) => M.map((row) => row[j]));
 const rotateClockwise = (M) =>
@@ -625,13 +1090,117 @@ Both steps work in place on a square matrix (transpose above the diagonal, then 
 
 Spiral order reads the outer ring clockwise (along the top row, down the right column, back along the bottom row, up the left column), then the next ring in, until every cell has been read once. Keep four **walls**: `top`, `bottom`, `left` and `right`. After walking a side, move its wall inwards by one.
 
+### By hand
+
+Read the 3 × 4 matrix with rows 1, 2, 3, 4 and 5, 6, 7, 8 and 9, 10, 11, 12 in spiral order.
+
+<details>
+<summary>Answer</summary>
+
+**1, 2, 3, 4, 8, 12, 11, 10, 9, 5, 6, 7**: along the top row, down the right column, back along the bottom row, up the left column (to the 5), then the inner ring, which is just 6 and 7.
+
+</details>
+
+### Step 1: walk, and turn at the edge
+
+Start at the top-left corner heading right. Read a cell and mark it as seen; when the next cell is off the matrix or already seen, turn right.
+
+````carousel
+
+```python
+# Step 1: spiral order with a "seen" grid. Start at the top-left corner
+# heading right. Read a cell and mark it; if the next cell is off the
+# matrix or already seen, turn right (clockwise). Read n * m cells.
+def spiral_seen(M):
+    n, m = len(M), len(M[0])
+    seen = [[False] * m for _ in range(n)]
+    out = []
+    i = j = 0
+    di, dj = 0, 1
+    for _ in range(n * m):
+        out.append(M[i][j])
+        seen[i][j] = True
+        ni, nj = i + di, j + dj
+        if not (0 <= ni < n and 0 <= nj < m) or seen[ni][nj]:
+            di, dj = dj, -di       # turn right
+            ni, nj = i + di, j + dj
+        i, j = ni, nj
+    return out
+
+
+print(spiral_seen([[1, 2, 3, 4],
+                   [5, 6, 7, 8],
+                   [9, 10, 11, 12]]))
+print(spiral_seen([[1, 2], [3, 4], [5, 6]]))      # taller than wide
+print(spiral_seen([[1, 2, 3]]))                   # a single row
+print("extra memory: a seen grid with as many cells as the matrix")
+```
+
+```text
+[1, 2, 3, 4, 8, 12, 11, 10, 9, 5, 6, 7]
+[1, 2, 4, 6, 5, 3]
+[1, 2, 3]
+extra memory: a seen grid with as many cells as the matrix
+```
+
+<!-- slide -->
+
+```javascript
+// Step 1: spiral order with a "seen" grid. Start at the top-left corner
+// heading right. Read a cell and mark it; if the next cell is off the
+// matrix or already seen, turn right (clockwise). Read n * m cells.
+const show = (r) => "[" + r.join(", ") + "]";
+function spiralSeen(M) {
+  const n = M.length, m = M[0].length;
+  const seen = Array.from({ length: n }, () => new Array(m).fill(false));
+  const out = [];
+  let i = 0, j = 0, di = 0, dj = 1;
+  for (let k = 0; k < n * m; k++) {
+    out.push(M[i][j]);
+    seen[i][j] = true;
+    let ni = i + di, nj = j + dj;
+    if (!(ni >= 0 && ni < n && nj >= 0 && nj < m) || seen[ni][nj]) {
+      [di, dj] = [dj, -di];        // turn right
+      ni = i + di;
+      nj = j + dj;
+    }
+    [i, j] = [ni, nj];
+  }
+  return out;
+}
+
+console.log(show(spiralSeen([[1, 2, 3, 4],
+                             [5, 6, 7, 8],
+                             [9, 10, 11, 12]])));
+console.log(show(spiralSeen([[1, 2], [3, 4], [5, 6]]))); // taller than wide
+console.log(show(spiralSeen([[1, 2, 3]])));              // a single row
+console.log("extra memory: a seen grid with as many cells as the matrix");
+```
+
+```text
+[1, 2, 3, 4, 8, 12, 11, 10, 9, 5, 6, 7]
+[1, 2, 4, 6, 5, 3]
+[1, 2, 3]
+extra memory: a seen grid with as many cells as the matrix
+```
+
+````
+
+It reads the three shapes correctly, including a matrix taller than wide and a single row. The price is a second grid of as many cells as the matrix, to hold the marks.
+
+### Step 2: four walls instead of marks
+
+Keep four **walls**, `top`, `bottom`, `left` and `right`: the rows and columns not yet read. After walking a side, move its wall inwards by one. There is nothing to mark.
+
 <!-- play: spiral-walk -->
 
 ````carousel
 
 ```python
-# Spiral order: walk the outer ring clockwise, then the next ring in.
-# Four walls (top, bottom, left, right) shrink after each side.
+# Step 2, the finished version: spiral order with four walls and no seen
+# grid. Walk the outer ring clockwise, then the next ring in; after each
+# side, move that wall inwards by one. The two guards stop a thin matrix
+# from reading a row or column twice.
 def spiral(M):
     out = []
     top, bottom = 0, len(M) - 1
@@ -669,8 +1238,10 @@ print(spiral([[1, 2, 3]]))                        # a single row
 <!-- slide -->
 
 ```javascript
-// Spiral order: walk the outer ring clockwise, then the next ring in.
-// Four walls (top, bottom, left, right) shrink after each side.
+// Step 2, the finished version: spiral order with four walls and no seen
+// grid. Walk the outer ring clockwise, then the next ring in; after each
+// side, move that wall inwards by one. The two guards stop a thin matrix
+// from reading a row or column twice.
 const show = (r) => "[" + r.join(", ") + "]";
 function spiral(M) {
   const out = [];
@@ -718,11 +1289,114 @@ Adding two matrices of the same shape is cell by cell. **Multiplying** them is n
 
 that is, row i of A against column j of B, multiplied pair by pair and added up (a **dot product**). The inner sizes must match (A's columns = B's rows); the outer sizes give the shape of the answer.
 
+### By hand
+
+A is the 2 × 3 matrix with rows 1, 2, 0 and 0, 3, 1, and B is the 3 × 2 matrix with rows 4, 1 and 2, 0 and 5, 6. What is the first row of A × B?
+
+<details>
+<summary>Answer</summary>
+
+**8, 1**. The first cell is 1 × 4 + 2 × 2 + 0 × 5 = 8, and the second is 1 × 1 + 2 × 0 + 0 × 6 = 1.
+
+</details>
+
+### Step 1: three loops, from the definition
+
 ````carousel
 
 ```python
-# C = A x B: C[i][j] is row i of A times column j of B, item by item,
-# added up. A is n x m, B must be m x p, and C is n x p.
+# Step 1: C = A x B straight from the definition. C[i][j] is row i of A
+# times column j of B, item by item, added up. A is n x m, B must be
+# m x p, and C is n x p. Three nested loops.
+def multiply_plain(A, B):
+    n, m, p = len(A), len(B), len(B[0])
+    assert len(A[0]) == m, "columns of A must equal rows of B"
+    C = [[0] * p for _ in range(n)]
+    steps = 0
+    for i in range(n):
+        for j in range(p):
+            for k in range(m):
+                C[i][j] += A[i][k] * B[k][j]
+                steps += 1
+    return C, steps
+
+
+A = [[1, 2, 0],
+     [0, 3, 1]]                    # 2 x 3
+B = [[4, 1],
+     [2, 0],
+     [5, 6]]                       # 3 x 2
+C, steps = multiply_plain(A, B)
+print("A x B =", C, " multiplications:", steps)
+print("row 0 of A times column 0 of B: 1*4 + 2*2 + 0*5 =", 1*4 + 2*2 + 0*5)
+n = 1000
+print("two", n, "x", n, "matrices:", n ** 3, "multiplications")
+```
+
+```text
+A x B = [[8, 1], [11, 6]]  multiplications: 12
+row 0 of A times column 0 of B: 1*4 + 2*2 + 0*5 = 8
+two 1000 x 1000 matrices: 1000000000 multiplications
+```
+
+<!-- slide -->
+
+```javascript
+// Step 1: C = A x B straight from the definition. C[i][j] is row i of A
+// times column j of B, item by item, added up. A is n x m, B must be
+// m x p, and C is n x p. Three nested loops.
+const show = (M) => "[" + M.map((r) => "[" + r.join(", ") + "]")
+  .join(", ") + "]";
+function multiplyPlain(A, B) {
+  const n = A.length, m = B.length, p = B[0].length;
+  if (A[0].length !== m) throw new Error("columns of A and rows of B");
+  const C = Array.from({ length: n }, () => new Array(p).fill(0));
+  let steps = 0;
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < p; j++) {
+      for (let k = 0; k < m; k++) {
+        C[i][j] += A[i][k] * B[k][j];
+        steps += 1;
+      }
+    }
+  }
+  return [C, steps];
+}
+
+const A = [[1, 2, 0],
+           [0, 3, 1]];             // 2 x 3
+const B = [[4, 1],
+           [2, 0],
+           [5, 6]];                // 3 x 2
+const [C, steps] = multiplyPlain(A, B);
+console.log("A x B =", show(C), " multiplications:", steps);
+console.log("row 0 of A times column 0 of B: 1*4 + 2*2 + 0*5 =",
+  1 * 4 + 2 * 2 + 0 * 5);
+const n = 1000;
+console.log("two", n, "x", n, "matrices:", n ** 3, "multiplications");
+```
+
+```text
+A x B = [[8, 1], [11, 6]]  multiplications: 12
+row 0 of A times column 0 of B: 1*4 + 2*2 + 0*5 = 8
+two 1000 x 1000 matrices: 1000000000 multiplications
+```
+
+````
+
+The answer is [[8, 1], [11, 6]] after 12 multiplications, as by hand. For two 1,000 × 1,000 matrices it is **a billion**.
+
+### Step 2: reorder the loops, and skip the zeros
+
+The same product with the loops ordered i, k, j has two advantages.
+
+````carousel
+
+```python
+# Step 2, the finished version: the same product with the loops ordered
+# i, k, j. The inner loop then walks a row of B and a row of C, the order
+# they are stored in, and a zero in A[i][k] lets a whole row of B be
+# skipped. Step 1 is kept as the check.
 def multiply(A, B):
     n, m, p = len(A), len(B), len(B[0])
     assert len(A[0]) == m, "columns of A must equal rows of B"
@@ -749,6 +1423,21 @@ D, _ = multiply(B, A)
 print("B x A is 3 x 3, a different shape:", D)
 I = [[1, 0], [0, 1]]
 print("C x I == C:", multiply(C, I)[0] == C)
+
+
+def multiply_plain(A, B):
+    n, m, p = len(A), len(B), len(B[0])
+    return [[sum(A[i][k] * B[k][j] for k in range(m)) for j in range(p)]
+            for i in range(n)]
+
+
+print("same as step 1:", multiply(A, B)[0] == multiply_plain(A, B))
+n = 100                            # a sparse A: one nonzero in each row
+S = [[2 if i == j else 0 for j in range(n)] for i in range(n)]
+D = [[(i + j) % 7 + 1 for j in range(n)] for i in range(n)]
+print("sparse A, dense B, n = 100: step 1", n ** 3,
+      "multiplications, skipping zeros", multiply(S, D)[1])
+print("same product:", multiply(S, D)[0] == multiply_plain(S, D))
 ```
 
 ```text
@@ -756,13 +1445,18 @@ A x B = [[8, 1], [11, 6]]  multiplications: 8 of 12
 row 0 of A times column 0 of B: 1*4 + 2*2 + 0*5 = 8
 B x A is 3 x 3, a different shape: [[4, 11, 1], [2, 4, 0], [5, 28, 6]]
 C x I == C: True
+same as step 1: True
+sparse A, dense B, n = 100: step 1 1000000 multiplications, skipping zeros 10000
+same product: True
 ```
 
 <!-- slide -->
 
 ```javascript
-// C = A x B: C[i][j] is row i of A times column j of B, item by item,
-// added up. A is n x m, B must be m x p, and C is n x p.
+// Step 2, the finished version: the same product with the loops ordered
+// i, k, j. The inner loop then walks a row of B and a row of C, the order
+// they are stored in, and a zero in A[i][k] lets a whole row of B be
+// skipped. Step 1 is kept as the check.
 const showAll = (M) => "[" + M.map((r) => "[" + r.join(", ") + "]")
   .join(", ") + "]";
 function multiply(A, B) {
@@ -799,6 +1493,23 @@ console.log("B x A is 3 x 3, a different shape:", showAll(D));
 const I = [[1, 0], [0, 1]];
 const same = JSON.stringify(multiply(C, I)[0]) === JSON.stringify(C);
 console.log("C x I == C:", same ? "True" : "False");
+
+const multiplyPlain = (A, B) => A.map((row) => B[0].map(
+  (_, j) => row.reduce((s, x, k) => s + x * B[k][j], 0)));
+
+console.log("same as step 1:",
+  JSON.stringify(multiply(A, B)[0]) === JSON.stringify(multiplyPlain(A, B))
+    ? "True" : "False");
+const size = 100;                  // a sparse A: one nonzero in each row
+const sparse = Array.from({ length: size }, (_, i) =>
+  Array.from({ length: size }, (_, j) => (i === j ? 2 : 0)));
+const dense = Array.from({ length: size }, (_, i) =>
+  Array.from({ length: size }, (_, j) => ((i + j) % 7) + 1));
+console.log("sparse A, dense B, n = 100: step 1", size ** 3,
+  "multiplications, skipping zeros", multiply(sparse, dense)[1]);
+const fast = JSON.stringify(multiply(sparse, dense)[0]);
+const plain = JSON.stringify(multiplyPlain(sparse, dense));
+console.log("same product:", fast === plain ? "True" : "False");
 ```
 
 ```text
@@ -806,6 +1517,9 @@ A x B = [[8, 1], [11, 6]]  multiplications: 8 of 12
 row 0 of A times column 0 of B: 1*4 + 2*2 + 0*5 = 8
 B x A is 3 x 3, a different shape: [[4, 11, 1], [2, 4, 0], [5, 28, 6]]
 C x I == C: True
+same as step 1: True
+sparse A, dense B, n = 100: step 1 1000000 multiplications, skipping zeros 10000
+same product: True
 ```
 
 ````
@@ -820,11 +1534,25 @@ Three facts every interviewer expects:
 
 "Wherever a cell is 0, set its whole row and column to 0." The tempting version writes zeros as soon as it finds one, while it is still scanning, and then finds its own zeros and keeps going.
 
+### By hand
+
+In the 3 × 4 matrix with rows 1, 2, 3, 4 and 5, 0, 7, 8 and 9, 10, 11, 12, which cells should become 0?
+
+<details>
+<summary>Answer</summary>
+
+There is one 0, in row 1 and column 1. So the whole of row 1 (5, 0, 7, 8) and the whole of column 1 (2, 0, 10) become 0, and nothing else: the result has the rows 1, 0, 3, 4 and 0, 0, 0, 0 and 9, 0, 11, 12.
+
+</details>
+
+### Step 1: write as soon as a zero is found
+
 ````carousel
 
 ```python
-# Set zeroes: wherever a cell holds 0, its whole row and column become 0.
-# Writing zeros while still scanning makes new zeros spread further.
+# Step 1, the tempting version: wherever a cell holds 0, set its whole
+# row and column to 0. Scan the matrix, and the moment a 0 is found,
+# write zeros along its row and column.
 def set_zeroes_wrong(M):
     n, m = len(M), len(M[0])
     for i in range(n):
@@ -836,38 +1564,16 @@ def set_zeroes_wrong(M):
                     M[k][j] = 0
     return M
 
-def set_zeroes(M):
-    n, m = len(M), len(M[0])
-    zero_rows, zero_cols = set(), set()
-    for i in range(n):             # pass 1: only read, and remember
-        for j in range(m):
-            if M[i][j] == 0:
-                zero_rows.add(i)
-                zero_cols.add(j)
-    for i in range(n):             # pass 2: only write
-        for j in range(m):
-            if i in zero_rows or j in zero_cols:
-                M[i][j] = 0
-    return M
 
-def grid():
-    return [[1, 2, 3, 4],
-            [5, 0, 7, 8],
-            [9, 10, 11, 12]]
-
-print("two passes:")
-for row in set_zeroes(grid()):
-    print("  ", row)
+M = [[1, 2, 3, 4],
+     [5, 0, 7, 8],
+     [9, 10, 11, 12]]
 print("one pass, writing while reading:")
-for row in set_zeroes_wrong(grid()):
+for row in set_zeroes_wrong(M):
     print("  ", row)
 ```
 
 ```text
-two passes:
-   [1, 0, 3, 4]
-   [0, 0, 0, 0]
-   [9, 0, 11, 12]
 one pass, writing while reading:
    [1, 0, 0, 0]
    [0, 0, 0, 0]
@@ -877,8 +1583,9 @@ one pass, writing while reading:
 <!-- slide -->
 
 ```javascript
-// Set zeroes: wherever a cell holds 0, its whole row and column become 0.
-// Writing zeros while still scanning makes new zeros spread further.
+// Step 1, the tempting version: wherever a cell holds 0, set its whole
+// row and column to 0. Scan the matrix, and the moment a 0 is found,
+// write zeros along its row and column.
 const show = (r) => "[" + r.join(", ") + "]";
 function setZeroesWrong(M) {
   const n = M.length, m = M[0].length;
@@ -893,6 +1600,81 @@ function setZeroesWrong(M) {
   return M;
 }
 
+const M = [[1, 2, 3, 4],
+           [5, 0, 7, 8],
+           [9, 10, 11, 12]];
+console.log("one pass, writing while reading:");
+setZeroesWrong(M).forEach((row) => console.log("  ", show(row)));
+```
+
+```text
+one pass, writing while reading:
+   [1, 0, 0, 0]
+   [0, 0, 0, 0]
+   [0, 0, 0, 0]
+```
+
+````
+
+The result is wrong: the zero written into row 1 at column 0 is found by the scan, and writes zeros along **its** column, and so on until most of the matrix is 0.
+
+### Step 2: read first, then write
+
+Here is the fix, as a program: pass 1 only reads and remembers, pass 2 only writes.
+
+````carousel
+
+```python
+# Step 2, the finished version: read everything first, remember what you
+# found, then write. Pass 1 only reads and records the zero rows and the
+# zero columns; pass 2 only writes. The check says what the answer must be.
+def set_zeroes(M):
+    n, m = len(M), len(M[0])
+    zero_rows, zero_cols = set(), set()
+    for i in range(n):             # pass 1: only read, and remember
+        for j in range(m):
+            if M[i][j] == 0:
+                zero_rows.add(i)
+                zero_cols.add(j)
+    for i in range(n):             # pass 2: only write
+        for j in range(m):
+            if i in zero_rows or j in zero_cols:
+                M[i][j] = 0
+    return M
+
+
+def grid():
+    return [[1, 2, 3, 4],
+            [5, 0, 7, 8],
+            [9, 10, 11, 12]]
+
+
+print("two passes:")
+for row in set_zeroes(grid()):
+    print("  ", row)
+orig = grid()
+done = set_zeroes(grid())
+ok = all(done[i][j] == (0 if 0 in orig[i] or 0 in [r[j] for r in orig]
+                        else orig[i][j])
+         for i in range(3) for j in range(4))
+print("every cell is 0 or unchanged, as the statement says:", ok)
+```
+
+```text
+two passes:
+   [1, 0, 3, 4]
+   [0, 0, 0, 0]
+   [9, 0, 11, 12]
+every cell is 0 or unchanged, as the statement says: True
+```
+
+<!-- slide -->
+
+```javascript
+// Step 2, the finished version: read everything first, remember what you
+// found, then write. Pass 1 only reads and records the zero rows and the
+// zero columns; pass 2 only writes. The check says what the answer must be.
+const show = (r) => "[" + r.join(", ") + "]";
 function setZeroes(M) {
   const n = M.length, m = M[0].length;
   const zeroRows = new Set(), zeroCols = new Set();
@@ -915,8 +1697,17 @@ const grid = () => [[1, 2, 3, 4],
 
 console.log("two passes:");
 setZeroes(grid()).forEach((row) => console.log("  ", show(row)));
-console.log("one pass, writing while reading:");
-setZeroesWrong(grid()).forEach((row) => console.log("  ", show(row)));
+const orig = grid();
+const done = setZeroes(grid());
+let ok = true;
+for (let i = 0; i < 3; i++) {
+  for (let j = 0; j < 4; j++) {
+    const hit = orig[i].includes(0) || orig.some((r) => r[j] === 0);
+    if (done[i][j] !== (hit ? 0 : orig[i][j])) ok = false;
+  }
+}
+console.log("every cell is 0 or unchanged, as the statement says:",
+  ok ? "True" : "False");
 ```
 
 ```text
@@ -924,10 +1715,7 @@ two passes:
    [1, 0, 3, 4]
    [0, 0, 0, 0]
    [9, 0, 11, 12]
-one pass, writing while reading:
-   [1, 0, 0, 0]
-   [0, 0, 0, 0]
-   [0, 0, 0, 0]
+every cell is 0 or unchanged, as the statement says: True
 ```
 
 ````

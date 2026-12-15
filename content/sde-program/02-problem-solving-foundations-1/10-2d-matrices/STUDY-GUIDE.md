@@ -41,6 +41,18 @@ Figure: Row-major order. One row follows another in memory, so walking along a r
 
 The row total needs only that row; the column total needs one value from every row. Walking row by row with one running total per row and one per column fills both in a single pass.
 
+The direct way takes one pass for the rows and a second pass for the columns, reading every cell twice:
+
+```pseudo
+function totals_two_passes(M)                   // O(n × m), but 2 n m reads
+    for i from 0 to n - 1
+        row_total[i] = sum of row i
+    for j from 0 to m - 1
+        col_total[j] = sum of column j
+```
+
+One pass can fill both:
+
 ```pseudo
 function row_and_column_totals(M)               // O(n × m) time
     n = number of rows, m = number of columns
@@ -76,6 +88,20 @@ flowchart TB
 Figure: The four lines through a cell, each defined by one number that does not change along it.
 
 The two long diagonals of a square matrix are special cases: the **main diagonal** is i - j = 0 (cells M[i][i]) and the **minor diagonal** is i + j = n - 1 (cells M[i][n - 1 - i]). Each has n cells, so one loop reads it in O(n); two loops with an `if i == j` read all n² cells to use n of them. When both diagonals are added and n is odd, the centre cell is on both and must be counted once.
+
+The slow way takes each value of i + j in turn and scans the whole matrix for the cells that have it: n × m reads for each of the n + m - 1 lines, about 2 × 10⁹ reads for a 1,000 × 1,000 matrix.
+
+```pseudo
+function anti_diagonals_slow(M)                 // O(n × m × (n + m)): a scan per line
+    for d from 0 to n + m - 2
+        line = empty list
+        for every cell (i, j)
+            if i + j == d
+                append M[i][j] to line
+        record line
+```
+
+Each cell can say which line it is on, so one pass is enough:
 
 ```pseudo
 function anti_diagonals(M)                      // O(n × m), one pass
@@ -184,6 +210,20 @@ flowchart LR
 ```
 Figure: The inner sizes must agree and disappear; the outer sizes give the shape of the product.
 
+The definition gives three loops, one multiplication per step:
+
+```pseudo
+function multiply_plain(A, B)                   // O(n × m × p): 10^9 at n = 1000
+    C = make_matrix(n, p, 0)
+    for i from 0 to n - 1
+        for j from 0 to p - 1
+            for k from 0 to m - 1
+                C[i][j] = C[i][j] + A[i][k] × B[k][j]
+    return C
+```
+
+Ordering the loops i, k, j lets the inner loop walk rows of B and C, and lets a zero skip a whole row of B:
+
 ```pseudo
 function multiply(A, B)                         // O(n × m × p)
     C = make_matrix(n, p, 0)
@@ -217,6 +257,17 @@ A **sparse** matrix is one that is almost all zeros. With the loops in the order
 ## Read first, then write
 
 "Where a cell is 0, set its whole row and column to 0." Writing zeros during the scan creates new zeros, which the same scan then finds, and the zeros spread far beyond the ones that were there. The fix is a rule worth keeping for every in-place change: **read and record everything first, then write**.
+
+The tempting version writes zeros as soon as it finds one, so the scan finds the zeros it has just written:
+
+```pseudo
+function set_zeroes_wrong(M)                    // wrong: new zeros spread
+    for every cell (i, j)
+        if M[i][j] == 0
+            set row i and column j to 0
+```
+
+On the 3 × 4 matrix with a single 0 in the middle it turns almost the whole matrix to 0. The fix is to read first and write after:
 
 ```pseudo
 function set_zeroes(M)                          // O(n × m) time, O(n + m) space
