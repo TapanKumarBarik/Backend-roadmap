@@ -382,6 +382,14 @@ export const PLAYS = {
   'boe-capacity-calculator': {
     kind: 'Playground',
     title: 'Back-of-the-envelope QPS, bandwidth, and storage math'
+  },
+  'cache-eviction-lab': {
+    kind: 'Playground',
+    title: 'LRU vs. LFU vs. FIFO eviction on a 3-slot cache'
+  },
+  'cache-stampede-guard': {
+    kind: 'Playground',
+    title: 'Cache stampede protection: None vs. Singleflight vs. Jittered TTL'
   }
 };
 

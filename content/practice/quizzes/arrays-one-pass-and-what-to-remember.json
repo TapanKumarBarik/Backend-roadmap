@@ -1,0 +1,441 @@
+{
+  "title": "Arrays: one pass, and what to remember",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/01-arrays-1/README.md",
+  "description": "Kadane's algorithm with its range and when it starts again; the best run of non-negative numbers with its tie-breaks; the sum of two absolute values as the larger of two spreads; rain water with two pointers and the lower end; inserting an interval into a sorted list, touching intervals included; the first missing positive by swapping each value to its own place, with the bound of n + 1 and the trap of the one-line swap; and adding one with a carry.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Kadane's algorithm is run on [5, -9, 3, 4]. What is the best sum, and from which index to which?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7, from index 2 to 3"
+        },
+        {
+          "id": "b",
+          "text": "7, from index 0 to 3"
+        },
+        {
+          "id": "c",
+          "text": "5, from index 0 to 0"
+        },
+        {
+          "id": "d",
+          "text": "3, from index 2 to 2"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`here` goes 5, -4, 3, 7. At index 2 the -4 is negative, so the 3 starts again, and the 4 extends it: 7. The whole list adds up to only 3."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does Kadane's algorithm give for [-4, -1, -6], when the stretch has to have at least one item?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "-4"
+        },
+        {
+          "id": "c",
+          "text": "-1"
+        },
+        {
+          "id": "d",
+          "text": "-11"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Starting `best` at the first item, and not at 0, makes the answer the largest single item, -1. Only the version that allows an empty stretch answers 0."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Kadane's algorithm, when does the stretch that ends at index i start again at i?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When a[i] is negative"
+        },
+        {
+          "id": "b",
+          "text": "When the best sum ending at i - 1 is negative"
+        },
+        {
+          "id": "c",
+          "text": "When a[i] is larger than the best so far"
+        },
+        {
+          "id": "d",
+          "text": "When i is even"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A negative sum can only make the new stretch smaller, so it is dropped: the item stands alone. The sign of a[i] itself does not decide it."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the best run of non-negative numbers in [2, 3, -1, 4, 1, 0, -6, 5] (largest sum, then longer, then earlier)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[2, 3]"
+        },
+        {
+          "id": "b",
+          "text": "[5]"
+        },
+        {
+          "id": "c",
+          "text": "[4, 1]"
+        },
+        {
+          "id": "d",
+          "text": "[4, 1, 0]"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The runs [2, 3], [4, 1, 0] and [5] all sum to 5. The longest is [4, 1, 0]; the zero belongs to the run and makes it longer."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the problem of the best run of non-negative numbers, what is a negative number?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A cost to be paid for a good run beyond it"
+        },
+        {
+          "id": "b",
+          "text": "A wall that no run crosses"
+        },
+        {
+          "id": "c",
+          "text": "A number to be skipped, and the run goes on"
+        },
+        {
+          "id": "d",
+          "text": "The start of a new best run"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Unlike the best-sum problem, no negative number may be inside the run, so it cuts the list into runs that are compared one by one."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the largest value of abs(A[i] - A[j]) + abs(i - j) for A = [2, 6, 3]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "6"
+        },
+        {
+          "id": "c",
+          "text": "5"
+        },
+        {
+          "id": "d",
+          "text": "7"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The pairs give 4 + 1 = 5 (indexes 0, 1), 3 + 1 = 4 (indexes 1, 2) and 1 + 2 = 3 (indexes 0, 2). The spread of A[i] + i = [2, 7, 5] is 5, and of A[i] - i = [2, 5, 1] is 4."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "For A = [4, 1, 7], what are the spreads (largest minus smallest) of A[i] + i and of A[i] - i, and so the answer of the problem?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7 and 5, so 7"
+        },
+        {
+          "id": "b",
+          "text": "9 and 5, so 9"
+        },
+        {
+          "id": "c",
+          "text": "7 and 5, so 12"
+        },
+        {
+          "id": "d",
+          "text": "5 and 7, so 5"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A[i] + i is [4, 2, 9], with the spread 9 - 2 = 7. A[i] - i is [4, 0, 5], with the spread 5. The answer is the larger, 7: indexes 1 and 2 give 6 + 1."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the two-pointer method for rain water, the bars at the two ends are 4 (left) and 7 (right). Which end is worked out first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The right end, the higher one"
+        },
+        {
+          "id": "b",
+          "text": "Both at once"
+        },
+        {
+          "id": "c",
+          "text": "The middle bar"
+        },
+        {
+          "id": "d",
+          "text": "The left end, the lower one"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The lower end is the one whose wall is known: its tallest-so-far is the lower of the two walls, and the pointer moves in."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why, in the two-pointer method, is the lower end's tallest-so-far the lower wall?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Some bar on the other side is at least that tall"
+        },
+        {
+          "id": "b",
+          "text": "The higher end is always tallest of all"
+        },
+        {
+          "id": "c",
+          "text": "The pointers meet in the middle"
+        },
+        {
+          "id": "d",
+          "text": "Bars on the same side cancel"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The left pointer only moves past bars no taller than the right end of the time, and those right-end bars are still on the right (and the same, mirrored, for the right pointer)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How much water do the bars [3, 0, 1, 0, 2] hold in all?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        },
+        {
+          "id": "d",
+          "text": "6"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Bars 1, 2 and 3 hold min(3, 2) - 0 = 2, min(3, 2) - 1 = 1 and min(3, 2) - 0 = 2: 5 in all."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the result of inserting [4, 6] into the sorted list [[1, 2], [3, 5], [7, 9]]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[[1, 2], [3, 5], [4, 6], [7, 9]]"
+        },
+        {
+          "id": "b",
+          "text": "[[1, 2], [3, 9]]"
+        },
+        {
+          "id": "c",
+          "text": "[[1, 2], [3, 6], [7, 9]]"
+        },
+        {
+          "id": "d",
+          "text": "[[1, 2], [4, 6], [7, 9]]"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "[1, 2] ends before 4 and is copied. [3, 5] overlaps [4, 6], so the new interval becomes [3, 6]. [7, 9] starts after 6 and is copied."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "[1, 2] is inserted into [[2, 5], [7, 8]], where touching intervals count as overlapping. What is the result?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[[1, 2], [2, 5], [7, 8]]"
+        },
+        {
+          "id": "b",
+          "text": "[[1, 2], [7, 8]]"
+        },
+        {
+          "id": "c",
+          "text": "[[1, 8]]"
+        },
+        {
+          "id": "d",
+          "text": "[[1, 5], [7, 8]]"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "[1, 2] and [2, 5] share the point 2, so they merge into [1, 5]. [7, 8] starts after 5 and is copied."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A list has 6 numbers. What is the largest value the first missing positive integer can have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6"
+        },
+        {
+          "id": "b",
+          "text": "7"
+        },
+        {
+          "id": "c",
+          "text": "5"
+        },
+        {
+          "id": "d",
+          "text": "It can be any size"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Six numbers cannot hold all of 1, 2, ..., 7 (the pigeonhole argument), so the answer is at most 7, and only the values 1 to 6 matter."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the first missing positive integer of [2, 3, 1, 5], found by swapping each value to the index one less than itself?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "5"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Two swaps give [1, 2, 3, 5]. The 5 is more than the list's length 4 and is left alone, so index 3 is the first not to hold index + 1: the answer is 4."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "On [3, 4, -1, 1] at index 1, the one-line swap a[i], a[a[i] - 1] = a[a[i] - 1], a[i] is run. What is the list afterwards?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[3, 1, -1, 4]"
+        },
+        {
+          "id": "b",
+          "text": "[3, 4, -1, 1]"
+        },
+        {
+          "id": "c",
+          "text": "[1, 3, -1, 4]"
+        },
+        {
+          "id": "d",
+          "text": "[4, 1, -1, 1]"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "a[i] is changed first, and the second place is then worked out from the new a[i], so the 3 is overwritten and lost. Work out j = a[i] - 1 before swapping."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Adding one to the digits [4, 9, 9] gives [5, 0, 0]. How many digits does adding one to 100,000 nines give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "100,000"
+        },
+        {
+          "id": "b",
+          "text": "100,002"
+        },
+        {
+          "id": "c",
+          "text": "100,001"
+        },
+        {
+          "id": "d",
+          "text": "200,000"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Every 9 becomes 0 and the carry falls off the left end, so a new leading 1 is put in front: 1 followed by 100,000 zeros."
+    }
+  ]
+}

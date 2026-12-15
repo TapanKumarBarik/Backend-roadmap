@@ -137,3 +137,80 @@ export function kadaneSteps(a) {
   }
   return { steps, best, lo: bestStart, hi: bestEnd };
 }
+
+// ── lecture 31: rain water with two pointers, and the first missing positive by swaps ──
+
+/**
+ * Rain water with two pointers and three numbers (lecture 31): work in from both ends, and always move the end whose bar is lower (the left one when they are equal). The bar it
+ * leaves holds `tallest so far on that side − its own height`. The two pointers end on the same bar, a tallest bar of the row, which holds nothing.
+ * `water[k]` is null until bar k has been worked out.
+ *
+ * @param {number[]} heights
+ */
+export function rainPointersSteps(heights) {
+  let lo = 0;
+  let hi = heights.length - 1;
+  let left = 0;
+  let right = 0;
+  let total = 0;
+  /** @type {Array<number | null>} */
+  const water = heights.map(() => null);
+  /** @type {Array<{ kind: 'start' | 'left' | 'right' | 'meet', lo: number, hi: number, left: number, right: number, at: number | null, add: number, total: number, water: Array<number | null>, tall: number | null, other: number | null }>} */
+  const steps = [{ kind: 'start', lo, hi, left, right, at: null, add: 0, total, water: [...water], tall: null, other: null }];
+  while (lo < hi) {
+    /** @type {'left' | 'right'} */
+    let kind;
+    let at;
+    let add;
+    let other;
+    if (heights[lo] <= heights[hi]) {
+      kind = 'left';
+      other = heights[hi];
+      left = Math.max(left, heights[lo]);
+      add = left - heights[lo];
+      at = lo;
+      lo++;
+    } else {
+      kind = 'right';
+      other = heights[lo];
+      right = Math.max(right, heights[hi]);
+      add = right - heights[hi];
+      at = hi;
+      hi--;
+    }
+    water[at] = add;
+    total += add;
+    steps.push({ kind, lo, hi, left, right, at, add, total, water: [...water], tall: kind === 'left' ? left : right, other });
+  }
+  if (heights.length > 0) {
+    water[lo] = 0;
+    steps.push({ kind: 'meet', lo, hi, left, right, at: lo, add: 0, total, water: [...water], tall: null, other: null });
+  }
+  return { steps, total };
+}
+
+/**
+ * The first missing positive by putting each value v in 1..n at index v − 1 (lecture 31). A step is one swap (the value now at `j` is home for good) and the last step is the scan
+ * for the first index whose value is not index + 1. `i` is the index the loop is working on.
+ *
+ * @param {number[]} values
+ */
+export function firstMissingSteps(values) {
+  const a = [...values];
+  const n = a.length;
+  /** @type {Array<{ kind: 'start' | 'swap' | 'answer', a: number[], i: number | null, j: number | null, answer: number | null }>} */
+  const steps = [{ kind: 'start', a: [...a], i: null, j: null, answer: null }];
+  for (let i = 0; i < n; i++) {
+    while (a[i] >= 1 && a[i] <= n && a[a[i] - 1] !== a[i]) {
+      const j = a[i] - 1;
+      [a[i], a[j]] = [a[j], a[i]];
+      steps.push({ kind: 'swap', a: [...a], i, j, answer: null });
+    }
+  }
+  let answer = n + 1;
+  for (let i = 0; i < n; i++) {
+    if (a[i] !== i + 1) { answer = i + 1; break; }
+  }
+  steps.push({ kind: 'answer', a: [...a], i: null, j: null, answer });
+  return { steps, answer, swaps: steps.length - 2 };
+}

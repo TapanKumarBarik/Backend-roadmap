@@ -957,6 +957,49 @@ test('lecture 30: inserting 15 after the 10 copies first and links second, the w
   await context.close();
 });
 
+test('lecture 31: the two pointers work out the lower end first and meet on the tallest bar (4 in all), and the swaps send 3, 4, -1, 1 home to [1, -1, 3, 4] with the answer 2', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const rain = await piece(page, 'rain-pointers');
+  const bars = rain.locator('.ar').nth(0);
+  const water = rain.locator('.ar').nth(1);
+  assert.match(await caption(rain), /Two pointers, lo at the first bar and hi at the last/);
+  assert.deepEqual(await bars.locator('.ar__v').allInnerTexts(), ['1', '0', '2', '0', '3', '0', '1', '0']);
+  assert.deepEqual(await water.locator('.ar__v').allInnerTexts(), Array(8).fill('·'));
+  await next(rain);
+  assert.match(await caption(rain), /Bar 7, height 0, is the lower end \(the other end is 1\)\. The tallest seen from the right is 0/);
+  assert.deepEqual((await bars.locator('.ar__ptr').allInnerTexts()).map((t, i) => (t ? `${i}:${t}` : '')).filter(Boolean), ['0:lo', '6:hi']);
+  for (let i = 0; i < 2; i += 1) await next(rain);
+  assert.match(await caption(rain), /Bar 1, height 0, is the lower end .*: 1 − 0 = 1\. 1 in all so far/);
+  assert.match(await finish(page, rain), /The pointers meet on bar 4, height 3: a tallest bar of the whole row, which holds nothing\. 4 units in all/);
+  assert.deepEqual(await water.locator('.ar__v').allInnerTexts(), ['0', '1', '0', '2', '0', '1', '0', '0']);
+  assert.equal(await rain.locator('.ar__n').nth(2).innerText(), '4');
+  await rain.getByRole('button', { name: 'A deep valley', exact: true }).click();
+  await finish(page, rain);
+  assert.deepEqual(await water.locator('.ar__v').allInnerTexts(), ['0', '2', '3', '2', '0']);
+  assert.equal(await rain.locator('.ar__n').nth(2).innerText(), '7', 'the right end is lower every time: the right pointer walks all the way in');
+
+  const missing = await piece(page, 'first-missing');
+  const cells = missing.locator('.ar').nth(0);
+  assert.match(await caption(missing), /The list has 4 items, so the answer is at most 5 and only the values 1 to 4 matter/);
+  assert.deepEqual(await cells.locator('.ar__v').allInnerTexts(), ['3', '4', '-1', '1']);
+  await next(missing);
+  assert.match(await caption(missing), /Index 0 holds 3, which belongs at index 2: swap them\. The 3 is home for good, and index 0 now holds -1, which does not need moving\./);
+  assert.deepEqual(await cells.locator('.ar__v').allInnerTexts(), ['-1', '4', '3', '1']);
+  await next(missing);
+  assert.match(await caption(missing), /index 1 now holds 1, which is not home either, so look at it again/);
+  assert.match(await finish(page, missing), /The first cell that does not hold its own number is index 1, so 2 is the first missing positive\./);
+  assert.deepEqual(await cells.locator('.ar__v').allInnerTexts(), ['1', '-1', '3', '4']);
+  assert.equal(await cells.locator('.ar__cell.is-hit').count(), 3, 'the 1, the 3 and the 4 are home');
+  assert.equal(await missing.locator('.ar__n').innerText(), '2');
+  await missing.getByRole('button', { name: 'Repeats', exact: true }).click();
+  assert.match(await finish(page, missing), /is the first missing positive/);
+  assert.equal(await missing.locator('.ar__n').innerText(), '3', 'the repeats stay where they are and the loop ends');
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

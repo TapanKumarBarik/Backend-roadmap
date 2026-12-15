@@ -1,0 +1,52 @@
+{
+  "title": "Maximum Absolute Difference",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/04-advanced-dsa-1/01-arrays-1/README.md",
+  "description": "Find the largest value of |A[i] - A[j]| + |i - j| over all pairs: an absolute value is the larger of two signs, so the answer is the larger of two spreads, found in one pass.",
+  "related": [
+    {
+      "slug": "max-sum-contiguous-subarray",
+      "why": "Another best over all pairs of positions, found by carrying one value."
+    },
+    {
+      "slug": "minimum-absolute-difference",
+      "why": "The smallest difference between two values, where this asks for the largest."
+    },
+    {
+      "slug": "best-time-to-buy-and-sell-stock",
+      "why": "The largest later value minus an earlier one, with a running minimum."
+    }
+  ],
+  "statement": "Write `max_abs_difference(a)`. Return the largest value of `abs(a[i] - a[j]) + abs(i - j)` over all pairs of indexes `i` and `j` of the list `a` (the two indexes may be the same).\n\n- `1 <= len(a) <= 10**5`, and each value is between `-10**9` and `10**9`.\n- A list of one value gives `0`.\n- The large tests have 100,000 values: trying every pair is 5 × 10⁹ pairs, far too slow.\n\n**Examples**\n\n```python\nmax_abs_difference([1, 3, -1])    # 5\nmax_abs_difference([2])           # 0\nmax_abs_difference([1, 1, 1])     # 2\nmax_abs_difference([-10, 10])     # 21\n```\n\nIn the first example the pair of indexes 1 and 2 gives `abs(3 - (-1)) + abs(1 - 2) = 4 + 1 = 5`; the pair 0 and 2 gives `2 + 2 = 4`.",
+  "starter": "def max_abs_difference(a):\n    \"\"\"Largest abs(a[i] - a[j]) + abs(i - j) over all pairs of indexes.\"\"\"\n    ...\n",
+  "tests": [
+    "assert max_abs_difference([1, 3, -1]) == 5",
+    "assert max_abs_difference([2]) == 0",
+    "assert max_abs_difference([1, 1, 1]) == 2, \"equal values: only the distance of the indexes\"",
+    "assert max_abs_difference([-10, 10]) == 21",
+    "assert max_abs_difference([5, 5]) == 1",
+    "assert max_abs_difference([3, 2, 1, 0]) == 6, \"the ends: a difference of 3 and a distance of 3\"",
+    "assert max_abs_difference([0, 1, 2, 3]) == 6",
+    "assert max_abs_difference([4, 1, 7]) == 7",
+    "assert max_abs_difference([5, 2, 9, 4]) == 8",
+    "assert max_abs_difference([0, 0, 0, 0, 9]) == 13",
+    "assert max_abs_difference([-5, -5, -5]) == 2",
+    "assert max_abs_difference([10**9, -10**9]) == 2 * 10**9 + 1",
+    "nums = [4, 1, 7]\ncopy = list(nums)\nmax_abs_difference(nums)",
+    "assert nums == copy, \"the input must not change\"",
+    "def slow(a):\n    return max(abs(a[i] - a[j]) + abs(i - j) for i in range(len(a)) for j in range(len(a)))\nseed = 3\nfor _ in range(150):\n    items = []\n    seed = (seed * 75 + 74) % 65537\n    for _ in range(1 + seed % 30):\n        seed = (seed * 75 + 74) % 65537\n        items.append(seed % 101 - 50)\n    assert max_abs_difference(items) == slow(items), f\"{items}\"\nwide = []\nfor _ in range(400):\n    seed = (seed * 75 + 74) % 65537\n    wide.append((seed % 2001 - 1000) * 1000003)",
+    "assert max_abs_difference(wide) == slow(wide), \"400 values, against every pair\"",
+    "assert max_abs_difference([10**9] + [0] * 99998 + [-10**9]) == 2 * 10**9 + 99999, \"100,000 values: the two ends\"",
+    "assert max_abs_difference([i * 7 for i in range(100000)]) == 8 * 99999, \"rising: the two ends again\"",
+    "assert max_abs_difference([5] * 100000) == 99999, \"all equal: the distance alone\"",
+    "assert max_abs_difference([0] * 50000 + [10**9] + [0] * 49999) == 10**9 + 50000, \"one tall value in the middle: the far end\""
+  ],
+  "hints": [
+    "Work out `[1, 3, -1]` by hand: the three pairs of indexes and their `abs(a[i] - a[j]) + abs(i - j)`. Which pair is best, and what is special about the numbers `a[i] + i` and `a[i] - i` there?",
+    "`abs(x)` is the larger of `x` and `-x`. Write each absolute value as a choice of sign: four signed sums. Each one is \"a thing at i minus the same thing at j\".",
+    "For \"a thing at i minus the same thing at j\", the best pair is the largest value of the thing minus its smallest. The things are `a[i] + i` and `a[i] - i`; the answer is the larger of the two spreads."
+  ],
+  "solution": "def max_abs_difference(a):\n    high_plus = low_plus = a[0]       # the largest and smallest of a[i] + i\n    high_minus = low_minus = a[0]     # the largest and smallest of a[i] - i\n    for i in range(1, len(a)):\n        plus = a[i] + i\n        minus = a[i] - i\n        high_plus = max(high_plus, plus)\n        low_plus = min(low_plus, plus)\n        high_minus = max(high_minus, minus)\n        low_minus = min(low_minus, minus)\n    return max(high_plus - low_plus, high_minus - low_minus)\n",
+  "explanation": "**The idea.** `abs(x)` is the larger of `x` and `-x`, so each of the two absolute values is a choice of sign, and the whole sum is the largest of four signed sums. Two of them pair up with the other two by swapping `i` and `j`, which leaves two:\n\n- `(a[i] + i) - (a[j] + j)`\n- `(a[i] - i) - (a[j] - j)`\n\nEach is \"something at `i`, minus the same thing at `j`\", and the largest value of that over all pairs is the **largest value of the something minus its smallest**. So the answer is the larger of the two spreads: the spread of `a[i] + i` and the spread of `a[i] - i`. One pass keeps four numbers.\n\n**The same index.** `i` and `j` may be equal, so a spread is never negative and a list of one value gives 0.\n\n**Checking it.** The tests compare with the slow version for 150 random lists and for 400 wide values, and give lists of 100,000 values whose answers can be worked out by hand: the two ends, a rising list, all values equal, and one tall value in the middle.\n\n**Complexity.** O(n) time, O(1) memory, against n² pairs. Mistakes to avoid: using only one of the two spreads, building the four cases and comparing them pair by pair (the n² loop again), and starting the maximum at 0 when the list is negative (use the first item)."
+}

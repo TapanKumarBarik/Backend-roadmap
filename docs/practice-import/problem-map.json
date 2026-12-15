@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 606,
-    "exists": 154
+    "todo": 601,
+    "exists": 159
   },
   "problems": [
     {
@@ -40,8 +40,8 @@
       "companies": [],
       "description": "Add one to a number represented as an array of digits.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "add-one-to-number",
+      "status": "exists"
     },
     {
       "slug": "add-the-matrices",
@@ -406,8 +406,8 @@
       "companies": [],
       "description": "Find the smallest missing positive integer in O(n) time and O(1) extra space.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "first-missing-positive",
+      "status": "exists"
     },
     {
       "slug": "first-repeating-element",
@@ -723,8 +723,8 @@
       "companies": [],
       "description": "Find the subarray of non-negative numbers with the maximum sum (ties broken by length, then index).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "max-non-negative-subarray",
+      "status": "exists"
     },
     {
       "slug": "max-sum-contiguous-subarray",
@@ -762,8 +762,8 @@
       "companies": [],
       "description": "Maximise |A[i] - A[j]| + |i - j| over all pairs of indices.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "maximum-absolute-difference",
+      "status": "exists"
     },
     {
       "slug": "maximum-difference",
@@ -1116,8 +1116,8 @@
       "companies": [],
       "description": "Given bar heights, compute how much rain water can be trapped between them.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "trapping-rain-water",
+      "status": "exists"
     },
     {
       "slug": "repeat-and-missing-number-array",

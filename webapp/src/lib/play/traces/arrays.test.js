@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { growthRun, reverseSteps, rotationPhases, rotationWrites, referenceRun, REFERENCE_SCENARIOS, subarraySums, contributions, kadaneSteps } from './arrays.js';
+import { growthRun, reverseSteps, rotationPhases, rotationWrites, referenceRun, REFERENCE_SCENARIOS, subarraySums, contributions, kadaneSteps, rainPointersSteps, firstMissingSteps } from './arrays.js';
 
 test('a dynamic array doubles when it is full, as the lecture prints: size and capacity after appending 5, 7, 9, 11, 13', () => {
   const run = growthRun([5, 7, 9, 11, 13]);
@@ -85,4 +85,66 @@ test("Kadane's algorithm prints the lecture's table for [-2, 1, -3, 4, -1, 2, 1,
   const big = kadaneSteps(Array.from({ length: 200 }, (_, i) => ((i * 37) % 21) - 10));
   assert.deepEqual([big.best, big.lo, big.hi], [23, 9, 18]);
   assert.equal(big.steps.length - 1, 199, 'in 199 steps');
+});
+
+test('rain water with two pointers prints the lecture\'s table for [0, 1, 0, 2, 1, 0, 1, 3, 2, 1, 2, 1]: 6 in all, and the pointers meet on the 3', () => {
+  const run = rainPointersSteps([0, 1, 0, 2, 1, 0, 1, 3, 2, 1, 2, 1]);
+  const moves = run.steps.filter((s) => s.kind === 'left' || s.kind === 'right');
+  assert.deepEqual(moves.map((s) => `${s.kind}${s.at}`), ['left0', 'left1', 'left2', 'right11', 'left3', 'left4', 'left5', 'left6', 'right10', 'right9', 'right8']);
+  assert.deepEqual(moves.map((s) => s.add), [0, 0, 1, 0, 0, 1, 2, 1, 0, 1, 0]);
+  assert.deepEqual(moves.map((s) => s.total), [0, 0, 1, 1, 1, 2, 4, 5, 5, 6, 6]);
+  assert.deepEqual(moves.map((s) => [s.left, s.right]), [[0, 0], [1, 0], [1, 0], [1, 1], [2, 1], [2, 1], [2, 1], [2, 1], [2, 2], [2, 2], [2, 2]]);
+  assert.equal(run.total, 6);
+  const last = run.steps[run.steps.length - 1];
+  assert.equal(last.kind, 'meet');
+  assert.equal(last.lo, 7);
+  assert.equal(last.hi, 7);
+  assert.equal(last.water[7], 0, 'the bar they meet on is a tallest bar and holds nothing');
+});
+
+test('rain water with two pointers agrees with the slow way on 600 random rows, and every bar is worked out once', () => {
+  let seed = 5;
+  const next = () => { seed = (seed * 75 + 74) % 65537; return seed; };
+  for (let t = 0; t < 600; t++) {
+    const bars = Array.from({ length: 1 + (next() % 14) }, () => next() % 7);
+    const slow = bars.reduce((sum, h, i) => sum + Math.max(0, Math.min(Math.max(...bars.slice(0, i + 1)), Math.max(...bars.slice(i))) - h), 0);
+    const run = rainPointersSteps(bars);
+    assert.equal(run.total, slow, JSON.stringify(bars));
+    const final = run.steps[run.steps.length - 1];
+    assert.ok(final.water.every((w) => w !== null), 'every bar has an answer');
+    assert.equal(final.water.reduce((x, y) => x + y, 0), slow);
+    assert.equal(run.steps.length - 1, bars.length, 'one step per bar, the last one for the bar the pointers meet on');
+  }
+});
+
+test('the first missing positive by swaps prints the lecture\'s steps for [3, 4, -1, 1]: three swaps, [1, -1, 3, 4], answer 2', () => {
+  const run = firstMissingSteps([3, 4, -1, 1]);
+  assert.deepEqual(run.steps.filter((s) => s.kind === 'swap').map((s) => [s.i, s.j, s.a.join(',')]), [[0, 2, '-1,4,3,1'], [1, 3, '-1,1,3,4'], [1, 0, '1,-1,3,4']]);
+  assert.equal(run.swaps, 3);
+  assert.equal(run.answer, 2);
+  assert.deepEqual(run.steps[run.steps.length - 1].a, [1, -1, 3, 4]);
+  assert.equal(firstMissingSteps([1, 2, 0]).answer, 3);
+  assert.equal(firstMissingSteps([7, 8, 9, 11, 12]).answer, 1);
+  assert.equal(firstMissingSteps([1, 1, 2, 2]).answer, 3, 'repeats are left where they are and never loop');
+  assert.equal(firstMissingSteps([1, 1, 2, 2]).swaps, 1);
+  assert.equal(firstMissingSteps([4, 3, 2, 1, 6]).answer, 5);
+  assert.equal(firstMissingSteps([2, 1]).answer, 3);
+  assert.equal(firstMissingSteps([]).answer, 1);
+  const reversed = firstMissingSteps(Array.from({ length: 1000 }, (_, i) => 1000 - i));
+  assert.deepEqual([reversed.answer, reversed.swaps], [1001, 500], 'n numbers in reverse order take n / 2 swaps (the lecture prints 50000 for n = 100000)');
+});
+
+test('the first missing positive by swaps agrees with a set on 600 random lists and never swaps more than n times', () => {
+  let seed = 13;
+  const next = () => { seed = (seed * 75 + 74) % 65537; return seed; };
+  for (let t = 0; t < 600; t++) {
+    const n = next() % 12;
+    const items = Array.from({ length: n }, () => (next() % (n + 4)) - 2);
+    const seen = new Set(items);
+    let k = 1;
+    while (seen.has(k)) k++;
+    const run = firstMissingSteps(items);
+    assert.equal(run.answer, k, JSON.stringify(items));
+    assert.ok(run.swaps <= n, `${run.swaps} swaps for ${n} items`);
+  }
 });

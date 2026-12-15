@@ -1,0 +1,51 @@
+{
+  "title": "Add One To Number",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/01-arrays-1/README.md",
+  "description": "Add one to a number held as a list of digits, as in school: from the right every 9 becomes 0 and the carry goes on; if all digits are 9 a new leading 1 appears; leading zeros of the input are dropped.",
+  "related": [
+    {
+      "slug": "add-two-numbers",
+      "why": "Adding two numbers digit by digit, with the same carry."
+    },
+    {
+      "slug": "add-binary-strings",
+      "why": "The same carry in base 2."
+    },
+    {
+      "slug": "sum-of-digits",
+      "why": "Another task done one digit at a time."
+    }
+  ],
+  "statement": "A non-negative whole number is given as a list of its digits, **most significant first**, each a number from 0 to 9. Write `add_one(digits)`, which returns the digits of **the number plus one**, in the same form.\n\n- The input has at least one digit and **may start with zeros**: `[0, 0, 3]` is the number 3. The answer must **not** start with a zero.\n- Do not turn the digits into an integer: the large tests have 100,000 digits, and Python will not convert a string of more than 4,300 digits to an integer by default.\n- You may change the list or build a new one; the tests do not look at the input afterwards.\n\n**Examples**\n\n```python\nadd_one([1, 2, 3])    # [1, 2, 4]\nadd_one([1, 2, 9])    # [1, 3, 0]\nadd_one([9, 9, 9])    # [1, 0, 0, 0]\nadd_one([0, 0, 3])    # [4]\nadd_one([0])          # [1]\n```",
+  "starter": "def add_one(digits):\n    \"\"\"The digits of the number plus one, most significant first, with no leading zero.\"\"\"\n    ...\n",
+  "tests": [
+    "assert add_one([1, 2, 3]) == [1, 2, 4]",
+    "assert add_one([1, 2, 9]) == [1, 3, 0]",
+    "assert add_one([1, 9, 9, 9]) == [2, 0, 0, 0], \"the carry goes as far as the 1\"",
+    "assert add_one([9, 9, 9]) == [1, 0, 0, 0], \"all nines: a new digit\"",
+    "assert add_one([9]) == [1, 0]",
+    "assert add_one([0]) == [1]",
+    "assert add_one([0, 0, 3]) == [4], \"leading zeros are dropped\"",
+    "assert add_one([0, 0, 0]) == [1]",
+    "assert add_one([0, 9, 9]) == [1, 0, 0], \"a leading zero takes the carry\"",
+    "assert add_one([0, 0, 9]) == [1, 0]",
+    "assert add_one([4, 9, 9]) == [5, 0, 0]",
+    "assert add_one([8]) == [9]",
+    "assert add_one([1, 0, 9, 0, 9]) == [1, 0, 9, 1, 0], \"a carry that stops in the middle\"",
+    "def slow(digits):\n    return [int(c) for c in str(int(\"\".join(map(str, digits))) + 1)]\nseed = 17\nfor _ in range(300):\n    digits = []\n    seed = (seed * 75 + 74) % 65537\n    for _ in range(1 + seed % 25):\n        seed = (seed * 75 + 74) % 65537\n        digits.append(9 if seed % 3 == 0 else seed % 10)\n    assert add_one(list(digits)) == slow(digits), f\"{digits}\"",
+    "assert add_one([9] * 100000) == [1] + [0] * 100000, \"100,000 nines\"",
+    "assert add_one([4] * 99999 + [9]) == [4] * 99998 + [5, 0], \"100,000 digits, the carry goes one place\"",
+    "assert add_one([0] + [9] * 99999) == [1] + [0] * 99999, \"a leading zero and 99,999 nines\"",
+    "assert add_one([0] * 50000 + [7]) == [8], \"50,000 leading zeros\"",
+    "assert add_one([3] * 100000) == [3] * 99999 + [4], \"no carry at all\""
+  ],
+  "hints": [
+    "Add one to `1, 2, 9` and to `9, 9, 9` by hand, the way you would on paper, from the right. Where does the carry stop in each?",
+    "From the right: while the digit is 9, make it 0 and move left. The first digit that is not 9 gets one added, and you are done. If you run off the left end, put a 1 in front.",
+    "Do not convert to an integer. And check the input for leading zeros: after the addition, drop the zeros at the front, but keep at least one digit."
+  ],
+  "solution": "def add_one(digits):\n    d = list(digits)\n    i = len(d) - 1\n    while i >= 0 and d[i] == 9:\n        d[i] = 0\n        i -= 1\n    if i >= 0:\n        d[i] += 1\n    else:\n        d.insert(0, 1)\n    k = 0\n    while k < len(d) - 1 and d[k] == 0:\n        k += 1\n    return d[k:]\n",
+  "explanation": "**The idea.** It is the carry of school addition, from the right. Every 9 plus the carry is 10: the digit becomes 0 and the carry goes on. The first digit that is not 9 takes the one, and the carrying **stops**: nothing to the left of it changes. If every digit was 9, the carry falls off the left end and the answer has a new leading 1.\n\n**Leading zeros.** The input may start with zeros, and the number is the same without them, so the answer must have none. After adding, skip the zeros at the front, but keep at least one digit.\n\n**Why not an integer.** Converting the digits to an integer, adding one and converting back is the shortest program, and fails on long inputs: Python refuses by default to convert a string of more than 4,300 digits (a `ValueError`), and in many languages an integer has a fixed size. The digit loop does 100,000 digits in one pass.\n\n**Checking it.** The tests compare with the integer way for 300 random numbers of up to 25 digits (many of them rich in nines), and give 100,000 digits in five shapes: all nines, a carry of one place, a leading zero with 99,999 nines, 50,000 leading zeros, and no carry.\n\n**Complexity.** O(n) time, and O(n) for the answer. Mistakes to avoid: carrying on after the first digit that is not 9, forgetting the all-nines case, and leaving the leading zeros in."
+}

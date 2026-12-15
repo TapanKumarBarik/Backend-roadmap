@@ -1,0 +1,54 @@
+{
+  "title": "Max Non Negative SubArray",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/01-arrays-1/README.md",
+  "description": "Find the best run of non-negative numbers: a negative number is a wall that no run crosses, the biggest sum wins, then the longer run, then the one that starts first.",
+  "related": [
+    {
+      "slug": "max-sum-contiguous-subarray",
+      "why": "The best subarray when negative numbers are allowed: Kadane, not a wall."
+    },
+    {
+      "slug": "longest-increasing-subarray",
+      "why": "Another best run, found by carrying one value along the list."
+    },
+    {
+      "slug": "amazing-subarrays",
+      "why": "Another count over stretches of a list, by where they end."
+    }
+  ],
+  "statement": "Write `best_run(nums)`. Among all the subarrays (contiguous pieces) of `nums` whose items are **all non-negative** (zero counts as non-negative), return the best one, as a list.\n\n- The best is the one with the **largest sum**. If sums are equal, the **longer** one. If the lengths are equal too, the one that **starts first**.\n- If there is no such subarray (every item is negative, or `nums` is empty), return `[]`.\n- Do not change `nums`. `0 <= len(nums) <= 10**5`, and each value is between `-10**9` and `10**9`.\n- The large tests have 100,000 values: trying every subarray is too slow.\n\n**Examples**\n\n```python\nbest_run([1, 2, 5, -7, 2, 3])                 # [1, 2, 5]\nbest_run([10, -1, 11])                        # [11]\nbest_run([4, 1, -2, 5, 0, -3, 1, 4, 0, 0, -1, 5])   # [1, 4, 0, 0]\nbest_run([-1, -2])                            # []\n```\n\nIn the third example four runs all have the sum 5, and the longest one wins.",
+  "starter": "def best_run(nums):\n    \"\"\"The non-negative subarray with the largest sum (ties: longer, then earlier).\"\"\"\n    ...\n",
+  "tests": [
+    "assert best_run([1, 2, 5, -7, 2, 3]) == [1, 2, 5]",
+    "assert best_run([10, -1, 11]) == [11], \"a negative number cannot be crossed, whatever follows it\"",
+    "assert best_run([4, 1, -2, 5, 0, -3, 1, 4, 0, 0, -1, 5]) == [1, 4, 0, 0], \"equal sums: the longest run\"",
+    "assert best_run([-1, -2]) == []",
+    "assert best_run([]) == []",
+    "assert best_run([-5]) == []",
+    "assert best_run([5]) == [5]",
+    "assert best_run([0]) == [0], \"a run of one zero is a run\"",
+    "assert best_run([0, -1, 0]) == [0], \"equal in everything: the first\"",
+    "assert best_run([0, 0, 0]) == [0, 0, 0], \"zeros make the run longer\"",
+    "assert best_run([3, 0, -1, 2, 1, -5, 3]) == [3, 0], \"sums 3, 3, 3 and lengths 2, 2, 1: the first of the two longest\"",
+    "assert best_run([1, 1, -1, 3]) == [3], \"a bigger sum beats a longer run\"",
+    "assert best_run([2, 2, -1, 4]) == [2, 2], \"equal sums, so the longer run beats the single 4\"",
+    "assert best_run([1, 2, -1, 2, 1]) == [1, 2], \"a tie in everything: the earlier start\"",
+    "nums = [4, 1, -2, 5]\ncopy = list(nums)\nbest_run(nums)",
+    "assert nums == copy, \"the input must not change\"",
+    "def slow(nums):\n    best, key = [], None\n    for i in range(len(nums)):\n        for j in range(i + 1, len(nums) + 1):\n            part = nums[i:j]\n            if min(part) < 0:\n                break\n            k = (sum(part), j - i, -i)\n            if key is None or k > key:\n                best, key = part, k\n    return best\nseed = 11\nfor _ in range(300):\n    items = []\n    seed = (seed * 75 + 74) % 65537\n    for _ in range(seed % 14):\n        seed = (seed * 75 + 74) % 65537\n        items.append(seed % 9 - 3)\n    assert best_run(items) == slow(items), f\"{items}\"\nbig = [1] * 50000 + [-1] + [1] * 49999 + [-1]",
+    "assert best_run(big) == [1] * 50000, \"100,002 values: two runs, the longer first\"",
+    "assert best_run([1] * 30000 + [-1] + [2] * 25000 + [-1] + [1] * 30000) == [2] * 25000",
+    "assert best_run([7] * 100000) == [7] * 100000, \"no wall at all\"",
+    "assert best_run([-3] * 100000) == []",
+    "assert best_run([3] + [-1] * 99998 + [4]) == [4], \"two runs of one value, far apart\""
+  ],
+  "hints": [
+    "Take `[4, 1, -2, 5, 0, -3, 1, 4, 0, 0, -1, 5]` and cut it at the negative numbers by hand. What are the runs, and what are their sums and lengths?",
+    "A negative number is a wall. Walk along the list; at a negative number move on; at a non-negative one, walk to the end of the run, adding as you go. Each item is visited once.",
+    "Keep the best run so far with its key `(sum, length, -start)`, and replace it when a run's key is larger. A tuple is compared one item at a time, so one comparison does all three tie-breaks."
+  ],
+  "solution": "def best_run(nums):\n    best, best_key = [], None\n    i, n = 0, len(nums)\n    while i < n:\n        if nums[i] < 0:\n            i += 1\n            continue\n        j, total = i, 0\n        while j < n and nums[j] >= 0:\n            total += nums[j]\n            j += 1\n        key = (total, j - i, -i)\n        if best_key is None or key > best_key:\n            best, best_key = nums[i:j], key\n        i = j\n    return best\n",
+  "explanation": "**The idea.** A negative number is not a cost to be paid for something good beyond it, as it is in the best-sum problem: it is a **wall**, and no subarray may cross it. So the list falls into **runs** of non-negative numbers between the walls, and the answer is the best of the runs. Each run is a maximal one, because inside a run a longer subarray never has a smaller sum, and with zeros it is at least as long.\n\n**The tie-break is a tuple.** Compare `(sum, length, -start)`: Python compares tuples one item at a time, so the second item matters only when the sums are equal, and the third only when the lengths are too. The minus sign turns \"starts first\" into \"larger\".\n\n**Zeros.** A zero is non-negative, so it belongs to a run, never lowers a sum and makes the run longer: `[0, 0, 0]` is the answer for three zeros. A run of one zero is a run, so `[0, -1, 0]` gives `[0]` and not `[]`.\n\n**Checking it.** The tests compare the answer with a slow version that tries every subarray, for 300 random lists, and use lists of 100,000 values whose answers can be worked out by hand.\n\n**Complexity.** O(n) time: each item is visited once, by the inner loop or the outer one. Mistakes to avoid: treating it as Kadane, choosing between equal runs by accident (the last, for `>=`), cutting at zeros, and forgetting `[]`."
+}

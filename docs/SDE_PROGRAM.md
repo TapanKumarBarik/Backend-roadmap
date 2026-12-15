@@ -42,6 +42,22 @@ In this order. The first six are what a reader sees before any teaching, so they
 
 Callouts available: `key`, `example`, `model`, `pitfall`, `interview`, `exercise`, `check`, `sixty` (`webapp/src/lib/markdown/contentBlocks.js`).
 
+### How an algorithm is taught: the build-up ladder
+
+Decided 2026-12-15 (the user pointed out that a lecture that opens with the finished program teaches the answer and not how to find it). **Every DSA lecture** teaches each
+algorithm as a ladder, and the finished code comes **last**, as the end of the steps. In the README, a `##` section per problem or idea, and inside it `###` headings:
+
+1. `### By hand`: the question on a tiny input, with the answer folded away in `<details><summary>Answer</summary>`. The reader tries it first.
+2. `### Step 1: the slow way`: the obvious program (brute force), short, with its **cost counted** in the output (stretches, pairs or looks, and the number for n = 100,000), so
+   that the waste is a number.
+3. `### Step 2: ...` (and 3, 4): one observation, then one change. Each step's program is the step before plus one idea, prints its own cost, and is **checked against the
+   step before** on random inputs ("0 wrong"). A step may be a different algorithm (a set instead of a scan) or the same one with one more number (the range of Kadane).
+4. The last step is labelled "the finished version" in its code comment. The traps come after it.
+
+Each step's program is its own carousel (`<<e3a>>`, `<<e3b>>`, ... in the scratchpad templates; the examples must print exactly what the lecture shows, in Python and in
+JavaScript). A section with nothing to build up (a fact, a table) needs no ladder. The interactive piece goes next to the step whose idea it shows, and the lecture text
+never refers to it. The study guide follows the same order in pseudocode: the slow way and its cost first, the one observation, the finished pseudocode last.
+
 ### The hero strip
 
 The topic names a drawing and a colour: `bits`, `complexity`, `arrays`, `prefix`, `matrices`, `maths`, `method`, `program`, `hld`, `lld`, `sorting`, `hashing`, `strings`, `recursion`, `subsequence`, `linkedlist` (`HERO_TOPICS` in

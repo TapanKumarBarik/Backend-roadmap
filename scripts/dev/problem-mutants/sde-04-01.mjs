@@ -1,0 +1,58 @@
+// Mutants for the SDE Program's track 04, lecture 31 problems (scripts/dev/problem-sources/sde-04-01-arrays-1.py).
+// Left out on purpose (equivalent to the solution, or no test can see them): stepping over the wall after a run, `>=` for the key (keys never tie: the starts differ), copying the pairs of the input, and a number that
+// could become all zeros (it never does: the answer is at least 1).
+// Each is [name, text found exactly once in the solution, what it becomes]; every one must fail some test, and quickly: a mutant that only a timeout would catch is not listed (`if False:` for the wall loops for ever).
+export default {
+  'max-non-negative-subarray': [
+    ['a negative number is crossed', 'while j < n and nums[j] >= 0:', 'while j < n:'],
+    ['a zero ends the run it is in', 'while j < n and nums[j] >= 0:', 'while j < n and (nums[j] > 0 or j == i):'],
+    ['a zero cannot start a run', 'if nums[i] < 0:', 'if nums[i] <= 0:'],
+    ['the length is not a tie-break', 'key = (total, j - i, -i)', 'key = (total, 0, -i)'],
+    ['the shorter run wins a tie', 'key = (total, j - i, -i)', 'key = (total, -(j - i), -i)'],
+    ['the later start wins a tie', 'key = (total, j - i, -i)', 'key = (total, j - i, i)'],
+    ['the longest run wins, whatever its sum', 'key = (total, j - i, -i)', 'key = (j - i, total, -i)'],
+    ['the sum is not used', 'key = (total, j - i, -i)', 'key = (0, j - i, -i)'],
+    ['the run is one item short', 'best, best_key = nums[i:j], key', 'best, best_key = nums[i:j - 1], key'],
+    ['the run starts one item late', 'best, best_key = nums[i:j], key', 'best, best_key = nums[i + 1:j], key'],
+    ['an impossible key is held from the start, so no run is ever kept', 'best, best_key = [], None', 'best, best_key = [], (10**18, 0, 0)'],
+  ],
+  'maximum-absolute-difference': [
+    ['only the first spread', 'return max(high_plus - low_plus, high_minus - low_minus)', 'return high_plus - low_plus'],
+    ['only the second spread', 'return max(high_plus - low_plus, high_minus - low_minus)', 'return high_minus - low_minus'],
+    ['the spreads are added', 'return max(high_plus - low_plus, high_minus - low_minus)', 'return (high_plus - low_plus) + (high_minus - low_minus)'],
+    ['the smaller spread', 'return max(high_plus - low_plus, high_minus - low_minus)', 'return min(high_plus - low_plus, high_minus - low_minus)'],
+    ['the index is not used in the first', 'plus = a[i] + i', 'plus = a[i]'],
+    ['the index has the wrong sign in the first', 'plus = a[i] + i', 'plus = a[i] - i'],
+    ['the index has the wrong sign in the second', 'minus = a[i] - i', 'minus = a[i] + i'],
+    ['the largest is not kept', 'high_plus = max(high_plus, plus)', 'pass'],
+    ['the smallest is not kept', 'low_minus = min(low_minus, minus)', 'pass'],
+    ['the largest of the second is not kept', 'high_minus = max(high_minus, minus)', 'pass'],
+    ['the smallest of the first is not kept', 'low_plus = min(low_plus, plus)', 'pass'],
+    ['the first value is left out', 'high_plus = low_plus = a[0]       # the largest and smallest of a[i] + i', 'high_plus = low_plus = 0'],
+    ['the first value is left out of the second', 'high_minus = low_minus = a[0]     # the largest and smallest of a[i] - i', 'high_minus = low_minus = 0'],
+    ['the last value is left out', 'for i in range(1, len(a)):', 'for i in range(1, len(a) - 1):'],
+  ],
+  'insert-interval': [
+    ['touching intervals are kept apart', 'intervals[i][0] <= end', 'intervals[i][0] < end'],
+    ['an interval that ends where the new one starts is kept apart', 'intervals[i][1] < start', 'intervals[i][1] <= start'],
+    ['the end is not widened', 'end = max(end, intervals[i][1])', 'pass'],
+    ['the start is not widened', 'start = min(start, intervals[i][0])', 'pass'],
+    ['the end is taken from the last one swallowed', 'end = max(end, intervals[i][1])', 'end = intervals[i][1]'],
+    ['the start is taken from the last one swallowed', 'start = min(start, intervals[i][0])', 'start = intervals[i][0]'],
+    ['the new interval is not added', 'out.append([start, end])', 'pass'],
+    ['the intervals after it are lost', 'while i < n:\n        out.append(list(intervals[i]))\n        i += 1\n    return out', 'return out'],
+    ['the intervals before it are lost', 'while i < n and intervals[i][1] < start:\n        out.append(list(intervals[i]))\n        i += 1', 'while i < n and intervals[i][1] < start:\n        i += 1'],
+    ['only the first overlap is swallowed', 'while i < n and intervals[i][0] <= end:', 'if i < n and intervals[i][0] <= end:'],
+  ],
+  'add-one-to-number': [
+    ['the carry goes on past a digit that is not 9', 'if i >= 0:\n        d[i] += 1', 'if i >= 0:\n        d[i] += 1\n        d[:i] = [0] * i'],
+    ['all nines gives no new digit', 'd.insert(0, 1)', 'pass'],
+    ['a nine stays', 'd[i] = 0\n        i -= 1', 'i -= 1'],
+    ['leading zeros stay', 'while k < len(d) - 1 and d[k] == 0:', 'while False:'],
+    ['the last digit is always raised', 'while i >= 0 and d[i] == 9:', 'while i >= 0 and d[i] == 9 and False:'],
+    ['one is added to a nine', 'while i >= 0 and d[i] == 9:', 'while i >= 0 and d[i] == 8:'],
+    ['the carry is two', 'd[i] += 1', 'd[i] += 2'],
+    ['the new digit is 0', 'd.insert(0, 1)', 'd.insert(0, 0)'],
+    ['the first digit is never carried into', 'while i >= 0 and d[i] == 9:', 'while i > 0 and d[i] == 9:'],
+  ],
+};

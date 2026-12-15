@@ -2,6 +2,7 @@
   "title": "First Missing Positive",
   "topic": "arrays-and-hashing",
   "difficulty": "advanced",
+  "module": "sde-program/04-advanced-dsa-1/01-arrays-1/README.md",
   "description": "Find the smallest positive integer missing from an unsorted list in linear time.",
   "statement": "Write `first_missing_positive(nums)`, which returns the smallest positive integer (1, 2, 3, ...) that does not appear in the list `nums`.\n\n- The list is not sorted. It may contain duplicates, zero, negative numbers and numbers far bigger than the list is long.\n- If the list is empty, or contains no `1`, the answer is `1`.\n- Your function may rearrange or overwrite the items of `nums` while it works; the tests never look at the list afterwards.\n\n**Examples**\n\n```python\nfirst_missing_positive([1, 2, 0])            # 3\nfirst_missing_positive([3, 4, -1, 1])        # 2\nfirst_missing_positive([7, 8, 9, 11, 12])    # 1\n```\n\nAsking `x in nums` for each candidate `x` is O(n²) and too slow for a long list. Aim for O(n) time; as a stretch, try to use no extra memory beyond a few variables.",
   "starter": "def first_missing_positive(nums):\n    \"\"\"Return the smallest positive integer that is not in nums.\"\"\"\n    ...\n",
