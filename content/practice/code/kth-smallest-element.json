@@ -1,0 +1,46 @@
+{
+  "title": "Kth Smallest Element",
+  "topic": "binary-search-and-sorting",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/12-sorting-1/README.md",
+  "description": "Find the kth smallest value of a list, counting k from 1 and counting every copy of a repeated value: sort a copy and read place k - 1.",
+  "related": [
+    {
+      "slug": "kth-largest-element",
+      "why": "The same question from the big end, answered with a heap instead of a sort."
+    },
+    {
+      "slug": "wave-array",
+      "why": "Another problem that sorts first and then reads the sorted list."
+    },
+    {
+      "slug": "minimum-absolute-difference",
+      "why": "Another answer that lies between neighbours of the sorted list."
+    }
+  ],
+  "statement": "Write `kth_smallest_element(nums, k)`. Return the **kth smallest** value of `nums`, counting `k` from 1: the 1st smallest is the minimum, and the `len(nums)`th is the maximum. A repeated value counts **once for each copy**, so in `[2, 2, 1, 3]` the 2nd and the 3rd smallest values are both `2`.\n\n- `1 <= k <= len(nums) <= 10**5`, and each value is between `-10**9` and `10**9`. Values can repeat.\n- Do not change `nums`.\n- Taking the smallest value away `k` times looks at about `k * n` items: for 100,000 values and `k = 50,000` that is 3.75 billion.\n\n**Examples**\n\n```python\nkth_smallest_element([7, 10, 4, 3, 20, 15], 3)   # 7\nkth_smallest_element([2, 2, 1, 3], 3)            # 2\nkth_smallest_element([5], 1)                     # 5\nkth_smallest_element([9, 8, 7, 6, 5], 5)         # 9\n```",
+  "starter": "def kth_smallest_element(nums, k):\n    \"\"\"The kth smallest value of nums, with k counted from 1.\"\"\"\n    ...\n",
+  "tests": [
+    "assert kth_smallest_element([7, 10, 4, 3, 20, 15], 3) == 7",
+    "assert kth_smallest_element([2, 2, 1, 3], 3) == 2, \"the two 2s are the 2nd and the 3rd smallest\"",
+    "assert kth_smallest_element([5], 1) == 5",
+    "assert kth_smallest_element([9, 8, 7, 6, 5], 5) == 9, \"k = n is the maximum\"",
+    "assert kth_smallest_element([9, 8, 7, 6, 5], 1) == 5, \"k = 1 is the minimum\"",
+    "assert kth_smallest_element([9, 4, 7, 4, 1], 3) == 4",
+    "assert kth_smallest_element([9, 9, 5], 2) == 9, \"repeated values count once for each copy\"",
+    "assert kth_smallest_element([-3, -10, 0, 8], 2) == -3",
+    "assert kth_smallest_element([4, 4, 4, 4], 3) == 4",
+    "assert kth_smallest_element([10**9, -10**9], 1) == -10**9",
+    "assert kth_smallest_element([10**9, -10**9], 2) == 10**9",
+    "original = [7, 10, 4, 3, 20, 15]\nbefore = list(original)\nkth_smallest_element(original, 4)",
+    "assert original == before, \"nums must not be changed: sort a copy\"",
+    "def by_removing(values, k):\n    values = list(values)\n    for _ in range(k - 1):\n        values.remove(min(values))\n    return min(values)\nseed = 5\nfor _ in range(200):\n    seed = (seed * 75 + 74) % 65537\n    size = 1 + seed % 12\n    values = []\n    for _ in range(size):\n        seed = (seed * 75 + 74) % 65537\n        values.append(seed % 15 - 7)\n    seed = (seed * 75 + 74) % 65537\n    k = 1 + seed % size\n    assert kth_smallest_element(values, k) == by_removing(values, k), f\"{values}, k = {k}\"\nbig = [(i * 31) % 100000 - 50000 for i in range(100000)]   # a shuffle of -50000 .. 49999\nfor k in (1, 2, 50000, 99999, 100000):\n    assert kth_smallest_element(big, k) == k - 1 - 50000, f\"k = {k}\""
+  ],
+  "hints": [
+    "Write the list sorted. Where is the 3rd smallest value of `[7, 10, 4, 3, 20, 15]` in the sorted list? What about the 1st, and the last?",
+    "Places of a list count from 0, but `k` counts from 1. The kth smallest is at place `k - 1` of the sorted list. A repeated value takes one place for each copy, so nothing special is needed.",
+    "`sorted(nums)` makes a sorted copy and leaves `nums` alone, while `nums.sort()` changes the list that was passed in. Return `sorted(nums)[k - 1]`."
+  ],
+  "solution": "def kth_smallest_element(nums, k):\n    ordered = sorted(nums)\n    return ordered[k - 1]\n",
+  "explanation": "**The idea.** In a sorted list the values are in order, so the kth smallest is just **the value at place `k - 1`** (places count from 0). Sort a copy, and read that place. Repeated values need no special care: in `[1, 2, 2, 3]` the places 1 and 2 both hold a 2, so a repeated value is counted once for each copy, which is what the problem asks.\n\n**The slow way.** Find the smallest value, take it away, and do it `k` times: every search looks at everything that is left, so it costs about `k * n` looks. For `n = 100,000` and `k = n / 2` that is 3.75 billion. Sorting costs about `n * log2(n)` comparisons, 1.7 million for 100,000 values, whatever `k` is, so the removing only wins when `k` is below `log2(n)`, which is 17 here.\n\n**Checking it.** The tests compare with the removing way for 200 random lists (with many repeated values and negative numbers), try `k = 1` and `k = n`, check that `nums` is unchanged, and use a shuffle of 100,000 values in which the answer for each `k` is known without sorting: the shuffle holds each of `-50000 .. 49999` once, so the kth smallest is `k - 1 - 50000`.\n\n**Complexity.** O(n log n) time and O(n) memory for the sorted copy. A partition-based search (quickselect) takes O(n) on average, and a later lecture builds the partition it needs. Mistakes to avoid: reading place `k` instead of `k - 1`, `sorted(set(nums))` (it counts a repeated value once), `nums.sort()` (it changes the caller's list), and `ordered[-k]`, which is the kth **largest**."
+}

@@ -103,5 +103,29 @@ export const PLAY_SORTING = {
     },
     done: (n, looks, swaps) => ` mid has passed hi, so nothing is left to look at: the list is sorted after ${looks} looks and ${swaps} swap${swaps === 1 ? '' : 's'}, with no sort() and no extra list. At most ${n} looks for ${n} values.`,
     invalid: 'Type 2 to 8 digits, each 0, 1 or 2.'
+  },
+
+  // two sorted runs into one (lecture 42)
+  merge: {
+    presets: [
+      { label: 'Two runs of four', a: [2, 5, 8, 11], b: [1, 4, 6, 12] },
+      { label: 'Taking turns', a: [1, 3, 5, 7], b: [2, 4, 6, 8] },
+      { label: 'A all before B', a: [1, 2, 3, 4], b: [5, 6, 7, 8] },
+      { label: 'Unequal runs', a: [3, 9], b: [1, 4, 6, 8, 10] },
+      { label: 'Repeated values', a: [2, 4, 4, 7], b: [4, 4, 5, 9] }
+    ],
+    choose: 'The two sorted runs',
+    unit: 'Step',
+    rows: { a: 'Run A', b: 'Run B', out: 'The merged list' },
+    meters: { cmp: 'comparisons', placed: 'values placed' },
+    start: (la, lb) => `Two sorted runs, ${la} and ${lb} values. Each step looks at the front of both runs (the first value not placed yet), and the smaller goes to the merged list.`,
+    take: (s) => {
+      if (s.x === s.y) return `Compare ${s.x} (front of A) with ${s.y} (front of B): equal, so the one from run A goes first. Equal values keep the order they had.`;
+      return s.side === 'a'
+        ? `Compare ${s.x} (front of A) with ${s.y} (front of B): ${s.x} is smaller, so it goes next, and A moves on.`
+        : `Compare ${s.x} (front of A) with ${s.y} (front of B): ${s.y} is smaller, so it goes next, and B moves on.`;
+    },
+    copy: (s) => `Run ${s.side === 'a' ? 'B' : 'A'} is used up, so ${s.out[s.out.length - 1]} comes across from run ${s.side.toUpperCase()} with no comparison: everything left in it is larger and already in order.`,
+    done: (n, cmp) => ` Merged: ${n} values in ${cmp} comparison${cmp === 1 ? '' : 's'}. Every comparison places one value, and the last values of one run need none, so a merge takes at most ${n - 1} comparisons and at least as many as the shorter run has values.`
   }
 };

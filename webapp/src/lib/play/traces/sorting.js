@@ -151,3 +151,38 @@ export function flagRun(input) {
   }
   return { steps, swaps, values: a };
 }
+
+/**
+ * Merging two sorted runs into one (lecture 42): look at the front of each run, take the smaller, and when one run is used up copy what is left of the other without
+ * comparing. Step 0 is the start; every later step puts one value into `out`:
+ *   kind 'take'  both runs had a value: `x` (front of A) and `y` (front of B) were compared, `side` is the run the smaller came from. A tie goes to A, so equal values keep their order
+ *   kind 'copy'  one run was used up and this value came across with no comparison
+ * `i` and `j` are how many values of A and B are already in `out`, and `cmp` is the comparisons so far.
+ *
+ * @param {number[]} a  sorted
+ * @param {number[]} b  sorted
+ */
+export function mergeRun(a, b) {
+  let i = 0;
+  let j = 0;
+  let cmp = 0;
+  const out = [];
+  const steps = [{ kind: 'start', i, j, cmp, out: [] }];
+  while (i < a.length && j < b.length) {
+    cmp++;
+    const [x, y] = [a[i], b[j]];
+    const side = y < x ? 'b' : 'a';
+    if (side === 'a') out.push(a[i++]);
+    else out.push(b[j++]);
+    steps.push({ kind: 'take', side, x, y, i, j, cmp, out: out.slice() });
+  }
+  while (i < a.length) {
+    out.push(a[i++]);
+    steps.push({ kind: 'copy', side: 'a', i, j, cmp, out: out.slice() });
+  }
+  while (j < b.length) {
+    out.push(b[j++]);
+    steps.push({ kind: 'copy', side: 'b', i, j, cmp, out: out.slice() });
+  }
+  return { steps, cmp, values: out };
+}

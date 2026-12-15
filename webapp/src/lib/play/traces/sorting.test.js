@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PLAY_SORTING } from '../../../config/play-sorting.js';
-import { sortRun, inversionCount, ruleResult, parseNumbers, flagRun, RULES } from './sorting.js';
+import { sortRun, inversionCount, ruleResult, parseNumbers, flagRun, mergeRun, RULES } from './sorting.js';
 
 const SHUFFLED = [5, 2, 8, 1, 9, 3, 7, 4];
 const SORTED = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -129,4 +129,35 @@ test('the rules the piece offers are the rules the trace has, and the lists it o
   for (const preset of PLAY_SORTING.rules.presets) assert.ok(parseNumbers(preset.text), preset.text);
   for (const list of PLAY_SORTING.lab.lists) assert.equal(list.values.length, 8);
   for (const preset of PLAY_SORTING.flag.presets) assert.deepEqual(flagRun([...preset.text].map(Number)).values, [...preset.text].map(Number).sort());
+});
+
+test('merging two sorted runs places every value once, compares at most n - 1 times, and takes a tie from A', () => {
+  for (const preset of PLAY_SORTING.merge.presets) {
+    const run = mergeRun(preset.a, preset.b);
+    const n = preset.a.length + preset.b.length;
+    assert.deepEqual(run.values, ascending(preset.a.concat(preset.b)), preset.label);
+    assert.equal(run.steps.length, n + 1, 'the start, then one step for each value placed');
+    assert.ok(run.cmp <= n - 1 && run.cmp >= Math.min(preset.a.length, preset.b.length), `${preset.label}: ${run.cmp} comparisons`);
+    assert.deepEqual(run.steps.map((s) => s.out.length), Array.from({ length: n + 1 }, (_, k) => k), 'one more value in the merged list at every step');
+    assert.deepEqual([run.steps.at(-1).i, run.steps.at(-1).j], [preset.a.length, preset.b.length], 'both runs are used up at the end');
+  }
+  const byLabel = Object.fromEntries(PLAY_SORTING.merge.presets.map((p) => [p.label, mergeRun(p.a, p.b)]));
+  assert.equal(byLabel['Taking turns'].cmp, 7, 'values that take turns need the most: n - 1');
+  assert.equal(byLabel['A all before B'].cmp, 4, 'one run entirely before the other needs only the length of the first');
+  assert.equal(byLabel['Two runs of four'].cmp, 7);
+  assert.equal(byLabel['Unequal runs'].cmp, 6, '3 against 1, 3 against 4, then 9 against 4, 6, 8 and 10');
+  assert.equal(byLabel['Repeated values'].cmp, 7);
+  const ties = byLabel['Repeated values'].steps.filter((s) => s.kind === 'take' && s.x === s.y);
+  assert.ok(ties.length > 0 && ties.every((s) => s.side === 'a'), 'equal fronts: the one from A goes first');
+  assert.deepEqual(mergeRun([], [3, 4]).values, [3, 4]);
+  assert.equal(mergeRun([], [3, 4]).cmp, 0, 'an empty run needs no comparison');
+  let seed = 11;
+  const next = () => (seed = (seed * 48271) % 2147483647);
+  for (let round = 0; round < 60; round++) {
+    const a = ascending(Array.from({ length: next() % 8 }, () => next() % 10));
+    const b = ascending(Array.from({ length: next() % 8 }, () => next() % 10));
+    const run = mergeRun(a, b);
+    assert.deepEqual(run.values, ascending(a.concat(b)));
+    assert.ok(run.cmp <= Math.max(0, a.length + b.length - 1));
+  }
 });

@@ -1,0 +1,52 @@
+{
+  "title": "MaxMod",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/12-sorting-1/README.md",
+  "description": "Find the biggest value of a[i] % a[j] over all pairs of different places: it is the second biggest distinct value, found in one pass without a sort.",
+  "related": [
+    {
+      "slug": "kth-smallest-element",
+      "why": "Another answer that only needs one place of the sorted list."
+    },
+    {
+      "slug": "array-with-consecutive-elements",
+      "why": "Another question answered from the ends of the list, with no sort."
+    },
+    {
+      "slug": "maximum-difference",
+      "why": "Another best pair found in one pass by keeping a running value."
+    }
+  ],
+  "statement": "Write `maxmod(nums)`. Return the **largest** value of `nums[i] % nums[j]` over all pairs of **different places** `i != j`. Every value is at least 1. A list of one value has no pair, and the answer is `0`.\n\n- `1 <= len(nums) <= 10**5` and `1 <= nums[i] <= 10**9`. Values can repeat.\n- Trying every pair looks at `n * (n - 1)` pairs: about 10¹⁰ for 100,000 values.\n- Two places may hold the same value: `4 % 4` is `0`.\n\n**Examples**\n\n```python\nmaxmod([3, 5, 9])          # 5      (5 % 9)\nmaxmod([4, 4, 4])          # 0\nmaxmod([10, 3, 10, 6])     # 6      (6 % 10)\nmaxmod([7])                # 0\n```",
+  "starter": "def maxmod(nums):\n    \"\"\"The biggest nums[i] % nums[j] over pairs of different places.\"\"\"\n    ...\n",
+  "tests": [
+    "assert maxmod([3, 5, 9]) == 5",
+    "assert maxmod([4, 4, 4]) == 0",
+    "assert maxmod([10, 3, 10, 6]) == 6",
+    "assert maxmod([7]) == 0, \"one value has no pair\"",
+    "assert maxmod([1, 2]) == 1, \"1 % 2\"",
+    "assert maxmod([2, 1]) == 1, \"the order does not matter\"",
+    "assert maxmod([9, 9, 5]) == 5, \"the second biggest DISTINCT value, not the second from the end\"",
+    "assert maxmod([5, 9, 9]) == 5",
+    "assert maxmod([9, 5, 9]) == 5",
+    "assert maxmod([2, 7, 7, 3]) == 3",
+    "assert maxmod([1, 1, 1, 1]) == 0",
+    "assert maxmod([9, 5, 3]) == 5, \"a smaller value later must not lower the answer\"",
+    "assert maxmod([3, 5, 9, 4]) == 5",
+    "assert maxmod([10**9, 10**9 - 1]) == 10**9 - 1",
+    "assert maxmod([10**9, 10**9]) == 0",
+    "assert maxmod([5] + [10**9] * 4) == 5",
+    "def by_trying_every_pair(values):\n    best = 0\n    for i in range(len(values)):\n        for j in range(len(values)):\n            if i != j:\n                best = max(best, values[i] % values[j])\n    return best\nseed = 6\nfor _ in range(400):\n    seed = (seed * 75 + 74) % 65537\n    size = 1 + seed % 9\n    values = []\n    for _ in range(size):\n        seed = (seed * 75 + 74) % 65537\n        values.append(1 + seed % 20)\n    assert maxmod(values) == by_trying_every_pair(values), f\"{values}\"\nbig = [(i * 31) % 100000 + 1 for i in range(100000)]   # a shuffle of 1 .. 100000",
+    "assert maxmod(big) == 99999",
+    "assert maxmod([10**9] * 50000 + [7] * 50000) == 7",
+    "assert maxmod([7] * 50000 + [10**9] * 50000) == 7"
+  ],
+  "hints": [
+    "Work out every `a[i] % a[j]` for `[3, 5, 9]`. Which pair gives the biggest remainder, and what is special about those two values?",
+    "For a value `x` below the biggest value `M`, `x % M` is `x`. And `x % y` is always below `y`. Why can no pair beat \"the biggest value below `M`, taken modulo `M`\"?",
+    "The answer is the second biggest **distinct** value (0 if there is none). Keep `top` and `second` while you look at each value once: a bigger value pushes `top` down into `second`, and a value between them replaces `second`."
+  ],
+  "solution": "def maxmod(nums):\n    top = 0\n    second = 0\n    for x in nums:\n        if x > top:\n            second = top\n            top = x\n        elif second < x < top:\n            second = x\n    return second\n",
+  "explanation": "**The idea.** Let `M` be the **biggest** value and `s` the biggest value **below** `M`. The pair `(s, M)` gives `s % M = s`, because `s` is smaller than `M`. No pair beats it: `x % M` is `x` itself, which is at most `s`, when `x` is below `M`, and it is `0` when `x` is `M`; and `x % y` for a `y` below `M` is **below `y`**, and `y` is at most `s`. So the answer is `s`, the **second biggest distinct value**, and it is `0` when every value is the same (there is no value below `M`).\n\n**The slow way.** Try all `n * (n - 1)` pairs and keep the biggest remainder: about 10¹⁰ for 100,000 values. Sorting the distinct values and reading the one before the last costs `n * log2(n)`, but only the two biggest matter, so one pass can keep them: `top` is the biggest value so far and `second` the biggest value below it. A value above `top` pushes `top` down into `second`, and a value strictly between `second` and `top` replaces `second`.\n\n**Checking it.** The tests compare with trying every pair for 400 random small lists (with many repeated values), check the orders of `[9, 9, 5]` (the second from the end of the sorted list is 9, which is wrong), a smaller value that comes last, and the extremes at `10**9`, and use a shuffle of `1 .. 100000` whose answer is `99999`.\n\n**Complexity.** O(n) time and O(1) memory. Mistakes to avoid: the second from the end of the sorted list when the biggest value repeats, letting a value equal to `top` into `second`, letting `second` go down when a smaller value comes, and forgetting that the values are at least 1 (which is why `0` can stand for \"none yet\")."
+}

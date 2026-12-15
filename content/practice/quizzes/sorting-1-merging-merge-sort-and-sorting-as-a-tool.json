@@ -1,0 +1,441 @@
+{
+  "title": "Sorting 1: merging, merge sort and sorting as a tool",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/12-sorting-1/README.md",
+  "description": "Merging two sorted lists by comparing the fronts (at most m + n - 1 comparisons) and in place from the back; merge sort, its base case, its n log2(n) comparisons and its stability; and sorting as a tool: the kth smallest at place k - 1, the best window of m neighbours, the smallest wave, the second biggest distinct value for MaxMod, and the run of consecutive numbers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the largest number of comparisons that merging two sorted lists of 5 and 3 items can need?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8"
+        },
+        {
+          "id": "b",
+          "text": "7"
+        },
+        {
+          "id": "c",
+          "text": "15"
+        },
+        {
+          "id": "d",
+          "text": "5"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each comparison places one item, and the last item needs no partner: 5 + 3 − 1 = 7. Lists whose values take turns need all 7."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which end of the list a does the in-place merge start from?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The front"
+        },
+        {
+          "id": "b",
+          "text": "The middle"
+        },
+        {
+          "id": "c",
+          "text": "The back, where the empty room is"
+        },
+        {
+          "id": "d",
+          "text": "Either: it makes no difference"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The biggest items belong at the back, and the place being written is always ahead of the item being read, so nothing is overwritten. From the front, the first write would land on an item not yet read."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does the merge from the back stop when j < 0, that is, when b is used up?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because a is always shorter than b"
+        },
+        {
+          "id": "b",
+          "text": "Because i can never be negative"
+        },
+        {
+          "id": "c",
+          "text": "Because b is checked first, so it cannot be empty"
+        },
+        {
+          "id": "d",
+          "text": "What is left of a is already in its place"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The items of a that are left are the smallest ones, and they are already at the front, where they belong."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "a = [4, 5, 6, _, _, _] and b = [1, 2, 3]. How many slides does inserting each item of b make?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "18"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each of the three items of b goes before all three items of a, so each slides 3 items: 3 × 3 = 9. With m = n = 100,000 it would be 10¹⁰."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the base case of merge sort?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only a list of 1 item"
+        },
+        {
+          "id": "b",
+          "text": "A list of 0 or 1 items is sorted: return it"
+        },
+        {
+          "id": "c",
+          "text": "A list of 2 items"
+        },
+        {
+          "id": "d",
+          "text": "A list of n / 2 items"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Using only 1 item as the base case never stops on an empty list."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How many comparisons does merge sort make on [3, 1, 2]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        },
+        {
+          "id": "d",
+          "text": "6"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The halves are [3] and [1, 2]. Sorting [1, 2] takes 1 comparison and merging [3] with it takes 2: 3 in all."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does merge sort take about n × log2(n) comparisons?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About log2(n) levels of halving, and each level merges n items in all"
+        },
+        {
+          "id": "b",
+          "text": "n levels, each merging log2(n) items"
+        },
+        {
+          "id": "c",
+          "text": "Every item is compared with every other item"
+        },
+        {
+          "id": "d",
+          "text": "Each merge takes n comparisons per item"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A merge takes at most one comparison for each item, so each level costs at most n, and there are about log2(n) levels."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What makes merge sort stable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A tie takes the item of the right half first"
+        },
+        {
+          "id": "b",
+          "text": "The halves are sorted in reverse"
+        },
+        {
+          "id": "c",
+          "text": "It uses extra memory"
+        },
+        {
+          "id": "d",
+          "text": "A tie takes the item of the left half first"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Equal items then stay in the order they had. Writing < instead of <= in the merge breaks it."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How many comparisons does insertion sort make on a list of 100 items in reverse order?",
+      "options": [
+        {
+          "id": "a",
+          "text": "100"
+        },
+        {
+          "id": "b",
+          "text": "4,950"
+        },
+        {
+          "id": "c",
+          "text": "9,900"
+        },
+        {
+          "id": "d",
+          "text": "664"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "1 + 2 + ... + 99 = 100 × 99 / 2 = 4,950. Merge sort makes about 100 × log2(100) = 664 on any list of 100."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the 3rd smallest value of [9, 4, 7, 4, 1]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        },
+        {
+          "id": "d",
+          "text": "9"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Sorted: 1, 4, 4, 7, 9. Place 2 holds 4: the two 4s are the 2nd and the 3rd smallest."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is the kth smallest value at place k − 1 of the sorted list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Places count from 0 and k counts from 1"
+        },
+        {
+          "id": "b",
+          "text": "The sorted list has a header"
+        },
+        {
+          "id": "c",
+          "text": "Repeated values are removed"
+        },
+        {
+          "id": "d",
+          "text": "The list is sorted in descending order"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The 1st smallest is at place 0, and the last (k = n) at place n − 1."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the smallest difference for the packets [7, 3, 2, 4, 9, 12, 56] and 3 students?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "47"
+        },
+        {
+          "id": "d",
+          "text": "2"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Sorted: 2, 3, 4, 7, 9, 12, 56. The windows of 3 have the gaps 2, 4, 5, 5 and 47, and the smallest is 2 (the packets 2, 3 and 4)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How many windows of m neighbours does a sorted list of n packets have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "n − m"
+        },
+        {
+          "id": "b",
+          "text": "n − m + 1"
+        },
+        {
+          "id": "c",
+          "text": "n"
+        },
+        {
+          "id": "d",
+          "text": "m"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "For 17 packets and 7 students there are 17 − 7 + 1 = 11 windows. The last one starts at place n − m."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the smallest wave of [4, 1, 3, 2], that is, the smallest list with a0 ≥ a1 ≤ a2 ≥ a3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[2, 1, 4, 3]"
+        },
+        {
+          "id": "b",
+          "text": "[4, 1, 3, 2]"
+        },
+        {
+          "id": "c",
+          "text": "[3, 1, 4, 2]"
+        },
+        {
+          "id": "d",
+          "text": "[1, 2, 3, 4]"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Sort to 1, 2, 3, 4 and swap each pair of neighbours. [4, 1, 3, 2] and [3, 1, 4, 2] are waves too, but bigger, and [1, 2, 3, 4] is not a wave."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is the second from the end of the sorted list wrong for MaxMod of [9, 9, 5]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is right: the answer is 9"
+        },
+        {
+          "id": "b",
+          "text": "Sorting changes the remainders"
+        },
+        {
+          "id": "c",
+          "text": "The biggest value repeats, so the second from the end is 9 again; the answer is the second biggest distinct value, 5"
+        },
+        {
+          "id": "d",
+          "text": "The remainders need the smallest value"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "9 % 9 = 0, 9 % 5 = 4 and 5 % 9 = 5. The biggest remainder is 5."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is max − min + 1 == n not enough to say that n values are a run of consecutive numbers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It only works for sorted lists"
+        },
+        {
+          "id": "b",
+          "text": "A repeat can fill the count while a gap remains, as in [1, 3, 3, 4]"
+        },
+        {
+          "id": "c",
+          "text": "It fails for negative numbers"
+        },
+        {
+          "id": "d",
+          "text": "It is enough"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "[1, 3, 3, 4] spans 4 values for 4 items, but 3 repeats and 2 is missing. The test of repeats is needed too, and a set gives it."
+    }
+  ]
+}

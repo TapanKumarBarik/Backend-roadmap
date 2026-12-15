@@ -1283,6 +1283,38 @@ test('lecture 41: the Gray code of 3 bits is i ^ (i >> 1), 0, 1, 3, 2, 6, 7, 5, 
   await context.close();
 });
 
+test('lecture 42: two sorted runs of four merge in 7 comparisons, taking turns is the worst case, and one run entirely before the other needs only 4', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+  const cells = (figure) => figure.locator('.ar__v').allInnerTexts();
+
+  const merge = await piece(page, 'merge-runs');
+  assert.match(await caption(merge), /Two sorted runs, 4 and 4 values\./);
+  assert.deepEqual(await cells(merge), ['2', '5', '8', '11', '1', '4', '6', '12', '·', '·', '·', '·', '·', '·', '·', '·'], 'the merged list starts empty');
+  await next(merge);
+  assert.match(await caption(merge), /Compare 2 \(front of A\) with 1 \(front of B\): 1 is smaller, so it goes next, and B moves on\./);
+  assert.deepEqual((await cells(merge)).slice(8), ['1', '·', '·', '·', '·', '·', '·', '·']);
+  await next(merge);
+  assert.match(await caption(merge), /Compare 2 \(front of A\) with 4 \(front of B\): 2 is smaller, so it goes next, and A moves on\./);
+  assert.match(await finish(page, merge), /Merged: 8 values in 7 comparisons\./);
+  assert.deepEqual((await cells(merge)).slice(8), ['1', '2', '4', '5', '6', '8', '11', '12']);
+  assert.deepEqual(await merge.locator('.ar__n').allInnerTexts(), ['7', '8']);
+  await merge.getByRole('button', { name: 'A all before B' }).click();
+  assert.match(await finish(page, merge), /Run A is used up, so 8 comes across from run B with no comparison/);
+  assert.match(await caption(merge), /Merged: 8 values in 4 comparisons\./, 'the whole of B is copied: 4 comparisons for 8 values');
+  await merge.getByRole('button', { name: 'Taking turns' }).click();
+  assert.match(await finish(page, merge), /Merged: 8 values in 7 comparisons\./, 'values that take turns need n - 1');
+  await merge.getByRole('button', { name: 'Unequal runs' }).click();
+  assert.equal((await cells(merge)).length, 14, 'two values, five values and a merged list of seven');
+  assert.match(await finish(page, merge), /Merged: 7 values in 6 comparisons\./);
+  await merge.getByRole('button', { name: 'Repeated values' }).click();
+  await next(merge);
+  await next(merge);
+  assert.match(await caption(merge), /Compare 4 \(front of A\) with 4 \(front of B\): equal, so the one from run A goes first\. Equal values keep the order they had\./);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

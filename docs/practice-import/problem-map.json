@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 564,
-    "exists": 196
+    "todo": 561,
+    "exists": 199
   },
   "problems": [
     {
@@ -814,8 +814,8 @@
       "companies": [],
       "description": "Find the maximum value of A[i] % A[j] over all pairs.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "maxmod",
+      "status": "exists"
     },
     {
       "slug": "merge-intervals",
@@ -1609,8 +1609,8 @@
       ],
       "description": "Find the Kth smallest element of the array.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "kth-smallest-element",
+      "status": "exists"
     },
     {
       "slug": "kthprice",
@@ -8993,8 +8993,8 @@
       "companies": [],
       "description": "Distribute packets to students to minimise the difference between the largest and smallest packet given.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "chocolate-distribution",
+      "status": "exists"
     },
     {
       "slug": "connect-ropes",
