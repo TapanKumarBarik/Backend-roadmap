@@ -379,6 +379,10 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'The sum of a rectangle from four prefix sums'
   },
+  'pair-remainders': {
+    kind: 'Step through',
+    title: 'Pairs whose sum is divisible by m, from remainder counts'
+  },
   'db-btree-vs-lsm': {
     kind: 'Playground',
     title: 'B-Tree vs. LSM-Tree write, read, and space amplification'

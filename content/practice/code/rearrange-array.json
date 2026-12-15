@@ -1,0 +1,48 @@
+{
+  "title": "Rearrange Array",
+  "topic": "math-and-bits",
+  "difficulty": "intermediate",
+  "module": "sde-program/04-advanced-dsa-1/04-maths-modular-arithmetic/README.md",
+  "description": "Make a[i] become a[a[i]] for a permutation of 0 to n - 1, in place: every value is below n, so a cell can hold old + n * new and give both back with % n and // n.",
+  "related": [
+    {
+      "slug": "minimum-swaps-2",
+      "why": "Another permutation of 0 to n - 1, followed along its cycles."
+    },
+    {
+      "slug": "first-missing-positive",
+      "why": "Another problem that uses the list itself as its table."
+    },
+    {
+      "slug": "repeat-and-missing-number-array",
+      "why": "Another list that should hold each number once."
+    }
+  ],
+  "statement": "Write `rearrange(a)`. `a` is a **permutation** of the numbers `0, 1, ..., n - 1` (each appears once). Change `a` **in place** so that every `a[i]` becomes the **old** `a[a[i]]`. The tests look at `a` afterwards.\n\n- `1 <= len(a) <= 10**5`.\n- The new values are read from the **old** list: `a[0]` becomes the old `a[a[0]]` even though `a[a[0]]` may be changed later.\n- Do it without a second list of the same length: every value is below `n`, so a cell has room for two.\n\n**Examples**\n\n```python\na = [3, 2, 0, 1]\nrearrange(a)\n# a is now [1, 0, 3, 2]\na = [0, 1, 2]\nrearrange(a)\n# a is still [0, 1, 2]\n```",
+  "starter": "def rearrange(a):\n    \"\"\"Change a in place so that each a[i] becomes the old a[a[i]].\"\"\"\n    ...\n",
+  "tests": [
+    "def run(values):\n    a = list(values)\n    rearrange(a)\n    return a",
+    "assert run([3, 2, 0, 1]) == [1, 0, 3, 2]",
+    "assert run([0, 1, 2]) == [0, 1, 2], \"the identity stays\"",
+    "assert run([0]) == [0]",
+    "assert run([1, 0]) == [0, 1], \"a swap squared is the identity\"",
+    "assert run([2, 0, 1]) == [1, 2, 0]",
+    "assert run([1, 2, 0]) == [2, 0, 1]",
+    "assert run([4, 3, 2, 1, 0]) == [0, 1, 2, 3, 4], \"a reversal squared\"",
+    "assert run([1, 2, 3, 4, 0]) == [2, 3, 4, 0, 1], \"a rotation, twice\"",
+    "assert run([2, 3, 0, 1]) == [0, 1, 2, 3]",
+    "b = [3, 2, 0, 1]\nsame_object = b\nrearrange(b)",
+    "assert b is same_object and b == [1, 0, 3, 2], \"the list itself must change\"",
+    "def expected(a):\n    return [a[a[i]] for i in range(len(a))]\ndef shuffled(n, seed):\n    perm = list(range(n))\n    for i in range(n - 1, 0, -1):\n        seed = (seed * 75 + 74) % 65537\n        j = seed % (i + 1)\n        perm[i], perm[j] = perm[j], perm[i]\n    return perm\nfor seed in range(1, 301):\n    perm = shuffled(1 + seed % 12, seed)\n    assert run(perm) == expected(perm), f\"{perm}\"\nbig = shuffled(100000, 7)",
+    "assert run(big) == expected(big), \"100,000 shuffled values\"",
+    "assert run(list(range(1, 100000)) + [0]) == list(range(2, 100000)) + [0, 1], \"a rotation of 100,000\"",
+    "assert run(list(range(99999, -1, -1))) == list(range(100000)), \"a reversal of 100,000\""
+  ],
+  "hints": [
+    "Rearrange `[3, 2, 0, 1]` by hand into a new list: where does each value come from? Why is it hard to do the same in the list itself?",
+    "Every value is below n. So a cell could hold two values at once, as `old + n * new`. How would you read the old value back? And the new one?",
+    "First pass: `a[i] += (a[a[i]] % n) * n` (the `% n` gives the old value of that cell even if it has been changed). Second pass: `a[i] //= n`."
+  ],
+  "solution": "def rearrange(a):\n    n = len(a)\n    for i in range(n):\n        a[i] += (a[a[i]] % n) * n\n    for i in range(n):\n        a[i] //= n\n",
+  "explanation": "**The idea.** Writing `a[0] = a[a[0]]` destroys the old `a[0]`, which a later index may still need. The way out is that every value is **below `n`**, so a cell can hold **two** values at once: store `old + n * new`. The old value is the remainder when the cell is divided by `n`, and the new one is the quotient.\n\n**Two passes.** The first pass adds the new value on top of the old one: `a[i] += (a[a[i]] % n) * n`. The `% n` is essential: the cell `a[a[i]]` may already have been changed, and then it holds `old + n * new`; its remainder modulo `n` is its **old** value, which is what the new `a[i]` must be. The second pass divides every cell by `n`, keeping only the new value.\n\n**Checking it.** The tests compare with building a second list (`a[a[i]]` for every `i`) for 300 random permutations and the extremes (the identity, a swap, a reversal, a rotation) at small sizes and at 100,000, and check that the same list object was changed.\n\n**Complexity.** O(n) time, O(1) extra space. Mistakes to avoid: reading `a[a[i]]` without `% n` (it may hold two values), dividing by a base smaller than the values, and reading the new values from a list that has already been changed."
+}

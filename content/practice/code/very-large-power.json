@@ -1,0 +1,45 @@
+{
+  "title": "Very Large Power",
+  "topic": "math-and-bits",
+  "difficulty": "intermediate",
+  "module": "sde-program/04-advanced-dsa-1/04-maths-modular-arithmetic/README.md",
+  "description": "Compute A to the power of B factorial, modulo 10^9 + 7: Fermat lets the exponent be reduced modulo p - 1, so only the remainder of B! is needed.",
+  "related": [
+    {
+      "slug": "implement-power-function",
+      "why": "Fast power, which the last step uses."
+    },
+    {
+      "slug": "primal-power",
+      "why": "Another huge power modulo a prime."
+    },
+    {
+      "slug": "last-digit-of-a-power",
+      "why": "Another power that is reduced before it is computed."
+    }
+  ],
+  "statement": "Write `very_large_power(a, b)`. Return `a` raised to the power of `b!` (the factorial of `b`), **modulo `10**9 + 7`**.\n\n- `1 <= a, b <= 10**5`.\n- `10**9 + 7` is a prime. `b!` has up to about 456,000 digits, so do not compute it exactly.\n- The tests call it many times, some with `b = 100000`.\n\n**Examples**\n\n```python\nvery_large_power(2, 3)      # 64            (2 ** 6)\nvery_large_power(3, 5)      # 924095353     (3 ** 120 % (10**9 + 7))\nvery_large_power(5, 1)      # 5             (1! is 1)\nvery_large_power(7, 1000)   # 854913233\n```",
+  "starter": "def very_large_power(a, b):\n    \"\"\"a ** (b!) modulo 10**9 + 7.\"\"\"\n    ...\n",
+  "tests": [
+    "import math\nP = 10**9 + 7",
+    "assert very_large_power(2, 3) == 64",
+    "assert very_large_power(3, 5) == 924095353",
+    "assert very_large_power(5, 1) == 5, \"1! is 1\"",
+    "assert very_large_power(7, 1000) == 854913233",
+    "assert very_large_power(2, 100000) == 827025189",
+    "assert very_large_power(100000, 100000) == 568003958",
+    "assert very_large_power(1, 100000) == 1, \"one to any power\"",
+    "assert very_large_power(99999, 77777) == 801320095",
+    "assert very_large_power(2, 2) == 4, \"2! is 2\"",
+    "assert very_large_power(10, 4) == pow(10, 24, P)",
+    "for a in range(1, 13):\n    for b in range(1, 130):\n        assert very_large_power(a, b) == pow(a, math.factorial(b), P), f\"{a}, {b}\"\nseed = 2\nfor _ in range(60):\n    seed = (seed * 75 + 74) % 65537\n    a = 1 + seed % 100000\n    seed = (seed * 75 + 74) % 65537\n    b = 1 + seed % 400\n    assert very_large_power(a, b) == pow(a, math.factorial(b), P), f\"{a}, {b}\"",
+    "assert very_large_power(3, 100000) == pow(3, math.factorial(100000) % (P - 1), P), \"the exponent reduced another way\""
+  ],
+  "hints": [
+    "Work out `2 ** (3!)` by hand, then `3 ** (5!)` modulo 7. What is special about the exponent 120 when the modulus is 7? How many digits does `100000!` have?",
+    "For a prime p that does not divide a, `a ** (p - 1) % p == 1`. What does that say about two exponents that differ by a multiple of p - 1?",
+    "Reduce the exponent modulo `p - 1`: multiply `1 * 2 * ... * b` taking the remainder modulo `p - 1` after every step, then use fast power with that small exponent."
+  ],
+  "solution": "def very_large_power(a, b):\n    p = 10**9 + 7\n    e = 1\n    for k in range(2, b + 1):\n        e = e * k % (p - 1)\n    result, base = 1, a % p\n    while e > 0:\n        if e & 1:\n            result = result * base % p\n        base = base * base % p\n        e >>= 1\n    return result\n",
+  "explanation": "**The idea.** `b!` is far too large to write down, and fast power on it would work on hundreds of thousands of digits at every step. But **Fermat's little theorem** says that `a ** (p - 1) % p == 1` for a prime `p` that does not divide `a`. So every block of `p - 1` factors of `a` can be dropped: `a ** e % p == a ** (e % (p - 1)) % p`. Only `b! % (p - 1)` is needed, and a remainder taken after every multiplication keeps it below `p - 1`, however large `b` is. Then fast power on that small exponent finishes.\n\n**Why the reduction is allowed here.** It needs `a` not to be a multiple of `p`. With `a <= 10**5 < p` that always holds. (If `a` could be a multiple of `p`, the answer would be 0 for any positive exponent.)\n\n**Why `p - 1`, not `p`.** The powers of `a` repeat with a cycle that divides `p - 1`, so the exponent is reduced modulo `p - 1`.\n\n**Checking it.** The tests compare with the exact exponent `math.factorial(b)` for every `a` up to 12 and `b` up to 129, and for 60 random pairs with `b` up to 400, and use `b = 100000`, which they reduce another way.\n\n**Complexity.** O(b + log p). Mistakes to avoid: reducing the exponent modulo `p` instead of `p - 1`, and computing `b!` exactly."
+}

@@ -108,5 +108,6 @@ export const PIECES = {
   'rain-pointers': () => import('./widgets/rainPointers.js'),
   'first-missing': () => import('./widgets/firstMissing.js'),
   'pick-sides': () => import('./widgets/pickSides.js'),
-  'rect-sums': () => import('./widgets/rectSums.js')
+  'rect-sums': () => import('./widgets/rectSums.js'),
+  'pair-remainders': () => import('./widgets/pairRemainders.js')
 };

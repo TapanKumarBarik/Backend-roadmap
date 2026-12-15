@@ -1,0 +1,47 @@
+{
+  "title": "Prime Modulo Inverse",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/04-maths-modular-arithmetic/README.md",
+  "description": "Find the inverse of A modulo a prime B: the X with A * X leaving the remainder 1. Fermat's little theorem gives it as A to the power B - 2, by fast power.",
+  "related": [
+    {
+      "slug": "implement-power-function",
+      "why": "The fast power that computes the inverse."
+    },
+    {
+      "slug": "a-b-and-modulo",
+      "why": "Another problem about what remainders say."
+    },
+    {
+      "slug": "fast-power",
+      "why": "Fast power on ordinary numbers, with no modulus."
+    }
+  ],
+  "statement": "Write `modular_inverse(a, p)`. `p` is a **prime** and `a` is a positive whole number that `p` does not divide. Return the **inverse of `a` modulo `p`**: the number `x` with `1 <= x <= p - 1` for which `a * x % p == 1`.\n\n- `2 <= p <= 10**9 + 7` (always a prime), and `1 <= a <= 10**18`, with `a % p != 0`. So `a` may be larger than `p`.\n- Trying `x = 1, 2, 3, ...` can take a billion steps for `p = 10**9 + 7`. Use Fermat's little theorem: `a ** (p - 1) % p == 1`.\n- The tests ask for many inverses at the largest prime.\n\n**Examples**\n\n```python\nmodular_inverse(3, 13)       # 9    (3 * 9 = 27 = 1 + 2 * 13)\nmodular_inverse(2, 10**9 + 7)    # 500000004\nmodular_inverse(16, 13)      # 9    (16 % 13 is 3)\nmodular_inverse(1, 2)        # 1\n```",
+  "starter": "def modular_inverse(a, p):\n    \"\"\"The x in 1..p-1 with a * x % p == 1, for a prime p that does not divide a.\"\"\"\n    ...\n",
+  "tests": [
+    "P = 10**9 + 7",
+    "assert modular_inverse(3, 13) == 9",
+    "assert modular_inverse(2, P) == 500000004",
+    "assert modular_inverse(16, 13) == 9, \"a may be larger than p\"",
+    "assert modular_inverse(1, 2) == 1, \"the smallest prime\"",
+    "assert modular_inverse(1, 13) == 1",
+    "assert modular_inverse(12, 13) == 12, \"p - 1 is its own inverse\"",
+    "assert modular_inverse(P - 1, P) == P - 1",
+    "assert modular_inverse(10**9, P) == 857142863",
+    "assert modular_inverse(4, 11) == 3",
+    "assert modular_inverse(5, 13) == 8",
+    "assert modular_inverse(10**18, 998244353) * (10**18 % 998244353) % 998244353 == 1, \"a is huge, p is another prime\"",
+    "def slow(a, p):\n    for x in range(1, p):\n        if a * x % p == 1:\n            return x\nfor p in (2, 3, 5, 7, 11, 13, 101, 1009):\n    for a in range(1, 3 * p):\n        if a % p:\n            assert modular_inverse(a, p) == slow(a, p), f\"{a}, {p}\"\nseed = 4\nfor _ in range(2000):\n    seed = (seed * 75 + 74) % 65537\n    a = seed * 15213 + seed % 7 + 1\n    if a % P == 0:\n        continue\n    x = modular_inverse(a, P)\n    assert 1 <= x <= P - 1 and a * x % P == 1, f\"{a}\"",
+    "assert modular_inverse(2, 998244353) == 499122177",
+    "assert modular_inverse(3, 1000003) * 3 % 1000003 == 1"
+  ],
+  "hints": [
+    "Work out the inverse of 3 modulo 13 by hand: try 3 × 1, 3 × 2, ... until the product leaves the remainder 1. Then think about 10⁹ + 7: how many tries could that take?",
+    "Fermat's little theorem: for a prime p and a not divisible by p, a to the power p - 1 leaves the remainder 1. What do you get if you multiply a by a to the power p - 2?",
+    "So the inverse is `a ** (p - 2) % p`. Compute it by fast power (square the base, multiply the result in for each 1 bit of the exponent, take the remainder every time), and reduce `a % p` first."
+  ],
+  "solution": "def modular_inverse(a, p):\n    result, base, e = 1, a % p, p - 2\n    while e > 0:\n        if e & 1:\n            result = result * base % p\n        base = base * base % p\n        e >>= 1\n    return result\n",
+  "explanation": "**The idea.** On the clock of `p` hours, dividing by `a` means multiplying by its **inverse**: the `x` with `a * x == 1`. **Fermat's little theorem** says that for a prime `p` and an `a` that `p` does not divide, `a ** (p - 1) % p == 1`. So `a * a ** (p - 2) == a ** (p - 1) == 1`: the inverse of `a` is `a ** (p - 2) % p`, found by fast power in about `log2(p)` steps (30 squarings for `10**9 + 7`).\n\n**Reduce `a` first.** `a` may be larger than `p` (up to `10**18` here); its remainder is what matters, and it keeps every product below `p * p`.\n\n**The limits.** The method needs a **prime** modulus (for the modulus 9 it gives 2⁷ % 9 = 2, not the inverse of 2, which is 5), and `a` must not be a multiple of `p`: 0 has no inverse.\n\n**Checking it.** The tests compare with the slow search for every `a` below `3p` for the primes 2, 3, 5, 7, 11, 13, 101 and 1009, check `a * x % p == 1` for 2,000 values at the largest prime, and use known inverses (2 is 500,000,004).\n\n**Complexity.** O(log p) time, O(1) memory. Mistakes to avoid: the exponent `p - 1` (that gives 1), forgetting `a % p`, and a modulus that is not prime."
+}

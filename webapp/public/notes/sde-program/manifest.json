@@ -192,6 +192,12 @@
       "source": "4b3ee420f4b107f0",
       "pages": 10,
       "bytes": 527454
+    },
+    "04-advanced-dsa-1/04-maths-modular-arithmetic": {
+      "file": "notes/sde-program/04-advanced-dsa-1/04-maths-modular-arithmetic.pdf",
+      "source": "c10c524fc1425cfb",
+      "pages": 7,
+      "bytes": 526187
     }
   }
 }

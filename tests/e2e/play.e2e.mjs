@@ -1056,6 +1056,36 @@ test('lecture 33: the rectangle of rows 1 to 2 and columns 1 to 2 is built from 
   await context.close();
 });
 
+test('lecture 34: the pairs of 1 to 6 with a sum divisible by 3 grow 0, 1, 1, 2, 4, 5, and a remainder that pairs with itself looks before it is counted', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const pairs = await piece(page, 'pair-remainders');
+  const total = () => pairs.locator('.ar__n').innerText();
+  const counts = pairs.locator('.ar').nth(1);
+  assert.match(await caption(pairs), /A pair adds up to a multiple of 3 exactly when the two remainders add up to 0 or 3\./);
+  assert.deepEqual(await pairs.locator('.ar').nth(0).locator('.ar__v').allInnerTexts(), ['1', '2', '3', '4', '5', '6']);
+  assert.deepEqual(await counts.locator('.ar__v').allInnerTexts(), ['0', '0', '0']);
+  await next(pairs);
+  assert.match(await caption(pairs), /1 leaves the remainder 1, so it needs an earlier item with the remainder 2\. There is none yet\./);
+  await next(pairs);
+  assert.match(await caption(pairs), /2 leaves the remainder 2, so it needs an earlier item with the remainder 1\. There is 1, so one pair is added: 1 in all\./);
+  assert.equal(await total(), '1');
+  await next(pairs);
+  assert.match(await caption(pairs), /3 leaves the remainder 0, so it needs an earlier item with the remainder 0 \(the same one: a multiple of 3 pairs with another multiple\)\. There is none yet\./);
+  assert.deepEqual(await counts.locator('.ar__v').allInnerTexts(), ['1', '1', '1']);
+  assert.match(await finish(page, pairs), /One pass over 6 items found 5 pairs; trying every pair would make 15 comparisons\./);
+  assert.equal(await total(), '5');
+  assert.deepEqual(await counts.locator('.ar__v').allInnerTexts(), ['2', '2', '2']);
+  await pairs.getByRole('button', { name: 'Remainder 0', exact: true }).click();
+  assert.match(await finish(page, pairs), /found 10 pairs/);
+  await pairs.getByRole('button', { name: 'Half of M pairs with itself', exact: true }).click();
+  assert.match(await finish(page, pairs), /found 7 pairs/);
+  assert.deepEqual(await counts.locator('.ar__v').allInnerTexts(), ['0', '1', '4', '1']);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

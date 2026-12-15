@@ -1,0 +1,441 @@
+{
+  "title": "Modular arithmetic: inverses, exponents and remainders",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/04-maths-modular-arithmetic/README.md",
+  "description": "Division mod a prime as multiplication by the inverse; Fermat's little theorem and the inverse b^(p - 2); why it fails for a composite modulus; reducing a huge exponent mod p - 1; when two numbers leave the same remainder; counting pairs with a sum divisible by M from remainder counts, including the remainder that pairs with itself; and two values in one cell with old + n x new.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the inverse of 4 modulo 7?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        },
+        {
+          "id": "d",
+          "text": "5"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "4 × 2 = 8 = 1 + 7, so the product leaves the remainder 1."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is 5 ÷ 3 modulo 13?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "9"
+        },
+        {
+          "id": "c",
+          "text": "8"
+        },
+        {
+          "id": "d",
+          "text": "6"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The inverse of 3 mod 13 is 9 (3 × 9 = 27 = 1 + 2 × 13), so 5 ÷ 3 = 5 × 9 = 45 = 6 mod 13. Check: 3 × 6 = 18 = 5 + 13."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the largest M for which 20 % M equals 8 % M?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "28"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Equal remainders mean M divides the difference, and the largest divisor of 12 is 12 itself: 20 % 12 = 8 and 8 % 12 = 8."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does a % M == b % M mean that M divides a - b?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because a and b are both multiples of M"
+        },
+        {
+          "id": "b",
+          "text": "Because M is always prime"
+        },
+        {
+          "id": "c",
+          "text": "Both numbers sit the same distance past a multiple of M, so the difference is a multiple of M"
+        },
+        {
+          "id": "d",
+          "text": "Because a - b is always smaller than M"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "a = qM + r and b = q'M + r with the same r, so a - b = (q - q')M."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Fermat's little theorem says that for a prime p and a not divisible by p, a to the power p - 1 leaves which remainder modulo p?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "p - 1"
+        },
+        {
+          "id": "d",
+          "text": "a"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "a^(p - 1) ≡ 1 (mod p). Multiplying a by a^(p - 2) then gives 1: a^(p - 2) is the inverse."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the inverse of b modulo a prime p?",
+      "options": [
+        {
+          "id": "a",
+          "text": "b^(p - 2) % p"
+        },
+        {
+          "id": "b",
+          "text": "b^(p - 1) % p"
+        },
+        {
+          "id": "c",
+          "text": "b^p % p"
+        },
+        {
+          "id": "d",
+          "text": "p - b"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "b × b^(p - 2) = b^(p - 1), which leaves the remainder 1."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does the formula b^(p - 2) fail as an inverse for the modulus 9?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9 is odd"
+        },
+        {
+          "id": "b",
+          "text": "The exponent 7 is too large"
+        },
+        {
+          "id": "c",
+          "text": "2 has no inverse modulo 9"
+        },
+        {
+          "id": "d",
+          "text": "9 is not prime, so Fermat's little theorem does not apply"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "2^7 = 128 = 2 mod 9, not 1. The inverse of 2 mod 9 exists (it is 5), but it comes from Euclid's algorithm."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the inverse of 2 modulo 10⁹ + 7?",
+      "options": [
+        {
+          "id": "a",
+          "text": "500,000,004"
+        },
+        {
+          "id": "b",
+          "text": "500,000,003"
+        },
+        {
+          "id": "c",
+          "text": "1,000,000,006"
+        },
+        {
+          "id": "d",
+          "text": "250,000,002"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "2 × 500,000,004 = 1,000,000,008 = 1 + (10⁹ + 7)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is 3^(10¹⁸) modulo 7, reducing the exponent with Fermat's little theorem?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        },
+        {
+          "id": "d",
+          "text": "2"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "7 is prime, so the exponent is taken mod 6: 10¹⁸ mod 6 = 4, and 3⁴ = 81 = 4 mod 7."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In A^(B!) modulo the prime p, the exponent is reduced modulo which number?",
+      "options": [
+        {
+          "id": "a",
+          "text": "p"
+        },
+        {
+          "id": "b",
+          "text": "p - 1"
+        },
+        {
+          "id": "c",
+          "text": "B"
+        },
+        {
+          "id": "d",
+          "text": "p + 1"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The powers of A repeat with a cycle that divides p - 1, so a multiple of p - 1 in the exponent can be dropped."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is it better to compute B! mod (p - 1) than B! itself, for B = 100,000?",
+      "options": [
+        {
+          "id": "a",
+          "text": "B! has about 456,000 digits, and the remainder stays below p - 1"
+        },
+        {
+          "id": "b",
+          "text": "B! does not fit in a computer"
+        },
+        {
+          "id": "c",
+          "text": "B! is negative"
+        },
+        {
+          "id": "d",
+          "text": "A^(B!) is always 1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The exact exponent has about 456,574 digits, so every step of fast power on it would work on a huge number."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How many pairs of [1, 2, 3, 4, 5, 6] have a sum divisible by 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "6"
+        },
+        {
+          "id": "c",
+          "text": "7"
+        },
+        {
+          "id": "d",
+          "text": "5"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The pairs are (1, 2), (1, 5), (2, 4), (3, 6) and (4, 5)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "For the modulus M, which remainder does an item with remainder r need from its partner so that the sum is divisible by M?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(M - r) % M"
+        },
+        {
+          "id": "b",
+          "text": "M - r"
+        },
+        {
+          "id": "c",
+          "text": "r"
+        },
+        {
+          "id": "d",
+          "text": "r + 1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "For r = 0 the partner also has the remainder 0, which M - r (= M) does not give."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How many pairs of [3, 9, 15] have a sum divisible by 6?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        },
+        {
+          "id": "d",
+          "text": "6"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "All three items leave the remainder 3, and 3 + 3 = 6, so every pair works: 3 × 2 / 2 = 3."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the in-place rearrangement of [2, 0, 1], what is the list after the first pass, which stores old + 3 × new?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[1, 2, 0]"
+        },
+        {
+          "id": "b",
+          "text": "[5, 6, 1]"
+        },
+        {
+          "id": "c",
+          "text": "[2, 0, 1]"
+        },
+        {
+          "id": "d",
+          "text": "[5, 0, 1]"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "a[0] = 2 + (a[2] % 3) × 3 = 5; a[1] = 0 + (a[0] % 3) × 3 = 6, because 5 % 3 is the old 2; a[2] = 1 + (a[1] % 3) × 3 = 1."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In `a[i] += (a[a[i]] % n) * n`, why is `% n` needed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because n may be 0"
+        },
+        {
+          "id": "b",
+          "text": "To keep the numbers positive"
+        },
+        {
+          "id": "c",
+          "text": "The cell a[a[i]] may already have been changed to old + n × new, and % n gives its old value back"
+        },
+        {
+          "id": "d",
+          "text": "To make the loop faster"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Without it the cell's two values would be mixed together, and the new a[i] would be wrong."
+    }
+  ]
+}

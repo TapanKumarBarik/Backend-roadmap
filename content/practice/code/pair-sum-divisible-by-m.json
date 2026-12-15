@@ -1,0 +1,54 @@
+{
+  "title": "Pair Sum divisible by M",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/04-advanced-dsa-1/04-maths-modular-arithmetic/README.md",
+  "description": "Count the pairs of positions whose sum is divisible by M: a remainder r pairs with M - r, so one pass with a count of each remainder finds them all. The answer is modulo 10^9 + 7.",
+  "related": [
+    {
+      "slug": "divisible-subarray-sums",
+      "why": "Counting subarrays by pairing prefix remainders."
+    },
+    {
+      "slug": "two-sum",
+      "why": "Looking for the partner of each item among the earlier ones."
+    },
+    {
+      "slug": "subarray-sum-equals-k",
+      "why": "Counting by what was seen before, with a map."
+    }
+  ],
+  "statement": "Write `count_pairs(a, m)`. Return the number of pairs of positions `i < j` with `(a[i] + a[j]) % m == 0`, **modulo `10**9 + 7`**.\n\n- `1 <= len(a) <= 10**5`, `0 <= a[i] <= 10**9`, and `1 <= m <= 10**6`.\n- There can be almost 5 × 10⁹ pairs, which is why the answer is taken modulo `10**9 + 7`.\n- Do not change `a`.\n- The large tests have 100,000 items: trying every pair is 5 × 10⁹ pairs, far too slow.\n\n**Examples**\n\n```python\ncount_pairs([1, 2, 3, 4, 5, 6], 3)    # 5   (1+2, 1+5, 2+4, 3+6, 4+5)\ncount_pairs([5, 10, 15, 20], 5)       # 6   (every pair: all are multiples of 5)\ncount_pairs([2, 4, 6, 8], 5)          # 2\ncount_pairs([7], 7)                   # 0\n```",
+  "starter": "def count_pairs(a, m):\n    \"\"\"Pairs i < j with a[i] + a[j] divisible by m, modulo 10**9 + 7.\"\"\"\n    ...\n",
+  "tests": [
+    "P = 10**9 + 7",
+    "assert count_pairs([1, 2, 3, 4, 5, 6], 3) == 5",
+    "assert count_pairs([5, 10, 15, 20], 5) == 6, \"remainder 0 pairs with itself\"",
+    "assert count_pairs([2, 4, 6, 8], 5) == 2",
+    "assert count_pairs([7], 7) == 0, \"one item has no pair\"",
+    "assert count_pairs([2, 6, 10, 14], 4) == 6, \"half of m pairs with itself\"",
+    "assert count_pairs([1, 1, 1, 1], 2) == 6",
+    "assert count_pairs([1, 2, 3], 1) == 3, \"m = 1: every sum is divisible\"",
+    "assert count_pairs([3, 9, 15], 6) == 3",
+    "assert count_pairs([1, 5], 6) == 1",
+    "assert count_pairs([1, 4], 6) == 0",
+    "assert count_pairs([0, 0], 3) == 1",
+    "assert count_pairs([10**9, 10**9], 10**6) == 1, \"large values\"",
+    "nums = [1, 2, 3, 4, 5, 6]\ncopy = list(nums)\ncount_pairs(nums, 3)",
+    "assert nums == copy, \"the input must not change\"",
+    "def slow(a, m):\n    return sum(1 for i in range(len(a)) for j in range(i + 1, len(a)) if (a[i] + a[j]) % m == 0) % P\nseed = 8\nfor _ in range(300):\n    items = []\n    seed = (seed * 75 + 74) % 65537\n    for _ in range(1 + seed % 14):\n        seed = (seed * 75 + 74) % 65537\n        items.append(seed % 50)\n    seed = (seed * 75 + 74) % 65537\n    m = 1 + seed % 9\n    assert count_pairs(items, m) == slow(items, m), f\"{items}, {m}\"",
+    "assert count_pairs([i * 7 % 1000 for i in range(100000)], 1000) == 4999900, \"100,000 items\"",
+    "assert count_pairs([0] * 100000, 10**6) == 999949972, \"4,999,950,000 pairs, modulo 10**9 + 7\"",
+    "assert count_pairs([5] * 100000, 10) == 4999950000 % P",
+    "assert count_pairs(list(range(100000)), 2) == 499949986, \"equal parities\"",
+    "assert count_pairs(list(range(100000)), 100000) == 49999, \"r pairs with m - r; the middle one has no partner\"",
+    "assert count_pairs([1] * 100000, 10**6) == 0"
+  ],
+  "hints": [
+    "Work out `[1, 2, 3, 4, 5, 6]` with `m = 3` by hand. Write the remainder of each item. Which remainders can pair with each other?",
+    "A sum is divisible by `m` when the two remainders add up to 0 or to `m`. So an item with remainder r needs an earlier item with which remainder? What if r is 0?",
+    "Keep `seen`, a list of `m` counters. For each item: add `seen[(m - r) % m]` to the answer, and only then add 1 to `seen[r]`. Take the answer modulo `10**9 + 7` at the end."
+  ],
+  "solution": "def count_pairs(a, m):\n    seen = [0] * m\n    count = 0\n    for x in a:\n        r = x % m\n        count += seen[(m - r) % m]\n        seen[r] += 1\n    return count % (10**9 + 7)\n",
+  "explanation": "**The idea.** A sum is divisible by `m` exactly when the two remainders add up to 0 or to `m`. So an item with remainder `r` needs a partner with remainder `(m - r) % m`. Carry `seen[r]`, how many items so far had each remainder, and let each new item add the number of earlier items that complete it. This is the carry-forward idea of the prefix-sum lectures: nothing is looked up that was not already counted.\n\n**The remainders that pair with themselves.** Remainder 0 needs another 0, and `m / 2` (for an even `m`) needs another `m / 2`. No special case is needed: the item looks for partners **before** it is counted, so it never pairs with itself, and the pairs add up as 0 + 1 + 2 + ...\n\n**`(m - r) % m`, not `m - r`.** For `r == 0` the partner's remainder is 0, but `m - r` is `m`, which is not a remainder (and not an index of `seen`).\n\n**The answer is modulo `10**9 + 7`.** 100,000 equal items have 4,999,950,000 pairs, more than the modulus, so the count is reduced at the end.\n\n**Checking it.** The tests compare with trying every pair for 300 random lists and run 100,000 items in five shapes: remainders spread out, all multiples of the modulus, all one remainder, equal parities, and a modulus as large as the list.\n\n**Complexity.** O(n + m) time and O(m) memory. Mistakes to avoid: `m - r` for the partner, counting an item before it looks, and forgetting the final reduction."
+}

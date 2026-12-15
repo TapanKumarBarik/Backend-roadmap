@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 593,
-    "exists": 167
+    "todo": 589,
+    "exists": 171
   },
   "problems": [
     {
@@ -994,8 +994,8 @@
       "companies": [],
       "description": "Count pairs whose sum is divisible by M.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "pair-sum-divisible-by-m",
+      "status": "exists"
     },
     {
       "slug": "pairs-with-given-difference",
@@ -7446,8 +7446,8 @@
       "companies": [],
       "description": "Find the modular inverse of A modulo a prime B (Fermat's little theorem).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "prime-modulo-inverse",
+      "status": "exists"
     },
     {
       "slug": "prime-subsequences",
@@ -7511,8 +7511,8 @@
       "companies": [],
       "description": "Rearrange the array so that A[i] becomes A[A[i]], in place with O(1) extra space.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "rearrange-array",
+      "status": "exists"
     },
     {
       "slug": "reverse-bits",
@@ -7706,8 +7706,8 @@
       "companies": [],
       "description": "Compute A^(B!) modulo 1e9+7.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "very-large-power",
+      "status": "exists"
     },
     {
       "slug": "xor-queries",

@@ -56,5 +56,22 @@ export const PLAY_MATHS = {
     figure: 'Two rectangles with sides along the axes: A is shaded, B is outlined, and the part they share is solid.',
     bad: 'A rectangle needs x1 < x2 and y1 < y2: its bottom-left corner is the first pair and its top-right corner the second.',
     line: (a, b, r) => `x ranges: min(${a[2]}, ${b[2]}) − max(${a[0]}, ${b[0]}) = ${r.w}. y ranges: min(${a[3]}, ${b[3]}) − max(${a[1]}, ${b[1]}) = ${r.h}. Shared area: max(${r.w}, 0) × max(${r.h}, 0) = ${r.area}. ${r.overlap ? 'The area is positive, so they overlap.' : 'The area is 0, so they do not overlap: touching along an edge or at a corner does not count.'}`
+  },
+
+  // lecture 34: counting the pairs whose sum is divisible by m
+  pairRemainders: {
+    choose: 'The list',
+    unit: 'Item',
+    presets: [
+      { label: "The lecture's list", values: [1, 2, 3, 4, 5, 6], m: 3 },
+      { label: 'Half of M pairs with itself', values: [2, 6, 10, 14, 3, 1], m: 4 },
+      { label: 'Remainder 0', values: [5, 10, 15, 20, 25], m: 5 }
+    ],
+    items: 'The items',
+    counts: 'How many items so far had each remainder (the place is the remainder)',
+    total: 'pairs so far',
+    start: (m) => `A pair adds up to a multiple of ${m} exactly when the two remainders add up to 0 or ${m}. So carry how many items have had each remainder, and let every new item pair with the earlier items that complete it.`,
+    step: (s, m, values) => `${values[s.i]} leaves the remainder ${s.r}, so it needs an earlier item with the remainder ${s.need}${s.need === s.r ? ` (the same one: ${s.r === 0 ? 'a multiple of ' + m + ' pairs with another multiple' : 'half of ' + m + ' pairs with itself'})` : ''}. ${s.earlier === 0 ? 'There is none yet.' : `There ${s.earlier === 1 ? 'is 1' : 'are ' + s.earlier}, so ${s.earlier === 1 ? 'one pair is' : s.earlier + ' pairs are'} added: ${s.total} in all.`} Then ${values[s.i]} is counted under the remainder ${s.r}.`,
+    done: (n, total) => ` One pass over ${n} items found ${total} pair${total === 1 ? '' : 's'}; trying every pair would make ${(n * (n - 1)) / 2} comparisons.`
   }
 };
