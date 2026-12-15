@@ -1,0 +1,52 @@
+{
+  "title": "Min XOR value",
+  "topic": "math-and-bits",
+  "difficulty": "intermediate",
+  "module": "sde-program/04-advanced-dsa-1/08-bit-manipulation-1/README.md",
+  "description": "Find the smallest XOR of any pair in a list: sort it, and the best pair is two neighbours.",
+  "related": [
+    {
+      "slug": "smallest-xor",
+      "why": "Another problem that minimises an XOR, by choosing bits from the top."
+    },
+    {
+      "slug": "pairs-with-given-xor",
+      "why": "Another question about the XOR of pairs."
+    },
+    {
+      "slug": "single-number-iii",
+      "why": "Another problem that splits numbers by a bit where they differ."
+    }
+  ],
+  "statement": "Write `min_xor(nums)`. `nums` is a list of at least two non-negative whole numbers. Return the **smallest value of `a ^ b`** over all pairs of items in **different places** of the list.\n\n- `2 <= len(nums) <= 10**5` and `0 <= nums[i] <= 10**9`.\n- Two equal numbers have the XOR 0, the smallest possible.\n- Trying every pair is `n * (n - 1) / 2` XORs, about 5 × 10⁹ for the largest list.\n\n**Examples**\n\n```python\nmin_xor([0, 2, 5, 7])     # 2     (0 ^ 2 and 5 ^ 7)\nmin_xor([0, 4, 7, 9])     # 3     (4 ^ 7)\nmin_xor([3, 3])           # 0\nmin_xor([8, 1, 2, 15, 0]) # 1     (0 ^ 1)\n```",
+  "starter": "def min_xor(nums):\n    \"\"\"The smallest a ^ b over pairs of items in different places.\"\"\"\n    ...\n",
+  "tests": [
+    "assert min_xor([0, 2, 5, 7]) == 2",
+    "assert min_xor([0, 4, 7, 9]) == 3",
+    "assert min_xor([3, 3]) == 0",
+    "assert min_xor([8, 1, 2, 15, 0]) == 1",
+    "assert min_xor([1, 2]) == 3",
+    "assert min_xor([12, 4, 8, 9]) == 1",
+    "assert min_xor([7, 2, 13, 5]) == 2",
+    "assert min_xor([5, 1, 5]) == 0, \"a repeated value\"",
+    "assert min_xor([0, 10**9]) == 10**9",
+    "assert min_xor([10**9, 10**9 - 1]) == 10**9 ^ (10**9 - 1)",
+    "assert min_xor([2, 3]) == 1",
+    "assert min_xor([100, 99, 98]) == 1, \"98 ^ 99\"",
+    "def slow(nums):\n    return min(nums[i] ^ nums[j] for i in range(len(nums)) for j in range(i + 1, len(nums)))\nseed = 2\nfor _ in range(600):\n    seed = (seed * 75 + 74) % 65537\n    items = []\n    for _ in range(2 + seed % 9):\n        seed = (seed * 75 + 74) % 65537\n        items.append(seed % 64)\n    assert min_xor(items) == slow(items), f\"{items}\"\nseed = 5\nwide = []\nfor _ in range(500):\n    seed = (seed * 75 + 74) % 65537\n    wide.append(seed * 16411 % 2**30)",
+    "assert min_xor(wide) == slow(wide), \"500 numbers up to 2**30\"",
+    "assert min_xor(wide[::-1]) == min_xor(wide), \"the order does not matter\"",
+    "n = 100000",
+    "assert min_xor([4 * i for i in range(n)]) == 4, \"multiples of 4: the neighbours 4i and 4i + 4\"",
+    "assert min_xor(list(range(n, 0, -1))) == 1, \"consecutive numbers, in reverse\"",
+    "assert min_xor([2**29 + i * 2**5 for i in range(n // 4)] + [0]) == 2**5, \"spaced by 32\"",
+    "assert min_xor(list(range(0, 2 * n, 2)) + [1]) == 1"
+  ],
+  "hints": [
+    "Find the smallest XOR in [0, 2, 5, 7] by trying every pair. For n = 100,000, how many pairs is that?",
+    "The XOR is small when the two numbers agree in many high bits. For three numbers a < b < c, can a ^ c ever be smaller than both a ^ b and b ^ c? Look at the highest bit where a and c differ.",
+    "No: so only neighbours in sorted order can be the best pair. Sort, and return the minimum of `nums[i] ^ nums[i + 1]`."
+  ],
+  "solution": "def min_xor(nums):\n    ordered = sorted(nums)\n    best = ordered[0] ^ ordered[1]\n    for i in range(1, len(ordered) - 1):\n        best = min(best, ordered[i] ^ ordered[i + 1])\n    return best\n",
+  "explanation": "**The idea.** Read the XOR of two numbers as a number: it is small when they agree in many **high** bits. Take three numbers `a < b < c` and look at the highest bit where `a` and `c` differ: `a` has 0 there, `c` has 1, and above it `a`, `b` and `c` all agree (because `b` lies between them). If `b` has 0 at that bit, then `a ^ b` is below `2^bit` while `a ^ c` is at least `2^bit`. If `b` has 1, then `b ^ c` is below `2^bit`. Either way `a ^ c` is **not** the smallest of the three. So a number between two others always makes a better pair with one of them, and the best pair is two **neighbours** of the sorted list.\n\n**The program.** Sort, and take the minimum XOR over the `n - 1` neighbouring pairs. Equal numbers sit next to each other and give 0.\n\n**Checking it.** The tests compare with trying every pair for 600 random lists of up to 10 numbers below 64, and for 500 numbers up to `2**30`, check that reversing the list changes nothing, and use large lists with known answers: multiples of 4 (the neighbours `4i` and `4i + 4` give 4), consecutive numbers, and numbers spaced by 32.\n\n**Complexity.** O(n log n) time, O(n) memory for the sorted copy. Mistakes to avoid: comparing the neighbours of the unsorted list, skipping equal neighbours, and using it for the **largest** XOR (that needs the highest differing bit, not neighbours)."
+}

@@ -1,0 +1,52 @@
+{
+  "title": "Interesting Array",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/08-bit-manipulation-1/README.md",
+  "description": "A move replaces two items of a list by their XOR; decide whether the moves can leave the single item 0. The XOR of the whole list never changes, so only that matters.",
+  "related": [
+    {
+      "slug": "single-number",
+      "why": "Another list that XOR cancels down to one value."
+    },
+    {
+      "slug": "pairs-with-given-xor",
+      "why": "Another question about the XOR of pairs of a list."
+    },
+    {
+      "slug": "xor-of-all-subarrays",
+      "why": "XOR over many parts of a list, answered by parity."
+    }
+  ],
+  "statement": "Write `can_reach_zero(nums)`. `nums` is a list of non-negative whole numbers. One **move** picks any two items, removes both from the list and puts their **XOR** in their place, so the list becomes one item shorter. The moves may be made in any order, until one item is left. Return `True` if the moves can leave the single item **0**, and `False` if they cannot.\n\n- `1 <= len(nums) <= 10**5` and `0 <= nums[i] <= 10**9`.\n- A list of one item is already finished: it is `True` only for `[0]`.\n- Trying every order of moves visits as many lists as the Bell number (115,975 for 10 items). Think about what a move cannot change.\n\n**Examples**\n\n```python\ncan_reach_zero([1, 2, 3])    # True    (1 ^ 2 = 3, then 3 ^ 3 = 0)\ncan_reach_zero([1, 2, 4])    # False   (the last item is always 7)\ncan_reach_zero([0])          # True\ncan_reach_zero([5])          # False\n```",
+  "starter": "def can_reach_zero(nums):\n    \"\"\"True if XOR moves can leave the single item 0.\"\"\"\n    ...\n",
+  "tests": [
+    "assert can_reach_zero([1, 2, 3]) == True",
+    "assert can_reach_zero([1, 2, 4]) == False",
+    "assert can_reach_zero([0]) == True",
+    "assert can_reach_zero([5]) == False",
+    "assert can_reach_zero([6, 6]) == True",
+    "assert can_reach_zero([6, 7]) == False",
+    "assert can_reach_zero([3, 5, 6]) == True",
+    "assert can_reach_zero([3, 5, 7]) == False",
+    "assert can_reach_zero([0, 0, 0]) == True",
+    "assert can_reach_zero([10**9, 10**9]) == True",
+    "assert can_reach_zero([10**9, 10**9, 1]) == False",
+    "assert can_reach_zero([1, 1, 1]) == False, \"three copies leave one 1\"",
+    "assert can_reach_zero([2, 4, 6]) == True",
+    "def search(nums):\n    seen = set()\n    stack = [tuple(sorted(nums))]\n    while stack:\n        state = stack.pop()\n        if state in seen:\n            continue\n        seen.add(state)\n        if len(state) == 1:\n            if state[0] == 0:\n                return True\n            continue\n        for i in range(len(state)):\n            for j in range(i + 1, len(state)):\n                rest = [x for k, x in enumerate(state) if k not in (i, j)]\n                stack.append(tuple(sorted(rest + [state[i] ^ state[j]])))\n    return False\nseed = 3\nfor _ in range(400):\n    seed = (seed * 75 + 74) % 65537\n    items = []\n    for _ in range(1 + seed % 7):\n        seed = (seed * 75 + 74) % 65537\n        items.append(seed % 8)\n    assert can_reach_zero(items) == search(items), f\"{items}\"\nn = 100000",
+    "assert can_reach_zero([7] * n) == (n % 2 == 0), \"100,000 equal items: an even number of 7s\"",
+    "assert can_reach_zero([7] * (n - 1)) == False",
+    "assert can_reach_zero(list(range(1, n))) == True, \"1 ^ 2 ^ ... ^ 99999 is 0, because 99999 leaves the remainder 3 when divided by 4\"",
+    "assert can_reach_zero(list(range(1, n + 1))) == False, \"1 ^ 2 ^ ... ^ 100000 is 100000\"",
+    "assert can_reach_zero(list(range(n)) + [0]) == can_reach_zero(list(range(n)))",
+    "assert can_reach_zero([3] * (n // 2) + [5] * (n // 2) + [6] * 2) == True"
+  ],
+  "hints": [
+    "Try [1, 2, 3] and [1, 2, 4] by hand, in every order of moves. What do you notice about the last item of [1, 2, 4]?",
+    "A move replaces `x` and `y` by `x ^ y`. Write the XOR of the whole list before and after the move. Does it change?",
+    "The last item is the XOR of the original list, whatever the order. Return whether the XOR of all the items is 0."
+  ],
+  "solution": "def can_reach_zero(nums):\n    total = 0\n    for x in nums:\n        total ^= x\n    return total == 0\n",
+  "explanation": "**The idea.** A move replaces `x` and `y` by `x ^ y`. The XOR of the whole list is `x ^ y ^ (the rest)` before the move and `(x ^ y) ^ (the rest)` after it: **the same**, because XOR is associative. A quantity that no move can change is an **invariant**. At the end the list has one item, so that item is the XOR of the original list, **whatever order the moves are made in**.\n\n**So the answer is yes exactly when the XOR of the list is 0.** One pass, one number of memory.\n\n**The search is hopeless.** Trying every pair, then every pair of the shorter list, and so on, visits as many different lists as there are ways to split the items into groups (each group's XOR being one item): the Bell numbers, 115,975 for 10 items and over 5 × 10¹³ for 20.\n\n**Checking it.** The tests compare with that search (remembering the lists already seen) for 400 random lists of up to 7 items, and use large lists with known XORs: 100,000 equal items (the XOR is 0 exactly when the count is even), and `1, 2, ..., n` (whose XOR is 0 when `n` leaves the remainder 3 when divided by 4).\n\n**Complexity.** O(n) time, O(1) memory. Mistakes to avoid: searching, answering `True` for a one-item list that is not 0, and using a sum instead of XOR."
+}

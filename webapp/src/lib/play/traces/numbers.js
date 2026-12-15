@@ -168,3 +168,46 @@ export function permRankSteps(word) {
   }
   return { steps, rank };
 }
+
+/**
+ * Adding two numbers with XOR and AND (lecture 38): a + b = (a ^ b) + ((a & b) << 1), the sum with every carry forgotten plus the carries moved to the place they are added in. One step for each round, until no carry is left.
+ * `from` is the pair the round started from, and `both` the places where both had a 1 (before they move one place left).
+ *
+ * @param {number} a
+ * @param {number} b
+ */
+export function carryAddSteps(a, b) {
+  /** @type {Array<{ round: number, sum: number, carry: number, from: [number, number], both: number }>} */
+  const steps = [{ round: 0, sum: a, carry: b, from: [a, b], both: 0 }];
+  let x = a;
+  let y = b;
+  let round = 0;
+  while (y) {
+    const both = x & y;
+    steps.push({ round: ++round, sum: x ^ y, carry: both << 1, from: [x, y], both });
+    [x, y] = [x ^ y, both << 1];
+  }
+  return { steps, value: x };
+}
+
+/**
+ * The sum of the differing bits over all ordered pairs, one bit position at a time (lecture 38): in position `bit`, `ones` numbers have a 1 and `zeros` a 0, so 2 * ones * zeros ordered pairs differ there.
+ *
+ * @param {number[]} numbers
+ * @param {number} width the number of bit positions to look at
+ */
+export function bitColumnSteps(numbers, width) {
+  const n = numbers.length;
+  let total = 0;
+  /** @type {Array<{ bit: number | null, ones: number, zeros: number, add: number, total: number }>} */
+  const steps = [{ bit: null, ones: 0, zeros: 0, add: 0, total }];
+  for (let bit = 0; bit < width; bit++) {
+    let ones = 0;
+    for (const x of numbers) ones += (x >> bit) & 1;
+    const zeros = n - ones;
+    const add = 2 * ones * zeros;
+    total += add;
+    steps.push({ bit, ones, zeros, add, total });
+  }
+  return { steps, total };
+}

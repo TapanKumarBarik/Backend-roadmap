@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deleteOneSteps, pairRemainderSteps, pascalRowSteps, permRankSteps, sieveSteps, smallestPrimeFactors, spfFactorSteps } from './numbers.js';
+import { bitColumnSteps, carryAddSteps, deleteOneSteps, pairRemainderSteps, pascalRowSteps, permRankSteps, sieveSteps, smallestPrimeFactors, spfFactorSteps } from './numbers.js';
 
 const slowPairs = (a, m) => {
   let count = 0;
@@ -142,4 +142,35 @@ test('the rank agrees with listing the permutations in dictionary order, for eve
   const all = (letters) => (letters.length <= 1 ? [letters.join('')] : letters.flatMap((ch, k) => all([...letters.slice(0, k), ...letters.slice(k + 1)]).map((tail) => ch + tail)));
   const listed = all([...'abcde']);
   listed.forEach((word, k) => assert.equal(permRankSteps(word).rank, k + 1, word));
+});
+
+test('11 + 6 takes four rounds of XOR and carry, as the lecture prints: 13 and 4, 9 and 8, 1 and 16, 17 and 0', () => {
+  const run = carryAddSteps(11, 6);
+  assert.deepEqual(run.steps.map((s) => [s.sum, s.carry]), [[11, 6], [13, 4], [9, 8], [1, 16], [17, 0]]);
+  assert.deepEqual(run.steps[1].from, [11, 6]);
+  assert.equal(run.steps[1].both, 2, 'only bit 1 is set in both, and it moves one place left to become 4');
+  assert.equal(run.value, 17);
+  assert.equal(carryAddSteps(7, 1).steps.length - 1, 4, 'the carry travels through three 1s');
+  assert.equal(carryAddSteps(0, 0).steps.length, 1, 'no round is needed');
+});
+
+test('the XOR and carry rounds agree with + for every pair below 100, and with 2^30 - 1 plus 1 taking 31 rounds', () => {
+  for (let a = 0; a < 100; a++) for (let b = 0; b < 100; b++) assert.equal(carryAddSteps(a, b).value, a + b, `${a} + ${b}`);
+  assert.equal(carryAddSteps(2 ** 30 - 1, 1).steps.length - 1, 31);
+});
+
+test('the pairs that differ, bit by bit, are 0, 4, 4 for [1, 3, 5], 8 in all, and agree with trying every pair', () => {
+  const run = bitColumnSteps([1, 3, 5], 3);
+  assert.deepEqual(run.steps.slice(1).map((s) => [s.ones, s.zeros, s.add]), [[3, 0, 0], [1, 2, 4], [1, 2, 4]]);
+  assert.equal(run.total, 8);
+  const popcount = (x) => { let c = 0; for (; x; x &= x - 1) c++; return c; };
+  let seed = 6;
+  for (let t = 0; t < 300; t++) {
+    const items = [];
+    seed = (seed * 75 + 74) % 65537;
+    for (let k = 0; k < 1 + (seed % 9); k++) { seed = (seed * 75 + 74) % 65537; items.push(seed % 64); }
+    let want = 0;
+    for (const a of items) for (const b of items) want += popcount(a ^ b);
+    assert.equal(bitColumnSteps(items, 6).total, want, JSON.stringify(items));
+  }
 });

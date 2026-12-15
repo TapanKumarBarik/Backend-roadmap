@@ -117,5 +117,7 @@ export const PIECES = {
   sieve: () => import('./widgets/sieve.js'),
   'spf-factor': () => import('./widgets/spfFactor.js'),
   'pascal-row': () => import('./widgets/pascalRow.js'),
-  'perm-rank': () => import('./widgets/permRank.js')
+  'perm-rank': () => import('./widgets/permRank.js'),
+  'carry-add': () => import('./widgets/carryAdd.js'),
+  'bit-columns': () => import('./widgets/bitColumns.js')
 };

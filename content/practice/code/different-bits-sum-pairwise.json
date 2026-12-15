@@ -1,0 +1,51 @@
+{
+  "title": "Different Bits Sum Pairwise",
+  "topic": "math-and-bits",
+  "difficulty": "intermediate",
+  "module": "sde-program/04-advanced-dsa-1/08-bit-manipulation-1/README.md",
+  "description": "Sum, over all ordered pairs of a list, the number of bit positions where the two numbers differ, modulo 10^9 + 7: for each bit position it is 2 * ones * zeros.",
+  "related": [
+    {
+      "slug": "number-of-1-bits",
+      "why": "The popcount that the slow way adds up for each pair."
+    },
+    {
+      "slug": "xor-of-all-subarrays",
+      "why": "Another answer found by counting each bit position."
+    },
+    {
+      "slug": "subarray-or",
+      "why": "Another list problem solved one bit position at a time."
+    }
+  ],
+  "statement": "Write `different_bits_sum(nums)`. For two numbers, let `f(a, b)` be the number of bit positions in which `a` and `b` **differ** (in binary, one has a 1 and the other a 0). Return the sum of `f(nums[i], nums[j])` over **all ordered pairs** `(i, j)` with `0 <= i, j < len(nums)`, **modulo `10**9 + 7`**. (A pair with itself adds 0, and `(i, j)` and `(j, i)` are two pairs.)\n\n- `1 <= len(nums) <= 10**5` and `0 <= nums[i] < 2**30`.\n- Adding `bin(a ^ b).count(\"1\")` over every pair is `n * n` terms, 10¹⁰ for the largest list.\n\n**Examples**\n\n```python\ndifferent_bits_sum([1, 3, 5])      # 8     (the pairs differ in 1, 1 and 2 bits, in both orders)\ndifferent_bits_sum([0, 7])         # 6\ndifferent_bits_sum([5, 5])         # 0\ndifferent_bits_sum([8, 1, 2, 15])  # 30\n```",
+  "starter": "def different_bits_sum(nums):\n    \"\"\"The bits that differ, summed over all ordered pairs, modulo 10**9 + 7.\"\"\"\n    ...\n",
+  "tests": [
+    "P = 10**9 + 7",
+    "assert different_bits_sum([1, 3, 5]) == 8",
+    "assert different_bits_sum([0, 7]) == 6",
+    "assert different_bits_sum([5, 5]) == 0",
+    "assert different_bits_sum([8, 1, 2, 15]) == 30",
+    "assert different_bits_sum([6]) == 0, \"one number has no pair but itself\"",
+    "assert different_bits_sum([2, 6]) == 2",
+    "assert different_bits_sum([0, 2**30 - 1]) == 2 * 30",
+    "assert different_bits_sum([2**29, 0]) == 2, \"the top bit position counts\"",
+    "assert different_bits_sum([0, 1, 2, 3]) == 16",
+    "assert different_bits_sum([2**29, 2**29, 0]) == 4",
+    "def slow(nums):\n    return sum(bin(a ^ b).count(\"1\") for a in nums for b in nums) % P\nseed = 6\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    items = []\n    for _ in range(1 + seed % 9):\n        seed = (seed * 75 + 74) % 65537\n        items.append(seed * 16411 % 2**30)\n    assert different_bits_sum(items) == slow(items), f\"{items}\"\nseed = 8\nwide = []\nfor _ in range(250):\n    seed = (seed * 75 + 74) % 65537\n    wide.append(seed * 16411 % 2**30)",
+    "assert different_bits_sum(wide) == slow(wide), \"250 numbers up to 2**30\"",
+    "assert different_bits_sum(wide[::-1]) == different_bits_sum(wide), \"the order does not matter\"",
+    "n = 100000",
+    "assert different_bits_sum([2**30 - 1, 0] * (n // 2)) == 30 * 2 * (n // 2) * (n // 2) % P, \"half all-ones, half zero: every bit position has n/2 of each\"",
+    "assert different_bits_sum([5] * n) == 0, \"100,000 equal numbers\"",
+    "def ones_below(n, b):\n    # how many of 0 .. n - 1 have bit b set: full cycles of 2**(b + 1), then the part of the last one\n    return n // 2**(b + 1) * 2**b + max(0, n % 2**(b + 1) - 2**b)",
+    "assert different_bits_sum(list(range(n))) == sum(2 * ones_below(n, b) * (n - ones_below(n, b)) for b in range(30)) % P, \"0 .. n - 1, counted by cycles of each bit\""
+  ],
+  "hints": [
+    "Find the answer for [1, 3, 5] by hand: how many bits differ for each pair? Count both orders. How many pairs would 100,000 numbers have?",
+    "Look at one bit position only. Two numbers differ there exactly when one has a 1 and the other a 0. If `ones` numbers have a 1, how many pairs differ in this position, counting both orders?",
+    "For each of the 30 positions, count `ones` and add `2 * ones * (n - ones)`. Take the remainder modulo 10**9 + 7 at the end."
+  ],
+  "solution": "MOD = 10**9 + 7\n\ndef different_bits_sum(nums):\n    n = len(nums)\n    total = 0\n    for b in range(30):\n        ones = sum(1 for x in nums if x >> b & 1)\n        total += 2 * ones * (n - ones)\n    return total % MOD\n",
+  "explanation": "**The idea.** Two numbers differ in a bit position when **exactly one** of them has a 1 there. Look at one position, and let `ones` of the `n` numbers have a 1 there and `zeros = n - ones` have a 0. Every number with a 1 pairs with every number with a 0: `ones * zeros` such pairs, and as **ordered** pairs they come in both orders, so `2 * ones * zeros`. The total is that, added up over the bit positions. No pair is ever looked at.\n\n**Why it matches the slow way.** The slow way adds `popcount(a ^ b)` over every ordered pair (the Hamming distance of two binary strings is the number of ones in their XOR), which is the same count, taken pair by pair instead of position by position.\n\n**The size.** `2 * ones * zeros` reaches 5 × 10⁹ for `n = 100,000`, more than a 32-bit integer holds, and the total over 30 positions reaches 1.5 × 10¹¹, so the remainder is taken at the end (Python's integers do not overflow; in other languages take the remainder at each position).\n\n**Checking it.** The tests compare with adding the popcount of every XOR for 300 random lists of up to 9 numbers and for 250 numbers up to `2**30`, check that reversing the list changes nothing, and use lists with known answers: half all-ones and half zero (every position has `n / 2` of each), equal numbers (0), and `0 .. n - 1` counted position by position another way.\n\n**Complexity.** O(30 n) time, O(1) memory. Mistakes to avoid: counting each pair once when the pairs are ordered, a 32-bit product, and looking at only 29 positions (the bit 29 is the top one)."
+}

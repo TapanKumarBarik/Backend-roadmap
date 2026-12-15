@@ -403,6 +403,14 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'The rank of a word among its permutations, position by position'
   },
+  'carry-add': {
+    kind: 'Step through',
+    title: 'Adding two numbers with XOR and the carries moved left'
+  },
+  'bit-columns': {
+    kind: 'Step through',
+    title: 'The bits that differ over all pairs, one bit position at a time'
+  },
   'db-btree-vs-lsm': {
     kind: 'Playground',
     title: 'B-Tree vs. LSM-Tree write, read, and space amplification'

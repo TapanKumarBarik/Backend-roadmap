@@ -1177,6 +1177,38 @@ test('lecture 37: the row of C(6, 3) grows 1 0 0 0, 1 1 0 0, ... 1 6 15 20 from 
   await context.close();
 });
 
+test('lecture 38: 11 + 6 takes four rounds of XOR and carry, and the bits that differ over [1, 3, 5] are 0, 4, 4 by position', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const add = await piece(page, 'carry-add');
+  const bits = () => add.locator('.mx__cell .ar__v').allInnerTexts();
+  assert.equal((await bits()).length, 16);
+  assert.deepEqual((await bits()).slice(0, 8), ['0', '0', '0', '0', '1', '0', '1', '1'], '11 in eight bits');
+  assert.deepEqual((await bits()).slice(8), ['0', '0', '0', '0', '0', '1', '1', '0'], '6 in eight bits');
+  assert.match(await caption(add), /Add 11 and 6 without \+\./);
+  await next(add);
+  assert.match(await caption(add), /Round 1: 11 \^ 6 = 13 \(the carries forgotten\), and 11 & 6 = 2, moved one place left, is 4\. The pair is now \(13, 4\)\./);
+  assert.deepEqual((await bits()).slice(0, 8), ['0', '0', '0', '0', '1', '1', '0', '1'], '13');
+  assert.match(await finish(page, add), /The carry is 0, so the sum is 17: 11 \+ 6 = 17, after 4 rounds\./);
+  await add.getByRole('button', { name: '7 + 1', exact: true }).click();
+  assert.match(await finish(page, add), /7 \+ 1 = 8, after 4 rounds\./);
+
+  const columns = await piece(page, 'bit-columns');
+  assert.equal(await columns.locator('.mx__cell').count(), 12);
+  assert.match(await caption(columns), /Take 3 numbers\./);
+  await next(columns);
+  assert.match(await caption(columns), /Bit 0: 3 numbers have a 1 and 0 have a 0\. Each 1 pairs with each 0, in both orders: 2 × 3 × 0 = 0\. The total is 0\./);
+  await next(columns);
+  assert.match(await caption(columns), /Bit 1: 1 number has a 1 and 2 have a 0\. Each 1 pairs with each 0, in both orders: 2 × 1 × 2 = 4\. The total is 4\./);
+  assert.match(await finish(page, columns), /the numbers differ in 8 places over all ordered pairs/);
+  assert.deepEqual(await columns.locator('.ar__n').allInnerTexts(), ['0', '3', '0', '8']);
+  await columns.getByRole('button', { name: '[8, 1, 2, 15]', exact: true }).click();
+  assert.match(await finish(page, columns), /differ in 30 places/);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

@@ -1,0 +1,441 @@
+{
+  "title": "Bits across a list: XOR, carries and pairs",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/08-bit-manipulation-1/README.md",
+  "description": "Why XOR cancels pairs and finds the single number; counting each bit position mod 3 for triples, and the sign bit; adding with XOR for the sum without carries and AND shifted for the carries, and why the carry ripples; the XOR of a list as an invariant of the XOR moves, and the Bell numbers that the search costs; the smallest XOR of a pair from sorted neighbours; and the bits that differ over all pairs, by bit position, with the remainder.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does XOR find the value without a partner in a list where every other value appears twice?",
+      "options": [
+        {
+          "id": "a",
+          "text": "x ^ x = 0, x ^ 0 = x and the order does not matter, so every pair cancels wherever it is"
+        },
+        {
+          "id": "b",
+          "text": "Because XOR sorts the list"
+        },
+        {
+          "id": "c",
+          "text": "Because XOR counts the values"
+        },
+        {
+          "id": "d",
+          "text": "Because XOR only keeps the largest value"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "XOR is commutative and associative, two copies of a value XOR to 0, and XOR with 0 changes nothing. What is left is the single value."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the XOR of [5, 2, 5, 3, 2]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        },
+        {
+          "id": "d",
+          "text": "5"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The two 5s cancel and the two 2s cancel, and the 3 is left."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does XOR alone not find the single number when every other value appears three times?",
+      "options": [
+        {
+          "id": "a",
+          "text": "XOR is not associative"
+        },
+        {
+          "id": "b",
+          "text": "Three copies of a value XOR to the value, not to 0"
+        },
+        {
+          "id": "c",
+          "text": "XOR only works for positive numbers"
+        },
+        {
+          "id": "d",
+          "text": "Three copies cancel, but the single number does not"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "x ^ x ^ x = x, so each triple leaves one copy in the XOR, and the result mixes all the values."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "For [5, 3, 5, 5], how many of the numbers have bit 0 set, and what does that count mod 3 give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3 numbers, and 3 mod 3 = 0"
+        },
+        {
+          "id": "b",
+          "text": "4 numbers, and 4 mod 3 = 0"
+        },
+        {
+          "id": "c",
+          "text": "1 number, and 1 mod 3 = 1, but that is bit 1"
+        },
+        {
+          "id": "d",
+          "text": "4 numbers, and 4 mod 3 = 1: the single number has bit 0 set"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "5 = 101 and 3 = 011: bit 0 is set in 5, 3, 5 and 5, which is 4 numbers; 4 mod 3 = 1. The three 5s add 3, and the single 3 adds the 1."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why must a Single Number II program look at the bit position 31?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because bit 31 is always 1"
+        },
+        {
+          "id": "b",
+          "text": "Because numbers are stored from bit 31 down"
+        },
+        {
+          "id": "c",
+          "text": "A negative 32-bit answer has its sign bit set there"
+        },
+        {
+          "id": "d",
+          "text": "Because bit 31 counts the copies"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A negative number in 32-bit two's complement has bit 31 set. Looking at only the positions 0 to 30 would turn -5 into 2147483643."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In a + b = (a ^ b) + ((a & b) << 1), what does a ^ b stand for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The sum with every carry forgotten"
+        },
+        {
+          "id": "b",
+          "text": "The carries"
+        },
+        {
+          "id": "c",
+          "text": "The larger of the two numbers"
+        },
+        {
+          "id": "d",
+          "text": "The sum of the two numbers"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A position of a ^ b is 1 when exactly one of the two numbers has a 1 there: a sum without carries. Wikipedia: XOR of two integers is addition without carry."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is 12 ^ 10, and what is the carry (12 & 10) << 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "14 and 8"
+        },
+        {
+          "id": "b",
+          "text": "22 and 8"
+        },
+        {
+          "id": "c",
+          "text": "2 and 20"
+        },
+        {
+          "id": "d",
+          "text": "6 and 16"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "12 = 1100 and 10 = 1010. XOR: 0110 = 6. AND: 1000 = 8, shifted left once: 16. And 6 + 16 = 22 = 12 + 10."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Adding with XOR and carries, why does 2^30 - 1 plus 1 take 31 rounds?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because 2^30 - 1 is odd"
+        },
+        {
+          "id": "b",
+          "text": "The carry has to ripple through every bit, one place each round"
+        },
+        {
+          "id": "c",
+          "text": "Because XOR is slow for big numbers"
+        },
+        {
+          "id": "d",
+          "text": "Because 1 is not a power of two"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "2^30 - 1 is thirty 1 bits, and adding 1 makes a carry that moves one place left in each round, until it leaves the last 1."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the Interesting Array moves, what does a move never change?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The sum of the list"
+        },
+        {
+          "id": "b",
+          "text": "The number of items"
+        },
+        {
+          "id": "c",
+          "text": "The XOR of the whole list"
+        },
+        {
+          "id": "d",
+          "text": "The largest item"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "x ^ y ^ (the rest) = (x ^ y) ^ (the rest) because XOR is associative. A quantity that a move cannot change is an invariant."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Can the moves reduce [2, 4, 6] to a single 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes: 2 ^ 4 ^ 6 = 0"
+        },
+        {
+          "id": "b",
+          "text": "No: the list is too short"
+        },
+        {
+          "id": "c",
+          "text": "No: 2 ^ 4 ^ 6 is 12"
+        },
+        {
+          "id": "d",
+          "text": "Only if 6 is used first"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The XOR of the list is 2 ^ 4 ^ 6 = 6 ^ 6 = 0, so the last item is 0 whatever the order of the moves."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "About how many different lists does the search over XOR moves visit for 10 items whose XOR is not 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10"
+        },
+        {
+          "id": "b",
+          "text": "115,975 (the Bell number)"
+        },
+        {
+          "id": "c",
+          "text": "3,628,800"
+        },
+        {
+          "id": "d",
+          "text": "About 100"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The lists correspond to the ways of splitting the items into groups, each group's XOR being one item: 1, 2, 5, 15, 52, 203, 877, 4,140, 21,147, 115,975 for 1 to 10 items."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Where is the pair with the smallest XOR in a list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Between the smallest and the largest number"
+        },
+        {
+          "id": "b",
+          "text": "Between the two largest numbers"
+        },
+        {
+          "id": "c",
+          "text": "Between the first two items of the list"
+        },
+        {
+          "id": "d",
+          "text": "Between two neighbours of the sorted list"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "For a < b < c, b agrees with a or with c on the highest bit where a and c differ, so a ^ b or b ^ c is smaller than a ^ c."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the smallest XOR of a pair in [7, 2, 13, 5]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "7"
+        },
+        {
+          "id": "c",
+          "text": "5"
+        },
+        {
+          "id": "d",
+          "text": "10"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Sorted: 2, 5, 7, 13. The neighbours give 2 ^ 5 = 7, 5 ^ 7 = 2 and 7 ^ 13 = 10. The smallest is 2."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Different Bits Sum Pairwise, how many ordered pairs differ in a bit position where 1 of 3 numbers has a 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        },
+        {
+          "id": "d",
+          "text": "6"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "ones = 1 and zeros = 2: each 1 pairs with each 0, ones * zeros = 2 pairs, and in both orders 2 * 1 * 2 = 4."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the Different Bits Sum for [0, 3]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        },
+        {
+          "id": "d",
+          "text": "6"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "0 = 00 and 3 = 11 differ in 2 bits, and the ordered pairs are (0, 3) and (3, 0): 2 + 2 = 4. By position: two positions with 1 one and 1 zero each: 2 + 2."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is the remainder taken at each bit position in Different Bits Sum Pairwise?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2 * ones * zeros can reach 5 x 10^9, more than a 32-bit integer holds"
+        },
+        {
+          "id": "b",
+          "text": "Because ones and zeros are negative"
+        },
+        {
+          "id": "c",
+          "text": "Because the pairs are unordered"
+        },
+        {
+          "id": "d",
+          "text": "Because XOR gives a remainder"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "For n = 100,000, 2 * 50,000 * 50,000 = 5 * 10^9, and the sum over 30 positions is larger still."
+    }
+  ]
+}

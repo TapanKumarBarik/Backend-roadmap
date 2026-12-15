@@ -152,5 +152,34 @@ export const PLAY_MATHS = {
       return `At position ${st.i} the letter is ${word[st.i]}. ${first} The rank is now ${st.rank}.`;
     },
     done: (word, rank) => ` ${word} stands at place ${rank} in dictionary order: 1 plus the number of permutations that come before it.`
+  },
+
+  // lecture 38: adding with XOR and AND
+  carryAdd: {
+    choose: 'The sum',
+    unit: 'Round',
+    width: 8,
+    presets: [[11, 6], [5, 3], [7, 1], [45, 19]],
+    grid: 'The pair, in binary (the column is the bit position)',
+    rows: ['sum', 'carry'],
+    start: (a, b) => `Add ${a} and ${b} without +. A sum is the sum with every carry forgotten (a ^ b) plus the carries (a & b, moved one place left, to where they are added in). So replace the pair by (a ^ b, the carries) and repeat until no carry is left.`,
+    step: (st) => `Round ${st.round}: ${st.from[0]} ^ ${st.from[1]} = ${st.sum} (the carries forgotten), and ${st.from[0]} & ${st.from[1]} = ${st.both}, moved one place left, is ${st.carry}. The pair is now (${st.sum}, ${st.carry}).`,
+    done: (a, b, run) => ` The carry is 0, so the sum is ${run.value}: ${a} + ${b} = ${run.value}, after ${run.steps.length - 1} round${run.steps.length === 2 ? '' : 's'}.`
+  },
+
+  // lecture 38: the bits that differ, over all pairs, one bit position at a time
+  bitColumns: {
+    choose: 'The list',
+    unit: 'Step',
+    width: 4,
+    presets: [[1, 3, 5], [8, 1, 2, 15], [5, 5, 6]],
+    grid: 'The numbers in binary (the column is the bit position)',
+    ones: 'with a 1',
+    zeros: 'with a 0',
+    add: 'ordered pairs that differ here',
+    total: 'total so far',
+    start: (numbers) => `Take ${numbers.length} numbers. Two numbers differ in a bit position when exactly one has a 1 there. So go through the positions one at a time and count, in each, the pairs with a 1 and a 0.`,
+    step: (st) => `Bit ${st.bit}: ${st.ones} number${st.ones === 1 ? ' has' : 's have'} a 1 and ${st.zeros} ${st.zeros === 1 ? 'has' : 'have'} a 0. Each 1 pairs with each 0, in both orders: 2 × ${st.ones} × ${st.zeros} = ${st.add}. The total is ${st.total}.`,
+    done: (total) => ` All the positions are done: the numbers differ in ${total} places over all ordered pairs, counted without looking at any pair.`
   }
 };
