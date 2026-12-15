@@ -362,6 +362,26 @@ export const PLAYS = {
   'list-pointers': {
     kind: 'Step through',
     title: 'Changing the pointers of a linked list'
+  },
+  'rain-pointers': {
+    kind: 'Step through',
+    title: 'Rain water with two pointers'
+  },
+  'first-missing': {
+    kind: 'Step through',
+    title: 'Swapping each value to its own place'
+  },
+  'db-btree-vs-lsm': {
+    kind: 'Playground',
+    title: 'B-Tree vs. LSM-Tree write, read, and space amplification'
+  },
+  'db-isolation-anomalies': {
+    kind: 'Playground',
+    title: 'SQL isolation levels vs. concurrency anomalies'
+  },
+  'boe-capacity-calculator': {
+    kind: 'Playground',
+    title: 'Back-of-the-envelope QPS, bandwidth, and storage math'
   }
 };
 

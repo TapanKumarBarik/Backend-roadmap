@@ -96,8 +96,13 @@ export const PIECES = {
   'sd-deadline-budget': () => import('./widgets/sdDeadlineBudget.js'),
   'http-cors-preflight': () => import('./widgets/httpCorsPreflight.js'),
   'http-cache-revalidation': () => import('./widgets/httpCacheRevalidation.js'),
+  'db-btree-vs-lsm': () => import('./widgets/dbBtreeVsLsm.js'),
+  'db-isolation-anomalies': () => import('./widgets/dbIsolationAnomalies.js'),
+  'boe-capacity-calculator': () => import('./widgets/boeCapacityCalculator.js'),
   'subsequence-search': () => import('./widgets/subsequenceSearch.js'),
   'distinct-subsequences': () => import('./widgets/distinctSubsequences.js'),
   'queens-search': () => import('./widgets/queensBoard.js'),
-  'list-pointers': () => import('./widgets/listPointers.js')
+  'list-pointers': () => import('./widgets/listPointers.js'),
+  'rain-pointers': () => import('./widgets/rainPointers.js'),
+  'first-missing': () => import('./widgets/firstMissing.js')
 };
