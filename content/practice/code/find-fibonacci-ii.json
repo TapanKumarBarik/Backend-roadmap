@@ -1,0 +1,44 @@
+{
+  "title": "Find Fibonacci - II",
+  "topic": "math-and-bits",
+  "difficulty": "intermediate",
+  "module": "sde-program/04-advanced-dsa-1/10-recursion-1/README.md",
+  "description": "Find the Nth Fibonacci number modulo 10^9 + 7 for N up to 10^18, with a recursion that returns the pair (F(n), F(n + 1)) and halves n with the doubling identities.",
+  "related": [
+    {
+      "slug": "another-sequence-problem",
+      "why": "Another rule that calls itself, walked up from its first terms."
+    },
+    {
+      "slug": "implement-power-function",
+      "why": "The same halving of an exponent, for a power."
+    },
+    {
+      "slug": "find-factorial",
+      "why": "Another number defined by a recursion."
+    }
+  ],
+  "statement": "The Fibonacci numbers are `F(0) = 0`, `F(1) = 1` and `F(n) = F(n - 1) + F(n - 2)` for `n >= 2`: 0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55, ...\n\nWrite `fibonacci(n)` that returns `F(n)` **modulo `10**9 + 7`**.\n\n- `0 <= n <= 10**18`.\n- The rule as it stands makes about 1.6ⁿ calls, and walking up from `F(0)` takes `n` steps, which is 10¹⁸ for the largest input. Write a recursion that **halves `n`**.\n- If the pair `(a, b) = (F(k), F(k + 1))` is known, then `F(2k) = a * (2b - a)` and `F(2k + 1) = a * a + b * b`. The pair for `n` comes from the pair for `n // 2`.\n\n**Examples**\n\n```python\nfibonacci(10)      # 55\nfibonacci(90)      # 210345902    (F(90) = 2880067194370816120)\nfibonacci(0)       # 0\nfibonacci(10**18)  # 209783453\n```",
+  "starter": "def fibonacci(n):\n    \"\"\"F(n) modulo 10**9 + 7, with a recursion that halves n.\"\"\"\n    ...\n",
+  "tests": [
+    "P = 10**9 + 7",
+    "assert fibonacci(10) == 55",
+    "assert fibonacci(90) == 210345902",
+    "assert fibonacci(0) == 0",
+    "assert fibonacci(1) == 1",
+    "assert fibonacci(2) == 1",
+    "assert fibonacci(3) == 2",
+    "assert fibonacci(500) == 550656477",
+    "assert fibonacci(10**6) == 918091266",
+    "assert fibonacci(10**18) == 209783453",
+    "assert fibonacci(92) == 7540113804746346429 % P, \"F(92) is the biggest Fibonacci number below 2**63\"",
+    "a, b = 0, 1\nfor n in range(0, 800):\n    assert fibonacci(n) == a, f\"F({n})\"\n    a, b = b, (a + b) % P\na, b = 0, 1\nfor n in range(100001):\n    if n in (10**4, 12345, 99999, 100000):\n        assert fibonacci(n) == a, f\"F({n})\"\n    a, b = b, (a + b) % P\nfor n in (10**9, 10**9 + 1, 2 * 10**17 + 3, 10**18 - 1, 10**18):\n    left = (fibonacci(n - 1) * fibonacci(n + 1) - fibonacci(n) ** 2) % P\n    assert left == (-1) ** n % P, f\"Cassini at {n}\"\n    assert fibonacci(n + 2) == (fibonacci(n + 1) + fibonacci(n)) % P, f\"the rule at {n}\""
+  ],
+  "hints": [
+    "Write F(0) to F(10) by hand. How many calls does the rule F(n) = F(n - 1) + F(n - 2) make for n = 25? And how many steps would walking up take for n = 10**18?",
+    "Let the recursion return the pair (F(n), F(n + 1)). If you know the pair for k, can you write F(2k) and F(2k + 1) with a and b = F(k + 1)? Wikipedia has F(2k) = F(k) * (F(k + 1) + F(k - 1)).",
+    "With (a, b) = (F(k), F(k + 1)): F(2k) = a * (2b - a) and F(2k + 1) = a*a + b*b. For n = 2k return (F(2k), F(2k + 1)); for n = 2k + 1 return (F(2k + 1), F(2k) + F(2k + 1)). Take every result modulo 10**9 + 7 and recurse on n // 2."
+  ],
+  "solution": "def fibonacci(n):\n    mod = 10**9 + 7\n\n    def pair(k):\n        if k == 0:\n            return 0, 1\n        a, b = pair(k // 2)\n        c = a * (2 * b - a) % mod\n        d = (a * a + b * b) % mod\n        if k % 2 == 0:\n            return c, d\n        return d, (c + d) % mod\n\n    return pair(n)[0]\n",
+  "explanation": "**The idea.** The rule `F(n) = F(n - 1) + F(n - 2)` written as a recursion makes about 1.6ⁿ calls. Let the recursion return the **pair** `(F(n), F(n + 1))`: the pair for `n` comes from the pair for `n - 1` with one addition, so there is one call for each `n`. That is fine for small `n`, but for `n = 10**18` it is 10¹⁸ calls and a stack as deep.\n\n**Halve `n`.** If `(a, b) = (F(k), F(k + 1))` is known, then `F(2k) = a * (2b - a)` and `F(2k + 1) = a * a + b * b` (Wikipedia gives `F(2k) = F(k) * (F(k + 1) + F(k - 1))` and `F(2k - 1) = F(k)² + F(k - 1)²`, and `F(k - 1) = F(k + 1) - F(k)`). So the pair for `2k` is `(F(2k), F(2k + 1))`, and the pair for `2k + 1` is one more addition. The pair for `n` comes from the pair for `n // 2`: about `log2(n)` calls, 61 for `10**18`, with the same halving as the power function.\n\n**The remainders.** Everything is taken modulo `10**9 + 7`. In Python `2 * b - a` may be negative, and `%` of the product brings it back to `0 .. mod - 1`; in a language where `%` can be negative, move it up first.\n\n**Checking it.** The tests compare with walking up from `F(0)` for every `n` below 800 and for four larger values up to 100,000, and for the huge values they check **Cassini's identity**, `F(n - 1) * F(n + 1) - F(n)**2 = (-1)**n`, and the rule `F(n + 2) = F(n + 1) + F(n)`, neither of which uses the doubling formulas.\n\n**Complexity.** O(log n) calls and arithmetic operations, O(log n) stack. Mistakes to avoid: returning only `F(n)` (the doubling needs the pair), forgetting the remainder, and using the rule as it stands."
+}

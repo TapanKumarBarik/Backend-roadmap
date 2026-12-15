@@ -256,3 +256,50 @@ export function longDivisionSteps(a, b, width) {
   }
   return { steps, quotient, remainder: rest };
 }
+
+/**
+ * Fibonacci by doubling (lecture 40): the pair (F(k), F(k + 1)) for n comes from the pair for n // 2, so the calls go down n, n // 2, ... 0 and the pairs are made on the way back up, F(2k) = a (2b - a) and F(2k + 1) = a² + b² for the pair (a, b) of k.
+ * `levels` are the values of n from the top call to the bottom one. Step 0 has nothing worked out, step 1 is the base case (n = 0), and each later step works out one level, from the bottom to the top.
+ *
+ * @param {number} n small enough for the numbers to stay exact (up to 70)
+ */
+export function fibDoublingSteps(n) {
+  /** @type {number[]} */
+  const levels = [];
+  for (let k = n; ; k = Math.floor(k / 2)) {
+    levels.push(k);
+    if (k === 0) break;
+  }
+  const last = levels.length - 1;
+  /** @type {Array<{ level: number | null, n: number, from: [number, number] | null, c: number, d: number, odd: boolean, pair: [number, number] | null }>} */
+  const steps = [{ level: null, n, from: null, c: 0, d: 0, odd: false, pair: null }];
+  steps.push({ level: last, n: 0, from: null, c: 0, d: 0, odd: false, pair: [0, 1] });
+  let [a, b] = [0, 1];
+  for (let level = last - 1; level >= 0; level--) {
+    const c = a * (2 * b - a);
+    const d = a * a + b * b;
+    const odd = levels[level] % 2 === 1;
+    /** @type {[number, number]} */
+    const pair = odd ? [d, c + d] : [c, d];
+    steps.push({ level, n: levels[level], from: [a, b], c, d, odd, pair });
+    [a, b] = pair;
+  }
+  return { levels, steps, value: a, calls: levels.length };
+}
+
+/**
+ * The Gray code of n bits as i ^ (i >> 1) (lecture 41): for each i, the number shifted right once, the XOR, and the single bit that changed since the code before it, which is the number of zeros at the end of i in binary.
+ *
+ * @param {number} n
+ */
+export function grayXorSteps(n) {
+  /** @type {Array<{ i: number, shifted: number, gray: number, prev: number | null, bit: number | null }>} */
+  const steps = [];
+  for (let i = 0; i < 2 ** n; i++) {
+    const gray = i ^ (i >> 1);
+    const prev = i === 0 ? null : (i - 1) ^ ((i - 1) >> 1);
+    const bit = prev === null ? null : Math.log2(gray ^ prev);
+    steps.push({ i, shifted: i >> 1, gray, prev, bit });
+  }
+  return { steps };
+}

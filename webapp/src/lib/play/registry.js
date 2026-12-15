@@ -419,6 +419,14 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'Dividing with shifts: binary long division'
   },
+  'fib-doubling': {
+    kind: 'Step through',
+    title: 'Fibonacci by doubling: the pair for n from the pair for n // 2'
+  },
+  'gray-xor': {
+    kind: 'Step through',
+    title: 'The Gray code as i ^ (i >> 1), one bit changing each time'
+  },
   'db-btree-vs-lsm': {
     kind: 'Playground',
     title: 'B-Tree vs. LSM-Tree write, read, and space amplification'

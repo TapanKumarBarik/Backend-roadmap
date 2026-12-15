@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bitColumnSteps, bitCycleSteps, carryAddSteps, deleteOneSteps, longDivisionSteps, pairRemainderSteps, pascalRowSteps, permRankSteps, sieveSteps, smallestPrimeFactors, spfFactorSteps } from './numbers.js';
+import { bitColumnSteps, bitCycleSteps, carryAddSteps, fibDoublingSteps, grayXorSteps, deleteOneSteps, longDivisionSteps, pairRemainderSteps, pascalRowSteps, permRankSteps, sieveSteps, smallestPrimeFactors, spfFactorSteps } from './numbers.js';
 
 const slowPairs = (a, m) => {
   let count = 0;
@@ -203,5 +203,45 @@ test('binary long division agrees with whole-number division for every pair of s
     const run = longDivisionSteps(a, b, 7);
     assert.equal(run.quotient, Math.floor(a / b), `${a} / ${b}`);
     assert.equal(run.remainder, a % b, `${a} % ${b}`);
+  }
+});
+
+test('F(13) by doubling goes down 13, 6, 3, 1, 0 and back up through the pairs (0, 1), (1, 1), (2, 3), (8, 13), (233, 377), as the lecture prints', () => {
+  const run = fibDoublingSteps(13);
+  assert.deepEqual(run.levels, [13, 6, 3, 1, 0]);
+  assert.deepEqual(run.steps.slice(1).map((s) => s.pair), [[0, 1], [1, 1], [2, 3], [8, 13], [233, 377]]);
+  assert.deepEqual(run.steps.slice(1).map((s) => s.n), [0, 1, 3, 6, 13]);
+  assert.deepEqual(run.steps[5].from, [8, 13]);
+  assert.equal(run.steps[5].c, 144);
+  assert.equal(run.steps[5].d, 233);
+  assert.equal(run.value, 233);
+  assert.equal(run.calls, 5);
+});
+
+test('fast doubling agrees with adding up the Fibonacci numbers for every n up to 70, in about log2(n) calls', () => {
+  let [a, b] = [0, 1];
+  for (let n = 0; n <= 70; n++) {
+    const run = fibDoublingSteps(n);
+    assert.equal(run.value, a, `F(${n})`);
+    assert.deepEqual(run.steps[run.steps.length - 1].pair, [a, b], `pair for ${n}`);
+    assert.equal(run.calls, n === 0 ? 1 : Math.floor(Math.log2(n)) + 2, `calls for ${n}`);
+    [a, b] = [b, a + b];
+  }
+});
+
+test('the Gray code i ^ (i >> 1) goes 0, 1, 3, 2, 6, 7, 5, 4 for 3 bits, each code one bit from the one before, and the bit that changes is the number of zeros at the end of i', () => {
+  const run = grayXorSteps(3);
+  assert.deepEqual(run.steps.map((s) => s.gray), [0, 1, 3, 2, 6, 7, 5, 4]);
+  assert.deepEqual(run.steps.slice(1).map((s) => s.bit), [0, 1, 0, 2, 0, 1, 0]);
+  for (let n = 1; n <= 10; n++) {
+    const codes = grayXorSteps(n).steps;
+    assert.equal(new Set(codes.map((s) => s.gray)).size, 2 ** n, 'all different');
+    codes.slice(1).forEach((s) => {
+      const changed = s.gray ^ /** @type {number} */ (s.prev);
+      assert.equal(changed & (changed - 1), 0, 'a single bit is what changed');
+      let zeros = 0;
+      for (let x = s.i; x % 2 === 0; x /= 2) zeros++;
+      assert.equal(s.bit, zeros, `bit for i = ${s.i}`);
+    });
   }
 });

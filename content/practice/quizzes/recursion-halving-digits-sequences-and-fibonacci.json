@@ -1,0 +1,441 @@
+{
+  "title": "Recursion: halving, digits, sequences and Fibonacci",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/10-recursion-1/README.md",
+  "description": "The base case and the recursive case; halving the exponent of a power and counting its calls, and the mistake of asking for the half twice; the digit sum as a recursion and why digit sums keep the remainder mod 9, so that magic numbers are n % 9 == 1; a rule with three calls, memoization and the loop with three variables; the Fibonacci pair, fast doubling and its 61 calls for n = 10^18; and printing before or after the call.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the two parts that every recursion needs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A loop and a counter"
+        },
+        {
+          "id": "b",
+          "text": "A table and a stack"
+        },
+        {
+          "id": "c",
+          "text": "A base case that answers directly, and a recursive case that calls on something smaller"
+        },
+        {
+          "id": "d",
+          "text": "A print before and a print after"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Without the base case the calls never stop, and without a call on something smaller it is not a recursion."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many calls does power(x, 100, d) make, halving the exponent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8"
+        },
+        {
+          "id": "b",
+          "text": "7"
+        },
+        {
+          "id": "c",
+          "text": "100"
+        },
+        {
+          "id": "d",
+          "text": "50"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The exponents are 100, 50, 25, 12, 6, 3, 1, 0: eight calls, one more than the number of bits of 100."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does a power function that computes the half twice, power(x, n // 2) * power(x, n // 2), lose the benefit of halving?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It computes the wrong power"
+        },
+        {
+          "id": "b",
+          "text": "The calls double at every level, so there are about n of them"
+        },
+        {
+          "id": "c",
+          "text": "It needs a bigger base case"
+        },
+        {
+          "id": "d",
+          "text": "The remainder is not taken"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each call makes two calls for the half, so level k has 2^k calls and the total is proportional to n. The half must be asked for once and kept."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the base case of power(x, n, d), and why is it 1 % d and not 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "n = 1, because x to the 1 is x"
+        },
+        {
+          "id": "b",
+          "text": "n = 0, because d is always above 1"
+        },
+        {
+          "id": "c",
+          "text": "x = 0, because 0 to any power is 0"
+        },
+        {
+          "id": "d",
+          "text": "n = 0, and 1 % d is 0 when d is 1"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Any number to the power 0 is 1, and every answer is a remainder modulo d. For d = 1 every remainder is 0."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is digit_sum(305)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "35"
+        },
+        {
+          "id": "b",
+          "text": "8"
+        },
+        {
+          "id": "c",
+          "text": "305"
+        },
+        {
+          "id": "d",
+          "text": "5"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "digit_sum(305) = 5 + digit_sum(30) = 5 + (0 + digit_sum(3)) = 5 + 3 = 8, in 4 calls: 305, 30, 3 and 0."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does a digit sum keep the remainder of a number modulo 9?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10 leaves the remainder 1 modulo 9, so every power of 10 does, and a digit d at that place is d more than a multiple of 9"
+        },
+        {
+          "id": "b",
+          "text": "Because 9 is the biggest digit"
+        },
+        {
+          "id": "c",
+          "text": "Because digits are added from the right"
+        },
+        {
+          "id": "d",
+          "text": "Because 9 divides every power of 10"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "10 = 9 + 1, 100 = 99 + 1, and so on. The value of the number is the digits plus multiples of 9."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which of these numbers is magic (repeated digit sums end in 1)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "99"
+        },
+        {
+          "id": "b",
+          "text": "29"
+        },
+        {
+          "id": "c",
+          "text": "55"
+        },
+        {
+          "id": "d",
+          "text": "36"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "55 leaves the remainder 1 modulo 9 and 55 → 10 → 1. 99 and 36 leave 0 (they end in 9), and 29 leaves 2 (it ends in 2)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "For a number that is a multiple of 9, what single digit do the repeated digit sums end in?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "9"
+        },
+        {
+          "id": "c",
+          "text": "1"
+        },
+        {
+          "id": "d",
+          "text": "3"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The digital root of n above 0 is 1 + (n - 1) % 9, which is 9 for a multiple of 9, never 0."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "About how many calls does the rule f(n) = f(n - 1) + f(n - 2) + f(n - 3) + n make when it is written as it stands, for n = 25?",
+      "options": [
+        {
+          "id": "a",
+          "text": "25"
+        },
+        {
+          "id": "b",
+          "text": "About 75"
+        },
+        {
+          "id": "c",
+          "text": "About 600"
+        },
+        {
+          "id": "d",
+          "text": "About 2.7 million"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each call makes three more, and the calls grow by about 1.84 for each n: 2,700,421 calls for n = 25."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does memoization do to that recursion?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each term is worked out once and looked up afterwards, so there are about 3n calls"
+        },
+        {
+          "id": "b",
+          "text": "It makes the stack shallower"
+        },
+        {
+          "id": "c",
+          "text": "It replaces the recursion by a loop"
+        },
+        {
+          "id": "d",
+          "text": "It removes the base case"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "f(25) takes 70 calls instead of 2,700,421. The stack is still n deep, which is why a million terms need a loop."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A term of f needs only the three terms before it. What is the finished program?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A recursion with a table of n entries"
+        },
+        {
+          "id": "b",
+          "text": "A recursion that halves n"
+        },
+        {
+          "id": "c",
+          "text": "A loop that keeps three variables and slides them along: n steps and O(1) memory"
+        },
+        {
+          "id": "d",
+          "text": "A matrix of size n by n"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "a, b, c = b, c, a + b + c + k, for k from 3 to n. No table and no stack."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does the Fibonacci recursion return in the pair version?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The two calls it still has to make"
+        },
+        {
+          "id": "b",
+          "text": "F(n) and the number of calls"
+        },
+        {
+          "id": "c",
+          "text": "F(n) and F(n - 2)"
+        },
+        {
+          "id": "d",
+          "text": "The pair (F(n), F(n + 1))"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The pair for n comes from the pair for n - 1 with one addition, so there is one call for each n."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "The pair for 5 is (F(5), F(6)) = (5, 8). What is F(10)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "55"
+        },
+        {
+          "id": "b",
+          "text": "40"
+        },
+        {
+          "id": "c",
+          "text": "89"
+        },
+        {
+          "id": "d",
+          "text": "64"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "F(2k) = a * (2b - a) = 5 * (16 - 5) = 55. (And F(11) = a² + b² = 25 + 64 = 89.)"
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "About how many calls does Fibonacci by doubling make for n = 10^18?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10^18"
+        },
+        {
+          "id": "b",
+          "text": "61"
+        },
+        {
+          "id": "c",
+          "text": "10^9"
+        },
+        {
+          "id": "d",
+          "text": "1,000"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The calls go n, n // 2, n // 4, ... 0: one for each of the 60 bits of 10^18, and the base case."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A recursion prints its argument after the recursive call. In which order are the items printed, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In order, because the first call prints first"
+        },
+        {
+          "id": "b",
+          "text": "Sorted, because the stack sorts them"
+        },
+        {
+          "id": "c",
+          "text": "In reverse, because the last call returns first"
+        },
+        {
+          "id": "d",
+          "text": "In reverse, because the first call is the last to start"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The calls go down one by one, and the prints happen as they return, so the last item is printed first. A print before the call prints in order."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does print_reverse use an index and not a slice of the text?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A slice copies the rest of the text at every call, which costs about n squared characters"
+        },
+        {
+          "id": "b",
+          "text": "A slice cannot be empty"
+        },
+        {
+          "id": "c",
+          "text": "An index is needed for the base case"
+        },
+        {
+          "id": "d",
+          "text": "Slices do not work on a stack"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "text[1:] copies n - 1 characters, then n - 2, and so on: n² / 2 characters in all, where an index copies nothing."
+    }
+  ]
+}

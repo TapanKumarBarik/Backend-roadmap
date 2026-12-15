@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 565,
-    "exists": 195
+    "todo": 564,
+    "exists": 196
   },
   "problems": [
     {
@@ -5288,8 +5288,8 @@
       "companies": [],
       "description": "Find the Nth Fibonacci number using recursion (second variant).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "find-fibonacci-ii",
+      "status": "exists"
     },
     {
       "slug": "first-depth-first-search",

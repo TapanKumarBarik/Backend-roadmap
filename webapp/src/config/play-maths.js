@@ -213,5 +213,40 @@ export const PLAY_MATHS = {
     start: (a, b) => `Divide ${a} by ${b} without × or ÷. The answer is a sum of pieces ${b} × 2^k. Try the pieces from the biggest to the smallest: if a piece fits in what is left, take it away and the answer has that bit.`,
     step: (st, b) => `k = ${st.k}: the piece is ${b} × 2^${st.k} = ${st.piece}. ${st.fits ? `It fits in ${st.before}: take it away, ${st.rest} is left, and bit ${st.k} of the answer is 1.` : `It is more than ${st.before}, so it does not fit: bit ${st.k} of the answer is 0.`}`,
     done: (a, b, run) => ` The bits are set where a piece fitted: the answer is ${run.quotient}, and ${run.remainder} is left over: ${a} = ${b} × ${run.quotient} + ${run.remainder}.`
+  },
+
+  // lecture 40: Fibonacci by doubling
+  fibDoubling: {
+    choose: 'Find',
+    unit: 'Level',
+    presets: [10, 13, 25, 40],
+    levels: 'The calls, from the top: n, then n // 2, ... down to 0',
+    pair: 'the pair (F(n), F(n + 1))',
+    start: (n) => `Find F(${n}) by halving n. The pair (F(k), F(k + 1)) for a number comes from the pair for half of it, so the calls go down by halving until n is 0, and the pairs are worked out on the way back up.`,
+    base: 'n = 0: nothing is left to halve. The pair is (F(0), F(1)) = (0, 1).',
+    step: (st) => {
+      const [a, b] = st.from;
+      const k = (st.n - (st.odd ? 1 : 0)) / 2;
+      const rule = `F(${2 * k}) = ${a} × (2 × ${b} − ${a}) = ${st.c} and F(${2 * k + 1}) = ${a}² + ${b}² = ${st.d}`;
+      return st.odd
+        ? `n = ${st.n}: the pair for ${k} is (${a}, ${b}), so ${rule}. ${st.n} is odd, ${st.n} = 2 × ${k} + 1, so the pair for ${st.n} is (${st.d}, ${st.c} + ${st.d}) = (${st.pair[0]}, ${st.pair[1]}).`
+        : `n = ${st.n}: the pair for ${k} is (${a}, ${b}), so ${rule}. ${st.n} is even, ${st.n} = 2 × ${k}, so the pair for ${st.n} is (${st.c}, ${st.d}).`;
+    },
+    done: (n, run) => ` F(${n}) = ${run.value}, after ${run.calls} call${run.calls === 1 ? '' : 's'}: about log2(n) of them, where adding one term at a time takes n.`
+  },
+
+  // lecture 41: the Gray code as i ^ (i >> 1)
+  grayXor: {
+    choose: 'Bits',
+    unit: 'Number',
+    presets: [3, 4],
+    grid: 'i, i shifted right once, and their XOR (the column is the bit position)',
+    rows: ['i', 'i >> 1', 'gray'],
+    code: 'the Gray code of i',
+    changed: 'bit that changed',
+    start: (n) => `The Gray code of ${n} bits, for i from 0 to ${2 ** n - 1}: the code of i is i ^ (i >> 1), the number XOR itself shifted right once. Every code differs from the one before it in exactly one bit.`,
+    first: 'i = 0: 0 ^ 0 = 0. The first code is 0.',
+    step: (st, w) => `i = ${st.i.toString(2).padStart(w, '0')}, shifted right ${st.shifted.toString(2).padStart(w, '0')}, XOR ${st.gray.toString(2).padStart(w, '0')} = ${st.gray}. The code before it was ${st.prev.toString(2).padStart(w, '0')}: only bit ${st.bit} changed, and ${st.bit} is the number of zeros at the end of ${st.i} in binary.`,
+    done: (n) => ` All ${2 ** n} codes are different, and each is one bit from the last: the same list as building it by reflection, with one formula for any i.`
   }
 };

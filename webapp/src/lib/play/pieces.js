@@ -121,5 +121,7 @@ export const PIECES = {
   'carry-add': () => import('./widgets/carryAdd.js'),
   'bit-columns': () => import('./widgets/bitColumns.js'),
   'bit-cycles': () => import('./widgets/bitCycles.js'),
-  'long-division': () => import('./widgets/longDivision.js')
+  'long-division': () => import('./widgets/longDivision.js'),
+  'fib-doubling': () => import('./widgets/fibDoubling.js'),
+  'gray-xor': () => import('./widgets/grayXor.js')
 };

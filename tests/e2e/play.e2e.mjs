@@ -1240,6 +1240,27 @@ test('lecture 39: the 1 bits of 0 to 6 are 3, 3, 3, 0 by bit position (9 in all)
   await context.close();
 });
 
+test('lecture 40: F(13) by doubling goes down 13, 6, 3, 1, 0 and back up through the pairs to (233, 377)', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const doubling = await piece(page, 'fib-doubling');
+  const rows = () => doubling.locator('.fd__row').allInnerTexts();
+  assert.deepEqual((await rows()).map((r) => r.split('\n')[0]), ['n = 10', 'n = 5', 'n = 2', 'n = 1', 'n = 0']);
+  assert.match(await caption(doubling), /Find F\(10\) by halving n\./);
+  await next(doubling);
+  assert.match(await caption(doubling), /n = 0: nothing is left to halve\. The pair is \(F\(0\), F\(1\)\) = \(0, 1\)\./);
+  await next(doubling);
+  assert.match(await caption(doubling), /n = 1: the pair for 0 is \(0, 1\), so F\(0\) = 0 × \(2 × 1 − 0\) = 0 and F\(1\) = 0² \+ 1² = 1\. 1 is odd, 1 = 2 × 0 \+ 1, so the pair for 1 is \(1, 0 \+ 1\) = \(1, 1\)\./);
+  assert.match(await finish(page, doubling), /F\(10\) = 55, after 5 calls/);
+  assert.deepEqual((await rows()).map((r) => r.split('\n')[1]), ['(55, 89)', '(5, 8)', '(1, 2)', '(1, 1)', '(0, 1)']);
+  await doubling.getByRole('button', { name: 'F(13)', exact: true }).click();
+  assert.match(await finish(page, doubling), /F\(13\) = 233, after 5 calls/);
+  assert.equal(await doubling.locator('.ar__n').innerText(), '(233, 377)');
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

@@ -28,3 +28,10 @@
 @media (max-width: 640px) {
   #content .lec-play .rc__input { width: 64px; }
 }
+
+/* Fibonacci by doubling: the calls from the top, each with its pair once it is worked out (lecture 40) */
+#content .lec-play .fd { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+#content .lec-play .fd__row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; border: 2px solid var(--border-strong); background: var(--bg-raised); font: 700 14px var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .fd__row.is-now { background: var(--area); border-color: var(--area); color: var(--area-fg); }
+#content .lec-play .fd__row.is-done { background: var(--area-tint); border-color: var(--area); }
+#content .lec-play .fd__row.is-open { color: var(--fg-muted); }
