@@ -194,6 +194,16 @@
       ]
     },
     {
+      "term": "Bias",
+      "group": "stats",
+      "definition": "A systematic gap between an estimate and the truth that stays however large the sample is, because of how the rows got into the data.",
+      "lesson": "ml/11-probability-and-statistics-for-ml/00-from-samples-to-populations",
+      "related": [
+        "Sampling error",
+        "Selection bias"
+      ]
+    },
+    {
       "term": "Bias-variance tradeoff",
       "group": "ml",
       "definition": "Simple models err by being too rigid (bias); flexible models err by chasing noise (variance). The best model balances the two.",
@@ -970,6 +980,17 @@
       ]
     },
     {
+      "term": "Margin of error",
+      "group": "stats",
+      "definition": "Half the width of a confidence interval: the amount added to and taken from the estimate. For a share near 50% at 95% it is about 1 / sqrt(n).",
+      "formula": "margin = 1.96 * SE",
+      "lesson": "ml/11-probability-and-statistics-for-ml/00-from-samples-to-populations",
+      "related": [
+        "Standard error",
+        "Confidence interval"
+      ]
+    },
+    {
       "term": "Maximum likelihood estimation",
       "group": "stats",
       "definition": "Choosing the parameter values that make the observed data most probable. Many familiar losses, such as squared error, come from it.",
@@ -1078,6 +1099,15 @@
       ]
     },
     {
+      "term": "Non-response bias",
+      "group": "stats",
+      "definition": "When people who were asked but did not answer differ from those who did, so the answers do not represent the group that was asked.",
+      "lesson": "ml/11-probability-and-statistics-for-ml/00-from-samples-to-populations",
+      "related": [
+        "Selection bias"
+      ]
+    },
+    {
       "term": "Normal distribution",
       "group": "stats",
       "definition": "The bell curve, fixed by its mean and standard deviation. Sums of many small independent effects tend to look like it.",
@@ -1183,6 +1213,16 @@
       "related": [
         "Data leakage",
         "Training-serving skew"
+      ]
+    },
+    {
+      "term": "Population",
+      "group": "stats",
+      "definition": "Everyone or everything you want a statement about, such as all customers next quarter, not only those in the database today.",
+      "lesson": "ml/11-probability-and-statistics-for-ml/00-from-samples-to-populations",
+      "related": [
+        "Sample",
+        "Sampling frame"
       ]
     },
     {
@@ -1437,12 +1477,42 @@
       ]
     },
     {
+      "term": "Sample",
+      "group": "stats",
+      "definition": "The part of a population you actually measured. An estimate from a sample speaks for the group it was drawn from, which may not be the whole population.",
+      "lesson": "ml/11-probability-and-statistics-for-ml/00-from-samples-to-populations",
+      "related": [
+        "Population",
+        "Sampling error"
+      ]
+    },
+    {
       "term": "Sample ratio mismatch",
       "group": "stats",
       "definition": "When the real split of users between variants differs from the planned one. It signals a bug that makes the experiment's result untrustworthy.",
       "lesson": "ml/10-mlops-serving-drift-and-experimentation/08-online-experimentation-ab-testing-and-guardrails",
       "related": [
         "A/B test"
+      ]
+    },
+    {
+      "term": "Sampling error",
+      "group": "stats",
+      "definition": "The luck of which rows were drawn: another sample of the same kind would give a slightly different estimate. It shrinks as the sample grows.",
+      "lesson": "ml/11-probability-and-statistics-for-ml/00-from-samples-to-populations",
+      "related": [
+        "Standard error",
+        "Bias"
+      ]
+    },
+    {
+      "term": "Sampling frame",
+      "group": "stats",
+      "definition": "The list a sample is drawn from. People who are not on it can never be picked, whatever the sample size.",
+      "lesson": "ml/11-probability-and-statistics-for-ml/00-from-samples-to-populations",
+      "related": [
+        "Population",
+        "Selection bias"
       ]
     },
     {
@@ -1458,8 +1528,19 @@
       "term": "Selection bias",
       "group": "data",
       "definition": "When the rows you have are not a fair sample of the cases you care about, for example only the customers who stayed long enough to answer a survey.",
+      "lesson": "ml/11-probability-and-statistics-for-ml/00-from-samples-to-populations",
       "related": [
-        "Data leakage"
+        "Non-response bias",
+        "Survivorship bias"
+      ]
+    },
+    {
+      "term": "Selective labels",
+      "group": "stats",
+      "definition": "When the outcome is observed only for some cases, such as repayment known only for approved loans, so a model is evaluated on the cases it already liked.",
+      "lesson": "ml/11-probability-and-statistics-for-ml/00-from-samples-to-populations",
+      "related": [
+        "Selection bias"
       ]
     },
     {
@@ -1515,6 +1596,7 @@
       "group": "stats",
       "definition": "How much a statistic such as the mean would change from one sample to the next. It shrinks as the sample grows.",
       "formula": "SE of the mean = std / sqrt(n)",
+      "lesson": "ml/11-probability-and-statistics-for-ml/00-from-samples-to-populations",
       "related": [
         "Confidence interval",
         "Standard deviation"
@@ -1568,6 +1650,15 @@
       "lesson": "ml/03-linear-models-and-svm/07-support-vector-machines-and-max-margin",
       "related": [
         "Kernel trick"
+      ]
+    },
+    {
+      "term": "Survivorship bias",
+      "group": "stats",
+      "definition": "When only the cases that survived a filter are visible, such as studying the customers who stayed to learn why customers leave.",
+      "lesson": "ml/11-probability-and-statistics-for-ml/00-from-samples-to-populations",
+      "related": [
+        "Selection bias"
       ]
     },
     {
