@@ -395,6 +395,14 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'Factorizing a number from the smallest prime factor table'
   },
+  'pascal-row': {
+    kind: 'Step through',
+    title: "C(n, r) with one row of Pascal's triangle, updated in place"
+  },
+  'perm-rank': {
+    kind: 'Step through',
+    title: 'The rank of a word among its permutations, position by position'
+  },
   'db-btree-vs-lsm': {
     kind: 'Playground',
     title: 'B-Tree vs. LSM-Tree write, read, and space amplification'
@@ -414,6 +422,18 @@ export const PLAYS = {
   'cache-stampede-guard': {
     kind: 'Playground',
     title: 'Cache stampede protection: None vs. Singleflight vs. Jittered TTL'
+  },
+  'queueing-utilization': {
+    kind: 'Playground',
+    title: 'M/M/1 queueing utilization vs. tail wait time'
+  },
+  'quorum-rw-calculator': {
+    kind: 'Playground',
+    title: 'Dynamo N / W / R quorum overlap and fault tolerance'
+  },
+  'kafka-partition-lag': {
+    kind: 'Playground',
+    title: 'Kafka partitions vs. consumer group parallelism'
   }
 };
 
