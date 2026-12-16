@@ -1,7 +1,7 @@
 # Module 07: Polars LazyFrames and DuckDB for Larger-Than-Memory Tabular Data
 
 > **Prerequisites:** [Module 06: Data Cleaning: Missingness, Duplicates, Strings, Dates, and Outliers](../06-data-cleaning-missing-values-and-outliers/README.md).  
-> **Estimated Reading Time:** 40 minutes  
+> **Estimated Time:** 75–90 minutes with the lab and the programs  
 > **Target Audience:** Engineers whose tables have outgrown `pd.read_csv` on a laptop, and who need the bigger tool to give the same answer
 
 > [!TIP]
@@ -12,6 +12,138 @@
 ## Why This Matters
 
 pandas loads a whole table into memory and then works on it, usually with several temporary copies. On ten million rows that is over a gigabyte; on a billion it is impossible. Polars' lazy API and DuckDB read files column by column, skip what the query does not need, use every core, and in DuckDB's case spill to disk when memory runs out. The speed matters less than two other things: whether the job **finishes**, and whether it gives the **same answer** as the code it replaces. Section 3 is a public-health reporting failure in which a size limit in a data pipeline left thousands of positive test results out of the daily figures.
+
+---
+
+## Build It Up: From a Photograph to a Table, and What a Reader Can Skip
+
+The table in this section is a real one with no made-up values: the sample photograph `china.jpg` that ships with scikit-learn (640 by 427 pixels, released by its photographer under a Creative Commons licence), written as one row per pixel with the columns `x`, `y`, `r`, `g` and `b`. That is 273,280 rows. The question is small on purpose: what is the mean red value of the top 31 rows of the photograph (y from 0 to 30)?
+
+### By Hand: Which Parts of the File Can Hold an Answer?
+
+A Parquet file is cut into **row groups**, here of 10,000 rows each (28 groups; the last has 3,280). For every column the file stores the minimum and the maximum of each group. The pixels are stored row by row, so a group of 10,000 pixels covers about 15.6 rows of the photograph: group 0 holds y from 0 to 15, group 1 from 15 to 31, group 2 from 31 to 46, and so on up to 426.
+
+**Pause here.** Using only those ranges, how many of the 28 groups can contain a pixel with y of at most 30?
+
+<details><summary>Check your answer</summary>
+
+Two: groups 0 and 1. Group 2 starts at y = 31, so none of its rows can match, and neither can any later group. The program below reads the real minima and maxima from the file and gets the same count: 2 of 28.
+
+</details>
+
+### The Slow Way: Read Everything, Then Filter
+
+pandas can read the whole file, filter, and average. It decodes all 1,366,400 values (273,280 rows times 5 columns) to keep 19,840 rows of a single column. On a table this small it takes a blink, so nothing seems wrong; the cost is that the work grows with the table, not with the question. Workflow 4 measures that as the table grows.
+
+### One Change at a Time: Let the Reader Skip
+
+Describe the query lazily instead (`scan_parquet`, `filter`, `select`, `collect`). The plan shows `PROJECT 2/5 COLUMNS` (only `y`, for the filter, and `r`) and a `SELECTION` inside the scan, and with `POLARS_VERBOSE=1` the reader reports that it read 2 of 28 row groups. That is at most 20,000 rows times 2 columns, 40,000 values, against 1,366,400: about 3%. Polars, DuckDB and NumPy on the array itself all give 211.3197.
+
+```python
+"""Build-up ladder on a real table: the sample photograph china.jpg that ships with scikit-learn, written as one row per pixel (x, y, r, g, b), in Parquet row
+groups of 10,000 rows. Question: the mean red value of the top 31 rows of the photograph (y between 0 and 30)."""
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+import duckdb
+import numpy as np
+import pandas as pd
+import polars as pl
+import pyarrow.parquet as pq
+from sklearn.datasets import load_sample_image
+
+image = load_sample_image("china.jpg")
+height, width, _ = image.shape
+yy, xx = np.indices((height, width))
+table = pl.DataFrame({"x": xx.ravel().astype(np.int16), "y": yy.ravel().astype(np.int16),
+                      "r": image[..., 0].ravel(), "g": image[..., 1].ravel(), "b": image[..., 2].ravel()})
+path = pathlib.Path(tempfile.mkdtemp()) / "china.parquet"
+table.write_parquet(path, row_group_size=10_000, statistics=True)
+meta = pq.ParquetFile(path).metadata
+print(f"photograph {width} x {height} pixels -> {meta.num_rows:,} rows x {meta.num_columns} columns, {meta.num_row_groups} row groups, {path.stat().st_size / 1e6:.2f} MB")
+
+print("\n== by hand: which row groups can hold a row with y <= 30? ==")
+need = 0
+for g in range(meta.num_row_groups):
+    stats = meta.row_group(g).column(1).statistics            # column 1 is y: Parquet stores its minimum and maximum per row group
+    can = stats.min <= 30
+    need += can
+    if g < 4 or can:
+        print(f"  group {g:2d}: {meta.row_group(g).num_rows:6,} rows, y from {stats.min} to {stats.max} -> {'must read' if can else 'skip'}")
+ranges = [(meta.row_group(g).column(1).statistics.min, meta.row_group(g).column(1).statistics.max) for g in range(meta.num_row_groups)]
+print("  y range of every group:", " ".join(f"{lo}-{hi}" for lo, hi in ranges))
+print(f"  {need} of {meta.num_row_groups} groups must be read; the other {meta.num_row_groups - need} cannot hold a match")
+
+print("\n== the slow way: read everything, then filter ==")
+everything = pd.read_parquet(path)
+top = everything[everything["y"] <= 30]
+print(f"  decoded {everything.shape[0] * everything.shape[1]:,} values ({everything.shape[0]:,} rows x {everything.shape[1]} columns) to keep {len(top):,} rows of 1 column")
+print(f"  mean red of the top 31 rows: {top['r'].mean():.4f}")
+
+print("\n== one change at a time: let the reader skip ==")
+query = pl.scan_parquet(path).filter(pl.col("y") <= 30).select(pl.col("r").mean())
+print(query.explain().replace(str(path).replace("\\", "/"), "china.parquet"))
+print(f"  Polars:  {query.collect().item():.4f}")
+sql = f"SELECT avg(r) FROM '{path.as_posix()}' WHERE y <= 30"
+print(f"  DuckDB:  {duckdb.sql(sql).fetchall()[0][0]:.4f}")
+print(f"  NumPy on the array itself: {image[:31, :, 0].mean():.4f}")
+env = dict(os.environ, POLARS_VERBOSE="1")
+code = f"import polars as pl; pl.scan_parquet(r'{path}').filter(pl.col('y') <= 30).select(pl.col('r').mean()).collect()"
+log = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env).stderr.splitlines()
+for line in log:
+    if "project:" in line or "Predicate pushdown" in line:
+        print("  reader says:", line.split("]: ", 1)[1].split(", pre_slice")[0])
+```
+
+**Observed output (Python 3.13.14, pandas 3.1.2, Polars 2.2.0, DuckDB 2.0.1, PyArrow 26.0.1):**
+
+```text
+photograph 640 x 427 pixels -> 273,280 rows x 5 columns, 28 row groups, 0.74 MB
+
+== by hand: which row groups can hold a row with y <= 30? ==
+  group  0: 10,000 rows, y from 0 to 15 -> must read
+  group  1: 10,000 rows, y from 15 to 31 -> must read
+  group  2: 10,000 rows, y from 31 to 46 -> skip
+  group  3: 10,000 rows, y from 46 to 62 -> skip
+  y range of every group: 0-15 15-31 31-46 46-62 62-78 78-93 93-109 109-124 125-140 140-156 156-171 171-187 187-203 203-218 218-234 234-249 250-265 265-281 281-296 296-312 312-328 328-343 343-359 359-374 375-390 390-406 406-421 421-426
+  2 of 28 groups must be read; the other 26 cannot hold a match
+
+== the slow way: read everything, then filter ==
+  decoded 1,366,400 values (273,280 rows x 5 columns) to keep 19,840 rows of 1 column
+  mean red of the top 31 rows: 211.3197
+
+== one change at a time: let the reader skip ==
+SELECT [col("r").mean()]
+  simple π 1/1 ["r"]
+    Parquet SCAN [china.parquet]
+    PROJECT 2/5 COLUMNS
+    SELECTION: col("y") <= 30
+    ESTIMATED ROWS: 273280
+  Polars:  211.3197
+  DuckDB:  211.3197
+  NumPy on the array itself: 211.3197
+  reader says: project: 2 / 5
+  reader says: Predicate pushdown: reading 2 / 28 row groups
+```
+
+![Each of 28 row groups holds a band of y values, for example 0 to 15, 15 to 31 and 31 to 46. For the filter y at most 30 only the first two bands reach the filter, so 2 of 28 row groups are read and 26 are skipped.](images/row-group-ranges.svg)
+
+### Try It: Filter a Parquet File and Watch the Row Groups
+
+The same photograph table, stored two ways (in photograph order, and sorted by red) with row groups of three sizes. Choose a column to filter on, a range, and the columns the query asks for. The boxes are the row groups; dark ones are read, light ones are skipped because their stored minimum and maximum rule out a match. The statistics and the pixel counts in the widget were read back from real Parquet files written by Polars; the reader's behaviour in the widget is the rule "skip a group if its range cannot contain a match", which Workflow 6 checks against Polars.
+
+<!-- play: row-group-lab -->
+
+Things to try:
+
+- **The first setting: y from 0 to 30, ask for red.** 2 of 28 groups are read and 40,000 values are decoded, 2.9% of the 1,366,400 in the table.
+- **Row group size.** With groups of 5,000 rows it is 4 of 55 groups (still 20,000 rows); with 40,000 rows it is 1 of 7 groups but 40,000 rows are decoded, to find 19,840 that match. Bigger groups mean fewer, cruder statistics.
+- **Filter on x from 0 to 50.** All 28 groups are read: every group of 10,000 pixels covers 15 or more full photograph rows, so each holds x from 0 to 639 and its range rules nothing out. Only the column choice saves work here (2 of 5 columns, 40.0%).
+- **Sorted by red, filter red from 250 to 255.** 2 of 28 groups, 13,280 values (1.0%), for 5,408 matching pixels. In photograph order the same filter reads 27 groups. Then filter on y in the sorted file: 19 of 28, because sorting by red scrambled the photograph order.
+- **Tick all five columns** with y from 0 to 30: 2 groups, but 100,000 values (7.3%): choosing columns matters as much as skipping groups.
 
 ---
 
@@ -434,7 +566,7 @@ What to notice:
 
 ---
 
-## 5. Practical Hands-On Verification Workflows (Python 3.13, pandas 3.1.1, Polars 2.1.0, DuckDB 2.0.0)
+## 5. Practical Hands-On Verification Workflows (Python 3.13, pandas 3.1.2, Polars 2.2.0, DuckDB 2.0.1)
 
 ### Workflow 1: One Question, Ten Million Rows, Four Ways
 
@@ -521,11 +653,11 @@ print(query.explain().replace(str(path).replace("\\", "/"), "orders.parquet"))
 10,000,000 rows, 7 columns, Parquet file 94 MB
 question: total paid amount per city in March
 
-  imports only (baseline)    0.00 s  peak memory    110 MB
-  pandas, whole file         0.50 s  peak memory   1437 MB  Lima 8,469,957.50
-  pandas, columns + filters  0.14 s  peak memory    465 MB  Lima 8,469,957.50
-  Polars LazyFrame           0.02 s  peak memory    208 MB  Lima 8,469,957.50
-  DuckDB SQL                 0.07 s  peak memory    217 MB  Lima 8,469,957.50
+  imports only (baseline)    0.00 s  peak memory    111 MB
+  pandas, whole file         0.58 s  peak memory   1431 MB  Lima 8,469,957.50
+  pandas, columns + filters  0.13 s  peak memory    468 MB  Lima 8,469,957.50
+  Polars LazyFrame           0.05 s  peak memory    207 MB  Lima 8,469,957.50
+  DuckDB SQL                 0.07 s  peak memory    221 MB  Lima 8,469,957.50
 
 the plan Polars runs (read from the bottom up):
 AGGREGATE[maintain_order: false]
@@ -539,8 +671,8 @@ AGGREGATE[maintain_order: false]
 ```
 
 - **All four gave the same total** for Lima (8,469,957.50).
-- **pandas reading the whole file** peaked at 1,437 MB for a 94 MB file: decompressed columns, the strings in the `note` column, and temporary copies for the filter. Passing `columns=` and `filters=` cut that to 465 MB.
-- **Polars and DuckDB** peaked at about 210 MB, roughly 100 MB above the import baseline, and answered in 0.02 and 0.07 s.
+- **pandas reading the whole file** peaked at 1,431 MB for a 94 MB file: decompressed columns, the strings in the `note` column, and temporary copies for the filter. Passing `columns=` and `filters=` cut that to 468 MB.
+- **Polars and DuckDB** peaked at 207 and 221 MB, roughly 100 MB above the import baseline of 111 MB, and answered in 0.05 and 0.07 s.
 - **The plan** shows why: only 4 of the 7 columns are read, and the filter is applied in the scan.
 
 ### Workflow 2: DuckDB Over a Folder of Files, With a Memory Limit
@@ -598,8 +730,8 @@ print("  written:", out.name, "->", pl.read_parquet(out).height, "rows")
 [(12000000, 12, 720078816.33)]
 
 == 2. a group-by with two million groups, under a memory limit ==
-  memory_limit   4GB:  0.21 s, top customer 1039955 with 18 orders
-  memory_limit 200MB:  1.57 s, top customer 1039955 with 18 orders
+  memory_limit   4GB:  0.27 s, top customer 1039955 with 18 orders
+  memory_limit 200MB:  2.06 s, top customer 1039955 with 18 orders
   the result is the same either way; under the low limit DuckDB may write intermediate data to spill
 
 == 3. hand the result to pandas or Polars, or write it back as Parquet ==
@@ -608,7 +740,7 @@ print("  written:", out.name, "->", pl.read_parquet(out).height, "rows")
 ```
 
 - **Twelve monthly files** were queried as one table with a glob pattern: 12,000,000 orders.
-- **A group-by over about two million customers** took 0.21 s with a 4 GB memory limit and 1.57 s with 200 MB, with the same answer. DuckDB's documentation says that "larger-than-memory workloads are supported by spilling to disk" for GROUP BY, JOIN, ORDER BY and window functions, with exceptions such as `string_agg()`.
+- **A group-by over about two million customers** took 0.27 s with a 4 GB memory limit and 2.06 s with 200 MB, with the same answer. DuckDB's documentation says that "larger-than-memory workloads are supported by spilling to disk" for GROUP BY, JOIN, ORDER BY and window functions, with exceptions such as `string_agg()`.
 - **Results** can go to pandas (`.df()`), Polars (`.pl()`) or straight back to Parquet.
 
 ### Workflow 3: Do the Engines Agree?
@@ -696,6 +828,241 @@ note: Polars converted pandas' NaN in 'amount' to null when importing, so count(
 - **`size` and `count` agree across engines** once missing values are the same kind: Polars turned pandas' `NaN` into `null` on import.
 - **The reconciliation block** is the part to copy into a migration: run old and new code on the same input and compare row counts and totals before switching.
 
+### Workflow 4: The Same Question as the Table Grows
+
+The photograph table is small, so to see the effect of size the program repeats the same 273,280 real pixels 1, 8 and 40 times. The data are the photograph's; the size is not real, and a repeated table compresses very well (29.4 MB for 10.9 million rows). Each way runs in a separate process, as in Workflow 1.
+
+```python
+"""Workflow 4: the photograph table again, but repeated end to end 1, 8 and 40 times (the SAME 273,280 real pixels, so the answer must not change; the size is not real data).
+Each way runs in its own process so that its peak memory is its own. Question: mean red of the top 31 rows (y between 0 and 30)."""
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+import numpy as np
+import polars as pl
+from sklearn.datasets import load_sample_image
+
+image = load_sample_image("china.jpg")
+height, width, _ = image.shape
+yy, xx = np.indices((height, width))
+one = pl.DataFrame({"x": xx.ravel().astype(np.int16), "y": yy.ravel().astype(np.int16),
+                    "r": image[..., 0].ravel(), "g": image[..., 1].ravel(), "b": image[..., 2].ravel()})
+truth = float(image[:31, :, 0].mean())
+print(f"truth from the array: {truth:.4f}\n")
+folder = pathlib.Path(tempfile.mkdtemp())
+
+PREAMBLE = """
+import time, psutil, pandas as pd, polars as pl, duckdb
+path = r"{path}"
+t0 = time.perf_counter()
+"""
+REPORT = """
+seconds = time.perf_counter() - t0
+peak = psutil.Process().memory_info().peak_wset
+print(f"{seconds:6.2f} s  peak memory {peak / 1e6:6.0f} MB  mean red {value:.4f}")
+"""
+WAYS = {
+    "pandas, whole file": """
+df = pd.read_parquet(path)
+value = df[df["y"] <= 30]["r"].mean()
+""",
+    "pandas, columns + filters": """
+df = pd.read_parquet(path, columns=["r"], filters=[("y", "<=", 30)])
+value = df["r"].mean()
+""",
+    "Polars LazyFrame": """
+value = pl.scan_parquet(path).filter(pl.col("y") <= 30).select(pl.col("r").mean()).collect().item()
+""",
+    "DuckDB SQL": """
+value = duckdb.sql(f"SELECT avg(r) FROM '{path}' WHERE y <= 30").fetchall()[0][0]
+""",
+}
+print(f"{'rows':>11}  {'file':>7}  {'way':26} {'time':>8}  {'peak memory':>16}  mean red")
+for copies in (1, 8, 40):
+    path = folder / f"china_x{copies}.parquet"
+    pl.concat([one] * copies).write_parquet(path, row_group_size=10_000, statistics=True)
+    for name, body in WAYS.items():
+        out = subprocess.run([sys.executable, "-c", PREAMBLE.format(path=path) + body + REPORT], capture_output=True, text=True, check=True).stdout.strip()
+        print(f"{len(one) * copies:11,}  {path.stat().st_size / 1e6:5.1f} MB  {name:26} {out}")
+    print()
+```
+
+**Observed Output (times and memory vary by machine; 16 cores here):**
+
+```text
+truth from the array: 211.3197
+
+       rows     file  way                            time       peak memory  mean red
+    273,280    0.7 MB  pandas, whole file         0.04 s  peak memory    134 MB  mean red 211.3197
+    273,280    0.7 MB  pandas, columns + filters  0.04 s  peak memory    124 MB  mean red 211.3197
+    273,280    0.7 MB  Polars LazyFrame           0.01 s  peak memory    127 MB  mean red 211.3197
+    273,280    0.7 MB  DuckDB SQL                 0.04 s  peak memory    141 MB  mean red 211.3197
+
+  2,186,240    5.9 MB  pandas, whole file         0.06 s  peak memory    180 MB  mean red 211.3197
+  2,186,240    5.9 MB  pandas, columns + filters  0.05 s  peak memory    130 MB  mean red 211.3197
+  2,186,240    5.9 MB  Polars LazyFrame           0.01 s  peak memory    134 MB  mean red 211.3197
+  2,186,240    5.9 MB  DuckDB SQL                 0.07 s  peak memory    145 MB  mean red 211.3197
+
+ 10,931,200   29.4 MB  pandas, whole file         0.16 s  peak memory    360 MB  mean red 211.3197
+ 10,931,200   29.4 MB  pandas, columns + filters  0.06 s  peak memory    145 MB  mean red 211.3197
+ 10,931,200   29.4 MB  Polars LazyFrame           0.01 s  peak memory    149 MB  mean red 211.3197
+ 10,931,200   29.4 MB  DuckDB SQL                 0.06 s  peak memory    157 MB  mean red 211.3197
+```
+
+![Peak memory in MB at 273,280, 2,186,240 and 10,931,200 rows. pandas, whole file: 134, 180, 360; pandas, columns + filters: 124, 130, 145; Polars LazyFrame: 127, 134, 149; DuckDB SQL: 141, 145, 157. All four return the same mean red, 211.3197.](images/peak-memory-by-rows.svg)
+
+- **Every way gives the same answer at every size: 211.3197.** Repeating the pixels cannot change a mean, so this is the reconciliation check for the benchmark itself.
+- **pandas reading the whole file** grows with the table: 134 MB at 273,280 rows, 180 MB at 2.19 million, 360 MB at 10.9 million, and 0.16 s at the largest size.
+- **The other three stay close to the floor.** pandas with `columns=` and `filters=` goes from 124 to 145 MB, Polars from 127 to 149 MB and DuckDB from 141 to 157 MB. The first number in each is mostly the cost of starting Python and importing the libraries.
+- **This is not larger-than-memory.** The machine has 31 GB and every run fits. The pattern (memory that follows the table versus memory that follows the question) is what matters when the table does not fit; Workflow 2 applies a memory limit to show DuckDB staying within it.
+
+### Workflow 5: Which Row Groups Does a Filter Skip? Check the Reader
+
+The program writes the photograph table twice (in photograph order, and sorted by red), works out from the stored minimum and maximum of each row group how many groups a filter needs, and asks Polars what it read (`POLARS_VERBOSE=1` prints the line `Predicate pushdown: reading 2 / 28 row groups`).
+
+```python
+"""Workflow 6: how many row groups does a filter let the reader skip? The photograph table of the ladder (273,280 pixels, row groups of 10,000 rows), filtered on four
+columns, stored in photograph order and stored sorted by red. The count is worked out from the minimum and maximum that Parquet keeps for each row group, and checked
+against what Polars reports when it reads the file."""
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+import numpy as np
+import polars as pl
+import pyarrow.parquet as pq
+from sklearn.datasets import load_sample_image
+
+image = load_sample_image("china.jpg")
+height, width, _ = image.shape
+yy, xx = np.indices((height, width))
+table = pl.DataFrame({"x": xx.ravel().astype(np.int16), "y": yy.ravel().astype(np.int16),
+                      "r": image[..., 0].ravel(), "g": image[..., 1].ravel(), "b": image[..., 2].ravel()})
+folder = pathlib.Path(tempfile.mkdtemp())
+files = {"photograph order": folder / "order.parquet", "sorted by red": folder / "sorted.parquet"}
+table.write_parquet(files["photograph order"], row_group_size=10_000, statistics=True)
+table.sort("r", maintain_order=True).write_parquet(files["sorted by red"], row_group_size=10_000, statistics=True)
+
+FILTERS = [("y <= 30", "y", None, 30), ("x <= 50", "x", None, 50), ("r >= 250", "r", 250, None), ("r from 100 to 110", "r", 100, 110)]
+
+
+def groups_needed(path, column, low, high):
+    meta = pq.ParquetFile(path).metadata
+    index = [meta.schema.names.index(column)]
+    need = 0
+    for g in range(meta.num_row_groups):
+        stats = meta.row_group(g).column(index[0]).statistics
+        need += (low is None or stats.max >= low) and (high is None or stats.min <= high)
+    return need, meta.num_row_groups
+
+
+def reported(path, expr):
+    code = f"import polars as pl; pl.scan_parquet(r'{path}').filter({expr}).collect()"
+    log = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=dict(os.environ, POLARS_VERBOSE="1")).stderr
+    line = [ln for ln in log.splitlines() if "Predicate pushdown: reading" in ln]
+    return line[0].split("reading ")[1].replace(" row groups", "") if line else "no pushdown line"
+
+
+print(f"{'filter':24} {'matching rows':>13}   {'photograph order: need / Polars says':>38}   {'sorted by red: need / Polars says':>34}")
+for label, column, low, high in FILTERS:
+    lo, hi = (0 if low is None else low), (32767 if high is None else high)
+    expr = f"pl.col('{column}').is_between({lo}, {hi})"
+    matches = table.filter(pl.col(column).is_between(lo, hi)).height
+    cells = []
+    for name, path in files.items():
+        need, total = groups_needed(path, column, low, high)
+        cells.append(f"{need:2d} of {total} / {reported(path, expr)}")
+    print(f"{label:24} {matches:13,}   {cells[0]:>38}   {cells[1]:>34}")
+```
+
+**Observed Output:**
+
+```text
+filter                   matching rows     photograph order: need / Polars says    sorted by red: need / Polars says
+y <= 30                         19,840                         2 of 28 / 2 / 28                   19 of 28 / 19 / 28
+x <= 50                         21,777                       28 of 28 / 28 / 28                   25 of 28 / 25 / 28
+r >= 250                         5,408                       27 of 28 / 27 / 28                     2 of 28 / 2 / 28
+r from 100 to 110                9,517                       27 of 28 / 27 / 28                     2 of 28 / 2 / 28
+```
+
+![Row groups read out of 28. y <= 30: 2 in photograph order and 19 sorted by red; x <= 50: 28 in photograph order and 25 sorted by red; r >= 250: 27 in photograph order and 2 sorted by red; r from 100 to 110: 27 in photograph order and 2 sorted by red.](images/row-groups-read-by-order.svg)
+
+- **The count from the statistics and the count Polars reports agree in all eight cases.** The skipping is not magic: it is the comparison of the filter with a minimum and a maximum.
+- **`y <= 30` needs 2 groups in photograph order**, because the rows were stored by y, and 19 after sorting by red, which spread the top rows over most groups.
+- **`x <= 50` skips almost nothing in either order**: every group holds all x values (28 of 28), and 25 of 28 once sorted by red.
+- **A bright-pixel filter (`r >= 250`) reads 27 of 28 groups in photograph order** and 2 of 28 sorted by red. Bright pixels occur all over the photograph, so every group's maximum reaches 250. Sorting or partitioning by the column you filter on most is what makes the statistics useful, at the price of making other filters worse.
+
+### Workflow 6: Real Data with Blanks: null Is Not NaN
+
+The diabetes table (442 patients) has no blanks, so the program blanks 10% of the `bmi` column at random with a seeded generator (**injected**: 44 values). The same blanks are then held as `null` (a missing value) and as `NaN` (a float that is not a number), and each engine is asked to count and average.
+
+```python
+"""Workflow 5: the same blanks, written two ways. 10% of the bmi column of the diabetes table (442 real patients) is blanked at random by a seeded generator (INJECTED:
+the real column has no blanks). A blank can be held as null (no value) or as NaN (a float that is 'not a number'); the engines treat them differently."""
+import duckdb
+import numpy as np
+import pandas as pd
+import polars as pl
+from sklearn.datasets import load_diabetes
+
+diabetes = load_diabetes(as_frame=True, scaled=False).frame[["age", "bmi", "target"]]
+rng = np.random.default_rng(8)
+blank = rng.random(len(diabetes)) < 0.10
+bmi = diabetes["bmi"].mask(blank)                       # pandas keeps a blank float as NaN
+print(f"{len(diabetes)} patients, {int(blank.sum())} bmi values blanked; mean of the {int((~blank).sum())} that remain: {diabetes.loc[~blank, 'bmi'].mean():.4f}\n")
+
+pandas_frame = pd.DataFrame({"bmi": bmi})
+as_nan = pl.DataFrame({"bmi": bmi.to_numpy()})              # from a NumPy array: the blanks arrive as NaN values
+as_null = pl.from_pandas(pandas_frame)                      # from pandas: NaN is turned into null
+fixed = as_nan.with_columns(pl.col("bmi").fill_nan(None))   # the repair: turn NaN into null
+
+print(f"{'held as':34} {'null_count':>10} {'nan_count':>9} {'mean':>9}")
+for name, frame in {"Polars, from_pandas (null)": as_null, "Polars, from a NumPy array (NaN)": as_nan, "Polars, after fill_nan(None)": fixed}.items():
+    col = frame["bmi"]
+    print(f"{name:34} {col.null_count():10d} {col.is_nan().sum():9d} {col.mean():9.4f}")
+print(f"{'pandas, NaN':34} {int(bmi.isna().sum()):10d} {'-':>9} {bmi.mean():9.4f}")
+
+print("\nDuckDB on the same frames:")
+for name, frame in {"pandas frame": pandas_frame, "Polars frame with NaN": as_nan}.items():
+    row = duckdb.sql("SELECT count(*) AS n, count(bmi) AS counted, avg(bmi) AS mean FROM frame").fetchall()[0]
+    print(f"  {name:24} rows {row[0]}, counted {row[1]}, mean {row[2]}")
+
+print("\nthe same trap in a comparison and a sort:")
+print("  Polars NaN frame: rows with bmi > 30 =", as_nan.filter(pl.col("bmi") > 30).height, "| null frame:", as_null.filter(pl.col("bmi") > 30).height)
+print("  largest bmi: NaN frame", as_nan["bmi"].max(), "| null frame", as_null["bmi"].max())
+```
+
+**Observed Output:**
+
+```text
+442 patients, 44 bmi values blanked; mean of the 398 that remain: 26.3774
+
+held as                            null_count nan_count      mean
+Polars, from_pandas (null)                 44         0   26.3774
+Polars, from a NumPy array (NaN)            0        44       nan
+Polars, after fill_nan(None)               44         0   26.3774
+pandas, NaN                                44         -   26.3774
+
+DuckDB on the same frames:
+  pandas frame             rows 442, counted 398, mean 26.377386934673382
+  Polars frame with NaN    rows 442, counted 442, mean nan
+
+the same trap in a comparison and a sort:
+  Polars NaN frame: rows with bmi > 30 = 132 | null frame: 88
+  largest bmi: NaN frame 42.2 | null frame 42.2
+```
+
+![Of 442 bmi values, 44 were blanked. pandas, Polars built from pandas (null), Polars after fill_nan(None) and DuckDB on the pandas frame count 398 values and give a mean of 26.38. Polars built from a NumPy array with NaN, and DuckDB on that frame, count all 442 and give a mean of nan.](images/nan-or-null.svg)
+
+- **pandas and Polars built from pandas treat the 44 blanks as missing:** 398 values counted, a mean of 26.3774. DuckDB over a pandas frame does the same.
+- **Polars built from a NumPy array keeps `NaN` as a value.** `null_count()` is 0, `is_nan().sum()` is 44 and the mean is `nan`. DuckDB over that Polars frame counts 442 values and also returns `nan`.
+- **A comparison lets the blanks through.** `bmi > 30` keeps 132 rows on the NaN frame and 88 on the null frame: the 44 NaN values compare greater than every number. `max()` skips them (42.2 in both frames), so two answers about the same column disagree.
+- **The fix is one line and a check:** `fill_nan(None)` turns NaN into null (44 null, 0 NaN, mean 26.3774), and the reconciliation of Workflow 3 (row count, counted values, total) should run after every import between tools.
+
 ---
 
 ## 6. Hands-On Exercises and Independent Challenge
@@ -710,6 +1077,8 @@ note: Polars converted pandas' NaN in 'amount' to null when importing, so count(
 <details><summary>Answers</summary>
 
 1. ```python
+   import polars as pl
+
    (pl.scan_parquet("sales/*.parquet").filter(pl.col("country") == "IN")
       .group_by("month").agg(pl.col("revenue").mean()).collect())
    ```
@@ -827,6 +1196,10 @@ A cap: a file, batch, page or memory limit truncating the data. Compare rows sen
 - [DuckDB: Tuning workloads](https://duckdb.org/docs/stable/guides/performance/how_to_tune_workloads) — larger-than-memory processing and spilling.
 - [DuckDB: Configuration](https://duckdb.org/docs/stable/configuration/overview) — `memory_limit` and `temp_directory`.
 - [pandas: Scaling to large datasets](https://pandas.pydata.org/docs/user_guide/scale.html) — what pandas itself recommends.
+- [scikit-learn: `load_sample_image`](https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_sample_image.html) — `china.jpg`, the real data of the Build It Up section and Workflows 4 to 6 (released under a Creative Commons licence by its photographer; the attribution is in the scikit-learn package's `images/README.txt`).
+- [scikit-learn: toy datasets](https://scikit-learn.org/stable/datasets/toy_dataset.html) and [Efron, Hastie, Johnstone and Tibshirani, "Least Angle Regression", Annals of Statistics 32(2), 2004](https://projecteuclid.org/journals/annals-of-statistics/volume-32/issue-2/Least-angle-regression/10.1214/009053604000000067.full) — the diabetes table of Workflow 6.
+- [Apache Parquet: file format](https://parquet.apache.org/docs/file-format/) and [metadata](https://parquet.apache.org/docs/file-format/metadata/) — row groups, column chunks and the per-chunk minimum and maximum that make skipping possible.
+- [Polars user guide: Missing data](https://docs.pola.rs/user-guide/expressions/missing-data/) — null, NaN and `fill_nan`.
 
 ## Next
 
