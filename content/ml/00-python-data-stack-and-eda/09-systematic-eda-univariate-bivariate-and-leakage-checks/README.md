@@ -1,7 +1,7 @@
 # Module 09: Systematic EDA: Univariate, Bivariate, Correlations, and Audit Checks
 
 > **Prerequisites:** [Module 08: Statistical Visualization with Matplotlib and Seaborn](../08-data-visualization-with-matplotlib-and-seaborn/README.md).  
-> **Estimated Reading Time:** 40 minutes  
+> **Estimated Time:** 75-90 minutes with the lab and the programs  
 > **Target Audience:** Engineers who receive a data set and must say, before anyone trains a model on it, what it contains, what is wrong with it, and what it can and cannot support
 
 > [!TIP]
@@ -12,6 +12,120 @@
 ## Why This Matters
 
 Exploratory data analysis is where you find out whether a data set can answer the question at all. Done as an unstructured browse, it finds what the analyst happens to look at. Done as a checklist, it finds the constant column, the identifier posing as a feature, the column filled only after the outcome, the source that differs between the classes, and the duplicates that will sit on both sides of a train/test split. Section 3 is a systematic review of more than sixty published COVID-19 imaging models in which several of these problems were common.
+
+## Build It Up: A Test That Looks Ahead
+
+### By Hand: Two Held-Out Quarters
+
+Real data: US real GDP by quarter, 1959Q1 to 2009Q3, 203 quarters, in billions of chained 2005 dollars (the `macrodata` set that ships with statsmodels, compiled from FRED, the Federal Reserve Bank of St. Louis). Take six of the quarters, ten years apart:
+
+| Quarter | 1959Q1 | 1969Q1 | 1979Q1 | 1989Q1 | 1999Q1 | 2009Q1 |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| GDP | 2,710.3 | 4,244.1 | 5,825.9 | 7,806.6 | 10,601.2 | 12,925.4 |
+
+Test a very simple rule, "predict a quarter from the quarters we know", in two ways. First hold out 1979Q1 (a quarter picked at random) and predict it as the average of its neighbours, 1969Q1 and 1989Q1. Then hold out 2009Q1 (the last quarter) and predict it as the last quarter we know, 1999Q1.
+
+**Pause here.** On paper: how far off is each prediction, in billions and as a share of the true value?
+
+<details><summary>Check your answer</summary>
+
+The average of 4,244.1 and 7,806.6 is 6,025.35, which is **199.45** above the true 5,825.9: **3.4%**. The last known value, 10,601.2, is **2,324.2** below the true 12,925.4: **18.0%**. The same rule looks five times better in the first test, because in the first test the answer lies between two numbers it can see, and in the second it lies beyond all of them.
+
+</details>
+
+### The Slow Way: Every Quarter, One at a Time
+
+The direct program does the same for every quarter: 201 predictions from the quarters on both sides (a random split lets the model do exactly this), and then, for each of four horizons, a prediction from the last known quarter `h` quarters earlier, 956 predictions in all. Nothing is clever here; it is a loop. The point is what it shows.
+
+### One Change at a Time: Hold Out the Future
+
+The one change is in what the model is allowed to see: **only quarters before the one it predicts**. The program below uses the standard library only, so you can run it here.
+
+```python
+"""A split that tests the wrong thing. US real GDP, 203 quarters (1959Q1 to 2009Q3) in billions of chained 2005 dollars, seasonally adjusted annual rate,
+rounded to one decimal. The data ships with statsmodels (macrodata, compiled from FRED, the Federal Reserve Bank of St. Louis).
+Two ways to test the rule "predict a quarter from the quarters we know"."""
+GDP = [
+    2710.3, 2778.8, 2775.5, 2785.2, 2847.7, 2834.4, 2839.0, 2802.6, 2819.3, 2872.0, 2918.4, 2977.8, 3031.2, 3064.7,
+    3093.0, 3100.6, 3141.1, 3180.4, 3240.3, 3265.0, 3338.2, 3376.6, 3422.5, 3432.0, 3516.3, 3564.0, 3636.3, 3724.0,
+    3815.4, 3828.1, 3853.3, 3884.5, 3918.7, 3919.6, 3950.8, 3981.0, 4063.0, 4132.0, 4160.3, 4178.3, 4244.1, 4256.5,
+    4283.4, 4263.3, 4256.6, 4264.3, 4302.3, 4256.6, 4374.0, 4398.8, 4433.9, 4446.3, 4525.8, 4633.1, 4677.5, 4754.5,
+    4876.2, 4932.6, 4906.3, 4953.0, 4909.6, 4922.2, 4873.5, 4854.3, 4795.3, 4831.9, 4913.3, 4977.5, 5090.7, 5128.9,
+    5154.1, 5191.5, 5251.8, 5356.1, 5451.9, 5450.8, 5469.4, 5684.6, 5740.3, 5816.2, 5825.9, 5831.4, 5873.3, 5889.5,
+    5908.5, 5787.4, 5776.6, 5883.5, 6005.7, 5957.8, 6030.2, 5955.1, 5857.3, 5889.1, 5866.4, 5871.0, 5944.0, 6077.6,
+    6197.5, 6325.6, 6448.3, 6559.6, 6623.3, 6677.3, 6740.3, 6797.3, 6903.5, 6955.9, 7022.8, 7051.0, 7119.0, 7153.4,
+    7193.0, 7269.5, 7332.6, 7458.0, 7496.6, 7592.9, 7632.1, 7734.0, 7806.6, 7865.0, 7927.4, 7944.7, 8027.7, 8059.6,
+    8059.5, 7988.9, 7950.2, 8003.8, 8037.5, 8069.0, 8157.6, 8244.3, 8329.4, 8417.0, 8432.5, 8486.4, 8531.1, 8643.8,
+    8727.9, 8847.3, 8904.3, 9003.2, 9025.3, 9044.7, 9120.7, 9184.3, 9247.2, 9407.1, 9488.9, 9592.5, 9666.2, 9809.6,
+    9932.7, 10008.9, 10103.4, 10194.3, 10328.8, 10507.6, 10601.2, 10684.0, 10819.9, 11014.3, 11043.0, 11258.5,
+    11267.9, 11334.5, 11297.2, 11371.3, 11340.1, 11380.1, 11477.9, 11538.8, 11596.4, 11598.8, 11645.8, 11738.7,
+    11935.5, 12042.8, 12127.6, 12213.8, 12303.5, 12410.3, 12534.1, 12587.5, 12683.2, 12748.7, 12915.9, 12962.5,
+    12965.9, 13060.7, 13099.9, 13204.0, 13321.1, 13391.2, 13366.9, 13415.3, 13324.6, 13141.9, 12925.4, 12901.5,
+    12990.3
+]
+N = len(GDP)
+
+print("== by hand: six quarters, ten years apart ==")
+for i in (0, 40, 80, 120, 160, 200):
+    print(f"  quarter {i:3d}: {1959 + i // 4}Q{i % 4 + 1}  {GDP[i]:8.1f}")
+middle = (GDP[40] + GDP[120]) / 2
+print(f"  hold out 1979Q1 ({GDP[80]}): predict the average of its neighbours, 1969Q1 and 1989Q1 = {middle:.2f}; off by {abs(GDP[80] - middle):.2f} ({100 * abs(GDP[80] - middle) / GDP[80]:.1f}%)")
+print(f"  hold out 2009Q1 ({GDP[200]}): predict the last quarter we know, 1999Q1 = {GDP[160]}; off by {abs(GDP[200] - GDP[160]):.1f} ({100 * abs(GDP[200] - GDP[160]) / GDP[200]:.1f}%)")
+
+print("\n== the slow way: do it for every quarter ==")
+inside = [abs(GDP[i] - (GDP[i - 1] + GDP[i + 1]) / 2) for i in range(1, N - 1)]
+print(f"  from the quarters on both sides: {len(inside)} predictions, mean error {sum(inside) / len(inside):.1f} ({100 * sum(e / g for e, g in zip(inside, GDP[1:-1])) / len(inside):.2f}% of GDP)")
+print("  from the last quarter known, h quarters ahead:")
+print(f"  {'h':>4} {'predictions':>12} {'mean error':>11} {'% of GDP':>9}")
+for h in (1, 4, 12, 40):
+    errors = [abs(GDP[i + h] - GDP[i]) for i in range(N - h)]
+    share = 100 * sum(e / GDP[i + h] for i, e in enumerate(errors)) / len(errors)
+    print(f"  {h:4d} {len(errors):12d} {sum(errors) / len(errors):11.1f} {share:8.2f}%")
+```
+
+**Observed output (Python 3.13.14):**
+
+```text
+== by hand: six quarters, ten years apart ==
+  quarter   0: 1959Q1    2710.3
+  quarter  40: 1969Q1    4244.1
+  quarter  80: 1979Q1    5825.9
+  quarter 120: 1989Q1    7806.6
+  quarter 160: 1999Q1   10601.2
+  quarter 200: 2009Q1   12925.4
+  hold out 1979Q1 (5825.9): predict the average of its neighbours, 1969Q1 and 1989Q1 = 6025.35; off by 199.45 (3.4%)
+  hold out 2009Q1 (12925.4): predict the last quarter we know, 1999Q1 = 10601.2; off by 2324.2 (18.0%)
+
+== the slow way: do it for every quarter ==
+  from the quarters on both sides: 201 predictions, mean error 24.8 (0.39% of GDP)
+  from the last quarter known, h quarters ahead:
+     h  predictions  mean error  % of GDP
+     1          202        64.9     0.97%
+     4          199       232.6     3.37%
+    12          191       651.1     9.15%
+    40          163      2188.4    27.25%
+```
+
+What to read in the output:
+
+- **Both neighbours:** a mean error of 24.8, 0.39% of GDP. That is the score a random split would report for a model that can see both sides of each quarter.
+- **One quarter ahead:** 64.9, 0.97%, about two and a half times worse than the neighbours, with nothing changed but the direction.
+- **Forty quarters ahead (ten years):** 2,188.4, 27.25% of GDP. The error of looking ahead grows with the horizon, because the series is trending.
+
+### Try It: Random Quarters or the Last Quarters
+
+A model that sees only the quarter number is predicting GDP. Choose how the data is split, which model learns from the training part, and how much is held out. The straight line is ordinary least squares; the nearest-quarter model copies the value of the closest training quarter; the third averages the five closest. The training part is the grey dots, the held-out quarters are the large dots, and a red bar shows how far each prediction is from its quarter. "Shuffle" draws a different random split.
+
+<!-- play: split-lab -->
+
+Things to try:
+
+- **Random quarters, nearest quarter, 25% held out.** $R^2$ on the test part is above 0.99 on each of 20 seeds checked, and the red bars are too short to see. The model has memorised the training quarters, and every test quarter sits between two of them.
+- **Switch to the last quarters.** The same model goes from $R^2$ above 0.99 to -4.171 at 25% held out (the nearest-quarter row of Workflow 6). Its prediction is flat, the last training value, because that is the nearest quarter to every held-out quarter.
+- **The straight line on the last quarters:** -1.667 at 25%, but 0.140 at 50% and -16.137 at 10%. $R^2$ compares the model with the mean of the test part, and the last 10% of the quarters lie close together, so the same kind of miss costs far more $R^2$. Read the mean error next to it.
+- **Random quarters, straight line.** $R^2$ stays high on every shuffle (the mean of 20 is 0.966 in Workflow 6) although GDP is not a straight line. A random split does not test whether a model can follow the series into the future.
+
+---
 
 ---
 
@@ -525,7 +639,9 @@ What to notice:
 
 ---
 
-## 5. Practical Hands-On Verification Workflows (Python 3.13, pandas 3.1.1, SciPy 1.18.1, scikit-learn 1.9.1)
+## 5. Practical Hands-On Verification Workflows (Python 3.13, pandas 3.1.2, SciPy 1.18.1, scikit-learn 1.10, statsmodels 0.15)
+
+Workflows 1 to 3 use simulated data with planted problems, so that the right answer is known. Workflows 4 to 6 use real data that ships with scikit-learn and statsmodels, so they run without a download; their figures come from `scripts/figures/ml/m00_09_eda.py`, which reads the numbers it draws from the captured output shown here. Workflows 1 to 3 produce the same output with pandas 3.1.2 and scikit-learn 1.10 as they did before.
 
 ### Workflow 1: A Profile of Every Column
 
@@ -771,6 +887,228 @@ label
 - **Duplicates:** 300 repeated records, of which 82 landed in the test part of a random split.
 - **The model with the shortcuts** scored 1.000 on its held-out split and 0.564 on the external hospital; the model with only the real signal scored 0.640 and 0.655. The honest model looks worse inside and is better outside.
 
+### Workflow 4: The Audit on Real Data
+
+Real data: the Wisconsin diagnostic breast cancer set in scikit-learn (`load_breast_cancer`): 569 biopsies, 30 numbers computed from a digitized image of each fine needle aspirate, 212 malignant and 357 benign. The program profiles it, scores every feature alone against the label with an AUC, and checks the AUC two ways: with `roc_auc_score` and with the rank formula, the share of (malignant, benign) pairs in which the malignant one has the larger value.
+
+```python
+"""The audit of the lesson on real data: the Wisconsin diagnostic breast cancer data that ships with scikit-learn (569 biopsies, 30 numbers
+computed from a digitized image of each fine needle aspirate; 212 malignant and 357 benign). Which columns would an AUC audit flag, and is any of them a leak?"""
+import numpy as np
+import pandas as pd
+from scipy.stats import rankdata
+from sklearn.datasets import load_breast_cancer
+from sklearn.metrics import roc_auc_score
+
+data = load_breast_cancer(as_frame=True)
+X, malignant = data.data, (data.target == 0).astype(int)  # in scikit-learn's file 0 means malignant; flip it so that 1 is the class we look for
+print(f"{len(X)} rows, {X.shape[1]} features, {int(X.isna().sum().sum())} missing values, {int(malignant.sum())} malignant and {int((1 - malignant).sum())} benign")
+print(f"constant columns: {int((X.nunique() == 1).sum())}; columns with a distinct value on every row: {int((X.nunique() == len(X)).sum())}; duplicated rows: {int(X.duplicated().sum())}")
+
+print("\n== each feature alone against the label ==")
+n1, n0 = int(malignant.sum()), int((1 - malignant).sum())
+
+
+def auc_by_ranks(values, label):
+    """AUC from ranks: the share of (malignant, benign) pairs in which the malignant one has the larger value, ties counting half."""
+    ranks = rankdata(values)
+    return (ranks[label == 1].sum() - n1 * (n1 + 1) / 2) / (n1 * n0)
+
+
+aucs = pd.Series({c: auc_by_ranks(X[c], malignant) for c in X.columns})
+check = max(abs(aucs[c] - roc_auc_score(malignant, X[c])) for c in X.columns)
+print(f"rank formula against sklearn's roc_auc_score, largest difference over the 30 features: {check:.1e}")
+strength = aucs.where(aucs >= 0.5, 1 - aucs).sort_values(ascending=False)  # a feature that is lower for malignant is as informative
+for name, value in strength.head(8).items():
+    print(f"  {name:22} {value:.3f}")
+print(f"  ... {int((strength > 0.9).sum())} of {len(strength)} features have an AUC above 0.9; the weakest is {strength.index[-1]} at {strength.iloc[-1]:.3f}")
+
+print("\n== are the strong features 30 separate signals? ==")
+corr = X[["mean radius", "mean perimeter", "mean area"]].corr()
+print(f"  mean radius vs mean perimeter: r = {corr.iloc[0, 1]:.3f}; vs mean area: r = {corr.iloc[0, 2]:.3f}")
+top = X[strength.index[:11]].corr().abs().to_numpy()
+print(f"  among the 11 strongest features, {int((np.triu(top, 1) > 0.9).sum())} of the {11 * 10 // 2} pairs have |r| above 0.9")
+```
+
+**Observed output (Python 3.13.14, pandas 3.1.2, SciPy 1.18.1, scikit-learn 1.10):**
+
+```text
+569 rows, 30 features, 0 missing values, 212 malignant and 357 benign
+constant columns: 0; columns with a distinct value on every row: 0; duplicated rows: 0
+
+== each feature alone against the label ==
+rank formula against sklearn's roc_auc_score, largest difference over the 30 features: 2.2e-16
+  worst perimeter        0.975
+  worst radius           0.970
+  worst area             0.970
+  worst concave points   0.967
+  mean concave points    0.964
+  mean perimeter         0.947
+  mean area              0.938
+  mean concavity         0.938
+  ... 11 of 30 features have an AUC above 0.9; the weakest is texture error at 0.512
+
+== are the strong features 30 separate signals? ==
+  mean radius vs mean perimeter: r = 0.998; vs mean area: r = 0.987
+  among the 11 strongest features, 17 of the 55 pairs have |r| above 0.9
+```
+
+![Horizontal bars of the AUC of the 14 strongest of 30 breast cancer features, from 0.975 for worst perimeter down to 0.864. 11 of the 30 are above the flag at 0.9, yet by the documentation none is a leak, and the weakest, texture error, has 0.512.](images/single-feature-auc-breast-cancer.svg)
+
+*Single-feature AUC of the 14 strongest features (Workflow 4).*
+
+- **The profile is clean:** no missing values, no constant column, no identifier, no duplicated row.
+- **The flag fires 11 times, and none of the 11 is a leak.** The AUC above 0.9 is a question, not a verdict. The data's documentation says the features are computed from a digitized image of the aspirate and describe the cell nuclei in it, so they are measurements of the sample, not of the diagnosis; and a larger worst perimeter (the strongest, at 0.975) is a plausible sign of a malignant sample. Compare Workflow 3, where `days_admitted_after_test` was flagged and had no such explanation.
+- **The strong features are the same signal repeated.** Mean radius and mean perimeter correlate at 0.998, and 17 of the 55 pairs among the 11 strongest features have |r| above 0.9. A model built on them has far fewer independent inputs than 11, which matters for step 5 of the checklist and for interpreting coefficients.
+- **The rank formula and `roc_auc_score` agree** to 2.2e-16 on all 30 features: an AUC is a count of pairs, which is why it needs no threshold.
+
+### Workflow 5: Copies Across the Split
+
+Roberts et al. describe data sets that contain each other, so that the same image is in training and in testing. The program plants that on real data: each of the 569 breast cancer records is put in twice (1,138 rows), and three models are scored on 20 random splits of the rows and on 20 splits that keep both copies of a record on the same side (`GroupShuffleSplit`, the grouped split of Workflow 3's step 3 done properly).
+
+```python
+"""Duplicates that cross a split, on real data. Records that appear twice are the "Frankenstein" problem of Roberts et al. (2021): data sets that contain each
+other. Here every one of the 569 breast cancer records is put in twice (planted, to measure the effect), and the same three models are scored on a random split of the
+rows and on a split that keeps both copies of a record together. 20 splits each, 25% for testing."""
+import numpy as np
+import pandas as pd
+from sklearn.datasets import load_breast_cancer
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import GroupShuffleSplit, ShuffleSplit
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+data = load_breast_cancer()
+X1, y1 = data.data, data.target
+X, y = np.vstack([X1, X1]), np.concatenate([y1, y1])      # every record twice
+record = np.concatenate([np.arange(len(X1)), np.arange(len(X1))])  # which original record a row is a copy of
+print(f"{len(X1)} records, {len(X)} rows after doubling; duplicated rows: {int(pd.DataFrame(X).duplicated().sum())}")
+
+models = {
+    "nearest neighbour (k=1)": make_pipeline(StandardScaler(), KNeighborsClassifier(1)),
+    "random forest": RandomForestClassifier(100, random_state=0),
+    "logistic regression": make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000)),
+}
+splits = {
+    "random rows": ShuffleSplit(20, test_size=0.25, random_state=0),
+    "whole records": GroupShuffleSplit(20, test_size=0.25, random_state=0),
+}
+def parts(splitter):
+    """The index pairs of a splitter; only the group splitter takes the record numbers."""
+    return splitter.split(X, y, record) if isinstance(splitter, GroupShuffleSplit) else splitter.split(X, y)
+
+
+print(f"\n{'split':14} {'test rows with a copy in training':>34}")
+for name, splitter in splits.items():
+    shared = [np.isin(record[te], record[tr]).mean() for tr, te in parts(splitter)]
+    print(f"{name:14} {100 * np.mean(shared):33.1f}%")
+
+print(f"\n{'accuracy on the test part':26} {'random rows':>12} {'whole records':>14}")
+results = {}
+for model_name, model in models.items():
+    row = []
+    for splitter in splits.values():
+        accuracy = [model.fit(X[tr], y[tr]).score(X[te], y[te]) for tr, te in parts(splitter)]
+        row.append(float(np.mean(accuracy)))
+    results[model_name] = row
+    print(f"{model_name:26} {row[0]:12.3f} {row[1]:14.3f}")
+gain = {k: v[0] - v[1] for k, v in results.items()}
+print(f"\nthe doubled data flatters the models that can store their training rows: {max(gain, key=gain.get)} gains {100 * max(gain.values()):.1f} points; {min(gain, key=gain.get)} gains {100 * min(gain.values()):.1f}")
+```
+
+**Observed output (Python 3.13.14, NumPy 2.5.5, pandas 3.1.2, scikit-learn 1.10):**
+
+```text
+569 records, 1138 rows after doubling; duplicated rows: 569
+
+split           test rows with a copy in training
+random rows                                 75.3%
+whole records                                0.0%
+
+accuracy on the test part   random rows  whole records
+nearest neighbour (k=1)           0.991          0.958
+random forest                     0.991          0.962
+logistic regression               0.982          0.976
+
+the doubled data flatters the models that can store their training rows: nearest neighbour (k=1) gains 3.2 points; logistic regression gains 0.6
+```
+
+![Grouped bars of test accuracy on breast cancer data in which every record appears twice. With a random split of the rows the nearest-neighbour model scores 0.991, the random forest 0.991, logistic regression 0.982; keeping both copies of a record together they score 0.958, 0.962 and 0.976. The y-axis starts at 0.94.](images/duplicates-inflate-accuracy.svg)
+
+*Test accuracy with and without copies across the split (Workflow 5).*
+
+- **A random split of the rows puts a copy of 75.3% of the test rows in the training data.** Each copy lands in training with probability about three in four, and a model that stores its training rows simply looks the answer up.
+- **The score went up by 3.2 points for the nearest-neighbour model and by 0.6 for logistic regression** (the program prints both; the forest is in between, 0.991 against 0.962). The more a model can memorise, the more the copies flatter it. The data here is easy, so the gaps are small; on a harder problem, the same mechanism takes a model from "good" to "perfect".
+- **The remedy is a split by entity.** Whatever identifies a record, a patient or a customer goes in `groups=`, and the report says which split was used.
+
+### Workflow 6: A Time-Ordered Split
+
+Real data again: the 203 quarters of US real GDP from the first lab. The only feature is the quarter number, which makes the question plain: what does each split reward? The program compares a straight line, a nearest-quarter rule and a random forest on 20 random splits (25% held out) and on the last 25%.
+
+```python
+"""A feature whose power collapses when the split respects time. US real GDP (203 quarters, 1959Q1 to 2009Q3, billions of chained 2005 dollars; statsmodels' macrodata, from FRED; rounded to one decimal) predicted from
+nothing but the quarter number. A random 25% of the quarters held out lets a model look at quarters on both sides of each test quarter; holding out the last 25% does not."""
+import numpy as np
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.linear_model import LinearRegression
+from sklearn.metrics import mean_absolute_error, r2_score
+from sklearn.neighbors import KNeighborsRegressor
+from statsmodels.datasets import macrodata
+
+gdp = macrodata.load_pandas().data["realgdp"].round(1).to_numpy()
+quarter = np.arange(len(gdp)).reshape(-1, 1)
+n = len(gdp)
+cut = int(n * 0.75)
+print(f"{n} quarters; the last {n - cut} (from quarter {cut}, {1959 + cut // 4}Q{cut % 4 + 1}) are the time-ordered test set")
+
+models = {
+    "straight line": LinearRegression(),
+    "nearest quarter (k=1)": KNeighborsRegressor(1),
+    "random forest": RandomForestRegressor(100, random_state=0),
+}
+rng = np.random.default_rng(0)
+print(f"\n{'':24} {'random 25%, mean of 20':>24} {'last 25%':>22}")
+print(f"{'':24} {'R^2':>10} {'mean error':>13} {'R^2':>9} {'mean error':>12}")
+for name, model in models.items():
+    random_scores = []
+    for _ in range(20):
+        order = rng.permutation(n)
+        test, train = order[: n - cut], order[n - cut :]
+        predicted = model.fit(quarter[train], gdp[train]).predict(quarter[test])
+        random_scores.append((r2_score(gdp[test], predicted), mean_absolute_error(gdp[test], predicted)))
+    r2, error = np.mean(random_scores, axis=0)
+    predicted = model.fit(quarter[:cut], gdp[:cut]).predict(quarter[cut:])
+    print(f"{name:24} {r2:10.3f} {error:13.1f} {r2_score(gdp[cut:], predicted):9.3f} {mean_absolute_error(gdp[cut:], predicted):12.1f}")
+print(f"\nGDP in the test quarters runs from {gdp[cut:].min():,.1f} to {gdp[cut:].max():,.1f}; the largest value in the training quarters is {gdp[:cut].max():,.1f}")
+print("an R^2 below 0 means the model does worse than predicting the test set's own mean")
+```
+
+**Observed output (Python 3.13.14, NumPy 2.5.5, scikit-learn 1.10, statsmodels 0.15):**
+
+```text
+203 quarters; the last 51 (from quarter 152, 1997Q1) are the time-ordered test set
+
+                           random 25%, mean of 20               last 25%
+                                R^2    mean error       R^2   mean error
+straight line                 0.966         518.7    -1.667       1733.5
+nearest quarter (k=1)         0.999          68.3    -4.171       2253.3
+random forest                 1.000          45.5    -4.354       2302.4
+
+GDP in the test quarters runs from 9,666.2 to 13,415.3; the largest value in the training quarters is 9,592.5
+an R^2 below 0 means the model does worse than predicting the test set's own mean
+```
+
+![Two scatter plots of US real GDP by quarter from 1959 to 2009. With random quarters held out the random forest's predictions sit on the held-out points, R squared 1.000 (mean of 20 shuffles). With the last 25% held out its predictions form a flat line near 9,600, the largest training value, far below the held-out values, R squared -4.354.](images/random-vs-time-split-forest.svg)
+
+*A random forest on GDP with two ways of holding out 25% (Workflow 6).*
+
+- **On random quarters, every model looks excellent:** $R^2$ 0.966 for the line, 0.999 for the nearest quarter, 1.000 for the forest, with mean errors of 519, 68 and 46 billion.
+- **On the last quarters, the ranking reverses.** The forest, the best model on random quarters, scores -4.354 and the line, the worst, -1.667. All three do worse than predicting the mean of the test part.
+- **Why:** the held-out quarters run from 9,666.2 to 13,415.3 and the largest GDP in the training part is 9,592.5. A tree predicts an average of training values, so it cannot go above the largest one: the forest's prediction is a flat line.
+- **The first test measured interpolation, the second measured forecasting.** If the model will be used to predict the future, only the second is a test of that. This is the audit row "timestamps of each feature against the label's": a random split is a form of leakage when the rows are ordered in time.
+
 ---
 
 ## 6. Hands-On Exercises and Independent Challenge
@@ -781,6 +1119,8 @@ label
 2. **Pick a measure.** Delivery time against distance looks like a curve that flattens. Which correlation do you report, and what chart goes with it?
 3. **Explain an AUC.** A single feature, `account_closed_flag`, has an AUC of 0.99 for predicting churn. What questions do you ask?
 4. **Extend the program.** Add a fifth data set to the quartet: Anscombe's set I with its point (14, 9.96) changed to (14, 20). Which audit flag fires?
+5. **Count the copies.** In Workflow 5, what share of the test rows have a copy in the training data under a random split, and why that number?
+6. **Shorten the horizon.** In Workflow 6, hold out the last 10% instead of 25% (change `0.75` to `0.9`). What happens to the mean error and to $R^2$ of the straight line, and what does that tell you about reading $R^2$?
 
 <details><summary>Answers</summary>
 
@@ -788,6 +1128,10 @@ label
 2. Spearman's rank correlation for a monotonic curve, with a scatter plot (and perhaps a log scale on distance); Pearson's r would understate the relationship.
 3. When the flag is set relative to the churn date, who sets it, and whether it would be known at prediction time. A flag recorded when the customer leaves is the outcome itself.
 4. None of them. The changed point pulls the line towards itself (the line becomes $y = -0.19 + 0.956x$), so its own residual is only $+2.26$ residual standard deviations, under the 2.5 limit, and the program prints "none". The summaries do change (mean y 8.414, $r = 0.743$). A point can hide itself this way; the fix is a **deleted residual**: fit the line without the point, then measure how far the point is from that line.
+
+
+5. 75.3% (the program prints it). Each copy of a record is in the test part with probability 0.25 and in the training part with probability 0.75, so the twin of a test row is in training about three times in four.
+6. The straight line's mean error falls from 1,733.5 to 1,296.9 billion, but its $R^2$ falls from -1.667 to -16.137 (from a run with `0.75` replaced by `0.9`; the column headings of that output still say 25%). $R^2$ compares the model with the mean of the test part, and the last 21 quarters lie between 12,303.5 and 13,415.3, so there is little variation to explain. Read $R^2$ together with an error in the units of the data.
 
 </details>
 
@@ -820,6 +1164,9 @@ A hospital network gives you five years of patient records to build a model that
 - **Celebrating a feature with an AUC near 1.** Investigate it as a leak or shortcut first.
 - **Splitting rows at random when records repeat.** Deduplicate, and split by entity (patient, customer) or by time.
 - **Validating only on data from the same sources.** Keep an external or later set for the final check.
+- **Treating a flag as a verdict.** An AUC above 0.9 started a question in Workflow 4 and the answer was "a real measurement"; ask when the value is known and how it was recorded.
+- **A random split of a time series.** The model sees both sides of every test row; hold out the last part instead (Workflow 6).
+- **$R^2$ without an error in the units of the data.** $R^2$ depends on how much the test part varies.
 
 ---
 
@@ -850,6 +1197,8 @@ Not necessarily: Anscombe's quartet has identical summaries and different shapes
 3. What does a single-feature AUC of 0.5, and of 1.0, mean?
 4. Why did the models in the Roberts et al. review that used the Kermany pneumonia data as controls overperform?
 5. What does leverage measure, and why did set IV of the quartet have a leverage of 1?
+6. Why did the random forest in Workflow 6 score $R^2$ 1.000 on random quarters and -4.354 on the last quarters?
+7. In Workflow 4, 11 of 30 features had an AUC above 0.9. Why is that not a finding of leaks?
 
 <details><summary>Answers</summary>
 
@@ -858,6 +1207,8 @@ Not necessarily: Anscombe's quartet has identical summaries and different shapes
 3. 0.5 means the feature alone ranks positives and negatives no better than chance; 1.0 means it separates them perfectly, which for one column usually means a leak or a shortcut.
 4. The controls were children aged one to five and the positives were adults, so a model could separate the classes by age (and source) rather than by disease.
 5. How much a point's own y value determines its fitted value; in set IV every point but one has x = 8, so the point at x = 19 alone decides the slope and the line must pass through it.
+6. A random split lets the model see quarters on both sides of every test quarter, so it only fills gaps. The last quarters are above every training value (9,666.2 to 13,415.3 against a largest training value of 9,592.5), and a tree cannot predict above the largest value it was trained on.
+7. The flag asks for an explanation and here there is one: each feature is a measurement computed from the biopsy image, not from the diagnosis, and larger nuclei in a malignant sample are plausible. A flagged feature with no such explanation, like `days_admitted_after_test` in Workflow 3, is the one to remove.
 
 </details>
 
@@ -899,6 +1250,10 @@ Not necessarily: Anscombe's quartet has identical summaries and different shapes
 - [SciPy: `pearsonr`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.pearsonr.html) and [`spearmanr`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.spearmanr.html) — the two correlation measures.
 - [scikit-learn: `mutual_info_regression`](https://scikit-learn.org/stable/modules/generated/sklearn.feature_selection.mutual_info_regression.html) — estimating dependence of any shape.
 - [scikit-learn: Common pitfalls and recommended practices](https://scikit-learn.org/stable/common_pitfalls.html) — data leakage in preprocessing and evaluation.
+- [scikit-learn: toy datasets](https://scikit-learn.org/stable/datasets/toy_dataset.html) and [UCI: Breast Cancer Wisconsin (Diagnostic)](https://archive.ics.uci.edu/dataset/17/breast+cancer+wisconsin+diagnostic) — the data of Workflows 4 and 5 and how its features were computed.
+- [statsmodels: US macroeconomic data](https://www.statsmodels.org/stable/datasets/generated/macrodata.html) — the GDP series of the build-up and Workflow 6, compiled from FRED, the Federal Reserve Bank of St. Louis.
+- [scikit-learn: `TimeSeriesSplit`](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html) and [`GroupShuffleSplit`](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.GroupShuffleSplit.html) — splits that respect time and entities.
+- [scikit-learn: `roc_auc_score`](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.roc_auc_score.html) — the AUC used in the audit.
 
 ## Next
 
