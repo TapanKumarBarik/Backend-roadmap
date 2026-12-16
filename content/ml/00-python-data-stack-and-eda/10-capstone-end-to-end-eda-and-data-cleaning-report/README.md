@@ -31,6 +31,129 @@ flowchart TD
 
 ---
 
+## Build It Up: Read the Raw File Before You Change It
+
+### By Hand: Six Lines of Text
+
+Before any library, read the file as text. These are its first six lines, exactly as they are on disk (the data is generated: nothing in it is a real person or order):
+
+```text
+   order_id,customer_email,zip,country,city,ordered_at,amount,items,channel,returned,refund_issued_at
+   O101010,user1916@example.com,79343,GB,São Paulo,2026-03-27T20:13:00+00:00,70.77,5,,0,
+   O100788,user0162@example.com,91369,US,Pune,2025-12-31T23:08:00-05:00,59.71,3,partner,0,
+   O102398,User2053@Example.com,40893,IN,Lima,2026-03-22T17:21:00+05:30,76.96,3,app,0,
+   O102412,User2364@Example.com,25072,IN,Pune,2026-02-01T23:17:00+05:30,23.33,1,web,0,
+   O101822,user1678@example.com,54969,GB,Pune,2026-02-13T00:39:00+00:00,118.95,3,app,0,
+```
+
+**Pause here.** Without running anything, list every reason these six lines cannot simply be loaded and used. Think about the e-mails, the times, and the empty fields.
+
+<details><summary>Check your answer</summary>
+
+- **Times are in three different zones.** `+00:00`, `-05:00` and `+05:30` are local times with an offset; they have to be converted to one zone (UTC) before they can be compared or subtracted.
+- **E-mail case differs** (`User2053@Example.com` against `user1916@example.com`): the data dictionary says case is not significant, so the same customer can appear as two strings.
+- **Empty fields**: the first row has no `channel`, and no row has a `refund_issued_at` yet; an empty field is not a value.
+- **`zip` looks like a number** and is not one: a postal code with a leading zero loses it if it is read as an integer.
+- **`São Paulo`** could be spelled with a composed or a decomposed `ã`; two spellings that print the same are two different strings.
+
+Six lines show a handful of these. The full file has all of them, many times over.
+
+</details>
+
+### The Slow Way: Look at Every Line
+
+There are 6,210 lines. Reading them all by eye finds the problems that are visible and misses the ones that are not (a city written in two Unicode forms prints identically). Doing it with a clever reader that guesses types is worse: it hides the problems by turning them into numbers or missing values.
+
+### One Change: Count the Problems as Text
+
+Read everything as text (`dtype="string"`, `keep_default_na=False`), so nothing is guessed, and count each pattern. The program below is the first milestone of section 3 in code.
+
+```python
+import sys
+
+sys.stdout.reconfigure(encoding="utf-8")
+import unicodedata
+
+import pandas as pd
+
+with open("orders_raw.csv", encoding="utf-8", newline="") as f:
+    lines = f.read().splitlines()
+print("the first six lines of the raw file, as text:")
+for line in lines[:6]:
+    print("  ", line)
+
+raw = pd.read_csv("orders_raw.csv", dtype="string", keep_default_na=False)    # everything as text, nothing guessed
+n = len(raw)
+exact = int(raw.duplicated().sum())
+once = raw[~raw.duplicated()]
+resent = int(once.duplicated("order_id").sum())
+print(f"\nlines of data: {n:,} | distinct order ids: {raw['order_id'].nunique():,}")
+print(f"exact duplicate lines: {exact} | the same order exported again with different text: {resent}")
+day_first = raw["ordered_at"].str.fullmatch(r"\d{2}/\d{2}/\d{4} \d{2}:\d{2}")
+amount = pd.to_numeric(raw["amount"])
+rows = {
+    "amount is -1 (not recorded)": int((raw["amount"] == "-1").sum()),
+    "items is 999 (not recorded)": int((raw["items"] == "999").sum()),
+    "channel is empty": int((raw["channel"] == "").sum()),
+    "country is NA (Namibia)": int((raw["country"] == "NA").sum()),
+    "time written day first, UTC, no offset": int(day_first.sum()),
+    "zip starts with a zero": int(raw["zip"].str.startswith("0").sum()),
+    "amount is 0 (free order)": int((amount == 0).sum()),
+    "amount is 10,000 or more (business)": int((amount >= 10_000).sum()),
+}
+for name, count in rows.items():
+    print(f"{name:42s} {count:5d}")
+cities = raw["city"].unique()
+print(f"\ndistinct city strings: {len(cities)}; after Unicode NFC: {len({unicodedata.normalize('NFC', c) for c in cities})}")
+emails = raw["customer_email"]
+print(f"distinct e-mail strings: {emails.nunique():,}; trimmed and lower-case: {emails.str.strip().str.lower().nunique():,}")
+```
+
+**Observed output (Python 3.13.14, pandas 3.1.2):**
+
+```text
+the first six lines of the raw file, as text:
+   order_id,customer_email,zip,country,city,ordered_at,amount,items,channel,returned,refund_issued_at
+   O101010,user1916@example.com,79343,GB,São Paulo,2026-03-27T20:13:00+00:00,70.77,5,,0,
+   O100788,user0162@example.com,91369,US,Pune,2025-12-31T23:08:00-05:00,59.71,3,partner,0,
+   O102398,User2053@Example.com,40893,IN,Lima,2026-03-22T17:21:00+05:30,76.96,3,app,0,
+   O102412,User2364@Example.com,25072,IN,Pune,2026-02-01T23:17:00+05:30,23.33,1,web,0,
+   O101822,user1678@example.com,54969,GB,Pune,2026-02-13T00:39:00+00:00,118.95,3,app,0,
+
+lines of data: 6,210 | distinct order ids: 6,000
+exact duplicate lines: 150 | the same order exported again with different text: 60
+amount is -1 (not recorded)                  105
+items is 999 (not recorded)                  103
+channel is empty                             195
+country is NA (Namibia)                      515
+time written day first, UTC, no offset       341
+zip starts with a zero                       606
+amount is 0 (free order)                      56
+amount is 10,000 or more (business)           35
+
+distinct city strings: 8; after Unicode NFC: 6
+distinct e-mail strings: 3,416; trimmed and lower-case: 2,270
+```
+
+![A bar chart of how many of the 6,210 raw lines have each problem: zip starts with a zero 606; country is NA 515; time written day first 341; channel is empty 195; exact duplicate lines 150; amount is -1 105; items is 999 103; same order with different text 60; amount is 0 56; amount is 10,000 or more 35.](images/raw-export-profile.svg)
+
+*Every bar is a decision the cleaner has to make. Some are not errors at all: 515 rows have `NA` for Namibia, 56 orders are free, and 35 are real business orders of 10,000 or more.*
+
+### Try It: Put the Mistakes Back One at a Time
+
+The reference cleaner of section 7 passes all eight checks. This lab starts from it and lets you put back seven decisions that a first attempt tends to get wrong. Every combination of the seven, 128 in all, was run through the capstone's own checker, so each verdict you see is a measured one.
+
+<!-- play: cleaner-mistakes-lab -->
+
+Things to try:
+
+- **Switch on "ids read as numbers" alone.** One check fails (the leading zeros) and the other seven pass: a mistake can be invisible to every check except one that was written to find it.
+- **Switch on "top 1% dropped".** It fails four checks at once: the rows are missing, the missing-value counts are off, the large orders are gone and the return counts are wrong. One tidy-looking line of code, four findings.
+- **Press "Put all seven back".** One check passes, the bookkeeping check of the naive cleaner in section 4. Accounting for rows is necessary and nowhere near sufficient.
+- **Look at the evidence line** under a failing check. It is the checker's own sentence from the run where only that mistake was put back.
+
+---
+
 ## 1. The Brief
 
 A marketplace exports its orders every quarter as a CSV file for the analytics team. You have the export for January to March 2026, `orders_raw.csv`. Produce the clean table that the analytics team and a future returns model will use, and a report that lets a reviewer trust it.
@@ -422,6 +545,20 @@ What each failure means:
 - **Outliers:** removing the top 1% deleted all 33 business orders, and with them 61 real orders in total.
 - **The audit:** no outcome-time column was named, and the return counts are off because rows were lost.
 - **The one pass** is bookkeeping: the cleaner counted its own removals correctly. Accounting for rows is necessary; it is not sufficient.
+
+### Which Mistake Costs What: All 128 Combinations, Measured
+
+The naive cleaner above is one point in a space. To see the whole space, `scripts/figures/ml/capstone/lab_cleaner.py` is the reference cleaner with seven switches, each of which puts one decision back, and the checker was run on all 128 subsets of them.
+
+![A grid of seven mistakes against the capstone checker's eight checks. Reading ids as numbers fails 1 check; leaving codes as values fails 2; the default time parser 1; no deduplication by order id 3; no text normalising 1; dropping the top 1 percent of amounts 4; not naming the outcome column 1.](images/one-mistake-at-a-time.svg)
+
+What to notice:
+
+- **Mistakes do not fail one check each.** Dropping the top 1% fails four checks, leaving the codes as values fails two (the missing-value counts, and the flag that now marks 208 rows, 3.5%, because `-1` amounts look extreme), and skipping the deduplication by order id fails three.
+- **The failures add up exactly.** In all 128 combinations the set of failing checks is the **union** of what each mistake fails alone (no combination failed a check that none of its mistakes fails alone, and none passed one that a mistake fails alone). That is a measurement, not an assumption: it is the first test of the lab's code.
+- **So the score is not the number of mistakes.** Seven mistakes cost seven checks (1 of 8 pass), but three mistakes can cost anywhere from three to six.
+
+![A scatter of the checks passed (out of 8) for all 128 subsets of the seven switches, against the number of mistakes put back. With no mistakes all 8 pass; with all seven only 1 passes. The points fall below the line of one check per mistake.](images/checks-passed-by-mistakes.svg)
 
 ---
 
