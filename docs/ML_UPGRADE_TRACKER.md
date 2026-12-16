@@ -8,11 +8,11 @@ Scope: every module of the ML course (`content/ml/`, 15 tracks, 142 modules: 114
 
 ## Summary
 
-Modernized: **2** of 142. Old written lessons: 112. Placeholders: 28.
+Modernized: **12** of 142 (track 00: 10 of 11; 00/00 is being rewritten by another session). Old written lessons: 102. Placeholders: 28.
 
 | Track | Scope | Lectures | Done | Order |
 |---|---|---:|---:|---|
-| 00 | Python data stack, visualization and EDA | 11 | 0 | Wave 4 (figures and labs only: the lessons are already good) |
+| 00 | Python data stack, visualization and EDA | 11 | 10 | Wave 4 (figures and labs only: the lessons are already good) |
 | 01 | ML foundations and evaluation | 8 | 0 | Wave 4 (figures and labs only) |
 | 02 | Math for ML | 10 | 0 | Wave 3 |
 | 03 | Linear models and SVM | 10 | 2 | Wave 1 (pilot track) |
@@ -48,13 +48,13 @@ Order: Wave 4 (figures and labs only: the lessons are already good).
 | 01 | NumPy Arrays: ndarray, Shapes, Dtypes, and Contiguous Memory | DONE |
 | 02 | NumPy Indexing, Boolean Masks, Broadcasting, and Vectorization | DONE |
 | 03 | NumPy Aggregations, Matrix Ops (@, linalg), and Generator RNG | DONE |
-| 04 | Pandas Core: Series, DataFrame, .loc/.iloc, and CSV/Parquet I/O | Old (v2) |
-| 05 | Pandas Wrangling: groupby, merge, pivot, Reshaping, and Windows | Old (v2) |
-| 06 | Data Cleaning: Missingness, Duplicates, Strings, Dates, and Outliers | Old (v2) |
-| 07 | Polars LazyFrames and DuckDB for Larger-Than-Memory Tabular Data | Old (v2) |
-| 08 | Statistical Visualization with Matplotlib and Seaborn | Old (v2) |
-| 09 | Systematic EDA: Univariate, Bivariate, Correlations, and Audit Checks | Old (v2) |
-| 10 | Capstone: End-to-End EDA Report & Clean Parquet Dataset | Old (v2) |
+| 04 | Pandas Core: Series, DataFrame, .loc/.iloc, and CSV/Parquet I/O | DONE |
+| 05 | Pandas Wrangling: groupby, merge, pivot, Reshaping, and Windows | DONE |
+| 06 | Data Cleaning: Missingness, Duplicates, Strings, Dates, and Outliers | DONE |
+| 07 | Polars LazyFrames and DuckDB for Larger-Than-Memory Tabular Data | DONE |
+| 08 | Statistical Visualization with Matplotlib and Seaborn | DONE |
+| 09 | Systematic EDA: Univariate, Bivariate, Correlations, and Audit Checks | DONE |
+| 10 | Capstone: End-to-End EDA Report & Clean Parquet Dataset | DONE |
 
 ## Track 01: ML foundations and evaluation
 
