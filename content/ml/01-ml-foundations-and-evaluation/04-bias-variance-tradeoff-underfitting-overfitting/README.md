@@ -1,7 +1,7 @@
 # Module 04: The Bias-Variance Tradeoff, Learning Curves, and Overfitting
 
 > **Prerequisites:** [Module 03: Cross-Validation](../03-cross-validation-k-fold-stratified-and-time-based/README.md) and [Module 02: Splits and Data Leakage](../02-train-validation-test-splits-and-data-leakage/README.md).  
-> **Estimated Reading Time:** 45 minutes  
+> **Estimated Time:** 100-120 minutes with the lab and the programs  
 > **Target Audience:** ML engineers and data scientists who must decide what to do when a model is not good enough: more data, a bigger model, a simpler model, or stop
 
 > [!TIP]
@@ -16,6 +16,243 @@
 It also ends with a warning that the textbook picture is incomplete: very flexible models that fit the training data exactly can still do well, a result known as **double descent** (section 3). The classical advice is still the right starting point for tabular data and small samples, but you need to know where it stops.
 
 ---
+
+## Build It Up: Fits That Fit the Sample and Fits That Fit the Patients
+
+### By Hand: Four Patients to Learn From, Two to Predict
+
+Real data: 442 diabetes patients (the `diabetes` set that ships with scikit-learn, Efron, Hastie, Johnstone and Tibshirani, 2004). For each there is the body-mass index and a measure of disease progression one year later. Take six patients. Learn from the first four and keep the last two hidden:
+
+| Patient | 0 | 1 | 2 | 3 | 4 (hidden) | 5 (hidden) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Body-mass index | 32.1 | 21.6 | 30.5 | 25.3 | 23.0 | 22.6 |
+| Progression | 151 | 75 | 141 | 206 | 135 | 97 |
+
+Three models predict progression from the index. **Degree 0** predicts one number for everyone (the mean of the four). **Degree 1** is the straight line that fits the four best. **Degree 3** is the one cubic curve that passes exactly through all four.
+
+**Pause here.** On paper: what does degree 0 predict, and how far off is it for each hidden patient? Which of the three should have the smallest error on the four patients it learned from, and which will have the smallest error on the two it has not seen?
+
+<details><summary>Check your answer</summary>
+
+Degree 0 predicts the mean of 151, 75, 141 and 206, which is **143.25**. That is 8.25 above patient 4 (135) and 46.25 above patient 5 (97): a root-mean-square error of **33.2**. The cubic passes through all four patients, so its error on them is exactly **0.0**: the most flexible model always wins on the data it was fitted to. On the two hidden patients it is off by **36.3**, worse than the flat line's 33.2, and the straight line's 19.8 is the best of the three. The program below prints all of this.
+
+</details>
+
+![Three panels, each with four patients the curve is fitted to and two held out. Degree 0 (a flat line) has training error 46.5 and held-out error 33.2; degree 1 (a straight line) 43.1 and 19.8; degree 3, which passes through all four patients, 0.0 and 36.3.](images/four-patients-three-degrees.svg)
+
+### The Slow Way: Draw Many Samples and Measure
+
+Two patients say little. The direct way to see bias and variance is to draw many different samples of patients, fit every degree to every sample, and look at how the fits behave. The program does it with 60 samples of 20 patients and the degrees 0 to 6: 420 fits. Each of the 442 patients is predicted only by fits that never saw that patient, so the errors are honest. It also measures the **spread of the fits**: how far the predictions for the same patient move from sample to sample. That is the variance, measured, not assumed. The cost is that it needs a large population to draw from, which you almost never have.
+
+### One Change at a Time: One Sample and Cross-Validation
+
+The one change is to stop needing the population: take **one** sample of 20 and cut it into 5 folds of 4 patients (Module 03), fit every degree 5 times, and pick the degree with the lowest cross-validated error. That is 35 fits for the one sample instead of 420 for the sixty, and it is what you can do on real data. The program does both and uses the standard library only, so you can run it here.
+
+```python
+"""Bias and variance, measured. Real data: 442 diabetes patients (scikit-learn's diabetes set): body-mass index, and a measure of disease progression
+one year after the baseline visit. A polynomial of a chosen degree predicts progression from the body-mass index. Written with the standard library only."""
+import random
+
+BMI = [
+    32.1, 21.6, 30.5, 25.3, 23, 22.6, 22, 26.2, 32.1, 30, 18.6, 28, 23.7, 26.2, 24, 24.7,
+    30.3, 27.5, 25.4, 24.7, 21.1, 24.3, 26, 32, 29.7, 25.2, 19.2, 31.9, 24.4, 25.8, 30.5, 20.3,
+    38, 21.7, 20.5, 23.5, 28.5, 27.4, 33, 27.7, 25.6, 20.1, 25.4, 24.2, 32.7, 23.1, 25.3, 19.6,
+    22.5, 27.7, 25.7, 27.9, 25.5, 24.9, 28.7, 21.8, 30.2, 20.5, 20.4, 24, 26, 26.8, 25.7, 22.9,
+    24, 24.1, 24.7, 25, 23.6, 22.1, 19.9, 29.5, 26, 24.5, 26.6, 23.5, 29, 23, 21, 22.9,
+    27.5, 24.3, 23.1, 27.3, 22.7, 33, 19.4, 25.8, 22.6, 21.9, 24, 31.2, 26.8, 20.4, 24.8, 21,
+    27.3, 34.6, 25.9, 20.4, 28, 22.2, 29, 30.2, 32.4, 23.4, 19.3, 31, 30.6, 25.5, 23.4, 26.8,
+    28.3, 27.7, 36.6, 26.5, 31.8, 24.4, 25.4, 22, 26.8, 28, 33.9, 29.6, 28.6, 25.6, 20.7, 26.2,
+    20.6, 27.9, 35.3, 19.9, 24.4, 21.4, 30.4, 31.6, 18.8, 31, 36.7, 32.1, 27.7, 30.8, 27.5, 26.9,
+    30.7, 38.3, 31.9, 35, 27.8, 25.9, 32.9, 26, 26.3, 22.3, 28.3, 32, 25.4, 23.3, 20.3, 30.4,
+    20.6, 32.3, 29.2, 33.1, 24.6, 20.2, 20.8, 32.8, 31.9, 23.9, 24.5, 22.1, 33, 19, 27.3, 22.8,
+    28.2, 28.9, 25.6, 24.9, 26.8, 22.4, 26.9, 23.1, 28.6, 24.7, 30.3, 21.3, 26.1, 20.2, 25.2, 22.5,
+    23.5, 25.9, 20.9, 28.7, 22.1, 26.7, 31.4, 22.2, 21, 21.2, 26.5, 29.2, 27, 30.7, 28.8, 30.6,
+    30.1, 24.7, 27.7, 29.8, 26.7, 19.8, 23.3, 35.1, 29.7, 29.3, 20.3, 22.5, 22.7, 22.8, 24, 24.2,
+    20.2, 29.4, 22.1, 23.6, 25.2, 24.9, 33, 23.5, 26.4, 29.8, 30, 25, 27, 20, 25.5, 28.2,
+    33.3, 25.6, 24.2, 22.1, 31.4, 23.1, 23.4, 18.8, 30.8, 32, 31.6, 35.5, 31.9, 29.5, 31.6, 20.3,
+    41.3, 21.2, 24.1, 23, 25.6, 22.5, 38.2, 19.2, 29, 24, 20.6, 26.3, 34.6, 23.4, 29.2, 27.2,
+    27, 24.5, 24.1, 25.3, 28.8, 20.9, 23, 24.1, 28.1, 18, 25.9, 21.5, 24.3, 24.5, 21.3, 25.8,
+    24.8, 31.5, 33.5, 28.1, 24.3, 35, 23.5, 30, 20.7, 25.6, 22.9, 25.1, 33.2, 24.1, 29.5, 29.6,
+    22.8, 22.7, 26.2, 23.5, 22.1, 26.5, 32.4, 30.1, 24.2, 31.3, 30.1, 24.5, 27.7, 23.2, 27, 26.8,
+    29.2, 31.2, 32.1, 25.7, 26.9, 31.4, 25.6, 37, 32.6, 21.2, 29.2, 24, 36.1, 25.8, 22, 21.9,
+    34.3, 25.2, 23.3, 25.7, 25.1, 31.9, 28.4, 28.1, 25.3, 26.1, 28, 23.6, 24.5, 21, 32, 22.6,
+    19.7, 21.2, 30.6, 25.5, 23.3, 31, 18.5, 26.9, 28.3, 25.7, 36.1, 24.1, 25.8, 22.8, 39.1, 42.2,
+    26.6, 29.9, 21, 25.5, 24.2, 25.4, 23.2, 26.1, 32.7, 27.3, 26.6, 22.8, 28.8, 18.1, 32, 23.7,
+    23.6, 24.6, 22.6, 27.8, 24.1, 26.5, 32.8, 19.9, 23.6, 22.1, 28.1, 26.5, 23.5, 26, 27.8, 28.5,
+    30.6, 22.2, 23.3, 35.4, 31.4, 37.8, 18.9, 35, 21.7, 25.3, 23.8, 31.8, 34.3, 26.3, 27, 27.2,
+    33.8, 33, 24.1, 21.3, 23, 27.9, 33.6, 22.7, 27.4, 22.6, 23.2, 26.9, 34.6, 23.3, 21.1, 23.5,
+    31.5, 20.8, 26.5, 24.2, 19.5, 28.2, 24.9, 24.9, 30, 19.6
+]
+PROGRESS = [
+    151, 75, 141, 206, 135, 97, 138, 63, 110, 310, 101, 69, 179, 185, 118, 171,
+    166, 144, 97, 168, 68, 49, 68, 245, 184, 202, 137, 85, 131, 283, 129, 59,
+    341, 87, 65, 102, 265, 276, 252, 90, 100, 55, 61, 92, 259, 53, 190, 142,
+    75, 142, 155, 225, 59, 104, 182, 128, 52, 37, 170, 170, 61, 144, 52, 128,
+    71, 163, 150, 97, 160, 178, 48, 270, 202, 111, 85, 42, 170, 200, 252, 113,
+    143, 51, 52, 210, 65, 141, 55, 134, 42, 111, 98, 164, 48, 96, 90, 162,
+    150, 279, 92, 83, 128, 102, 302, 198, 95, 53, 134, 144, 232, 81, 104, 59,
+    246, 297, 258, 229, 275, 281, 179, 200, 200, 173, 180, 84, 121, 161, 99, 109,
+    115, 268, 274, 158, 107, 83, 103, 272, 85, 280, 336, 281, 118, 317, 235, 60,
+    174, 259, 178, 128, 96, 126, 288, 88, 292, 71, 197, 186, 25, 84, 96, 195,
+    53, 217, 172, 131, 214, 59, 70, 220, 268, 152, 47, 74, 295, 101, 151, 127,
+    237, 225, 81, 151, 107, 64, 138, 185, 265, 101, 137, 143, 141, 79, 292, 178,
+    91, 116, 86, 122, 72, 129, 142, 90, 158, 39, 196, 222, 277, 99, 196, 202,
+    155, 77, 191, 70, 73, 49, 65, 263, 248, 296, 214, 185, 78, 93, 252, 150,
+    77, 208, 77, 108, 160, 53, 220, 154, 259, 90, 246, 124, 67, 72, 257, 262,
+    275, 177, 71, 47, 187, 125, 78, 51, 258, 215, 303, 243, 91, 150, 310, 153,
+    346, 63, 89, 50, 39, 103, 308, 116, 145, 74, 45, 115, 264, 87, 202, 127,
+    182, 241, 66, 94, 283, 64, 102, 200, 265, 94, 230, 181, 156, 233, 60, 219,
+    80, 68, 332, 248, 84, 200, 55, 85, 89, 31, 129, 83, 275, 65, 198, 236,
+    253, 124, 44, 172, 114, 142, 109, 180, 144, 163, 147, 97, 220, 190, 109, 191,
+    122, 230, 242, 248, 249, 192, 131, 237, 78, 135, 244, 199, 270, 164, 72, 96,
+    306, 91, 214, 95, 216, 263, 178, 113, 200, 139, 139, 88, 148, 88, 243, 71,
+    77, 109, 272, 60, 54, 221, 90, 311, 281, 182, 321, 58, 262, 206, 233, 242,
+    123, 167, 63, 197, 71, 168, 140, 217, 121, 235, 245, 40, 52, 104, 132, 88,
+    69, 219, 72, 201, 110, 51, 277, 63, 118, 69, 273, 258, 43, 198, 242, 232,
+    175, 93, 168, 275, 293, 281, 72, 140, 189, 181, 209, 136, 261, 113, 131, 174,
+    257, 55, 84, 42, 146, 212, 233, 91, 111, 152, 120, 67, 310, 94, 183, 66,
+    173, 72, 49, 64, 48, 178, 104, 132, 220, 57
+]
+N = len(BMI)
+
+
+def scale(b):
+    return (b - 30) / 12  # body-mass index 18 to 42 becomes -1 to 1, which keeps the arithmetic tidy
+
+
+def fit(xs, ys, degree):
+    """Least-squares polynomial coefficients (lowest power first), by the normal equations and Gaussian elimination."""
+    m = degree + 1
+    a = [[sum(scale(x) ** (i + j) for x in xs) for j in range(m)] + [sum(scale(x) ** i * y for x, y in zip(xs, ys))] for i in range(m)]
+    for c in range(m):
+        p = max(range(c, m), key=lambda r: abs(a[r][c]))
+        a[c], a[p] = a[p], a[c]
+        for r in range(m):
+            if r != c:
+                f = a[r][c] / a[c][c]
+                a[r] = [u - f * v for u, v in zip(a[r], a[c])]
+    return [a[i][m] / a[i][i] for i in range(m)]
+
+
+def predict(coef, x):
+    z, total = scale(x), 0.0
+    for c in reversed(coef):  # Horner's rule: no powers to compute
+        total = total * z + c
+    return total
+
+
+def rmse(coef, idx):
+    return (sum((predict(coef, BMI[i]) - PROGRESS[i]) ** 2 for i in idx) / len(idx)) ** 0.5
+
+
+print("== by hand: four patients to learn from, two to predict ==")
+learn, held = [0, 1, 2, 3], [4, 5]
+for i in learn + held:
+    print(f"  patient {i}: body-mass index {BMI[i]:g}, progression {PROGRESS[i]:g}{'  (held out)' if i in held else ''}")
+for degree in (0, 1, 3):
+    coef = fit([BMI[i] for i in learn], [PROGRESS[i] for i in learn], degree)
+    guesses = ", ".join(f"{predict(coef, BMI[i]):.1f}" for i in held)
+    print(f"  degree {degree}: training error {rmse(coef, learn):6.1f}, predicts {guesses} for the two held-out patients (true {PROGRESS[4]:g} and {PROGRESS[5]:g}), error {rmse(coef, held):.1f}")
+
+print("\n== the slow way: 60 different samples of 20 patients, every degree on every sample ==")
+DEGREES = range(0, 7)
+draws = 60
+train_err = {d: [] for d in DEGREES}
+out_of_sample = {d: [[] for _ in range(N)] for d in DEGREES}  # for every patient: the predictions of the fits that did NOT learn from that patient
+for seed in range(draws):
+    sample = random.Random(seed).sample(range(N), 20)
+    chosen = set(sample)
+    for d in DEGREES:
+        coef = fit([BMI[i] for i in sample], [PROGRESS[i] for i in sample], d)
+        train_err[d].append(rmse(coef, sample))
+        for i in range(N):
+            if i not in chosen:
+                out_of_sample[d][i].append(predict(coef, BMI[i]))
+print(f"  {draws * len(DEGREES):,} fits. Errors are root-mean-square, in progression units, over the 442 patients, each predicted only by fits that never saw it.")
+print("  'spread' is how much the fitted curve moves from sample to sample; 'bias and noise' is the gap between the average fit and the patient's own value; test error squared = spread squared + that gap squared")
+print(f"  {'degree':>6} {'train error':>12} {'test error':>11} {'spread of fits':>15} {'bias and noise':>15}")
+for d in DEGREES:
+    mse = var = gap = 0.0
+    for i in range(N):
+        preds = out_of_sample[d][i]
+        mu = sum(preds) / len(preds)
+        var += sum((p - mu) ** 2 for p in preds) / len(preds)
+        gap += (mu - PROGRESS[i]) ** 2
+        mse += sum((p - PROGRESS[i]) ** 2 for p in preds) / len(preds)
+    print(f"  {d:>6} {sum(train_err[d]) / draws:>12.1f} {(mse / N) ** 0.5:>11.1f} {(var / N) ** 0.5:>15.1f} {(gap / N) ** 0.5:>15.1f}")
+
+print("\n== one change at a time: choose the degree from ONE sample of 20, with 5 folds ==")
+print("  each sample of 20 is cut into 5 folds of 4 patients; the degree with the lowest cross-validated error is picked")
+picked = {}
+for seed in range(draws):
+    sample = random.Random(seed).sample(range(N), 20)
+    folds = [sample[f::5] for f in range(5)]
+    best, best_err = None, None
+    for d in DEGREES:
+        err = 0.0
+        for fold in folds:
+            coef = fit([BMI[i] for i in sample if i not in fold], [PROGRESS[i] for i in sample if i not in fold], d)
+            err += sum((predict(coef, BMI[i]) - PROGRESS[i]) ** 2 for i in fold)
+        if best_err is None or err < best_err:
+            best, best_err = d, err
+    picked[best] = picked.get(best, 0) + 1
+print("  degree picked by cross-validation, over the 60 samples:", ", ".join(f"{d}: {picked.get(d, 0)}" for d in DEGREES))
+```
+
+**Observed output (Python 3.13.14):**
+
+```text
+== by hand: four patients to learn from, two to predict ==
+  patient 0: body-mass index 32.1, progression 151
+  patient 1: body-mass index 21.6, progression 75
+  patient 2: body-mass index 30.5, progression 141
+  patient 3: body-mass index 25.3, progression 206
+  patient 4: body-mass index 23, progression 135  (held out)
+  patient 5: body-mass index 22.6, progression 97  (held out)
+  degree 0: training error   46.5, predicts 143.2, 143.2 for the two held-out patients (true 135 and 97), error 33.2
+  degree 1: training error   43.1, predicts 124.8, 123.2 for the two held-out patients (true 135 and 97), error 19.8
+  degree 3: training error    0.0, predicts 160.6, 141.5 for the two held-out patients (true 135 and 97), error 36.3
+
+== the slow way: 60 different samples of 20 patients, every degree on every sample ==
+  420 fits. Errors are root-mean-square, in progression units, over the 442 patients, each predicted only by fits that never saw it.
+  'spread' is how much the fitted curve moves from sample to sample; 'bias and noise' is the gap between the average fit and the patient's own value; test error squared = spread squared + that gap squared
+  degree  train error  test error  spread of fits  bias and noise
+       0         74.3        78.8            16.2            77.2
+       1         58.4        65.1            17.9            62.6
+       2         57.3        68.5            26.9            63.0
+       3         55.8       110.4            84.3            71.4
+       4         53.5       561.9           548.3           123.0
+       5         51.8      3439.5          3420.9           357.8
+       6         50.0     10866.4         10475.6          2887.9
+
+== one change at a time: choose the degree from ONE sample of 20, with 5 folds ==
+  each sample of 20 is cut into 5 folds of 4 patients; the degree with the lowest cross-validated error is picked
+  degree picked by cross-validation, over the 60 samples: 0: 4, 1: 40, 2: 4, 3: 8, 4: 1, 5: 2, 6: 1
+```
+
+What to read in the output:
+
+- **By hand:** the cubic has training error 0.0 and a held-out error of 36.3; the straight line has training error 43.1 and a held-out error of 19.8.
+- **Training error only falls:** from 74.3 at degree 0 to 50.0 at degree 6. Reading it alone, the best model is always the most flexible one.
+- **Test error has a minimum:** 78.8 at degree 0, **65.1 at degree 1**, then 68.5, 110.4, 561.9, 3,439.5 and **10,866.4** at degree 6.
+- **The spread of the fits explains the rise:** 16.2 at degree 0, 17.9 at degree 1, 84.3 at degree 3 and 10,475.6 at degree 6. From degree 4 on, almost all of the test error is spread: the curve is different in every sample. The test error squared is the spread squared plus the squared gap of the average fit, to rounding (65.1 squared is 4,238; 17.9 squared plus 62.6 squared is 4,239).
+- **The part no degree removes:** the gap of the average fit stays between 62.6 and 71.4 for degrees 1 to 3. It contains the scatter of the patients themselves around any curve of body-mass index alone, which is the noise of the textbook decomposition. At degree 6 it reads 2,887.9 because the average of 60 wild fits has not settled.
+- **Cross-validation on one sample finds the minimum without the population:** over the 60 samples it picked degree 1 in 40 samples, degree 3 in 8, degree 0 in 4, degree 2 in 4 and degrees 4 to 6 in 4. It is not always right on one sample of 20; it is right most of the time.
+
+![Lines for degrees 0 to 6 on 20-patient samples. Train error falls from 74.3 to 50.0. Test error is 78.8 at degree 0, lowest at degree 1 (65.1), then 110.4 at degree 3 and 10,866 at degree 6. The spread of the fits grows from 16.2 to 10,476. The vertical axis is logarithmic.](images/degree-train-test-spread.svg)
+
+### Try It: Fit a Polynomial and Watch It Move
+
+Choose the degree and the number of patients in the sample. The bold curve is fitted to the coloured patients; the thin curves are fitted to 19 other samples of the same size. The cells give the error on the sample, the error on the patients outside it, the average of that over the 20 samples, and the spread of the 20 fits. "New samples" draws 20 new samples.
+
+<!-- play: bias-variance-lab -->
+
+Things to try:
+
+- **Degree 1, 20 patients.** The error is 66.0 on the sample and 68.5 on the other patients, the average over 20 samples is 66.2, and the thin curves stay close together (spread 20.8).
+- **Raise the degree to 3, then 5.** The error on the sample keeps falling (63.9, then 59.2) while the average over samples goes to 108.6 and then 5,763, and the spread to 86.3 and 5,542. The thin curves fan out, and some leave the chart.
+- **Now raise the sample to 100 patients at degree 5.** The average falls to 90.3 and the spread to 55.9; at 200 patients they are 64.6 and 13.8. More data cuts variance and does not change the best degree here.
+- **Degree 0.** The flat line cannot follow anything: error 67.8 on the sample and 77.8 outside, spread only 12.3. Low variance, high bias, and no amount of data repairs it.
 
 ## 1. Architectural Mental Model: Where Error Comes From
 
@@ -782,7 +1019,7 @@ What to notice:
 
 ## 5. Practical Hands-On Verification Workflows (Python 3.13 + scikit-learn)
 
-Environment as in Module 00 (verified on **Python 3.13.14, scikit-learn 1.9.1, NumPy 2.5.5**).
+Environment as in Module 00 (verified on **Python 3.13.14, scikit-learn 1.10.0, NumPy 2.5.5, SciPy and statsmodels 0.15**).
 
 ### Workflow 1: Learning Curves of Three Models on Real Data
 
@@ -816,7 +1053,7 @@ for name, model in models:
 **Observed Output:**
 
 ```text
-scikit-learn 1.9.1
+scikit-learn 1.10.0
 
 naive Bayes
  training samples  train accuracy  validation accuracy     gap
@@ -891,7 +1128,7 @@ print("a weak penalty lets 286 features fit the noise; a very strong one flatten
 **Observed Output:**
 
 ```text
-scikit-learn 1.9.1
+scikit-learn 1.10.0
 
 == 1. decision tree: allowed depth from 1 (a stump) to 12 ==
  depth  train R2  validation R2    +/-
@@ -983,6 +1220,187 @@ features used  train mse (median)  test mse (median)  test mse (mean)
 - **Then it falls again with more capacity:** 10.0 at 42, 2.27 at 50, 1.43 at 60, and about **0.88 to 0.90** from 120 to 300 features, with the training error still 0. This is the second descent.
 - **Honest reading:** the second minimum (0.883) is **not better** than the first (0.750), because the signal here is thin and spread out. Double descent says more capacity need not be disastrous past the peak, not that it is a free improvement.
 
+### Workflow 4: What Extra Degrees Cost at Different Sample Sizes
+
+Polynomial degrees 0 to 8 for body-mass index against progression, at three sample sizes (20 patients, 60 patients, all 442). The error on the training rows (mean of 30 random samples) and the 5-fold cross-validated error (median of the 30; one run for 442):
+
+```python
+"""How much data a polynomial can afford. Real data: 442 diabetes patients, body-mass index against disease progression. For three sample sizes
+(20, 60 and all 442 patients) and polynomial degrees 0 to 8: the error on the training rows and the 5-fold cross-validated error, averaged over 30 random
+samples of that size. Errors are root-mean-square, in progression units."""
+import numpy as np
+from sklearn.datasets import load_diabetes
+from sklearn.linear_model import LinearRegression
+from sklearn.model_selection import KFold, cross_val_predict
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+
+X, y = load_diabetes(return_X_y=True, scaled=False)
+bmi = X[:, [2]]
+degrees = list(range(9))
+print(f"{'degree':>6}", *[f"{'n=' + str(n) + ' train':>14}{'n=' + str(n) + ' cv':>12}" for n in (20, 60, 442)])
+rows = {n: [] for n in (20, 60, 442)}
+for n in (20, 60, 442):
+    for d in degrees:
+        model = make_pipeline(StandardScaler(), PolynomialFeatures(d, include_bias=False), LinearRegression()) if d else make_pipeline(PolynomialFeatures(0), LinearRegression(fit_intercept=False))
+        tr, cv = [], []
+        for seed in range(30 if n < 442 else 1):
+            idx = np.random.default_rng(seed).choice(len(y), n, replace=False) if n < 442 else np.arange(len(y))
+            Xs, ys = bmi[idx], y[idx]
+            tr.append(np.sqrt(np.mean((model.fit(Xs, ys).predict(Xs) - ys) ** 2)))
+            pred = cross_val_predict(model, Xs, ys, cv=KFold(5, shuffle=True, random_state=seed))
+            cv.append(np.sqrt(np.mean((pred - ys) ** 2)))
+        rows[n].append((np.mean(tr), np.median(cv)))
+for d in degrees:
+    print(f"{d:>6}", *[f"{rows[n][d][0]:>14.1f}{rows[n][d][1]:>12.1f}" for n in (20, 60, 442)])
+for n in (20, 60, 442):
+    print(f"n = {n:>3}: lowest median cross-validated error at degree {int(np.argmin([r[1] for r in rows[n]]))} ({min(r[1] for r in rows[n]):.1f})")
+```
+
+**Observed Output:**
+
+```text
+degree     n=20 train     n=20 cv     n=60 train     n=60 cv    n=442 train    n=442 cv
+     0           74.3        78.5           75.4        77.5           77.0        77.0
+     1           58.7        64.5           59.6        62.5           62.4        62.7
+     2           57.3        69.9           59.2        63.2           62.4        62.7
+     3           55.7        83.2           59.0        64.0           62.3        62.8
+     4           53.3        99.1           58.6        65.6           62.3        62.9
+     5           51.9       143.1           58.1        68.9           62.1        62.9
+     6           50.9       648.8           57.6        83.8           62.0        63.4
+     7           48.8      1901.1           57.1       146.5           62.0        64.5
+     8           46.2      8409.9           56.8       285.7           61.9        68.4
+n =  20: lowest median cross-validated error at degree 1 (64.5)
+n =  60: lowest median cross-validated error at degree 1 (62.5)
+n = 442: lowest median cross-validated error at degree 1 (62.7)
+```
+
+![Three lines over degrees 0 to 8. With 20 patients the error is 64.5 at degree 1 and 649 at degree 6; with 60 patients 62.5 and 83.8; with all 442, 62.7 and 63.4. The vertical axis is logarithmic.](images/degree-cost-by-sample-size.svg)
+
+- **The best degree is 1 at every size** (64.5, 62.5 and 62.7), against 78.5, 77.5 and 77.0 for the mean alone. The relationship is close to a straight line, so more data does not make a bendier model better.
+- **What more data changes is the price of too much flexibility.** Degree 6 costs 648.8 with 20 patients, 83.8 with 60 and 63.4 with all 442. Degree 8 costs 8,409.9, 285.7 and 68.4.
+- **The training error hides all of it.** With 20 patients it falls to 46.2 at degree 8 while the cross-validated error is 8,409.9; with 442 the two are 61.9 and 68.4.
+
+### Workflow 5: The Same Split With a Different Knob
+
+Nearest-neighbour regression on the same two columns, where the knob is k, the number of nearest patients averaged: a small k follows every wiggle, a large k is rigid. 200 samples of 100 patients, each patient predicted only by fits that never saw it:
+
+```python
+"""The same split of the error with a different knob. 442 diabetes patients, body-mass index against progression, k-nearest-neighbour regression: small k follows
+every wiggle (flexible), large k averages many patients (rigid). 200 random samples of 100 patients; each patient is predicted only by fits that never saw it. Errors are
+root-mean-square, in progression units; test error squared = spread squared + bias-and-noise squared."""
+import numpy as np
+from sklearn.datasets import load_diabetes
+from sklearn.neighbors import KNeighborsRegressor
+
+X, y = load_diabetes(return_X_y=True, scaled=False)
+bmi = X[:, [2]]
+N, DRAWS, SIZE = len(y), 200, 100
+ks = [1, 3, 5, 10, 20, 40, 70, 100]
+sums = {k: [np.zeros(N), np.zeros(N), np.zeros(N), np.zeros(N)] for k in ks}  # count, sum of predictions, sum of squares, sum of squared error
+train = {k: [] for k in ks}
+for seed in range(DRAWS):
+    idx = np.random.default_rng(seed).choice(N, SIZE, replace=False)
+    out = np.setdiff1d(np.arange(N), idx)
+    for k in ks:
+        model = KNeighborsRegressor(k).fit(bmi[idx], y[idx])
+        train[k].append(np.sqrt(np.mean((model.predict(bmi[idx]) - y[idx]) ** 2)))
+        p = model.predict(bmi[out])
+        c, s1, s2, se = sums[k]
+        c[out] += 1
+        s1[out] += p
+        s2[out] += p ** 2
+        se[out] += (p - y[out]) ** 2
+print(f"{'k':>4} {'train error':>12} {'test error':>11} {'spread of fits':>15} {'bias and noise':>15}")
+for k in ks:
+    c, s1, s2, se = sums[k]
+    mu = s1 / c
+    var = s2 / c - mu ** 2
+    print(f"{k:>4} {np.mean(train[k]):>12.1f} {np.sqrt(np.mean(se / c)):>11.1f} {np.sqrt(np.mean(var)):>15.1f} {np.sqrt(np.mean((mu - y) ** 2)):>15.1f}")
+```
+
+**Observed Output:**
+
+```text
+   k  train error  test error  spread of fits  bias and noise
+   1         44.6        87.4            58.3            65.1
+   3         50.8        72.1            33.6            63.8
+   5         55.8        68.8            26.1            63.7
+  10         59.8        66.4            18.6            63.8
+  20         61.7        65.2            13.2            63.8
+  40         63.7        65.6             9.9            64.8
+  70         68.4        69.8             8.1            69.3
+ 100         76.5        77.6             7.3            77.2
+```
+
+![Lines for k = 1, 3, 5, 10, 20, 40, 70, 100 on 100-patient samples. The spread of the fits falls from 58.3 to 7.3; the bias-and-noise part is 65.1 at k = 1 and 77.2 at k = 100; the test error is lowest at k = 20 (65.2).](images/knn-spread-and-bias.svg)
+
+- **Spread falls with k:** 58.3 at k = 1, 13.2 at k = 20 and 7.3 at k = 100.
+- **The gap of the average fit is flat at first and then rises:** 65.1, 63.8, 63.7, 63.8 and 63.8 up to k = 20, then 64.8, 69.3 and 77.2. Averaging more patients costs nothing until the neighbourhood is wide enough to flatten the real trend.
+- **The test error is lowest in between**, 65.2 at k = 20, against 87.4 at k = 1 and 77.6 at k = 100. At k = 100 the training error (76.5) and the test error (77.6) are almost equal, the sign of a model with nothing left to fit. At k = 1 the training error is 44.6, not 0, because patients with the same index have different progressions.
+
+### Workflow 6: When More Predictors Still Help (Longley)
+
+Longley's data in statsmodels: 16 yearly US economic records, 1947 to 1962, with six strongly related predictors of total employment. Each year is predicted by a model that never saw it (leave-one-out cross-validation); least squares on the first 1 to 6 predictors, and ridge on all six:
+
+```python
+"""Too many features for too few rows. Longley's data (statsmodels): 16 yearly US economic records, 1947 to 1962, six strongly related predictors of total employment.
+Ordinary least squares on the first m predictors and ridge on all six, scored by leave-one-out cross-validation (every year predicted by a model that never saw it).
+Errors are root-mean-square, in thousands of people."""
+import numpy as np
+from sklearn.linear_model import LinearRegression, Ridge
+from sklearn.model_selection import LeaveOneOut, cross_val_predict
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+from statsmodels.datasets import longley
+
+data = longley.load_pandas().data
+y = data["TOTEMP"].to_numpy()
+X = data.drop(columns="TOTEMP")
+print(f"{len(y)} years, predictors in this order: {', '.join(X.columns)}; TOTEMP runs from {y.min():.0f} to {y.max():.0f} thousand")
+
+
+def errors(model, cols):
+    Xs = X.iloc[:, cols].to_numpy()
+    fitted = model.fit(Xs, y).predict(Xs)
+    loo = cross_val_predict(model, Xs, y, cv=LeaveOneOut())
+    return np.sqrt(np.mean((fitted - y) ** 2)), np.sqrt(np.mean((loo - y) ** 2))
+
+
+print(f"\n{'model':32} {'train error':>12} {'leave-one-out error':>20}")
+print(f"{'mean only':32} {np.sqrt(np.mean((y - y.mean()) ** 2)):>12.1f} {np.sqrt(np.mean([(y[i] - np.delete(y, i).mean()) ** 2 for i in range(len(y))])):>20.1f}")
+for m in range(1, 7):
+    tr, lo = errors(make_pipeline(StandardScaler(), LinearRegression()), list(range(m)))
+    print(f"{'least squares, first ' + str(m) + ' predictors':32} {tr:>12.1f} {lo:>20.1f}")
+for alpha in (0.001, 0.01, 0.1, 1, 10):
+    tr, lo = errors(make_pipeline(StandardScaler(), Ridge(alpha)), list(range(6)))
+    print(f"{'ridge, all 6, alpha ' + format(alpha, 'g'):32} {tr:>12.1f} {lo:>20.1f}")
+```
+
+**Observed Output:**
+
+```text
+16 years, predictors in this order: GNPDEFL, GNP, UNEMP, ARMED, POP, YEAR; TOTEMP runs from 60171 to 70551 thousand
+
+model                             train error  leave-one-out error
+mean only                              3400.4               3627.1
+least squares, first 1 predictors        814.4                918.6
+least squares, first 2 predictors        603.3                782.8
+least squares, first 3 predictors        471.7                649.6
+least squares, first 4 predictors        409.6                597.8
+least squares, first 5 predictors        382.0                604.8
+least squares, first 6 predictors        228.6                424.8
+ridge, all 6, alpha 0.001               229.5                407.6
+ridge, all 6, alpha 0.01                250.0                417.2
+ridge, all 6, alpha 0.1                 337.9                493.8
+ridge, all 6, alpha 1                   439.6                556.1
+ridge, all 6, alpha 10                  841.8                990.0
+```
+
+- **The gap between training and leave-one-out error grows with the number of predictors:** 814.4 against 918.6 with one predictor, 228.6 against 424.8 with six. That is what a model gaining flexibility looks like.
+- **Yet six predictors have the lowest leave-one-out error** (424.8; 597.8 with four, 604.8 with five). More flexibility is not always overfitting: the sixth predictor, the year, carries a trend the others lack. Check the validation score, not the gap alone.
+- **Ridge helps a little here:** 407.6 at alpha 0.001 against 424.8 for plain least squares, then worse as the penalty grows (556.1 at alpha 1, 990.0 at alpha 10).
+
 ---
 
 ## 6. Hands-On Exercises and Independent Challenge
@@ -1063,6 +1481,7 @@ Size is not the same as capacity in use, and the picture changes with how the mo
 3. In the carousel program, why did the training error reach 0.0000 at degree 11 while the test error was 0.3538?
 4. How does a ridge penalty trade bias for variance?
 5. In Workflow 3, where is the peak in error, and why there?
+6. On 20-patient samples the test error rose from 65.1 at degree 1 to 110.4 at degree 3 while the training error fell. Which part of the error grew?
 
 <details><summary>Answers</summary>
 
@@ -1071,6 +1490,7 @@ Size is not the same as capacity in use, and the picture changes with how the mo
 3. Twelve points can be fitted exactly by a polynomial with twelve coefficients, so the training error is zero, but the curve between the points oscillates wildly, so the variance (0.3190) and the error on new points are large.
 4. A larger penalty shrinks the coefficients, so the model is less able to follow the training sample: bias goes up, variance goes down. A penalty of zero is ordinary least squares, with the lowest bias and the highest variance.
 5. At 40 features, equal to the number of training samples: the system has just enough unknowns to fit the data exactly, but is nearly singular, so the noise in the data is amplified into the coefficients and the test error explodes (median 45.7, mean 32,522); with more features the minimum-norm solution is better behaved.
+6. The variance. The spread of the fits went from 17.9 to 84.3 (Build It Up), while the gap of the average fit changed little (62.6 to 71.4). A more flexible curve follows each sample's quirks, so it moves from sample to sample.
 
 </details>
 
@@ -1109,6 +1529,47 @@ Size is not the same as capacity in use, and the picture changes with how the mo
 - [Belkin, Hsu, Ma and Mandal, "Reconciling modern machine learning practice and the bias-variance trade-off" (arXiv 1812.11118; PNAS 2019)](https://arxiv.org/abs/1812.11118) — the double descent curve and its relation to the textbook U-shaped curve.
 - [scikit-learn: Learning curves and validation curves](https://scikit-learn.org/stable/modules/learning_curve.html) — `learning_curve`, `validation_curve` and how to read them.
 - [scikit-learn: Ridge regression and classification](https://scikit-learn.org/stable/modules/linear_model.html#ridge-regression-and-classification) — the penalty $\lambda\lVert w\rVert_2^2$ (`alpha`) used in Workflow 2.
+- [scikit-learn: toy datasets](https://scikit-learn.org/stable/datasets/toy_dataset.html) and [Efron, Hastie, Johnstone and Tibshirani, "Least Angle Regression", Annals of Statistics 32(2), 2004](https://projecteuclid.org/journals/annals-of-statistics/volume-32/issue-2/Least-angle-regression/10.1214/009053604000000067.full) — the diabetes data of the build-up and Workflows 4 and 5.
+- [statsmodels: Longley dataset](https://www.statsmodels.org/stable/datasets/generated/longley.html) — the 16 years of Workflow 6 (Longley, 1967).
+- [scikit-learn: `KNeighborsRegressor`](https://scikit-learn.org/stable/modules/generated/sklearn.neighbors.KNeighborsRegressor.html) — the model of Workflow 5.
+
+## Cheat Sheet
+
+> [!cheatsheet] Bias, variance and overfitting
+> ### The moves
+> - `learning_curve(model, X, y, cv=cv, train_sizes=sizes)` gives train and validation score against data size.
+> - `validation_curve(model, X, y, param_name=..., param_range=...)` sweeps one flexibility knob.
+> - `PolynomialFeatures(d)` inside `make_pipeline` makes degree a setting.
+> - `Ridge(alpha)` shrinks coefficients; `max_depth` limits a tree.
+> - `KNeighborsRegressor(k)`: small k is flexible, large k is rigid.
+> - Cut a sample into folds and pick the degree with the lowest cross-validated error.
+>
+> ### Decide
+> - Small gap and a poor score: bias, so a richer model or better features; more data will not help.
+> - Large gap: variance, so more data, a simpler model or a penalty.
+> - Training error only falls with flexibility, so choose by validation error.
+> - Curves nearly together at a high score (SVC: 0.999 and 0.990): a good fit.
+> - Differences smaller than the fold spread are not a ranking.
+>
+> ### Numbers worth remembering
+> - Polynomial on 20 patients: train 58.4 to 55.8, test 65.1 to 110.4, from degree 1 to 3.
+> - Spread of the fits: 17.9 at degree 1, 84.3 at degree 3, 10,475.6 at degree 6.
+> - Degree 6 cross-validated error: 648.8 at 20 patients, 83.8 at 60, 63.4 at 442.
+> - Neighbours: test error 87.4 at k = 1, 65.2 at k = 20, 77.6 at k = 100.
+> - Tree depth 2 had the best validation R2 (0.339); depth 12 gave -0.166.
+>
+> ### Traps
+> - A cubic through 4 patients has training error 0.0 and a held-out error of 36.3, worse than the mean (33.2).
+> - Ridge with almost no penalty on 286 features: validation R2 -7.625.
+> - Error peaks where features equal samples (40): median test error 45.7.
+> - The second descent (0.883) was not better than the first minimum (0.750).
+> - Training error alone always picks the most flexible model.
+>
+> ### Before you ship
+> - [ ] Plot train and validation score against data size.
+> - [ ] Sweep the flexibility knob and pick the validation minimum.
+> - [ ] Check the spread over folds before ranking settings.
+> - [ ] Compare with the mean-only baseline (77.0 to 78.5 here).
 
 ## Next
 
