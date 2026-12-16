@@ -1154,6 +1154,44 @@ More bins, an ECDF, a log-scaled x-axis, and splitting by a variable that might 
 - [seaborn: Visualizing distributions of data](https://seaborn.pydata.org/tutorial/distributions.html) — histograms, bin width and ECDF plots.
 - [matplotlib: Axis scales](https://matplotlib.org/stable/users/explain/axes/axes_scales.html) — log and other scales.
 
+## Cheat Sheet
+
+> [!cheatsheet] Charts with Matplotlib and Seaborn
+> ### The moves
+> - `fig, ax = plt.subplots()` then `ax.hist`, `ax.set_xlabel`: one Axes per panel.
+> - `ax.set_ylim(0, 5)` sets limits instead of trusting defaults.
+> - `sns.barplot(..., seed=0)` makes the bootstrapped interval repeatable.
+> - `sns.stripplot` plus `sns.boxplot` shows every point with the summary.
+> - `np.histogram(x, bins=n)` counts bins; `np.histogram_bin_edges(x, "auto")` suggests a count.
+> - An ECDF has no bins: sort the values, plot `i / n`.
+>
+> ### Decide
+> - Bars start at 0, because the length is the value.
+> - A line may zoom if the axis is labelled.
+> - Plot rates with the denominator and a Wilson interval, not counts.
+> - Use a log axis when data spans a factor of ten or more, and say so.
+>
+> ### Numbers worth remembering
+> - Default `hist.bins` is 10; numpy `auto` picked 13 for 1,000 deliveries.
+> - 4 bins showed 1 peak, 30 bins showed 2, 60 bins showed 16 noise peaks.
+> - Iris petals, 150 flowers: 2 cm bins show 0 gaps, 0.5 cm bins show 2 empty bins and 2 peaks.
+> - Axis from 145 made a 4.5% difference look 2.65 times as long (37.1 times exaggerated); from 0 it looks 1.04 times.
+> - Rogers Commission: 3 of 20 warm flights against 4 of 4 cold flights (5.2% to 36.0% against 51.0% to 100.0%).
+>
+> ### Traps
+> - Distress-only counts (3 against 4) hid the temperature effect.
+> - Means of 20.1 and 19.8 hours hid that none of Team B's 80 tickets was within 5 hours of its mean.
+> - A line chart showed a 0.5-point rise as 90.9% of the height; a bar showed 0.5%.
+> - `stripplot` jitter takes no seed; set `np.random.seed`.
+>
+> ### Before you ship
+> - [ ] The title states the question or the finding.
+> - [ ] Every group shows its count or denominator.
+> - [ ] Error bars say what they are.
+> - [ ] Zero-event groups are on the chart.
+> - [ ] Try several bin widths or an ECDF.
+> - [ ] The axis start is visible and units are on the labels.
+
 ## Next
 
 Continue to **[Module 09: Systematic EDA: Univariate, Bivariate, Correlations, and Audit Checks](../09-systematic-eda-univariate-bivariate-and-leakage-checks/README.md)**, where these charts become a repeatable checklist.

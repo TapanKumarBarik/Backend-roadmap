@@ -960,6 +960,47 @@ Python `int` and `float` no longer look at their value to decide the result dtyp
 - [NEP 50: Promotion rules for Python scalars](https://numpy.org/neps/nep-0050-scalar-promotion.html): the NumPy 2 behaviour used in section 2.
 - [scikit-learn: `load_sample_image` and `load_diabetes`](https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_sample_image.html): the photograph and the 442 patients used in section 3.
 
+## Cheat Sheet
+
+> [!cheatsheet] NumPy arrays, dtypes and memory
+> ### The moves
+> - `a.shape`, `a.strides`, `a.itemsize`, `a.nbytes` read the header.
+> - `np.shares_memory(a, b)` says if two arrays share a buffer.
+> - `a.flags.c_contiguous` says if `ravel` can be a view.
+> - `a.copy()` or `np.array(a, copy=True)` gives an isolated buffer.
+> - `a.flags.writeable = False` guards a shared array; later views inherit it.
+> - `a.astype(np.int16)` widens before you subtract `uint8` data.
+>
+> ### Decide
+> - View or copy: basic slice, `a.T`, `ravel` on C-contiguous data are views.
+> - Integer-array index, boolean mask, `flatten`, `np.array(a)` always copy.
+> - Need contiguous channels-first bytes: `np.ascontiguousarray` once, at batch assembly.
+> - Features in `float32`; ids in `int64`, never in `float32`.
+> - `float16` only after you check the range.
+>
+> ### Numbers worth remembering
+> - 1,000,000 numbers: list 30.95 MB, `float64` 7.63 MB, `float32` 3.81 MB, `float16` 1.91 MB.
+> - `uint8` holds 0 to 255; `int16` holds -32,768 to 32,767.
+> - `float16` tops out at 65,504; the gap at 40,000 is 32.
+> - `float32` is exact for integers up to 2**24 = 16,777,216.
+> - Column loop vs row loop on 64 MB: 18.4 times slower.
+> - 2,000,000 x 512 values: 7.63 GiB, 3.81 GiB, 1.91 GiB.
+>
+> ### Traps
+> - `uint8` 250 + 10 gives 4 and 10 - 20 gives 246, with no error.
+> - `np.array(x)` copies; `np.asarray(x)` does not.
+> - `np.ascontiguousarray(x)` can return the same object, so an in-place edit hits the caller.
+> - `a.T.ravel()` copies silently; `a.ravel()` does not.
+> - `float16` of 65,520 is `inf`; 16,777,217 in `float32` is stored as 16,777,216.
+> - 22,195 of 1,000,000 ids merged when stored as `float32`.
+>
+> ### Before you ship
+> - [ ] Every dtype narrowing was checked against the value range.
+> - [ ] `uint8` data is widened before subtraction or summing.
+> - [ ] Ids are in an exact integer dtype.
+> - [ ] Functions that edit in place were checked with `np.shares_memory`.
+> - [ ] Shared arrays are marked read-only.
+
 ## Next
 
 Continue to **[Module 02: NumPy Indexing, Boolean Masks, Broadcasting, and Vectorization](../02-numpy-indexing-slicing-and-broadcasting/README.md)** to see how shape alignment, masks and broadcasting remove Python loops.

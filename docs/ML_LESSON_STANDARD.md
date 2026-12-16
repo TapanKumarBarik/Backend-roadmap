@@ -52,6 +52,20 @@ BASE=http://localhost:4173 LESSON=/ml/<track>/<module>/ node scripts/dev/ml-run-
 
 Then look at the page in light and dark and on a phone width. A lab is tested by driving it, not by reading its code.
 
+## The cheat sheet
+
+Every lesson ends, just before "Next", with a `## Cheat Sheet` section holding one `> [!cheatsheet] Title` block (the site draws it as a page of cards; cards are split by `###` headings). It is the page a reader keeps open while working, so it is a reference, not a summary of the prose. The pattern is the one used by the best reference pages (the one-page, grouped-by-task sheets of DataCamp and Kaggle Learn, the syntax-then-example order of MDN): short lines, code first, grouped by what you are trying to do.
+
+Four to six cards, each at most seven lines:
+
+1. **The moves**: the calls or commands you will use, each with a few words on what it does, grouped by task. Code in backticks.
+2. **Decide**: rules of the form "if X, use Y, because Z" (which dtype, which join, which solver).
+3. **Numbers worth remembering**: only figures that appear in the lesson's captured outputs (limits, sizes, ratios), each with its unit.
+4. **Traps**: the silent failures of this lesson, one line each, with the symptom you would see.
+5. **Before you ship**: a `- [ ]` checklist of what to verify.
+
+Nothing goes on the sheet that the lesson does not already show and support; no new claims.
+
 ## Known limits
 
 - NumPy, pandas, scikit-learn and matplotlib do not run in the page yet (the wheels are not hosted), so library workflows show captured output.

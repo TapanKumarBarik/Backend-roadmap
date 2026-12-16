@@ -997,6 +997,48 @@ Some code after the seed (a library, a parallel worker, another module) reseeds 
 - [NumPy: `numpy.sum`](https://numpy.org/doc/stable/reference/generated/numpy.sum.html) — the notes on pairwise summation and precision.
 - [Efron, Hastie, Johnstone and Tibshirani, "Least Angle Regression" (Annals of Statistics, 2004)](https://arxiv.org/abs/math/0406456) and [scikit-learn: `load_diabetes`](https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_diabetes.html) — the 442 patients of workflow 5.
 
+## Cheat Sheet
+
+> [!cheatsheet] NumPy sums, linear algebra and random numbers
+> ### The moves
+> - `a.sum(axis=1, keepdims=True)` keeps a `(4, 1)` shape for division.
+> - `x.sum(dtype=np.float64)` accumulates float32 data in float64.
+> - `np.nanmean(x)` skips NaN; `x.mean()` returns NaN.
+> - `np.linalg.solve(A, b)` solves a square system.
+> - `np.linalg.lstsq(A, y, rcond=None)` fits a tall system.
+> - `np.linalg.cond(A)` says how many digits you can trust.
+> - `rng = np.random.default_rng(seed)` then `rng.spawn(n)` for workers.
+>
+> ### Decide
+> - Long float32 total: `sum` with `dtype=np.float64`, not `cumsum`.
+> - Square system: `solve`, not `inv(A) @ b`.
+> - Tall system: `lstsq` or QR, not `A.T @ A`.
+> - Randomness: pass a `Generator`, not `np.random.seed`.
+> - Parallel workers: `spawn`, not `RandomState(root + worker)`.
+>
+> ### Numbers worth remembering
+> - 1,000,000 float32 copies of 0.1: `cumsum` 100,958.34, `sum` 100,000.01, float64 accumulate 100,000.0015.
+> - Kahan sum error: 1.49e-08 for every n tried.
+> - Digits left: about 16 minus `log10(cond)`.
+> - 12 by 12 Hilbert matrix: cond 1.81e+16, `solve` off by 0.70, `inv @ b` off by 21.
+> - Diabetes `A.T @ A`: cond 5.237e+07; standardised: 470.
+> - Patriot clock: 9.537e-08 s lost per tick, 0.3433 s after 100 hours.
+>
+> ### Traps
+> - `cumsum` adds one value at a time, so its error grows with every step.
+> - A tiny residual can hide a wrong answer when cond is large.
+> - `np.random.seed(2026)` gave `[257, 390, 794]` and then `[629, 192, 835]` after a library call.
+> - Root 1 worker 1 and root 2 worker 0 both drew 875688.
+> - `std()` divides by n; `ddof=1` divides by n - 1.
+> - `sales / sales.sum(axis=1)` fails: shapes `(4, 3)` and `(4,)`.
+>
+> ### Before you ship
+> - [ ] Each reduction names its axis and the result shape was checked.
+> - [ ] Float32 sums accumulate in float64.
+> - [ ] `cond` was checked before trusting coefficients.
+> - [ ] The seed is recorded and a `Generator` is passed explicitly.
+> - [ ] Time is kept as an integer count, converted once.
+
 ## Next
 
 Continue to **[Module 04: Pandas Core: Series, DataFrame, .loc/.iloc, and CSV/Parquet I/O](../04-pandas-series-dataframes-and-indexing/README.md)**, where labelled columns sit on top of the arrays of these three modules.

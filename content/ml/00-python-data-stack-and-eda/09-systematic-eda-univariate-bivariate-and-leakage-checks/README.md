@@ -1255,6 +1255,45 @@ Not necessarily: Anscombe's quartet has identical summaries and different shapes
 - [scikit-learn: `TimeSeriesSplit`](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html) and [`GroupShuffleSplit`](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.GroupShuffleSplit.html) — splits that respect time and entities.
 - [scikit-learn: `roc_auc_score`](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.roc_auc_score.html) — the AUC used in the audit.
 
+## Cheat Sheet
+
+> [!cheatsheet] Systematic EDA and leakage checks
+> ### The moves
+> - `df.isna().mean()` and `df.nunique()` profile every column.
+> - `s.value_counts()` with `normalize=True` gives the share of each value.
+> - `pearsonr` and `spearmanr` measure straight and monotonic links.
+> - `mutual_info_regression` detects dependence of any shape.
+> - `binomtest(k, n)`, then `.proportion_ci(...)` with `method="wilson"`, gives a rate with its interval.
+> - `roc_auc_score(y, feature)` scores one column alone.
+> - `GroupShuffleSplit` keeps copies of a record on one side.
+>
+> ### Decide
+> - Same checklist on every data set: question, profile, target, features, audit, report.
+> - Pearson with a scatter plot; Spearman for curves that only rise or fall.
+> - Mutual information or a plot when r is near 0, because a U shape hides there.
+> - Split by entity when records repeat, and by time when rows are ordered in time.
+>
+> ### Numbers worth remembering
+> - A single-column AUC of 1.000, 1.000 and 0.995 flagged leaks; the real signal had 0.648.
+> - The leaky model scored 1.000 held out and 0.564 on the external hospital.
+> - A random split put a copy of 75.3% of test rows in training and flattered 1-nearest-neighbour by 3.2 points (0.991 against 0.958).
+> - Random split of GDP: R squared 0.999 to 1.000; last 25%: -4.171 to -4.354.
+> - One extreme point moved Pearson r from -0.023 to +0.844 on 31 points.
+>
+> ### Traps
+> - An AUC above 0.9 is a question, not a verdict: 11 of 30 breast cancer features were real measurements.
+> - `cancel_reason` was missing for 100% of stayers and 0% of leavers, so it is known after the outcome.
+> - Identical summaries (r = 0.816, same line) hid a curve, an outlier and a single decisive point.
+> - A group of 22 orders had an interval of 0.8% to 21.8%; a rate alone says almost nothing.
+>
+> ### Before you ship
+> - [ ] Profile every column and act on the constant, identifier and mostly-missing flags.
+> - [ ] Score each feature alone; explain every AUC above 0.9.
+> - [ ] Check missingness, source and age by label.
+> - [ ] Count duplicates that cross the planned split.
+> - [ ] Report an error in data units next to R squared.
+> - [ ] Test on an external or later set.
+
 ## Next
 
 Continue to **[Module 10: Capstone: End-to-End EDA Report & Clean Parquet Dataset](../10-capstone-end-to-end-eda-and-data-cleaning-report/README.md)**, where this checklist runs on one data set from raw file to clean Parquet and a written report.

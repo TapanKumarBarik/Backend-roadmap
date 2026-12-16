@@ -1213,6 +1213,44 @@ They are stored in local time across daylight saving changes: one hour does not 
 - [UCI Machine Learning Repository: Iris](https://archive.ics.uci.edu/dataset/53/iris) — Fisher's iris measurements.
 - [scikit-learn: Imputation of missing values](https://scikit-learn.org/stable/modules/impute.html) — `SimpleImputer`, `IterativeImputer` and `add_indicator`, the missingness indicator of the Build It Up section.
 
+## Cheat Sheet
+
+> [!cheatsheet] Data cleaning: missing values, duplicates, dates and outliers
+> ### The moves
+> - `s.mask(s.isin([-999, "unknown"]))` turns sentinels into missing.
+> - `df["x_was_missing"] = df["x"].isna()` keeps the evidence before a fill.
+> - `unicodedata.normalize("NFC", t).strip().casefold()` builds a text key.
+> - `drop_duplicates("key", keep="first")` after sorting decides the survivor.
+> - `pd.to_datetime(s, format="%d/%m/%Y", errors="coerce")`, then count `NaT`.
+> - Store times in UTC; `tz_convert` only for display.
+>
+> ### Decide
+> - Blank means "not applicable" (never logged in): add a flag, do not mean-fill.
+> - Skewed column: median and MAD (`1.4826 * MAD`), not mean and standard deviation.
+> - Unsure whether a value is an error: flag it, do not drop it.
+> - Fixed range: only for values the process truly cannot handle.
+>
+> ### Numbers worth remembering
+> - Dropping rows with any blank at 5% per column keeps 268 of 442 rows (60.6%); at 10%, 158 (35.7%).
+> - Sentinels hid 2 missing incomes: mean 39,000 against 59,000.
+> - High incomes blanked: mean 50,153 against a true 55,932.
+> - Fixed range 200 to 650 DU removed 188 of 200 October readings.
+> - IQR flagged 65 of 569 `area error` values, all malignant; z-score flagged 6.
+>
+> ### Traps
+> - `isna()` finds nothing when -999 or "unknown" stands for missing.
+> - Mean-filling keeps a biased mean and shrinks the standard deviation (29,768 to 22,065).
+> - Two "São Paulo" strings differ (9 and 10 code points), so `duplicated()` misses them.
+> - "03/04/2026" is 4 March or 3 April; 02:30 on 29 March does not exist in Berlin.
+> - Dropping IQR flags moved the malignant share from 37.3% to 29.2%.
+>
+> ### Before you ship
+> - [ ] Raw data is kept; each step is a function that reports rows touched.
+> - [ ] Flags are counted per month and per group before anything is removed.
+> - [ ] Unparsed dates (`NaT`) are counted.
+> - [ ] A `was_missing` flag exists wherever a fill was used.
+> - [ ] Duplicates are decided on a normalized key.
+
 ## Next
 
 Continue to **[Module 07: Polars LazyFrames and DuckDB for Larger-Than-Memory Tabular Data](../07-polars-lazy-frames-and-larger-than-memory-data/README.md)**, where the same operations run on data too large for pandas.

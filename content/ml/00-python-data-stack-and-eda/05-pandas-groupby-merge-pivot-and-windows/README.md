@@ -1275,6 +1275,45 @@ Whether the features use data from the prediction period or later: windows that 
 - [statsmodels: Mauna Loa Weekly Atmospheric CO2 Data](https://www.statsmodels.org/stable/datasets/generated/co2.html) — Workflow 6, with its source (Keeling and Whorf, 2004).
 - [statsmodels: US Macroeconomic Data](https://www.statsmodels.org/stable/datasets/generated/macrodata.html) — Workflow 6; the data are from the Federal Reserve Economic Data (FRED).
 
+## Cheat Sheet
+
+> [!cheatsheet] Pandas wrangling: groupby, merge, pivot and windows
+> ### The moves
+> - `groupby("k").agg(rows=("x", "size"), mean=("x", "mean"))` gives one row per group.
+> - `groupby("k")["x"].transform("mean")` gives one value per original row.
+> - `merge(..., validate="many_to_one", indicator=True)` guards and audits a join.
+> - `pivot_table(..., aggfunc="sum")` goes wide; `melt(id_vars=...)` goes long.
+> - `groupby("e")["x"].shift(1)` is a past-only feature.
+> - `rolling("7D", closed="left")` is a time window without the current row.
+>
+> ### Decide
+> - Rows with a missing key matter: use `groupby("k", dropna=False)`.
+> - Mean of the rows or of the groups: weight with `np.average(means, weights=counts)`.
+> - Repeated (index, column) pair: use `pivot_table`, because `pivot` raises.
+> - Irregular dates: a time window, not `rolling(n)`, because rows can span weeks.
+>
+> ### Numbers worth remembering
+> - 12 patients: mean of the rows 26.000; mean of the 6 group means 25.846.
+> - 7 rows with no cultivar left 5,600 of 132,947 proline out of the groups.
+> - A repeated lookup key turned 150 flowers into 200 rows.
+> - An inner join without virginica kept 100 of 150 rows, with no error.
+> - 63 of 2,222 four-row CO2 windows spanned more than 21 days.
+> - Leaky feature correlation 0.625 against 0.284 for the honest one.
+>
+> ### Traps
+> - Group totals that fall short of the column total: missing keys were dropped.
+> - A left join that raises the total: a duplicated key on the right.
+> - `size` counts rows; `count` counts values (south: 2 rows, 1 value).
+> - `shift(1)` without `groupby` gives customer b customer a's spend.
+> - A rolling mean that includes this row leaks the value you predict.
+>
+> ### Before you ship
+> - [ ] Row counts and totals match before and after each step.
+> - [ ] Every merge states its relationship with `validate=`.
+> - [ ] Each average says whether it weighs rows or groups.
+> - [ ] Windows use only the past of the same entity.
+> - [ ] Group counts are printed next to each group's mean.
+
 ## Next
 
 Continue to **[Module 06: Data Cleaning: Missingness, Duplicates, Strings, Dates, and Outliers](../06-data-cleaning-missing-values-and-outliers/README.md)**, where the problems these operations expose get fixed.

@@ -1414,6 +1414,45 @@ A missing value cannot be stored in `int64`, so a column of integers with gaps i
 - [Efron, Hastie, Johnstone and Tibshirani, "Least Angle Regression", Annals of Statistics 32(2) (2004)](https://arxiv.org/abs/math/0406456) — the source of the diabetes data.
 - [scikit-learn: `load_wine`](https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_wine.html) and [`load_iris`](https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_iris.html) — the other two tables of Workflow 4.
 
+## Cheat Sheet
+
+> [!cheatsheet] Pandas core: types, labels and CSV/Parquet
+> ### The moves
+> - `pd.read_csv(path, dtype={"zip": "string"})` declares a column's type.
+> - `keep_default_na=False` stops `NA`, `null` and `None` reading as missing.
+> - `na_values={"amount": [""]}` names the missing markers per column.
+> - `parse_dates=["ordered_at"]` turns text into dates.
+> - `df.loc[mask, "col"] = value` assigns in one call.
+> - `to_csv(index=False)` and `read_parquet(path, columns=[...])`.
+>
+> ### Decide
+> - Identifier column: declare `"string"`, because the guess drops leading zeros.
+> - Integers with gaps: use `"Int64"`, because `int64` has no missing value.
+> - Long column, few distinct values: use `category`, not `str`.
+> - Intermediate data: Parquet, because it stores the types.
+> - Position wanted: `.iloc`; label wanted: `.loc` (end included).
+>
+> ### Numbers worth remembering
+> - 12 of 24 cells changed by per-cell guessing; 11 by `read_csv` defaults; 0 when declared.
+> - 1,000,000 rows read in 0.04 s guessed against 0.28 s declared.
+> - Million city names: 53.4 MB as `str`, 1.0 MB as `category`.
+> - CSV 46.9 MB against Parquet 12.6 MB; Parquet write 0.26 s against 2.60 s.
+> - `.loc[:4]` on a sorted frame returned 339 rows, not 5.
+>
+> ### Traps
+> - Defaults turn `02134` into 2134 and `007` into 7, with no error.
+> - `NA` (Namibia) reads as missing.
+> - `df[mask]["col"] = x` changes nothing; you get `ChainedAssignmentError`.
+> - `s[0]` is the label 0; `a + b` with different indexes gives NaN rows.
+> - `to_csv()` without `index=False` adds an `Unnamed: 0` column.
+>
+> ### Before you ship
+> - [ ] Every identifier column is declared as text.
+> - [ ] Missing-value markers are set per column.
+> - [ ] Dtypes, id patterns and missing counts are checked right after loading.
+> - [ ] Assignments use one `.loc` call.
+> - [ ] Intermediate files are Parquet, written with `index=False` where CSV is needed.
+
 ## Next
 
 Continue to **[Module 05: Pandas Wrangling: groupby, merge, pivot, Reshaping, and Windows](../05-pandas-groupby-merge-pivot-and-windows/README.md)**, where these typed frames are grouped, joined and reshaped.

@@ -1115,6 +1115,46 @@ With repeated indices, `+=` reads each position once, adds one, and writes it ba
 - [Efron, Hastie, Johnstone and Tibshirani, "Least Angle Regression" (Annals of Statistics, 2004)](https://arxiv.org/abs/math/0406456) — the source of the diabetes table used in the build-up and in workflows 4 and 5.
 - [scikit-learn: `load_diabetes`](https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_diabetes.html) — the 442 patients, their ten columns and what each means.
 
+## Cheat Sheet
+
+> [!cheatsheet] NumPy indexing, masks and broadcasting
+> ### The moves
+> - `(x > 30) & (x < 40)` combines masks; `|` is or, `~` is not.
+> - `np.isnan(x)` finds missing values.
+> - `np.where(cond, a, b)` picks one of two values.
+> - `np.select([c1, c2], [v1, v2], default=v0)` handles several cases.
+> - `np.bincount(codes, minlength=10)` or `np.add.at(a, idx, 1)` counts repeats.
+> - `v[:, None]` or `keepdims=True` gives a per-row value a `(n, 1)` shape.
+>
+> ### Decide
+> - Per-feature value: `(n, d) - (d,)` broadcasts as is.
+> - Per-row value: reshape to `(n, 1)`, because `(4, 3)` with `(4,)` fails.
+> - Pairwise distances on big inputs: matrix-product form, in chunks, not an `(n, m, d)` broadcast.
+> - Write into the array: one indexing step, `x[x > 10] = 0`.
+> - Need isolation from the source: `.copy()`.
+>
+> ### Numbers worth remembering
+> - Broadcast rule: compare shapes from the right; equal or 1.
+> - `(8, 1, 6, 1)` with `(7, 1, 5)` gives `(8, 7, 6, 5)`.
+> - 50,000 x 2,000 points, 32 features: 24,414.1 MiB intermediate, 762.9 MiB answer.
+> - 2,000 points, 10 features: 305.2 MiB vs 30.5 MiB; 303.2 ms vs 61.6 ms.
+> - 400 x 300 distances: loops 158.23 ms, broadcast 6.88 ms, matrix product 0.37 ms.
+>
+> ### Traps
+> - `x[mask][0] = v` writes into a temporary; `x` is unchanged.
+> - `x[[1, 1, 3, 1]] += 1` adds once at position 1, not three times.
+> - `x == np.nan` is always False and finds 0 values.
+> - `x > 30 & x < 40` raises `TypeError`; `and` raises "ambiguous truth value".
+> - A sentinel such as -999 stays in `np.nanmean` (gave -114.3).
+> - `X - X.mean(axis=1)` raises "could not be broadcast"; use `keepdims=True`.
+>
+> ### Before you ship
+> - [ ] Each condition has its own parentheses.
+> - [ ] Sentinels and NaN are both handled.
+> - [ ] Broadcast intermediate size was multiplied out: `n * m * d * 8` bytes.
+> - [ ] No assignment goes through two indexing steps.
+> - [ ] A check confirms no bad values remain after cleaning.
+
 ## Next
 
 Continue to **[Module 03: NumPy Aggregations, Matrix Ops (@, linalg), and Generator RNG](../03-numpy-linear-algebra-random-and-aggregations/README.md)**, which builds on these shapes to reduce, multiply and sample arrays.

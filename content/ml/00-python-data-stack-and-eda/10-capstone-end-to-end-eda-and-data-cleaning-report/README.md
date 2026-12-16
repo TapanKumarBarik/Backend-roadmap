@@ -699,6 +699,44 @@ What it does differently:
 - [Python: `unicodedata.normalize`](https://docs.python.org/3/library/unicodedata.html#unicodedata.normalize) — NFC and the other forms.
 - [ISO 3166 country codes](https://www.iso.org/iso-3166-country-codes.html) — why `NA` is a country.
 
+## Cheat Sheet
+
+> [!cheatsheet] Cleaning an order export
+> ### The eight checks, in order
+> - Account for every row: `rows_in - rows_out` equals the sum of `removed`.
+> - Remove duplicates and nothing else: one row per `order_id`.
+> - Keep `zip` as text with its leading zeros.
+> - Turn only `-1`, `999` and empty `channel` into missing; keep `NA` as Namibia.
+> - Store `ordered_at` as UTC instants (day-first phone times are UTC); normalize city to NFC and e-mail to trimmed lower-case.
+> - Keep and flag every order of 10,000 or more with `amount_is_extreme`.
+> - Name `refund_issued_at` as an after-outcome column; count orders and returns per channel.
+>
+> ### Decide
+> - Read everything with `dtype="string"` and `keep_default_na=False`, so nothing is guessed.
+> - Remove exact duplicate lines first, normalize text, then remove repeated `order_id`.
+> - Flag extremes with a robust z-score on `log1p(amount)` above 3.5; never delete them.
+> - Raise an error when a time cannot be parsed.
+>
+> ### Numbers worth remembering
+> - 6,210 lines: 150 exact duplicates and 60 re-sent orders leave 6,000 orders.
+> - 8 city strings become 6 after NFC; 3,416 e-mail strings become 2,270.
+> - The reference cleaner flags 107 rows (1.8%): 33 business orders, 55 free orders, 19 small amounts.
+> - The reference cleaner passes 8 of 8 checks; the naive one passes 1 of 8.
+>
+> ### Traps
+> - The top 1% removed: fails 4 checks and deletes all 33 business orders (61 orders lost).
+> - No deduplication by `order_id`: fails 3 checks (5,999 rows, 5,939 distinct ids).
+> - Codes left as values: fails 2 checks, and the flag marks 208 rows (3.5%).
+> - `zip` read as numbers (02134 becomes 2134), the default time parser, no text normalizing, no outcome column: 1 check each.
+> - Seven mistakes fail the union of their checks: 1 of 8 passes.
+>
+> ### Before you ship
+> - [ ] Run `python check_capstone.py` and read each failing line as a finding.
+> - [ ] Check `removed` adds up to `rows_in - rows_out`.
+> - [ ] Check the flag marks at most 2% of rows.
+> - [ ] Check Namibia's `NA` rows survived (494 of 494).
+> - [ ] Write down which decisions the source owners must confirm.
+
 ## Next
 
 Track 00 is complete. Continue to **[Track 01: ML Foundations & Evaluation](../../01-ml-foundations-and-evaluation/README.md)**, where clean tables become the first models.

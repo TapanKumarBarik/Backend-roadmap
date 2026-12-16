@@ -1201,6 +1201,44 @@ A cap: a file, batch, page or memory limit truncating the data. Compare rows sen
 - [Apache Parquet: file format](https://parquet.apache.org/docs/file-format/) and [metadata](https://parquet.apache.org/docs/file-format/metadata/) — row groups, column chunks and the per-chunk minimum and maximum that make skipping possible.
 - [Polars user guide: Missing data](https://docs.pola.rs/user-guide/expressions/missing-data/) — null, NaN and `fill_nan`.
 
+## Cheat Sheet
+
+> [!cheatsheet] Polars LazyFrames and DuckDB
+> ### The moves
+> - `pl.scan_parquet(path)` describes a query and reads nothing yet.
+> - `.filter(...)`, `.select(...)`, `.group_by(...).agg(...)` build the plan.
+> - `.collect()` runs the plan once.
+> - `.explain()` prints the plan; read it from the bottom up.
+> - `duckdb.sql("SELECT ... FROM 'dir/*.parquet'")` queries many files as one table.
+> - `SET memory_limit` and `SET temp_directory` let DuckDB spill to disk.
+>
+> ### Decide
+> - Parquet, not CSV, because pushdown needs stored statistics.
+> - Sort or partition by the column you filter on most, because row-group minimum and maximum then rule groups out.
+> - Expressions, not `map_elements`, because Python row functions break the plan.
+> - Split, stream or fail, never keep what fits silently.
+>
+> ### Numbers worth remembering
+> - `y <= 30` reads 2 of 28 row groups, 40,000 values of 1,366,400 (about 3%).
+> - 10 million rows, one question: pandas 1,431 MB, pandas with `columns=` and `filters=` 468 MB, Polars 207 MB, DuckDB 221 MB.
+> - 10.9 million rows: pandas whole file 360 MB, the other three 145 to 157 MB.
+> - Group-by over about 2 million customers: 0.27 s at 4 GB, 2.06 s at 200 MB, same answer.
+> - A loader capped at 1,000 rows per file lost 1,620 of 22,050 rows (7.3%), 94.9% of them in the last 3 days.
+>
+> ### Traps
+> - A filter on `x` skips 0 of 28 groups, because every group holds all x values.
+> - Default pandas `groupby` covered 5 of 7 rows; Polars and DuckDB kept the null group.
+> - Polars from a NumPy array keeps `NaN`: mean `nan`, `bmi > 30` keeps 132 rows, not 88.
+> - Fix with `fill_nan(None)`, then reconcile.
+> - A job that finishes can still be short; the day-4 alert came from comparing rows sent with rows loaded.
+>
+> ### Before you ship
+> - [ ] Check the plan shows the filter in the scan and fewer columns.
+> - [ ] Compare row counts and totals between old and new code on the same input.
+> - [ ] Compare null counts and the null group in group-bys.
+> - [ ] Set `memory_limit` and `temp_directory` on a shared machine.
+> - [ ] Alert on rows sent against rows loaded, per source and per day.
+
 ## Next
 
 Continue to **[Module 08: Statistical Visualization with Matplotlib and Seaborn](../08-data-visualization-with-matplotlib-and-seaborn/README.md)**, where the summaries these engines produce become charts.
