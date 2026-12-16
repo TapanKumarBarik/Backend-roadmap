@@ -75,3 +75,61 @@
 #content .lec-play .mlsum__table th, #content .lec-play .mlsum__table td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border-subtle); font-variant-numeric: tabular-nums; }
 #content .lec-play .mlsum__table th { color: var(--fg-muted); font-size: 12px; }
 #content .lec-play .mlsum__bar { display: inline-block; height: 10px; min-width: 2px; max-width: 90px; background: var(--area); vertical-align: middle; margin-right: 6px; }
+
+/* missing-lab: real bmi against progress with part of the bmi values blanked */
+#content .lec-play .mlmiss__grid { stroke: var(--border-subtle); stroke-width: 1; }
+#content .lec-play .mlmiss__tick, #content .lec-play .mlmiss__axis, #content .lec-play .mlmiss__note { fill: var(--fg-muted); font: 600 12px var(--mono); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
+#content .lec-play .mlmiss__seen { fill: var(--area); fill-opacity: 0.75; }
+#content .lec-play .mlmiss__gone { fill: none; stroke: var(--danger); stroke-width: 1.6; }
+#content .lec-play .mlmiss__filled { fill: var(--warn, #e9a053); stroke: var(--bg); stroke-width: 1; }
+#content .lec-play .mlmiss__svg { max-height: 300px; }
+
+/* chart-story-lab: a histogram with a bin-width slider, and two bars with a baseline slider */
+#content .lec-play .mlcs__svg { max-height: 280px; height: auto; }
+#content .lec-play .mlcs__bar { fill: var(--area); stroke: none; }
+#content .lec-play .mlcs__bar--a { fill: var(--fg-muted); }
+#content .lec-play .mlcs__axis { stroke: var(--border-strong); stroke-width: 1.5; }
+#content .lec-play .mlcs__label { fill: var(--fg-muted); font: 600 12px var(--mono); paint-order: stroke; stroke: var(--bg-raised); stroke-width: 4px; stroke-linejoin: round; }
+#content .lec-play .mlcs__control { margin: 0 0 8px; }
+#content .lec-play .mlcs__grid .mlfit__cell:first-child { grid-column: auto; }
+
+/* csv lab */
+#content .lec-play .mlcsv__input { max-width: 100%; width: 100%; }
+
+/* cleaner-mistakes-lab: seven toggles, the eight checks with measured verdicts */
+#content .lec-play .mlcl__switches { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+#content .lec-play .mlcl__total { margin: 0 0 8px; max-width: 220px; }
+#content .lec-play .mlcl__score { font: 800 22px var(--mono); }
+#content .lec-play .mlcl__score--ok { color: var(--ok, #1d7f72); }
+#content .lec-play .mlcl__checks { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
+#content .lec-play .mlcl__check { display: grid; grid-template-columns: 58px 1fr; gap: 2px 10px; align-items: start; padding: 8px 10px; background: var(--bg-sunken); border: 1px solid var(--border-subtle); }
+#content .lec-play .mlcl__pill { font: 800 12px var(--mono); padding: 2px 6px; text-align: center; border: 1px solid var(--border-strong); color: var(--fg-muted); }
+#content .lec-play .mlcl__check--bad .mlcl__pill { background: var(--danger); border-color: var(--danger); color: var(--bg); }
+#content .lec-play .mlcl__title { font: 700 14px var(--mono); }
+#content .lec-play .mlcl__evidence { grid-column: 2; font: 600 12px var(--mono); color: var(--fg-muted); overflow-wrap: anywhere; }
+#content .lec-play .mlcl__help { margin: 0 0 10px; padding-left: 18px; font-size: 13px; color: var(--fg-muted); display: grid; gap: 3px; }
+#content .lec-play .mlcl__help b { color: var(--fg); }
+
+/* row-group-lab: the row groups of a Parquet file as boxes, dark when the reader has to read them */
+#content .lec-play .mlrg__on { fill: var(--area); }
+#content .lec-play .mlrg__off { fill: var(--bg-raised); stroke: var(--border-subtle); stroke-width: 1; }
+#content .lec-play .mlrg__note { fill: var(--fg-muted); font: 600 12px var(--mono); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
+#content .lec-play .mlrg__svg { max-height: 130px; }
+#content .lec-play .mlrg__num { width: 7em; font: 600 14px var(--mono); padding: 6px 8px; background: var(--bg); color: var(--fg); border: 1px solid var(--border-strong); }
+#content .lec-play .mlrg__checks { display: flex; flex-wrap: wrap; gap: 4px 14px; padding-top: 6px; }
+#content .lec-play .mlrg__check { display: inline-flex; align-items: center; gap: 6px; font: 600 13px var(--mono); color: var(--fg); }
+
+/* groupby lab */
+#content .lec-play .mlgb__area { max-width: 100%; width: 100%; min-height: 150px; resize: vertical; font-weight: 600; }
+
+/* split-lab: GDP by quarter, training and test quarters, and the miss of each prediction */
+#content .lec-play .mlsp__svg { max-height: 300px; height: auto; }
+#content .lec-play .mlsp__axis { stroke: var(--border-strong); stroke-width: 1.5; }
+#content .lec-play .mlsp__grid { stroke: var(--border-subtle); stroke-width: 1; }
+#content .lec-play .mlsp__train { fill: var(--fg-muted); opacity: .55; }
+#content .lec-play .mlsp__test { fill: var(--area); stroke: var(--bg-raised); stroke-width: 1.2; }
+#content .lec-play .mlsp__miss { stroke: var(--danger); stroke-width: 1.6; opacity: .75; }
+#content .lec-play .mlsp__fit { stroke: var(--fg); stroke-width: 2; stroke-dasharray: 5 3; }
+#content .lec-play .mlsp__label { fill: var(--fg-muted); font: 600 12px var(--mono); paint-order: stroke; stroke: var(--bg-raised); stroke-width: 4px; stroke-linejoin: round; }
+#content .lec-play .mlsp__control { margin: 0 0 8px; }
+#content .lec-play .mlsp__grid .mlfit__cell:first-child { grid-column: auto; }

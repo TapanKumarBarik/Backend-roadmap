@@ -490,6 +490,34 @@ export const PLAYS = {
   'sum-lab': {
     kind: 'Playground',
     title: 'Four ways to add a million numbers'
+  },
+  'missing-lab': {
+    kind: 'Playground',
+    title: 'Blank part of a real column and handle it'
+  },
+  'chart-story-lab': {
+    kind: 'Playground',
+    title: 'One data set, two stories: bin width and axis baseline'
+  },
+  'csv-guess-lab': {
+    kind: 'Playground',
+    title: 'What read_csv does to a column of text'
+  },
+  'cleaner-mistakes-lab': {
+    kind: 'Playground',
+    title: 'Put the capstone mistakes back, one at a time'
+  },
+  'row-group-lab': {
+    kind: 'Playground',
+    title: 'Which Parquet row groups can a filter skip?'
+  },
+  'groupby-lab': {
+    kind: 'Playground',
+    title: 'Group totals, missing keys and the mean of means'
+  },
+  'split-lab': {
+    kind: 'Playground',
+    title: 'One feature, two splits: random quarters against the last quarters'
   }
 };
 

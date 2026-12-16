@@ -131,5 +131,12 @@ export const PIECES = {
   'gd-contour-lab': () => import('./widgets/gdContourLab.js'),
   'strides-lab': () => import('./widgets/stridesLab.js'),
   'broadcast-lab': () => import('./widgets/broadcastLab.js'),
-  'sum-lab': () => import('./widgets/sumLab.js')
+  'sum-lab': () => import('./widgets/sumLab.js'),
+  'missing-lab': () => import('./widgets/missingLab.js'),
+  'chart-story-lab': () => import('./widgets/chartStoryLab.js'),
+  'csv-guess-lab': () => import('./widgets/csvGuessLab.js'),
+  'cleaner-mistakes-lab': () => import('./widgets/cleanerLab.js'),
+  'row-group-lab': () => import('./widgets/rowGroupLab.js'),
+  'groupby-lab': () => import('./widgets/groupbyLab.js'),
+  'split-lab': () => import('./widgets/splitLab.js')
 };

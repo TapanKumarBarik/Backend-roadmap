@@ -498,6 +498,15 @@
       ]
     },
     {
+      "term": "Copy-on-Write",
+      "group": "data",
+      "definition": "The pandas 3 rule that every indexing result behaves as a new object. A chained assignment such as df[mask][\"col\"] = x changes a temporary and is lost; write df.loc[mask, \"col\"] = x.",
+      "lesson": "ml/00-python-data-stack-and-eda/04-pandas-series-dataframes-and-indexing",
+      "related": [
+        "DataFrame"
+      ]
+    },
+    {
       "term": "Correlation",
       "group": "stats",
       "definition": "A number from -1 to 1 for how closely two variables move together in a straight line. It says nothing about which one causes the other.",
@@ -557,6 +566,16 @@
       "lesson": "ml/01-ml-foundations-and-evaluation/03-cross-validation-k-fold-stratified-and-time-based",
       "related": [
         "Train/validation/test split"
+      ]
+    },
+    {
+      "term": "Data cleaning checker",
+      "group": "data",
+      "definition": "A test that runs a cleaning function and compares its output row by row with the table the raw data should have become. It turns \"looks reasonable\" into a list of specific findings.",
+      "lesson": "ml/00-python-data-stack-and-eda/10-capstone-end-to-end-eda-and-data-cleaning-report",
+      "related": [
+        "Boolean mask",
+        "Dtype"
       ]
     },
     {
@@ -665,6 +684,15 @@
       "related": [
         "View",
         "Broadcasting"
+      ]
+    },
+    {
+      "term": "ECDF",
+      "group": "stats",
+      "definition": "The empirical cumulative distribution function: for each value, the share of observations at or below it. It needs no bins, so a gap in the data shows as a flat stretch and medians and shares can be read off directly.",
+      "lesson": "ml/00-python-data-stack-and-eda/08-data-visualization-with-matplotlib-and-seaborn",
+      "related": [
+        "Outlier"
       ]
     },
     {
@@ -887,6 +915,16 @@
       ]
     },
     {
+      "term": "Grouped split",
+      "group": "eval",
+      "definition": "A train/test split that keeps all rows of one entity (a patient, a customer, a repeated record) on the same side, so that a copy of a test row cannot sit in the training data.",
+      "lesson": "ml/00-python-data-stack-and-eda/09-systematic-eda-univariate-bivariate-and-leakage-checks",
+      "related": [
+        "Data leakage",
+        "Train/validation/test split"
+      ]
+    },
+    {
       "term": "Guardrail",
       "group": "genai",
       "definition": "A check before or after a model call that blocks or fixes unsafe, off-topic or malformed input and output.",
@@ -1052,6 +1090,16 @@
       ]
     },
     {
+      "term": "Label alignment",
+      "group": "data",
+      "definition": "The pandas rule that arithmetic between two Series or DataFrames matches rows by index label, not position. A label present on one side only gives a missing value.",
+      "lesson": "ml/00-python-data-stack-and-eda/04-pandas-series-dataframes-and-indexing",
+      "related": [
+        "DataFrame",
+        "Broadcasting"
+      ]
+    },
+    {
       "term": "Large language model",
       "group": "genai",
       "definition": "A very large neural network, usually a transformer, trained to predict the next token of text, which lets it write, summarise and answer.",
@@ -1079,6 +1127,22 @@
       "related": [
         "Neuron",
         "Forward pass"
+      ]
+    },
+    {
+      "term": "Lazy evaluation",
+      "group": "data",
+      "definition": "Recording a query as a plan and running it only when the result is asked for, so an optimizer can reorder and trim the work first.",
+      "lesson": "ml/00-python-data-stack-and-eda/07-polars-lazy-frames-and-larger-than-memory-data",
+      "related": []
+    },
+    {
+      "term": "Leakage through a window",
+      "group": "data",
+      "definition": "A rolling or lag feature that includes the current row, or crosses entities, so it contains the value it is meant to predict. Use shift(1) within each entity, or a window closed on the left.",
+      "lesson": "ml/00-python-data-stack-and-eda/05-pandas-groupby-merge-pivot-and-windows",
+      "related": [
+        "DataFrame"
       ]
     },
     {
@@ -1113,6 +1177,15 @@
       ]
     },
     {
+      "term": "Lie factor",
+      "group": "stats",
+      "definition": "Edward Tufte's measure of a distorted chart: the size of the effect shown in the picture divided by the size of the effect in the data. A bar chart whose axis does not start at zero can have a lie factor far above 1.",
+      "lesson": "ml/00-python-data-stack-and-eda/08-data-visualization-with-matplotlib-and-seaborn",
+      "related": [
+        "Baseline"
+      ]
+    },
+    {
       "term": "Likelihood",
       "group": "stats",
       "definition": "How probable the observed data are under particular parameter values, read as a function of the parameters.",
@@ -1131,6 +1204,13 @@
         "Regression",
         "Ridge and lasso"
       ]
+    },
+    {
+      "term": "Listwise deletion",
+      "group": "data",
+      "definition": "Dropping every row that has a blank in any column. It loses rows fast as columns are added: (1 - p) to the power k of them survive.",
+      "lesson": "ml/00-python-data-stack-and-eda/06-data-cleaning-missing-values-and-outliers",
+      "related": []
     },
     {
       "term": "LLM as a judge",
@@ -1267,6 +1347,13 @@
       ]
     },
     {
+      "term": "Missing not at random",
+      "group": "data",
+      "definition": "Blanks whose chance depends on the value that is missing, so the values that remain are a biased sample and no filling rule recovers the truth alone.",
+      "lesson": "ml/00-python-data-stack-and-eda/06-data-cleaning-missing-values-and-outliers",
+      "related": []
+    },
+    {
       "term": "Missing value",
       "group": "data",
       "definition": "A cell with no value. Whether it is missing at random or because of the thing being measured decides how it can be handled.",
@@ -1275,6 +1362,13 @@
         "Imputation",
         "Outlier"
       ]
+    },
+    {
+      "term": "Missingness indicator",
+      "group": "data",
+      "definition": "A 0 or 1 column that records that a value was blank before it was filled, so the fact of the blank is not lost.",
+      "lesson": "ml/00-python-data-stack-and-eda/06-data-cleaning-missing-values-and-outliers",
+      "related": []
     },
     {
       "term": "Mixed precision",
@@ -1467,6 +1561,13 @@
       ]
     },
     {
+      "term": "Overplotting",
+      "group": "stats",
+      "definition": "Points drawn on top of each other until a scatter plot cannot show how many there are. Transparency, smaller marks, hexagonal bins, or a log scale that spreads the dense region are the usual remedies.",
+      "lesson": "ml/00-python-data-stack-and-eda/08-data-visualization-with-matplotlib-and-seaborn",
+      "related": []
+    },
+    {
       "term": "p-value",
       "group": "stats",
       "definition": "The probability of a result at least as extreme as yours if the null hypothesis were true. It is not the probability that the null hypothesis is true.",
@@ -1493,6 +1594,16 @@
       "lesson": "ml/03-linear-models-and-svm/01-gradient-descent-for-linear-regression",
       "related": [
         "Hyperparameter"
+      ]
+    },
+    {
+      "term": "Parquet",
+      "group": "data",
+      "definition": "A columnar file format that stores each column's type with the data, compressed. Reading it needs no type guessing, and a reader can load only the columns and row groups it needs.",
+      "lesson": "ml/00-python-data-stack-and-eda/04-pandas-series-dataframes-and-indexing",
+      "related": [
+        "Dtype",
+        "DataFrame"
       ]
     },
     {
@@ -1557,6 +1668,15 @@
       ]
     },
     {
+      "term": "Predicate pushdown",
+      "group": "data",
+      "definition": "Applying a filter inside the file reader, so row groups whose statistics rule out a match are never read or decoded.",
+      "lesson": "ml/00-python-data-stack-and-eda/07-polars-lazy-frames-and-larger-than-memory-data",
+      "related": [
+        "Parquet"
+      ]
+    },
+    {
       "term": "Pretraining",
       "group": "genai",
       "definition": "The first, very expensive stage of training a language model: learning to predict the next token over a huge amount of text.",
@@ -1583,6 +1703,15 @@
       "related": [
         "Conditional probability",
         "Distribution"
+      ]
+    },
+    {
+      "term": "Projection pushdown",
+      "group": "data",
+      "definition": "Reading only the columns a query uses instead of the whole table, which a columnar format such as Parquet makes possible.",
+      "lesson": "ml/00-python-data-stack-and-eda/07-polars-lazy-frames-and-larger-than-memory-data",
+      "related": [
+        "Parquet"
       ]
     },
     {
@@ -1799,6 +1928,15 @@
       ]
     },
     {
+      "term": "Row group",
+      "group": "data",
+      "definition": "A block of rows inside a Parquet file, stored with the minimum and maximum of each column so a reader can skip it whole.",
+      "lesson": "ml/00-python-data-stack-and-eda/07-polars-lazy-frames-and-larger-than-memory-data",
+      "related": [
+        "Parquet"
+      ]
+    },
+    {
       "term": "Sample",
       "group": "stats",
       "definition": "The part of a population you actually measured. An estimate from a sample speaks for the group it was drawn from, which may not be the whole population.",
@@ -1922,6 +2060,15 @@
       "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/04-loss-functions-mse-bce-softmax-cross-entropy",
       "related": [
         "Cross-entropy"
+      ]
+    },
+    {
+      "term": "Split-apply-combine",
+      "group": "data",
+      "definition": "The groupby pattern: split rows by a key, apply a function to each group, and combine the results. agg returns one row per group; transform returns one value per original row.",
+      "lesson": "ml/00-python-data-stack-and-eda/05-pandas-groupby-merge-pivot-and-windows",
+      "related": [
+        "DataFrame"
       ]
     },
     {
@@ -2067,6 +2214,16 @@
       ]
     },
     {
+      "term": "Time-ordered split",
+      "group": "eval",
+      "definition": "A train/test split in which every test row is later than every training row. It tests forecasting, and it stops a model from using information from after the moment it is meant to predict.",
+      "lesson": "ml/00-python-data-stack-and-eda/09-systematic-eda-univariate-bivariate-and-leakage-checks",
+      "related": [
+        "Data leakage",
+        "Train/validation/test split"
+      ]
+    },
+    {
       "term": "Token",
       "group": "genai",
       "definition": "A piece of text a language model reads and writes: a word, part of a word or a character. Models see tokens, not words, and prices are per token.",
@@ -2161,6 +2318,16 @@
       "related": [
         "Statistical power",
         "Type I error"
+      ]
+    },
+    {
+      "term": "Type inference",
+      "group": "data",
+      "definition": "A reader guessing each column's type from its text. read_csv does it per column, so a column that looks all numeric loses leading zeros, and text such as NA becomes missing.",
+      "lesson": "ml/00-python-data-stack-and-eda/04-pandas-series-dataframes-and-indexing",
+      "related": [
+        "Dtype",
+        "Missing value"
       ]
     },
     {
