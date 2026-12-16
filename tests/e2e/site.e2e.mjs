@@ -113,6 +113,34 @@ test('a lesson opens with a topic-first title, its heading, its text and real li
   await context.close();
 });
 
+test('the Python data track starts at 00 and follows progress in the sidebar', async () => {
+  const { context, page, goto } = await open('/ml/00-python-data-stack-and-eda/', { width: 1440 });
+  try {
+    await goto();
+    const rows = page.locator('#modules + ol a[data-path]');
+    const next = page.locator('#modules + ol a[data-next]');
+    await next.waitFor();
+    const numbers = await rows.locator('.track-number').allTextContents();
+    assert.ok(numbers.length > 1);
+    assert.deepEqual(numbers, numbers.map((_, i) => String(i).padStart(2, '0')));
+    assert.equal(await page.locator('.finish').count(), 0);
+    const first = await next.getAttribute('data-path');
+    const check = page.locator(`#sidebar .row[data-file="${first}"] button.check`);
+    await check.click();
+    await rows.first().getByText('In progress').waitFor();
+    await check.click();
+    await rows.first().getByText('Completed').waitFor();
+    assert.equal(await next.locator('.track-number').innerText(), '01');
+    const target = await rows.nth(1).evaluate((a) => a.href);
+    await page.setViewportSize({ width: 320, height: 780 });
+    assert.ok(await page.locator('#main').evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    await page.getByRole('button', { name: 'Continue module 01' }).click();
+    await page.waitForURL(target);
+  } finally {
+    await context.close();
+  }
+});
+
 test('a line along the top fills as a lesson is read, and is empty at its start', async () => {
   const { context, page, goto } = await open(LESSON);
   await goto();

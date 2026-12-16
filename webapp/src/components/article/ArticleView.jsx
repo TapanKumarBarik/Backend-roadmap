@@ -9,7 +9,7 @@ import { topicOf } from '../../lib/curriculum/pageTitle.js';
 import { isPlaceholder, reportUrl } from '../../lib/curriculum/contribute.js';
 import { inlineTitleHtml, readTimeStats, slugify, splitTitle } from '../../lib/markdown/markdown.js';
 import { handleCopyClick, handleRunClick, handleVideoClick } from '../../lib/markdown/contentClicks.js';
-import { ancestorsOf, buildPositions, placeName, siblingStats } from '../../lib/curriculum/curriculumPosition.js';
+import { ancestorsOf, buildPositions, ordinalOf, placeName, siblingStats } from '../../lib/curriculum/curriculumPosition.js';
 import { getPosition, savePosition, clearPosition, describeWhen } from '../../lib/curriculum/readingPosition.js';
 import { enhanceSelfCheck, handleSelfCheckClick } from '../../lib/markdown/selfCheck.js';
 import { watchCodeOverflow } from '../../lib/markdown/codeOverflowLazy.js';
@@ -28,6 +28,7 @@ import { LOAD_WHAT } from '../../config/messages.js';
 import PathStrip from './PathStrip.jsx';
 import LectureVideos from './LectureVideos.jsx';
 import SignpostSummary from './SignpostSummary.jsx';
+import { DataStackArt, updateModuleRows } from './DataTrack.jsx';
 import ProgressBar from '../common/ProgressBar.jsx';
 // The discussion is below the lesson, so it loads after it: the first page does not carry it.
 const CommentsSection = lazy(() => import('./CommentsSection.jsx'));
@@ -71,6 +72,7 @@ export default function ArticleView({
   const { html, rawText, loading, error, reload: reloadDoc } = useMarkdownDoc(path);
   const contentRef = useRef(null);
   const observerRef = useRef(null);
+  const dataTrack = node?.path === 'ml/00-python-data-stack-and-eda';
 
   // An admin can edit the page where it is (the editor takes the place of the text). Reading is the default on every page.
   const isAdmin = !!user?.isAdmin;
@@ -142,6 +144,11 @@ export default function ArticleView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [html, path, editing]); // closing the editor puts the text back into a fresh element, which has to be enhanced again
 
+  // The links have been resolved by rewriteLinks. Only the progress labels need updating as the reader works.
+  useEffect(() => {
+    if (dataTrack && contentRef.current && html) updateModuleRows(contentRef.current, node, nodeByFile, statusMap);
+  }, [dataTrack, html, editing, node, nodeByFile, statusMap]);
+
   useEffect(() => {
     if (mainRef.current) mainRef.current.scrollTop = 0;
   }, [path, mainRef]);
@@ -212,6 +219,7 @@ export default function ArticleView({
     if (handleVideoClick(e)) return;
     const link = e.target.closest('[data-internal-link]');
     if (link) {
+      if (dataTrack && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) return;
       e.preventDefault();
       onOpenFile(link.dataset.path, link.dataset.heading || undefined);
     }
@@ -226,6 +234,8 @@ export default function ArticleView({
   const readTime = rawText && !placeholder && !signpost ? readTimeStats(rawText, CONTENT.wordsPerMinute) : null;
   const focus = useFocusMode();
   const { title: liftedTitle, body: bodyHtml } = useMemo(() => splitTitle(html), [html]);
+  // Lift only a plain introductory paragraph. Rich text stays in the normal link and code handling pipeline.
+  const intro = dataTrack && bodyHtml?.match(/^<p>([^<]+)<\/p>\s*/);
   // The module's videos from the channel's registry, except one the module's own text already embeds.
   const lectureVideos = useMemo(
     () => (videos || []).filter((v) => !(html && html.includes(`data-video="${v.id}"`))),
@@ -246,7 +256,7 @@ export default function ArticleView({
   const showPosition = !!position && !!position.curriculumPath && position.total > 1 && !pathPlace;
 
   return (
-    <article id="article" className={signpost ? 'article-signpost' : undefined}>
+    <article id="article" className={dataTrack ? 'data-track' : signpost ? 'article-signpost' : undefined}>
       {focus.on && <Suspense fallback={null}><FocusBar minutes={readTime ? readTime.minutes : 0} text={html} onExit={focus.toggle} onSetStatus={onSetStatus} onToast={onToast} /></Suspense>}
       {isAdmin && (
         <Suspense fallback={null}>
@@ -257,6 +267,7 @@ export default function ArticleView({
         </Suspense>
       )}
       <header id="docHead">
+        {dataTrack && <DataStackArt />}
         {/* The folders above this page, by their titles (the folder names are the content repo's business), with the
             page's place among its siblings alongside. The page's own title is the heading right below, so it is not
             repeated here. */}
@@ -269,8 +280,9 @@ export default function ArticleView({
                   <a href={routeUrl(a.file)} onClick={(e) => { e.preventDefault(); onOpenFile(a.file); }}>{a.title}</a>
                 </Fragment>
               ))}
+              {dataTrack && <><span className="sep" aria-hidden="true">/</span> Track {ordinalOf(node)}</>}
             </nav>
-            {showPosition && (
+            {showPosition && !dataTrack && (
               <span className="crumb-pos" title={trackStats ? `${trackStats.done} of ${trackStats.total} done in ${placeName(position)}` : undefined}>
                 {position.index} of {position.total}
                 {trackStats && trackStats.total > 1 && <ProgressBar done={trackStats.done} wip={trackStats.wip} total={trackStats.total} />}
@@ -282,11 +294,13 @@ export default function ArticleView({
         {/* The title normally comes from the module's own text, which a planned module does not have. */}
         {placeholder
           ? <h1 className="planned-title">{node?.title || node?.name}</h1>
+          : dataTrack ? <h1 className="doc-title">{topicOf(node)}</h1>
           : titleHtml && <h1 className="doc-title" dangerouslySetInnerHTML={{ __html: titleHtml }} />}
+        {intro && <p className="track-intro" dangerouslySetInnerHTML={{ __html: intro[1] }} />}
         {/* Status used to be set here, at the top — but you decide you're finished at the bottom, so setting it moved
             to the end of the article, and the header only reports it. Nothing to time, finish or save on a module
             that does not exist yet, nor on a track's own page, which is a signpost. */}
-        {signpost && !placeholder && <SignpostSummary node={node} statusMap={statusMap} nodeByFile={nodeByFile} onOpenFile={onOpenFile} />}
+        {signpost && !placeholder && <SignpostSummary node={node} statusMap={statusMap} nodeByFile={nodeByFile} onOpenFile={onOpenFile} detailed={dataTrack} />}
         {!placeholder && !signpost && <div id="metaRow">
           {status !== 'todo' && (
             <span className={'status-pill ' + status}>
@@ -386,7 +400,7 @@ export default function ArticleView({
       {error && <LoadError error={error} what={LOAD_WHAT.module} onRetry={reloadDoc} devHint={false} />}
       {/* A planned module's file is a stub of build notes for the author, so only the panel above is shown. */}
       {!loading && !error && html != null && !placeholder && (
-        <div id="content" ref={contentRef} onClick={handleContentClick} dangerouslySetInnerHTML={{ __html: bodyHtml }} />
+        <div id="content" ref={contentRef} onClick={handleContentClick} dangerouslySetInnerHTML={{ __html: intro ? bodyHtml.slice(intro[0].length) : bodyHtml }} />
       )}
 
       {/* Everything below belongs to the content, so it appears only once the content has loaded. When the
@@ -399,7 +413,7 @@ export default function ArticleView({
             that's where recording it belongs — one action that marks this
             complete and moves you on, instead of scrolling back to the top
             for a segmented control and then back down for the pager. */}
-        <div className={'finish' + (status === 'done' ? ' is-done' : '')}>
+        {!dataTrack && <div className={'finish' + (status === 'done' ? ' is-done' : '')}>
           <div className="finish-main">
             <div className="finish-h">
               {status === 'done' ? 'You’ve completed this module' : 'Reached the end?'}
@@ -441,7 +455,7 @@ export default function ArticleView({
                   : <>Mark complete{nextFile && <> &amp; continue</>} <ArrowRightIcon /></>}
             </button>
           </div>
-        </div>
+        </div>}
 
         <RelatedPractice path={path} practice={practice} />
         <ReactionsBar path={path} user={user} onLogin={onLogin} />
