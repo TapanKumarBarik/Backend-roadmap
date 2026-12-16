@@ -478,6 +478,10 @@ export const PLAYS = {
   'gd-contour-lab': {
     kind: 'Playground',
     title: 'Walk downhill on the loss surface'
+  },
+  'strides-lab': {
+    kind: 'Playground',
+    title: 'See which bytes an array operation reads'
   }
 };
 

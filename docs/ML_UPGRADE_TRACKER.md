@@ -45,7 +45,7 @@ Order: Wave 4 (figures and labs only: the lessons are already good).
 | # | Lecture | Status |
 |---|---|---|
 | 00 | Jupyter, uv, Virtual Environments, and Reproducible Setups | Old (v2) |
-| 01 | NumPy Arrays: ndarray, Shapes, Dtypes, and Contiguous Memory | Old (v2) |
+| 01 | NumPy Arrays: ndarray, Shapes, Dtypes, and Contiguous Memory | DONE |
 | 02 | NumPy Indexing, Boolean Masks, Broadcasting, and Vectorization | Old (v2) |
 | 03 | NumPy Aggregations, Matrix Ops (@, linalg), and Generator RNG | Old (v2) |
 | 04 | Pandas Core: Series, DataFrame, .loc/.iloc, and CSV/Parquet I/O | Old (v2) |

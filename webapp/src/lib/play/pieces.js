@@ -128,5 +128,6 @@ export const PIECES = {
   'fib-doubling': () => import('./widgets/fibDoubling.js'),
   'gray-xor': () => import('./widgets/grayXor.js'),
   'ols-fit-lab': () => import('./widgets/olsFitLab.js'),
-  'gd-contour-lab': () => import('./widgets/gdContourLab.js')
+  'gd-contour-lab': () => import('./widgets/gdContourLab.js'),
+  'strides-lab': () => import('./widgets/stridesLab.js')
 };

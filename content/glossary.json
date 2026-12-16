@@ -265,6 +265,16 @@
       ]
     },
     {
+      "term": "Cache line",
+      "group": "data",
+      "definition": "The 64-byte block in which a processor fetches memory. Reading neighbouring numbers uses a whole line; reading numbers a stride apart fetches a line for each and wastes most of it.",
+      "lesson": "ml/00-python-data-stack-and-eda/01-numpy-ndarrays-dtypes-and-memory-layout",
+      "related": [
+        "Contiguous array",
+        "Stride"
+      ]
+    },
+    {
       "term": "Calibration",
       "group": "eval",
       "definition": "Whether predicted probabilities mean what they say: among cases given 0.8, about 80% should turn out positive.",
@@ -449,6 +459,16 @@
       ]
     },
     {
+      "term": "Contiguous array",
+      "group": "data",
+      "definition": "An array whose elements sit next to each other in memory with no gaps, in row order (C-contiguous) or column order (F-contiguous). Walking one against its order is slow, and some operations must copy to make it contiguous.",
+      "lesson": "ml/00-python-data-stack-and-eda/01-numpy-ndarrays-dtypes-and-memory-layout",
+      "related": [
+        "Stride",
+        "Cache line"
+      ]
+    },
+    {
       "term": "Convolutional neural network",
       "group": "dl",
       "definition": "A network for images that slides small learned filters across the picture, so the same pattern detector works anywhere in it.",
@@ -615,6 +635,16 @@
       "lesson": "neural-networks/01-optimization-regularization-and-pytorch/05-regularization-dropout-weight-decay-label-smoothing",
       "related": [
         "Regularisation"
+      ]
+    },
+    {
+      "term": "Dtype",
+      "group": "data",
+      "definition": "The type of every element of a NumPy array, which fixes its bytes per number and the range and precision it can hold. A value that does not fit wraps, rounds or becomes infinity, usually without an error.",
+      "lesson": "ml/00-python-data-stack-and-eda/01-numpy-ndarrays-dtypes-and-memory-layout",
+      "related": [
+        "View",
+        "Broadcasting"
       ]
     },
     {
@@ -1920,6 +1950,17 @@
       ]
     },
     {
+      "term": "Stride",
+      "group": "data",
+      "definition": "The number of bytes to move in memory to step one position along an axis of an array. A 3 by 4 array of 4-byte numbers has strides (16, 4), and a transpose just swaps them.",
+      "formula": "offset = sum(i_k * stride_k)",
+      "lesson": "ml/00-python-data-stack-and-eda/01-numpy-ndarrays-dtypes-and-memory-layout",
+      "related": [
+        "View",
+        "Contiguous array"
+      ]
+    },
+    {
       "term": "Supervised learning",
       "group": "ml",
       "definition": "Learning from examples that come with the right answer (the target), so the model can predict it for new inputs.",
@@ -2149,6 +2190,16 @@
       "lesson": "ml/00-python-data-stack-and-eda/02-numpy-indexing-slicing-and-broadcasting",
       "related": [
         "Broadcasting"
+      ]
+    },
+    {
+      "term": "View",
+      "group": "data",
+      "definition": "A new NumPy array header (shape, strides, offset) over the same buffer of bytes. It costs almost nothing to make, and a write through it changes the original.",
+      "lesson": "ml/00-python-data-stack-and-eda/01-numpy-ndarrays-dtypes-and-memory-layout",
+      "related": [
+        "Stride",
+        "Contiguous array"
       ]
     },
     {

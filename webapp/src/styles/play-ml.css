@@ -39,3 +39,11 @@
 #content .lec-play .mlgd__eta label { display: grid; gap: 4px; flex: 1 1 260px; }
 #content .lec-play .mlgd__eta label span { font: 700 12px var(--mono); color: var(--fg-muted); }
 #content .lec-play .mlgd__eta label b { color: var(--fg); font-variant-numeric: tabular-nums; }
+
+/* strides-lab: the array as you index it, next to the buffer it lives in (one cache line to a row) */
+#content .lec-play .mlst__svg { cursor: default; }
+#content .lec-play .mlst__cell { fill: var(--bg-raised); stroke: var(--border-strong); stroke-width: 1; }
+#content .lec-play .mlst__cell--on { fill: var(--area); stroke: var(--fg); }
+#content .lec-play .mlst__line { fill: color-mix(in srgb, var(--area) 16%, transparent); stroke: none; }
+#content .lec-play .mlst__title { fill: var(--fg-muted); font: 700 12px var(--mono); }
+#content .lec-play .mlst__num { fill: var(--bg); font: 800 11px var(--mono); }

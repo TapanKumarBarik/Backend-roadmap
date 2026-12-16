@@ -1,187 +1,361 @@
 # Module 01: NumPy Arrays: ndarray, Shapes, Dtypes, and Contiguous Memory
 
-> **Prerequisites:** [Module 00: Jupyter, uv, Virtual Environments, and Reproducible Setups](../00-jupyter-uv-and-reproducible-data-environments/README.md) and [Track 00 Overview](../README.md).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** ML Engineers, Data Scientists, Backend Engineers moving into numerical Python and deep learning systems
+> **Prerequisites:** [Module 00: Jupyter, uv, Virtual Environments, and Reproducible Setups](../00-jupyter-uv-and-reproducible-data-environments/README.md) and the [Track 00 Overview](../README.md).  
+> **Estimated Time:** 60–75 minutes with the lab and the programs  
+> **Target Audience:** ML engineers, data scientists and backend engineers moving into numerical Python
 
 > [!TIP]
-> **The Golden Rule of `ndarray` Memory & Views:** Every `ndarray` is two small things decoupled from each other—a **fixed-type contiguous byte buffer** (`data*`) plus lightweight **view metadata** (`dtype`, `shape`, `strides`). Treat every slice, `.T` transpose, and `.ravel()` on contiguous arrays as an *aliased pointer into live RAM* until proven otherwise with `.copy()` or `np.shares_memory()`, and always enforce explicit precision bounds before narrowing to `float16` or integer dtypes.
+> **The Golden Rule of `ndarray` Memory and Views:** An `ndarray` is two small things kept apart: a **buffer of bytes**, and a **header** (`dtype`, `shape`, `strides`) that says how to read it. A slice, a transpose or a `reshape` usually changes only the header, so treat each of them as a pointer into the same live memory until `np.shares_memory()` or `.copy()` says otherwise. Before narrowing a dtype, check that every value fits.
 
 ---
 
 ## Why This Matters
 
-Machine learning workloads—feature pipelines, tabular matrices, embeddings, images, and mini-batches—live or die on **memory density** and **CPU cache locality**. A standard Python `list[float]` stores an array of $8$-byte `PyObject*` pointers scattered across heap-allocated `24`-byte `PyFloatObject` structs (`CPython 3.13`). Summing one million numbers forces the CPU to dereference a million non-contiguous heap addresses per pass, stalling L1/L2 cache prefetchers and blocking vectorization.
+On 4 June 1996 the first Ariane 5 rocket veered off course about 40 seconds after the flight sequence began and broke up. The inquiry board's report traced it to one line of software: a **64-bit floating-point** number, a measure of horizontal velocity, was converted to a **16-bit signed integer**. The value was too large for 16 bits (the largest a signed 16-bit integer holds is 32,767), the conversion raised an operand error, and the guidance computer shut itself down. The report says that it "was not analysed or fully understood which values this particular variable might assume" once the software ran after lift-off ([sources at the end](#further-reading-and-sources)). Nothing was wrong with the arithmetic. A number met a container that was too small for it.
 
-A NumPy `ndarray` strips away the per-element object wrappers and packs homogeneous numbers side by side in a single C-aligned buffer (`3.81 MB` for $1\text{M}$ `float32` values vs. `30.95 MB` for Python `list[float]`—an **$8.1\times$ RAM reduction** and an order-of-magnitude compute speedup). Virtually every library above it—**Pandas, Polars, scikit-learn, SciPy, XGBoost, and PyTorch**—either wraps `ndarray` directly or exchanges buffers zero-copy via the Python Buffer Protocol / DLPack. Understanding `ndarray` memory layout turns mysterious OOM crashes, silent dtype precision loss, and unintended matrix mutations into predictable systems engineering.
+Every array you will meet in machine learning has the same two properties that bit that rocket: **a fixed size for each number**, and **a layout in memory** you do not see. Pixel values, feature matrices, embeddings and mini-batches all live in them. By the end of this module you will have:
 
----
-
-## 1. Architectural Mental Model: The `ndarray` Struct, Strides, and Cache Lines
-
-### Python `list` vs. NumPy `ndarray` in Memory
-
-**Python `list[float]`: Pointer Chasing (30.95 MB / 1M floats)**
-
-```mermaid
-flowchart TD
-    PL_Header["PyListObject Ptr Array"] -->|8B ptr 0| F0["Heap Box 24B:<br/>float(0.0)"]
-    PL_Header -->|8B ptr 1| F1["Heap Box 24B:<br/>float(1.0)"]
-    PL_Header -->|8B ptr 2| F2["Heap Box 24B:<br/>float(2.0)"]
-```
-
-**NumPy `ndarray(float32)`: Packed Buffer (3.81 MB / 1M floats)**
-
-```mermaid
-flowchart TD
-    NP_Meta["Metadata: dtype=float32,<br/>shape=(3,4), strides=(16,4)"] --> NP_Buf["Contiguous C Buffer:<br/>f0 | f1 | f2 | ... | f11"]
-    NP_Buf -->|64-byte L1 Cache Line| SIMD["CPU AVX2 / NEON Vector Load<br/>(16 float32 at once)"]
-```
-
-When NumPy creates an array, it separates **metadata** from **raw bytes**:
-
-- **`data`**: Base pointer to the first byte in the allocation.
-- **`dtype`**: Byte width (`itemsize`) and binary interpretation (`float32` IEEE-754, two's-complement `int64`, unsigned `uint8`, etc.).
-- **`shape`**: Tuple $(d_0, d_1, \dots, d_{k-1})$ giving element counts along each axis.
-- **`strides`**: Tuple $(s_0, s_1, \dots, s_{k-1})$ giving **how many bytes** to advance in memory to increment index $k$ by $+1$.
-
-### The Stride Offset Formula & Zero-Copy Views
-
-NumPy locates any multidimensional coordinate $(i_0, i_1, \dots, i_{d-1})$ in constant $O(d)$ arithmetic without moving bytes:
-
-$$\text{byte\_offset}(i_0, i_1, \dots, i_{d-1}) = \sum_{k=0}^{d-1} i_k \cdot s_k$$
-
-And total raw payload size scales purely with the product of dimensions and element byte width:
-
-$$M_{\text{bytes}} = \left(\prod_{k=0}^{d-1} \text{shape}[k]\right) \times \text{itemsize}$$
-
-Consider `base = np.arange(12, dtype=np.int32).reshape(3, 4)`:
-
-- Because each `int32` occupies `4` bytes and rows contain `4` columns, advancing one column moves $s_1 = 4\text{ B}$ and advancing one row moves $s_0 = 4 \times 4 = 16\text{ B}$ (`strides = (16, 4)`).
-- Taking the transpose `t = base.T` executes in $O(1)$ time with **zero memory allocation**: NumPy simply creates a new Python header pointing to the exact same buffer with `shape = (4, 3)` and **swapped strides** `(4, 16)`.
-
-### C-Contiguous vs. Fortran-Contiguous Layout and Cache Locality
-
-**C-Order (Row-Major) Layout**
-
-```mermaid
-flowchart TD
-    B["Raw 1D Memory: 0, 1, 2, 3, 4, 5"] --> C["C-Order (Row-Major):<br/>strides=(12, 4) for 2x3 int32"]
-    C --> CRead["Row Slice a[i, :] hits<br/>adjacent 64B cache lines (Fast)"]
-    C --> CStride["Col Slice a[:, j] jumps +12B/row<br/>(L1 Cache Misses at Scale)"]
-```
-
-**F-Order (Column-Major) Layout**
-
-```mermaid
-flowchart TD
-    B["Raw 1D Memory: 0, 1, 2, 3, 4, 5"] --> F["F-Order (Column-Major):<br/>strides=(4, 8) for 2x3 int32"]
-    F --> FRead["Column Slice hits adjacent bytes<br/>(Matches Fortran BLAS/LAPACK)"]
-```
-
-CPU memory controllers fetch RAM into L1 cache in **$64$-byte cache lines** (enough for `16` consecutive `float32` numbers or `8` `float64` numbers). On a $2048 \times 2048$ C-contiguous `float32` matrix (`16 MB` total, each row spanning `8 KB`):
-
-- Iterating row slices `mat[i, :].sum()` streams sequential bytes inside a single row: **$7.83\text{ ms}$** measured locally on Python `3.13` / NumPy `2.4.6`.
-- Iterating column slices `mat[:, j].sum()` forces every consecutive element to jump $2048 \times 4 = 8,192\text{ B}$ (`128` cache lines apart!), triggering repeated cache misses: **$46.69\text{ ms}$** (**$6.0\times$ slower** on identical arithmetic!).
-
-> [!NOTE]
-> Whole-matrix NumPy reductions like `mat.sum(axis=0)` are *still* fast because NumPy's C loops iterate outer-row-inner-column internally across SIMD registers, prefetching sequential rows while accumulating multiple columns in parallel. The $6.0\times$ penalty appears whenever *your code* loops over non-contiguous slices or feeds strided non-contiguous buffers into single-slice C/BLAS extensions that must implicitly copy them into contiguous scratch buffers.
+1. worked out by hand where each element of a 3 × 4 array sits in memory, and then watched NumPy agree;
+2. seen why a million numbers take **30.95 MB** in a Python list and **3.81 MB** as `float32`;
+3. found the exact edges of `uint8`, `int16`, `float16` and `float32` and shown what happens on a real photograph and on real patient data when you cross them;
+4. learned to tell a **view** from a **copy**, which is the difference between a fast pipeline and a silently corrupted one.
 
 ---
 
-## 2. Systematic Reference & Comparison Grids
+## 1. Build It Up: From Twelve Numbers to an `ndarray`
 
-### Numeric `dtype` Specifications & ML Precision Traps
+### 1.1 By Hand: Where Does Each Number Live?
 
-| `dtype` | Size (`itemsize`) | Approximate Range / Precision | Primary ML / Data Role | Silent Failure Trap |
+Memory is one long row of bytes, numbered from 0. Store the twelve numbers 0, 1, 2, …, 11 as **4-byte integers** (`int32`) in that row, one after another. Each number takes four bytes, so number *k* starts at byte 4*k*.
+
+To treat the twelve numbers as a table with **3 rows and 4 columns**, you do not move anything. You only agree how to count: going one column right means stepping 4 bytes, and going one row down means stepping 4 × 4 = 16 bytes. Those two step sizes are the array's **strides**: `(16, 4)`.
+
+The address of the element at row *i*, column *j* is then one line of arithmetic:
+
+$$\text{byte offset}(i, j) = i \cdot 16 + j \cdot 4$$
+
+| Element | Offset | Value stored there |
+| :--- | ---: | ---: |
+| (0, 0) | 0 | 0 |
+| (0, 1) | 4 | 1 |
+| (1, 0) | 16 | 4 |
+| (1, 3) | 28 | 7 |
+
+**Pause here.** On paper, find the byte offset of the element in the last row and last column, (2, 3), and say which number is stored there. Then say which element of the *transposed* array (shape 4 × 3) lives at that same offset.
+
+<details><summary>Check your answer</summary>
+
+(2, 3) is at 2 × 16 + 3 × 4 = **44**, and the value there is **11**. A transpose does not move bytes. It swaps the two strides, `(16, 4)` becomes `(4, 16)`, so the element at (*i*, *j*) of the transpose is the element at (*j*, *i*) of the original. The same byte 44 is therefore element (3, 2) of the transpose: 3 × 4 + 2 × 16 = 44.
+
+</details>
+
+![Twelve int32 numbers in one buffer, drawn three times with different cells picked out. A row of the 3 by 4 array is four neighbouring cells, bytes 16 to 31. A column is three cells 16 bytes apart, bytes 8, 24 and 40. The first row of the transpose is the same cells as column 0, bytes 0, 16 and 32, so a transpose copies nothing.](images/ndarray-memory-layout.svg)
+
+*The same twelve numbers in the same buffer. A row is one block of bytes; a column is spread out by the row stride; a transposed row is a column of the original, found by changing the header, not by moving data.*
+
+### 1.2 The Slow Way: A Python List, and What It Costs
+
+Python's own container for numbers is a `list`. It does **not** put the numbers side by side. It stores a row of **pointers**, and each pointer leads to a separate little `float` object somewhere else on the heap. The numbers are scattered, and a loop that adds them has to follow a million pointers.
+
+An `ndarray` is the other design: the numbers themselves, packed, every one exactly `itemsize` bytes, plus one small header for the whole array. The standard library already has the packed design in the `array` module, and `memoryview` can put a shape on it and report the strides. The program below is section 1.1 in code: it rebuilds the table of offsets from the strides alone, transposes by swapping two numbers, and writes through a slice to show that a view shares its buffer. It uses nothing outside the standard library, so the **Run** button works.
+
+```python
+"""An array is a buffer of bytes plus a shape and strides, built by hand with the standard library.
+
+`array.array` packs numbers side by side the way ndarray does. `memoryview.cast` puts a shape on it and reports the strides, so the same two ideas
+(a flat buffer, a header that says how to walk it) can be run without NumPy. Standard library only, so it runs in the page.
+"""
+from array import array
+from struct import unpack_from
+
+# 1. Twelve int32 numbers in one buffer, seen as 3 rows of 4.
+flat = array("i", range(12))                      # 'i' is a 4-byte signed integer
+grid = memoryview(flat).cast("B").cast("i", shape=[3, 4])
+print("itemsize", grid.itemsize, "bytes; shape", grid.shape, "; strides", grid.strides)
+
+
+def byte_offset(index, strides):
+    """The whole of the address arithmetic: add up index * stride for each axis."""
+    return sum(i * s for i, s in zip(index, strides))
+
+
+raw = flat.tobytes()
+for index in [(0, 0), (0, 1), (1, 0), (2, 3)]:
+    at = byte_offset(index, grid.strides)
+    print(f"  element {index}: byte {at:2d} -> {unpack_from('i', raw, at)[0]:2d}   (memoryview says {grid[index]})")
+
+# 2. A transpose is the same buffer with the two numbers of the header swapped. Nothing is copied.
+shape_t, strides_t = (4, 3), (grid.strides[1], grid.strides[0])
+print("transposed: shape", shape_t, "strides", strides_t)
+for index in [(0, 1), (3, 2)]:
+    at = byte_offset(index, strides_t)
+    print(f"  element {index} of the transpose: byte {at:2d} -> {unpack_from('i', raw, at)[0]:2d}")
+
+# 3. Slices of a memoryview are views: write through one and the buffer changes.
+view = memoryview(flat)[4:8]
+view[0] = 99
+print("flat[4] after writing through the view:", flat[4])
+
+# 4. The packed buffer: every number takes exactly itemsize bytes, so a million of them take a million times that.
+n = 1_000_000
+for code, name in [("d", "float64"), ("f", "float32"), ("h", "int16")]:
+    packed = array(code, bytes(array(code).itemsize * n))
+    print(f"{n:,} numbers as {name}: {packed.itemsize} bytes each, {packed.itemsize * len(packed) / 1024**2:5.2f} MB")
+```
+
+**Observed output (Python 3.13.14; the Run button in the page prints the same text):**
+
+```text
+itemsize 4 bytes; shape (3, 4) ; strides (16, 4)
+  element (0, 0): byte  0 ->  0   (memoryview says 0)
+  element (0, 1): byte  4 ->  1   (memoryview says 1)
+  element (1, 0): byte 16 ->  4   (memoryview says 4)
+  element (2, 3): byte 44 -> 11   (memoryview says 11)
+transposed: shape (4, 3) strides (4, 16)
+  element (0, 1) of the transpose: byte 16 ->  4
+  element (3, 2) of the transpose: byte 44 -> 11
+flat[4] after writing through the view: 99
+1,000,000 numbers as float64: 8 bytes each,  7.63 MB
+1,000,000 numbers as float32: 4 bytes each,  3.81 MB
+1,000,000 numbers as int16: 2 bytes each,  1.91 MB
+```
+
+What to notice:
+
+- **The offsets are the table of section 1.1.** The strides `(16, 4)` are enough to find any element, and the formula gave the same answers as the buffer itself.
+- **The transpose cost two assignments**, not twelve copies, and byte 44 is element (3, 2) of it, as in the pause above.
+- **Writing through the slice changed `flat[4]`.** A view is the same memory.
+
+The cost of the other design, measured with NumPy (workflow 2 below has the program) for one million numbers:
+
+![Horizontal bars of the memory for one million numbers: a list of Python floats 30.95 MB, float64 7.63 MB, float32 3.81 MB, float16 1.91 MB.](images/ndarray-bytes-per-number.svg)
+
+*A list pays for a pointer and a float object for every number. The array pays only for the numbers, so the dtype is the whole story: half the bytes per number is half the memory.*
+
+### 1.3 Try It: Which Bytes Does an Operation Read?
+
+Pick a shape, a number size and a memory order, then choose an operation: the whole array, the transpose, a row, a column, every other column, `a[[0, 2]]` or `a.T.ravel()`. The left picture is the array as you index it; the right picture is the buffer, **one 64-byte cache line to a row**. Highlighted cells are the ones the operation reads. The readout counts **cache-line fetches** in reading order, assuming the processor holds one line at a time.
+
+<!-- play: strides-lab -->
+
+Things to try, with the 16 × 16 shape and 4-byte numbers:
+
+- **A row against a column.** In C order a row is one cache line and uses all of it; a column touches sixteen lines and uses a sixteenth of each. This is the gap measured in section 5.
+- **Flip the memory order to F.** Now the column is the cheap one. Nothing about the array changed except which way it is laid out.
+- **Transpose, in C order.** It reports a *view* with strides swapped, and *not* C-contiguous. In F order the same transpose is C-contiguous.
+- **`a.T.ravel()`.** In C order it must **copy**, because the flattened transpose is not one block in memory; in F order it is a view. This is the hidden copy that turns up inside hot loops. The readout shows what it would cost to avoid it: reading the transpose in order fetches a new cache line for every one of the 256 numbers.
+- **`a[[0, 2]]`.** Integer-array indexing is always a copy, however the memory is arranged.
+
+### 1.4 One Change at a Time: Views and Copies
+
+Every operation you do on an array either rewrites the header (a **view**, cost O(1), shares memory) or allocates a new buffer (a **copy**, cost O(N)). The difference decides whether a write reaches the original, and whether a hot loop allocates.
+
+The program below does each operation on the 3 × 4 array of section 1.1 and asks NumPy which ones share memory with it. (It needs NumPy, which the page does not run yet, so the output is shown as captured.)
+
+```python
+import numpy as np
+
+base = np.arange(12, dtype=np.int32).reshape(3, 4)
+every_other = base[:, ::2]      # every other column: a view
+transposed = base.T             # swapped strides: a view
+flat_view = base.ravel()        # C-contiguous, so a view
+flat_copy = transposed.ravel()  # not C-contiguous, so ravel has to copy
+fancy_copy = base[[0, 2], :]    # integer-array indexing: always a copy
+masked = base[base > 5]         # boolean mask: always a copy
+
+print(f"base        shape={base.shape} strides={base.strides} C={base.flags.c_contiguous} F={base.flags.f_contiguous}")
+print(f"transposed  shape={transposed.shape} strides={transposed.strides} C={transposed.flags.c_contiguous} F={transposed.flags.f_contiguous}")
+print(f"every_other shape={every_other.shape} strides={every_other.strides} C={every_other.flags.c_contiguous}")
+for name, other in [("transposed", transposed), ("every_other", every_other), ("base.ravel()", flat_view), ("base.T.ravel()", flat_copy),
+                    ("base[[0, 2], :]", fancy_copy), ("base[base > 5]", masked)]:
+    print(f"{name:16s} shares memory with base: {np.shares_memory(base, other)}")
+
+# a write through a view is a write to the base
+every_other[0, 0] = 999
+print("base[0, 0] after every_other[0, 0] = 999:", base[0, 0])
+
+# a read-only flag is inherited by views made afterwards, and stops the write above
+base.flags.writeable = False
+guard = base[1:]
+print("view of a read-only array is writeable:", guard.flags.writeable)
+try:
+    guard[0, 0] = -1
+except ValueError as err:
+    print("write refused:", err)
+```
+
+**Observed output (Python 3.13.14, NumPy 2.5.5):**
+
+```text
+base        shape=(3, 4) strides=(16, 4) C=True F=False
+transposed  shape=(4, 3) strides=(4, 16) C=False F=True
+every_other shape=(3, 2) strides=(16, 8) C=False
+transposed       shares memory with base: True
+every_other      shares memory with base: True
+base.ravel()     shares memory with base: True
+base.T.ravel()   shares memory with base: False
+base[[0, 2], :]  shares memory with base: False
+base[base > 5]   shares memory with base: False
+base[0, 0] after every_other[0, 0] = 999: 999
+view of a read-only array is writeable: False
+write refused: assignment destination is read-only
+```
+
+What to notice:
+
+- **Slices and transposes are views.** `every_other` has strides `(16, 8)`: the column stride doubled, so it skips every other column without moving a byte.
+- **`base.T.ravel()` is a copy, `base.ravel()` is not.** `ravel` returns a view when it can and copies when it must; `flatten` always copies. Which one you got is a property of the strides, so it can change when someone reorders an axis upstream.
+- **Fancy and boolean indexing always copy.**
+- **A write through a view is a write to the base** (`999` appears in `base[0, 0]`), and **a read-only flag is inherited** by views made afterwards. Setting `flags.writeable = False` on a shared array is the cheapest protection there is.
+
+### 1.5 The Numbers: A Fixed Size for Every Value
+
+A dtype fixes how many bytes each number gets and how they are read, so it fixes what can be stored. The next program walks four of the edges with `struct`, which packs a Python number into exactly the bytes C would use. It is standard library only, so it runs in the page.
+
+```python
+"""Where a number stops fitting: four limits of fixed-size types, run with the standard library.
+
+`struct` packs a Python number into 1, 2 or 4 bytes exactly as C would, so the edges of uint8, int16, float16 and float32 can be walked without NumPy.
+Standard library only, so it runs in the page.
+"""
+import struct
+
+
+def uint8_add(a, b):
+    """Unsigned 8-bit addition as the hardware does it: keep the low 8 bits."""
+    return (a + b) & 0xFF
+
+
+def uint8_sub(a, b):
+    return (a - b) & 0xFF
+
+
+print("uint8   250 + 10 =", uint8_add(250, 10), "  10 - 20 =", uint8_sub(10, 20))
+
+# int16: the type of the conversion that failed on the Ariane 5 (a 64-bit float forced into a 16-bit signed integer).
+for value in (32767.0, 32768.0, 40000.0):
+    try:
+        packed = struct.pack("<h", int(value))
+        print(f"int16   {value:>8.0f} fits       -> {struct.unpack('<h', packed)[0]}")
+    except struct.error as err:
+        print(f"int16   {value:>8.0f} rejected   -> {err}")
+
+# float16: the largest finite value is 65504, and the gap between neighbours grows with the size of the number.
+for value in (65504.0, 65519.0, 65520.0):
+    try:
+        back = struct.unpack("<e", struct.pack("<e", value))[0]
+        print(f"float16 {value:>8.0f} stored as {back:.0f}")
+    except OverflowError as err:
+        print(f"float16 {value:>8.0f} rejected   -> {err}")
+for value in (2048.0, 2049.0, 2050.0, 40000.0, 40015.0):
+    print(f"float16 {value:>8.0f} stored as {struct.unpack('<e', struct.pack('<e', value))[0]:.0f}")
+
+# float32: every integer up to 2**24 is exact; after that odd numbers disappear.
+for value in (16_777_216, 16_777_217, 16_777_218, 95_000_001):
+    stored = struct.unpack("<f", struct.pack("<f", float(value)))[0]
+    print(f"float32 {value:>10,} stored as {stored:,.0f}   {'exact' if stored == value else 'changed'}")
+```
+
+**Observed output (Python 3.13.14; the Run button in the page prints the same text):**
+
+```text
+uint8   250 + 10 = 4   10 - 20 = 246
+int16      32767 fits       -> 32767
+int16      32768 rejected   -> 'h' format requires -32768 <= number <= 32767
+int16      40000 rejected   -> 'h' format requires -32768 <= number <= 32767
+float16    65504 stored as 65504
+float16    65519 stored as 65504
+float16    65520 rejected   -> float too large to pack with e format
+float16     2048 stored as 2048
+float16     2049 stored as 2048
+float16     2050 stored as 2050
+float16    40000 stored as 40000
+float16    40015 stored as 40000
+float32 16,777,216 stored as 16,777,216   exact
+float32 16,777,217 stored as 16,777,216   changed
+float32 16,777,218 stored as 16,777,218   exact
+float32 95,000,001 stored as 95,000,000   changed
+```
+
+What to notice:
+
+- **`uint8` wraps.** 250 + 10 is 4, and 10 − 20 is 246. There is no error.
+- **`int16` refuses 32,768 or more** in `struct`. This is the container the Ariane's velocity did not fit. (NumPy is quieter: it wraps. Workflow 3 shows `40000.0` becoming `-25536`.)
+- **`float16` stops at 65,504**, and the numbers near the top are coarse: 65,519 is stored as 65,504, and 65,520 is rejected. At 40,000 the gap between neighbours is 32, so 40,015 and 40,000 are the same number.
+- **`float32` is exact for integers up to 16,777,216 (2²⁴)**, then loses the odd ones: 16,777,217 is stored as 16,777,216.
+
+![On log scales, the gap between neighbouring representable numbers for float16 and float32. float16 ends at 65,504 where the gap is 32; float32 reaches a gap of 2 at 16,777,216, which is 2 to the 24th power.](images/float-spacing.svg)
+
+*The gap to the next number grows with the number. Below the dashed line (gap of 1) every integer can be stored; above it, some cannot.*
+
+---
+
+## 2. Systematic Reference and Comparison Grids
+
+### Numeric `dtype` Specifications and ML Precision Traps
+
+| `dtype` | `itemsize` | Range / precision | Typical ML use | Silent failure |
 | :--- | :--- | :--- | :--- | :--- |
-| **`bool`** | $1\text{ B}$ | `True` (`1`) / `False` (`0`) | Masks, missingness indicators | Takes $8\times$ less RAM than `float64`, not $1$ bit |
-| **`uint8`** | $1\text{ B}$ | Integers $[0, 255]$ | RGB pixels, grayscale images, compact categorical codes | Array-to-array addition wraps modulo $256$ ($250 + 10 \to 4$) |
-| **`int32`** | $4\text{ B}$ | $[-2.14 \times 10^9, +2.14 \times 10^9]$ | Token IDs, sequence lengths, medium table indices | Silent 32-bit overflow on nanosecond timestamps or huge user IDs |
-| **`int64`** | $8\text{ B}$ | $\pm 9.22 \times 10^{18}$ | NumPy default signed int, global IDs, target labels | Doubles memory footprint vs. `int32` for large index tables |
-| **`float16`** | $2\text{ B}$ | Max finite $65,504$; $\approx 3$ decimal digits | Mixed-precision inference / compact GPU weight storage | Anything $> 65,504$ becomes `inf`; small gradients underflow to `0` |
-| **`float32`** | $4\text{ B}$ | Exact integers up to $2^{24}$ ($16,777,216$); $\approx 7$ digits | Standard DL & tabular feature tensor precision (PyTorch default) | Running sums or integer IDs $> 2^{24}$ lose unit precision (`2**24 + 1 == 2**24`) |
-| **`float64`** | $8\text{ B}$ | Exact integers up to $2^{53}$; $\approx 15\text{–}17$ digits | NumPy default float, numerical linear algebra, loss accumulators | $2\times$ RAM and half the SIMD vector lane width vs. `float32` |
+| **`bool`** | 1 B | `True` / `False` | masks, missingness flags | takes a whole byte per value, not a bit |
+| **`uint8`** | 1 B | integers 0 to 255 | image pixels, compact codes | array arithmetic wraps modulo 256 (250 + 10 → 4) |
+| **`int16`** | 2 B | −32,768 to 32,767 | audio samples, small counters | 32,768 and above does not fit (the Ariane 5 type) |
+| **`int32`** | 4 B | about ±2.1 × 10⁹ | token ids, indices | overflow on nanosecond timestamps and large ids |
+| **`int64`** | 8 B | about ±9.2 × 10¹⁸ | NumPy's default integer, ids, labels | twice the memory of `int32` |
+| **`float16`** | 2 B | largest finite 65,504; about 3 decimal digits | compact GPU weights, mixed precision | 65,520 and above becomes `inf`; the gap at 40,000 is 32 |
+| **`float32`** | 4 B | exact integers to 2²⁴ = 16,777,216; about 7 digits | the usual deep-learning and tabular precision | ids and running sums above 2²⁴ lose the unit digit |
+| **`float64`** | 8 B | exact integers to 2⁵³; about 15–17 digits | NumPy's default float, linear algebra, loss accumulators | twice the memory and half the SIMD lanes of `float32` |
 
-### View vs. Copy Semantics Reference
+### View vs. Copy Reference
 
-| Operation | Return Type | Shares Underlying RAM (`shares_memory`)? | Allocation Cost |
+| Operation | Result | Shares memory? | Cost |
 | :--- | :--- | :--- | :--- |
-| Basic slice (`a[1:4]`, `a[:, ::2]`) | **View** | **Yes** (`True`) | $O(1)$ header only |
-| Transpose (`a.T`, `a.swapaxes(0, 1)`) | **View** | **Yes** (`True`) | $O(1)$ stride swap |
-| `a.reshape(new_shape)` on compatible strides | **View** | **Yes** (`True`) | $O(1)$ metadata rewrite |
-| `a.T.reshape(-1)` on incompatible strides | **Copy** | **No** (`False`) | $O(N)$ silent allocation + copy |
-| `a.ravel()` | **View if C-contiguous, else Copy** | Conditional | $O(1)$ or $O(N)$ |
-| `a.flatten()` | **Always Copy** | **No** (`False`) | $O(N)$ guaranteed |
-| Fancy indexing (`a[[0, 2, 4]]`) | **Always Copy** | **No** (`False`) | $O(k)$ new buffer |
-| Boolean masking (`a[a > 0]`) | **Always Copy** | **No** (`False`) | $O(k)$ new buffer |
-| `np.ascontiguousarray(a)` | **View if already C-contiguous & same dtype, else Copy** | Conditional | $O(1)$ or $O(N)$ |
+| Basic slice (`a[1:4]`, `a[:, ::2]`) | view | yes | O(1), header only |
+| Transpose (`a.T`, `a.swapaxes(0, 1)`) | view | yes | O(1), strides swapped |
+| `a.reshape(shape)` when the strides allow it | view | yes | O(1) |
+| `a.T.reshape(-1)` in a C-ordered array | copy | no | O(N), allocates silently |
+| `a.ravel()` | view if C-contiguous, otherwise copy | conditional | O(1) or O(N) |
+| `a.flatten()` | always a copy | no | O(N) |
+| Integer-array indexing (`a[[0, 2]]`) | always a copy | no | O(k) |
+| Boolean mask (`a[a > 0]`) | always a copy | no | O(k) |
+| `np.ascontiguousarray(a)` | the same object if already C-contiguous with that dtype, else a copy | conditional | O(1) or O(N) |
+| `np.array(a)` | a copy (by default) | no | O(N) |
+| `np.asarray(a)` | the same object if nothing needs to change | yes | O(1) |
 
-### NumPy 2.x (NEP 50) Weak Scalar Promotion Rules
+### NumPy 2.x (NEP 50) Weak Scalar Promotion
 
-Prior to NumPy 2.0, mixing an array with a Python literal scalar (`int` or `float`) used **value-based inspection**—sometimes silently promoting a `float32` array to `float64` or allowing inconsistent wraparounds depending on the literal's magnitude. Under **NumPy 2.x (NEP 50)**:
+Before NumPy 2.0, mixing an array with a Python number looked at the *value* of the number to pick a dtype. Under **NEP 50** Python `int` and `float` are *weak*: they take the dtype of the array.
 
-1. **Python scalars are weakly typed:** Adding a Python `float` (`np.array([1.5], dtype=np.float32) + 3.0`) preserves the array's **`float32`** dtype rather than widening the whole buffer to `float64`.
-2. **Array-vs-Array promotion uses strict dtype lattices:** Combining a `float32` array and a `float64` array yields `float64` (highest precision wins).
-3. **Out-of-bounds Python integer literals fail loudly:** `np.array([250], dtype=np.uint8) + 300` raises `OverflowError: Python integer 300 out of bounds for uint8`, whereas in-range `uint8([250]) + 10` keeps `uint8` and wraps modulo $256$ to `[4]`.
+1. `float32` array + `3.0` stays `float32`. Two arrays promote by the dtype lattice: `float32` + `float64` is `float64`.
+2. An in-range Python integer keeps the array's dtype and wraps if the result overflows; an **out-of-range** one is an error. `uint8` `[250]` + 10 gives `[4]`, and `uint8` `[250]` + 300 raises `OverflowError`.
+
+Workflow 3 below runs each of these.
 
 ---
 
-## 3. Production War Story Post-Mortem: Shared View Corruption & Silent `float16` Overflow
+## 3. Real Data: A Photograph, 442 Patients and a Million Account Ids
 
-| Field | Incident Details |
+The Ariane 5 failed because nobody checked a range. Three real-data versions of the same check follow. They use data that ships with scikit-learn, so you can run them yourself.
+
+**A photograph.** `load_sample_image("china.jpg")` is a 427 × 640 colour photograph stored as `uint8`, shape `(427, 640, 3)`, 819,840 bytes. (The scikit-learn documentation linked at the end says where the image comes from.) It is exactly what a vision model reads. Two things happen to it in practice: a library wants channels first, and someone subtracts one image from another.
+
+**442 patients.** `load_diabetes(scaled=False)` is a table of 442 patients with 10 measurements in their own units, from Efron, Hastie, Johnstone and Tibshirani's 2004 paper on least-angle regression. Storing it in a smaller dtype shows the price of precision on real values.
+
+**Account ids.** Ids kept in a float feature matrix are the classic silent corruption. The program draws one million ids between 10,000,000 and 95,000,000 (made-up ids, because no real ones should be published) and stores them in `float32`.
+
+Workflows 4 and 5 in section 5 run all three. The results, in short:
+
+| Real-data check | Result |
 | :--- | :--- |
-| **Severity** | **SEV-1** (Silent Ranking Degradation + Batch Worker OOM Crashes) |
-| **Detection / Resolution** | Caught $19$ hours post-deploy via CTR revenue drop and pod restart alerts / Mitigated in $2$ hours |
-| **Impact** | Downstream ranking AUC dropped from `0.81` to `0.59`, costing ~\$22,000 in misallocated ad spend and crashing $32\text{ GB}$ batch workers on `MemoryError` |
-
-### What Happened
-
-An online feature-preprocessing service cached a shared daily feature matrix (`np.float32`, shape `500,000 x 128`) in RAM and handed column slices (`features[:, 4:12]`) to per-model preprocessing stages without copying or marking slices read-only. One experimental stage standardized its slice in place (`batch -= batch.mean(axis=0)`), silently corrupting the live baseline matrix seen by every other model worker in the process. Simultaneously, a "memory optimization" PR downcast incoming event counts and account tenure days (`> 70,000`) to `np.float16` before stacking, silently converting values above `65,504` to `inf` (poisoning `StandardScaler` means to `NaN`), while calling `features.T.reshape(-1)` inside a tight worker loop forced hidden multi-hundred-MB copies until pods OOM-killed.
-
-**Step 1: Shared View Mutation Across Stages**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Cache as Shared Matrix Cache
-    participant StageA as Stage A
-    participant StageB as Ranking Worker B
-
-    Cache->>StageA: Slice features without copy (writable view)
-    StageA->>StageA: Normalizes slice in place (mutates shared RAM)
-    Cache->>StageB: Reads baseline features (now zero-meaned)
-```
-
-**Step 2: `float16` Overflow and Hidden Copy OOM**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant StageB as Ranking Worker B
-    participant Scorer as Batch Scorer Loop
-
-    StageB-->>Scorer: Downcasts counts > 65504 to float16 (becomes inf)
-    Scorer->>Scorer: Transposed reshape triggers full copies until OOM
-```
-
-### Root Cause Analysis
-
-1. **Unprotected writable slices across module boundaries:** Returning basic slice views from shared state without `.flags.writeable = False` or `.copy()` turned local in-place `+=`/`-=` math into cross-stage action at a distance.
-2. **Blind `float16` casting without dynamic-range assertions:** Any count, price, or timestamp column exceeding $65,504$ silently turned into `np.inf` on `.astype(np.float16)`, breaking downstream divisions (`inf / inf -> NaN`).
-3. **Hidden non-contiguous `.reshape()` copies inside hot loops:** Calling `.reshape(-1)` on a transposed view allocated fresh buffers on every iteration instead of reusing pre-allocated contiguous buffers.
-
-### Architectural Hardening
-
-- Marked every cached/shared `ndarray` read-only immediately after construction: `shared_matrix.flags.writeable = False`.
-- Kept raw IDs and unbounded counters in `int64`/`float64` outside mixed-precision cast helpers, and enforced `np.isfinite()` + range checks (`abs(max) <= 65504`) before any downcasting.
-- Enforced buffer isolation tests in CI asserting `assert not np.shares_memory(upstream, transformed)` for transformation boundaries that mutate outputs.
+| Move the photo's channels first | a **view**, no copy; strides `(1, 1920, 3)`; one `ascontiguousarray` costs 819,840 more bytes |
+| Subtract neighbouring pixels in `uint8` | 289,416 of the 291,959 negative differences **wrap to 128 or more** |
+| Store the diabetes table as `float16` | 8,840 bytes instead of 35,360, worst relative error 4.8 × 10⁻⁴ |
+| One million ids in `float32` | 22,195 of the 994,245 distinct ids **merge with another** |
 
 ---
 
 ## 4. Zero-Copy Strided Views Across Systems Languages (`carousel`)
 
-NumPy's C-struct design (`base buffer` + `shape` + `strides` + `offset`) is the same pattern used across systems engineering—whether sharing memory inside NumPy, viewing raw bytes via TypeScript `Float32Array`, slicing flat Go buffers, or mapping C# `Span<float>`.
+NumPy's design (a base buffer, a shape, strides and an offset) is the pattern used wherever arrays are shared without copying: NumPy itself, a TypeScript `Float32Array` over an `ArrayBuffer`, a Go slice over a flat array, a C# `Span<float>`. The four programs below build a strided view and transpose it in O(1). (The Python program was run and prints what its `__main__` block shows: shape `(2, 3)` strides `(24, 8)` for the array, `(8, 24)` for the transpose, and `Shares upstream buffer: False` for the safe copy.)
 
 ````carousel
 ```python
@@ -365,235 +539,427 @@ public readonly ref struct StridedSpan2D
 
 ---
 
-## 5. Practical Hands-On Verification Workflows (Python 3.13 + NumPy 2.4.6)
+## 5. Practical Hands-On Verification Workflows (Python 3.13 + NumPy 2.5.5)
 
-Run each self-contained script directly with `python` (verified locally on **Python `3.13.14` + NumPy `2.4.6`**).
+Each workflow was run locally on **Python 3.13.14, NumPy 2.5.5, pandas 3.1.2 and scikit-learn 1.10**. NumPy does not run in the page yet, so the output is shown as captured. Timings depend on the machine; the memory sizes and the shape of the timing curve do not.
 
-### Workflow 1: Inspect `strides`, View Aliasing, and Read-Only Buffer Protection
+### Workflow 1: Views, Copies and Read-Only Buffers
 
-Confirm which operations share underlying RAM (`shares_memory == True`), see `base.T.ravel()` allocate silently, and test `.flags.writeable = False`:
+The program is in section 1.4, with its output.
 
-```python
-import numpy as np
-
-base = np.arange(12, dtype=np.int32).reshape(3, 4)
-slice_view = base[:, ::2]       # every other column -> shares memory
-transposed = base.T             # swapped strides -> F-contiguous view
-flat_view = base.ravel()        # C-contiguous -> zero-copy view
-flat_copy = transposed.ravel()  # non-C-contiguous -> silently allocates copy!
-fancy_copy = base[[0, 2], :]    # integer array indexing -> always copy
-
-print(f"base shape={base.shape} strides={base.strides} C={base.flags.c_contiguous}")
-print(f"transposed shape={transposed.shape} strides={transposed.strides} shares={np.shares_memory(base, transposed)}")
-print(f"slice_view shares={np.shares_memory(base, slice_view)}")
-print(f"flat_view (base.ravel) shares={np.shares_memory(base, flat_view)}")
-print(f"flat_copy (base.T.ravel) shares={np.shares_memory(base, flat_copy)}")
-print(f"fancy_copy shares={np.shares_memory(base, fancy_copy)}")
-
-# Protect shared buffer against accidental downstream writes
-slice_view.flags.writeable = False
-try:
-    slice_view[0, 0] = 999
-except ValueError as err:
-    print("Guard caught write:", err)
-```
-
-**Expected Output:**
-
-```text
-base shape=(3, 4) strides=(16, 4) C=True
-transposed shape=(4, 3) strides=(4, 16) shares=True
-slice_view shares=True
-flat_view (base.ravel) shares=True
-flat_copy (base.T.ravel) shares=False
-fancy_copy shares=False
-Guard caught write: assignment destination is read-only
-```
-
-### Workflow 2: Measure Python `list` vs. `ndarray` RAM and Row-vs-Column Cache Locality
-
-Measure actual heap footprint (`sys.getsizeof`) and see how stepping across `8 KB` column strides slows slice traversal by $\sim 6\times$:
+### Workflow 2: Memory and the Price of Walking Against the Grain
 
 ```python
+import statistics
 import sys
 import time
+
 import numpy as np
 
 N = 1_000_000
 py_list = [float(i) for i in range(N)]
 py_bytes = sys.getsizeof(py_list) + N * sys.getsizeof(0.0)
 arr64 = np.arange(N, dtype=np.float64)
-arr32 = arr64.astype(np.float32)
+print(f"list[float]      {py_bytes / 1024**2:6.2f} MB")
+for dtype in (np.float64, np.float32, np.float16):
+    a = np.empty(N, dtype=dtype)  # only the size matters here
+    print(f"ndarray {a.dtype}  {a.nbytes / 1024**2:6.2f} MB   ({py_bytes / a.nbytes:.1f}x smaller than the list)")
 
-print(f"RAM Python list[float] : {py_bytes / 1024**2:5.2f} MB")
-print(f"RAM np.ndarray float64 : {arr64.nbytes / 1024**2:5.2f} MB ({py_bytes / arr64.nbytes:.1f}x smaller)")
-print(f"RAM np.ndarray float32 : {arr32.nbytes / 1024**2:5.2f} MB ({py_bytes / arr32.nbytes:.1f}x smaller)")
 
-t0 = time.perf_counter(); _ = sum(py_list); py_ms = (time.perf_counter() - t0) * 1000
-t0 = time.perf_counter(); _ = float(arr64.sum()); np_ms = (time.perf_counter() - t0) * 1000
-print(f"1M sum speed -> Python: {py_ms:5.2f} ms | NumPy: {np_ms:5.2f} ms ({py_ms / np_ms:.1f}x faster)")
+def best_ms(fn, repeats=7):
+    times = []
+    for _ in range(repeats):
+        t0 = time.perf_counter()
+        fn()
+        times.append((time.perf_counter() - t0) * 1000)
+    return min(times)
 
-mat = np.ones((2048, 2048), dtype=np.float32, order="C")
-_ = mat[0, :].sum()  # warmup
 
-t0 = time.perf_counter()
-_ = [float(mat[i, :].sum()) for i in range(2048)]
-row_ms = (time.perf_counter() - t0) * 1000
+print()
+print(f"sum of {N:,} numbers: list {best_ms(lambda: sum(py_list)):.2f} ms, ndarray {best_ms(arr64.sum):.3f} ms (best of 7)")
 
-t0 = time.perf_counter()
-_ = [float(mat[:, j].sum()) for j in range(2048)]
-col_ms = (time.perf_counter() - t0) * 1000
-print(f"2048x2048 slice sum -> row [i,:] {row_ms:5.2f} ms | col [:,j] {col_ms:5.2f} ms ({col_ms / row_ms:.1f}x slower)")
+# Row sums against column sums of a C-ordered matrix, written as Python loops over slices.
+print()
+for side in (512, 1024, 2048, 4096):
+    mat = np.ones((side, side), dtype=np.float32)
+    rows = best_ms(lambda: [mat[i, :].sum() for i in range(side)], 5)
+    cols = best_ms(lambda: [mat[:, j].sum() for j in range(side)], 5)
+    print(f"{side:4d} x {side:<4d} float32 ({mat.nbytes / 1024**2:5.1f} MB): rows {rows:7.2f} ms, columns {cols:7.2f} ms, ratio {cols / rows:.1f}")
 ```
 
-**Observed Output (Python 3.13.14, NumPy 2.4.6):**
+**Observed Output:**
 
 ```text
-RAM Python list[float] : 30.95 MB
-RAM np.ndarray float64 :  7.63 MB (4.1x smaller)
-RAM np.ndarray float32 :  3.81 MB (8.1x smaller)
-1M sum speed -> Python: 11.42 ms | NumPy:  1.25 ms (9.2x faster)
-2048x2048 slice sum -> row [i,:]  7.83 ms | col [:,j] 46.69 ms (6.0x slower)
+list[float]       30.95 MB
+ndarray float64    7.63 MB   (4.1x smaller than the list)
+ndarray float32    3.81 MB   (8.1x smaller than the list)
+ndarray float16    1.91 MB   (16.2x smaller than the list)
+
+sum of 1,000,000 numbers: list 5.55 ms, ndarray 0.217 ms (best of 7)
+
+ 512 x 512  float32 (  1.0 MB): rows    0.39 ms, columns    0.45 ms, ratio 1.2
+1024 x 1024 float32 (  4.0 MB): rows    0.63 ms, columns    2.89 ms, ratio 4.6
+2048 x 2048 float32 ( 16.0 MB): rows    1.73 ms, columns   14.95 ms, ratio 8.7
+4096 x 4096 float32 ( 64.0 MB): rows    8.79 ms, columns  161.53 ms, ratio 18.4
 ```
 
-> [!NOTE]
-> Exact millisecond timings vary slightly by CPU architecture and OS power profile, while the RAM ratios (`4.1x` / `8.1x`) and strided-vs-contiguous slowdown factor (`~5x–8x`) hold consistently across x86-64 and Apple Silicon hosts.
+![On log scales, the time to sum every row and every column of a C-ordered float32 matrix of 1, 4, 16 and 64 MB. Rows stay quick; columns grow faster, about 18 times the row time at 64 MB.](images/row-vs-column-time.svg)
 
-### Workflow 3: Prove NumPy 2.x (NEP 50) Promotion, `float16`/`float32` Ceilings, and `uint8` Wraparound
+What to notice:
 
-Verify every silent numeric edge case directly:
+- **The sizes are exact**: 30.95 MB for the list, 7.63, 3.81 and 1.91 MB for `float64`, `float32` and `float16`.
+- **The sum is about 26 times faster** on the array (5.55 ms against 0.217 ms, best of seven). A timing varies, but not by that much.
+- **Row against column.** At 1 MB the matrix fits in cache and rows and columns cost about the same (ratio 1.2). The matrix has to be big enough to leave the cache for the order to matter, and at 64 MB the column loop is 18 times slower. An earlier run of this same program gave 7.1 at 16 MB, against 8.7 here: expect the shape of the curve, not the second digit.
+- **NumPy's whole-array reductions are not the problem.** `mat.sum(axis=0)` is fast because NumPy's C loops walk memory in order. The penalty is for *your* Python loops over strided slices.
+
+### Workflow 3: NEP 50, the Edges of `float16` and `float32`, and `uint8` Wraparound
 
 ```python
 import numpy as np
 
-print("NumPy version:", np.__version__)
+print("NumPy", np.__version__)
 
-# 1. NumPy 2.x NEP 50: weak Python float scalar preserves float32 dtype
+# a Python float is "weak": it takes the dtype of the array it meets
 f32 = np.array([1.5, 2.5], dtype=np.float32)
-res = f32 + 3.0
-print("float32 + 3.0 dtype:", res.dtype)
+print("float32 array + 3.0       ->", (f32 + 3.0).dtype)
+print("float32 array + float64 array ->", (f32 + np.array([1.0])).dtype)
 
-# 2. float16 max finite boundary (65504)
-f16_vals = np.array([65504.0, 65536.0], dtype=np.float64)
+# the edge of float16: 65504 is the largest finite value; 65519 rounds down to it; 65520 rounds up to infinity
 with np.errstate(over="ignore"):
-    casted = f16_vals.astype(np.float16)
-print("float16([65504, 65536]):", casted)
+    print("float16 of 65504, 65519, 65520:", np.array([65504.0, 65519.0, 65520.0]).astype(np.float16))
+print("float16 spacing at 2048 and 40000:", np.spacing(np.float16(2048)), np.spacing(np.float16(40000)))
 
-# 3. float32 integer precision ceiling (2**24 = 16,777,216)
+# the edge of float32: every integer to 2**24 is exact, then the odd ones go
 big = np.float32(16_777_216.0)
-print("float32(2**24 + 1) == 2**24:", (big + np.float32(1.0)) == big)
+print("float32: 2**24 + 1 == 2**24 ->", (big + np.float32(1.0)) == big)
+print("float32 spacing at 2**24 and 9.5e7:", np.spacing(big), np.spacing(np.float32(95_000_000)))
 
-# 4. uint8 silent modulo wraparound vs Python scalar bounds check
+# uint8 wraps; an out-of-range Python integer is refused
 u8 = np.array([250], dtype=np.uint8)
-print("uint8([250]) + 10 ->", u8 + 10)
+print("uint8 250 + 10 ->", u8 + 10)
+print("uint8 10 - 20  ->", np.array([10], dtype=np.uint8) - np.array([20], dtype=np.uint8))
 try:
-    _ = u8 + 300
+    u8 + 300
 except OverflowError as err:
-    print("uint8([250]) + 300 -> OverflowError:", err)
+    print("uint8 250 + 300 -> OverflowError:", err)
+
+# the conversion the Ariane 5 got wrong, in NumPy: a float forced into int16
+with np.errstate(invalid="ignore"):
+    print("float64 40000.0 as int16:", np.array([40000.0]).astype(np.int16))
 ```
 
-**Expected Output:**
+**Observed Output:**
 
 ```text
-NumPy version: 2.4.6
-float32 + 3.0 dtype: float32
-float16([65504, 65536]): [6.55e+04      inf]
-float32(2**24 + 1) == 2**24: True
-uint8([250]) + 10 -> [4]
-uint8([250]) + 300 -> OverflowError: Python integer 300 out of bounds for uint8
+NumPy 2.5.5
+float32 array + 3.0       -> float32
+float32 array + float64 array -> float64
+float16 of 65504, 65519, 65520: [6.55e+04 6.55e+04      inf]
+float16 spacing at 2048 and 40000: 2.0 32.0
+float32: 2**24 + 1 == 2**24 -> True
+float32 spacing at 2**24 and 9.5e7: 2.0 8.0
+uint8 250 + 10 -> [4]
+uint8 10 - 20  -> [246]
+uint8 250 + 300 -> OverflowError: Python integer 300 out of bounds for uint8
+float64 40000.0 as int16: [-25536]
 ```
+
+What to notice:
+
+- `float32` + `3.0` stays `float32`; `float32` + `float64` is `float64`.
+- **`float16` 65,519 rounds down to 65,504 and 65,520 rounds to `inf`.** The top of the range is not a cliff at 65,504; numbers up to 65,519 are quietly rounded down.
+- **The spacing at 40,000 is 32** and at 2,048 it is 2, which is why 40,015 and 40,000 cannot be told apart.
+- **`float64` 40,000.0 to `int16` gave −25,536** on this machine. That is wraparound, the quiet cousin of the Ariane's exception. What a C-style cast does with a value that does not fit is not something to rely on.
+
+### Workflow 4: A Real Photograph in `uint8`
+
+```python
+import numpy as np
+from sklearn.datasets import load_sample_image
+
+img = load_sample_image("china.jpg")  # a photograph shipped with scikit-learn: 427 x 640 pixels, 3 colour channels, 8 bits each
+print("image:", img.shape, img.dtype, "strides", img.strides, "nbytes", img.nbytes)
+
+# Channels first, as most deep-learning libraries want it: a reorder of the header, no copy.
+chw = img.transpose(2, 0, 1)
+print("channels first:", chw.shape, "strides", chw.strides, "shares memory:", np.shares_memory(img, chw), "C-contiguous:", chw.flags.c_contiguous)
+fixed = np.ascontiguousarray(chw)
+print("after ascontiguousarray:", fixed.strides, "shares memory:", np.shares_memory(img, fixed), "extra bytes:", fixed.nbytes)
+
+# The difference of two uint8 photos: shift the picture by one column and subtract.
+a, b = img[:, 1:], img[:, :-1]
+wrong = a - b                                        # uint8 - uint8 wraps
+right = a.astype(np.int16) - b.astype(np.int16)      # widen first
+print()
+print("pixels where the right-hand neighbour is darker:", int((right < 0).sum()), "of", right.size)
+print("the same pixels in the uint8 difference are >= 128:", int((wrong[right < 0] >= 128).sum()), "of", int((right < 0).sum()))
+print("example: 10 - 20 in uint8 =", np.array([10], dtype=np.uint8) - np.array([20], dtype=np.uint8))
+print("uint8 difference: min", wrong.min(), "max", wrong.max(), "| int16 difference: min", right.min(), "max", right.max())
+
+# Mean brightness: the dtype of the accumulator matters.
+print()
+print("mean pixel value, float64 accumulate:", round(float(img.mean()), 4))
+print("sum in uint8 on one row of 640 pixels:", int(img[0].sum(dtype=np.uint8)), "against the true", int(img[0].sum(dtype=np.int64)))
+
+# Scaling to [0, 1] and storing as float32 costs four times the bytes.
+f32 = img.astype(np.float32) / 255.0
+print("as float32:", f32.nbytes, "bytes,", f32.nbytes // img.nbytes, "times the uint8 image")
+```
+
+**Observed Output:**
+
+```text
+image: (427, 640, 3) uint8 strides (1920, 3, 1) nbytes 819840
+channels first: (3, 427, 640) strides (1, 1920, 3) shares memory: True C-contiguous: False
+after ascontiguousarray: (273280, 640, 1) shares memory: False extra bytes: 819840
+
+pixels where the right-hand neighbour is darker: 291959 of 818559
+the same pixels in the uint8 difference are >= 128: 289416 of 291959
+example: 10 - 20 in uint8 = [246]
+uint8 difference: min 0 max 255 | int16 difference: min -237 max 221
+
+mean pixel value, float64 accumulate: 143.7023
+sum in uint8 on one row of 640 pixels: 106 against the true 440682
+as float32: 3279360 bytes, 4 times the uint8 image
+```
+
+What to notice:
+
+- **Channels first is a view.** `transpose(2, 0, 1)` shares memory and is no longer C-contiguous; strides `(1, 1920, 3)` mean "step one byte for the next channel". Code that needs contiguous NCHW bytes pays for one `ascontiguousarray`, 819,840 bytes, once.
+- **The `uint8` difference is wrong in most of the places it matters.** Of the 291,959 pixels where the right neighbour is darker, 289,416 come out as 128 or more, so an edge detector sees a *bright* step where there is a dark one. Widening first (`int16`) gives the true range, −237 to 221. The 2,543 others are the ones that differ by more than 128, which wrap to a value under 128 and are still wrong.
+- **The accumulator matters.** The sum of one row in `uint8` gave 106 where the true sum is 440,682.
+- **Scaling to [0, 1] in `float32` costs four times the bytes.**
+
+### Workflow 5: Patients, Ids and a Memory Budget
+
+```python
+import numpy as np
+from sklearn.datasets import load_diabetes
+
+# Real tabular data: 442 diabetes patients, 10 columns in their own units (age in years, bmi, blood pressure, six blood measurements).
+X = load_diabetes(scaled=False).data
+print("diabetes:", X.shape, X.dtype, X.nbytes, "bytes")
+for dtype in (np.float32, np.float16):
+    small = X.astype(dtype)
+    rel = np.abs(small.astype(np.float64) - X) / np.abs(X)
+    print(f"as {np.dtype(dtype).name:8s}: {small.nbytes:5d} bytes, worst relative error {rel.max():.2e}, mean {rel.mean():.2e}")
+
+# A float16 column that really is large: the cholesterol-like column is small here, so scale one column by 1000 to show the ceiling.
+col = X[:, 3] * 1000.0
+with np.errstate(over="ignore"):
+    half = col.astype(np.float16)
+print("blood pressure x 1000, largest", col.max(), "-> float16 non-finite values:", int((~np.isfinite(half)).sum()), "of", len(half))
+
+# Account ids kept in a float32 feature matrix.
+ids = np.array([16_777_216, 16_777_217, 16_777_218, 95_000_001], dtype=np.int64)
+as_f32 = ids.astype(np.float32)
+print("\nids as int64  :", ids.tolist())
+print("ids as float32:", as_f32.astype(np.int64).tolist())
+rng = np.random.default_rng(0)
+many = rng.integers(10_000_000, 95_000_000, size=1_000_000, dtype=np.int64)
+unique64, unique32 = np.unique(many).size, np.unique(many.astype(np.float32)).size
+print(f"1,000,000 ids drawn from 10,000,000-95,000,000: {unique64:,} distinct as int64, {unique32:,} as float32 ({unique64 - unique32:,} merged)")
+
+# The memory budget of exercise 2, computed.
+rows, cols = 2_000_000, 512
+for dtype in (np.float64, np.float32, np.float16):
+    print(f"{rows:,} x {cols} as {np.dtype(dtype).name}: {rows * cols * np.dtype(dtype).itemsize / 1024**3:.2f} GiB")
+```
+
+**Observed Output:**
+
+```text
+diabetes: (442, 10) float64 35360 bytes
+as float32 : 17680 bytes, worst relative error 5.19e-08, mean 6.54e-09
+as float16 :  8840 bytes, worst relative error 4.83e-04, mean 5.51e-05
+blood pressure x 1000, largest 133000.0 -> float16 non-finite values: 438 of 442
+
+ids as int64  : [16777216, 16777217, 16777218, 95000001]
+ids as float32: [16777216, 16777216, 16777218, 95000000]
+1,000,000 ids drawn from 10,000,000-95,000,000: 994,245 distinct as int64, 972,050 as float32 (22,195 merged)
+2,000,000 x 512 as float64: 7.63 GiB
+2,000,000 x 512 as float32: 3.81 GiB
+2,000,000 x 512 as float16: 1.91 GiB
+```
+
+What to notice:
+
+- **`float32` is safe for these features** (worst relative error 5.2 × 10⁻⁸) and halves the memory. **`float16` is safe for the raw table too** (4.8 × 10⁻⁴) *as long as the values are small*; scaling one column by 1,000 sent 438 of the 442 values to `inf`.
+- **Ids are not features.** In `float32`, 16,777,217 became 16,777,216 and 95,000,001 became 95,000,000. Of one million ids drawn at random, 22,195 landed on a number another id already had.
+- **The memory budget of exercise 2**: 2,000,000 × 512 numbers need 7.63 GiB in `float64`, 3.81 GiB in `float32` and 1.91 GiB in `float16`.
 
 ---
 
-## 6. Hands-On Exercises & Independent Challenge
+## 6. Hands-On Exercises and Independent Challenge
 
 ### Practical Exercises
 
-1. **Stride Decoder:** Write `element_byte_offset(arr: np.ndarray, idx: tuple[int, ...]) -> int` using only `arr.strides` and `idx`, and verify across a $3\text{D}$ shape `(4, 5, 6)` C-order array and its `.transpose(2, 0, 1)` view that `arr.reshape(-1)` ordering vs raw byte offset agree with `np.shares_memory`.
-2. **Memory Budget Estimator:** Compute how much RAM a training dataset of $2,000,000$ rows $\times 512$ features takes in `float64`, `float32`, and `float16`. Identify which precision fits comfortably inside a `8 GB` GPU/worker container with headroom for optimizer states.
-3. **Copy vs. View Unit Test:** Given a preprocessing pipeline returning normalized mini-batches, write a pytest test verifying that mutating `batch[0, 0] = -999.0` leaves the cached training dataset untouched (`np.shares_memory(dataset, batch) is False`) and catching silent regressions if someone swaps `.flatten()` for `.ravel()`.
+1. **Stride decoder.** Write `element_byte_offset(arr, idx)` using only `arr.strides` and `idx`. Check it on `np.arange(120, dtype=np.int16).reshape(4, 5, 6)` and on its `.transpose(2, 0, 1)`.
+2. **Memory budget.** How much RAM does a table of 2,000,000 rows and 512 features take in `float64`, `float32` and `float16`? Which fits in an 8 GB container that also needs room for optimizer state?
+3. **A view-or-copy test.** Write a test that fails if someone replaces `.flatten()` with `.ravel()` in a function that hands out mini-batches.
+
+<details><summary>Answers, from a run</summary>
+
+```python
+import numpy as np
+
+
+def element_byte_offset(arr: np.ndarray, idx: tuple[int, ...]) -> int:
+    """Exercise 1: the whole of NumPy's addressing, from the strides alone."""
+    return sum(i * s for i, s in zip(idx, arr.strides))
+
+
+a = np.arange(120, dtype=np.int16).reshape(4, 5, 6)   # the value stored at a position is its position in the buffer
+t = a.transpose(2, 0, 1)
+print("a:", a.shape, a.strides, "  t:", t.shape, t.strides)
+ok = all(element_byte_offset(t, idx) == int(t[idx]) * t.itemsize for idx in np.ndindex(*t.shape))
+print("offset from strides equals the true byte position, all", t.size, "elements of the transpose:", ok)
+print("t shares memory with a:", np.shares_memory(a, t), "| t.reshape(-1) shares:", np.shares_memory(a, t.reshape(-1)), "| a.reshape(-1) shares:", np.shares_memory(a, a.reshape(-1)))
+
+# Exercise 3: the test that catches flatten swapped for ravel
+dataset = np.arange(12, dtype=np.float32).reshape(3, 4)
+for name, make in [("flatten", lambda d: d.flatten()), ("ravel", lambda d: d.ravel()), ("reshape(-1)", lambda d: d.reshape(-1))]:
+    batch = make(dataset.copy())
+    cached = dataset.copy()
+    batch2 = make(cached)
+    batch2[0] = -999.0
+    print(f"{name:12s} mutating the batch changes the cached array: {cached[0, 0] == -999.0}")
+
+# Checkpoint 1: a video tensor
+frames = np.zeros((100, 64, 64, 3), dtype=np.uint8)
+moved = np.transpose(frames, (0, 3, 1, 2))
+print("frames:", frames.nbytes, "bytes, strides", frames.strides, "| channels first:", moved.shape, moved.strides, "C-contiguous:", moved.flags.c_contiguous)
+
+# Checkpoint 2: ascontiguousarray is not a copy when nothing needs changing
+caller = np.ones((3, 4), dtype=np.float32)
+buf = np.ascontiguousarray(caller, dtype=np.float32)
+print("ascontiguousarray returned the same object:", buf is caller, "| np.array(..., copy=True) shares:", np.shares_memory(caller, np.array(caller, copy=True)))
+print("np.array(existing) shares memory:", np.shares_memory(caller, np.array(caller)), "| np.asarray(existing) shares memory:", np.shares_memory(caller, np.asarray(caller)))
+
+# Checkpoint 3: float16 storage of large values
+with np.errstate(over="ignore"):
+    print("float16 of 90,000:", np.float16(90_000.0), "| 40,000 and 40,015 become:", float(np.float16(40_000.0)), float(np.float16(40_015.0)))
+```
+
+```text
+a: (4, 5, 6) (60, 12, 2)   t: (6, 4, 5) (2, 60, 12)
+offset from strides equals the true byte position, all 120 elements of the transpose: True
+t shares memory with a: True | t.reshape(-1) shares: False | a.reshape(-1) shares: True
+flatten      mutating the batch changes the cached array: False
+ravel        mutating the batch changes the cached array: True
+reshape(-1)  mutating the batch changes the cached array: True
+frames: 1228800 bytes, strides (12288, 192, 3, 1) | channels first: (100, 3, 64, 64) (12288, 1, 192, 3) C-contiguous: False
+ascontiguousarray returned the same object: True | np.array(..., copy=True) shares: False
+np.array(existing) shares memory: False | np.asarray(existing) shares memory: True
+float16 of 90,000: inf | 40,000 and 40,015 become: 40000.0 40000.0
+```
+
+1. The strides are `(60, 12, 2)` for the array and `(2, 60, 12)` for the transpose, and the function matched the true byte position of all 120 elements of the transpose. The transpose shares memory with the original, `t.reshape(-1)` does not, and `a.reshape(-1)` does.
+2. 7.63, 3.81 and 1.91 GiB (workflow 5). `float64` is 7.63 GiB of an 8 GB container and leaves nothing for optimizer state; `float32` or `float16` fit. Pick `float32` unless you have checked the range, the precision, and what the model needs.
+3. `flatten` returned a copy, so writing to the batch left the cached array alone; `ravel` and `reshape(-1)` returned views of a contiguous array, and the write reached the cache. The test is: take a copy of the dataset, make a batch, write `-999.0` into it, and assert the dataset is unchanged (and `not np.shares_memory(dataset, batch)`).
+
+</details>
 
 ### Independent Challenge
 
-A data engineering colleague proposes storing `user_id` values (`10_000_000` to `95_000_000`) alongside `90` normalized floating-point telemetry features inside a single `2D` `np.float32` matrix so the entire dataset stays in one compact array (`400 MB` instead of `800 MB`). Using what you verified about IEEE-754 mantissa precision and heterogeneous `ndarray` dtypes, explain why this causes silent customer-account collisions in production and how you should model it instead.
+A colleague proposes storing `user_id` (10,000,000 to 95,000,000) beside 90 normalised telemetry features in a single `float32` matrix, "so the whole table is one compact array". Using workflow 5, say what goes wrong and how you would model it.
 
-<details><summary>Architectural Discussion</summary>
+<details><summary>Answer</summary>
 
-IEEE-754 `float32` allocates only **$23$ explicit mantissa bits** ($+1$ implicit bit $= 24$ bits of integer precision), meaning integers stop being uniquely representable at $2^{24} = 16,777,216$. Any `user_id` above `16,777,216` is silently rounded to the nearest even integer (`16777216 + 1 == 16777216` verified above), causing distinct accounts (`16,777,216` and `16,777,217`) to collide onto the exact same floating-point ID while telemetry joins silently attribute events to the wrong user! Keep `user_id` as an exact $1\text{D}$ `np.int64` array (`8 B` $\times N$) separate from the dense $2\text{D}$ `np.float32` feature matrix, or store typed heterogeneous columns cleanly inside a **Pandas / Polars DataFrame** or Arrow table.
+`float32` has a 24-bit significand: integers are exact only up to 2²⁴ = 16,777,216, and above that the gap between neighbours is 2, then 4, then 8. Ids between 10,000,000 and 95,000,000 mostly sit above it, so distinct accounts are stored as the same number: in the run, 16,777,217 became 16,777,216, and **22,195 of one million ids merged with another id**. Joins then attribute one account's events to another, with no error anywhere. Keep ids in an exact `int64` array (8 bytes each) next to the `float32` feature matrix, or use a DataFrame or Arrow table where each column has its own dtype. The mixed matrix would not even be smaller: ids in `int64` cost 8 bytes each, features in `float32` 4.
 
 </details>
 
 ---
 
-## 7. Common Mistakes & Troubleshooting
+## 7. Common Mistakes and Troubleshooting
 
-- **Assuming `np.array()` preserves your Python container with zero copies:** `np.array(existing_arr)` always copies by default (`copy=True` in standard constructors); use `np.asarray(existing)` when zero-copy passthrough is intended, and `.copy()` explicitly when isolation is required.
-- **Confusing `np.empty()` with zero-initialized memory:** `np.empty((1000, 1000))` allocates raw uninitialized virtual/heap pages containing arbitrary stale bytes—leading to intermittent `NaN`s if not overwritten immediately before reduction. Use `np.zeros()` unless benchmarking proves allocation memset is a measured bottleneck.
-- **Mixing `uint8` pixel math before normalizing to `float32`:** Writing `(img - 128) / 255.0` directly when `img` is `uint8` and `-128` isn't used safely or writing `img_a - img_b` between two `uint8` arrays triggers unsigned underflow (`uint8(10) - uint8(20) == 246`), ruining image diffs and gradients; always promote `.astype(np.float32)` *before* subtracting unsigned arrays.
-- **Forgetting that `.flags.writeable` protects views too (when enforced on creation):** Setting `.flags.writeable = False` on the *base* array stops writes on it, and newly created views inherit read-only status (`slice_view.flags.writeable == False`), preventing downstream in-place mutations from corrupting shared memory.
+- **Assuming `np.array(existing)` shares memory.** It copies (the run shows `False`). `np.asarray(existing)` shares (`True`); `.copy()` is explicit.
+- **Treating `np.empty()` as zeros.** It returns whatever bytes were in that memory. Use `np.zeros()` unless allocation is a measured cost and every element is overwritten.
+- **Doing `uint8` image arithmetic before widening.** `10 - 20` is 246. In the photo, 289,416 of the 291,959 negative differences came out as 128 or more. Convert with `.astype(np.float32)` (or `int16`) first.
+- **Believing `ascontiguousarray` isolates you.** If the input is already C-contiguous with that dtype it returns **the same object** (the run printed `True`), and your in-place edit changes the caller's data. Use `.copy()` or `np.array(x, copy=True)`.
+- **Treating `flags.writeable = False` as a lock on the base only.** Views made afterwards inherit it (workflow 1), which is why it protects shared arrays well. A view created *before* you set the flag keeps its own, still writeable, flag.
+- **Casting to `float16` without checking the range**, or putting ids in `float32`.
 
 ---
 
-## 8. Operational Validation Checkpoints & Checkpoint Quiz
+## 8. Operational Validation Checkpoints and Checkpoint Quiz
 
 ### Operational Validation Checkpoints
 
-<details><summary><strong>Checkpoint 1: Diagnosing a 3D video tensor stride swap</strong></summary>
+<details><summary><strong>Checkpoint 1: A video tensor, channels first</strong></summary>
 
-An array `frames` has dtype `uint8` (`1 B`) and C-contiguous shape `(100, 64, 64, 3)` (`[batch, height, width, channels]`). What are its `.nbytes` and `.strides`, and what happens to `.strides` and `.nbytes` if you reorder channels first using `np.transpose(frames, (0, 3, 1, 2))`?
+`frames` is `uint8`, C-contiguous, shape `(100, 64, 64, 3)`. What are its `nbytes` and `strides`, and what does `np.transpose(frames, (0, 3, 1, 2))` do to them?
 
-**Validation:**
-- Total elements: $100 \times 64 \times 64 \times 3 = 1,228,800$, so `.nbytes` $= 1,228,800\text{ B} \approx 1.17\text{ MiB}$.
-- Original C-contiguous strides: `(64*64*3, 64*3, 3, 1)` $= (12288, 192, 3, 1)$.
-- After `np.transpose(frames, (0, 3, 1, 2))`: shape becomes `(100, 3, 64, 64)`, strides swap in $O(1)$ to `(12288, 1, 192, 3)`, and `.nbytes` stays $1,228,800\text{ B}$ with **zero RAM copied** (`C_CONTIGUOUS` becomes `False`—so if downstream C++/CUDA expects contiguous NCHW bytes, call `.copy()` or `np.ascontiguousarray()` once at batch assembly).
+**Validation (from the run):** 100 × 64 × 64 × 3 = 1,228,800 bytes, strides `(12288, 192, 3, 1)`. After the transpose the shape is `(100, 3, 64, 64)`, the strides are `(12288, 1, 192, 3)`, `nbytes` is unchanged and nothing was copied, but `C-contiguous` is now `False`. Call `np.ascontiguousarray` once at batch assembly if the next stage needs contiguous NCHW bytes.
 
 </details>
 
-<details><summary><strong>Checkpoint 2: Why `np.ascontiguousarray(x, dtype=np.float32)` is not a safe mutation barrier</strong></summary>
+<details><summary><strong>Checkpoint 2: A "safe" buffer that is not</strong></summary>
 
-Your function must modify rows in place during standardization without mutating caller inputs, so you call `buf = np.ascontiguousarray(caller_x, dtype=np.float32)` before `buf -= buf.mean(axis=0)`. Why did a caller complain that their input array was overwritten?
+Your function does `buf = np.ascontiguousarray(caller_x, dtype=np.float32)` and then `buf -= buf.mean(axis=0)`. A caller reports that their array changed. Why?
 
-**Validation:** Whenever `caller_x` *already happens* to be `C`-contiguous and `float32`, `np.ascontiguousarray(caller_x, dtype=np.float32)` is a no-op that returns the exact **same array reference** (`buf is caller_x`) rather than allocating a copy. If your function mutates its local buffer, always write `np.array(caller_x, dtype=np.float32, order="C", copy=True)` (or explicitly call `.copy()`).
+**Validation:** when `caller_x` is already C-contiguous `float32`, `ascontiguousarray` returns the same object (`buf is caller_x` was `True`), so the in-place subtraction edits the caller's data. Use `np.array(caller_x, dtype=np.float32, order="C", copy=True)`.
 
 </details>
 
-<details><summary><strong>Checkpoint 3: Auditing `float16` feature storage for an inference store</strong></summary>
+<details><summary><strong>Checkpoint 3: Compressing features to `float16`</strong></summary>
 
-An engineer compresses a tabular feature matrix containing `session_duration_ms`, `items_in_cart`, and `daily_revenue_usd` from `float64` down to `float16` to fit double the rows in Redis. Name two distinct numerical corruption failures this introduces.
+An engineer stores session length in milliseconds, items in cart and revenue as `float16` to fit twice the rows. Name two corruptions.
 
-**Validation:**
-1. **Overflow to `inf` above $65,504$:** A $90$-second session (`session_duration_ms = 90_000`) or enterprise purchase above \$65,504 overflows IEEE-754 half-precision max finite value (`65504.0`) and silently becomes `inf`, causing `NaN`s in normalization/dot products.
-2. **Quantization / Step-Size Loss on Large Magnitudes:** Between $32,768$ and $65,504$, `float16` has only $10$ explicit mantissa bits, giving a step size of $32$! Two distinct values like `40,000` and `40,015` snap to the exact same binary representation (`float16`), destroying signal granularity—use `float32` (`4 B`, exact up to $16.7\text{M}$ integers) unless bounded post-normalization values (`[-10, +10]`) are explicitly verified.
+**Validation:** (1) A 90-second session is 90,000 ms and `float16` of 90,000 is `inf`; anything from 65,520 up overflows. (2) Near 40,000 the gap between neighbouring `float16` numbers is 32, so 40,000 and 40,015 both become 40,000. Use `float32` unless a scaled range such as −10 to +10 has been checked.
 
 </details>
 
 ### Checkpoint Quiz
 
-1. Why does a $1\text{M}$-element Python `list[float]` occupy $\sim 31\text{ MB}$ in CPython `3.13` while a NumPy `float64` array occupies $7.63\text{ MB}$ and `float32` occupies $3.81\text{ MB}$?
-2. Which two fields inside an `ndarray` allow `arr.T` (transpose) to complete in $O(1)$ without copying element bytes?
-3. What is the behavioral difference between `arr.T.ravel()` and `arr.T.flatten()`, and which `flags` property tells you whether `arr.ravel()` will return a view or allocate memory?
-4. Under NumPy 2.x (NEP 50), what is the resulting `dtype` of `np.array([1.0], dtype=np.float32) + 2.0`, and what happens on `np.array([250], dtype=np.uint8) + 300`?
-5. What happens to `np.float32(16_777_216.0) + np.float32(1.0)` and `np.array([65536.0]).astype(np.float16)`, and why?
+1. Why does a list of a million floats take 30.95 MB, while `float64` takes 7.63 MB and `float32` takes 3.81 MB?
+2. Which two header fields let `arr.T` finish without copying a byte?
+3. What is the difference between `arr.T.ravel()` and `arr.T.flatten()`, and which flag says whether `ravel` will copy?
+4. Under NEP 50, what dtype is `np.array([1.0], dtype=np.float32) + 2.0`, and what does `np.array([250], dtype=np.uint8) + 300` do?
+5. What do `np.float32(16_777_216.0) + np.float32(1.0)` and `np.array([65520.0]).astype(np.float16)` give, and why?
 
 <details><summary>Answers</summary>
 
-1. Python `list[float]` stores an array of $8$-byte `PyObject*` pointers pointing to individually heap-allocated `24`-byte `PyFloatObject` structs ($\sim 32\text{ B}$ per number plus list over-allocation). An `ndarray` stores raw unboxed IEEE-754 floats packed contiguously (`8 B` per `float64`, `4 B` per `float32`) with only one tiny header struct for the entire array.
-2. `shape` and `strides`—transposing simply swaps tuple dimensions and byte-step strides while keeping the `data*` pointer pointed at the original buffer.
-3. Both return a $1\text{D}$ array, but `flatten()` **always** allocates and returns an independent copy, whereas `ravel()` returns a zero-copy view *only* when `arr.flags.c_contiguous` is `True` (so `arr.T.ravel()` on a `2D` matrix silently allocates a copy because `arr.T` is `F`-contiguous, not `C`-contiguous).
-4. `np.array([1.0], dtype=np.float32) + 2.0` stays **`float32`** because Python scalars are weakly typed under NEP 50; `np.array([250], dtype=np.uint8) + 300` raises **`OverflowError`** because `300` exceeds `uint8` bounds `[0, 255]`.
-5. `float32(16_777_216.0) + float32(1.0)` evaluates to **`16,777,216.0`** (losing the `+ 1.0` completely) because `float32` only has $24$ bits of significand precision ($2^{24} = 16,777,216$); `np.array([65536.0]).astype(np.float16)` becomes **`inf`** because the maximum finite `float16` value is `65,504`.
+1. The list holds a pointer to each float, and each float is its own heap object (about 32 bytes in all for each number). The array holds the raw numbers packed, 8 or 4 bytes each, with one small header for the whole array.
+2. `shape` and `strides`. A transpose swaps both tuples and keeps the pointer to the same buffer.
+3. Both return a 1-D array, but `flatten` always allocates; `ravel` returns a view only when the array is C-contiguous (`arr.flags.c_contiguous`), so `arr.T.ravel()` on a C-ordered 2-D array copies.
+4. `float32` (Python numbers are weak under NEP 50); the second raises `OverflowError`, because 300 does not fit in `uint8`.
+5. The first is still 16,777,216, because `float32` has 24 bits of significand and the gap at 2²⁴ is 2. The second is `inf`: 65,520 is the point at which rounding goes past the largest finite `float16`, 65,504.
 
 </details>
 
 ---
 
-## Further Reading & Sources
+## 9. Interview Practice
 
-- [NumPy Official Documentation — Internal Organization of `ndarray`](https://numpy.org/doc/stable/dev/internals.html) — buffer layout, `shape`, and `strides` C-level architecture.
-- [NumPy Official Documentation — Data Types (`dtype`)](https://numpy.org/doc/stable/user/basics.types.html) — exact bit widths, signed/unsigned bounds, and precision rules.
-- [NumPy Official Documentation — Copies and Views](https://numpy.org/doc/stable/user/basics.copies.html) — definitive guide on when slicing, reshaping, and indexing alias vs. allocate.
-- [NEP 50 — Promotion Rules for Python Scalars](https://numpy.org/neps/nep-0050-scalar-promotion.html) — NumPy 2.x weak scalar promotion and bounds-checking specification.
+**Q1. What is the difference between a view and a copy in NumPy, and how do you tell which you have?**
+A view is a new header (shape, strides, offset) on the same buffer; a copy has its own buffer. `np.shares_memory(a, b)` answers exactly; `b.base is a` is a quick hint. Basic slices, transposes and compatible reshapes are views; integer-array and boolean indexing, `flatten` and `np.array(x)` are copies; `ravel` and `ascontiguousarray` depend on the strides.
+
+**Q2. A function standardises a mini-batch in place and corrupts the training set. What happened and how do you prevent it?**
+The batch was a view of the training array, so the in-place edit wrote through. Return copies at module boundaries, or mark shared arrays read-only (`flags.writeable = False`, inherited by later views), and add a CI assertion with `np.shares_memory`.
+
+**Q3. Why is summing a matrix column by column slower than row by row, if the arithmetic is identical?**
+In a C-ordered array a row is one block of memory and a column is a stride apart, so the column loop touches a new cache line for every element and uses a fraction of each. Once the matrix is larger than the cache the gap grows (about 18 times at 64 MB in this module's run). NumPy's own reductions avoid it by walking memory in order.
+
+**Q4. Why is `float32` a poor type for ids, and what would you use?**
+It stores integers exactly only up to 2²⁴ = 16,777,216; above that distinct ids collapse onto the same number. Use `int64` for ids, in their own array or column.
+
+**Q5. What changed for Python scalars in NumPy 2 (NEP 50)?**
+Python `int` and `float` no longer look at their value to decide the result dtype. They are *weak*: `float32` array + `3.0` is `float32`, and an out-of-range Python integer for the array's dtype raises `OverflowError`.
+
+---
+
+## Further Reading and Sources
+
+- [Ariane 501: Presentation of Inquiry Board report (ESA press release)](https://www.esa.int/Newsroom/Press_Releases/Ariane_501_-_Presentation_of_Inquiry_Board_report): the official summary of the failure of 4 June 1996.
+- [Ariane 5 Flight 501 Failure: Report by the Inquiry Board (J. L. Lions, 19 July 1996, a university mirror)](https://csapp.cs.cmu.edu/2e/docs/ariane5rep.html): the full report, including the conversion of a 64-bit float to a 16-bit signed integer and the assumed range.
+- [NumPy documentation: the N-dimensional array and its internals](https://numpy.org/doc/stable/dev/internals.html): the layout of the buffer, `shape` and `strides`.
+- [NumPy documentation: Data types](https://numpy.org/doc/stable/user/basics.types.html): bit widths and ranges.
+- [NumPy documentation: Copies and views](https://numpy.org/doc/stable/user/basics.copies.html): when an operation shares memory and when it allocates.
+- [NEP 50: Promotion rules for Python scalars](https://numpy.org/neps/nep-0050-scalar-promotion.html): the NumPy 2 behaviour used in section 2.
+- [scikit-learn: `load_sample_image` and `load_diabetes`](https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_sample_image.html): the photograph and the 442 patients used in section 3.
 
 ## Next
 
-Continue to **[Module 02: NumPy Indexing, Boolean Masks, Broadcasting, and Vectorization](../02-numpy-indexing-slicing-and-broadcasting/README.md)** to see how shape alignment, boolean masking, and broadcasting eliminate Python loops altogether.
+Continue to **[Module 02: NumPy Indexing, Boolean Masks, Broadcasting, and Vectorization](../02-numpy-indexing-slicing-and-broadcasting/README.md)** to see how shape alignment, masks and broadcasting remove Python loops.

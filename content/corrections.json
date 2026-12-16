@@ -2,6 +2,13 @@
   "corrections": [
     {
       "date": "2026-12-16",
+      "page": "ml/00-python-data-stack-and-eda/01-numpy-ndarrays-dtypes-and-memory-layout",
+      "title": "NumPy Arrays: ndarray, Shapes, Dtypes, and Contiguous Memory",
+      "wrong": "The lesson presented a production post-mortem as fact: an online feature service whose shared feature matrix was modified in place by one stage and whose event counts were cast to float16, a SEV-1 that was detected 19 hours after deploy, dropped ranking AUC from 0.81 to 0.59 and cost about $22,000 of ad spend, with a diagram of the steps. It had no source, no company and no date, so it was an invented illustration presented as a real event. The lesson also said that any value above 65,504 becomes infinity when cast to float16; in fact values up to 65,519 round down to 65,504, and infinity starts at 65,520.",
+      "changed": "The invented incident is replaced by a documented one: the failure of the first Ariane 5 flight on 4 June 1996, where a 64-bit floating-point value did not fit the 16-bit signed integer it was converted to, with links to the inquiry board's report. The float16 boundary is now stated exactly and shown by a program. Every number in the lesson comes from programs that were run, on a real photograph, the 442-patient diabetes table and a million made-up account ids, and the lesson has an interactive lab and four figures."
+    },
+    {
+      "date": "2026-12-16",
       "page": "ml/03-linear-models-and-svm/01-gradient-descent-for-linear-regression",
       "title": "Gradient Descent and Conditioning for Linear Regression",
       "wrong": "The lesson opened with an incident told as fact: in 2022 an ad-tech company's retraining job on a cluster, with a millisecond timestamp feature that nobody scaled, made no progress for two days and burned $85,000 of compute, with a timeline of times. It had no source, no company and no date, so it was an invented illustration presented as a real event. The lesson also said the Normal Equation cannot stream or run online, which is not true: X^T X and X^T y can be accumulated one row at a time in one pass, and the real limits are the O(d^2) memory and the O(d^3) solve. Its second drill gave 3,458 steps and a 494-fold cost for the badly scaled problem, but the numbers are 3,454 and 493 when the arithmetic is done. And it said that a constant step makes SGD wander in a limit cycle, when the iterates wander in a noise ball.",

@@ -51,5 +51,41 @@ export const PLAY_ML = {
     done: (taken) => `Converged: the error is below a thousandth of its start after ${taken} steps.`,
     going: (rate) => `Converging: the error shrinks by a factor of ${rate} per step along the slowest direction.`,
     exact: 'The bowl is round, so the best step lands on the minimum in a single step.'
+  },
+  strides: {
+    label: 'An array as bytes in a buffer, and which bytes an operation reads',
+    shape: 'Shape of the array',
+    shapes: { small: '3 × 4', medium: '8 × 8', large: '16 × 16' },
+    itemsize: 'Bytes per number',
+    sizeLabel: (n) => `${n} (float${n * 8})`,
+    order: 'Memory order',
+    orders: { C: 'C: rows together', F: 'F: columns together' },
+    op: 'Operation',
+    ops: { whole: 'a', transpose: 'a.T', row: 'a[1, :]', column: 'a[:, c]', everyOther: 'a[:, ::2]', fancy: 'a[[0, 2]]', ravelT: 'a.T.ravel()' },
+    rShape: 'Result shape',
+    rStrides: 'Result strides (bytes)',
+    rShares: 'Memory',
+    rContiguous: 'C-contiguous',
+    rRead: 'Numbers read',
+    rLines: 'Cache-line fetches',
+    rUseful: 'Bytes used per fetch',
+    view: 'view: same bytes',
+    copy: 'copy: new buffer',
+    yes: 'yes',
+    no: 'no',
+    logical: (rows, cols) => `the array a, ${rows} × ${cols}`,
+    memory: (lines, bytes) => `memory: ${lines} lines of ${bytes} B`,
+    summary: (r, rows, cols) => `${rows} by ${cols} array. The operation reads ${r.elements.length} numbers with ${r.fetches} cache-line fetches and makes ${r.copy ? 'a copy' : 'a view'}.`,
+    head: {
+      whole: 'Reading the whole array in index order.',
+      transpose: 'a.T swaps the two strides and nothing else.',
+      row: 'One row.',
+      column: 'One column.',
+      everyOther: 'Every other column, with the column stride doubled.',
+      fancy: 'Integer-array indexing, rows 0 and 2.',
+      ravelT: 'The transpose flattened to one dimension.'
+    },
+    made: (r) => (r.copy ? 'It has to make a new buffer.' : 'It makes no copy: only the header is new.'),
+    usage: (r) => (r.useful >= 0.9 ? 'Every cache line it fetches is used in full.' : `Only ${Math.round(r.useful * 100)}% of each cache line it fetches is used; the rest is carried along and thrown away. (One line is held at a time, so a walk that keeps coming back to the same lines pays for them again.)`)
   }
 };
