@@ -259,10 +259,10 @@ li.open > .row > .caret { transform: rotate(90deg); }
   flex-shrink: 0; display: grid; place-items: center; background: var(--bg);
   color: var(--bg); transition: .12s;
 }
-.check svg { width: 10px; height: 10px; opacity: 0; }
+.check svg { width: 10px; height: 10px; opacity: 0; grid-area: 1 / 1; }
 .check:hover { border-color: var(--accent); transform: scale(1.12); }
 .check[data-s="wip"] { background: var(--wip); border-color: var(--wip); }
-.check[data-s="wip"]::after { content:""; width: 7px; height: 1.8px; background: var(--bg); }
+.check[data-s="wip"]::after { content:""; grid-area: 1 / 1; width: 7px; height: 1.8px; background: var(--bg); }
 .check[data-s="done"] { background: var(--done); border-color: var(--done); }
 .check[data-s="done"] svg { opacity: 1; }
 /* A track's tick follows its modules, so it is not something to click. */
@@ -2914,7 +2914,8 @@ li[data-checked="true"] > div {
 .feed-load-more { display: flex; justify-content: center; margin: var(--space-4) 0; }
 
 /* The tree's caret and progress tick are buttons now (the keyboard and a screen reader reach them); they look as the spans did. */
-.tree button.caret, .tree button.check { background: none; border-color: transparent; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; }
+.tree button.caret, .tree button.check { padding: 0; margin: 0; font: inherit; cursor: pointer; }
+.tree button.caret { background: none; border-color: transparent; color: inherit; }
 .tree .name:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 1px; border-radius: var(--r-sm); }
 
 /* The main navigation in the top bar (components/layout/MainNav.jsx), on a wide screen. */
