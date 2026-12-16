@@ -1,7 +1,7 @@
 # Module 08: Statistical Visualization with Matplotlib and Seaborn
 
 > **Prerequisites:** [Module 07: Polars LazyFrames and DuckDB for Larger-Than-Memory Tabular Data](../07-polars-lazy-frames-and-larger-than-memory-data/README.md).  
-> **Estimated Reading Time:** 40 minutes  
+> **Estimated Time:** 70-85 minutes with the lab and the programs  
 > **Target Audience:** Engineers who make charts to find out what data says and to show it to people who will decide something
 
 > [!TIP]
@@ -12,6 +12,171 @@
 ## Why This Matters
 
 Exploratory analysis is mostly looking at charts, and charts are where data is most easily misread. A histogram with too few bins merges two groups; a line chart zooms its y-axis to make half a point look like a cliff; a bar of the mean hides that half the tickets take an hour and half take two days; a comparison that leaves out the cases where nothing happened shows no pattern at all. Section 3 is the most cited example of the last one: a comparison made the night before the Challenger launch.
+
+## Build It Up: The Same Numbers, a Different Story
+
+### By Hand: Nine Flowers, Two Bin Widths
+
+The iris table (R. A. Fisher, 1936; `load_iris()` in scikit-learn) holds 150 flowers. Take nine of them, rows 0 to 2, 50 to 52 and 100 to 102, and write down the petal lengths in centimetres:
+
+| Rows | Petal lengths (cm) |
+| :--- | :--- |
+| 0 to 2 | 1.4, 1.4, 1.3 |
+| 50 to 52 | 4.7, 4.5, 4.9 |
+| 100 to 102 | 6.0, 5.1, 5.9 |
+
+A **histogram** cuts the range into bins and counts the flowers in each. Start the first bin at 1 cm and make every bin 2 cm wide: 1 to 3, 3 to 5, 5 to 7.
+
+**Pause here.** How tall are the three bars? Now use bins 1 cm wide instead: what do you see between the first bar and the next one with flowers in it?
+
+<details><summary>Check your answer</summary>
+
+With 2 cm bins the bars are **3, 3 and 3**: nothing suggests that anything is unusual. With 1 cm bins the counts are **3, 0, 0, 3, 2, 1**: the bars for 2 to 3 cm and 3 to 4 cm are empty. The same nine numbers, and the chart now shows a stretch where no flower has a petal.
+
+</details>
+
+### The Slow Way: Every Bin Looks at Every Flower
+
+The direct program takes each bin in turn and looks at all 150 flowers to see which ones fall inside. With 3 bins that is 450 comparisons; with 60 bins (0.1 cm wide) it is 9,000. The work grows with the number of bins, which is exactly the number you want to try several values of.
+
+### One Change at a Time: Work Out the Bin, Then Narrow It
+
+Instead of asking each bin which flowers belong to it, ask each flower which bin it belongs to: the bin number is `(length - 1.0) // width`, one step per flower, 150 in all, whatever the width. The program checks that both give the same counts, then narrows the bins and reads off how many bins are empty between flowers and how many peaks the chart has. Lengths are held in tenths of a centimetre, as whole numbers, so no rounding decides a bin. It uses only the standard library, so you can run it here.
+
+```python
+"""Histogram bins decide what a chart can show. Petal lengths of the 150 flowers in Fisher's iris data, in tenths of a
+centimetre (so every number is a whole number and nothing depends on floating-point rounding)."""
+PETALS = [
+    14, 14, 13, 15, 14, 17, 14, 15, 14, 15, 15, 16, 14, 11, 12, 15, 13, 14, 17, 15, 17, 15, 10, 17, 19, 16, 16,
+    15, 14, 16, 16, 15, 15, 14, 15, 12, 13, 14, 13, 15, 13, 13, 13, 16, 19, 14, 16, 14, 15, 14, 47, 45, 49, 40,
+    46, 45, 47, 33, 46, 39, 35, 42, 40, 47, 36, 44, 45, 41, 45, 39, 48, 40, 49, 47, 43, 44, 48, 50, 45, 35, 38,
+    37, 39, 51, 45, 45, 47, 44, 41, 40, 44, 46, 40, 33, 42, 42, 42, 43, 30, 41, 60, 51, 59, 56, 58, 66, 45, 63,
+    58, 61, 51, 53, 55, 50, 51, 53, 55, 67, 69, 50, 57, 49, 67, 49, 57, 60, 48, 49, 56, 58, 61, 64, 56, 51, 56,
+    61, 56, 55, 48, 54, 56, 51, 51, 59, 57, 52, 50, 52, 54, 51,
+]
+LOW = 10  # the shortest petal is 1.0 cm
+
+
+def count_slowly(values, width):
+    """The slow way: for every bin, look at every flower. Returns the counts and how many comparisons were made."""
+    bins = (max(values) - LOW) // width + 1
+    counts, looks = [], 0
+    for b in range(bins):
+        start, n = LOW + b * width, 0
+        for v in values:
+            looks += 1
+            if start <= v < start + width:
+                n += 1
+        counts.append(n)
+    return counts, looks
+
+
+def count_once(values, width):
+    """One change: work out which bin a flower belongs to by arithmetic, and visit each flower once."""
+    counts = [0] * ((max(values) - LOW) // width + 1)
+    for v in values:
+        counts[(v - LOW) // width] += 1
+    return counts
+
+
+def peaks(counts):
+    """Bins taller than both neighbours."""
+    return sum(1 for i in range(1, len(counts) - 1) if counts[i] > counts[i - 1] and counts[i] > counts[i + 1])
+
+
+def empty_inside(counts):
+    """Empty bins that have flowers on both sides: a gap in the data."""
+    first = next(i for i, c in enumerate(counts) if c)
+    last = max(i for i, c in enumerate(counts) if c)
+    return sum(1 for c in counts[first:last + 1] if c == 0)
+
+
+print("== by hand: nine flowers (rows 0-2, 50-52 and 100-102 of the table) ==")
+nine = [PETALS[i] for i in (0, 1, 2, 50, 51, 52, 100, 101, 102)]
+print("petal lengths in cm:", [v / 10 for v in nine])
+for width in (20, 10):
+    print(f"  bins {width / 10:.0f} cm wide, counts: {count_once(nine, width)}")
+
+print("\n== the slow way against one pass, all 150 flowers ==")
+print(f"{'width':>7} {'bins':>5} {'comparisons (slow)':>19} {'flower visits (once)':>21}  same counts")
+for width in (20, 10, 5, 2, 1):
+    slow, looks = count_slowly(PETALS, width)
+    once = count_once(PETALS, width)
+    print(f"{width / 10:5.1f} cm {len(once):5d} {looks:19,d} {len(PETALS):21,d}  {slow == once}")
+
+print("\n== one change at a time: halve the bin width and read the counts ==")
+print(f"{'width':>7} {'bins':>5} {'tallest':>8} {'empty bins inside the data':>27} {'peaks':>6}")
+for width in (20, 10, 5, 2, 1):
+    c = count_once(PETALS, width)
+    print(f"{width / 10:5.1f} cm {len(c):5d} {max(c):8d} {empty_inside(c):27d} {peaks(c):6d}")
+
+print("\n== the 0.5 cm histogram as text ==")
+c = count_once(PETALS, 5)
+for b, n in enumerate(c):
+    lo = (LOW + b * 5) / 10
+    print(f"  {lo:3.1f} to {lo + 0.5:3.1f} cm | {'#' * n if n < 40 else '#' * 40 + '+'} {n}")
+```
+
+**Observed output (Python 3.13.14):**
+
+```text
+== by hand: nine flowers (rows 0-2, 50-52 and 100-102 of the table) ==
+petal lengths in cm: [1.4, 1.4, 1.3, 4.7, 4.5, 4.9, 6.0, 5.1, 5.9]
+  bins 2 cm wide, counts: [3, 3, 3]
+  bins 1 cm wide, counts: [3, 0, 0, 3, 2, 1]
+
+== the slow way against one pass, all 150 flowers ==
+  width  bins  comparisons (slow)  flower visits (once)  same counts
+  2.0 cm     3                 450                   150  True
+  1.0 cm     6                 900                   150  True
+  0.5 cm    12               1,800                   150  True
+  0.2 cm    30               4,500                   150  True
+  0.1 cm    60               9,000                   150  True
+
+== one change at a time: halve the bin width and read the counts ==
+  width  bins  tallest  empty bins inside the data  peaks
+  2.0 cm     3       54                           0      1
+  1.0 cm     6       50                           1      1
+  0.5 cm    12       26                           2      2
+  0.2 cm    30       26                           5      6
+  0.1 cm    60       13                          17     13
+
+== the 0.5 cm histogram as text ==
+  1.0 to 1.5 cm | ######################## 24
+  1.5 to 2.0 cm | ########################## 26
+  2.0 to 2.5 cm |  0
+  2.5 to 3.0 cm |  0
+  3.0 to 3.5 cm | ### 3
+  3.5 to 4.0 cm | ######## 8
+  4.0 to 4.5 cm | ################## 18
+  4.5 to 5.0 cm | ######################### 25
+  5.0 to 5.5 cm | ################## 18
+  5.5 to 6.0 cm | ################# 17
+  6.0 to 6.5 cm | ####### 7
+  6.5 to 7.0 cm | #### 4
+```
+
+What to read in the second table:
+
+- **2 cm bins:** 3 bins, 1 peak, no empty bin. The chart shows one hump.
+- **1 cm bins:** one empty bin appears inside the data. No flower has a petal between 1.9 and 3.0 cm.
+- **0.5 cm bins:** 2 empty bins and 2 peaks, one for each group of flowers. This is the histogram in the text chart.
+- **0.1 cm bins:** 17 empty bins and 13 peaks. The empty stretch is real, but most of the 13 peaks are not: 150 flowers in 60 bins is 2.5 flowers a bin, so chance decides which bins are tallest.
+
+### Try It: Bin Width and Axis Baseline
+
+The lab has two views of the same kind of problem. **Bin width** redraws the histogram of all 150 petal lengths from your slider and reports the bins, the empty bins inside the data and the peaks. **Axis baseline** draws two bars, the mean disease progression of the two groups of patients in Workflow 4 (149.0 and 155.7), and moves the point where the axis starts.
+
+<!-- play: chart-story-lab -->
+
+Things to try:
+
+- **Bin width 2.0 cm.** One hump and no empty bin: the table of the program above, drawn. Drag the slider down to 1.0 cm and the gap appears.
+- **Bin width 0.1 cm.** 13 peaks and 17 empty bins, as in the last row of the table. The slider is a quick way to find the widths between "too coarse" and "too noisy".
+- **Axis baseline 145 (the start).** The second bar looks 2.65 times as long as the first, though the means differ by 4.5%: the chart exaggerates the difference 37.1 times.
+- **Move the baseline to 100, then to 0.** The bars look 1.14 and then 1.04 times as long, which is the truth, and the exaggeration goes to 3.0 and then 1.0.
+
+---
 
 ---
 
@@ -54,6 +219,7 @@ flowchart TD
 | `sns.barplot` | `estimator="mean"`, `errorbar=("ci", 95)`, `n_boot=1000`, `seed=None` | The bar is a mean, the whisker a bootstrapped interval that changes slightly between runs unless `seed` is set |
 | `sns.boxplot` | Whiskers to 1.5 IQR, outliers drawn as points | Hides two clusters inside one box |
 | Colours | A categorical palette | Do not encode an ordered quantity with unordered colours |
+| Axis scale | Linear | Data that spans a factor of ten or more crowds most points into one corner; a log axis spreads them (Workflow 5) |
 
 ### What to Put on Every Chart for Decisions
 
@@ -356,7 +522,7 @@ What to notice:
 
 ## 5. Practical Hands-On Verification Workflows (Python 3.13, matplotlib 3.11.2, seaborn 0.13.2)
 
-All three workflows use one style (13-pixel text, muted axes, a single accent colour) and save SVG files on a light card, with a title and description for screen readers, the way the figures on this page were made.
+All three workflows use one style (13-pixel text, muted axes, a single accent colour) and save SVG files on a light card, with a title and description for screen readers, the way the figures on this page were made. Workflows 4 to 6 use the data that ships with scikit-learn and statsmodels, so they run without a download; their figures come from `scripts/figures/ml/m00_08_charts.py`, which reads the numbers it prints on the picture from the captured output shown here.
 
 ### Workflow 1: The Object Model and the Two Views
 
@@ -656,6 +822,189 @@ Team B tickets within 5 hours of its own mean: 0 of 80
 - **The points said otherwise:** none of Team B's 80 tickets is within 5 hours of its mean; its median is 9.7 hours. Even the box plot spans the gap without showing it.
 - **seaborn's interval is bootstrapped**, so pass `seed=` to make the chart repeatable; its `stripplot` jitter takes no seed and uses NumPy's global generator, which is why the workflow seeds that.
 
+### Workflow 4: One Pair of Means, Three Charts
+
+Real data: the 442 patients of scikit-learn's diabetes table (`load_diabetes(scaled=False)`, from Efron, Hastie, Johnstone and Tibshirani's 2004 paper on least-angle regression). The response is a measure of disease progression one year after baseline. The program splits it by the table's `sex` column, which holds the codes 1 and 2 (the data does not say which is which), and asks how tall the second bar looks when the axis starts at 0, at 100 and at 145.
+
+```python
+"""One set of numbers, three charts. Disease progression one year after baseline for the 442 patients of scikit-learn's diabetes data
+(Efron, Hastie, Johnstone and Tibshirani, 2004), split by the column the data calls `sex` (coded 1 and 2; the data does not say which is which)."""
+import numpy as np
+import pandas as pd
+from sklearn.datasets import load_diabetes
+
+data = load_diabetes(scaled=False)
+df = pd.DataFrame(data.data, columns=data.feature_names)
+df["progression"] = data.target
+groups = {int(k): v["progression"].to_numpy() for k, v in df.groupby("sex")}
+a, b = groups[1], groups[2]
+
+print("== the numbers ==")
+for k, v in groups.items():
+    print(f"  sex {k}: n = {len(v)}, mean {v.mean():.2f}, median {np.median(v):.1f}, std {v.std(ddof=1):.1f}, range {v.min():.0f} to {v.max():.0f}")
+ratio = b.mean() / a.mean()
+print(f"  the means differ by {b.mean() - a.mean():.2f} points, {100 * (ratio - 1):.1f}% of the first mean")
+
+print("\n== how tall does the second bar look next to the first? ==")
+for base in (0, 100, 145):
+    seen = (b.mean() - base) / (a.mean() - base)
+    lie = (seen - 1) / (ratio - 1)
+    print(f"  axis starts at {base:3d}: second bar is {seen:.2f} times as long; the chart exaggerates the difference {lie:.1f} times")
+
+print("\n== how sure are we of the difference? (bootstrap, 10,000 resamples, seed 8) ==")
+rng = np.random.default_rng(8)
+diffs = np.empty(10_000)
+for i in range(len(diffs)):
+    diffs[i] = rng.choice(b, len(b)).mean() - rng.choice(a, len(a)).mean()
+lo, hi = np.percentile(diffs, [2.5, 97.5])
+print(f"  difference of means {b.mean() - a.mean():.2f}, 95% interval {lo:.2f} to {hi:.2f} -> {'includes' if lo < 0 < hi else 'excludes'} zero")
+below = (b < a.mean()).mean()
+print(f"  {100 * below:.0f}% of the second group's patients are below the first group's mean; the spread inside a group (std about {a.std(ddof=1):.0f}) is {a.std(ddof=1) / abs(b.mean() - a.mean()):.0f} times the gap")
+```
+
+**Observed output (Python 3.13.14, NumPy 2.5.5, pandas 3.1.2, scikit-learn 1.10):**
+
+```text
+== the numbers ==
+  sex 1: n = 235, mean 149.02, median 140.0, std 75.9, range 25 to 346
+  sex 2: n = 207, mean 155.67, median 141.0, std 78.5, range 39 to 341
+  the means differ by 6.65 points, 4.5% of the first mean
+
+== how tall does the second bar look next to the first? ==
+  axis starts at   0: second bar is 1.04 times as long; the chart exaggerates the difference 1.0 times
+  axis starts at 100: second bar is 1.14 times as long; the chart exaggerates the difference 3.0 times
+  axis starts at 145: second bar is 2.65 times as long; the chart exaggerates the difference 37.1 times
+
+== how sure are we of the difference? (bootstrap, 10,000 resamples, seed 8) ==
+  difference of means 6.65, 95% interval -7.85 to 20.94 -> includes zero
+  53% of the second group's patients are below the first group's mean; the spread inside a group (std about 76) is 11 times the gap
+```
+
+![Three panels showing the mean disease progression of two groups of diabetes patients, 149.0 and 155.7. With the axis starting at 145 the second bar is 2.65 times as long as the first; starting at 0 it is 1.04 times as long; the third panel shows every patient as a point, spread from about 25 to about 346 in both groups. The 95% bootstrap interval for the difference of the means is -7.8 to 20.9, which includes zero.](images/same-means-three-charts.svg)
+
+*The same two means with three baselines, and the patients behind them (Workflow 4).*
+
+- **The axis chose the story.** The means differ by 6.65 points, 4.5% of the first mean. Starting the axis at 145 makes the second bar 2.65 times as long, an exaggeration of 37.1 times; starting at 0 gives 1.04, which is the truth.
+- **A zero baseline is necessary, not sufficient.** The bootstrap interval for the difference, -7.85 to 20.94, includes zero, and 53% of the second group's patients are below the first group's mean. The spread inside a group (a standard deviation near 76) is 11 times the gap. The points show this at a glance; the bars never could.
+- **The lie factor** (Tufte's name for it) is the size of the effect in the picture divided by its size in the data. The line "the chart exaggerates the difference 37.1 times" is that number.
+
+### Workflow 5: Linear and Log Axes
+
+Real data: Engel's food expenditure data, the 235 working-class households in 1857 Belgium bundled with statsmodels (`statsmodels.datasets.engel`), annual income and food spending in Belgian francs. Incomes run from 377 to 4,958, so a linear axis puts most households in one corner. The program measures how much of the x-axis the middle half of the households gets on each scale, and fits a straight line on each.
+
+```python
+"""Where the points go on a linear axis and on a log axis. Engel (1857) food expenditure data: 235 working-class households in 1857 Belgium, as bundled with
+statsmodels: annual household income and food expenditure, in Belgian francs."""
+import numpy as np
+from statsmodels.datasets import engel
+
+df = engel.load_pandas().data
+income, food = df["income"].to_numpy(), df["foodexp"].to_numpy()
+print(f"households: {len(df)}; income {income.min():.0f} to {income.max():.0f}, median {np.median(income):.0f}; food {food.min():.0f} to {food.max():.0f}")
+
+print("\n== how much of the x-axis does the middle half of the households get? ==")
+q1, q3 = np.percentile(income, [25, 75])
+span_lin = (q3 - q1) / (income.max() - income.min())
+span_log = (np.log(q3) - np.log(q1)) / (np.log(income.max()) - np.log(income.min()))
+print(f"  middle half of households: income {q1:.0f} to {q3:.0f}")
+print(f"  linear axis: {100 * span_lin:.1f}% of the width; log axis: {100 * span_log:.1f}% of the width")
+print(f"  households with income under 1,000: {int((income < 1000).sum())} of {len(df)}; above 2,000: {int((income > 2000).sum())}")
+
+print("\n== a straight line on each pair of axes ==")
+slope, intercept = np.polyfit(income, food, 1)
+pred = slope * income + intercept
+r2_lin = 1 - ((food - pred) ** 2).sum() / ((food - food.mean()) ** 2).sum()
+resid = food - pred
+low, high = income < np.median(income), income >= np.median(income)
+print(f"  linear: food = {intercept:.1f} + {slope:.3f} x income, R^2 {r2_lin:.3f}; residual spread {resid[low].std(ddof=1):.1f} below the median income, {resid[high].std(ddof=1):.1f} above")
+b, a = np.polyfit(np.log(income), np.log(food), 1)
+pred_log = b * np.log(income) + a
+rl = np.log(food) - pred_log
+r2_log = 1 - (rl ** 2).sum() / ((np.log(food) - np.log(food).mean()) ** 2).sum()
+print(f"  log-log: log food = {a:.3f} + {b:.3f} log income, R^2 {r2_log:.3f}; residual spread {rl[low].std(ddof=1):.3f} below the median income, {rl[high].std(ddof=1):.3f} above")
+print(f"  so on the log axes a 1% rise in income goes with about a {b:.2f}% rise in food spending, and the two halves scatter alike")
+```
+
+**Observed output (Python 3.13.14, NumPy 2.5.5, statsmodels 0.15.0):**
+
+```text
+households: 235; income 377 to 4958, median 884; food 242 to 2033
+
+== how much of the x-axis does the middle half of the households get? ==
+  middle half of households: income 639 to 1164
+  linear axis: 11.5% of the width; log axis: 23.3% of the width
+  households with income under 1,000: 155 of 235; above 2,000: 10
+
+== a straight line on each pair of axes ==
+  linear: food = 147.5 + 0.485 x income, R^2 0.830; residual spread 62.1 below the median income, 146.4 above
+  log-log: log food = 0.545 + 0.856 log income, R^2 0.884; residual spread 0.128 below the median income, 0.145 above
+  so on the log axes a 1% rise in income goes with about a 0.86% rise in food spending, and the two halves scatter alike
+```
+
+![Two scatter plots of annual income against food spending for 235 households. On linear axes the middle half of the households fills 11.5% of the width and the points fan out to the right; on log axes it fills 23.3% and the points follow a straight line with slope 0.86.](images/engel-linear-vs-log.svg)
+
+*The same 235 households on both scales (Workflow 5).*
+
+- **Linear axes:** the middle half of the households (income 639 to 1,164) fills 11.5% of the width, and 155 of the 235 are under 1,000, packed against the left edge. The residuals of a straight line are 62.1 below the median income and 146.4 above: the scatter fans out.
+- **Log axes:** the same households fill 23.3% of the width, and the residual spread is 0.128 below the median income and 0.145 above, so a single straight line describes the whole range. Its slope, 0.86, says that in this sample a 1% higher income goes with about 0.86% higher food spending. That is a description of these households, not a claim about what raising anyone's income would do.
+- **Say which scale you used.** A log axis has no zero, so it suits points and lines, not bars, and the reader must be told it is there.
+
+### Workflow 6: A Chart With No Bins
+
+The bin width was the lesson of the build-up; the **ECDF** (empirical cumulative distribution function) removes the choice. For each petal length it plots the share of flowers at or below it, so every flower is drawn and nothing is binned. The program prints the flat stretch, a few values read straight off the curve, and what matplotlib's default of 10 bins does with the same data.
+
+```python
+"""A chart with no bins: the empirical cumulative distribution (ECDF) of the iris petal lengths, against matplotlib's default 10-bin histogram."""
+import matplotlib
+import numpy as np
+from sklearn.datasets import load_iris
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
+petal = np.sort(load_iris().data[:, 2])
+ecdf = np.arange(1, len(petal) + 1) / len(petal)
+print(f"flowers: {len(petal)}; shortest {petal[0]:.1f} cm, longest {petal[-1]:.1f} cm")
+
+jumps = np.diff(petal)
+i = int(jumps.argmax())
+print(f"the longest flat stretch of the ECDF: from {petal[i]:.1f} cm to {petal[i + 1]:.1f} cm, where it stays at {ecdf[i]:.4f} ({i + 1} of {len(petal)} flowers)")
+print(f"the ECDF reads off medians and shares directly: median {np.median(petal):.2f} cm; share under 2 cm {np.mean(petal < 2):.3f}; under 5 cm {np.mean(petal < 5):.3f}")
+
+counts, edges = np.histogram(petal, bins=plt.rcParams["hist.bins"])
+print(f"\nmatplotlib's default of {plt.rcParams['hist.bins']} bins ({edges[1] - edges[0]:.3f} cm wide):")
+for c, lo, hi in zip(counts, edges[:-1], edges[1:]):
+    print(f"  {lo:4.2f} to {hi:4.2f} cm | {'#' * (c // 2)} {c}")
+```
+
+**Observed output (Python 3.13.14, NumPy 2.5.5, scikit-learn 1.10, matplotlib 3.11.2):**
+
+```text
+flowers: 150; shortest 1.0 cm, longest 6.9 cm
+the longest flat stretch of the ECDF: from 1.9 cm to 3.0 cm, where it stays at 0.3333 (50 of 150 flowers)
+the ECDF reads off medians and shares directly: median 4.35 cm; share under 2 cm 0.333; under 5 cm 0.693
+
+matplotlib's default of 10 bins (0.590 cm wide):
+  1.00 to 1.59 cm | ################## 37
+  1.59 to 2.18 cm | ###### 13
+  2.18 to 2.77 cm |  0
+  2.77 to 3.36 cm | # 3
+  3.36 to 3.95 cm | #### 8
+  3.95 to 4.54 cm | ############# 26
+  4.54 to 5.13 cm | ############## 29
+  5.13 to 5.72 cm | ######### 18
+  5.72 to 6.31 cm | ##### 11
+  6.31 to 6.90 cm | ## 5
+```
+
+![Four panels for the petal length of 150 iris flowers. With 2 cm bins the histogram has one hump; with 0.5 cm bins it shows two groups with an empty stretch between 1.9 and 3.0 cm; with 0.1 cm bins there are 13 peaks, mostly noise. The ECDF has no bins and stays flat at 0.33 from 1.9 to 3.0 cm.](images/iris-bin-width-and-ecdf.svg)
+
+*Three bin widths and the ECDF of the same 150 petal lengths (Workflow 6).*
+
+- **The ECDF stays at 0.3333 from 1.9 cm to 3.0 cm:** 50 of the 150 flowers are at or below 1.9 cm and none is between there and 3.0 cm. The flat stretch is the gap, whatever the bin width would have been.
+- **Reading values:** the median is 4.35 cm, 33.3% of the flowers are under 2 cm and 69.3% under 5 cm. A histogram cannot give those without adding up bars.
+- **The default is not always the problem.** matplotlib's 10 bins (0.59 cm wide) do show the gap here, as one empty bin. A histogram has no setting that is safe for every data set, which is why the lab asks you to move the slider.
+
 ---
 
 ## 6. Hands-On Exercises and Independent Challenge
@@ -666,16 +1015,24 @@ Team B tickets within 5 hours of its own mean: 0 of 80
 2. **Choose the axis.** Conversion went from 3.1% to 3.4%. Draw it as bars and as a line; which y-axis does each need?
 3. **Replace a bar of means.** Rewrite Workflow 3's left panel as a point plot with the median and the interquartile range, using `sns.pointplot(..., estimator="median", errorbar=("pi", 50))`.
 4. **Change the program.** Add a third group, "64 F to 65 F", with 0 flights. What should the program print, and why must it not divide by zero silently?
+5. **Move the baseline.** In Workflow 4 start the axis at 120 instead of 145. How many times as long does the second bar look, and by what factor is the difference exaggerated? (Edit the loop over `(0, 100, 145)`.)
+6. **Count the left corner.** In Workflow 5, how many households have an income under 1,000 and how many above 2,000? Why does that make a linear axis a poor choice?
 
 <details><summary>Answers</summary>
 
 1. The number of deployments per team (and an interval for each rate): 12 failures of 400 is a lower rate than 4 of 20.
 2. Bars must start at 0, which makes the change look small and true to scale; a line may zoom in, with the axis range labelled, to show the change in the rate.
 3. ```python
+   import seaborn as sns
+
    sns.pointplot(data=tickets, x="team", y="hours", estimator="median", errorbar=("pi", 50), ax=ax)
    ```
    `("pi", 50)` is the percentile interval covering the middle 50% of the data, the interquartile range.
 4. It should print "0 flights" and no rate or interval: a group with no observations has no rate. In Python the division raises `ZeroDivisionError`; in TypeScript, Go and C# floating-point division gives NaN or Infinity and the program would print it, so check `n > 0` first.
+
+
+5. The line for 120 reads: the second bar looks 1.23 times as long and the chart exaggerates the difference 5.1 times (from a run of the program with the loop over 0, 100, 120 and 145).
+6. 155 households are under 1,000 and 10 are above 2,000 (the program prints both). That is 66% of the households in the left 13.6% of an axis that runs from 377 to 4,958: the few high incomes stretch the axis for everyone, and the detail where most of the data lies is lost.
 
 </details>
 
@@ -707,6 +1064,9 @@ Your team reviews a weekly chart of "incidents by service" before deciding where
 - **Bars that do not start at zero.** Use points or a line if you need to zoom.
 - **Bars of means for skewed or multi-modal data.** Show the points, or a box or violin plus points.
 - **Error bars without a label.** Say whether they are a standard deviation, a standard error or a confidence interval, and how it was computed.
+- **A bar chart with a cut axis.** The bar's length stops meaning its value; Workflow 4 shows a 4.5% difference drawn 2.65 times too large.
+- **One bin width, never varied.** Look at several, or draw an ECDF: the gap in Workflow 6 is invisible at 2 cm.
+- **A linear axis for data that spans a factor of ten or more.** Most points end up in one corner; use a log axis and say so (Workflow 5).
 - **Using `plt.*` with several panels.** Use `fig, axes = plt.subplots(...)` and the Axes methods.
 - **Colour as the only encoding.** Add labels or markers, and choose palettes readable with colour-vision deficiencies.
 
@@ -738,7 +1098,8 @@ More bins, an ECDF, a log-scaled x-axis, and splitting by a variable that might 
 2. What does a `sns.barplot` bar and its whisker show by default?
 3. Why must a bar chart's y-axis start at zero, while a line chart's need not?
 4. Why does a chart of only the flights with distress not show a temperature effect?
-5. Why is the Wilson interval preferred to $p \pm z\sqrt{p(1-p)/n}$ for 4 of 4?
+5. Why is the Wilson interval preferred to the simple interval for 4 of 4?
+6. Why does a histogram of the iris petal lengths with 2 cm bins miss that no petal is between 1.9 and 3.0 cm?
 
 <details><summary>Answers</summary>
 
@@ -747,6 +1108,7 @@ More bins, an ECDF, a log-scaled x-axis, and splitting by a variable that might 
 3. A bar's length encodes its value, so a cut axis distorts the ratio between bars; a line encodes change along a scale, so a zoomed range is acceptable if it is labelled.
 4. It shows how the events are spread over temperatures, not how often they happen at each temperature: without the flights that had no distress, there is no rate to compare.
 5. The simple interval has zero width at p = 1 and can leave the range from 0 to 1; the Wilson interval stays within it and gives a sensible width for small n.
+6. The empty stretch lies inside one 2 cm bin (1 to 3 cm), which also holds the 50 flowers below 1.9 cm, so the bar is simply tall. With 1 cm bins one empty bin shows; the ECDF shows it as a flat stretch without any bins.
 
 </details>
 
@@ -786,6 +1148,11 @@ More bins, an ECDF, a log-scaled x-axis, and splitting by a variable that might 
 - [Matplotlib: Quick start guide](https://matplotlib.org/stable/users/explain/quick_start.html) — Figures, Axes and the object interface.
 - [seaborn: `barplot`](https://seaborn.pydata.org/generated/seaborn.barplot.html) and [Statistical estimation and error bars](https://seaborn.pydata.org/tutorial/error_bars.html) — what the bars and whiskers mean.
 - [NumPy: `histogram_bin_edges`](https://numpy.org/doc/stable/reference/generated/numpy.histogram_bin_edges.html) — the rules for choosing bins.
+- [scikit-learn: toy datasets](https://scikit-learn.org/stable/datasets/toy_dataset.html) — the iris and diabetes data used in the build-up and Workflows 4 and 6; the diabetes data comes from [Efron, Hastie, Johnstone and Tibshirani, "Least angle regression", Annals of Statistics 32(2), 2004](https://arxiv.org/abs/math/0406456).
+- [UCI Machine Learning Repository: Iris](https://archive.ics.uci.edu/dataset/53/iris) — Fisher's 1936 flower measurements.
+- [statsmodels: Engel (1857) food expenditure data](https://www.statsmodels.org/stable/datasets/generated/engel.html) — the 235 households of Workflow 5.
+- [seaborn: Visualizing distributions of data](https://seaborn.pydata.org/tutorial/distributions.html) — histograms, bin width and ECDF plots.
+- [matplotlib: Axis scales](https://matplotlib.org/stable/users/explain/axes/axes_scales.html) — log and other scales.
 
 ## Next
 
