@@ -130,5 +130,6 @@ export const PIECES = {
   'ols-fit-lab': () => import('./widgets/olsFitLab.js'),
   'gd-contour-lab': () => import('./widgets/gdContourLab.js'),
   'strides-lab': () => import('./widgets/stridesLab.js'),
-  'broadcast-lab': () => import('./widgets/broadcastLab.js')
+  'broadcast-lab': () => import('./widgets/broadcastLab.js'),
+  'sum-lab': () => import('./widgets/sumLab.js')
 };

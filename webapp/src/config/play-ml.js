@@ -116,5 +116,15 @@ export const PLAY_ML = {
     picB: 'B',
     picResult: 'A + B',
     picFail: '✗ no common shape'
+  },
+  sum: {
+    label: 'Adding n copies of one number four ways, and the error of each',
+    count: 'Number of additions',
+    addend: 'Number added',
+    addends: { tenth: '0.1', half: '0.5', third: '1/3' },
+    columns: ['Method', 'Result', 'Relative error', 'Correct digits'],
+    methods: { naive32: 'one at a time, float32', pairwise32: 'pairwise, float32', kahan32: 'Kahan, float32', naive64: 'one at a time, float64' },
+    summary: (n, exact, worst, error) => `The exact sum of ${n} copies is ${exact}. The worst result here, ${worst}, is off by a relative ${error}. Each float32 method adds the float32 value of the number, and the error is measured against the exact sum of those stored numbers.`,
+    allExact: (n) => `Every method gets the sum of ${n} copies exactly: this number is a sum of powers of two, so it has no representation error and no rounding along the way.`
   }
 };

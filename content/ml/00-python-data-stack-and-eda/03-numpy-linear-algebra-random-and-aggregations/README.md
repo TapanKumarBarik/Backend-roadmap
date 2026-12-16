@@ -1,7 +1,7 @@
 # Module 03: NumPy Aggregations, Matrix Ops (@, linalg), and Generator RNG
 
 > **Prerequisites:** [Module 02: NumPy Indexing, Boolean Masks, Broadcasting, and Vectorization](../02-numpy-indexing-slicing-and-broadcasting/README.md).  
-> **Estimated Reading Time:** 40 minutes  
+> **Estimated Time:** 60–75 minutes with the lab and the programs  
 > **Target Audience:** Engineers who compute statistics, fit models or simulate with NumPy and need the numbers to be right and repeatable
 
 > [!TIP]
@@ -12,6 +12,83 @@
 ## Why This Matters
 
 Aggregations, matrix products and random draws are the three operations under almost every statistic, model and simulation. Each has a failure that produces a plausible number instead of an error: a total off by more than 1% because a long sum ran in float32; a regression whose coefficients are mostly rounding noise because the system was badly conditioned; an experiment that cannot be repeated because some library reset the global random seed. Section 3 is the classic documented case of the first kind: a clock that lost a tenth of a microsecond per tick and, after 100 hours, was a third of a second wrong.
+
+---
+
+## Build It Up: From Ten Additions to a Million
+
+### By Hand: 0.1 Is Not a Number a Computer Can Hold
+
+In binary, one tenth is 0.000110011001100…, a pattern that repeats for ever, just as one third is 0.333… in decimal. A computer keeps a fixed number of binary digits and cuts the rest off: 24 of them in `float32`, 53 in `float64`. What is stored is the nearest short number, and it is not 0.1.
+
+**Pause here.** Predict: if you add 0.1 to itself ten times in `float64`, do you get exactly 1.0?
+
+<details><summary>Check your answer</summary>
+
+No: the program below prints `0.9999999999999999`. Each addition rounds its result, and ten small errors do not cancel. `0.1 + 0.2` is `0.30000000000000004` for the same reason.
+
+</details>
+
+### The Slow Way: Add 0.1 a Million Times, One at a Time
+
+Do it in `float32`, one value at a time (`np.cumsum` has to work that way), and the answer is 100,958.34 instead of about 100,000. The error is not random. A `float32` has only 24 bits, so the gap between neighbouring numbers grows with the total: it is 0.0039 for totals between 32,768 and 65,536, 0.0078 up to 131,072, and 0.0625 between 524,288 and 1,048,576. The 0.1 being added is rounded to a multiple of that gap. In the first two ranges it becomes 0.1015625 (1.6% too large); between 524,288 and 1,048,576 it becomes 0.125 (25% too large). The rounding leans the same way for long stretches, so the errors add up instead of cancelling.
+
+### One Change at a Time: Add in Pairs, Or Keep the Lost Part
+
+Two changes fix it, and neither needs more precision. **Pairwise** summation adds the two halves separately and then together, so each value passes through about log₂ *n* additions instead of *n*: that is what NumPy's `sum` does. **Kahan's compensated summation** carries the part each addition lost into the next one. Or, third, accumulate in `float64`. The program does the first and the third and shows the second's result in the table of Workflow 4.
+
+```python
+from decimal import Decimal
+
+import numpy as np
+
+# By hand: 0.1 is not a number a binary computer can hold.
+for name, value in [("float32", np.float32(0.1)), ("float64", np.float64(0.1))]:
+    print(f"{name} 0.1 is stored as {Decimal(float(value))}")
+print("float64: 0.1 + 0.2 =", 0.1 + 0.2, "| == 0.3:", 0.1 + 0.2 == 0.3)
+
+total = 0.0
+for _ in range(10):
+    total += 0.1
+print("ten additions of 0.1 in float64:", repr(total), "| == 1.0:", total == 1.0)
+
+# The slow way, scaled up: add 0.1 a million times, one value at a time, in float32 and in float64.
+n = 1_000_000
+x32 = np.full(n, 0.1, dtype=np.float32)
+exact = n * float(np.float32(0.1))     # the sum of the numbers actually stored: exact, because n * a 24-bit number fits a float64
+naive32 = np.cumsum(x32, dtype=np.float32)[-1]     # cumsum has to add one value at a time
+print(f"\nsum of {n:,} copies of float32(0.1), true value {exact:,.4f}")
+print(f"  one at a time in float32 : {float(naive32):,.4f}   off by {abs(float(naive32) - exact) / exact:.2e} (relative)")
+print(f"  NumPy's sum, float32     : {float(x32.sum()):,.4f}   off by {abs(float(x32.sum()) - exact) / exact:.2e}")
+print(f"  NumPy's sum, float64     : {float(x32.sum(dtype=np.float64)):,.4f}   off by {abs(float(x32.sum(dtype=np.float64)) - exact) / exact:.2e}")
+```
+
+**Observed output (Python 3.13.14, NumPy 2.5.5):**
+
+```text
+float32 0.1 is stored as 0.100000001490116119384765625
+float64 0.1 is stored as 0.1000000000000000055511151231257827021181583404541015625
+float64: 0.1 + 0.2 = 0.30000000000000004 | == 0.3: False
+ten additions of 0.1 in float64: 0.9999999999999999 | == 1.0: False
+
+sum of 1,000,000 copies of float32(0.1), true value 100,000.0015
+  one at a time in float32 : 100,958.3438   off by 9.58e-03 (relative)
+  NumPy's sum, float32     : 100,000.0078   off by 6.32e-08
+  NumPy's sum, float64     : 100,000.0015   off by 0.00e+00
+```
+
+### Try It: Four Ways to Add
+
+Choose how many times to add a number, and which number. The table shows each method's result, its relative error against the exact sum of the numbers that were actually stored, and the correct digits left (the bar is out of 16). The float32 arithmetic is real: it is done in JavaScript with `Math.fround` after every addition. The pairwise method is a simplified version of NumPy's (halving down to blocks of 128), so its error is a little different from Workflow 4's.
+
+<!-- play: sum-lab -->
+
+Things to try:
+
+- **0.1 with one million additions.** "One at a time, float32" is off by about 1%. Its result is the 100,958.34375 of the program above.
+- **Switch to 0.5.** Every method is exact. 0.5 is a power of two, so it has no representation error, and the sums stay exact until they pass the 24-bit limit.
+- **Switch to 1/3 and then raise the count.** The error of one-at-a-time grows with the count; pairwise and Kahan hardly move.
+- **Ten million additions.** One at a time in `float32` gives 1,087,937 against an exact 1,000,000.0149, 8.8% too high: above a total of 524,288 every addition adds 0.125 instead of 0.1. (Keep going past a total of 2,097,152 and it would stop growing altogether, because 0.1 is less than half the gap of 0.25 and rounds to nothing.)
 
 ---
 
@@ -645,6 +722,149 @@ print("  the same spawn again gives the same four streams:", again)
 - With the legacy global seed, the same seed followed by a library call gave different numbers (`[257, 390, 794]` against `[629, 192, 835]`): your experiment's randomness depended on code you did not write.
 - **Root seed plus worker id collides:** the run with root 1, worker 1 and the run with root 2, worker 0 drew the same number (875688), the overlap NumPy's guide warns about. `spawn` gives four distinct streams, and the same four again from the same root seed.
 
+### Workflow 4: Adding One Million Numbers, Three Ways, Measured
+
+```python
+import numpy as np
+
+
+def kahan32(values):
+    """Compensated summation entirely in float32: carry the low-order part that each addition loses."""
+    s = np.float32(0.0)
+    c = np.float32(0.0)
+    for v in values:
+        y = v - c
+        t = s + y
+        c = (t - s) - y
+        s = t
+    return s
+
+
+print("relative error of the sum of n copies of float32(0.1), against the exact sum of the stored numbers")
+print(f"{'n':>9} {'one at a time':>15} {'NumPy pairwise':>16} {'Kahan':>12} {'float64 sum':>13}")
+for n in (1_000, 10_000, 100_000, 1_000_000):
+    x = np.full(n, 0.1, dtype=np.float32)
+    exact = n * float(np.float32(0.1))
+    rel = lambda got: abs(float(got) - exact) / exact
+    print(f"{n:9,d} {rel(np.cumsum(x, dtype=np.float32)[-1]):15.2e} {rel(x.sum()):16.2e} {rel(kahan32(x)):12.2e} {rel(x.sum(dtype=np.float64)):13.2e}")
+```
+
+**Observed Output:**
+
+```text
+relative error of the sum of n copies of float32(0.1), against the exact sum of the stored numbers
+        n   one at a time   NumPy pairwise        Kahan   float64 sum
+    1,000        9.55e-06         1.38e-07     1.49e-08      0.00e+00
+   10,000        9.71e-05         1.07e-07     1.49e-08      0.00e+00
+  100,000        1.44e-04         8.28e-08     1.49e-08      0.00e+00
+1,000,000        9.58e-03         6.32e-08     1.49e-08      0.00e+00
+```
+
+![On log scales, the relative error of a sum of n copies of float32 0.1 for n from 1,000 to 1,000,000. Adding one at a time grows from about 1e-5 to about 1e-2. NumPy's pairwise sum stays near 1e-7. Kahan's compensated sum stays at 1.5e-8, the rounding of the final answer to float32.](images/sum-error-by-method.svg)
+
+What to notice:
+
+- **One at a time grows with n**: from 9.6 × 10⁻⁶ at 1,000 additions to 9.6 × 10⁻³ at a million. It is not smooth, because it depends on where the running total crosses a power of two.
+- **Pairwise does not grow**: 1.4 × 10⁻⁷ to 6.3 × 10⁻⁸. This is what `x.sum()` does, which is why NumPy's sum is much better than a loop.
+- **Kahan is stuck at 1.49 × 10⁻⁸** for every n: that is not accumulated error, it is the rounding of the *final answer* to `float32`, the best a `float32` can say. The Python loop that implements it is also far slower than `x.sum()`; use it to understand, not in production.
+- **`float64` is exact to the digits shown.** Accumulating in a wider type is usually the cheapest fix.
+
+### Workflow 5: Real Data: Solving for the Diabetes Coefficients
+
+```python
+import numpy as np
+from sklearn.datasets import load_diabetes
+
+d = load_diabetes(scaled=False)
+X, y = d.data, d.target
+A = np.column_stack([np.ones(len(y)), X])          # a column of ones, then the ten measurements in their own units
+G = A.T @ A
+print("normal-equations matrix A.T A: shape", G.shape, "| condition number", f"{np.linalg.cond(G):.3e}")
+
+Z = (X - X.mean(axis=0)) / X.std(axis=0)
+Gs = np.column_stack([np.ones(len(y)), Z]).T @ np.column_stack([np.ones(len(y)), Z])
+print("after standardising the columns, condition number", f"{np.linalg.cond(Gs):.3e}")
+
+# Three ways to the same coefficients. lstsq works on A itself, so its condition number is the square root of G's.
+reference = np.linalg.lstsq(A, y, rcond=None)[0]
+via_inv = np.linalg.inv(G) @ (A.T @ y)
+via_solve = np.linalg.solve(G, A.T @ y)
+q, r = np.linalg.qr(A)
+via_qr = np.linalg.solve(r, q.T @ y)
+rel = lambda w: np.max(np.abs(w - reference) / np.abs(reference))
+print("\nlargest relative difference from lstsq, over the 11 coefficients:")
+print(f"  inv(A.T A) @ (A.T y)   {rel(via_inv):.2e}")
+print(f"  solve(A.T A, A.T y)    {rel(via_solve):.2e}")
+print(f"  QR of A                {rel(via_qr):.2e}")
+print("\nfirst coefficients (intercept, age, sex, bmi, bp) by lstsq:", np.round(reference[:5], 4).tolist())
+print("condition number of A itself:", f"{np.linalg.cond(A):.3e}", "| its square:", f"{np.linalg.cond(A) ** 2:.3e}")
+```
+
+**Observed Output:**
+
+```text
+normal-equations matrix A.T A: shape (11, 11) | condition number 5.237e+07
+after standardising the columns, condition number 4.701e+02
+
+largest relative difference from lstsq, over the 11 coefficients:
+  inv(A.T A) @ (A.T y)   3.56e-11
+  solve(A.T A, A.T y)    1.69e-12
+  QR of A                4.28e-14
+
+first coefficients (intercept, age, sex, bmi, bp) by lstsq: [-334.5671, -0.0364, -22.8596, 5.603, 1.1168]
+condition number of A itself: 7.236e+03 | its square: 5.237e+07
+```
+
+![Left, the condition number of the normal-equations matrix for the diabetes data in its own units, 5.2e7, and after standardising the columns, 470; the condition number of the design matrix itself is 7.2e3, the square root of the first. Right, how many digits three solvers agree with lstsq: inverting about 11, solving the normal equations about 12, and a QR factorisation about 13.](images/diabetes-conditioning.svg)
+
+What to notice:
+
+- **Forming A^T A squares the condition number**: 7.2 × 10³ for the design matrix `A`, 5.2 × 10⁷ for `A.T @ A` (7.236 × 10³ squared is 5.237 × 10⁷). Standardising the columns brings it to 470.
+- **The three solvers rank as the lesson says**: inverting is the worst (3.6 × 10⁻¹¹ relative difference from `lstsq`), `solve` is about twenty times better (1.7 × 10⁻¹²) and QR, which never forms `A.T @ A`, is best (4.3 × 10⁻¹⁴). All three are fine here, because the condition number is moderate. The next workflow shows what happens when it is not.
+- **The coefficients**: intercept −334.57, age −0.0364, sex −22.86, bmi 5.603, bp 1.117.
+
+### Workflow 6: When the Condition Number Is Too Large: Hilbert Matrices
+
+```python
+import numpy as np
+
+print(f"{'n':>3} {'condition number':>18} {'digits lost (rule)':>20} {'digits correct':>16}")
+for n in range(2, 14):
+    H = 1.0 / (np.arange(1, n + 1)[:, None] + np.arange(n)[None, :])   # the Hilbert matrix
+    x_true = np.ones(n)
+    b = H @ x_true                                                      # computed in float64, so b itself carries rounding
+    x = np.linalg.solve(H, b)
+    err = np.max(np.abs(x - x_true))
+    kappa = np.linalg.cond(H)
+    digits = -np.log10(err) if err > 0 else 16.0
+    print(f"{n:3d} {kappa:18.3e} {min(np.log10(kappa), 16):20.1f} {max(digits, 0):16.1f}")
+```
+
+**Observed Output:**
+
+```text
+  n   condition number   digits lost (rule)   digits correct
+  2          1.928e+01                  1.3             15.2
+  3          5.241e+02                  2.7             14.0
+  4          1.551e+04                  4.2             13.2
+  5          4.766e+05                  5.7             11.6
+  6          1.495e+07                  7.2              9.6
+  7          4.754e+08                  8.7              7.9
+  8          1.526e+10                 10.2              6.9
+  9          4.932e+11                 11.7              5.1
+ 10          1.602e+13                 13.2              3.8
+ 11          5.227e+14                 14.7              2.8
+ 12          1.808e+16                 16.0              0.2
+ 13          1.521e+18                 16.0              0.0
+```
+
+![For Hilbert matrices of size 2 to 13, the number of correct digits in the solution of a linear system in float64 falls from about 15 to 0 as the condition number grows from 19 to 1.5 times 10 to the 18. The rule of thumb 16 minus log10 of the condition number sits at or below the measured digits throughout, and by n = 12 the condition number is 1.8 times 10 to the 16 and 0.2 digits remain.](images/hilbert-digits-left.svg)
+
+What to notice:
+
+- **The rule of thumb (16 − log₁₀ κ digits left) is a bound, not a forecast.** At *n* = 8 it says 5.8 digits; the run kept 6.9. It never promised more than the run delivered here, and it does not predict the exact number.
+- **At *n* = 12, κ = 1.8 × 10¹⁶ and 0.2 digits remain**; at *n* = 13 none. Past 10¹⁶ the matrix is singular as far as float64 can tell, and the answer is noise that looks like a number.
+
 ---
 
 ## 6. Hands-On Exercises and Independent Challenge
@@ -662,6 +882,8 @@ print("  the same spawn again gives the same four streams:", again)
 2. The plain float32 total becomes **100958.34375**, wrong by **958**, not ten times 1.44 but more than 600 times: once the total passes 65,536, float32 values are 1/128 apart, so every added 0.1 is rounded to a multiple of 0.0078125 and the same rounding repeats a million times. Kahan reaches exactly 100000; pairwise gives 100000.0078, one float32 step above it. These are the same figures as `np.cumsum` and `np.sum` in Workflow 1. In float64 the plain error grows from $1.9 \times 10^{-8}$ to $1.3 \times 10^{-6}$.
 3. About 16 - 12 = 4 significant digits, at best. Standardize the features, remove near-duplicate or collinear columns, use `lstsq` (or a QR decomposition) on $X$ directly rather than forming $X^\top X$, or regularize (ridge).
 4. ```python
+   import numpy as np
+
    def simulate(n, rng):
        return rng.random(n).mean()
 
@@ -725,7 +947,7 @@ Some code after the seed (a library, a parallel worker, another module) reseeds 
 1. What does `keepdims=True` change, and when do you need it?
 2. Why does a plain sum of many small values lose precision, and name two remedies.
 3. Why prefer `np.linalg.solve(A, b)` to `np.linalg.inv(A) @ b`?
-4. What does a condition number of $10^{16}$ mean for a float64 solution?
+4. What does a condition number of 10¹⁶ mean for a float64 solution?
 5. Why is `RandomState(root + worker)` unsafe, and what replaces it?
 
 <details><summary>Answers</summary>
@@ -773,6 +995,7 @@ Some code after the seed (a library, a parallel worker, another module) reseeds 
 - [NumPy: Parallel random number generation](https://numpy.org/doc/stable/reference/random/parallel.html) — `spawn`, `SeedSequence`, and the warning about root seed plus worker id.
 - [NumPy: `numpy.linalg.solve`](https://numpy.org/doc/stable/reference/generated/numpy.linalg.solve.html) and [`numpy.linalg.cond`](https://numpy.org/doc/stable/reference/generated/numpy.linalg.cond.html) — solving systems and measuring conditioning.
 - [NumPy: `numpy.sum`](https://numpy.org/doc/stable/reference/generated/numpy.sum.html) — the notes on pairwise summation and precision.
+- [Efron, Hastie, Johnstone and Tibshirani, "Least Angle Regression" (Annals of Statistics, 2004)](https://arxiv.org/abs/math/0406456) and [scikit-learn: `load_diabetes`](https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_diabetes.html) — the 442 patients of workflow 5.
 
 ## Next
 

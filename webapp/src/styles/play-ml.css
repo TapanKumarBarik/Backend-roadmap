@@ -69,3 +69,9 @@
 #content .lec-play .mlbc__clash td { color: var(--danger); font-weight: 800; }
 #content .lec-play .mlbc__fail { fill: var(--danger); font: 800 13px var(--mono); }
 #content .lec-play .mlbc__table td:last-child { min-width: 210px; }
+
+/* sum-lab: four ways to add, one row each; the bar is the number of correct digits out of 16 */
+#content .lec-play .mlsum__table { border-collapse: collapse; width: 100%; font: 600 13px var(--mono); }
+#content .lec-play .mlsum__table th, #content .lec-play .mlsum__table td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border-subtle); font-variant-numeric: tabular-nums; }
+#content .lec-play .mlsum__table th { color: var(--fg-muted); font-size: 12px; }
+#content .lec-play .mlsum__bar { display: inline-block; height: 10px; min-width: 2px; max-width: 90px; background: var(--area); vertical-align: middle; margin-right: 6px; }

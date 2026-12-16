@@ -125,5 +125,6 @@ export const BLURBS = {
   'gd-contour-lab': "Run gradient descent on a line through the five points or the Engel households, with x in three different units, and watch the path across the loss contours, the step-size limit, and how many steps the condition number costs.",
   'strides-lab': "Pick a shape, a number size, a memory order and an operation such as a transpose, a row, a column or every other column, and see which bytes of the buffer it reads, whether it makes a copy, and how many cache lines it touches.",
   'broadcast-lab': "Type two array shapes, or pick one of the lesson's cases, and see them lined up from the right axis by axis, which pairs stretch and which clash, the shape of the result and the memory it needs.",
+  'sum-lab': "Add 0.1, 0.5 or one third up to ten million times one at a time in float32, pairwise, with Kahan's compensated sum and in float64, and see how far each ends from the exact sum and how many digits it keeps.",
   'gray-xor': "Choose a number of bits and step through the Gray code as i XOR i shifted right once: each code is shown in binary with its two parts, and the one bit that changed since the code before it is lit, which is the number of zeros at the end of i."
 };

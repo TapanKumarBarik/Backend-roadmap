@@ -486,6 +486,10 @@ export const PLAYS = {
   'broadcast-lab': {
     kind: 'Playground',
     title: 'Will these two shapes broadcast?'
+  },
+  'sum-lab': {
+    kind: 'Playground',
+    title: 'Four ways to add a million numbers'
   }
 };
 

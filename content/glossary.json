@@ -1013,6 +1013,16 @@
       ]
     },
     {
+      "term": "Kahan summation",
+      "group": "data",
+      "definition": "A way of adding numbers that carries the low-order part each addition loses into the next one, so the error stays near one rounding of the final answer however many numbers there are.",
+      "lesson": "ml/00-python-data-stack-and-eda/03-numpy-linear-algebra-random-and-aggregations",
+      "related": [
+        "Pairwise summation",
+        "Condition number"
+      ]
+    },
+    {
       "term": "Kernel trick",
       "group": "ml",
       "definition": "Computing similarities as if the data had been lifted into a much higher-dimensional space, without ever building that space.",
@@ -1464,6 +1474,16 @@
       "related": [
         "Null hypothesis",
         "Type I error"
+      ]
+    },
+    {
+      "term": "Pairwise summation",
+      "group": "data",
+      "definition": "Adding a long list by adding two halves separately and then together, so each value passes through about log2 n additions instead of n. NumPy's sum does this, which is why it is far more accurate than a loop.",
+      "lesson": "ml/00-python-data-stack-and-eda/03-numpy-linear-algebra-random-and-aggregations",
+      "related": [
+        "Kahan summation",
+        "Dtype"
       ]
     },
     {
