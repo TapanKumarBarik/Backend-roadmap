@@ -1,7 +1,7 @@
 # Module 03: Cross-Validation: K-Fold, Stratified, GroupKFold, and Time-Based
 
 > **Prerequisites:** [Module 02: Train/Validation/Test Splits, Group Splits, and Data Leakage](../02-train-validation-test-splits-and-data-leakage/README.md).  
-> **Estimated Reading Time:** 40 minutes  
+> **Estimated Time:** 90-110 minutes with the lab and the programs  
 > **Target Audience:** ML engineers and data scientists who compare models, tune hyperparameters, or must say how sure they are of a metric
 
 > [!TIP]
@@ -16,6 +16,191 @@ A single train/test split gives one number, and that number depends on which row
 But cross-validation is also where many good intentions go wrong, in four ways that this module measures: a splitter that does not shuffle sorted data (a model scoring **0.000**), a rare class that vanishes from some folds, an error bar that covers the truth about **80%** of the time instead of 95%, and a hyperparameter search whose best score is **10 points** too high on small noisy data.
 
 ---
+
+## Build It Up: From One Flower at a Time to k Folds
+
+### By Hand: Six Flowers
+
+Real data: the iris flowers (Fisher, 1936; 150 flowers, 50 of each species, from the UCI repository and shipped with scikit-learn as `load_iris`). The file is **sorted by species**. Take six of the flowers and one number for each, the petal length in centimetres:
+
+| Flower | 0 | 5 | 50 | 51 | 100 | 101 |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Species | setosa | setosa | versicolor | versicolor | virginica | virginica |
+| Petal length | 1.4 | 1.7 | 4.7 | 4.5 | 6.0 | 5.1 |
+
+The model is the plainest there is: a flower gets the species of the **nearest** flower (by petal length) among the flowers the model is allowed to see. Test it in two ways. First leave out one flower at a time and ask the other five. Then test two flowers at a time in three folds of two: once with the folds cut **in file order** (the two setosa, the two versicolor, the two virginica), and once with one flower of each species in each fold.
+
+**Pause here.** On paper: how many of the six are right when one flower is left out at a time? How many when each fold is one species?
+
+<details><summary>Check your answer</summary>
+
+Leaving one out, five of the six are right. The one miss is flower 101 (5.1 cm, virginica): the nearest remaining flower is the versicolor at 4.7 cm (0.4 away), not the virginica at 6.0 cm (0.9 away). With one species per fold the answer is **0 of 6**: when the two setosa are tested, the training part has no setosa, so the nearest flower is always a wrong species, and the same holds for the other two folds. With one flower of each species in every fold it is again 5 of 6. The same model and the same six flowers scored 5 of 6 or 0 of 6, depending only on how the folds were cut.
+
+</details>
+
+### The Slow Way: Leave One Out, 150 Times
+
+The direct program does the same for all 150 flowers with both petal measurements: leave one flower out, predict it from the other 149, repeat. Every flower is tested exactly once and every test uses almost all the data, so the estimate is nearly unbiased. The cost is one **fit** per row (150 here, 22,350 distances for this model that has nothing to fit), and for a model that takes a minute to train, 150 minutes. That is the price to be reduced.
+
+### One Change at a Time: Test a Fold at a Time
+
+The one change is to leave out a **fold** (a group of flowers) instead of a single flower: k fits instead of 150. Then the cut of the folds matters, and the program shows both cuts. It uses the standard library only, so you can run it here.
+
+```python
+"""Cross-validation by hand, then the slow way, then the cheap way. The iris data (150 flowers, 50 of each species, sorted by species), which ships with
+scikit-learn: petal length and petal width in centimetres. The model is the plainest one there is: a flower gets the species of the nearest flower in the
+training part."""
+import random
+
+PETAL_LENGTH = [
+    1.4, 1.4, 1.3, 1.5, 1.4, 1.7, 1.4, 1.5, 1.4, 1.5, 1.5, 1.6, 1.4, 1.1, 1.2,
+    1.5, 1.3, 1.4, 1.7, 1.5, 1.7, 1.5, 1.0, 1.7, 1.9, 1.6, 1.6, 1.5, 1.4, 1.6,
+    1.6, 1.5, 1.5, 1.4, 1.5, 1.2, 1.3, 1.4, 1.3, 1.5, 1.3, 1.3, 1.3, 1.6, 1.9,
+    1.4, 1.6, 1.4, 1.5, 1.4, 4.7, 4.5, 4.9, 4.0, 4.6, 4.5, 4.7, 3.3, 4.6, 3.9,
+    3.5, 4.2, 4.0, 4.7, 3.6, 4.4, 4.5, 4.1, 4.5, 3.9, 4.8, 4.0, 4.9, 4.7, 4.3,
+    4.4, 4.8, 5.0, 4.5, 3.5, 3.8, 3.7, 3.9, 5.1, 4.5, 4.5, 4.7, 4.4, 4.1, 4.0,
+    4.4, 4.6, 4.0, 3.3, 4.2, 4.2, 4.2, 4.3, 3.0, 4.1, 6.0, 5.1, 5.9, 5.6, 5.8,
+    6.6, 4.5, 6.3, 5.8, 6.1, 5.1, 5.3, 5.5, 5.0, 5.1, 5.3, 5.5, 6.7, 6.9, 5.0,
+    5.7, 4.9, 6.7, 4.9, 5.7, 6.0, 4.8, 4.9, 5.6, 5.8, 6.1, 6.4, 5.6, 5.1, 5.6,
+    6.1, 5.6, 5.5, 4.8, 5.4, 5.6, 5.1, 5.1, 5.9, 5.7, 5.2, 5.0, 5.2, 5.4, 5.1
+]
+PETAL_WIDTH = [
+    0.2, 0.2, 0.2, 0.2, 0.2, 0.4, 0.3, 0.2, 0.2, 0.1, 0.2, 0.2, 0.1, 0.1, 0.2,
+    0.4, 0.4, 0.3, 0.3, 0.3, 0.2, 0.4, 0.2, 0.5, 0.2, 0.2, 0.4, 0.2, 0.2, 0.2,
+    0.2, 0.4, 0.1, 0.2, 0.2, 0.2, 0.2, 0.1, 0.2, 0.2, 0.3, 0.3, 0.2, 0.6, 0.4,
+    0.3, 0.2, 0.2, 0.2, 0.2, 1.4, 1.5, 1.5, 1.3, 1.5, 1.3, 1.6, 1.0, 1.3, 1.4,
+    1.0, 1.5, 1.0, 1.4, 1.3, 1.4, 1.5, 1.0, 1.5, 1.1, 1.8, 1.3, 1.5, 1.2, 1.3,
+    1.4, 1.4, 1.7, 1.5, 1.0, 1.1, 1.0, 1.2, 1.6, 1.5, 1.6, 1.5, 1.3, 1.3, 1.3,
+    1.2, 1.4, 1.2, 1.0, 1.3, 1.2, 1.3, 1.3, 1.1, 1.3, 2.5, 1.9, 2.1, 1.8, 2.2,
+    2.1, 1.7, 1.8, 1.8, 2.5, 2.0, 1.9, 2.1, 2.0, 2.4, 2.3, 1.8, 2.2, 2.3, 1.5,
+    2.3, 2.0, 2.0, 1.8, 2.1, 1.8, 1.8, 1.8, 2.1, 1.6, 1.9, 2.0, 2.2, 1.5, 1.4,
+    2.3, 2.4, 1.8, 1.8, 2.1, 2.4, 2.3, 1.9, 2.3, 2.5, 2.3, 1.9, 2.0, 2.3, 1.8
+]
+SPECIES = ["setosa"] * 50 + ["versicolor"] * 50 + ["virginica"] * 50
+N = len(SPECIES)
+
+
+def nearest_species(test_i, train_idx, features):
+    """The species of the closest training flower (ties go to the earlier flower)."""
+    best, best_d = None, None
+    for j in train_idx:
+        d = sum((features[f][test_i] - features[f][j]) ** 2 for f in range(len(features)))
+        if best_d is None or d < best_d:
+            best, best_d = j, d
+    return SPECIES[best]
+
+
+def score(folds, features):
+    """folds: a list of lists of test indices. Returns (correct per fold, size per fold)."""
+    right, size = [], []
+    for test in folds:
+        held = set(test)
+        train = [i for i in range(N) if i not in held]
+        right.append(sum(nearest_species(i, train, features) == SPECIES[i] for i in test))
+        size.append(len(test))
+    return right, size
+
+
+print("== by hand: six flowers, petal length only ==")
+six = [0, 5, 50, 51, 100, 101]
+for i in six:
+    print(f"  flower {i:3d}  {SPECIES[i]:10}  petal length {PETAL_LENGTH[i]}")
+for i in six:
+    others = [j for j in six if j != i]
+    guess = nearest_species(i, others, [PETAL_LENGTH])
+    print(f"  leave out flower {i:3d}: nearest remaining flower says {guess:10} {'right' if guess == SPECIES[i] else 'WRONG'}")
+for name, pairs in (("a species at a time", [[0, 5], [50, 51], [100, 101]]), ("one of each species", [[0, 50], [5, 100], [51, 101]])):
+    hits = 0
+    for test in pairs:
+        train = [j for j in six if j not in test]
+        hits += sum(nearest_species(i, train, [PETAL_LENGTH]) == SPECIES[i] for i in test)
+    print(f"  3 folds of 2, {name}: {hits} of 6 right")
+
+print("\n== the slow way: leave one flower out, 150 times, both petal measurements ==")
+features = [PETAL_LENGTH, PETAL_WIDTH]
+right, size = score([[i] for i in range(N)], features)
+print(f"  {len(right)} fits, {N * (N - 1):,} distances computed, accuracy {sum(right) / N:.3f}")
+
+print("\n== one change at a time: test a fold at a time ==")
+unshuffled = lambda k: [list(range(f * N // k, (f + 1) * N // k)) for f in range(k)]
+for k in (3, 5):
+    right, size = score(unshuffled(k), features)
+    print(f"  {k} folds, flowers left in file order: fold accuracies {[round(r / s, 2) for r, s in zip(right, size)]}, mean {sum(right) / N:.3f}")
+
+
+def shuffled(k, seed):
+    order = list(range(N))
+    random.Random(seed).shuffle(order)
+    return [sorted(order[f::k]) for f in range(k)]
+
+
+for k in (3, 5, 10):
+    right, size = score(shuffled(k, 0), features)
+    print(f"  {k:2d} folds, shuffled (seed 0): {k} fits, fold accuracies {[round(r / s, 2) for r, s in zip(right, size)]}, mean {sum(right) / N:.3f}")
+
+print("\n== the same shuffled 5-fold run with 20 different seeds ==")
+means = []
+for seed in range(20):
+    right, size = score(shuffled(5, seed), features)
+    means.append(sum(right) / N)
+mean = sum(means) / len(means)
+spread = (sum((m - mean) ** 2 for m in means) / (len(means) - 1)) ** 0.5
+print(f"  mean of the 20 scores {mean:.3f}, standard deviation {spread:.3f}, lowest {min(means):.3f}, highest {max(means):.3f}")
+```
+
+**Observed output (Python 3.13.14):**
+
+```text
+== by hand: six flowers, petal length only ==
+  flower   0  setosa      petal length 1.4
+  flower   5  setosa      petal length 1.7
+  flower  50  versicolor  petal length 4.7
+  flower  51  versicolor  petal length 4.5
+  flower 100  virginica   petal length 6.0
+  flower 101  virginica   petal length 5.1
+  leave out flower   0: nearest remaining flower says setosa     right
+  leave out flower   5: nearest remaining flower says setosa     right
+  leave out flower  50: nearest remaining flower says versicolor right
+  leave out flower  51: nearest remaining flower says versicolor right
+  leave out flower 100: nearest remaining flower says virginica  right
+  leave out flower 101: nearest remaining flower says versicolor WRONG
+  3 folds of 2, a species at a time: 0 of 6 right
+  3 folds of 2, one of each species: 5 of 6 right
+
+== the slow way: leave one flower out, 150 times, both petal measurements ==
+  150 fits, 22,350 distances computed, accuracy 0.953
+
+== one change at a time: test a fold at a time ==
+  3 folds, flowers left in file order: fold accuracies [0.0, 0.0, 0.0], mean 0.000
+  5 folds, flowers left in file order: fold accuracies [1.0, 1.0, 0.87, 0.93, 0.87], mean 0.933
+   3 folds, shuffled (seed 0): 3 fits, fold accuracies [0.96, 0.98, 0.98], mean 0.973
+   5 folds, shuffled (seed 0): 5 fits, fold accuracies [0.97, 0.97, 0.93, 0.97, 0.97], mean 0.960
+  10 folds, shuffled (seed 0): 10 fits, fold accuracies [0.93, 1.0, 0.93, 1.0, 1.0, 1.0, 0.93, 0.93, 0.93, 0.93], mean 0.960
+
+== the same shuffled 5-fold run with 20 different seeds ==
+  mean of the 20 scores 0.955, standard deviation 0.008, lowest 0.933, highest 0.967
+```
+
+What to read in the output:
+
+- **The six flowers:** one miss out of six leaving one out, which is flower 101. Folds of one species each score **0 of 6**; folds of one flower per species score 5 of 6.
+- **Leave one out on all 150:** 0.953 with 150 fits. This is the reference the cheaper estimates should land near.
+- **Three folds in file order:** every fold scores 0.0 and the mean is **0.000**, for a model that gets 0.953 when each flower is left out alone. Each fold is one whole species, and the training part contains none of it. Five folds in file order are better (0.933) because a fold of 30 flowers sits mostly inside one species and still has other flowers of it in training, but the folds are far from equal: 1.0, 1.0, 0.87, 0.93, 0.87.
+- **Shuffled folds:** 0.973 with 3 fits, 0.960 with 5, 0.960 with 10. The cost fell from 150 fits to 3 to 10, and the score is close to the leave-one-out 0.953.
+- **The shuffle moves the score:** the same shuffled 5-fold run over 20 seeds gave a mean of 0.955 with a standard deviation of 0.008, from 0.933 to 0.967. One shuffle is one draw from that spread.
+
+### Try It: Cut the Folds Yourself
+
+Choose how the 150 iris flowers are cut into folds, which model scores them, and k. Each bar is one fold's accuracy; the dashed line is the mean of the bars and the band around it is the usual 95% error bar (1.96 standard errors of the fold scores). "Shuffle again" draws a new cut. The lab uses all four iris measurements, so its numbers differ a little from the two-measurement program above; its fold scores match scikit-learn's on the same folds (the lab's tests check that).
+
+<!-- play: cv-fold-lab -->
+
+Things to try:
+
+- **Nearest flower, file order, 3 folds.** Every bar is 0.00 and the mean is 0.000. Raise k to 5 and the mean becomes 0.927 with folds from 1.00 down to 0.83; at k = 10 it is 0.960. At k = 2 it is 0.320.
+- **Switch to shuffled, 5 folds.** The mean is 0.960 with a spread of 0.043 between the folds. Press "Shuffle again": the mean moves by about 0.005 (one standard deviation over 20 shuffles), small beside the 0.043 of the bars.
+- **Push k to 30 with shuffled folds.** Each fold holds five flowers, so a bar can only be 0.00, 0.20, 0.40 and so on: one fold reads 0.60 and the spread of the folds is 0.097, while the usual bar stays at plus or minus 0.035. More folds give coarser bars, and the usual formula still divides by the square root of k.
+- **Most common species, stratified, 5 folds.** Every fold scores 0.333 and the spread is 0.000: this is the floor to beat on a data set that is a third of each species. The 5 nearest flowers reach 0.967.
 
 ## 1. Architectural Mental Model: Many Splits, One Estimate
 
@@ -805,7 +990,7 @@ What to notice:
 
 ## 5. Practical Hands-On Verification Workflows (Python 3.13 + scikit-learn)
 
-Environment as in Module 00 (verified on **Python 3.13.14, scikit-learn 1.9.1, NumPy 2.5.5**). Workflow 2 imports the program above: save it as `folds.py` next to the script and run the script with `python` (not `python -I`).
+Environment as in Module 00 (verified on **Python 3.13.14, scikit-learn 1.10.0, NumPy 2.5.5, SciPy and statsmodels 0.15**). Workflow 2 imports the program above: save it as `folds.py` next to the script and run the script with `python` (not `python -I`).
 
 ### Workflow 1: How Noisy Is a Cross-Validation Score, and Is Its Error Bar Honest?
 
@@ -850,7 +1035,7 @@ print("'naive error bar' is 1.96 x the standard error of the five fold scores; '
 print("'inside the bar' is how often the truth fell within the naive bar around the cv score (a 95% bar should say 95%)")
 ```
 
-**Observed Output (about 50 seconds):**
+**Observed Output (about a minute on this machine):**
 
 ```text
 == 1. one data set, the same 5-fold cross-validation with 40 different shuffles ==
@@ -865,6 +1050,8 @@ mean over the shuffles 0.9773; the score depends on the shuffle by 0.0041 (min 0
 'naive error bar' is 1.96 x the standard error of the five fold scores; 'actual error' is 1.96 x the typical gap between the cv score and the model's score on the rows left out of the data set (a stand-in for the truth);
 'inside the bar' is how often the truth fell within the naive bar around the cv score (a 95% bar should say 95%)
 ```
+
+![Bars of how often the truth lay inside the usual 95% error bar, for data sets of 30, 50, 100 and 200 rows: 80%, 79%, 82% and 79%, all below the 95% line. The usual bar at 100 rows is plus or minus 0.035, the real typical error 0.050.](images/error-bar-coverage.svg)
 
 - **Part 1:** the same model on the same data scores between 0.9666 and 0.9824 depending only on the shuffle: a spread of 0.0041 (one standard deviation) that has nothing to do with the data.
 - **Part 2:** the usual error bar is too narrow at every size. With 100 rows it says ±0.035; the actual typical error is ±0.050, and the truth lay inside the usual bar in **82%** of the draws, not 95%. At 30, 50 and 200 rows the coverage was 80%, 79% and 79%. This is the behaviour Bengio and Grandvalet and Varoquaux describe, measured here on real data.
@@ -922,7 +1109,7 @@ print(f"{'TimeSeriesSplit':16} same folds as scikit-learn: {walk == time_series_
 **Observed Output:**
 
 ```text
-scikit-learn 1.9.1
+scikit-learn 1.10.0
 
 == 1. the iris data is sorted by class: 50 setosa, then 50 versicolor, then 50 virginica ==
 KFold(3), no shuffling                               fold accuracies [0. 0. 0.]  mean 0.000
@@ -942,6 +1129,8 @@ StratifiedKFold  same folds as scikit-learn: True
 GroupKFold       same folds as scikit-learn: True
 TimeSeriesSplit  same folds as scikit-learn: True
 ```
+
+![Grouped bars of the accuracy of each of 3 folds on the iris data. Without shuffling every fold scores 0.00 (mean 0.000); with shuffling the folds score 0.98, 0.96 and 0.96 (mean 0.967); stratified they score 0.98, 0.96 and 0.98 (mean 0.973).](images/iris-fold-scores.svg)
 
 - **Iris sorted by class:** `KFold(3)` without shuffling gets **0.000** in every fold, because each fold tests one species and the model has never seen it. Shuffling gives 0.967, `StratifiedKFold` 0.973. Note that `cross_val_score(cv=3)` with a classifier uses stratified folds by default, which is why passing a bare integer is safer than constructing a `KFold` yourself.
 - **A rare class:** with 10 positives in 200 samples, shuffled `KFold` gave between 0 and 7 positives per test fold over 200 shuffles, and **at least one fold with no positive at all in 51% of them**; a fold without positives cannot score recall or precision. `StratifiedKFold` gives exactly 2 in each.
@@ -998,6 +1187,183 @@ the truth for random labels is 0.5; 25 settings compared on a few dozen samples 
 - **On real, easy data the effect is small** (+0.009 and +0.014), because the best setting is truly good, not lucky. The size of the optimism grows with the number of candidates, the noise and the smallness of the data.
 - **How to read it:** if you only compare a few models on a large data set, plain cross-validation is fine; with a big search on small data, report the nested score or keep a separate test set.
 
+### Workflow 4: Is One Model Really Better? Paired Folds and the Corrected Test
+
+Two models on the wine data (178 wines, 13 chemical measurements, 3 cultivars; `load_wine`, from the UCI repository): logistic regression and 5-nearest neighbours, both after scaling. Both are scored on the **same 50 folds** (5-fold, repeated 10 times), so the difference can be taken fold by fold. Then three ways to turn the 50 differences into a verdict:
+
+```python
+"""Is one model really better than another? Repeated stratified 5-fold cross-validation on the wine data (178 samples, 13 chemical measurements, 3 cultivars),
+the same 50 folds for both models, and the difference of their accuracies in every fold. Three ways to turn those 50 differences into a verdict."""
+import numpy as np
+from scipy import stats
+from sklearn.datasets import load_wine
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import RepeatedStratifiedKFold, cross_val_score
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+X, y = load_wine(return_X_y=True)
+cv = RepeatedStratifiedKFold(n_splits=5, n_repeats=10, random_state=0)
+logistic = make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))
+knn = make_pipeline(StandardScaler(), KNeighborsClassifier(5))
+a = cross_val_score(logistic, X, y, cv=cv)
+b = cross_val_score(knn, X, y, cv=cv)
+print(f"{len(a)} folds (5 folds x 10 repeats, the same folds for both models)")
+print(f"logistic regression  mean accuracy {a.mean():.4f}  fold standard deviation {a.std(ddof=1):.4f}")
+print(f"5-nearest neighbours mean accuracy {b.mean():.4f}  fold standard deviation {b.std(ddof=1):.4f}")
+d = a - b
+n = len(d)
+ratio = 1 / 4  # with 5 folds the test part is 1/4 the size of the training part
+print(f"\ndifference, fold by fold: mean {d.mean():+.4f}, standard deviation {d.std(ddof=1):.4f}; folds where logistic regression is better {np.sum(d > 0)}, equal {np.sum(d == 0)}, worse {np.sum(d < 0)}")
+
+t_naive = d.mean() / (d.std(ddof=1) / np.sqrt(n))
+p_naive = 2 * stats.t.sf(abs(t_naive), n - 1)
+print(f"\n1. treat the {n} folds as independent:     t = {t_naive:5.2f}, p = {p_naive:.4f}   (too confident: the folds share training rows)")
+d_repeat = d.reshape(10, 5).mean(axis=1)
+t_rep = d_repeat.mean() / (d_repeat.std(ddof=1) / np.sqrt(10))
+p_rep = 2 * stats.t.sf(abs(t_rep), 9)
+print(f"2. average each repeat, use the 10 means:  t = {t_rep:5.2f}, p = {p_rep:.4f}   (the 10 repeats still reuse the same 178 samples)")
+t_corr = d.mean() / np.sqrt((1 / n + ratio) * d.var(ddof=1))
+p_corr = 2 * stats.t.sf(abs(t_corr), n - 1)
+print(f"3. corrected resampled t-test (Nadeau and Bengio, 2003): t = {t_corr:5.2f}, p = {p_corr:.4f}   (adds the test-to-train ratio {ratio} to the 1/{n})")
+print(f"\nthe naive standard error is {d.std(ddof=1) / np.sqrt(n):.4f}; the corrected one is {np.sqrt((1 / n + ratio) * d.var(ddof=1)):.4f}, {np.sqrt((1 / n + ratio) * d.var(ddof=1)) / (d.std(ddof=1) / np.sqrt(n)):.1f} times larger")
+```
+
+**Observed Output:**
+
+```text
+50 folds (5 folds x 10 repeats, the same folds for both models)
+logistic regression  mean accuracy 0.9804  fold standard deviation 0.0227
+5-nearest neighbours mean accuracy 0.9624  fold standard deviation 0.0264
+
+difference, fold by fold: mean +0.0181, standard deviation 0.0289; folds where logistic regression is better 27, equal 17, worse 6
+
+1. treat the 50 folds as independent:     t =  4.41, p = 0.0001   (too confident: the folds share training rows)
+2. average each repeat, use the 10 means:  t =  7.27, p = 0.0000   (the 10 repeats still reuse the same 178 samples)
+3. corrected resampled t-test (Nadeau and Bengio, 2003): t =  1.20, p = 0.2354   (adds the test-to-train ratio 0.25 to the 1/50)
+
+the naive standard error is 0.0041; the corrected one is 0.0150, 3.7 times larger
+```
+
+- **The gap is real in the folds:** logistic regression scores 0.9804 and the neighbour rule 0.9624, a mean difference of +0.0181 over 50 folds; it is better in 27 folds, equal in 17 and worse in 6.
+- **A plain t-test over the 50 folds says t = 4.41, p = 0.0001; averaging each repeat first says t = 7.27.** Both treat the folds as independent samples. They are not: any two folds share most of their training rows, and the 10 repeats reuse the same 178 wines. Repeating makes the number of folds larger without adding a single wine.
+- **The corrected resampled t-test** (Nadeau and Bengio) adds the ratio of test size to training size (0.25 for 5 folds) to the 1/50 in the variance. The standard error becomes 0.0150, **3.7 times larger** than the naive 0.0041, and the result t = 1.20, p = 0.2354: with 178 wines the data do not settle which model is better. The corrected test is itself an approximation; the lesson is the direction and the size of the correction, not the third decimal.
+
+### Workflow 5: Time-Ordered Folds on a Real Series
+
+The monthly carbon-dioxide record from Mauna Loa (statsmodels' `co2` data set, weekly values from 1958 to 2001 averaged by month, 526 months, 313.4 to 373.8 ppm). Two models forecast each fold's months: a random forest that sees only the date, and a straight line plus a yearly sine and cosine. The folds are first cut at random, then with `TimeSeriesSplit(5)`:
+
+```python
+"""Shuffled folds against time-ordered folds on a real series: monthly atmospheric CO2 at Mauna Loa (statsmodels' co2 data set, weekly values from
+1958 to 2001, averaged by month). Two models forecast the next block of months. 'A forest on the date' cannot go above what it has seen; 'a line plus a yearly
+wave' can."""
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.linear_model import LinearRegression
+from sklearn.model_selection import KFold, TimeSeriesSplit
+from statsmodels.datasets import co2
+
+weekly = co2.load_pandas().data["co2"]
+monthly = weekly.resample("MS").mean().interpolate()
+t = (monthly.index.year + (monthly.index.month - 1) / 12).to_numpy()
+y = monthly.to_numpy()
+wave = np.column_stack([np.sin(2 * np.pi * t), np.cos(2 * np.pi * t)])
+features = {"forest on the date": (RandomForestRegressor(200, random_state=0), t.reshape(-1, 1)),
+            "line plus yearly wave": (LinearRegression(), np.column_stack([t, wave]))}
+print(f"{len(y)} months, {monthly.index[0]:%Y-%m} to {monthly.index[-1]:%Y-%m}, from {y.min():.1f} to {y.max():.1f} ppm")
+
+
+def mean_error(model, X, splits):
+    errors = []
+    for train, test in splits:
+        errors.append(np.abs(model.fit(X[train], y[train]).predict(X[test]) - y[test]).mean())
+    return np.array(errors)
+
+
+shuffled = list(KFold(5, shuffle=True, random_state=0).split(y))
+walk = list(TimeSeriesSplit(5).split(y))
+print("\nTimeSeriesSplit(5): the training part always ends where the test block begins")
+for k, (train, test) in enumerate(walk):
+    print(f"  fold {k + 1}: train {monthly.index[train[0]]:%Y-%m} to {monthly.index[train[-1]]:%Y-%m} ({len(train)} months), test {monthly.index[test[0]]:%Y-%m} to {monthly.index[test[-1]]:%Y-%m} ({len(test)} months)")
+print("\nmean absolute error in ppm, averaged over the 5 folds (and the last fold alone)")
+print(f"{'model':24} {'shuffled folds':>15} {'time-ordered':>13} {'last fold':>10}")
+for name, (model, X) in features.items():
+    s, w = mean_error(model, X, shuffled), mean_error(model, X, walk)
+    print(f"{name:24} {s.mean():>15.2f} {w.mean():>13.2f} {w[-1]:>10.2f}")
+```
+
+**Observed Output:**
+
+```text
+526 months, 1958-03 to 2001-12, from 313.4 to 373.8 ppm
+
+TimeSeriesSplit(5): the training part always ends where the test block begins
+  fold 1: train 1958-03 to 1965-09 (91 months), test 1965-10 to 1972-12 (87 months)
+  fold 2: train 1958-03 to 1972-12 (178 months), test 1973-01 to 1980-03 (87 months)
+  fold 3: train 1958-03 to 1980-03 (265 months), test 1980-04 to 1987-06 (87 months)
+  fold 4: train 1958-03 to 1987-06 (352 months), test 1987-07 to 1994-09 (87 months)
+  fold 5: train 1958-03 to 1994-09 (439 months), test 1994-10 to 2001-12 (87 months)
+
+mean absolute error in ppm, averaged over the 5 folds (and the last fold alone)
+model                     shuffled folds  time-ordered  last fold
+forest on the date                  0.83          5.89       8.99
+line plus yearly wave               1.62          2.98       3.66
+```
+
+![Two panels of 5 folds over the 526 months of the Mauna Loa CO2 record. With shuffled folds the test months (amber) are scattered between training months (grey). With time-ordered folds each test block follows its training months. Mean absolute error: forest on the date 0.83 ppm shuffled and 5.89 ppm time-ordered; line plus yearly wave 1.62 and 2.98 ppm.](images/co2-fold-layout.svg)
+
+- **Shuffled folds rank the models the wrong way round.** The forest looks twice as good as the line (0.83 against 1.62 ppm) because every test month has training months on both sides to copy.
+- **Time-ordered folds reverse the ranking:** the forest's mean error is 5.89 ppm and the line's is 2.98 ppm. On the last fold alone, which is the closest thing here to a real forecast of 1994 to 2001, the forest is off by 8.99 ppm and the line by 3.66 ppm. A forest predicts averages of values it has seen, so it cannot follow a rising trend past its training data.
+- **The folds are unequal on purpose:** the first training part has 91 months and the last 439, so early folds score a model that has seen little. Read the folds one by one, not only their mean.
+
+### Workflow 6: How Many Folds?
+
+The handwritten digits (1,797 images of 8 by 8 pixels, `load_digits`), cut to 400 random images so that the size of the training part matters. The reference is a model trained on those 400 and tested on the other 1,397. Stratified k-fold is run with 30 different shuffles for each k:
+
+```python
+"""How many folds? The handwritten digits (1,797 images, 64 pixels), cut down to 400 images so that the size of the training part matters. Logistic regression,
+accuracy, stratified k-fold with 30 different shuffles for each k. The number to compare with is the accuracy of the model trained on 400 images and tested on the
+other 1,597."""
+import numpy as np
+from sklearn.datasets import load_digits
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import StratifiedKFold, cross_val_score
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+X, y = load_digits(return_X_y=True)
+pick = np.random.default_rng(0).choice(len(y), 400, replace=False)
+rest = np.setdiff1d(np.arange(len(y)), pick)
+model = make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000))
+truth = model.fit(X[pick], y[pick]).score(X[rest], y[rest])
+print(f"trained on 400 images, tested on the other {len(rest):,}: accuracy {truth:.4f}\n")
+print(f"{'k':>3} {'train rows':>10} {'mean cv accuracy':>17} {'gap to that':>12} {'spread over 30 shuffles':>24} {'fits per run':>13}")
+for k in (2, 3, 5, 10, 20):
+    means = [cross_val_score(model, X[pick], y[pick], cv=StratifiedKFold(k, shuffle=True, random_state=s)).mean() for s in range(30)]
+    print(f"{k:>3} {400 - 400 // k:>10} {np.mean(means):>17.4f} {np.mean(means) - truth:>+12.4f} {np.std(means, ddof=1):>24.4f} {k:>13}")
+```
+
+**Observed Output:**
+
+```text
+trained on 400 images, tested on the other 1,397: accuracy 0.9520
+
+  k train rows  mean cv accuracy  gap to that  spread over 30 shuffles  fits per run
+  2        200            0.9181      -0.0340                   0.0116             2
+  3        267            0.9288      -0.0233                   0.0111             3
+  5        320            0.9340      -0.0180                   0.0056             5
+ 10        360            0.9390      -0.0130                   0.0064            10
+ 20        380            0.9383      -0.0137                   0.0044            20
+```
+
+![Dots with spread bars for 5 values of k on 400 digit images: k = 2 gives 0.918 (spread 0.0116), k = 3 gives 0.929 (0.0111), k = 5 gives 0.934 (0.0056), k = 10 gives 0.939 (0.0064), k = 20 gives 0.938 (0.0044). The red line at 0.9520 is the accuracy of a model trained on all 400 images and tested on the other 1,397. The y-axis does not start at 0.](images/choice-of-k.svg)
+
+- **Fewer folds are pessimistic:** with k = 2 each model trains on 200 images and the mean is 0.9181, 0.0340 under the reference; at k = 10 (360 training images) the gap is 0.0130. The reference model was trained on all 400, so some of every gap is simply "less training data".
+- **The mean stops improving after about k = 10:** 0.9390 at k = 10 and 0.9383 at k = 20.
+- **The shuffle matters less as k grows:** the spread over 30 shuffles falls from 0.0116 at k = 2 to 0.0044 at k = 20, and the number of fits grows from 2 to 20. k = 5 or 10 is the usual compromise between bias, spread and cost.
+
 ---
 
 ## 6. Hands-On Exercises and Independent Challenge
@@ -1015,6 +1381,11 @@ the truth for random labels is 0.5; 25 settings compared on a few dozen samples 
 2. (a) `StratifiedKFold`; trap: a fold with very few positives gives a noisy metric, so use more folds or repeats and a metric like precision-recall. (b) `GroupKFold` by speaker; trap: the same speaker in both sides makes the model recognise voices. (c) `TimeSeriesSplit`; trap: shuffling lets the model interpolate. (d) `KFold(shuffle=True)`; trap: duplicates across folds. (e) `StratifiedGroupKFold` by patient; trap: the same patient on both sides and an unstable score with few positives.
 3. Mean 0.928; standard deviation (n-1) 0.032; the usual standard error 0.032 / sqrt(5) = 0.014, so a 95% bar of about plus or minus 0.028. Workflow 1 found the real error about 1.4 times larger than that bar, so report something like "0.93, plus or minus about 0.04, over five folds with a stratified splitter", and say it is an estimate from a small sample.
 4. ```python
+   from sklearn.model_selection import GridSearchCV, KFold, cross_val_score
+   from sklearn.pipeline import make_pipeline
+   from sklearn.preprocessing import StandardScaler
+   from sklearn.svm import SVC
+
    pipe = make_pipeline(StandardScaler(), SVC())
    search = GridSearchCV(pipe, {"svc__C": [0.1, 1, 10, 100]}, cv=KFold(5, shuffle=True, random_state=0))
    score = cross_val_score(search, X, y, cv=KFold(5, shuffle=True, random_state=1))
@@ -1087,6 +1458,7 @@ Assume it is optimistic (Workflow 3). Re-estimate the chosen setting with nested
 3. Why is the standard error of the fold scores too small?
 4. What is the difference between `StratifiedKFold` and `GroupKFold`?
 5. What does nested cross-validation add, and when does it matter?
+6. Why is a plain t-test over the folds of a repeated cross-validation too confident when it compares two models?
 
 <details><summary>Answers</summary>
 
@@ -1095,6 +1467,7 @@ Assume it is optimistic (Workflow 3). Re-estimate the chosen setting with nested
 3. The fold scores are correlated: their training sets overlap heavily (three quarters of the data between any two folds at k = 5), but the usual formula treats them as independent. The real uncertainty is also dominated by how much data there is.
 4. Stratified folds keep the **class proportions** in each fold, for a rare label. Group folds keep **whole entities** together, so that no patient or user is in both training and test. They solve different problems; with both, use `StratifiedGroupKFold`.
 5. It repeats the hyperparameter search inside every outer fold, so the outer score is computed on data that took no part in the choice. It matters when many candidate settings are compared on small or noisy data, where the best cross-validation score is optimistic (about +0.10 in Workflow 3).
+6. The folds share most of their training rows and the repeats reuse the same samples, so they are not independent observations. On the wine data the naive standard error of the fold differences was 0.0041 and the corrected one 0.0150 (3.7 times larger): p fell from 0.0001 to 0.2354 (Workflow 4).
 
 </details>
 
@@ -1134,6 +1507,51 @@ Assume it is optimistic (Workflow 3). Re-estimate the chosen setting with nested
 - [Bengio and Grandvalet, "No Unbiased Estimator of the Variance of K-Fold Cross-Validation" (JMLR 5, 2004)](https://www.jmlr.org/papers/v5/grandvalet04a.html) — the theorem behind the statement that the naive error bar is too small.
 - [Varoquaux, "Cross-validation failure: small sample sizes lead to large error bars" (NeuroImage 180, 2018; arXiv 1706.07581)](https://arxiv.org/abs/1706.07581) — error bars of about plus or minus 10% at 100 samples and the underestimating standard error across folds.
 - [scikit-learn: Choosing the right estimator](https://scikit-learn.org/stable/machine_learning_map.html) — context for the models whose scores you are comparing.
+- [Nadeau and Bengio, "Inference for the Generalization Error", Machine Learning 52 (2003)](https://doi.org/10.1023/A:1024068626366) — the corrected resampled t-test of Workflow 4.
+- [scikit-learn: toy datasets](https://scikit-learn.org/stable/datasets/toy_dataset.html), with the UCI pages for [iris](https://archive.ics.uci.edu/dataset/53/iris) (Fisher, 1936), [wine](https://archive.ics.uci.edu/dataset/109/wine) and [optical recognition of handwritten digits](https://archive.ics.uci.edu/dataset/80/optical+recognition+of+handwritten+digits) — the data of the build-up and Workflows 2, 4 and 6.
+- [statsmodels: Mauna Loa weekly atmospheric CO2 data](https://www.statsmodels.org/stable/datasets/generated/co2.html) — the series of Workflow 5 (Keeling and Whorf, Scripps Institution of Oceanography).
+- [scikit-learn: `RepeatedStratifiedKFold`](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.RepeatedStratifiedKFold.html) and [`TimeSeriesSplit`](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html) — the splitters of Workflows 4 and 5.
+
+## Cheat Sheet
+
+> [!cheatsheet] Cross-validation
+> ### The moves
+> - `cross_val_score(model, X, y, cv=5)` scores 5 folds; an integer with a classifier means stratified.
+> - `StratifiedKFold(5, shuffle=True, random_state=0)` for a rare class or sorted data.
+> - `GroupKFold` keeps a patient or user on one side; `StratifiedGroupKFold` does both.
+> - `TimeSeriesSplit(5)` trains on the past and tests on the next block.
+> - `RepeatedStratifiedKFold(n_splits=5, n_repeats=10)` repeats with new shuffles.
+> - `GridSearchCV` inside `cross_val_score` is nested cross-validation.
+> - Put the scaler in `make_pipeline(...)` so each fold fits it alone.
+>
+> ### Decide
+> - Rare class: stratify, because shuffled `KFold` left a fold with no positive in 51% of shuffles.
+> - Rows from one entity: group, so a copy of a test row never sits in training.
+> - Data ordered in time: `TimeSeriesSplit`, because shuffled folds ranked two models the wrong way round.
+> - Many settings tried: report the nested score, not the best of them.
+> - Comparing two models: same folds, then the corrected test, not a plain t-test.
+>
+> ### Numbers worth remembering
+> - 3 folds in file order on sorted iris: 0.000; shuffled: 0.967; stratified: 0.973.
+> - The usual 95% bar held the truth in 79% to 82% of draws, at 30 to 200 rows.
+> - The best of 25 settings on noise scored 0.610 against 0.507 nested (+0.103).
+> - Corrected standard error 0.0150 against naive 0.0041: 3.7 times larger.
+> - k = 2 scored 0.918 and k = 10 scored 0.939 on 400 digits; the same model trained on all 400 scored 0.952.
+>
+> ### Traps
+> - `KFold(3)` without shuffling on a sorted file gives 0.000 in every fold.
+> - The spread of the fold scores is not a 95% interval; it is too narrow.
+> - Shuffled folds on a series let a forest copy neighbours: 0.83 ppm shuffled, 5.89 ppm ahead.
+> - 30 folds of 5 flowers give bars of 0.00, 0.20 or 0.40 only.
+> - A plain t-test over repeated folds: p = 0.0001 where the corrected p is 0.2354.
+>
+> ### Before you ship
+> - [ ] Splitter chosen from the data: rare class, groups, time.
+> - [ ] Every learned step is inside the pipeline.
+> - [ ] Same folds and seed for every model compared.
+> - [ ] Mean and spread reported, with the splitter named.
+> - [ ] A final test set kept apart and used once.
+> - [ ] Nested score reported if a search was run.
 
 ## Next
 
