@@ -1,7 +1,7 @@
 # Module 04: Pandas Core: Series, DataFrame, .loc/.iloc, and CSV/Parquet I/O
 
 > **Prerequisites:** [Module 03: NumPy Aggregations, Matrix Ops (@, linalg), and Generator RNG](../03-numpy-linear-algebra-random-and-aggregations/README.md).  
-> **Estimated Reading Time:** 40 minutes  
+> **Estimated Time:** 80 to 100 minutes with the lab and the programs  
 > **Target Audience:** Engineers who load tables into pandas for analysis or model training and need the values that arrive to be the values in the file
 
 > [!TIP]
@@ -12,6 +12,219 @@
 ## Why This Matters
 
 Most data science work starts with `pd.read_csv`, and most of it trusts whatever comes back. A ZIP code of 02134 comes back as the number 2134, a sample id 007 as 7, the country code NA (Namibia) as a missing value, and an identifier like 2310009E13 as 2.31 times ten to the nineteenth. None of these raise an error, and every later step (joins, group counts, a model's features) silently works on the damaged values. Section 3 shows how far this went in genomics, where a decade of published papers carried gene names turned into dates and numbers by type guessing on import.
+
+---
+
+## Build It Up: From Four Cells to a Million Rows
+
+### By Hand: Decide the Type of Each Column
+
+A CSV file is text. Every cell is a string, and `read_csv` has to decide what each column holds. Here is a four-row sample with the kind of identifiers the case study in section 3 is about. The gene symbols are the ones that paper names (*SEPT2*, *MARCH1*, *DEC1*) and *TP53*; the other columns are made up for the exercise.
+
+| gene | clone_id | sample_id | zip | country | expression |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| SEPT2 | 2310009E13 | 007 | 02134 | NA | 12.5 |
+| MARCH1 | 4930430E12 | 008 | 10001 | US | 3.25 |
+| DEC1 | 1110059E24 | 009 | 94103 | IN | *(empty)* |
+| TP53 | 5730409E11 | 010 | 60601 | NA | 0.75 |
+
+The rules are short. A cell is **missing** if it is one of 19 strings (the empty string, `NA`, `N/A`, `NaN`, `null`, `None`, and a dozen others). A column is `int64` if every other cell is a whole number, `float64` if every one is a decimal or exponent number, and text if any cell is neither. A whole-number column with a gap is `float64`, because `int64` has no missing value.
+
+**Pause here.** What type does the `zip` column get, and what is the first ZIP code afterwards?
+
+<details><summary>Check your answer</summary>
+
+Every ZIP code is a whole number, so the column is `int64`, and a number has no leading zero: `02134` becomes **2134**. The same happens to `sample_id` (007 becomes 7), and `clone_id` is `float64` because `2310009E13` is a number in exponent form. In `country`, the two `NA` cells are missing, and the rest of the column is text.
+
+</details>
+
+### The Slow Way: Look at Every Cell
+
+Doing exactly that in a program means visiting each cell and asking what it could be: 4 rows × 6 columns = 24 questions. For a file with a million rows it is 6 million. The program below is the by-hand rule written as a loop; it uses only the standard library, so you can run it here.
+
+```python
+"""By hand, in code: guess the type of every column of a small CSV the way read_csv does, one cell at a time."""
+import csv
+import io
+
+TEXT = """gene,clone_id,sample_id,zip,country,expression
+SEPT2,2310009E13,007,02134,NA,12.5
+MARCH1,4930430E12,008,10001,US,3.25
+DEC1,1110059E24,009,94103,IN,
+TP53,5730409E11,010,60601,NA,0.75
+"""
+MISSING = {"", "NA", "N/A", "NaN", "nan", "null", "NULL", "None", "n/a", "#N/A", "#NA", "<NA>"}  # most of pandas' 19 default markers
+
+
+def kind_of(cell):
+    """The narrowest type one cell could be: int, float or text (None for a missing marker)."""
+    if cell in MISSING:
+        return None
+    try:
+        int(cell)
+        return "int"
+    except ValueError:
+        pass
+    try:
+        float(cell)
+        return "float"
+    except ValueError:
+        return "text"
+
+
+def guess_column(cells):
+    kinds = [kind_of(c) for c in cells]
+    present = [k for k in kinds if k is not None]
+    if "text" in present:
+        return "text"
+    if "float" in present or (present and None in kinds):  # an int column with a gap becomes float
+        return "float"
+    return "int" if present else "float"
+
+
+rows = list(csv.reader(io.StringIO(TEXT)))
+header, body = rows[0], rows[1:]
+looked_at = 0
+for j, name in enumerate(header):
+    cells = [row[j] for row in body]
+    looked_at += len(cells)
+    print(f"{name:10} {cells} -> {guess_column(cells)}")
+print(f"cells looked at: {looked_at} ({len(body)} rows x {len(header)} columns)")
+
+# What the guess does to the values:
+print("\nint('007') =", int("007"), "| float('2310009E13') =", float("2310009E13"), "| float('1110059E24') =", float("1110059E24"))
+print("the cells 'NA' in column country count as missing:", [c in MISSING for c in ("NA", "US", "IN", "NA")])
+```
+
+**Output:**
+
+```text
+gene       ['SEPT2', 'MARCH1', 'DEC1', 'TP53'] -> text
+clone_id   ['2310009E13', '4930430E12', '1110059E24', '5730409E11'] -> float
+sample_id  ['007', '008', '009', '010'] -> int
+zip        ['02134', '10001', '94103', '60601'] -> int
+country    ['NA', 'US', 'IN', 'NA'] -> text
+expression ['12.5', '3.25', '', '0.75'] -> float
+cells looked at: 24 (4 rows x 6 columns)
+
+int('007') = 7 | float('2310009E13') = 2.310009e+19 | float('1110059E24') = 1.110059e+30
+the cells 'NA' in column country count as missing: [True, False, False, True]
+```
+
+The loop reproduces the guess, and it shows what the guess costs: `int('007')` is 7, and `float('2310009E13')` is a number with the letters gone. Nothing in the file said these columns were numbers.
+
+### One Change at a Time: Let pandas Look, Then Tell It What the Columns Are
+
+`pd.read_csv` makes the same decisions in compiled code. The next program repeats the four sample rows 250,000 times to get a file of a million rows (still those identifiers), times the loop against `read_csv`, and then reads the file again with the types declared. The loop and `read_csv` agree on every column: that is the check that the loop really is the same rule.
+
+```python
+"""One change at a time: the cell-by-cell guesser against pd.read_csv, then read_csv with the types declared.
+The file is the four-row sample repeated 250,000 times, so it has a million rows of the same real identifiers."""
+import csv
+import io
+import pathlib
+import tempfile
+import time
+
+import pandas as pd
+
+HEADER = "gene,clone_id,sample_id,zip,country,expression\n"
+BODY = "SEPT2,2310009E13,007,02134,NA,12.5\nMARCH1,4930430E12,008,10001,US,3.25\nDEC1,1110059E24,009,94103,IN,\nTP53,5730409E11,010,60601,NA,0.75\n"
+path = pathlib.Path(tempfile.mkdtemp()) / "samples_big.csv"
+path.write_text(HEADER + BODY * 250_000)
+MISSING = {"", "NA", "N/A", "NaN", "nan", "null", "NULL", "None", "n/a", "#N/A", "#NA", "<NA>"}
+
+
+def kind_of(cell):
+    if cell in MISSING:
+        return None
+    try:
+        int(cell)
+        return "int"
+    except ValueError:
+        pass
+    try:
+        float(cell)
+        return "float"
+    except ValueError:
+        return "text"
+
+
+def slow_guess(p):
+    with open(p, newline="") as f:
+        rows = list(csv.reader(f))
+    header, body = rows[0], rows[1:]
+    out = {}
+    for j, name in enumerate(header):
+        kinds = [kind_of(row[j]) for row in body]
+        present = {k for k in kinds if k is not None}
+        out[name] = "text" if "text" in present else "float" if ("float" in present or None in kinds) else "int"
+    return out, len(body) * len(header)
+
+
+def timed(fn):
+    t0 = time.perf_counter()
+    result = fn()
+    return result, time.perf_counter() - t0
+
+
+(slow, cells), t_slow = timed(lambda: slow_guess(path))
+guessed, t_guess = timed(lambda: pd.read_csv(path))
+TEXT_COLUMNS = ["gene", "clone_id", "sample_id", "zip", "country"]
+declared, t_declared = timed(lambda: pd.read_csv(path, dtype={c: "string" for c in TEXT_COLUMNS} | {"expression": "float64"}, keep_default_na=False, na_values={"expression": [""]}))
+
+print(f"rows: {len(guessed):,}   cells: {cells:,}")
+print(f"{'one cell at a time, in Python':32} {t_slow:5.2f} s")
+print(f"{'pd.read_csv, types guessed':32} {t_guess:5.2f} s")
+print(f"{'pd.read_csv, types declared':32} {t_declared:5.2f} s")
+print()
+dtype_name = {"int64": "int", "float64": "float", "str": "text"}
+print(f"{'column':12} {'my loop':8} {'read_csv':9} {'declared':9}")
+for name in guessed.columns:
+    print(f"{name:12} {slow[name]:8} {str(guessed[name].dtype):9} {str(declared[name].dtype):9}")
+print("\nthe loop and read_csv agree on every column:", all(dtype_name[str(guessed[c].dtype)] == slow[c] for c in guessed.columns))
+```
+
+**Observed output (Python 3.13.14, pandas 3.1.2; times are on this machine):**
+
+```text
+rows: 1,000,000   cells: 6,000,000
+one cell at a time, in Python     3.40 s
+pd.read_csv, types guessed        0.04 s
+pd.read_csv, types declared       0.28 s
+
+column       my loop  read_csv  declared 
+gene         text     str       string   
+clone_id     float    float64   string   
+sample_id    int      int64     string   
+zip          int      int64     string   
+country      text     str       string   
+expression   float    float64   float64  
+
+the loop and read_csv agree on every column: True
+```
+
+![The first data row of the sample file as it is in the file, as the default read_csv returns it, and with types declared. The default read changes clone_id to the float 2.310009e+19, sample_id to 7, zip to 2134 and country NA to NaN. The declared read returns every cell as written.](images/csv-guess-by-column.svg)
+
+*Green cells say what the file says. With default settings four of the five cells of this row are changed; with declared types none is.*
+
+![Reading a million-row file on this machine took 3.40 seconds with a Python loop over every cell, 0.04 seconds with read_csv guessing the types, and 0.28 seconds with read_csv with the types declared.](images/read-cost.svg)
+
+*The guessing read is the fastest and returns damaged values for these columns. Declaring the types costs more than guessing, 0.28 s against 0.04 s here, and returns every cell as written: the price of correct values, paid once. A Python loop over the cells is far slower than either.*
+
+### Try It: What Does `read_csv` Make of This Column?
+
+Pick a column of the sample, or type your own cells separated by commas. The table shows what pandas holds for each cell and which cells no longer say what the file said. Two switches change the read: declaring the column as `string`, and `keep_default_na=False`. The rules are those of this section, checked against pandas 3.1.2 on 92 combinations of column and setting; spaces around a value, thousands separators, infinity and dates are not modelled.
+
+<!-- play: csv-guess-lab -->
+
+Things to try:
+
+- **`sample_id`, guessed.** The dtype is `int64` and all four cells change: 007 becomes 7. Switch the types to declared and none changes.
+- **`country`.** With the defaults, the two `NA` cells become missing. Switch the strings to "kept as text" (`keep_default_na=False`) and they stay `NA`; the dtype is `str` and nothing changed.
+- **`expression`.** The empty cell is read as missing and the column is `float64`. Now switch the strings to "kept as text": the empty cell becomes an empty string, so the whole column is text, and the numbers 12.5 and 3.25 are strings. This is the case in the last question of the quiz.
+- **`flag`.** TRUE and FALSE with an empty cell give `object`, a column of mixed Python values. Delete the last cell and it becomes `bool`.
+- **Your own cells.** Try `9223372036854775807, 1`, then `9223372036854775808, 1` (`uint64`) and `12345678901234567890123, 1` (text kept, dtype `object`). End a list with a comma to add an empty cell.
 
 ---
 
@@ -606,7 +819,7 @@ What to notice:
 
 ---
 
-## 5. Practical Hands-On Verification Workflows (Python 3.13 + pandas 3.1.1)
+## 5. Practical Hands-On Verification Workflows (Python 3.13 + pandas 3.1.2)
 
 ### Workflow 1: Alignment, `.loc` and `.iloc`, and Copy-on-Write
 
@@ -656,10 +869,10 @@ for label, n in (("five rows", 5), ("a million rows", 1_000_000)):
     print(f"  smaller for {label}: {winner}")
 ```
 
-**Observed Output:**
+**Observed Output (pandas 3.1.2, re-run for this revision):**
 
 ```text
-pandas 3.1.1
+pandas 3.1.2
 
 == 1. arithmetic aligns on the index, not on position ==
 apples     NaN
@@ -683,7 +896,7 @@ dates      NaN
 == 4. what pandas 3 stores ==
 customer        str
 amount      float64
-  a million city names as str     :  12.4 MB
+  a million city names as str     :  53.4 MB
   a million city names as category:   1.0 MB
   smaller for five rows: str
   smaller for a million rows: category
@@ -692,7 +905,7 @@ amount      float64
 - **Alignment:** adding two Series matched `bread` with `bread` and `cheese` with `cheese`; `apples` and `dates`, present on one side only, became NaN. `add(..., fill_value=0)` treats the missing side as 0. If you meant a positional sum, say so with `.to_numpy()`.
 - **`.loc[101:103]` returned three rows; `.iloc[0:2]` returned two.** With the integer labels `[2, 1, 0]`, `countdown[0]` was `'a'` (the label 0) while `countdown.iloc[0]` was `'c'` (the first position).
 - **The chained assignment did nothing** and raised `ChainedAssignmentError`; the single `.loc` call changed the three rows above 50.
-- **Strings are `str` in pandas 3.** For a million city names with five distinct values, `category` took 1.0 MB against 12.4 MB; for five rows, plain `str` was smaller. Use `category` for long columns with few distinct values.
+- **Strings are `str` in pandas 3.** For a million city names with five distinct values, `category` took 1.0 MB against 53.4 MB for `str` in this run; for five rows, plain `str` was smaller. Use `category` for long columns with few distinct values. The size of `str` depends on how it is stored: this run had no `pyarrow` installed, so the strings were Python objects. An earlier run of the same program with `pyarrow` installed (pandas 3.1.1) gave 12.4 MB for `str`; `category` was 1.0 MB in both.
 
 ### Workflow 2: What `read_csv` Guesses, and How to Stop It
 
@@ -839,7 +1052,7 @@ print(f"  columns=['city', 'amount']:            {two_columns.shape}  {t_columns
 print(f"  ... and filters=[('city', '==', 'Lima')]: {lima.shape}  {t_filter:5.2f} s")
 ```
 
-**Observed Output (times vary by machine):**
+**Observed Output (times vary by machine; this program was not re-run in the revision: it needs `pyarrow`, which was not installed, so the output below is from the earlier run with pandas 3.1.1):**
 
 ```text
 == 1. size and time (times vary by machine) ==
@@ -868,6 +1081,198 @@ print(f"  ... and filters=[('city', '==', 'Lima')]: {lima.shape}  {t_filter:5.2f
 - **Read time:** the untyped CSV read was the fastest read on this machine (0.04 s), but it returned the wrong types. Reading the CSV with the types declared, the only fair comparison, took 0.45 s against 0.08 s for Parquet.
 - **Column and row selection:** reading two columns, and then only the Lima rows of them (199,230 rows), took a hundredth of a second or two.
 
+### Workflow 4: Real Tables Through a CSV File
+
+The three tables that ship with scikit-learn: *diabetes* (442 patients, Efron, Hastie, Johnstone and Tibshirani, 2004), *wine* (178 wines, three cultivars) and *iris* (150 flowers). Each is written to CSV and read back with the defaults, then the diabetes table is used for two traps: the index written by accident, and an integer column with a gap. (The `sex` column of the diabetes table is stored as `float64`, holding 1.0 and 2.0; the program casts it to `Int64` first, and blanks three cells to make the gap.)
+
+```python
+"""Real tables through a CSV file and back: the diabetes, wine and iris tables that ship with scikit-learn.
+What survives, what the extra index column does, and what a gap does to an integer column."""
+import io
+
+import numpy as np
+import pandas as pd
+from sklearn.datasets import load_diabetes, load_iris, load_wine
+
+print("pandas", pd.__version__)
+tables = {
+    "diabetes (442 x 11)": load_diabetes(scaled=False, as_frame=True).frame,
+    "wine (178 x 14)": load_wine(as_frame=True).frame,
+    "iris (150 x 5)": load_iris(as_frame=True).frame,
+}
+
+print("\n== 1. write to CSV and read back with the defaults ==")
+for name, frame in tables.items():
+    text = frame.to_csv(index=False)
+    back = pd.read_csv(io.StringIO(text))
+    same_dtypes = (back.dtypes == frame.dtypes).all()
+    exact = np.array_equal(back.to_numpy(dtype=float), frame.to_numpy(dtype=float))
+    changed = [c for c in frame.columns if back[c].dtype != frame[c].dtype]
+    print(f"  {name:20} {len(text):7,} bytes   same dtypes: {same_dtypes}   values bit-for-bit equal: {exact}   dtype changed: {changed}")
+
+print("\n== 2. the index written by accident ==")
+diabetes = tables["diabetes (442 x 11)"]
+with_index = pd.read_csv(io.StringIO(diabetes.to_csv()))
+print("  columns:", list(with_index.columns[:3]), "...", "| shape", with_index.shape, "against", diabetes.shape)
+print("  first values of the extra column:", with_index.iloc[:5, 0].tolist())
+print("  after to_csv(index=False):", pd.read_csv(io.StringIO(diabetes.to_csv(index=False))).shape)
+
+print("\n== 3. an integer column with a gap ==")
+part = diabetes[["age", "sex"]].astype({"age": "int64", "sex": "Int64"})
+print("  dtypes after casting the whole numbers:", dict(part.dtypes.astype(str)))
+part.loc[[3, 10, 200], "sex"] = pd.NA
+text = part.to_csv(index=False)
+print("  rows 3, 10 and 200 of the file:", [text.splitlines()[1 + i] for i in (3, 10, 200)])
+default = pd.read_csv(io.StringIO(text))
+nullable = pd.read_csv(io.StringIO(text), dtype={"sex": "Int64"})
+print("  read with the defaults:", default["sex"].dtype, "| first values", default["sex"].head(5).tolist())
+print("  read with dtype Int64 :", nullable["sex"].dtype, "| first values", nullable["sex"].head(5).tolist(), "| missing:", int(nullable["sex"].isna().sum()))
+counts = nullable["sex"].value_counts(dropna=False)
+print("  counts, Int64:", {str(k): int(v) for k, v in counts.items()})
+```
+
+**Observed output (Python 3.13.14, pandas 3.1.2, scikit-learn 1.10):**
+
+```text
+pandas 3.1.2
+
+== 1. write to CSV and read back with the defaults ==
+  diabetes (442 x 11)   26,120 bytes   same dtypes: True   values bit-for-bit equal: True   dtype changed: []
+  wine (178 x 14)       12,440 bytes   same dtypes: True   values bit-for-bit equal: True   dtype changed: []
+  iris (150 x 5)         2,928 bytes   same dtypes: True   values bit-for-bit equal: True   dtype changed: []
+
+== 2. the index written by accident ==
+  columns: ['Unnamed: 0', 'age', 'sex'] ... | shape (442, 12) against (442, 11)
+  first values of the extra column: [0, 1, 2, 3, 4]
+  after to_csv(index=False): (442, 11)
+
+== 3. an integer column with a gap ==
+  dtypes after casting the whole numbers: {'age': 'int64', 'sex': 'Int64'}
+  rows 3, 10 and 200 of the file: ['24,', '22,', '64,']
+  read with the defaults: float64 | first values [2.0, 1.0, 2.0, nan, 1.0]
+  read with dtype Int64 : Int64 | first values [2, 1, 2, <NA>, 1] | missing: 3
+  counts, Int64: {'1': 232, '2': 207, '<NA>': 3}
+```
+
+- **A clean table survives a CSV round trip.** All three tables came back with the same dtypes and bit-for-bit equal values. The lesson of this module is therefore not that CSV is always lossy: numbers written by pandas read back exactly here. The damage in sections 3 and 4 comes from identifiers and markers, which are not numbers.
+- **`to_csv()` writes the index.** Reading it back gave a column named `Unnamed: 0` holding 0, 1, 2, 3, 4 ..., and 12 columns instead of 11. Pass `index=False`.
+- **A gap makes integers floats.** The file held `24,` for patient 3, with nothing after the comma; the default read gave `float64` with 2.0, 1.0, 2.0, nan, 1.0. Declared as `Int64` it gave 2, 1, 2, `<NA>`, 1, three missing values, and the counts 232, 207 and 3.
+
+### Workflow 5: Row Labels, Row Positions and Alignment on 442 Patients
+
+```python
+"""Row numbers against row labels, and alignment, on the 442 real patients of scikit-learn's diabetes table."""
+import warnings
+
+import pandas as pd
+from sklearn.datasets import load_diabetes
+
+print("pandas", pd.__version__)
+diabetes = load_diabetes(scaled=False, as_frame=True).frame  # columns age, sex, bmi, ..., target (disease progression)
+print("rows:", len(diabetes), "| index:", diabetes.index.min(), "to", diabetes.index.max())
+
+print("\n== 1. by hand: the first six patients, sorted by bmi (lowest first) ==")
+six = diabetes.loc[:5, ["age", "bmi"]]
+print(six.to_string())
+ranked = six.sort_values("bmi")
+print(ranked.to_string())
+print("  index after sorting:", ranked.index.tolist())
+print("  ranked.iloc[0] is patient", ranked.iloc[0].name, "| ranked.loc[0] is patient", ranked.loc[0].name)
+print("  ranked.iloc[0:3] has patients", ranked.iloc[0:3].index.tolist(), "| ranked.loc[0:3] has patients", ranked.loc[0:3].index.tolist())
+print("  ranked['bmi'][0] =", ranked["bmi"][0], "(the label 0)", "| ranked['bmi'].iloc[0] =", ranked["bmi"].iloc[0])
+
+print("\n== 2. the same slip on all 442 patients ==")
+by_bmi = diabetes.sort_values("bmi", ascending=False)
+top5_position = by_bmi.iloc[:5]
+top5_label = by_bmi.loc[:4]
+print("  the five highest bmi, by position: patients", top5_position.index.tolist(), "| mean target", round(float(top5_position["target"].mean()), 1))
+print("  by_bmi.loc[:4] returns", len(top5_label), "rows, the first", top5_label.index[0], "and the last", top5_label.index[-1], "| mean target", round(float(top5_label["target"].mean()), 1))
+print("  position of patient 4 in the sorted table:", int(by_bmi.index.get_loc(4)))
+by_bmi = by_bmi.reset_index(drop=True)
+print("  after reset_index(drop=True), .loc[:4] has", len(by_bmi.loc[:4]), "rows again")
+
+print("\n== 3. alignment on real labels ==")
+bmi = diabetes["bmi"]
+group1, group2 = bmi[diabetes["sex"] == 1], bmi[diabetes["sex"] == 2]
+print("  group sizes (sex 1, sex 2):", len(group1), len(group2), "| mean bmi:", round(float(group1.mean()), 3), round(float(group2.mean()), 3))
+gap = group1 - group2
+print("  group 1 - group 2, aligned on patient numbers:", len(gap), "rows,", int(gap.isna().sum()), "of them NaN, nothing else:", int(gap.notna().sum()), "values")
+n = min(len(group1), len(group2))
+by_position = group1.to_numpy()[:n] - group2.to_numpy()[:n]
+print("  by position (pairs two unrelated patients):", n, "values, mean", round(float(by_position.mean()), 3))
+print("  the comparison you meant (difference of the means):", round(float(group1.mean() - group2.mean()), 3))
+shared = group1.index.intersection(group2.index)
+print("  patient numbers present in both groups:", len(shared))
+
+print("\n== 4. what s[0] means in pandas 3 ==")
+named = pd.Series([10, 20, 30], index=["a", "b", "c"])
+try:
+    named[0]
+    print("  named[0] ->", named[0])
+except (KeyError, TypeError) as err:
+    print("  named[0] raised", type(err).__name__)
+print("  named.iloc[0] ->", named.iloc[0])
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    first = ranked["bmi"][0]
+print("  warnings on ranked['bmi'][0]:", [w.category.__name__ for w in caught] or "none")
+```
+
+**Observed output (Python 3.13.14, pandas 3.1.2, scikit-learn 1.10):**
+
+```text
+pandas 3.1.2
+rows: 442 | index: 0 to 441
+
+== 1. by hand: the first six patients, sorted by bmi (lowest first) ==
+    age   bmi
+0  59.0  32.1
+1  48.0  21.6
+2  72.0  30.5
+3  24.0  25.3
+4  50.0  23.0
+5  23.0  22.6
+    age   bmi
+1  48.0  21.6
+5  23.0  22.6
+4  50.0  23.0
+3  24.0  25.3
+2  72.0  30.5
+0  59.0  32.1
+  index after sorting: [1, 5, 4, 3, 2, 0]
+  ranked.iloc[0] is patient 1 | ranked.loc[0] is patient 0
+  ranked.iloc[0:3] has patients [1, 5, 4] | ranked.loc[0:3] has patients []
+  ranked['bmi'][0] = 32.1 (the label 0) | ranked['bmi'].iloc[0] = 21.6
+
+== 2. the same slip on all 442 patients ==
+  the five highest bmi, by position: patients [367, 256, 366, 145, 262] | mean target 277.6
+  by_bmi.loc[:4] returns 339 rows, the first 367 and the last 4 | mean target 167.3
+  position of patient 4 in the sorted table: 338
+  after reset_index(drop=True), .loc[:4] has 5 rows again
+
+== 3. alignment on real labels ==
+  group sizes (sex 1, sex 2): 235 207 | mean bmi: 26.011 26.79
+  group 1 - group 2, aligned on patient numbers: 442 rows, 442 of them NaN, nothing else: 0 values
+  by position (pairs two unrelated patients): 207 values, mean -0.85
+  the comparison you meant (difference of the means): -0.78
+  patient numbers present in both groups: 0
+
+== 4. what s[0] means in pandas 3 ==
+  named[0] raised KeyError
+  named.iloc[0] -> 10
+  warnings on ranked['bmi'][0]: none
+```
+
+![Six diabetes patients sorted by bmi, lowest first, with labels 1, 5, 4, 3, 2, 0 at positions 0 to 5. iloc with 0 gives patient 1; loc with 0 gives patient 0, at position 5. A position slice 0 to 3 gives patients 1, 5 and 4; the label slice 0 to 3 gives no rows, because label 0 comes after label 3.](images/loc-iloc-after-sort.svg)
+
+![The 442 patient numbers drawn once for 235 patients with sex 1 and once for 207 with sex 2. No patient number is in both groups, so subtracting one group's bmi Series from the other gives 442 rows, all NaN.](images/groups-share-no-labels.svg)
+
+- **Sorting moves the rows and keeps the labels.** After `sort_values`, position 0 held patient 1 and label 0 sat at position 5. `ranked.iloc[0]` was patient 1 and `ranked.loc[0]` was patient 0. `ranked['bmi'][0]` was 32.1, the label 0, with no warning, while `.iloc[0]` was 21.6.
+- **A label slice follows the rows.** `ranked.loc[0:3]` is empty: it runs from the row labelled 0 to the row labelled 3, and 0 comes after 3. `.iloc[0:3]` gave three rows.
+- **On all 442 patients the slip changes the answer.** The five highest bmi by position gave a mean `target` of 277.6. `by_bmi.loc[:4]`, meant as "the first five", returned 339 rows (from patient 367 to patient 4, which sits at position 338) with a mean `target` of 167.3. After `reset_index(drop=True)` the labels are positions again and `.loc[:4]` returns 5 rows.
+- **Alignment can leave nothing.** The patients with `sex` 1 (235) and with `sex` 2 (207) have different patient numbers, so `group1 - group2` aligned on labels gave 442 rows and all 442 were NaN. Subtracting by position instead paired 207 unrelated patients and gave a mean of -0.85. The comparison that was meant, the difference of the group means, is -0.78.
+- **In pandas 3, `s[0]` is a label.** On a Series indexed `a`, `b`, `c`, `named[0]` raised `KeyError`; `.iloc[0]` gave 10.
+
 ---
 
 ## 6. Hands-On Exercises and Independent Challenge
@@ -878,17 +1283,23 @@ print(f"  ... and filters=[('city', '==', 'Lima')]: {lima.shape}  {t_filter:5.2f
 2. **Fix the assignment.** Rewrite `df[df["status"] == "late"]["fee"] = 5` so that it works in pandas 3.
 3. **Read a product file.** A CSV has columns `sku` (values like `00123`, `4E10`), `region` (`NA` for North America, `EU`, `APAC`), `price` and `launched` (dates). Write the `read_csv` call.
 4. **Choose a format.** A daily job writes a 30-column table that three later jobs read, each using 4 columns. Which format, and why?
+5. **Slice after a sort.** In Workflow 5, `ranked` holds patients 1, 5, 4, 3, 2, 0 in that order. What do `ranked.loc[1:4]` and `ranked.iloc[1:4]` return?
+6. **Predict the type.** The cells `1, 2, 3` and a fourth cell `null` are read with the defaults. What is the dtype, and what is the first value? With `keep_default_na=False`?
 
 <details><summary>Answers</summary>
 
 1. `x: 31, y: 22, z: 13`: values are matched by label, so the order of `b` does not matter.
 2. `df.loc[df["status"] == "late", "fee"] = 5`.
 3. ```python
+   import pandas as pd
+
    pd.read_csv(path, dtype={"sku": "string", "region": "string", "price": "float64"},
                keep_default_na=False, na_values={"price": [""]}, parse_dates=["launched"])
    ```
    Without `dtype`, `sku` would lose leading zeros, or become a float if every value looked numeric; without `keep_default_na=False`, North America would be missing.
 4. Parquet: the types survive, the file is smaller, and each job reads only its 4 columns instead of parsing all 30.
+5. `.loc[1:4]` returns patients 1, 5 and 4 (from the row labelled 1, at position 0, to the row labelled 4, at position 2, end included); `.iloc[1:4]` returns positions 1, 2 and 3, which are patients 5, 4 and 3 (end excluded). The two agree only when the labels are the positions.
+6. `float64` and 1.0, because `null` is missing and an `int64` column cannot hold a missing value. With `keep_default_na=False` the fourth cell is the text `null`, so the whole column is text and the first value is the string `"1"` (the lab shows both cases).
 
 </details>
 
@@ -997,6 +1408,11 @@ A missing value cannot be stored in `int64`, so a column of integers with gaps i
 - [pandas: `read_csv`](https://pandas.pydata.org/docs/reference/api/pandas.read_csv.html) — `dtype`, `na_values`, `keep_default_na` and `parse_dates`.
 - [pandas: Migration guides](https://pandas.pydata.org/docs/user_guide/migration.html) — Copy-on-Write and the new default string dtype in pandas 3.0.
 - [pandas: `read_parquet`](https://pandas.pydata.org/docs/reference/api/pandas.read_parquet.html) — `columns` and `filters`.
+- [pandas: Indexing and selecting data](https://pandas.pydata.org/docs/user_guide/indexing.html) — `.loc`, `.iloc` and label slices.
+- [pandas: Working with missing data](https://pandas.pydata.org/docs/user_guide/missing_data.html) — `NaN`, `NA` and the nullable dtypes.
+- [scikit-learn: `load_diabetes`](https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_diabetes.html) — the 442-patient table of Workflows 4 and 5 (`scaled=False` gives the raw values).
+- [Efron, Hastie, Johnstone and Tibshirani, "Least Angle Regression", Annals of Statistics 32(2) (2004)](https://arxiv.org/abs/math/0406456) — the source of the diabetes data.
+- [scikit-learn: `load_wine`](https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_wine.html) and [`load_iris`](https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_iris.html) — the other two tables of Workflow 4.
 
 ## Next
 
