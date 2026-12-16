@@ -1,7 +1,7 @@
 # Module 06: Probability Calibration (Platt, Isotonic) and Error Analysis
 
 > **Prerequisites:** [Module 05: Evaluation Metrics](../05-evaluation-metrics-regression-and-classification/README.md) and [Module 03: Cross-Validation](../03-cross-validation-k-fold-stratified-and-time-based/README.md).  
-> **Estimated Reading Time:** 45 minutes  
+> **Estimated Time:** 100-120 minutes with the lab and the programs  
 > **Target Audience:** ML engineers and data scientists whose model's probabilities feed a decision (a price, a threshold, a ranking mixed with costs), and anyone who must explain where a model fails
 
 > [!TIP]
@@ -14,6 +14,212 @@
 Many systems use a model's output as a number, not only as an order: an expected loss is probability times amount, a bid is probability times value, a threshold is chosen from costs (Module 05), and an alert says "87% likely". All of those break if 0.87 does not mean 87%. Ranking metrics such as ROC AUC cannot tell you this, because a model can rank perfectly and still be badly over-confident.
 
 The second half of the module is about what to do after the metric: **error analysis**. An overall accuracy of 75% can be 79% on two segments and a coin flip on the third. Finding that is the most direct route to the next improvement, and missing it is how a model that "passed evaluation" harms one group of users.
+
+## Build It Up: Is 0.83 Really 83%?
+
+### By Hand: Ten Patients
+
+Real data: the diabetes data set that ships with scikit-learn, 442 patients with ten baseline measurements each and a measure of how their disease had progressed a year later (the data of Efron, Hastie, Johnstone and Tibshirani, "Least Angle Regression", 2004). The question here is "is the progression at least 140?", which is true for 50.5% of the patients. A naive Bayes model was trained on 150 patients and gives every other patient a probability. These are its answers for the first ten of 146 patients it had never seen, next to what happened:
+
+| Patient | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Score | 0.013 | 0.063 | 0.023 | 0.002 | 0.004 | 0.918 | 0.017 | 0.083 | 0.825 | 0.888 |
+| Happened | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 | 0 | 1 |
+
+**Pause here.** On paper: (1) the **Brier score** of these ten, the mean of (score - what happened) squared, and which patients contribute most of it; (2) patient 8 was given 0.083 and did have a progression of at least 140. Was the model wrong about that patient?
+
+<details><summary>Check your answer</summary>
+
+(1) The ten squares add up to 1.5458, so the Brier score is **0.1546**. Two patients, the 0.083 who was positive (0.8409) and the 0.825 who was not (0.6806), make up **98.4%** of the sum: the other eight are nearly free. (2) One patient cannot say. A probability of 0.083 claims that about one in twelve patients scored like this is positive; seeing one such patient be positive is what a correct model does one time in twelve. A probability is a claim about a **group**, and the only way to check it is to gather many patients with similar scores and count.
+
+</details>
+
+### The Slow Way: A Table Over All 146 Patients
+
+The direct way is to do exactly that: sort all 146 test patients into ten bins by score and count the share that were positive in each (the **reliability table** of section 1). It needs nothing but a loop. What it costs is data: bins in the middle hold two patients each, so a share of 1.000 or 0.000 there means nothing, and the number you finally report, the expected calibration error, changes when you cut the bins differently.
+
+### One Change at a Time: Fit a Sigmoid on Other Patients
+
+The one change is a second small model, fitted on **146 different patients** that the first model never trained on: Platt scaling, a sigmoid with two parameters that maps the raw score to a probability. The program uses the standard library only, so you can run it here. It prints all three steps.
+
+```python
+"""Calibration by hand, then by loop, then by one change. Real data: the diabetes data set that ships with scikit-learn (442 patients), with the question
+'is the disease progression a year later at least 140?' (half say yes). A naive Bayes model was trained on 150 patients; below are its probabilities
+for 146 patients it did not train on (to calibrate on) and 146 more (to test on), rounded to 3 decimals, with what really happened (1 or 0)."""
+import math
+
+CAL_SCORE = [
+    0.057, 0.871, 0.825, 0.470, 0.173, 0.183, 0.007, 0.999, 0.714, 0.001, 0.807, 0.868, 0.089, 0.182, 0.839, 0.979, 0.491, 0.937, 0.989, 0.507, 0.699,
+    0.003, 0.230, 0.004, 1.000, 0.850, 0.988, 0.000, 0.319, 0.034, 0.986, 0.003, 0.036, 0.055, 0.005, 0.660, 0.425, 0.619, 0.664, 0.818, 0.029, 0.882,
+    0.512, 0.067, 0.993, 1.000, 0.992, 0.067, 0.602, 0.003, 0.286, 0.001, 0.993, 0.887, 1.000, 0.001, 0.982, 0.001, 0.001, 0.651, 0.991, 0.998, 0.502,
+    0.144, 0.978, 0.161, 0.215, 0.995, 0.411, 0.998, 0.059, 0.111, 0.003, 0.000, 0.971, 0.995, 0.211, 0.983, 0.155, 0.009, 0.003, 0.924, 0.980, 0.589,
+    0.985, 0.097, 0.392, 0.002, 0.941, 0.332, 0.078, 0.951, 0.808, 0.990, 0.984, 0.974, 0.010, 0.025, 0.879, 1.000, 0.011, 0.985, 0.998, 0.898, 0.207,
+    0.750, 0.498, 0.169, 0.961, 0.073, 0.520, 0.307, 0.294, 1.000, 0.057, 0.997, 0.993, 0.162, 0.088, 0.991, 0.143, 0.930, 0.888, 0.011, 0.034, 0.004,
+    0.006, 0.939, 0.989, 0.242, 0.045, 0.016, 0.010, 0.003, 0.220, 0.873, 0.592, 0.831, 0.002, 0.292, 0.166, 0.982, 0.000, 0.170, 0.000, 0.965,
+]
+CAL_LABEL = "10110011001001100110001011001110111101011101011010001110100101011010110101111101010010001111111100110110000000001101100101101001000000010100011001"
+TEST_SCORE = [
+    0.013, 0.063, 0.023, 0.002, 0.004, 0.918, 0.017, 0.083, 0.825, 0.888, 0.263, 0.119, 0.977, 0.006, 0.999, 0.999, 0.017, 0.942, 0.993, 0.970, 0.994,
+    0.137, 0.296, 0.427, 0.010, 0.094, 0.002, 0.775, 0.998, 0.052, 0.001, 0.073, 0.002, 0.144, 0.031, 0.997, 0.995, 0.998, 0.001, 1.000, 0.003, 0.779,
+    0.948, 1.000, 0.001, 1.000, 0.936, 0.020, 0.042, 0.609, 0.135, 0.989, 0.997, 0.999, 1.000, 0.498, 0.736, 0.042, 0.997, 0.968, 0.003, 1.000, 0.999,
+    0.021, 0.000, 0.001, 0.018, 0.965, 0.997, 0.876, 0.008, 0.948, 0.254, 0.972, 0.996, 1.000, 0.911, 0.001, 0.001, 0.989, 0.957, 0.979, 1.000, 0.732,
+    0.216, 1.000, 0.001, 0.953, 0.860, 1.000, 0.212, 0.711, 0.754, 0.626, 0.000, 0.990, 0.109, 0.191, 0.082, 0.837, 0.138, 0.904, 0.227, 0.078, 0.839,
+    0.865, 0.932, 0.048, 0.005, 0.839, 0.547, 0.983, 0.184, 0.081, 0.243, 0.035, 0.995, 0.005, 0.043, 0.995, 0.001, 1.000, 0.060, 0.758, 0.999, 0.979,
+    0.777, 0.044, 0.002, 0.983, 0.940, 0.826, 0.812, 0.006, 0.974, 0.894, 0.000, 0.860, 0.000, 0.931, 0.248, 0.892, 0.592, 0.829, 0.009, 0.998,
+]
+TEST_LABEL = "00000101010011110111101010011000001111011001011000011111110101110000110111111001101001001101100111111110100000100000100101011110010000100000001101"
+cal = [(s, int(c)) for s, c in zip(CAL_SCORE, CAL_LABEL)]
+test = [(s, int(c)) for s, c in zip(TEST_SCORE, TEST_LABEL)]
+
+print("== by hand: the first ten test patients ==")
+print(f"{'score':>7} {'happened':>9} {'(score - happened) squared':>27}")
+total = 0.0
+for score, label in test[:10]:
+    total += (score - label) ** 2
+    print(f"{score:>7.3f} {label:>9} {(score - label) ** 2:>27.4f}")
+print(f"mean of the ten squares (their Brier score): {total / 10:.4f}")
+squares = sorted(((score - label) ** 2 for score, label in test[:10]), reverse=True)
+print(f"the two largest squares, {squares[0]:.4f} and {squares[1]:.4f}, are {(squares[0] + squares[1]) / total:.1%} of the sum {total:.4f}")
+sure = [(score, label) for score, label in test[:10] if score >= 0.9 or score <= 0.1]
+print(f"{len(sure)} of the ten are 'sure' (score at least 0.9 or at most 0.1); the model was right about {sum((score >= 0.5) == (label == 1) for score, label in sure)} of them")
+
+
+def reliability(rows, bins=10):
+    table = [[0, 0.0, 0] for _ in range(bins)]
+    for score, label in rows:
+        cell = table[min(bins - 1, int(score * bins))]
+        cell[0] += 1
+        cell[1] += score
+        cell[2] += label
+    return table
+
+
+def ece(rows, bins=10):
+    return sum(c / len(rows) * abs(s / c - y / c) for c, s, y in reliability(rows, bins) if c)
+
+
+def brier(rows):
+    return sum((s - y) ** 2 for s, y in rows) / len(rows)
+
+
+print()
+print("== the slow way: a reliability table over all 146 test patients ==")
+print(f"{'bin':>9} {'n':>4} {'mean score':>11} {'share positive':>15} {'gap':>7} {'+/-':>6}")
+for index, (count, predicted, positive) in enumerate(reliability(test)):
+    if count:
+        share = positive / count
+        print(f"{index / 10:>4.1f}-{(index + 1) / 10:<4.1f} {count:>4} {predicted / count:>11.3f} {share:>15.3f} {predicted / count - share:>+7.3f} {math.sqrt(max(share * (1 - share), 0.01) / count):>6.3f}")
+print("(+/- is one standard error of the share positive in that bin: sqrt(share x (1 - share) / n), with at least 0.01 under the root)")
+print(f"ECE with 5, 10 and 20 equal-width bins: {ece(test, 5):.4f}, {ece(test, 10):.4f}, {ece(test, 20):.4f}")
+
+
+def sigmoid(x):
+    return 1.0 / (1.0 + math.exp(-x))
+
+
+def fit_platt(rows):
+    """Newton's method on a and b in sigmoid(a x score + b); a tiny ridge keeps the step finite when the scores are nearly separable."""
+    a = b = 0.0
+    for _ in range(50):
+        ga = gb = haa = hab = hbb = 0.0
+        for score, label in rows:
+            p = sigmoid(a * score + b)
+            w = p * (1.0 - p)
+            ga += (p - label) * score
+            gb += p - label
+            haa += w * score * score
+            hab += w * score
+            hbb += w
+        haa += 1e-9
+        hbb += 1e-9
+        det = haa * hbb - hab * hab
+        a, b = a - (hbb * ga - hab * gb) / det, b - (haa * gb - hab * ga) / det
+    return a, b
+
+
+print()
+print("== one change: fit a sigmoid on the 146 calibration patients, apply it to the 146 test patients ==")
+a, b = fit_platt(cal)
+platt = [(sigmoid(a * s + b), y) for s, y in test]
+print(f"Platt scaling: a = {a:.3f}, b = {b:.3f}")
+print(f"{'':>10} {'Brier':>7} {'ECE 5':>7} {'ECE 10':>7} {'ECE 20':>7} {'highest score':>14}")
+for name, rows in (("raw", test), ("calibrated", platt)):
+    print(f"{name:>10} {brier(rows):>7.4f} {ece(rows, 5):>7.4f} {ece(rows, 10):>7.4f} {ece(rows, 20):>7.4f} {max(s for s, _ in rows):>14.3f}")
+pairs = sorted(zip([s for s, _ in test], [s for s, _ in platt]))
+print(f"the order of the patients by score is kept: {all(x[1] <= y[1] for x, y in zip(pairs, pairs[1:]))}")
+print(f"errors at a threshold of 0.5: raw {sum((s >= 0.5) != (y == 1) for s, y in test)}, calibrated {sum((s >= 0.5) != (y == 1) for s, y in platt)} of 146")
+```
+
+**Observed output (Python 3.13.14):**
+
+```text
+== by hand: the first ten test patients ==
+  score  happened  (score - happened) squared
+  0.013         0                      0.0002
+  0.063         0                      0.0040
+  0.023         0                      0.0005
+  0.002         0                      0.0000
+  0.004         0                      0.0000
+  0.918         1                      0.0067
+  0.017         0                      0.0003
+  0.083         1                      0.8409
+  0.825         0                      0.6806
+  0.888         1                      0.0125
+mean of the ten squares (their Brier score): 0.1546
+the two largest squares, 0.8409 and 0.6806, are 98.4% of the sum 1.5458
+8 of the ten are 'sure' (score at least 0.9 or at most 0.1); the model was right about 7 of them
+
+== the slow way: a reliability table over all 146 test patients ==
+      bin    n  mean score  share positive     gap    +/-
+ 0.0-0.1    49       0.024           0.163  -0.140  0.053
+ 0.1-0.2     8       0.145           0.375  -0.230  0.171
+ 0.2-0.3     8       0.245           0.375  -0.130  0.171
+ 0.4-0.5     2       0.463           0.500  -0.037  0.354
+ 0.5-0.6     2       0.570           1.000  -0.430  0.071
+ 0.6-0.7     2       0.617           0.000  +0.617  0.071
+ 0.7-0.8     8       0.753           0.750  +0.003  0.153
+ 0.8-0.9    14       0.853           0.429  +0.424  0.132
+ 0.9-1.0    53       0.979           0.830  +0.149  0.052
+(+/- is one standard error of the share positive in that bin: sqrt(share x (1 - share) / n), with at least 0.01 under the root)
+ECE with 5, 10 and 20 equal-width bins: 0.1763, 0.1763, 0.1863
+
+== one change: fit a sigmoid on the 146 calibration patients, apply it to the 146 test patients ==
+Platt scaling: a = 2.385, b = -1.129
+             Brier   ECE 5  ECE 10  ECE 20  highest score
+       raw  0.1992  0.1763  0.1763  0.1863          1.000
+calibrated  0.1776  0.0291  0.0503  0.1016          0.778
+the order of the patients by score is kept: True
+errors at a threshold of 0.5: raw 36, calibrated 35 of 146
+```
+
+![Left: the mapping from raw naive Bayes score to calibrated probability for Platt scaling and isotonic regression, with the 146 calibration patients in 10 bins. Right: reliability of the 146 test patients in 5 bins; the expected calibration error is 0.176 for the raw scores, 0.029 after Platt scaling and 0.061 after isotonic regression.](images/two-calibrators.svg)
+
+*What the two calibrators do to naive Bayes (figure script `m01_06_calibration.py`).*
+
+What to read in the output:
+
+- **Ten patients cannot check a probability.** Their Brier score is 0.1546, and 98.4% of it comes from two patients.
+- **The raw scores are over-confident at both ends.** In the 0.9 to 1.0 bin the mean score is 0.979 but the share positive is 0.830; in the 0.0 to 0.1 bin the mean is 0.024 and the share positive 0.163. Three middle bins hold 2 patients each, and their shares positive (0.500, 1.000, 0.000) swing from one extreme to the other: two patients decide each of them.
+- **The fitted sigmoid is a = 2.385, b = -1.129,** so the highest raw score, 1.000, becomes **0.778**. The Brier score falls from 0.1992 to 0.1776, the ECE from 0.1763 to 0.0503 with 10 bins, and the order of the patients is kept.
+- **The ECE depends on the bins, not only on the model.** The calibrated predictions measure 0.0291, 0.0503 and 0.1016 with 5, 10 and 20 bins, and the raw ones 0.1763, 0.1763 and 0.1863. Workflow 5 shows how much of that is noise.
+- **Calibration does not turn the model into a better classifier:** at a threshold of 0.5 it makes 36 errors raw and 35 calibrated, out of 146.
+
+### Try It: Repair a Real Model
+
+Four models were trained on the same 150 patients; the lab holds their probabilities for the 146 calibration patients and the 146 test patients. Choose the model, the repair (none, Platt scaling or isotonic regression), how many of the 146 calibration patients the repair may use, how the bins are cut and how many there are, and a decision threshold. The hollow dots are the raw scores and the filled dots the repaired ones. The **noise floor** is the ECE a model with exactly right probabilities would measure on 146 patients, found by drawing the labels again from the probabilities 200 times.
+
+<!-- play: calibration-lab -->
+
+Things to try:
+
+- **Naive Bayes, no repair, 10 equal-width bins:** ECE 0.176 against a noise floor of 0.048. Switch to Platt with all 146 patients: ECE 0.050 against a floor of 0.064, which is inside the noise. Isotonic gives 0.061.
+- **Naive Bayes, Platt, fewer patients to calibrate on:** the ECE is 0.176, 0.131, 0.088 and 0.050 for 30, 60, 100 and 146 patients. With 30 the fitted slope is a = 0.90 against 2.385 with all 146, and the repair does almost nothing.
+- **Isotonic on 30 patients** is a staircase of 9 steps with probabilities of exactly 0 and 1; its log loss is 0.727 against 0.605 for Platt. At a threshold of 0.5 it calls 123 of the 146 patients, so the accuracy is 63.0% against 75.3% for the raw scores.
+- **The random forest needs no repair:** its raw ECE is 0.043 (floor 0.085) and Platt makes it 0.059, isotonic 0.053: changes inside the noise. Its isotonic log loss, 0.750, is much worse than its raw 0.499.
+- **The same predictions, different bins** (naive Bayes, Platt, all 146): 3, 5, 10 and 20 equal-width bins give ECE 0.041, 0.029, 0.050 and 0.102, and 10 equal-count bins give 0.112. Read each next to its own noise floor.
+- **The threshold is a separate decision.** The ECE does not move when you drag it. For naive Bayes with Platt, 0.2 calls all 146 patients (recall 100.0%, accuracy 50.0%), 0.5 gives accuracy 76.0%, precision 73.8% and recall 80.8%, and 0.7 gives precision 78.1% and recall 68.5%.
+
+---
 
 ---
 
@@ -933,9 +1139,9 @@ What to notice:
 
 ---
 
-## 5. Practical Hands-On Verification Workflows (Python 3.13 + scikit-learn)
+## 5. Practical Hands-On Verification Workflows (Python 3.13, NumPy 2.5.5, SciPy, scikit-learn 1.10)
 
-Environment as in Module 00 (verified on **Python 3.13.14, scikit-learn 1.9.1, NumPy 2.5.5**). Workflow 1 imports the program above: save it as `calibrate.py` next to the script and run it with `python`.
+Environment as in Module 00 (verified on **Python 3.13.14, scikit-learn 1.10.0, NumPy 2.5.5, SciPy 1.18.1**). Workflow 1 imports the program above: save it as `calibrate.py` next to the script and run it with `python`. Workflows 1 to 3 use data generated or drawn by the lesson; Workflows 4 to 6 use the diabetes data set that ships with scikit-learn, so nothing is downloaded. Their figures come from `scripts/figures/ml/m01_06_calibration.py`, which also writes the data the lab reads.
 
 ### Workflow 1: How Calibrated Are Real Models, and What Calibration Does
 
@@ -1000,7 +1206,7 @@ calibration, _ = make_set(rng, 600), make_set(rng, 600)
 a, b = fit_platt(calibration)
 scores = np.array([s for s, _, _ in calibration]).reshape(-1, 1)
 labels = np.array([l for _, l, _ in calibration])
-ours = LogisticRegression(C=1e10, max_iter=10000).fit(scores, labels)
+ours = LogisticRegression(alpha=1e-10, max_iter=10000).fit(scores, labels)
 print(f"Platt: ours a={a:.3f} b={b:.3f}; scikit-learn's unpenalised logistic fit a={ours.coef_[0][0]:.3f} b={ours.intercept_[0]:.3f}")
 steps = fit_isotonic(calibration)
 sk = IsotonicRegression(y_min=0, y_max=1, out_of_bounds="clip").fit(scores.ravel(), labels)
@@ -1009,10 +1215,10 @@ gap = max(abs(isotonic_predict(steps, g) - sk.predict([g])[0]) for g in grid)
 print(f"isotonic: {len(steps)} steps; the largest difference from scikit-learn's staircase over 19 scores is {gap:.3f} (scikit-learn interpolates between steps, ours holds them flat)")
 ```
 
-**Observed Output (about 25 seconds):**
+**Observed Output (about 8 seconds on this machine):**
 
 ```text
-scikit-learn 1.9.1
+scikit-learn 1.10.0
 
 898 images to train on, 449 to calibrate on, 450 to test on; 9.7% are 8s
 
@@ -1023,9 +1229,9 @@ random forest (200 trees)                  Brier 0.0277   log loss 0.1096   ECE 
 linear SVM, decision value through a sigmoid Brier 0.0510   log loss 0.1754   ECE 0.0586
 
 == 2. the same models calibrated by 5-fold cross-validation on the training and calibration images together ==
-Gaussian naive Bayes, sigmoid              Brier 0.0804   log loss 0.2666   ECE 0.0037
+Gaussian naive Bayes, sigmoid              Brier 0.0785   log loss 0.2578   ECE 0.0183
 Gaussian naive Bayes, isotonic             Brier 0.0777   log loss 0.2514   ECE 0.0109
-random forest, sigmoid                     Brier 0.0140   log loss 0.0518   ECE 0.0228
+random forest, sigmoid                     Brier 0.0152   log loss 0.0600   ECE 0.0300
 random forest, isotonic                    Brier 0.0127   log loss 0.0418   ECE 0.0123
 linear SVM, sigmoid                        Brier 0.0412   log loss 0.1403   ECE 0.0158
 linear SVM, isotonic                       Brier 0.0429   log loss 0.1524   ECE 0.0203
@@ -1035,11 +1241,11 @@ Platt: ours a=2.313 b=-1.025; scikit-learn's unpenalised logistic fit a=2.313 b=
 isotonic: 10 steps; the largest difference from scikit-learn's staircase over 19 scores is 0.031 (scikit-learn interpolates between steps, ours holds them flat)
 ```
 
-- **Naive Bayes is catastrophically over-confident:** ECE **0.5028** and log loss **6.5978**; its probabilities are near 0 or 1 and often on the wrong side. After sigmoid calibration its ECE is **0.0037** and its log loss 0.2666.
+- **Naive Bayes is catastrophically over-confident:** ECE **0.5028** and log loss **6.5978**; its probabilities are near 0 or 1 and often on the wrong side. After sigmoid calibration its ECE is **0.0183** and its log loss 0.2578; isotonic calibration does slightly better (0.0109 and 0.2514).
 - **The forest is under-confident** (ECE 0.0687 although its Brier score is the best of the four); isotonic calibration brings it to ECE 0.0123 and log loss **0.0418**, the best probabilities in the table.
 - **Logistic regression is close to calibrated as it comes** (ECE 0.0244), as expected for a model fitted on log loss.
 - **The linear SVM gives no probabilities.** Pushing its decision value through a sigmoid is not calibration (ECE 0.0586); fitting the sigmoid on held-out data (Platt) gives 0.0158.
-- **Sigmoid or isotonic?** On these 1,347 fitting images isotonic was better for the forest and sigmoid for naive Bayes and the SVM; Workflow 2 shows how the data size decides.
+- **Sigmoid or isotonic?** On these 1,347 fitting images isotonic was better for naive Bayes and the forest and sigmoid for the SVM; Workflow 2 shows how the data size decides.
 - **The lesson's Platt fit equals scikit-learn's unpenalised logistic fit** (a = 2.313, b = -1.025 in both). Its isotonic staircase differs by at most 0.031 because scikit-learn interpolates between steps.
 
 ### Workflow 2: How Many Examples Does Each Calibrator Need?
@@ -1070,7 +1276,7 @@ for size in (50, 100, 200, 500, 1000, 2000, 5000):
         score, label = draw(np.random.default_rng(1000 * size + repeat), size)
         if label.min() == label.max():
             continue
-        sigmoid = LogisticRegression(C=1e10, max_iter=10000).fit(score.reshape(-1, 1), label)
+        sigmoid = LogisticRegression(alpha=1e-10, max_iter=10000).fit(score.reshape(-1, 1), label)
         platt.append(log_loss(test_label, sigmoid.predict_proba(test_score.reshape(-1, 1))[:, 1]))
         isotonic = IsotonicRegression(y_min=0, y_max=1, out_of_bounds="clip").fit(score, label)
         iso.append(log_loss(test_label, np.clip(isotonic.predict(test_score), 1e-6, 1 - 1e-6)))
@@ -1181,6 +1387,255 @@ for index in np.flatnonzero(wrong)[np.argsort(-confidence[wrong])][:5]:
 - **The unlabelled slice:** images in the lightest quarter (ink 185 to 286) and in the third quarter have error rates of **0.053 and 0.050**, more than twice the **0.022** of the other two. With 33 mistakes in all this is a lead to investigate, not a conclusion, but it is exactly the kind of property that hidden-stratification failures turn out to depend on.
 - **The surest mistakes come first:** image 367 is labelled 4 and predicted 7 with probability 0.944. Looking at such images is how you find wrong labels and genuine blind spots, and it takes minutes.
 
+### Workflow 4: Four Models, Three Repairs, 146 Test Patients
+
+The diabetes data again (442 patients, "progression at least 140"): 150 patients to train on, 146 to calibrate on, 146 to test on, four models, and for each the raw probabilities, Platt scaling and isotonic regression fitted on the 146 calibration patients (here with scikit-learn's `LogisticRegression` and `IsotonicRegression`, which the lab reproduces by hand). The repairs are judged by ROC AUC, Brier score, log loss and the ECE with 10 bins.
+
+```python
+"""Four models, three calibration choices, on real data. The diabetes data set that ships with scikit-learn (442 patients), the question 'is the disease progression
+a year later at least 140?' (50.5% say yes). 150 patients to train on, 146 to calibrate on, 146 to test on. Judged by Brier score, log loss and the expected
+calibration error with 10 equal-width bins."""
+import numpy as np
+import sklearn
+from sklearn.datasets import load_diabetes
+from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
+from sklearn.isotonic import IsotonicRegression
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import brier_score_loss, log_loss, roc_auc_score
+from sklearn.model_selection import train_test_split
+from sklearn.naive_bayes import GaussianNB
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+print(f"scikit-learn {sklearn.__version__}")
+X, progression = load_diabetes(return_X_y=True, scaled=False)
+y = (progression >= 140).astype(int)
+X_train, X_rest, y_train, y_rest = train_test_split(X, y, test_size=0.66, random_state=3, stratify=y)
+X_cal, X_test, y_cal, y_test = train_test_split(X_rest, y_rest, test_size=0.5, random_state=3, stratify=y_rest)
+print(f"{len(y_train)} to train on, {len(y_cal)} to calibrate on, {len(y_test)} to test on; {y.mean():.1%} positive\n")
+
+
+def ece(p, label, bins=10):
+    index = np.minimum((p * bins).astype(int), bins - 1)
+    return sum((index == b).mean() * abs(p[index == b].mean() - label[index == b].mean()) for b in range(bins) if (index == b).any())
+
+
+models = {
+    "logistic regression": make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000)),
+    "Gaussian naive Bayes": GaussianNB(),
+    "random forest": RandomForestClassifier(n_estimators=200, random_state=0),
+    "boosted trees": GradientBoostingClassifier(n_estimators=300, max_depth=4, random_state=0),
+}
+print(f"{'model':>21} {'calibrated by':>14} {'ROC AUC':>8} {'Brier':>7} {'log loss':>9} {'ECE':>7}")
+for name, model in models.items():
+    model.fit(X_train, y_train)
+    score_cal = model.predict_proba(X_cal)[:, 1]
+    score_test = model.predict_proba(X_test)[:, 1]
+    platt = LogisticRegression(alpha=1e-10, max_iter=10000).fit(score_cal.reshape(-1, 1), y_cal)
+    isotonic = IsotonicRegression(y_min=0, y_max=1, out_of_bounds="clip").fit(score_cal, y_cal)
+    versions = {
+        "nothing": score_test,
+        "Platt": platt.predict_proba(score_test.reshape(-1, 1))[:, 1],
+        "isotonic": isotonic.predict(score_test),
+    }
+    for how, p in versions.items():
+        p = np.clip(p, 1e-6, 1 - 1e-6)
+        print(f"{name:>21} {how:>14} {roc_auc_score(y_test, p):>8.3f} {brier_score_loss(y_test, p):>7.4f} {log_loss(y_test, p):>9.4f} {ece(p, y_test):>7.4f}")
+    print()
+```
+
+**Observed output (Python 3.13.14, scikit-learn 1.10.0, NumPy 2.5.5):**
+
+```text
+scikit-learn 1.10.0
+150 to train on, 146 to calibrate on, 146 to test on; 50.5% positive
+
+                model  calibrated by  ROC AUC   Brier  log loss     ECE
+  logistic regression        nothing    0.855  0.1553    0.4674  0.0875
+  logistic regression          Platt    0.855  0.1575    0.4811  0.0601
+  logistic regression       isotonic    0.847  0.1673    0.4930  0.0985
+
+ Gaussian naive Bayes        nothing    0.841  0.1992    0.6941  0.1763
+ Gaussian naive Bayes          Platt    0.841  0.1777    0.5381  0.0503
+ Gaussian naive Bayes       isotonic    0.817  0.1786    0.5351  0.0665
+
+        random forest        nothing    0.834  0.1661    0.4990  0.0425
+        random forest          Platt    0.834  0.1691    0.5128  0.0585
+        random forest       isotonic    0.822  0.1788    0.7511  0.0534
+
+        boosted trees        nothing    0.777  0.2620    1.3756  0.2578
+        boosted trees          Platt    0.777  0.2070    0.6045  0.0733
+        boosted trees       isotonic    0.769  0.1964    0.5643  0.0598
+```
+
+![Four small reliability diagrams for the diabetes progression question. Expected calibration error with 10 equal-width bins: logistic regression 0.0875; naive Bayes 0.1763; random forest 0.0425; boosted trees 0.2578. Naive Bayes and boosted trees are pushed towards 0 and 1 and lie well off the diagonal; the forest stays close.](images/reliability-four-models.svg)
+
+*Reliability of the raw probabilities of four models on the same 146 test patients (Workflow 4).*
+
+- **Boosted trees and naive Bayes are the over-confident ones:** raw ECE 0.2578 and 0.1763, log loss 1.3756 and 0.6941. Platt scaling takes boosted trees to ECE 0.0733 and log loss 0.6045, isotonic regression to 0.0598 and 0.5643; the Brier score goes from 0.2620 to 0.2070 and 0.1964.
+- **Platt scaling does not change the ranking at all:** the ROC AUC is 0.777 before and after for boosted trees, and 0.841 for naive Bayes. Isotonic regression lowers it (0.769 and 0.817) because it gives equal probabilities to groups of patients.
+- **Repairing a model that was already close can make it worse.** Logistic regression has ECE 0.0875 raw and 0.0601 after Platt scaling, but its Brier score goes from 0.1553 to 0.1575 and its log loss from 0.4674 to 0.4811. The random forest is best raw (ECE 0.0425, log loss 0.4990); isotonic regression takes its log loss to 0.7511, because with 146 patients the staircase has steps of exactly 0 or 1.
+- **The best probabilities in the table are the raw ones of logistic regression** (log loss 0.4674), a model fitted by minimising log loss, as section 2 says.
+- **Small differences mean little here.** With 146 test patients, ECEs of 0.04 to 0.06 cannot be told apart; Workflow 5 measures why.
+
+### Workflow 5: How Much of an ECE Is Noise?
+
+If a model's probabilities were exactly right, the ECE measured on 146 patients would still not be zero: some bins would hold more positives than their mean prediction and some fewer, by chance. The program draws the labels again from the Platt-calibrated probabilities of naive Bayes 2,000 times and measures the ECE each time, for several numbers of bins.
+
+```python
+"""How much of an expected calibration error is just noise? The same 146 test patients as before. If the calibrated probabilities were exactly right, the labels
+would be drawn from them; so draw the labels again from the Platt-calibrated naive Bayes probabilities 2,000 times and measure the ECE each time. That is the ECE of
+a model that is calibrated by construction, on a test set of this size."""
+import numpy as np
+from sklearn.datasets import load_diabetes
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.naive_bayes import GaussianNB
+
+X, progression = load_diabetes(return_X_y=True, scaled=False)
+y = (progression >= 140).astype(int)
+X_train, X_rest, y_train, y_rest = train_test_split(X, y, test_size=0.66, random_state=3, stratify=y)
+X_cal, X_test, y_cal, y_test = train_test_split(X_rest, y_rest, test_size=0.5, random_state=3, stratify=y_rest)
+bayes = GaussianNB().fit(X_train, y_train)
+score_cal, score_test = bayes.predict_proba(X_cal)[:, 1], bayes.predict_proba(X_test)[:, 1]
+platt = LogisticRegression(alpha=1e-10, max_iter=10000).fit(score_cal.reshape(-1, 1), y_cal)
+p = platt.predict_proba(score_test.reshape(-1, 1))[:, 1]
+
+
+def ece(prob, label, bins):
+    index = np.minimum((prob * bins).astype(int), bins - 1)
+    return sum((index == b).mean() * abs(prob[index == b].mean() - label[index == b].mean()) for b in range(bins) if (index == b).any())
+
+
+rng = np.random.default_rng(0)
+print(f"{len(y_test)} test patients; Platt-calibrated naive Bayes; 2,000 redraws of the labels from its own probabilities")
+print(f"{'bins':>5} {'measured ECE':>13} {'calibrated by construction: mean':>33} {'5th to 95th percentile':>24}")
+for bins in (3, 5, 10, 15, 20):
+    simulated = np.array([ece(p, (rng.random(len(p)) < p).astype(int), bins) for _ in range(2000)])
+    low, high = np.percentile(simulated, [5, 95])
+    print(f"{bins:>5} {ece(p, y_test, bins):>13.4f} {simulated.mean():>33.4f} {low:>11.4f} to {high:<9.4f}")
+print()
+print("same, with 1,000 test patients (the 146 scores repeated about 7 times, labels redrawn each time):")
+big = np.tile(p, 7)[:1000]
+for bins in (5, 10, 20):
+    simulated = np.array([ece(big, (rng.random(len(big)) < big).astype(int), bins) for _ in range(500)])
+    print(f"{bins:>5} bins: mean ECE of a calibrated model {simulated.mean():.4f}")
+```
+
+**Observed output (Python 3.13.14, scikit-learn 1.10.0, NumPy 2.5.5):**
+
+```text
+146 test patients; Platt-calibrated naive Bayes; 2,000 redraws of the labels from its own probabilities
+ bins  measured ECE  calibrated by construction: mean   5th to 95th percentile
+    3        0.0409                            0.0494      0.0187 to 0.0871   
+    5        0.0292                            0.0470      0.0156 to 0.0877   
+   10        0.0503                            0.0639      0.0315 to 0.1034   
+   15        0.0889                            0.0749      0.0408 to 0.1151   
+   20        0.1017                            0.0877      0.0548 to 0.1240   
+
+same, with 1,000 test patients (the 146 scores repeated about 7 times, labels redrawn each time):
+    5 bins: mean ECE of a calibrated model 0.0182
+   10 bins: mean ECE of a calibrated model 0.0239
+   20 bins: mean ECE of a calibrated model 0.0332
+```
+
+![ECE against the number of bins on 146 test patients. Raw naive Bayes: 0.164, 0.176, 0.176, 0.188, 0.186 for 3, 5, 10, 15 and 20 bins. Platt-calibrated: 0.041, 0.029, 0.050, 0.089, 0.102. A model calibrated by construction has a mean ECE of 0.049, 0.047, 0.064, 0.075, 0.088, so the calibrated model sits inside that noise at every number of bins while the raw model is far above it.](images/ece-noise-floor.svg)
+
+*The measured ECE and the noise floor of a model that is calibrated by construction (Workflow 5).*
+
+- **A perfectly calibrated model measures an ECE of 0.0639 on average with 10 bins** (5th to 95th percentile 0.0315 to 0.1034), and 0.0877 with 20 bins. The measured 0.0503 of the Platt-calibrated model is below that average: no evidence of any miscalibration left.
+- **The raw naive Bayes is outside the noise:** 0.1763 with 10 bins is above the 95th percentile (0.1034). The repair was needed, and the lab's noise floor shows the same.
+- **The floor grows with the number of bins and falls with the number of patients.** With 1,000 test patients (the 146 predictions repeated about seven times, the labels drawn again) the mean ECE of a calibrated model is 0.0182 with 5 bins, 0.0239 with 10 and 0.0332 with 20.
+- **So report the ECE with its bins and its sample size,** and compare two ECEs only when their difference is larger than this noise. A pair of 0.050 and 0.060 on 146 patients is not a difference.
+
+### Workflow 6: Error Analysis With Intervals
+
+Section 4 found a slice at a coin flip because it held about 200 patients and the error rate was 0.543. The same analysis on a real model with smaller slices needs the uncertainty of each rate. The program predicts every one of the 442 diabetes patients with 5-fold cross-validation (so each is predicted by a model that did not see them), cuts the patients by sex, age and body-mass index, and gives each slice's error rate with a 95% Wilson interval. It then deals the same mistakes out at random 2,000 times to see how large a gap between the best and the worst of eight slices chance alone produces.
+
+```python
+"""Slices with their uncertainty. The diabetes data (442 patients), 'progression at least 140', a logistic regression whose predictions for every patient come from
+5-fold cross-validation (so every patient is predicted by a model that did not see them). Error rate by sex, by age band and by body-mass index band, each with a
+95% Wilson interval, and the bootstrap chance that the 'worst' slice is only the worst by luck."""
+import numpy as np
+from scipy.stats import binomtest
+from sklearn.datasets import load_diabetes
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import StratifiedKFold, cross_val_predict
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+X, progression = load_diabetes(return_X_y=True, scaled=False)
+y = (progression >= 140).astype(int)
+model = make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000))
+p = cross_val_predict(model, X, y, cv=StratifiedKFold(5, shuffle=True, random_state=0), method="predict_proba")[:, 1]
+wrong = ((p >= 0.5).astype(int) != y)
+print(f"{len(y)} patients, {int(wrong.sum())} mistakes, error rate {wrong.mean():.3f} (columns: age, sex, bmi, bp, s1 to s6; sex is coded 1 and 2)\n")
+
+age, sex, bmi = X[:, 0], X[:, 1], X[:, 2]
+slices = {
+    "sex 1": sex == 1,
+    "sex 2": sex == 2,
+    "age under 40": age < 40,
+    "age 40 to 55": (age >= 40) & (age < 55),
+    "age 55 and over": age >= 55,
+    "bmi under 23": bmi < 23,
+    "bmi 23 to 28": (bmi >= 23) & (bmi < 28),
+    "bmi 28 and over": bmi >= 28,
+}
+print(f"{'slice':>16} {'n':>4} {'mistakes':>9} {'error rate':>11} {'95% interval':>16}")
+rates = {}
+for name, mask in slices.items():
+    k, n = int(wrong[mask].sum()), int(mask.sum())
+    ci = binomtest(k, n).proportion_ci(confidence_level=0.95, method="wilson")
+    rates[name] = k / n
+    print(f"{name:>16} {n:>4} {k:>9} {k / n:>11.3f} {ci.low:>8.3f} to {ci.high:.3f}")
+worst = max(rates, key=rates.get)
+best = min(rates, key=rates.get)
+print(f"\nhighest error rate: {worst} ({rates[worst]:.3f}); lowest: {best} ({rates[best]:.3f})")
+
+rng = np.random.default_rng(1)
+masks = list(slices.values())
+count = 0
+for _ in range(2000):
+    shuffled = rng.permutation(wrong)  # the same mistakes dealt out at random: no slice is really worse
+    count += max(shuffled[m].mean() for m in masks) - min(shuffled[m].mean() for m in masks) >= rates[worst] - rates[best]
+print(f"if the {int(wrong.sum())} mistakes were dealt out at random, a gap between the best and worst of these 8 slices at least that large happens in {count / 2000:.1%} of 2,000 shuffles")
+
+ci = binomtest(8, 20).proportion_ci(confidence_level=0.95, method="wilson")
+print()
+print(f"for scale: a slice of 20 patients with 8 mistakes (error rate 0.400) has a 95% interval of {ci.low:.3f} to {ci.high:.3f}")
+```
+
+**Observed output (Python 3.13.14, SciPy 1.18.1, scikit-learn 1.10.0):**
+
+```text
+442 patients, 111 mistakes, error rate 0.251 (columns: age, sex, bmi, bp, s1 to s6; sex is coded 1 and 2)
+
+           slice    n  mistakes  error rate     95% interval
+           sex 1  235        66       0.281    0.227 to 0.341
+           sex 2  207        45       0.217    0.167 to 0.278
+    age under 40  117        35       0.299    0.224 to 0.387
+    age 40 to 55  170        36       0.212    0.157 to 0.279
+ age 55 and over  155        40       0.258    0.196 to 0.332
+    bmi under 23  101        20       0.198    0.132 to 0.286
+    bmi 23 to 28  197        57       0.289    0.231 to 0.356
+ bmi 28 and over  144        34       0.236    0.174 to 0.312
+
+highest error rate: age under 40 (0.299); lowest: bmi under 23 (0.198)
+if the 111 mistakes were dealt out at random, a gap between the best and worst of these 8 slices at least that large happens in 27.8% of 2,000 shuffles
+
+for scale: a slice of 20 patients with 8 mistakes (error rate 0.400) has a 95% interval of 0.219 to 0.613
+```
+
+![Error rate of a logistic regression in eight slices of the diabetes data with 95 percent intervals. Overall 0.251. The highest slice is age under 40 at 0.299 and the lowest is bmi under 23 at 0.198, but every interval is wide and overlaps the overall rate.](images/slices-with-intervals.svg)
+
+*Error rate by slice with 95% Wilson intervals (Workflow 6).*
+
+- **The overall error rate is 0.251** (111 mistakes in 442 patients). The highest slice is age under 40 (0.299) and the lowest is body-mass index under 23 (0.198).
+- **Every one of the eight intervals contains the overall rate.** The widest, for the 117 patients under 40, runs from 0.224 to 0.387.
+- **Chance alone produces a gap this large between the best and worst of eight slices in 27.8% of the shuffles.** The best-versus-worst gap here is a lead to collect more data on, not a finding. The segment of section 4 differed by 0.543 against 0.214 and 0.280 on about 200 patients each, a gap no shuffle would give.
+- **Small slices need wide intervals:** 8 mistakes among 20 patients (0.400) has an interval of 0.219 to 0.613.
+
 ---
 
 ## 6. Hands-On Exercises and Independent Challenge
@@ -1191,6 +1646,8 @@ for index in np.flatnonzero(wrong)[np.argsort(-confidence[wrong])][:5]:
 2. **Platt by hand.** With a = 2.313 and b = -1.025, what calibrated probability does a raw score of 0.99 get, and a raw score of 0.01? Compare with the shares of positives in the top and bottom bins.
 3. **Break isotonic.** Change the program's calibration set to 50 examples (the first 50 rows) and rerun. What happens to the number of steps and to the test log loss of isotonic regression compared with Platt?
 4. **Slice your own model.** For any classifier you have, list three slices you would check that are not columns in the training data, and say how you would compute each.
+5. **Is it calibrated, or is it noise?** On 146 test patients a Platt-calibrated model measures an ECE of 0.050 with 10 bins. A colleague says calibration "worked" because the raw model measured 0.176. What do you check before agreeing, and what do Workflow 5's numbers say?
+6. **A small slice.** A slice of 20 patients has 8 mistakes (0.400) while the overall error rate is 0.251. Can you say the slice is worse?
 
 <details><summary>Answers</summary>
 
@@ -1198,12 +1655,14 @@ for index in np.flatnonzero(wrong)[np.argsort(-confidence[wrong])][:5]:
 2. Platt maps 0.99 to sigmoid(2.313 x 0.99 - 1.025) = sigmoid(1.265), about **0.78**, and 0.01 to sigmoid(-1.002), about **0.27**. The raw top and bottom bins had 74.5% and 27.9% positives, so the calibrated values are close to what actually happens.
 3. Expect a staircase with only a few steps, each fitted to the noise of a handful of examples, and a test log loss worse than Platt's. Workflow 2 measured the effect over 40 repeats: 0.81 for isotonic against 0.53 for the sigmoid at 50 examples. Use the sigmoid when the calibration set is small.
 4. Examples: the source or device of the input; the time period (before and after a product change); a property you can compute, such as length of a text or brightness of an image; a user group defined by behaviour (new or returning). Compute each as a column on the held-out predictions and report the error rate and the share of errors per slice, as Workflow 3 does.
+5. Compare 0.050 with the noise floor: a model calibrated by construction measures 0.0639 on average with 10 bins (5th to 95th percentile 0.0315 to 0.1034), so 0.050 is inside the noise and the model cannot be told from a perfect one. The raw 0.1763 is above the 95th percentile, so the repair was needed. Also check the number of bins and the number of patients: with 20 bins the same predictions measure 0.1017.
+6. No. The 95% interval of 8 in 20 is 0.219 to 0.613, which contains 0.251. A slice that small would need an error rate far above that, or many more patients, before the gap is more than chance.
 
 </details>
 
 ### Independent Challenge
 
-A loan model outputs "probability of default", and the business sets interest rates from it. The model was trained two years ago, it ranks well (ROC AUC 0.82 on last month's data), but the finance team says defaults are running at half the predicted rate. Diagnose, fix and design the monitoring.
+An illustrative scenario (invented for this exercise, not a reported case): a loan model outputs "probability of default", and the business sets interest rates from it. The model was trained two years ago, it ranks well (ROC AUC 0.82 on last month's data), but the finance team says defaults are running at half the predicted rate. Diagnose, fix and design the monitoring.
 
 <details><summary>Architectural Discussion</summary>
 
@@ -1306,6 +1765,47 @@ Isotonic regression is flexible and overfits small calibration sets: its stairca
 - [Guo, Pleiss, Sun and Weinberger, "On Calibration of Modern Neural Networks" (ICML 2017; arXiv 1706.04599)](https://arxiv.org/abs/1706.04599) — modern networks are poorly calibrated; temperature scaling.
 - [Oakden-Rayner, Dunnmon, Carneiro and Ré, "Hidden Stratification Causes Clinically Meaningful Failures in Machine Learning for Medical Imaging" (arXiv 1909.12475)](https://arxiv.org/abs/1909.12475) — failures on unidentified subsets behind high overall performance.
 - [scikit-learn: `CalibratedClassifierCV`](https://scikit-learn.org/stable/modules/generated/sklearn.calibration.CalibratedClassifierCV.html) — calibration with cross-validation, as used in Workflow 1.
+- [Niculescu-Mizil and Caruana, "Predicting Good Probabilities With Supervised Learning" (ICML 2005)](https://www.cs.cornell.edu/~alexn/papers/calibration.icml05.crc.rev3.pdf) — compares Platt scaling and isotonic regression on boosted trees, SVMs, naive Bayes and other learners.
+- [Naeini, Cooper and Hauskrecht, "Obtaining Well Calibrated Probabilities Using Bayesian Binning" (AAAI 2015)](https://ojs.aaai.org/index.php/AAAI/article/view/9602) — the expected calibration error as used here.
+- [scikit-learn: `IsotonicRegression`](https://scikit-learn.org/stable/modules/generated/sklearn.isotonic.IsotonicRegression.html) and [`brier_score_loss`](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.brier_score_loss.html) — the calibrator and the score used in Workflow 4.
+- [SciPy: `BinomTestResult.proportion_ci`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats._result_classes.BinomTestResult.proportion_ci.html) — the Wilson interval of Workflow 6.
+- Data: the [diabetes data set of scikit-learn](https://scikit-learn.org/stable/datasets/toy_dataset.html) (442 patients; Efron, Hastie, Johnstone and Tibshirani, ["Least Angle Regression"](https://hastie.su.domains/Papers/LARS/LeastAngle_2002.pdf), Annals of Statistics, 2004; the [original table](https://www4.stat.ncsu.edu/~boos/var.select/diabetes.html)) and the [handwritten digits](https://archive.ics.uci.edu/dataset/80/optical+recognition+of+handwritten+digits) (UCI, as shipped by scikit-learn) of Workflows 1 and 3.
+
+## Cheat Sheet
+
+> [!cheatsheet] Calibration and error analysis
+> ### The moves
+> - `CalibratedClassifierCV(model, method="sigmoid", cv=5)` fits Platt scaling on out-of-fold scores.
+> - `method="isotonic"` fits a monotone staircase instead.
+> - `brier_score_loss(y, p)` and `log_loss(y, p)` score the probabilities.
+> - A reliability table: bin the predictions, compare mean score with share positive.
+> - `binomtest(k, n).proportion_ci(method="wilson")` gives an error rate with its interval.
+>
+> ### Decide
+> - Under about 500 calibration examples, Platt; from about 1,000, isotonic.
+> - Fit the calibrator on data the model did not train on, then test on a third set.
+> - Compare two ECEs only if they differ by more than the noise floor.
+> - Calibration and the decision threshold are separate choices.
+>
+> ### Numbers worth remembering
+> - Naive Bayes ECE 0.1763 raw, 0.0503 after Platt (146 test patients, 10 bins).
+> - A perfectly calibrated model measures ECE 0.0639 on 146 patients, 0.0239 on 1,000 (10 bins).
+> - Isotonic log loss at 50 calibration examples: 0.8096; Platt: 0.5340.
+> - 8 mistakes in 20 patients: 95% interval 0.219 to 0.613.
+> - Chance gives a best-to-worst gap this large across 8 slices in 27.8% of shuffles.
+>
+> ### Traps
+> - The same predictions gave ECE 0.029 with 5 bins and 0.102 with 20.
+> - Repairing logistic regression raised its log loss from 0.4674 to 0.4811.
+> - Isotonic on 30 patients hands out exactly 0 and 1.
+> - Slice error rates of 0.198 to 0.299 were all inside the overall interval.
+>
+> ### Before you ship
+> - [ ] Reliability table on held-out data, with the bins and n stated.
+> - [ ] Calibrator fitted on a separate set, not the training predictions.
+> - [ ] ECE compared with its noise floor.
+> - [ ] Error rate per slice with an interval.
+> - [ ] Most confident mistakes inspected.
 
 ## Next
 
