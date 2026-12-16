@@ -1,7 +1,7 @@
 # Module 02: Train/Validation/Test Splits, Group Splits, and Data Leakage
 
 > **Prerequisites:** [Module 01: Problem Framing](../01-problem-framing-supervised-unsupervised-rl/README.md) (the "what is known at the moment of prediction" question) and [Module 00](../00-what-is-machine-learning/README.md).  
-> **Estimated Reading Time:** 40 minutes  
+> **Estimated Time:** 85-105 minutes with the lab and the programs  
 > **Target Audience:** ML engineers, data scientists and backend engineers who evaluate, review or productionize models
 
 > [!TIP]
@@ -14,6 +14,166 @@
 A model is judged on data it was not trained on, so the split is part of the experiment. If the split is wrong, the number is wrong, and nothing in the code will tell you: the evaluation runs, prints 0.97, and the model goes to production. scikit-learn's guide to common pitfalls defines the problem in two sentences: "Data leakage occurs when information that would not be available at prediction time is used when building the model. This results in overly optimistic performance estimates, for example from cross-validation, and thus poorer performance when the model is used on actually novel data, for example during production."
 
 This is not a beginner's mistake that experts avoid. A survey of published machine-learning-based science found leakage-related errors in 17 fields, collectively affecting 329 papers (section 3). In this module you will measure five kinds of leakage yourself, each with a number: a model that scores 83% on labels that are pure noise, a score of 0.79 that should be 0.65, a score of 0.90 that should be 0.53, a forecast that beats the baseline in a shuffled test and loses to it in the real one, and a scaler leak that turns out to be almost harmless, which is as important to know.
+
+## Build It Up: The Best Pixels of a Coin Flip
+
+### By Hand: Six Images and a Pixel That Looks Related
+
+Real pixels, made-up relationship, so that the truth is known. scikit-learn's digits data has 1,797 handwritten digits as 8x8 images, each pixel an ink value from 0 to 16. Give six of the images a label that is their digit's parity (odd or even) **shuffled among the six**: the label now has nothing to do with the picture, so no pixel can really predict it. Here are the six images, five of their pixels (the five with the most spread) and the shuffled label (1 means labelled odd):
+
+```text
+image  label  p39  p32  p41  p34  p47
+           0    0    0   14   16    0
+           1    0    1   15   13    0
+           1    0    0    0    1   12
+           0    4    0    0    0   14
+           1   16   16    8   10   13
+           1   16   15   16   16    0
+```
+
+For each pixel the mean value over the images labelled 1 minus the mean over those labelled 0 is: p39 +6.00, p32 +8.00, p41 +2.75, p34 +2.00, p47 -0.75.
+
+**Pause here.** Keep the pixel with the largest gap. Call an image "1" when that pixel is above the middle of the two class means. How many of the six labels does it get right, and what does it say about the pixel?
+
+<details><summary>Check your answer</summary>
+
+The pixel is p32 (means 8.00 and 0.00, middle 4): it calls images 5 and 6 "1" and the other four "0", so it is right on **4 of 6** (images 2 and 3 are labelled 1). A threshold just above 0 does better, **5 of 6**. A pixel picked because it looks related to six labels will always look somewhat related; the labels are shuffled, so it is not. Choosing it with the labels, and then scoring it on the same labels, is the leak.
+
+</details>
+
+### The Slow Way: Choose Again Inside Every Fold
+
+The honest procedure is to treat the choice of pixels as part of the model: in each of the 5 folds, score the pixels on that fold's training images only, keep the best k, fit the classifier on them, and test on the images the fold left out. Written out by hand that is a loop over the folds with a selection inside it. It costs 5 selections instead of 1 (and a hyperparameter search wrapped around it costs that many times more), which is why people skip it, and why the next step puts it in a pipeline.
+
+### One Change at a Time: Make the Selection a Step of the Pipeline
+
+`make_pipeline(SelectKBest(f_classif, k=k), LogisticRegression())` does exactly the loop above for every fold. The program compares the two ways, 20 draws of 60 images each with freshly shuffled labels, and first checks that the hand-written loop and the pipeline agree on one draw.
+
+```python
+"""Leakage through feature selection, on real pixels. scikit-learn's 1,797 handwritten digits, 8x8 pixels (values 0 to 16). Each draw takes 60 images and gives them
+labels that are the digit's parity SHUFFLED among those 60 images, so the labels carry no information about the pixels: the honest accuracy is 0.5. The
+model picks the k pixels that look most related to the label, then a logistic regression is scored by 5-fold cross-validation."""
+import warnings
+
+import numpy as np
+from sklearn.datasets import load_digits
+from sklearn.feature_selection import SelectKBest, f_classif
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import StratifiedKFold, cross_val_score
+from sklearn.pipeline import make_pipeline
+
+# in a draw of 60 images a few more pixels are constant; the selector says so with a warning, and gives them the lowest score
+warnings.filterwarnings("ignore", message="Features .* are constant")
+warnings.filterwarnings("ignore", category=RuntimeWarning)
+X_all, digit = load_digits(return_X_y=True)
+X_all = X_all[:, X_all.std(axis=0) > 0]  # 4 pixels are 0 in every image: drop them
+print(f"{X_all.shape[0]} images, {X_all.shape[1]} pixels that vary")
+
+# By hand: six images, five pixels, shuffled labels. Which pixel looks best, and how good is it on these six?
+rng = np.random.default_rng(3)
+six = rng.choice(len(digit), 6, replace=False)
+label = rng.permutation(digit[six] % 2)
+pixels = np.argsort(-X_all[six].std(axis=0))[:5]
+print("\nsix images, the five pixels with the most spread, and shuffled labels (1 = labelled odd):")
+print("image  label  " + "  ".join(f"p{p:<2d}" for p in pixels))
+for row, lab in zip(X_all[six][:, pixels], label):
+    print(f"{'':5}  {lab:>5}  " + "  ".join(f"{v:>3.0f}" for v in row))
+print("pixel   mean when label 1   mean when label 0   gap")
+for j, p in enumerate(pixels):
+    a, b = X_all[six][label == 1, pixels[j]].mean(), X_all[six][label == 0, pixels[j]].mean()
+    print(f"p{p:<5d} {a:>19.2f} {b:>19.2f} {a - b:>+6.2f}")
+
+
+def accuracy(k, draws=20, leak=True, size=60):
+    scores = []
+    for seed in range(draws):
+        r = np.random.default_rng(seed)
+        idx = r.choice(len(digit), size, replace=False)
+        X, y = X_all[idx], r.permutation(digit[idx] % 2)
+        cv = StratifiedKFold(5, shuffle=True, random_state=seed)
+        if leak:  # the selection looks at every label, then cross-validation splits what is left
+            scores.append(cross_val_score(LogisticRegression(max_iter=2000), SelectKBest(f_classif, k=k).fit_transform(X, y), y, cv=cv).mean())
+        else:  # the selection is a step of the pipeline: refitted on each fold's training images only
+            scores.append(cross_val_score(make_pipeline(SelectKBest(f_classif, k=k), LogisticRegression(max_iter=2000)), X, y, cv=cv).mean())
+    return np.mean(scores), np.std(scores)
+
+
+# The slow way, written out for one draw: redo the selection inside every fold by hand.
+r = np.random.default_rng(0)
+idx = r.choice(len(digit), 60, replace=False)
+X, y = X_all[idx], r.permutation(digit[idx] % 2)
+right = total = 0
+for train, test in StratifiedKFold(5, shuffle=True, random_state=0).split(X, y):
+    chosen = SelectKBest(f_classif, k=5).fit(X[train], y[train])  # look at the training labels only
+    right += (LogisticRegression(max_iter=2000).fit(chosen.transform(X[train]), y[train]).predict(chosen.transform(X[test])) == y[test]).sum()
+    total += len(test)
+print(f"\nby hand, draw 0, selection redone in each of 5 folds: {right} of {total} right = {right / total:.3f}; the pipeline gives {accuracy(5, 1, False)[0]:.3f} for the same draw")
+
+print(f"\n20 draws of 60 images, labels shuffled (truth 0.5): mean accuracy +/- standard deviation")
+print(f"{'pixels kept (k)':>16} {'selected before CV':>20} {'selected inside the folds':>26}")
+for k in (1, 2, 5, 10, 20):
+    (a, sa), (b, sb) = accuracy(k), accuracy(k, leak=False)
+    print(f"{k:>16} {a:>14.3f} +/- {sa:.3f} {b:>20.3f} +/- {sb:.3f}")
+print("with 120 images instead of 60 (k = 5):", f"before CV {accuracy(5, size=120)[0]:.3f}, inside the folds {accuracy(5, size=120, leak=False)[0]:.3f}")
+```
+
+**Observed output (Python 3.13.14, NumPy 2.5.5, scikit-learn 1.10):**
+
+```text
+1797 images, 61 pixels that vary
+
+six images, the five pixels with the most spread, and shuffled labels (1 = labelled odd):
+image  label  p39  p32  p41  p34  p47
+           0    0    0   14   16    0
+           1    0    1   15   13    0
+           1    0    0    0    1   12
+           0    4    0    0    0   14
+           1   16   16    8   10   13
+           1   16   15   16   16    0
+pixel   mean when label 1   mean when label 0   gap
+p39                   8.00                2.00  +6.00
+p32                   8.00                0.00  +8.00
+p41                   9.75                7.00  +2.75
+p34                  10.00                8.00  +2.00
+p47                   6.25                7.00  -0.75
+
+by hand, draw 0, selection redone in each of 5 folds: 26 of 60 right = 0.433; the pipeline gives 0.433 for the same draw
+
+20 draws of 60 images, labels shuffled (truth 0.5): mean accuracy +/- standard deviation
+ pixels kept (k)   selected before CV  selected inside the folds
+               1          0.636 +/- 0.045                0.511 +/- 0.065
+               2          0.651 +/- 0.041                0.504 +/- 0.076
+               5          0.653 +/- 0.065                0.513 +/- 0.080
+              10          0.621 +/- 0.074                0.512 +/- 0.090
+              20          0.602 +/- 0.082                0.517 +/- 0.073
+with 120 images instead of 60 (k = 5): before CV 0.586, inside the folds 0.510
+```
+
+![A line chart of cross-validated accuracy against the number of pixels kept, 1 to 20, for 20 draws of 60 digit images with shuffled labels. Choosing the pixels before the folds gives 0.636, 0.651, 0.653, 0.621 and 0.602; choosing them inside each fold gives 0.511, 0.504, 0.513, 0.512 and 0.517. A dashed line marks the truth, 0.5.](images/selection-leak-real-pixels.svg)
+
+*Bands are one standard deviation over the 20 draws. The red line is a statement about the pipeline, not about digits.*
+
+What to take from it:
+
+- **The hand-written loop and the pipeline agree**: 26 of 60 right (0.433) on draw 0, both ways.
+- **Choosing the pixels first reports 0.602 to 0.653 on labels that carry no information.** Inside the folds the same data gives 0.504 to 0.517, which is the truth within noise.
+- **Even one kept pixel leaks** (0.636): choosing the best of 61 by looking at all the labels is already a search.
+- **More images shrink the leak**: with 120 images instead of 60 (k = 5) it is 0.586 against 0.510. The leak is largest when there are many candidate features and few samples, which is the usual situation in genetics, imaging and text.
+
+### Try It: Choose the Best of Many Coin Flips
+
+The lab uses pure noise, so you can turn the number of samples and features as far as you like. Every feature is random and every label is a coin flip: the true accuracy is 0.5. The two bars are the mean 5-fold accuracy of a simple nearest-centroid rule, over 6 random data sets, when the best features are chosen **before** the folds are cut and when they are chosen **inside** each fold.
+
+<!-- play: leak-lab -->
+
+Things to try:
+
+- **Start where it opens** (60 samples, 1,000 features, the best 10 kept). Choosing before the folds gives 0.858 and inside the folds 0.503.
+- **Raise the features to 2,000.** The leaky bar rises to 0.919 and the honest one stays near 0.5 (0.478).
+- **Lower the features to 10 with 10 kept.** There is nothing to choose, so both bars are 0.475: a leak needs a selection that looks at the labels.
+- **Raise the samples to 200 with 1,000 features.** The leaky bar falls to 0.719: more samples make a lucky feature harder to find, but not impossible.
+- **Keep 50 features instead of 10.** The leaky bar reaches 0.964, and the honest one goes slightly below 0.5 (0.458), because it is trained on features that are only noise.
+- **Press New random data.** The numbers move a little; the gap between the bars does not.
 
 ---
 
@@ -640,9 +800,9 @@ What to notice:
 
 ---
 
-## 5. Practical Hands-On Verification Workflows (Python 3.13 + scikit-learn)
+## 5. Practical Hands-On Verification Workflows (Python 3.13, NumPy 2.5.5, scikit-learn 1.10, statsmodels 0.15)
 
-Environment as in Module 00 (verified on **Python 3.13.14, scikit-learn 1.9.1, NumPy 2.5.5**). Every experiment fixes its random seeds.
+Environment as in Module 00 (verified on **Python 3.13.14, scikit-learn 1.10, NumPy 2.5.5, statsmodels 0.15**). Every experiment fixes its random seeds.
 
 ### Workflow 1: Preprocessing Leakage, Large and Small
 
@@ -698,7 +858,7 @@ print(f"difference                      {np.mean(leaky) - np.mean(clean):+.4f}  
 **Observed Output:**
 
 ```text
-scikit-learn 1.9.1, numpy 2.5.5
+scikit-learn 1.10.0, numpy 2.5.5
 
 == 1. features picked with the labels, on pure noise: 200 samples, 10,000 random features, random labels ==
 cross-validation, selection on all rows            accuracy 0.832 +/- 0.021   (the truth is 0.5, since the labels are random)
@@ -829,6 +989,118 @@ same weekday one week earlier, last 120 days mean absolute error   2.27   <- the
 - **A real forecast is harder:** with forward-chaining splits (always training on the past and testing on the next block) the error is **4.05**, more than twice as high, because tree models cannot extrapolate a trend beyond the days they have seen.
 - **The baseline wins:** repeating the same weekday from one week earlier, with no model at all, has an error of **2.27** on the last 120 days, better than the model's 4.05. The shuffled test said the model was nearly perfect; the honest test says it is worse than a one-line rule. Always compare against the naive forecast.
 
+### Workflow 4: Temporal Leakage on Real Data
+
+Workflow 3 used a generated series. Here is a real one: the weekly atmospheric CO2 concentration at Mauna Loa from 1958 to 2001 (`statsmodels.datasets.co2`, in parts per million; the 59 missing weeks are filled by interpolation). A gradient-boosting model gets only the week number and the week of the year, both known in advance. It is scored on shuffled folds, on forward-chaining splits, and against the plainest forecast there is, the value 52 weeks earlier:
+
+```python
+"""Temporal leakage on real data: the weekly CO2 concentration measured at Mauna Loa from 1958 to 2001 (statsmodels.datasets.co2, parts per million; the missing
+weeks are filled by interpolation). A gradient-boosting model gets only the week number and the week of the year, both known in advance. It is scored on
+shuffled folds and on forward-chaining splits, and against the plainest forecast there is: the value one year (52 weeks) earlier."""
+import numpy as np
+from sklearn.ensemble import HistGradientBoostingRegressor
+from sklearn.metrics import mean_absolute_error
+from sklearn.model_selection import KFold, TimeSeriesSplit
+from statsmodels.datasets import co2
+
+raw = co2.load_pandas().data["co2"]
+series = raw.interpolate()
+value = series.to_numpy()
+weeks = len(value)
+X = np.column_stack([np.arange(weeks), series.index.isocalendar().week.to_numpy().astype(int)])
+print(f"{weeks} weeks from {series.index[0].date()} to {series.index[-1].date()}; CO2 from {value.min():.1f} to {value.max():.1f} ppm; {int(raw.isna().sum())} weeks were missing")
+
+
+def score(splitter, name):
+    errors = []
+    for train, test in splitter.split(X):
+        model = HistGradientBoostingRegressor(random_state=0).fit(X[train], value[train])
+        errors.append(mean_absolute_error(value[test], model.predict(X[test])))
+    print(f"{name:46} mean absolute error {np.mean(errors):5.2f} ppm   per fold: {' '.join(f'{e:5.2f}' for e in errors)}")
+
+
+score(KFold(5, shuffle=True, random_state=0), "5-fold, weeks shuffled")
+score(TimeSeriesSplit(5), "5 forward-chaining splits (past -> future)")
+
+train, test = list(TimeSeriesSplit(5).split(X))[-1]  # the last forward-chaining split: the final weeks are the test weeks
+model = HistGradientBoostingRegressor(random_state=0).fit(X[train], value[train])
+print()
+print(f"the last split: the model's largest training value is {value[train].max():.1f} ppm; the {len(test)} test weeks run from {value[test].min():.1f} to {value[test].max():.1f} ppm")
+print(f"{'the model':46} mean absolute error {mean_absolute_error(value[test], model.predict(X[test])):5.2f} ppm")
+print(f"{'the value 52 weeks earlier':46} mean absolute error {mean_absolute_error(value[test], value[test - 52]):5.2f} ppm   <- the baseline a forecast has to beat")
+```
+
+**Observed output (Python 3.13.14, NumPy 2.5.5, scikit-learn 1.10, statsmodels 0.15):**
+
+```text
+2284 weeks from 1958-03-29 to 2001-12-29; CO2 from 313.0 to 373.9 ppm; 59 weeks were missing
+5-fold, weeks shuffled                         mean absolute error  0.33 ppm   per fold:  0.33  0.32  0.32  0.35  0.32
+5 forward-chaining splits (past -> future)     mean absolute error  5.74 ppm   per fold:  4.21  5.29  6.17  6.07  6.99
+
+the last split: the model's largest training value is 362.2 ppm; the 380 test weeks run from 355.4 to 373.9 ppm
+the model                                      mean absolute error  6.99 ppm
+the value 52 weeks earlier                     mean absolute error  1.73 ppm   <- the baseline a forecast has to beat
+```
+
+![Top, weekly CO2 from 1958 to 2001 with the last 380 weeks held out: the model, trained on the earlier weeks, predicts a flat seasonal band that stops at about 362.2 ppm, its largest training value, while the real values rise to 373.9. Bottom, mean absolute error in ppm: 0.33 on shuffled folds, 5.74 on forward-chaining splits, 6.99 for the model on the last split, and 1.73 for the value 52 weeks earlier on the same weeks.](images/co2-forecast-beyond-training.svg)
+
+*The model can only repeat values it has seen: a tree cannot extrapolate a trend.*
+
+- **Shuffled folds say 0.33 ppm.** Every test week has training weeks on both sides, so the model interpolates.
+- **A real forecast has 5.74 ppm on average and 6.99 ppm on the last split.** The error runs from 4.21 on the first split to 6.99 on the last, because the series keeps rising beyond what the model has seen.
+- **A rule with no model beats it by a wide margin:** the value 52 weeks earlier is off by 1.73 ppm on the same weeks. The shuffled test had said the model's error was 0.33 ppm, about seventeen times smaller than the honest 5.74.
+
+### Workflow 5: How Big Must the Test Set Be?
+
+Section 1 gave a formula for the spread of an accuracy measured on n test samples. Here it is checked on the real breast-cancer data: one logistic regression, 400 random splits for each test size, and the spread of the accuracy next to the formula:
+
+```python
+"""How big must a test set be? Breast cancer data (569 samples), one logistic regression, 400 random splits for each test size. The spread of the test accuracy is
+compared with the formula of the lesson, sqrt(p (1 - p) / n), where p is the accuracy and n the number of test samples."""
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+X, y = load_breast_cancer(return_X_y=True)
+print(f"{len(y)} samples; for each test size, 400 random splits, a fresh model each time")
+print(f"{'test samples':>13} {'mean accuracy':>14} {'std over splits':>16} {'sqrt(p(1-p)/n)':>15} {'2.5th to 97.5th percentile':>28}")
+for n in (20, 50, 143, 285):
+    scores = []
+    for seed in range(400):
+        X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=n, stratify=y, random_state=seed)
+        scores.append(make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000)).fit(X_train, y_train).score(X_test, y_test))
+    scores = np.array(scores)
+    p = scores.mean()
+    low, high = np.percentile(scores, [2.5, 97.5])
+    print(f"{n:>13} {p:>14.3f} {scores.std():>16.4f} {np.sqrt(p * (1 - p) / n):>15.4f} {f'{low:.3f} to {high:.3f}':>28}")
+print()
+print("the formula assumes fresh test samples each time; at 285 samples, half of all the data, the spread is below it because the test samples are a large share of the data")
+```
+
+**Observed output (Python 3.13.14, NumPy 2.5.5, scikit-learn 1.10):**
+
+```text
+569 samples; for each test size, 400 random splits, a fresh model each time
+ test samples  mean accuracy  std over splits  sqrt(p(1-p)/n)   2.5th to 97.5th percentile
+           20          0.982           0.0305          0.0300               0.900 to 1.000
+           50          0.979           0.0205          0.0201               0.920 to 1.000
+          143          0.977           0.0120          0.0124               0.951 to 1.000
+          285          0.975           0.0079          0.0093               0.958 to 0.989
+
+the formula assumes fresh test samples each time; at 285 samples, half of all the data, the spread is below it because the test samples are a large share of the data
+```
+
+![Intervals of test accuracy from the 2.5th to the 97.5th percentile over 400 random splits of the breast-cancer data: 0.900 to 1.000 with 20 test samples, 0.920 to 1.000 with 50, 0.951 to 1.000 with 143 and 0.958 to 0.989 with 285. The standard deviations are 0.0305, 0.0205, 0.0120 and 0.0079.](images/test-size-spread.svg)
+
+*The standard deviation at 143 samples, 0.0120, matches the formula's 0.0124.*
+
+- **The formula works.** The standard deviation over splits is 0.0305, 0.0205 and 0.0120 for 20, 50 and 143 test samples, against 0.0300, 0.0201 and 0.0124 from sqrt(p(1-p)/n).
+- **A small test set cannot rank two models that differ by a point.** With 143 samples the 2.5th to 97.5th percentile runs from 0.951 to 1.000, a 5-point band for one fixed procedure on one data set.
+- **The spread falls with the square root of n, not with n:** from 143 to 285 samples (twice as many) the standard deviation went from 0.0120 to 0.0079, a factor of 1.5. Halving the spread takes four times the samples.
+
 ---
 
 ## 6. Hands-On Exercises and Independent Challenge
@@ -839,6 +1111,12 @@ same weekday one week earlier, last 120 days mean absolute error   2.27   <- the
 2. **Repair this code.** The snippet below produces a flattering score. List every leak and rewrite it with a pipeline.
 
    ```python
+   from sklearn.feature_selection import SelectKBest, f_classif
+   from sklearn.linear_model import LogisticRegression
+   from sklearn.model_selection import GridSearchCV, train_test_split
+   from sklearn.pipeline import make_pipeline
+   from sklearn.preprocessing import StandardScaler
+
    X = StandardScaler().fit_transform(X)
    X = SelectKBest(f_classif, k=20).fit_transform(X, y)
    X_train, X_test, y_train, y_test = train_test_split(X, y, random_state=0)
@@ -855,6 +1133,12 @@ same weekday one week earlier, last 120 days mean absolute error   2.27   <- the
 2. Two leaks: the scaler and the selector are fitted on **all** rows before the split, and the selector uses the label, which is the worst kind. The hyperparameter search is fitted on the training rows only, which is right, but because the earlier steps had already seen the test rows its test score is contaminated too. Rewrite:
 
    ```python
+   from sklearn.feature_selection import SelectKBest, f_classif
+   from sklearn.linear_model import LogisticRegression
+   from sklearn.model_selection import GridSearchCV, train_test_split
+   from sklearn.pipeline import make_pipeline
+   from sklearn.preprocessing import StandardScaler
+
    X_train, X_test, y_train, y_test = train_test_split(X, y, random_state=0)
    pipe = make_pipeline(StandardScaler(), SelectKBest(f_classif, k=20), LogisticRegression())
    search = GridSearchCV(pipe, {"logisticregression__C": [0.1, 1, 10]}).fit(X_train, y_train)
@@ -977,6 +1261,50 @@ The test score is no longer an unbiased estimate; it is a validation score. Coll
 - [Reproducibility project: "Leakage and the reproducibility crisis in ML-based science"](https://reproducible.cs.princeton.edu/) — the authors' page with the updated tally and the headline kinds of leakage.
 - [scikit-learn: Cross-validation iterators for grouped data and for time series](https://scikit-learn.org/stable/modules/cross_validation.html) — `GroupKFold`, `GroupShuffleSplit`, `StratifiedGroupKFold` and `TimeSeriesSplit`, the tools used in this module.
 - [Hastie, Tibshirani and Friedman, *The Elements of Statistical Learning*, 2nd edition (book page)](https://hastie.su.domains/ElemStatLearn/) — section 7.10.2, "The Wrong and Right Way to Do Cross-validation", is the classical statement of the selection-before-cross-validation error that Workflow 1 reproduces.
+- [UCI: Optical Recognition of Handwritten Digits](https://archive.ics.uci.edu/dataset/80/optical+recognition+of+handwritten+digits) — the origin of scikit-learn's 1,797 digit images used in the build-up.
+- [UCI: Breast Cancer Wisconsin (Diagnostic)](https://archive.ics.uci.edu/dataset/17/breast+cancer+wisconsin+diagnostic) — the origin of the samples of Workflows 1, 2 and 5.
+- [statsmodels: the CO2 data set](https://www.statsmodels.org/stable/datasets/generated/co2.html) and [the Scripps CO2 Program](https://scrippsco2.ucsd.edu/) — the weekly Mauna Loa series of Workflow 4 and the programme that measures it.
+- [scikit-learn: `TimeSeriesSplit`](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html) and [`SelectKBest`](https://scikit-learn.org/stable/modules/generated/sklearn.feature_selection.SelectKBest.html) — the forward-chaining splitter and the label-using selector of the build-up and Workflow 4.
+
+## Cheat Sheet
+
+> [!cheatsheet] Splits and leakage
+> ### The moves
+> - `make_pipeline(StandardScaler(), SelectKBest(f_classif, k=20), LogisticRegression())` refits every step per fold.
+> - `GroupKFold(5)` with `groups=` keeps a patient or person on one side.
+> - `TimeSeriesSplit(5)` trains on the past, tests on the next block.
+> - `train_test_split(X, y, stratify=y, random_state=0)` for independent rows.
+> - Deduplicate on the key that defines "the same thing", then split.
+>
+> ### Decide
+> - New entities in production: split by group; forecasting: split by time; both: do both.
+> - Any step that uses the label goes inside the pipeline.
+> - Tuning and choosing: validation folds; the test set once.
+> - Compare with the naive forecast on the honest split.
+> - Difference between models under the test-set spread: it means nothing.
+>
+> ### Numbers worth remembering
+> - Noise, 200 samples, 10,000 features: 0.832 with selection on all rows, 0.499 inside the pipeline.
+> - Scaler leak on breast cancer: +0.0005.
+> - Duplicates: 0.793 against 0.647; visits split at random 0.900, whole people 0.526.
+> - CO2: 0.33 ppm shuffled, 5.74 ppm forward chaining, 1.73 ppm for the value 52 weeks earlier.
+> - Test accuracy std: 0.0305 (20), 0.0205 (50), 0.0120 (143), 0.0079 (285 samples).
+> - 900 test samples for plus or minus 2 points at 0.90.
+>
+> ### Traps
+> - Selection before the split leaks even for 1 kept pixel (0.636 on shuffled labels).
+> - A time split does not remove entity overlap: 5 of 6 patients on both sides.
+> - A shuffled test flatters a forecast: the trend is interpolated, not extrapolated.
+> - One group split of few groups is noise.
+> - Reporting the best of many models on one test set.
+>
+> ### Before you ship
+> - [ ] Every learned step sits in a pipeline.
+> - [ ] Shuffled labels score about chance.
+> - [ ] No entity is on both sides; no duplicate across the split.
+> - [ ] Every feature is known at prediction time.
+> - [ ] The test set was used once.
+> - [ ] A naive baseline is scored on the same split.
 
 ## Next
 
