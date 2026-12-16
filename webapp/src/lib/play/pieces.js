@@ -5,7 +5,7 @@
 const divisors = () => import('./widgets/divisorScan.js');
 
 // The groups of styles a piece can ask for (`export const SHEET`), one file per group of lectures; mount.js has the files, pieces.test.js checks the two lists agree.
-export const SHEET_NAMES = ['complexity', 'arrays', 'prefix', 'matrix', 'maths', 'sorting', 'approach', 'hashing', 'strings', 'recursion', 'lists'];
+export const SHEET_NAMES = ['complexity', 'arrays', 'prefix', 'matrix', 'maths', 'sorting', 'approach', 'hashing', 'strings', 'recursion', 'lists', 'ml'];
 
 export const PIECES = {
   'cache-budget': () => import('./widgets/cacheBudget.js'),
@@ -126,5 +126,6 @@ export const PIECES = {
   'bit-cycles': () => import('./widgets/bitCycles.js'),
   'long-division': () => import('./widgets/longDivision.js'),
   'fib-doubling': () => import('./widgets/fibDoubling.js'),
-  'gray-xor': () => import('./widgets/grayXor.js')
+  'gray-xor': () => import('./widgets/grayXor.js'),
+  'ols-fit-lab': () => import('./widgets/olsFitLab.js')
 };

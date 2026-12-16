@@ -379,6 +379,17 @@
       ]
     },
     {
+      "term": "Condition number",
+      "group": "ml",
+      "definition": "How much a small change in the input of a calculation can change its answer. A large one, as with nearly collinear columns, means a least-squares fit can lose many of its digits.",
+      "formula": "kappa = largest / smallest singular value",
+      "lesson": "ml/03-linear-models-and-svm/00-ordinary-least-squares-and-normal-equation",
+      "related": [
+        "Multicollinearity",
+        "Normal equation"
+      ]
+    },
+    {
       "term": "Conditional probability",
       "group": "stats",
       "definition": "The probability of one event given that another has happened.",
@@ -854,6 +865,16 @@
       ]
     },
     {
+      "term": "Heteroscedasticity",
+      "group": "stats",
+      "definition": "Errors whose spread changes with the input, such as residuals that fan out as income grows. Least squares stays unbiased, but its standard errors and intervals are wrong.",
+      "lesson": "ml/03-linear-models-and-svm/00-ordinary-least-squares-and-normal-equation",
+      "related": [
+        "Residual",
+        "Standard error"
+      ]
+    },
+    {
       "term": "Hyperparameter",
       "group": "ml",
       "definition": "A setting chosen before training, such as the learning rate, the depth of a tree or the strength of regularisation, and tuned on validation data.",
@@ -995,6 +1016,17 @@
       "lesson": "ml/02-math-for-machine-learning/05-gradient-descent-sgd-momentum-and-adam",
       "related": [
         "Gradient descent"
+      ]
+    },
+    {
+      "term": "Leverage",
+      "group": "ml",
+      "definition": "How much a point's own target value pulls its fitted value, between 0 and 1. A point with leverage 1 is fitted exactly: the line is forced through it.",
+      "formula": "h_i = P_ii, and the h_i sum to d",
+      "lesson": "ml/03-linear-models-and-svm/00-ordinary-least-squares-and-normal-equation",
+      "related": [
+        "Residual",
+        "Outlier"
       ]
     },
     {
@@ -1189,6 +1221,16 @@
       ]
     },
     {
+      "term": "Multicollinearity",
+      "group": "ml",
+      "definition": "Two or more feature columns that carry nearly the same information. The data fix their combined effect but not how it is split, so single coefficients swing from fit to fit.",
+      "lesson": "ml/03-linear-models-and-svm/00-ordinary-least-squares-and-normal-equation",
+      "related": [
+        "Condition number",
+        "Regularisation"
+      ]
+    },
+    {
       "term": "Multiple comparisons",
       "group": "stats",
       "definition": "The more tests you run, the more likely some pass by luck: m independent tests at level alpha give at least one false positive with probability 1 - (1 - alpha)^m.",
@@ -1239,6 +1281,17 @@
       ]
     },
     {
+      "term": "Normal equation",
+      "group": "ml",
+      "definition": "The equations the least-squares weights must satisfy: the residuals are orthogonal to every column of the data. Solve it with a QR factorisation or the SVD rather than by inverting the matrix.",
+      "formula": "X^T X w = X^T y",
+      "lesson": "ml/03-linear-models-and-svm/00-ordinary-least-squares-and-normal-equation",
+      "related": [
+        "Ordinary least squares",
+        "Condition number"
+      ]
+    },
+    {
       "term": "Normalisation",
       "group": "data",
       "definition": "Rescaling a column into a fixed range, usually 0 to 1, from its minimum and maximum. The word is sometimes used for standardisation too.",
@@ -1286,6 +1339,18 @@
       "related": [
         "p-value",
         "Multiple comparisons"
+      ]
+    },
+    {
+      "term": "Ordinary least squares",
+      "group": "ml",
+      "definition": "The method that fits a linear model by choosing the weights that make the sum of squared residuals as small as possible. It has a closed-form solution, the normal equation.",
+      "formula": "w = argmin of the sum of (y - Xw)^2",
+      "lesson": "ml/03-linear-models-and-svm/00-ordinary-least-squares-and-normal-equation",
+      "related": [
+        "Linear regression",
+        "Residual",
+        "Normal equation"
       ]
     },
     {
@@ -1564,6 +1629,18 @@
       "lesson": "genai/09-retrieval-augmented-generation/09-reranking-with-cross-encoders",
       "related": [
         "Retrieval-augmented generation"
+      ]
+    },
+    {
+      "term": "Residual",
+      "group": "ml",
+      "definition": "The gap between an observed value and the model's prediction for it. In a least-squares fit with an intercept the residuals sum to zero and are uncorrelated with every feature.",
+      "formula": "e = y - y_hat",
+      "lesson": "ml/03-linear-models-and-svm/00-ordinary-least-squares-and-normal-equation",
+      "related": [
+        "Ordinary least squares",
+        "Heteroscedasticity",
+        "Leverage"
       ]
     },
     {

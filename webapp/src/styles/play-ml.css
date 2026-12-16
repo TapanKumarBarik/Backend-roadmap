@@ -1,0 +1,23 @@
+/* The machine-learning labs (group "ml", lib/play/widgets/olsFitLab.js and the labs after it). The frame, the meters and the buttons are in play.css and play-pieces.css. */
+
+#content .lec-play .mlfit__stage { margin: 4px 0 12px; touch-action: none; }
+#content .lec-play .mlfit__svg { display: block; width: 100%; height: auto; max-height: 420px; background: var(--bg); border: 1px solid var(--border-subtle); }
+#content .lec-play .mlfit__grid line { stroke: var(--border-subtle); stroke-width: 1; }
+#content .lec-play .mlfit__grid text { fill: var(--fg-muted); font: 600 13px var(--mono); }
+#content .lec-play .mlfit__fit { stroke: var(--fg); stroke-width: 3; }
+#content .lec-play .mlfit__manual { stroke: var(--fg-muted); stroke-width: 2.5; stroke-dasharray: 7 5; }
+#content .lec-play .mlfit__resid line { stroke: var(--danger); stroke-width: 2; }
+#content .lec-play .mlfit__squares rect { fill: color-mix(in srgb, var(--danger) 16%, transparent); stroke: var(--danger); stroke-width: 1.5; }
+#content .lec-play .mlfit__pt { cursor: grab; outline: none; }
+#content .lec-play .mlfit__pt:active { cursor: grabbing; }
+#content .lec-play .mlfit__hit { fill: transparent; }
+#content .lec-play .mlfit__dot { fill: var(--area); stroke: var(--bg-raised); stroke-width: 2.5; }
+#content .lec-play .mlfit__pt:focus-visible .mlfit__dot { stroke: var(--fg); stroke-width: 3; }
+#content .lec-play .mlfit__grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; margin: 0 0 14px; }
+#content .lec-play .mlfit__cell { display: grid; gap: 2px; padding: 8px 10px; background: var(--bg-sunken); border: 1px solid var(--border-subtle); }
+#content .lec-play .mlfit__cell span { font: 700 12px var(--mono); letter-spacing: .02em; color: var(--fg-muted); }
+#content .lec-play .mlfit__cell:first-child { grid-column: span 2; }
+#content .lec-play .mlfit__cell b { font: 800 16px var(--mono); font-variant-numeric: tabular-nums; color: var(--fg); }
+#content .lec-play .mlfit__manual-box { display: grid; gap: 8px; justify-items: start; padding: 12px; border: 1px dashed var(--border-strong); margin-bottom: 12px; }
+#content .lec-play .mlfit__manual-box .hs-fields { width: 100%; }
+#content .lec-play .mlfit__heading { margin: 0; font: 700 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }

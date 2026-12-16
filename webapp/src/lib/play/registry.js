@@ -470,6 +470,10 @@ export const PLAYS = {
   'kafka-partition-lag': {
     kind: 'Playground',
     title: 'Kafka partitions vs. consumer group parallelism'
+  },
+  'ols-fit-lab': {
+    kind: 'Playground',
+    title: 'Fit a line through points you can move'
   }
 };
 
