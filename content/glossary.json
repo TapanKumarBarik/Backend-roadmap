@@ -392,8 +392,11 @@
       "term": "Confidence interval",
       "group": "stats",
       "definition": "A range computed from a sample that would contain the true value in a stated share (say 95%) of repeated studies. It is not a 95% chance for this one.",
+      "lesson": "ml/11-probability-and-statistics-for-ml/03-confidence-intervals",
       "related": [
         "Standard error",
+        "Margin of error",
+        "Coverage",
         "p-value"
       ]
     },
@@ -473,6 +476,16 @@
       "related": [
         "Correlation",
         "PCA"
+      ]
+    },
+    {
+      "term": "Coverage",
+      "group": "stats",
+      "definition": "The share of repeated samples in which an interval contains the true value. A 95% interval is only as good as its real coverage, which can be far lower for small samples or rare events.",
+      "lesson": "ml/11-probability-and-statistics-for-ml/03-confidence-intervals",
+      "related": [
+        "Confidence interval",
+        "Margin of error"
       ]
     },
     {
@@ -1059,7 +1072,7 @@
       "group": "stats",
       "definition": "Half the width of a confidence interval: the amount added to and taken from the estimate. For a share near 50% at 95% it is about 1 / sqrt(n).",
       "formula": "margin = 1.96 * SE",
-      "lesson": "ml/11-probability-and-statistics-for-ml/00-from-samples-to-populations",
+      "lesson": "ml/11-probability-and-statistics-for-ml/03-confidence-intervals",
       "related": [
         "Standard error",
         "Confidence interval"
@@ -1682,6 +1695,7 @@
       "group": "stats",
       "definition": "The square root of the variance, in the same units as the data: roughly a typical distance from the mean.",
       "formula": "std = sqrt(var)",
+      "lesson": "ml/02-math-for-machine-learning/06-probability-distributions-and-bayes-theorem",
       "related": [
         "Variance",
         "Standard error"
@@ -1967,6 +1981,16 @@
       "lesson": "neural-networks/01-optimization-regularization-and-pytorch/01-weight-initialization-xavier-and-kaiming",
       "related": [
         "Vanishing gradient"
+      ]
+    },
+    {
+      "term": "Wilson interval",
+      "group": "stats",
+      "definition": "A confidence interval for a proportion that stays inside 0 to 1 and keeps its coverage when successes are few, where the simple normal (Wald) interval fails.",
+      "lesson": "ml/11-probability-and-statistics-for-ml/03-confidence-intervals",
+      "related": [
+        "Confidence interval",
+        "Margin of error"
       ]
     }
   ]
