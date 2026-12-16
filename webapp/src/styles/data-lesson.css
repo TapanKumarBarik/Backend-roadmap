@@ -1,24 +1,5 @@
-/* The track stays legible when the library pane is resized. */
-.tree .row.data-row { gap: 9px; padding: 9px 10px; min-height: 40px; }
-.data-row .caret.leaf { display: none; }
-.tree .data-row .name { align-items: baseline; gap: 9px; }
-.tree .data-row .name .ttl { display: block; overflow: visible; font-size: 13px; }
-.tree .data-row .name .ord { font: 550 12px var(--mono); color: var(--fg-muted); }
-.tree .data-row.sel .name .ord { color: inherit; }
-.tree .data-row button.check {
-  position: relative;
-  border: 1.5px solid var(--fg-subtle);
-  border-radius: 50%;
-  width: 17px;
-  height: 17px;
-  color: var(--area-fg);
-}
-.tree .data-row button.check[data-s="done"] { border-color: var(--area); background: var(--area); }
-.tree .data-row button.check[data-s="wip"] { border-color: var(--area); }
-.tree .data-row button.check[data-s="wip"]::after { width: 9px; height: 9px; border-radius: 50%; background: var(--area); }
-.tree .data-row button.check:not([data-s="done"]) svg { display: none; }
-.tree .data-row button.check:hover { border-color: var(--area); box-shadow: 0 0 0 3px var(--area-tint); }
-.tree .data-row button.check::before { content: ""; position: absolute; width: 28px; height: 32px; }
+/* Let the short lesson names wrap when the library pane is narrowed. */
+.tree .data-row .name .ttl { display: block; overflow: visible; }
 
 .lesson-outline button {
   color: var(--area);
