@@ -246,7 +246,7 @@ export default function ArticleView({
   const showPosition = !!position && !!position.curriculumPath && position.total > 1 && !pathPlace;
 
   return (
-    <article id="article">
+    <article id="article" className={signpost ? 'article-signpost' : undefined}>
       {focus.on && <Suspense fallback={null}><FocusBar minutes={readTime ? readTime.minutes : 0} text={html} onExit={focus.toggle} onSetStatus={onSetStatus} onToast={onToast} /></Suspense>}
       {isAdmin && (
         <Suspense fallback={null}>

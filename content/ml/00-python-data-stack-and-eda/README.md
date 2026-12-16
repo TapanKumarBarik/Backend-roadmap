@@ -2,6 +2,14 @@
 
 Master the Python data engineering workflow before training a single model: reproducible uv/Jupyter setups, vectorized NumPy arrays, Pandas and Polars DataFrames, data cleaning, statistical charts in Matplotlib/Seaborn, and systematic exploratory data analysis.
 
+## What you’ll be able to do
+
+- Set up a reproducible Jupyter project with pinned Python dependencies.
+- Explain how NumPy shapes, dtypes, strides, and broadcasting affect memory and computation.
+- Choose vectorized NumPy, Pandas, Polars, or DuckDB workflows for the data at hand.
+- Clean and inspect a dataset for missing values, duplicates, outliers, and suspicious patterns.
+- Build clear charts and finish with an auditable EDA report and clean Parquet dataset.
+
 ## Modules
 
 1. [Jupyter, uv, Virtual Environments, and Reproducible Setups](00-jupyter-uv-and-reproducible-data-environments/README.md)
