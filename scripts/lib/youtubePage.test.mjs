@@ -8,6 +8,13 @@ test('a playlist page lists its videos in order, once each', () => {
   assert.deepEqual(parsePlaylistPage(html), [{ id: 'aaaaaaaaaaa', title: 'One & two | Phase 2 #1' }, { id: 'bbbbbbbbbbb', title: 'Three' }]);
 });
 
+test('a playlist page in the newer tile layout lists its videos by their content ids, once each', () => {
+  const tile = (id) => `"lockupViewModel":{"contentImage":{},"contentId":"${id}","contentType":"LOCKUP_CONTENT_TYPE_VIDEO","rendererContext":{}}`;
+  const html = `<meta property="og:image" content="https://i.ytimg.com/vi/ccccccccccc/hqdefault.jpg">${tile('aaaaaaaaaaa')}${tile('bbbbbbbbbbb')}${tile('aaaaaaaaaaa')}`
+    + '"contentId":"PLxxxxxxxxxxx","contentType":"LOCKUP_CONTENT_TYPE_PLAYLIST"';
+  assert.deepEqual(parsePlaylistPage(html).map((v) => v.id), ['aaaaaaaaaaa', 'bbbbbbbbbbb']);
+});
+
 test('a playlist YouTube has not listed yet falls back to the video its picture shows', () => {
   const html = '<meta property="og:image" content="https://i.ytimg.com/vi/KQU5VPcJA6M/hqdefault.jpg?x=1">';
   assert.deepEqual(parsePlaylistPage(html), [{ id: 'KQU5VPcJA6M', title: '' }]);

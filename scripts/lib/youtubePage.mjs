@@ -23,6 +23,15 @@ export function parsePlaylistPage(html) {
     seen.add(id);
     videos.push({ id, title: title ? jsonString(title) ?? '' : '' });
   }
+  // YouTube's newer playlist layout has no playlistVideoRenderer: each video is a "lockupViewModel" tile that carries its id as "contentId"
+  // (the title sits elsewhere in the tile and is not needed, since the sync and the audit read only the ids).
+  if (!videos.length) {
+    for (const match of html.matchAll(/"contentId":"([\w-]{11})","contentType":"LOCKUP_CONTENT_TYPE_VIDEO"/g)) {
+      if (seen.has(match[1])) continue;
+      seen.add(match[1]);
+      videos.push({ id: match[1], title: '' });
+    }
+  }
   // A playlist YouTube has not finished listing (a new one with a single video) has no list yet, but its picture is that video's.
   if (!videos.length) {
     const first = /<meta property="og:image" content="https:\/\/i\.ytimg\.com\/vi\/([\w-]{11})\//.exec(html)?.[1];
