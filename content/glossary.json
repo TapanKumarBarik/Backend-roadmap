@@ -617,6 +617,17 @@
       ]
     },
     {
+      "term": "Effect size",
+      "group": "stats",
+      "definition": "How big a difference is, in the units of the data or in standard deviations. A result can be significant and still have an effect too small to matter.",
+      "formula": "d = (mean B - mean A) / sd",
+      "lesson": "ml/11-probability-and-statistics-for-ml/04-hypothesis-testing-p-values-and-power",
+      "related": [
+        "Statistical power",
+        "Confidence interval"
+      ]
+    },
+    {
       "term": "Embedding",
       "group": "genai",
       "definition": "A list of numbers that represents an item (a word, a sentence, an image, a product) so that similar items get nearby lists.",
@@ -1178,6 +1189,17 @@
       ]
     },
     {
+      "term": "Multiple comparisons",
+      "group": "stats",
+      "definition": "The more tests you run, the more likely some pass by luck: m independent tests at level alpha give at least one false positive with probability 1 - (1 - alpha)^m.",
+      "formula": "P = 1 - (1 - alpha)^m",
+      "lesson": "ml/11-probability-and-statistics-for-ml/04-hypothesis-testing-p-values-and-power",
+      "related": [
+        "Type I error",
+        "p-value"
+      ]
+    },
+    {
       "term": "NDCG",
       "group": "eval",
       "definition": "A score for a ranked list that rewards putting the most relevant items near the top, with each rank discounted by a logarithm.",
@@ -1230,6 +1252,7 @@
       "term": "Null hypothesis",
       "group": "stats",
       "definition": "The default claim that there is no effect or no difference, which a test tries to find evidence against.",
+      "lesson": "ml/11-probability-and-statistics-for-ml/04-hypothesis-testing-p-values-and-power",
       "related": [
         "p-value",
         "Type I error"
@@ -1256,6 +1279,16 @@
       ]
     },
     {
+      "term": "Optional stopping",
+      "group": "stats",
+      "definition": "Checking a running experiment again and again and stopping at the first significant result. Every look is another test, so the false-positive rate climbs well above alpha.",
+      "lesson": "ml/11-probability-and-statistics-for-ml/04-hypothesis-testing-p-values-and-power",
+      "related": [
+        "p-value",
+        "Multiple comparisons"
+      ]
+    },
+    {
       "term": "Outlier",
       "group": "data",
       "definition": "A value far from the rest. It may be an error to fix or a real rare event to keep, so look at it before deleting it.",
@@ -1279,7 +1312,7 @@
       "term": "p-value",
       "group": "stats",
       "definition": "The probability of a result at least as extreme as yours if the null hypothesis were true. It is not the probability that the null hypothesis is true.",
-      "lesson": "ml/10-mlops-serving-drift-and-experimentation/08-online-experimentation-ab-testing-and-guardrails",
+      "lesson": "ml/11-probability-and-statistics-for-ml/04-hypothesis-testing-p-values-and-power",
       "related": [
         "Null hypothesis",
         "Type I error"
@@ -1302,6 +1335,16 @@
       "related": [
         "Covariance",
         "Unsupervised learning"
+      ]
+    },
+    {
+      "term": "Permutation test",
+      "group": "stats",
+      "definition": "A test that shuffles the group labels many times and counts how often chance alone gives a difference as large as the observed one. That fraction is the p-value.",
+      "lesson": "ml/11-probability-and-statistics-for-ml/04-hypothesis-testing-p-values-and-power",
+      "related": [
+        "p-value",
+        "Bootstrap"
       ]
     },
     {
@@ -1671,6 +1714,17 @@
       ]
     },
     {
+      "term": "Significance level",
+      "group": "stats",
+      "definition": "The false-positive rate you accept when there is no effect, written alpha and usually 0.05. A result is called significant when its p-value is at or below it.",
+      "formula": "reject when p <= alpha",
+      "lesson": "ml/11-probability-and-statistics-for-ml/04-hypothesis-testing-p-values-and-power",
+      "related": [
+        "p-value",
+        "Type I error"
+      ]
+    },
+    {
       "term": "Skewness",
       "group": "data",
       "definition": "How lopsided a distribution is. Incomes are right-skewed: most values are small and a long tail is large. A log transform often tames it.",
@@ -1737,7 +1791,7 @@
       "group": "stats",
       "definition": "The chance that a test detects a real effect of a given size. More data and larger effects raise it.",
       "formula": "power = 1 - beta",
-      "lesson": "ml/10-mlops-serving-drift-and-experimentation/08-online-experimentation-ab-testing-and-guardrails",
+      "lesson": "ml/11-probability-and-statistics-for-ml/04-hypothesis-testing-p-values-and-power",
       "related": [
         "Type II error",
         "Minimum detectable effect"
@@ -1890,7 +1944,7 @@
       "term": "Type I error",
       "group": "stats",
       "definition": "Rejecting the null hypothesis when it is true: a false alarm. Its rate is the significance level alpha, often set at 0.05.",
-      "lesson": "ml/10-mlops-serving-drift-and-experimentation/08-online-experimentation-ab-testing-and-guardrails",
+      "lesson": "ml/11-probability-and-statistics-for-ml/04-hypothesis-testing-p-values-and-power",
       "related": [
         "Type II error",
         "p-value"
@@ -1900,6 +1954,7 @@
       "term": "Type II error",
       "group": "stats",
       "definition": "Failing to reject the null hypothesis when there is a real effect: a miss. Its rate is beta, and power is 1 - beta.",
+      "lesson": "ml/11-probability-and-statistics-for-ml/04-hypothesis-testing-p-values-and-power",
       "related": [
         "Statistical power",
         "Type I error"
