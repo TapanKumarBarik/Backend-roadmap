@@ -74,7 +74,7 @@ It says in sentences what is wrong and exits with 1, or says that the registry a
 |---|---|
 | A video is public on the channel but not in the registry | `npm run videos:sync`, then give it a `"module"` |
 | Dated in the past, but private, not embeddable or not found | Its id is wrong (compare it with the video's address in YouTube Studio), or its `published` time is later than the registry says: fix the one that is wrong |
-| Dated in the future, but already public | Set its `published` to the real time, so the site shows it |
+| Dated in the future, but already public | `npm run videos:dates` shows the real upload time of each (read from YouTube); `npm run videos:dates -- --write` saves them, so the site shows the video |
 | An id is "attached to the wrong lesson" | Two ids were swapped when the registry was filled in: put each id on its own lesson |
 | A title worded differently | Nothing: the number matches, so it is the right video (a note, not a problem) |
 
