@@ -138,5 +138,13 @@ export const PIECES = {
   'cleaner-mistakes-lab': () => import('./widgets/cleanerLab.js'),
   'row-group-lab': () => import('./widgets/rowGroupLab.js'),
   'groupby-lab': () => import('./widgets/groupbyLab.js'),
-  'split-lab': () => import('./widgets/splitLab.js')
+  'split-lab': () => import('./widgets/splitLab.js'),
+  'cv-fold-lab': () => import('./widgets/cvFoldLab.js'),
+  'calibration-lab': () => import('./widgets/calibrationLab.js'),
+  'threshold-lab': () => import('./widgets/thresholdLab.js'),
+  'review-lab': () => import('./widgets/reviewLab.js'),
+  'bias-variance-lab': () => import('./widgets/biasVarianceLab.js'),
+  'baseline-decisions-lab': () => import('./widgets/baselineLab.js'),
+  'leak-lab': () => import('./widgets/leakLab.js'),
+  'base-rate-lab': () => import('./widgets/baseRateLab.js')
 };

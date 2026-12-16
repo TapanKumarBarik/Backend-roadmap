@@ -127,6 +127,16 @@
       ]
     },
     {
+      "term": "Average precision",
+      "group": "eval",
+      "definition": "The area under the precision-recall curve, summarised as a weighted mean of precision over the recall levels. A rare-event baseline scores the positive rate.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/07-capstone-end-to-end-baseline-pipeline",
+      "related": [
+        "Precision",
+        "Baseline"
+      ]
+    },
+    {
       "term": "Backpropagation",
       "group": "dl",
       "definition": "Computing how the loss changes with every weight by applying the chain rule backwards through the network, so each weight can be nudged.",
@@ -144,6 +154,16 @@
       "related": [
         "Random forest",
         "Boosting"
+      ]
+    },
+    {
+      "term": "Base rate",
+      "group": "eval",
+      "definition": "The share of positives among the cases a classifier will see. Recall and the false alarm rate do not depend on it, but precision does, falling sharply as positives become rare.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/05-evaluation-metrics-regression-and-classification",
+      "related": [
+        "Precision",
+        "Recall"
       ]
     },
     {
@@ -273,6 +293,16 @@
       "related": [
         "Confidence interval",
         "Standard error"
+      ]
+    },
+    {
+      "term": "Brier score",
+      "group": "eval",
+      "definition": "The mean squared difference between a predicted probability and the outcome (1 or 0). Lower is better; it mixes calibration with how well the scores separate the classes.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/06-probability-calibration-and-error-analysis",
+      "related": [
+        "Calibration",
+        "Log loss"
       ]
     },
     {
@@ -507,6 +537,15 @@
       ]
     },
     {
+      "term": "Corrected resampled t-test",
+      "group": "eval",
+      "definition": "A paired test of two models over repeated cross-validation folds that adds the test-to-train ratio to the variance, because the folds share training rows and are not independent.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/03-cross-validation-k-fold-stratified-and-time-based",
+      "related": [
+        "Cross-validation"
+      ]
+    },
+    {
       "term": "Correlation",
       "group": "stats",
       "definition": "A number from -1 to 1 for how closely two variables move together in a straight line. It says nothing about which one causes the other.",
@@ -525,6 +564,16 @@
       "lesson": "genai/08-embeddings-and-vector-databases/03-cosine-similarity-and-distance-metrics",
       "related": [
         "Embedding"
+      ]
+    },
+    {
+      "term": "Cost-based threshold",
+      "group": "eval",
+      "definition": "A decision threshold chosen to minimise total cost on held-out predictions: with a missed event costing 30 and a call costing 2, call when the probability exceeds about 2/32.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/07-capstone-end-to-end-baseline-pipeline",
+      "related": [
+        "Decision threshold",
+        "Calibration"
       ]
     },
     {
@@ -659,6 +708,16 @@
       ]
     },
     {
+      "term": "Double descent",
+      "group": "eval",
+      "definition": "Test error that rises to a peak where a model can just fit its training data exactly, then falls again as capacity grows further, so the classical U is only the first part of the curve.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/04-bias-variance-tradeoff-underfitting-overfitting",
+      "related": [
+        "Bias-variance tradeoff",
+        "Overfitting"
+      ]
+    },
+    {
       "term": "DPO",
       "group": "genai",
       "definition": "Direct preference optimisation: learning from pairs of a preferred and a rejected answer with a simple loss, without training a separate reward model.",
@@ -767,6 +826,16 @@
       ]
     },
     {
+      "term": "Expected calibration error",
+      "group": "eval",
+      "definition": "The gap between predicted probability and observed share of positives in each bin, averaged with weights by bin size. It depends on the bins and has a noise floor.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/06-probability-calibration-and-error-analysis",
+      "related": [
+        "Calibration",
+        "Reliability diagram"
+      ]
+    },
+    {
       "term": "Expected value",
       "group": "stats",
       "definition": "The long-run average of a random variable: each possible value weighted by its probability.",
@@ -865,6 +934,26 @@
       ]
     },
     {
+      "term": "Forward validation",
+      "group": "eval",
+      "definition": "Validation in which each fold trains on earlier periods and tests on the next one, so the estimate mimics predicting the future instead of filling gaps between known rows.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/07-capstone-end-to-end-baseline-pipeline",
+      "related": [
+        "Time-ordered split",
+        "Data leakage"
+      ]
+    },
+    {
+      "term": "Forward-chaining split",
+      "group": "eval",
+      "definition": "A series of splits in which each training part is the past and each test part is the block of time right after it, as TimeSeriesSplit does. It tests forecasting.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/02-train-validation-test-splits-and-data-leakage",
+      "related": [
+        "Time-ordered split",
+        "Data leakage"
+      ]
+    },
+    {
       "term": "GAN",
       "group": "dl",
       "definition": "Generative adversarial network: a generator makes fake examples and a discriminator tries to tell them from real ones, and each trains the other.",
@@ -881,6 +970,17 @@
       "related": [
         "Overfitting",
         "Train/validation/test split"
+      ]
+    },
+    {
+      "term": "Generalization gap",
+      "group": "eval",
+      "definition": "The error on new data minus the error on the training data. Training lowers the second; only held-out data measures the first.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/00-what-is-machine-learning",
+      "related": [
+        "Overfitting",
+        "Train/validation/test split",
+        "Learning curve"
       ]
     },
     {
@@ -1024,6 +1124,16 @@
       ]
     },
     {
+      "term": "Isotonic regression",
+      "group": "eval",
+      "definition": "A calibrator that fits a rising staircase to held-out outcomes by pooling adjacent blocks. It is flexible, so it needs roughly a thousand calibration examples or more.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/06-probability-calibration-and-error-analysis",
+      "related": [
+        "Calibration",
+        "Platt scaling"
+      ]
+    },
+    {
       "term": "Join",
       "group": "data",
       "definition": "Combining two tables by matching key columns. A join on a key that is not unique silently repeats rows and inflates totals.",
@@ -1146,6 +1256,16 @@
       ]
     },
     {
+      "term": "Learning curve",
+      "group": "eval",
+      "definition": "A plot of the score on unseen data (and often on the training data) against the number of training examples. It shows whether more data of the same kind is still helping.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/00-what-is-machine-learning",
+      "related": [
+        "Generalization gap",
+        "Overfitting"
+      ]
+    },
+    {
       "term": "Learning rate",
       "group": "ml",
       "definition": "The size of each step in gradient descent. Too large and the loss bounces or blows up; too small and training crawls.",
@@ -1261,6 +1381,16 @@
       "related": [
         "Gradient descent",
         "Cross-entropy"
+      ]
+    },
+    {
+      "term": "Macro, micro and weighted average",
+      "group": "eval",
+      "definition": "Ways to combine per-class scores: macro averages the classes equally, micro pools all the counts, weighted averages by class size. A rare class moves macro most and weighted least.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/05-evaluation-metrics-regression-and-classification",
+      "related": [
+        "F1 score",
+        "Confusion matrix"
       ]
     },
     {
@@ -1578,6 +1708,15 @@
       ]
     },
     {
+      "term": "Pairwise ordering accuracy",
+      "group": "eval",
+      "definition": "Among all pairs of one positive and one negative example, the share the model scores in the right order, counting a tie as half. It equals the area under the ROC curve.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/01-problem-framing-supervised-unsupervised-rl",
+      "related": [
+        "Precision at k"
+      ]
+    },
+    {
       "term": "Pairwise summation",
       "group": "data",
       "definition": "Adding a long list by adding two halves separately and then together, so each value passes through about log2 n additions instead of n. NumPy's sum does this, which is why it is far more accurate than a loop.",
@@ -1637,6 +1776,16 @@
       ]
     },
     {
+      "term": "Platt scaling",
+      "group": "eval",
+      "definition": "A calibrator that maps a model's score through a sigmoid with two fitted parameters, fitted on held-out predictions. It suits small calibration sets.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/06-probability-calibration-and-error-analysis",
+      "related": [
+        "Calibration",
+        "Isotonic regression"
+      ]
+    },
+    {
       "term": "Population",
       "group": "stats",
       "definition": "Everyone or everything you want a statement about, such as all customers next quarter, not only those in the database today.",
@@ -1655,6 +1804,15 @@
       "related": [
         "Recall",
         "F1 score"
+      ]
+    },
+    {
+      "term": "Precision at k",
+      "group": "eval",
+      "definition": "Of the k items a model ranks first, the share that are truly positive. It judges a ranking by what a team with capacity for k cases would actually find.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/01-problem-framing-supervised-unsupervised-rl",
+      "related": [
+        "Decision threshold"
       ]
     },
     {
@@ -1841,6 +1999,16 @@
       "lesson": "ml/09-reinforcement-learning-and-bandits/00-mdps-states-actions-rewards-and-policies",
       "related": [
         "Multi-armed bandit"
+      ]
+    },
+    {
+      "term": "Reliability diagram",
+      "group": "eval",
+      "definition": "A plot of the share of positives against the mean predicted probability in each bin of held-out predictions; a calibrated model lies on the diagonal.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/06-probability-calibration-and-error-analysis",
+      "related": [
+        "Calibration",
+        "Expected calibration error"
       ]
     },
     {
@@ -2137,6 +2305,15 @@
       ]
     },
     {
+      "term": "Stratified k-fold",
+      "group": "eval",
+      "definition": "Cross-validation whose folds each keep nearly the class mix of the whole data set, so a rare class is present in every test fold.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/03-cross-validation-k-fold-stratified-and-time-based",
+      "related": [
+        "Cross-validation"
+      ]
+    },
+    {
       "term": "Stride",
       "group": "data",
       "definition": "The number of bytes to move in memory to step one position along an axis of an array. A 3 by 4 array of 4-byte numbers has strides (16, 4), and a transpose just swaps them.",
@@ -2201,6 +2378,15 @@
       "lesson": "genai/01-tokens-and-language-modeling/16-sampling-strategies-greedy-temperature-top-k-top-p",
       "related": [
         "Top-p sampling"
+      ]
+    },
+    {
+      "term": "Test-set standard error",
+      "group": "eval",
+      "definition": "The spread of an accuracy measured on n test samples, about the square root of p times 1 minus p over n. It says how large a difference between two models must be to mean anything.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/02-train-validation-test-splits-and-data-leakage",
+      "related": [
+        "Train/validation/test split"
       ]
     },
     {
@@ -2358,6 +2544,16 @@
       "related": [
         "k-means",
         "PCA"
+      ]
+    },
+    {
+      "term": "Validation curve",
+      "group": "eval",
+      "definition": "The training and validation score plotted against one setting that controls flexibility, such as polynomial degree, tree depth or penalty strength. The best setting is where validation peaks.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/04-bias-variance-tradeoff-underfitting-overfitting",
+      "related": [
+        "Learning curve",
+        "Overfitting"
       ]
     },
     {

@@ -2,6 +2,20 @@
   "corrections": [
     {
       "date": "2026-12-16",
+      "page": "ml/01-ml-foundations-and-evaluation/07-capstone-end-to-end-baseline-pipeline",
+      "title": "Capstone: End-to-End Baseline ML Pipeline",
+      "wrong": "The lesson said that duplicates and a split that ignored time each inflate the estimate, and that the leak dwarfs them. Measured alone on the reference pipeline, duplicates report 0.169 and a random split 0.186, against 0.239 on future customers; only the ticket column inflates the score (0.874). The line was rewritten. A Further Reading line also called a post-outcome feature the most common leak of all; the cited paper does not say that, so the line now states what its abstract reports.",
+      "changed": "The duplicates and random-split line now gives the measured numbers and says only the ticket column inflates the score. The Further Reading line now cites what the paper's abstract states: 17 fields, 329 papers and an 8-type taxonomy."
+    },
+    {
+      "date": "2026-12-16",
+      "page": "ml/01-ml-foundations-and-evaluation/06-probability-calibration-and-error-analysis",
+      "title": "Probability Calibration and Error Analysis",
+      "wrong": "A challenge exercise told a loan-model scenario as if it were a real, reported case, with no source. It was invented for the exercise. The lesson now labels it as an illustrative scenario.",
+      "changed": "The scenario is now labelled as an illustrative one invented for the exercise, not a reported case."
+    },
+    {
+      "date": "2026-12-16",
       "page": "ml/00-python-data-stack-and-eda/01-numpy-ndarrays-dtypes-and-memory-layout",
       "title": "NumPy Arrays: ndarray, Shapes, Dtypes, and Contiguous Memory",
       "wrong": "The lesson presented a production post-mortem as fact: an online feature service whose shared feature matrix was modified in place by one stage and whose event counts were cast to float16, a SEV-1 that was detected 19 hours after deploy, dropped ranking AUC from 0.81 to 0.59 and cost about $22,000 of ad spend, with a diagram of the steps. It had no source, no company and no date, so it was an invented illustration presented as a real event. The lesson also said that any value above 65,504 becomes infinity when cast to float16; in fact values up to 65,519 round down to 65,504, and infinity starts at 65,520.",

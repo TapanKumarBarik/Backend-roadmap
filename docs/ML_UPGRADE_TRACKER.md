@@ -8,7 +8,7 @@ Scope: every module of the ML course (`content/ml/`, 15 tracks, 142 modules: 114
 
 ## Summary
 
-Modernized: **12** of 142 (track 00: 10 of 11; 00/00 is being rewritten by another session). Old written lessons: 102. Placeholders: 28.
+Modernized: **20** of 142 (track 00: 10 of 11; track 01: 8 of 8; 00/00 is being rewritten by another session). Old written lessons: 94. Placeholders: 28.
 
 | Track | Scope | Lectures | Done | Order |
 |---|---|---:|---:|---|
@@ -64,14 +64,14 @@ Order: Wave 4 (figures and labs only).
 
 | # | Lecture | Status |
 |---|---|---|
-| 00 | What Is Machine Learning? Learning From Examples, Parameters, Loss, and Generalization | Old (v2) |
-| 01 | Problem Framing: Supervised, Unsupervised, Ranking, and RL | Old (v2) |
-| 02 | Train/Validation/Test Splits, Group Splits, and Data Leakage | Old (v2) |
-| 03 | Cross-Validation: K-Fold, Stratified, GroupKFold, and Time-Based | Old (v2) |
-| 04 | The Bias-Variance Tradeoff, Learning Curves, and Overfitting | Old (v2) |
-| 05 | Evaluation Metrics: Regression, Classification, and PR vs. ROC Curves | Old (v2) |
-| 06 | Probability Calibration (Platt, Isotonic) and Error Analysis | Old (v2) |
-| 07 | Capstone: End-to-End Baseline ML Pipeline | Old (v2) |
+| 00 | What Is Machine Learning? Learning From Examples, Parameters, Loss, and Generalization | DONE |
+| 01 | Problem Framing: Supervised, Unsupervised, Ranking, and RL | DONE |
+| 02 | Train/Validation/Test Splits, Group Splits, and Data Leakage | DONE |
+| 03 | Cross-Validation: K-Fold, Stratified, GroupKFold, and Time-Based | DONE |
+| 04 | The Bias-Variance Tradeoff, Learning Curves, and Overfitting | DONE |
+| 05 | Evaluation Metrics: Regression, Classification, and PR vs. ROC Curves | DONE |
+| 06 | Probability Calibration (Platt, Isotonic) and Error Analysis | DONE |
+| 07 | Capstone: End-to-End Baseline ML Pipeline | DONE |
 
 ## Track 02: Math for ML
 

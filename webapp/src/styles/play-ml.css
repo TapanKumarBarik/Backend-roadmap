@@ -133,3 +133,89 @@
 #content .lec-play .mlsp__label { fill: var(--fg-muted); font: 600 12px var(--mono); paint-order: stroke; stroke: var(--bg-raised); stroke-width: 4px; stroke-linejoin: round; }
 #content .lec-play .mlsp__control { margin: 0 0 8px; }
 #content .lec-play .mlsp__grid .mlfit__cell:first-child { grid-column: auto; }
+
+/* cv-fold-lab: one bar per fold, the mean as a line, the usual error bar as a band */
+#content .lec-play .mlcv__svg { max-height: 300px; height: auto; }
+#content .lec-play .mlcv__axis { stroke: var(--border-strong); stroke-width: 1.5; }
+#content .lec-play .mlcv__grid { stroke: var(--border-subtle); stroke-width: 1; }
+#content .lec-play .mlcv__bar { fill: var(--area); fill-opacity: 0.85; }
+#content .lec-play .mlcv__band { fill: var(--danger); fill-opacity: 0.16; }
+#content .lec-play .mlcv__mean { stroke: var(--danger); stroke-width: 2; stroke-dasharray: 5 3; }
+#content .lec-play .mlcv__label { fill: var(--fg-muted); font: 600 12px var(--mono); paint-order: stroke; stroke: var(--bg-raised); stroke-width: 4px; stroke-linejoin: round; }
+#content .lec-play .mlcv__control { margin: 0 0 8px; }
+#content .lec-play .mlcv__grid .mlfit__cell:first-child { grid-column: auto; }
+
+/* calibration lab (module 01.06) */
+#content .lec-play .mlca__svg { max-height: 330px; height: auto; }
+#content .lec-play .mlca__diag { stroke: var(--fg-muted); stroke-width: 1.4; stroke-dasharray: 5 4; }
+#content .lec-play .mlca__thr { stroke: var(--danger); stroke-width: 1.4; stroke-dasharray: 2 3; opacity: .8; }
+#content .lec-play .mlca__line { fill: none; stroke-width: 2; }
+#content .lec-play .mlca__line.mlca--now { stroke: var(--area); }
+#content .lec-play .mlca__line.mlca--raw { stroke: var(--fg-muted); stroke-width: 1.4; opacity: .7; }
+#content .lec-play .mlca__dot.mlca--now { fill: var(--area); stroke: var(--bg-raised); stroke-width: 1.2; }
+#content .lec-play .mlca__dot.mlca--raw { fill: var(--bg-raised); stroke: var(--fg-muted); stroke-width: 1.4; }
+#content .lec-play .mlca__grid .mlfit__cell:first-child { grid-column: auto; }
+#content .lec-play .mlca__grid { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+#content .lec-play .mlca__ranges { margin: 6px 0 8px; }
+
+/* threshold-lab: radius histogram of the training samples, the accuracy of every threshold, and the one the reader chose */
+#content .lec-play .mlth__svg { max-height: 380px; height: auto; }
+#content .lec-play .mlth__axis { stroke: var(--border-strong); stroke-width: 1.5; }
+#content .lec-play .mlth__grid { stroke: var(--border-subtle); stroke-width: 1; }
+#content .lec-play .mlth__mal { fill: var(--danger); fill-opacity: .8; }
+#content .lec-play .mlth__ben { fill: var(--area); fill-opacity: .8; }
+#content .lec-play .mlth__tr { stroke: var(--fg); stroke-width: 2.2; fill: none; }
+#content .lec-play .mlth__te { stroke: var(--warn, #e9a053); stroke-width: 2.2; fill: none; }
+#content .lec-play .mlth__key { stroke: none; }
+#content .lec-play .mlth__keyline { stroke-width: 3; }
+#content .lec-play .mlth__base { stroke: var(--fg-muted); stroke-width: 1.4; stroke-dasharray: 5 3; }
+#content .lec-play .mlth__line { stroke: var(--fg); stroke-width: 2; stroke-dasharray: 2 3; }
+#content .lec-play .mlth__dot { stroke: var(--bg-raised); stroke-width: 1.5; }
+#content .lec-play .mlth__dot--tr { fill: var(--fg); }
+#content .lec-play .mlth__dot--te { fill: var(--warn, #e9a053); }
+#content .lec-play .mlth__label { fill: var(--fg-muted); font: 600 12px var(--mono); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+
+/* review-lab: the judged patients as squares in ranked order */
+#content .lec-play .mlrv__svg { max-height: 240px; height: auto; }
+#content .lec-play .mlrv__cell { stroke: none; }
+#content .lec-play .mlrv__cell--high { fill: var(--danger); fill-opacity: .85; }
+#content .lec-play .mlrv__cell--low { fill: var(--fg-muted); fill-opacity: .28; }
+#content .lec-play .mlrv__cell--picked { stroke: var(--fg); stroke-width: 2.4; }
+#content .lec-play .mlrv__label { fill: var(--fg-muted); font: 600 12px var(--mono); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+
+/* bias-variance-lab: a polynomial fitted to a sample of patients, and the fits to other samples */
+#content .lec-play .mlbv__svg { max-height: 320px; height: auto; }
+#content .lec-play .mlbv__axis { stroke: var(--border-strong); stroke-width: 1.5; }
+#content .lec-play .mlbv__grid { stroke: var(--border-subtle); stroke-width: 1; }
+#content .lec-play .mlbv__rest { fill: var(--fg-muted); opacity: .4; }
+#content .lec-play .mlbv__sample { fill: var(--area); stroke: var(--bg-raised); stroke-width: 1.2; }
+#content .lec-play .mlbv__other { fill: none; stroke: var(--fg-muted); stroke-width: 1; opacity: .45; }
+#content .lec-play .mlbv__fit { fill: none; stroke: var(--danger); stroke-width: 2.4; }
+#content .lec-play .mlbv__label { fill: var(--fg-muted); font: 600 12px var(--mono); paint-order: stroke; stroke: var(--bg-raised); stroke-width: 4px; stroke-linejoin: round; }
+#content .lec-play .mlbv__control { margin: 0 0 8px; }
+#content .lec-play .mlbv__grid .mlfit__cell:first-child { grid-column: auto; }
+
+/* baseline decisions lab (module 01.07) */
+#content .lec-play .mlbl__grid { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); }
+#content .lec-play .mlbl__grid .mlfit__cell:first-child { grid-column: auto; }
+
+/* leak-lab: two bars of mean accuracy on random labels, and the true 0.5 */
+#content .lec-play .mllk__svg { max-height: 300px; height: auto; }
+#content .lec-play .mllk__grid { stroke: var(--border-subtle); stroke-width: 1; }
+#content .lec-play .mllk__bar--leak { fill: var(--danger); fill-opacity: .8; }
+#content .lec-play .mllk__bar--honest { fill: var(--area); fill-opacity: .8; }
+#content .lec-play .mllk__whisker { stroke: var(--fg); stroke-width: 2; }
+#content .lec-play .mllk__truth { stroke: var(--fg); stroke-width: 1.6; stroke-dasharray: 6 4; }
+#content .lec-play .mllk__label { fill: var(--fg-muted); font: 600 12px var(--mono); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+#content .lec-play .mllk__grid.mlfit__grid4 { margin-top: 8px; }
+
+/* base-rate-lab: scores of benign and malignant tumours, a threshold line, the confusion counts and the cost */
+#content .lec-play .mlbr__svg { max-height: 300px; height: auto; }
+#content .lec-play .mlbr__axis { stroke: var(--border-strong); stroke-width: 1.5; }
+#content .lec-play .mlbr__neg { fill: var(--fg-muted); opacity: .6; }
+#content .lec-play .mlbr__pos { fill: var(--area); }
+#content .lec-play .mlbr__cut { stroke: var(--danger); stroke-width: 2; }
+#content .lec-play .mlbr__best { stroke: var(--fg); stroke-width: 4; }
+#content .lec-play .mlbr__label { fill: var(--fg-muted); font: 600 12px var(--mono); paint-order: stroke; stroke: var(--bg-raised); stroke-width: 4px; stroke-linejoin: round; }
+#content .lec-play .mlbr__control { margin: 0 0 8px; }
+#content .lec-play .mlbr__grid .mlfit__cell:first-child { grid-column: auto; }

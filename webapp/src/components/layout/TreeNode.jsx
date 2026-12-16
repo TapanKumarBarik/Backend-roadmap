@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { CaretIcon, PlayIcon, TickIcon } from '../common/icons.jsx';
 import { MARKER } from '../../config/videos.js';
-import { dataLessonLabel } from '../../config/dataTrack.js';
+import { compactLessonLabel, dataLessonLabel } from '../../config/dataTrack.js';
 import { subtreeStats, derivedStatus } from '../../lib/curriculum/progressStats.js';
 import { ordinalOf, shortTitle, stripOrdinal } from '../../lib/curriculum/curriculumPosition.js';
 import { isModule } from '../../lib/curriculum/nodeKind.js';
@@ -40,7 +40,7 @@ export default function TreeNode({
   // lessons refer to it) but quiet, and the name is the title without it.
   const fullTitle = node.title || node.name;
   const ordinal = depth === 0 ? null : ordinalOf(node);
-  const lesson = dataLessonLabel(node.file);
+  const lesson = dataLessonLabel(node.file) || compactLessonLabel(node.file);
   const label = depth === 0 ? shortTitle(node) : lesson || stripOrdinal(fullTitle) || fullTitle;
   const url = useMemo(() => (node.file ? routeUrl(node.file) : null), [node.file]);
   const nameContent = (

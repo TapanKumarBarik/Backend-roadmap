@@ -19,3 +19,20 @@ export function dataLessonLabel(file) {
   if (!file?.startsWith(DATA_TRACK + '/')) return null;
   return labels[file.split('/')[2]] || null;
 }
+
+// The same compact names for the lessons of the next ML tracks, used by the sidebar only (they do not get the Python data-lesson page treatment above).
+const compact = {
+  '00-what-is-machine-learning': 'What is machine learning',
+  '01-problem-framing-supervised-unsupervised-rl': 'Problem framing',
+  '02-train-validation-test-splits-and-data-leakage': 'Splits and data leakage',
+  '03-cross-validation-k-fold-stratified-and-time-based': 'Cross-validation',
+  '04-bias-variance-tradeoff-underfitting-overfitting': 'Bias, variance, learning curves',
+  '05-evaluation-metrics-regression-and-classification': 'Evaluation metrics',
+  '06-probability-calibration-and-error-analysis': 'Calibration and error analysis',
+  '07-capstone-end-to-end-baseline-pipeline': 'Capstone · Baseline pipeline'
+};
+
+export function compactLessonLabel(file) {
+  if (!file?.startsWith('ml/01-ml-foundations-and-evaluation/')) return null;
+  return compact[file.split('/')[2]] || null;
+}

@@ -268,5 +268,154 @@ export const PLAY_ML = {
     cells: ['Test quarters', 'R\u00b2 on the training part', 'R\u00b2 on the test part', 'Mean error on the test part (billions of dollars)'],
     randomStatus: (r2) => `R\u00b2 on the test part is ${r2}. Every test quarter has training quarters on both sides, so the model only has to fill in gaps: this tests interpolation, not forecasting.`,
     timeStatus: (r2, trainMax, lo, hi) => `R\u00b2 on the test part is ${r2}. The test quarters all come after the training ones: GDP there runs from ${lo} to ${hi}, and the largest value the model was trained on is ${trainMax}. An R\u00b2 below 0 is worse than predicting the mean of the test quarters.`
+  },
+  cvfold: {
+    split: 'Cut the folds',
+    splits: { file: 'In file order', shuffled: 'Shuffled', stratified: 'Stratified' },
+    model: 'Model',
+    models: { one: 'Nearest flower', five: '5 nearest flowers', majority: 'Most common species' },
+    k: 'Folds (k)',
+    again: 'Shuffle again',
+    label: 'Bars of the accuracy of every fold of a cross-validation of the 150 iris flowers, with the mean as a line and the usual error bar as a band',
+    legend: 'Each bar is one fold: the accuracy of a model trained on the other folds and tested on this one. The line is the mean of the bars, the band is the usual 95% error bar around it.',
+    cells: ['Fits (training rows each)', 'Mean accuracy', 'Spread of the folds', 'Usual 95% bar'],
+    meanLabel: (m) => `mean ${m}`,
+    manyFolds: (k) => `${k} folds, one bar each`,
+    fileZero: (k, mean) => `A fold scores 0.000. The file is sorted by species, so with ${k} folds in file order a fold holds whole species and its training part lacks the species it must name. The mean is ${mean}.`,
+    summary: (low, high, n, note) => `The folds score from ${low} to ${high}; ${n} of them at the lowest value. ${note}`,
+    seedNote: (sd) => `Reshuffling moves the mean by about ${sd} (one standard deviation over 20 shuffles).`
+  },
+  calibration: {
+    label: 'Reliability diagram of the probabilities one model gives for 146 diabetes patients it did not train on',
+    model: 'Model',
+    models: { logistic: 'logistic regression', bayes: 'naive Bayes', forest: 'random forest', boost: 'boosted trees' },
+    method: 'Repair',
+    methods: { none: 'none', platt: 'Platt', isotonic: 'isotonic' },
+    size: 'Patients to calibrate on',
+    sizes: [30, 60, 100, 146],
+    scheme: 'Bins',
+    schemes: { width: 'equal width', count: 'equal count' },
+    bins: 'Number of bins',
+    threshold: 'Decision threshold',
+    xAxis: 'mean prediction in the bin',
+    yAxis: 'share that are positive',
+    thresholdMark: (t) => `call at ${t}`,
+    dotTitle: (n, mean, share) => `${n} patients, mean prediction ${mean}, share positive ${share}`,
+    legend: 'Each dot is a bin of the 146 test patients, its size the number of patients in it; the dashed diagonal is perfect calibration. Hollow dots are the raw scores, filled dots the repaired ones. The noise floor is the ECE a model with exactly right probabilities would measure on 146 patients (the labels drawn again 200 times).',
+    cells: ['ECE', 'Brier', 'Log loss', 'Noise floor', 'Accuracy', 'Precision', 'Recall'],
+    summary: (model, method, e, bins) => `Reliability diagram of ${model}, repair: ${method}, ECE ${e} with ${bins} bins.`,
+    status: (r) => {
+      const head = r.method === 'none'
+        ? `${r.model} as it comes: ECE ${r.now} with ${r.bins} bins.`
+        : `${r.model} repaired by ${r.method === 'platt' ? `Platt scaling (a = ${r.a}, b = ${r.b})` : `isotonic regression (${r.steps} steps)`} fitted on ${r.size} other patients: ECE ${r.raw} before, ${r.now} after, with ${r.bins} bins.`;
+      const floor = `A model with exactly right probabilities would measure about ${r.floor} here, so this ECE is ${r.inside ? 'inside the noise' : 'more than noise'}.`;
+      return `${head} ${floor} At ${r.threshold}, ${r.called} of 146 patients are called positive.`;
+    }
+  },
+  threshold: {
+    threshold: 'Threshold t',
+    pick: 'Choose t by',
+    learnTrain: 'Learning from the training samples',
+    learnTest: 'Peeking at the unseen samples',
+    splitName: 'Split',
+    again: 'New split',
+    lesson: 'The lesson\u2019s split',
+    label: 'Counts of malignant and benign training samples by mean radius, and the accuracy of every threshold on the training and the unseen samples',
+    legend: 'The rule calls a sample malignant when its mean radius is above t. Bars count the training samples; the curves score every possible t. The vertical line is your t.',
+    xAxis: 'mean radius',
+    histTitle: (n) => `${n} training samples per unit of radius`,
+    curveTitle: 'accuracy of every threshold',
+    baseLabel: (a) => `always benign: ${a}`,
+    malignant: 'malignant',
+    benign: 'benign',
+    onTrain: 'training samples',
+    onTest: 'unseen samples',
+    cells: ['Wrong on the training samples', 'Accuracy, training samples', 'Accuracy, unseen samples', 'Always benign, unseen'],
+    summarySvg: (t, tr, te) => `Threshold ${t} on the mean radius: accuracy ${tr} on the training samples and ${te} on the unseen samples`,
+    status: (t, tr, te, base) => `At t = ${t} the rule scores ${tr} on the samples it was set on and ${te} on samples it never saw. Always saying benign scores ${base} on those.`,
+    compare: (tA, accA, unseenA, tB, unseenB, gain, seed) => `Learned from the training samples: t = ${tA} (training ${accA}), which scores ${unseenA} on the unseen samples. Picked by looking at the unseen samples: t = ${tB}, which scores ${unseenB} on them, ${gain} points more, but that is no longer an honest score.${seed === 0 ? '' : ' This is a new random split, not the lesson\u2019s.'}`
+  },
+  review: {
+    scorer: 'Scorer',
+    scorers: { average: 'A: the average', bmi: 'B: body-mass index', ridge: 'C: ridge regression', shifted: 'D: C plus 100' },
+    cut: 'High means progression above',
+    cuts: ['139 (top half)', '218 (top quarter)', '268 (top tenth)'],
+    budget: 'Patients followed up',
+    budgetText: (k) => `${k} patients`,
+    label: 'The 111 judged patients as squares, from the highest score to the lowest; red squares have a high progression and the first squares are the ones followed up',
+    legend: 'Each square is one patient, ranked by the scorer from the top left. Red squares are patients whose progression turned out high; the outlined squares are the ones followed up. Equal scores keep the order of the list.',
+    rankNote: 'highest score first',
+    cells: ['High among those followed up', 'A random choice would find', 'Error of the numbers (RMSE)', 'Pairs in the right order'],
+    summarySvg: (k, hits, total) => `${hits} of the first ${k} patients are high, out of ${total} high patients in all`,
+    status: (name, hits, k, chance, total) => `${hits} of the ${k} patients followed up are high; a random choice would find ${chance} of the ${total} high patients in the group. ${name === 'shifted' ? 'Adding 100 to every score changed the error and nothing in the order.' : name === 'average' ? 'Every score is equal, so the order is the order of the list and tells nothing.' : ''}`
+  },
+  biasvar: {
+    degree: 'Degree of the polynomial',
+    degreeText: (d) => `degree ${d}`,
+    n: 'Patients in the sample',
+    again: 'New samples',
+    label: 'Body-mass index against disease progression for 442 diabetes patients, with a polynomial fitted to a random sample of them and the fits to 19 other samples',
+    legend: 'Grey dots are the patients outside the sample, coloured dots are the sample. The bold curve is fitted to the sample; the thin curves are fitted to 19 other samples of the same size. Curves that leave the chart are cut off.',
+    cells: ['Error on the sample', 'Error on the other patients', 'Average of that over 20 samples', 'Spread of the fits'],
+    xAxis: 'body-mass index',
+    yAxis: 'progression',
+    summary: (d, n, train, test) => `A degree ${d} polynomial fitted to ${n} patients is off by ${train} on those patients and by ${test} on the rest. Errors are root-mean-square, in progression units; the spread of the fits is how far the curve moves between samples.`
+  },
+  baseline: {
+    intro: 'The reference pipeline of the capstone passes all eight checks. Switch on a decision to put the mistake back and read what the checker says, what the pipeline reported, and what its threshold costs on customers who signed up later. Every combination below was run through the checker: nothing is guessed.',
+    switches: {
+      ticket: 'ticket column used',
+      dedup: 'duplicates kept',
+      random: 'random split',
+      forest: 'forest, no repair',
+      nocal: 'no calibration',
+      half: 'threshold 0.5'
+    },
+    explain: {
+      ticket: 'cancellation_ticket, written when a customer asks to cancel, is a feature. It is almost the label in training and always 0 for future customers.',
+      dedup: 'The 296 exact duplicate rows stay in the training data, and the report says 0 were removed.',
+      random: 'The estimate comes from a random 5-fold split instead of folds that go forward in time.',
+      forest: 'A random forest (100 trees) replaces the logistic regression.',
+      nocal: 'The model is used as it comes, without sigmoid calibration.',
+      half: 'The threshold is fixed at 0.5 instead of chosen from the costs of 30 and 2.'
+    },
+    none: 'No mistake switched on.',
+    all: 'Put all six back',
+    reset: 'Reset',
+    cells: ['Checks passed', 'Reported AP', 'AP on future', 'ECE on future', 'Cost, threshold', 'Cost at 0.50'],
+    pass: 'PASS',
+    fail: 'FAIL',
+    status: (r) => (r.count === 0
+      ? `The reference pipeline: ${r.passed} of ${r.total} checks pass; it reported ${r.reported} and scored ${r.future} on future customers; its threshold of ${r.threshold} costs ${r.cost} against ${r.cost50} at 0.50 and ${r.nobody} for calling nobody.`
+      : `${r.count} mistake${r.count === 1 ? '' : 's'} put back, ${r.passed} of ${r.total} checks pass. Alone they would fail ${r.alone.join(' + ')} checks. Reported ${r.reported}, future ${r.future}. The threshold of ${r.threshold} costs ${r.cost}; 0.50 costs ${r.cost50}; calling nobody costs ${r.nobody}.`)
+  },
+  leak: {
+    samples: 'Samples',
+    features: 'Features to choose from',
+    kept: 'Features kept',
+    again: 'New random data',
+    label: 'Mean 5-fold accuracy on random labels when the features are chosen before the folds and when they are chosen inside each fold',
+    legend: 'Every feature is random noise and every label is a coin flip, so no rule can beat 0.5. Each bar is the mean 5-fold accuracy of a nearest-centroid rule over 6 random data sets; the line through it is one standard deviation.',
+    leakyName: 'chosen before the folds',
+    honestName: 'chosen inside the folds',
+    truthLabel: 'truth: 0.5',
+    cells: ['Before the folds (leak)', 'Inside each fold', 'The truth'],
+    summarySvg: (a, b) => `Features chosen before the folds score ${a}; chosen inside each fold they score ${b}; the truth is 0.5`,
+    status: (n, p, k, draws, leaky, honest, leaked) => `With ${n} samples and the best ${k} of ${p} noise features, over ${draws} random data sets: ${leaky} when the choice sees every label, ${honest} when each fold chooses from its own training samples. ${leaked ? 'The first number is a statement about the pipeline, not about the model.' : 'Here the leak is small: few features to choose from, or many samples.'}`
+  },
+  baserate: {
+    threshold: 'Threshold',
+    share: 'Malignant share of those tested',
+    actual: 'As in the data',
+    miss: 'Cost of a miss (a false alarm costs 1)',
+    label: 'Histogram of the malignant probability that a logistic regression gave 569 breast tumours in cross-validation, benign and malignant side by side, with the threshold as a vertical line',
+    legend: 'Bars: how many benign (left of each pair) and malignant (right) tumours have a score in each bin, for the number of people tested. The solid line is your threshold, the short marker at the bottom is the cheapest one.',
+    matrixHead: ['Per 10,000 tested', 'Malignant', 'Benign'],
+    calledMal: 'Called malignant',
+    calledBen: 'Called benign',
+    cells: ['Precision', 'Recall', 'F1', 'Cost per 10,000'],
+    xAxis: 'probability of malignant',
+    callRight: 'called malignant to the right',
+    summary: (per, share, t, bestT, bestCost, n) => `Counts are per ${per} people when ${share} of them are malignant: the recall and the false alarm rate measured on the ${n} real tumours are kept and the mix is changed. At a threshold of ${t} the cost is as shown; the cheapest threshold for this share and cost is ${bestT}, at ${bestCost}.`
   }
 };

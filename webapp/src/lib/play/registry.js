@@ -518,6 +518,38 @@ export const PLAYS = {
   'split-lab': {
     kind: 'Playground',
     title: 'One feature, two splits: random quarters against the last quarters'
+  },
+  'cv-fold-lab': {
+    kind: 'Playground',
+    title: 'Cut the iris flowers into folds and read the score of each'
+  },
+  'calibration-lab': {
+    kind: 'Playground',
+    title: 'Repair the probabilities of a real model'
+  },
+  'threshold-lab': {
+    kind: 'Playground',
+    title: 'Learn a threshold on real tumour samples, and score it on samples it never saw'
+  },
+  'review-lab': {
+    kind: 'Playground',
+    title: 'Who gets followed up? Four scorers on 111 real patients'
+  },
+  'bias-variance-lab': {
+    kind: 'Playground',
+    title: 'Fit a polynomial to a sample of patients and watch the fit move'
+  },
+  'baseline-decisions-lab': {
+    kind: 'Playground',
+    title: 'Which baseline decisions change the verdict'
+  },
+  'leak-lab': {
+    kind: 'Playground',
+    title: 'Pick the best features of pure noise: before the folds, or inside them'
+  },
+  'base-rate-lab': {
+    kind: 'Playground',
+    title: 'Move the threshold and the base rate on 569 real tumours'
   }
 };
 
