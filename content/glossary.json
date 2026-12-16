@@ -70,6 +70,16 @@
       ]
     },
     {
+      "term": "Advanced indexing",
+      "group": "data",
+      "definition": "Indexing a NumPy array with an array of integers or booleans instead of slices. It always returns a copy, unlike a basic slice, which is a view, so two indexing steps on the left of an assignment write into a temporary.",
+      "lesson": "ml/00-python-data-stack-and-eda/02-numpy-indexing-slicing-and-broadcasting",
+      "related": [
+        "Boolean mask",
+        "View"
+      ]
+    },
+    {
       "term": "Agent",
       "group": "genai",
       "definition": "A language model run in a loop that decides on actions, calls tools, reads the results and continues until the task is done.",
@@ -234,6 +244,16 @@
       "related": [
         "Overfitting",
         "Underfitting"
+      ]
+    },
+    {
+      "term": "Boolean mask",
+      "group": "data",
+      "definition": "An array of True and False, the same shape as the data, used as an index to keep the True positions. It makes a copy, and conditions must be combined with &, | and ~ with each comparison in parentheses.",
+      "lesson": "ml/00-python-data-stack-and-eda/02-numpy-indexing-slicing-and-broadcasting",
+      "related": [
+        "Broadcasting",
+        "Vectorisation"
       ]
     },
     {

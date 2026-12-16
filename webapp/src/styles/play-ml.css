@@ -47,3 +47,25 @@
 #content .lec-play .mlst__line { fill: color-mix(in srgb, var(--area) 16%, transparent); stroke: none; }
 #content .lec-play .mlst__title { fill: var(--fg-muted); font: 700 12px var(--mono); }
 #content .lec-play .mlst__num { fill: var(--bg); font: 800 11px var(--mono); }
+
+/* broadcast-lab: two shapes lined up on the right, the table of verdicts, and a picture of the stretch */
+#content .lec-play .mlbc__input { font: 700 15px var(--mono); padding: 6px 10px; min-width: 0; width: 100%; max-width: 190px; background: var(--bg); color: var(--fg); border: 1px solid var(--border-strong); }
+#content .lec-play .mlbc__input[aria-invalid='true'] { border-color: var(--danger); }
+#content .lec-play .mlbc__field { display: grid; gap: 4px; }
+#content .lec-play .mlbc__field span { font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .mlbc__presets { margin-top: 0; }
+#content .lec-play .mlbc__svg { max-height: 230px; height: auto; }
+#content .lec-play .mlbc__cell { stroke: var(--border-strong); stroke-width: 1; }
+#content .lec-play .mlbc__cell--a { fill: color-mix(in srgb, var(--area) 85%, var(--bg)); }
+#content .lec-play .mlbc__cell--b { fill: var(--fg-muted); }
+#content .lec-play .mlbc__cell--out { fill: color-mix(in srgb, var(--warn, #e9a053) 70%, var(--bg)); }
+#content .lec-play .mlbc__cell--ghost { fill: var(--bg-raised); stroke-dasharray: 3 2; }
+#content .lec-play .mlbc__title, #content .lec-play .mlbc__note { fill: var(--fg-muted); font: 700 12px var(--mono); }
+#content .lec-play .mlbc__op { fill: var(--fg-muted); font: 700 20px var(--mono); }
+#content .lec-play .mlbc__tablewrap { overflow-x: auto; margin: 0 0 12px; }
+#content .lec-play .mlbc__table { border-collapse: collapse; width: 100%; font: 600 13px var(--mono); }
+#content .lec-play .mlbc__table th, #content .lec-play .mlbc__table td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border-subtle); font-variant-numeric: tabular-nums; }
+#content .lec-play .mlbc__table th { color: var(--fg-muted); font-size: 12px; }
+#content .lec-play .mlbc__clash td { color: var(--danger); font-weight: 800; }
+#content .lec-play .mlbc__fail { fill: var(--danger); font: 800 13px var(--mono); }
+#content .lec-play .mlbc__table td:last-child { min-width: 210px; }

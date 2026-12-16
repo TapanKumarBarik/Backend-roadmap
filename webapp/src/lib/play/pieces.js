@@ -129,5 +129,6 @@ export const PIECES = {
   'gray-xor': () => import('./widgets/grayXor.js'),
   'ols-fit-lab': () => import('./widgets/olsFitLab.js'),
   'gd-contour-lab': () => import('./widgets/gdContourLab.js'),
-  'strides-lab': () => import('./widgets/stridesLab.js')
+  'strides-lab': () => import('./widgets/stridesLab.js'),
+  'broadcast-lab': () => import('./widgets/broadcastLab.js')
 };

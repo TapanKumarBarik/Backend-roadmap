@@ -87,5 +87,34 @@ export const PLAY_ML = {
     },
     made: (r) => (r.copy ? 'It has to make a new buffer.' : 'It makes no copy: only the header is new.'),
     usage: (r) => (r.useful >= 0.9 ? 'Every cache line it fetches is used in full.' : `Only ${Math.round(r.useful * 100)}% of each cache line it fetches is used; the rest is carried along and thrown away. (One line is held at a time, so a walk that keeps coming back to the same lines pays for them again.)`)
+  },
+  broadcast: {
+    label: 'Two array shapes lined up on the right, axis by axis, and the shape they broadcast to',
+    shapeA: 'Shape of A',
+    shapeB: 'Shape of B',
+    itemsize: 'Bytes per number',
+    size: (n) => `${n} (float${n * 8})`,
+    columns: ['Axis, from the right', 'A', 'B', 'Result', 'Verdict'],
+    why: {
+      equal: () => 'equal',
+      'stretch-a': () => 'A has 1: stretched to match B',
+      'stretch-b': () => 'B has 1: stretched to match A',
+      missing: () => 'one array has no such axis: it counts as 1',
+      clash: (r) => `${r.a} and ${r.b} differ and neither is 1`
+    },
+    rShape: 'Result shape',
+    rCount: 'Numbers in the result',
+    rBytes: 'Memory of the result',
+    bytes: (n) => (n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${(n / 1024).toFixed(1)} KiB` : n < 1024 ** 3 ? `${(n / 1024 ** 2).toFixed(1)} MiB` : `${(n / 1024 ** 3).toFixed(2)} GiB`),
+    error: 'ValueError',
+    ok: (shape, missing) => `These shapes broadcast to ${shape}.${missing ? ' The shorter shape is padded with 1s on the left first.' : ''} No data is copied to line them up, but the result is a new array of that size.`,
+    fail: (x, y, k) => `They do not broadcast. Counting from the right, axis ${k} has sizes ${x} and ${y}: they differ and neither is 1, so NumPy raises ValueError: operands could not be broadcast together.`,
+    badInput: 'Write each shape as whole numbers from 1 up, separated by commas, for example (3, 1) or 4,',
+    noPicture: 'No picture for this pair',
+    tooBig: 'Too large to draw (or more than two axes): the table has the answer',
+    picA: 'A',
+    picB: 'B',
+    picResult: 'A + B',
+    picFail: '✗ no common shape'
   }
 };

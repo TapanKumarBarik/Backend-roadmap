@@ -1,7 +1,7 @@
 # Module 02: NumPy Indexing, Boolean Masks, Broadcasting, and Vectorization
 
 > **Prerequisites:** [Module 01: NumPy Arrays: ndarray, Shapes, Dtypes, and Contiguous Memory](../01-numpy-ndarrays-dtypes-and-memory-layout/README.md) (views, strides, copies).  
-> **Estimated Reading Time:** 40 minutes  
+> **Estimated Time:** 60–75 minutes with the lab and the programs  
 > **Target Audience:** Engineers who write data preparation, feature or evaluation code in Python and want it correct and fast
 
 > [!TIP]
@@ -14,6 +14,106 @@
 Most data code is selection and arithmetic on whole columns: keep the valid rows, flag the outliers, subtract a mean from every feature, compute every distance between two sets of points. Done with Python loops it is slow; done with NumPy's indexing and broadcasting it is fast and short. It is also where silent bugs live: an assignment that writes into a temporary copy and changes nothing, a condition that means something other than it reads, a repeated index that is counted once, or a broadcast that quietly asks for 24 GiB of memory.
 
 The NumPy paper in *Nature* (Harris et al., 2020) puts it plainly: "Array programming provides a powerful, compact, expressive syntax for accessing, manipulating, and operating on data". This module writes the rules out by hand in four languages so you can check them, then measures their effects with NumPy 2.5.5.
+
+---
+
+## Build It Up: From a Loop to One Expression
+
+### By Hand: Subtract a Mean From Every Row
+
+Real data first. The first three of the 442 patients in scikit-learn's diabetes table (`load_diabetes(scaled=False)`, from Efron, Hastie, Johnstone and Tibshirani's 2004 paper on least-angle regression) have these ages and body mass indices:
+
+| Patient | age (years) | bmi |
+| :--- | ---: | ---: |
+| 0 | 59 | 32.1 |
+| 1 | 48 | 21.6 |
+| 2 | 72 | 30.5 |
+
+Over all 442 patients the mean age is 48.5181 and the mean bmi is 26.3758. **Centring** means subtracting each column's mean from every number in that column.
+
+**Pause here.** On paper, centre patient 0.
+
+<details><summary>Check your answer</summary>
+
+59 − 48.5181 = **10.4819** and 32.1 − 26.3758 = **5.7242**. The same two means are used for every patient: the age mean for the age column, the bmi mean for the bmi column.
+
+</details>
+
+### The Slow Way: Two Loops
+
+The direct program visits every cell: for each of the 442 rows, for each of the 2 columns, subtract that column's mean. That is 442 × 2 = **884** subtractions, each one a Python-level step. For the 5-million-row, 30-column table of this module's independent challenge it would be 150 million.
+
+### One Change: Let the Shapes Line Up
+
+The table has shape `(442, 2)` and the vector of means has shape `(2,)`. NumPy writes the two shapes one under the other, **aligned on the right**:
+
+```text
+table  442  2
+means    ·  2
+```
+
+The right-hand pair, 2 and 2, is equal. The left-hand pair has a 442 and nothing: a missing axis counts as 1, and a 1 is **stretched** to match. NumPy does not copy the means 442 times; it reads the same two numbers again and again. The program below does it both ways and compares them.
+
+```python
+import numpy as np
+from sklearn.datasets import load_diabetes
+
+X = load_diabetes(scaled=False).data[:, [0, 2]]       # age and bmi of the 442 diabetes patients
+print("first three patients (age, bmi):")
+print(X[:3])
+means = X.mean(axis=0)
+print("column means over all 442:", np.round(means, 4), "shape", means.shape)
+
+# the slow way: two loops, one Python-level subtraction per number
+slow = np.empty_like(X)
+steps = 0
+for i in range(X.shape[0]):
+    for j in range(X.shape[1]):
+        slow[i, j] = X[i, j] - means[j]
+        steps += 1
+print("loop version:", steps, "Python-level subtractions")
+
+# one change: let the shape (2,) line up with the columns of (442, 2)
+fast = X - means
+print("broadcast version: one expression, result shape", fast.shape, "| same answer:", bool(np.array_equal(slow, fast)))
+print("first three centred rows:")
+print(np.round(fast[:3], 4))
+print("size of the mean vector that was 'repeated' 442 times without being copied:", means.nbytes, "bytes; the result is", fast.nbytes, "bytes")
+```
+
+**Observed output (Python 3.13.14, NumPy 2.5.5, scikit-learn 1.10):**
+
+```text
+first three patients (age, bmi):
+[[59.  32.1]
+ [48.  21.6]
+ [72.  30.5]]
+column means over all 442: [48.5181 26.3758] shape (2,)
+loop version: 884 Python-level subtractions
+broadcast version: one expression, result shape (442, 2) | same answer: True
+first three centred rows:
+[[10.4819  5.7242]
+ [-0.5181 -4.7758]
+ [23.4819  4.1242]]
+size of the mean vector that was 'repeated' 442 times without being copied: 16 bytes; the result is 7072 bytes
+```
+
+![Three broadcasting cases drawn as grids. A (3, 1) column plus a (1, 4) row stretch to a (3, 4) result. A (4, 3) array plus a (3,) vector gives a (4, 3) result, the vector stretched down the rows. A (4, 3) array plus a (4,) vector fails, because the trailing sizes 3 and 4 are different and neither is 1.](images/broadcast-shapes.svg)
+
+*Dashed cells are the copies broadcasting pretends to make. The third case is the usual mistake: a per-row value has to be given a trailing axis of size 1 to line up.*
+
+### Try It: Will These Shapes Broadcast?
+
+Type two shapes, or press one of the lesson's cases. The table lines them up from the right, axis by axis, and marks the pair that clashes. The last readout is the memory of the result: broadcasting copies nothing to line the shapes up, but the **result** is a new array, and that is the cost to check before you broadcast big arrays.
+
+<!-- play: broadcast-lab -->
+
+Things to try:
+
+- **`(4, 3)` with `(4,)`.** It fails: counted from the right, 3 meets 4. Now press `(4, 3) + (4, 1)`: the extra axis of size 1 makes it line up. That is `v[:, None]` or `keepdims=True`.
+- **`(8, 1, 6, 1)` with `(7, 1, 5)`.** Four axes against three: the shorter shape is padded with a 1 on the left, and the result is `(8, 7, 6, 5)`.
+- **`(256, 256, 3)` with `(3,)`.** Scaling each colour channel of an image: the result keeps the image's shape.
+- **Make a big pair**, such as `(200000, 1, 16)` with `(1, 500, 16)`. The table says it broadcasts, and the memory readout says what that costs.
 
 ---
 
@@ -729,6 +829,167 @@ print("  mean of the valid readings:", round(float(np.nanmean(clean)), 3), "from
 - **NaN:** `np.nan == np.nan` is False, so `temperature == np.nan` found **0** missing values while `np.isnan` found 1. `mean()` returned `nan`, and `np.nanmean` returned **-114.3** because the -999 sentinel was still in the data: two kinds of missing need two checks.
 - **One pass:** `np.where` turned both kinds into NaN, `np.select` labelled every reading, and the mean of the six valid readings is **33.15**.
 
+### Workflow 4: Real Data: 442 Patients, Columns, Masks and Copies
+
+```python
+import numpy as np
+from sklearn.datasets import load_diabetes
+
+data = load_diabetes(scaled=False)
+X, names = data.data, data.feature_names
+print("442 patients, columns:", " ".join(names))
+print("shape", X.shape, "| column means, shape", X.mean(axis=0).shape, "| row means, shape", X.mean(axis=1).shape)
+
+# Subtract each column's mean from every row: (442, 10) - (10,) lines up from the right.
+centred = X - X.mean(axis=0)
+print("centred column means are all ~0:", bool(np.allclose(centred.mean(axis=0), 0.0)))
+try:
+    X - X.mean(axis=1)               # a per-row value is shape (442,), which lines up against the 10 columns
+except ValueError as err:
+    print("X - X.mean(axis=1) ->", err)
+per_row = X - X.mean(axis=1, keepdims=True)   # (442, 1) lines up against the rows
+print("with keepdims=True the shape is", X.mean(axis=1, keepdims=True).shape, "and each row now has mean", round(float(np.abs(per_row.mean(axis=1)).max()), 12))
+
+# Columns in their own units: the spread differs by a factor of hundreds.
+sd = X.std(axis=0)
+print("\nspread of each column (standard deviation):")
+print("  " + "  ".join(f"{n}={s:.4g}" for n, s in zip(names, sd)))
+z = (X - X.mean(axis=0)) / sd
+print("after standardising every column has spread", np.round(z.std(axis=0), 6).tolist()[:3], "...")
+
+# Masks on a real column.
+bmi, age, bp = X[:, names.index("bmi")], X[:, names.index("age")], X[:, names.index("bp")]
+print("\nbmi >= 30 (the usual line for obesity):", int((bmi >= 30).sum()), "of", len(bmi))
+print("(bmi >= 30) & (age < 50):", int(((bmi >= 30) & (age < 50)).sum()), "| (bmi >= 30) | (bp >= 110):", int(((bmi >= 30) | (bp >= 110)).sum()))
+try:
+    if bmi >= 30 and age < 50:
+        pass
+except ValueError as err:
+    print("bmi >= 30 and age < 50 ->", err)
+print("bmi >= 30 & age < 50 (no parentheses) parses as bmi >= (30 & age) < 50:", end=" ")
+try:
+    bmi >= 30 & age < 50
+except TypeError as err:
+    print("TypeError:", str(err)[:60])
+
+# A mask is a copy; chained indexing on the left of = writes into a temporary.
+before = X[:, names.index("bmi")].copy()
+obese = X[bmi >= 30]
+print("\nX[bmi >= 30] shares memory with X:", np.shares_memory(X, obese), "| rows:", obese.shape[0])
+Y = X.copy()
+Y[Y[:, 2] >= 30][0, 2] = -1.0                   # chained: writes into the temporary
+print("after Y[Y[:, 2] >= 30][0, 2] = -1.0, any bmi equal -1:", bool((Y[:, 2] == -1.0).any()))
+Y[np.flatnonzero(Y[:, 2] >= 30)[0], 2] = -1.0   # one indexing step on Y itself
+print("after one indexing step, any bmi equal -1:", bool((Y[:, 2] == -1.0).any()))
+labels, counts = np.unique(np.where(bmi >= 30, "high", "normal"), return_counts=True)
+print("np.where(bmi >= 30, 'high', 'normal') counts:", {str(k): int(v) for k, v in zip(labels, counts)})
+
+# Pairwise distances between all 442 patients (standardised): the broadcast and the matrix-product forms agree.
+d_broadcast = np.sqrt(((z[:, None, :] - z[None, :, :]) ** 2).sum(axis=2))
+sq = (z**2).sum(axis=1)
+d_matmul = np.sqrt(np.maximum(sq[:, None] + sq[None, :] - 2.0 * z @ z.T, 0.0))
+print("\nintermediate of the broadcast form:", z[:, None, :].shape[0], "x", z.shape[0], "x", z.shape[1], "=", round(z.shape[0] ** 2 * z.shape[1] * 8 / 1024**2, 2), "MiB; the matrix-product form builds", round(z.shape[0] ** 2 * 8 / 1024**2, 2), "MiB")
+print("largest difference between the two answers:", f"{np.abs(d_broadcast - d_matmul).max():.2e}")
+nearest = np.argsort(d_matmul[0])[1:4]
+print("the three patients closest to patient 0:", nearest.tolist(), "at distances", np.round(d_matmul[0, nearest], 3).tolist())
+```
+
+**Observed Output:**
+
+```text
+442 patients, columns: age sex bmi bp s1 s2 s3 s4 s5 s6
+shape (442, 10) | column means, shape (10,) | row means, shape (442,)
+centred column means are all ~0: True
+X - X.mean(axis=1) -> operands could not be broadcast together with shapes (442,10) (442,) 
+with keepdims=True the shape is (442, 1) and each row now has mean 0.0
+
+spread of each column (standard deviation):
+  age=13.09  sex=0.499  bmi=4.413  bp=13.82  s1=34.57  s2=30.38  s3=12.92  s4=1.289  s5=0.5218  s6=11.48
+after standardising every column has spread [1.0, 1.0, 1.0] ...
+
+bmi >= 30 (the usual line for obesity): 99 of 442
+(bmi >= 30) & (age < 50): 50 | (bmi >= 30) | (bp >= 110): 143
+bmi >= 30 and age < 50 -> The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+bmi >= 30 & age < 50 (no parentheses) parses as bmi >= (30 & age) < 50: TypeError: ufunc 'bitwise_and' not supported for the input types, and t
+
+X[bmi >= 30] shares memory with X: False | rows: 99
+after Y[Y[:, 2] >= 30][0, 2] = -1.0, any bmi equal -1: False
+after one indexing step, any bmi equal -1: True
+np.where(bmi >= 30, 'high', 'normal') counts: {'high': 99, 'normal': 343}
+
+intermediate of the broadcast form: 442 x 442 x 10 = 14.91 MiB; the matrix-product form builds 1.49 MiB
+largest difference between the two answers: 1.03e-07
+the three patients closest to patient 0: [51, 2, 341] at distances [1.215, 1.291, 1.508]
+```
+
+![Left: the standard deviation of each of the ten diabetes columns on a log scale, from about 0.5 for sex and s5 to about 35 for s1; after subtracting the mean and dividing by the standard deviation every column has spread 1. Right: a histogram of body mass index with the 99 of 442 patients at 30 or above, the ones a mask selects, in amber.](images/diabetes-columns-and-mask.svg)
+
+What to notice:
+
+- **A per-column value broadcasts, a per-row value does not.** `X - X.mean(axis=0)` works, `(442, 10)` with `(10,)`. `X - X.mean(axis=1)` raises `operands could not be broadcast together with shapes (442,10) (442,)`, and `keepdims=True` gives the `(442, 1)` that lines up.
+- **The columns are in very different units.** Their spreads run from 0.499 (`sex`) to 34.57 (`s1`), a factor of about 70, and standardising brings each to 1. This is the units problem of the next tracks.
+- **Masks.** 99 of the 442 patients have `bmi >= 30`; 50 of those are under 50; 143 have `bmi >= 30` or `bp >= 110`. Using `and` raises "The truth value of an array with more than one element is ambiguous", and leaving the parentheses out makes `30 & age` happen first, which fails.
+- **A mask is a copy.** `X[bmi >= 30]` shares no memory with `X`. Writing through two indexing steps (`Y[mask][0, 2] = -1.0`) changed nothing; one indexing step on `Y` itself did.
+- **Two forms of the same answer.** The pairwise distances between all 442 patients by broadcasting need a `442 x 442 x 10` intermediate of 14.91 MiB; the matrix-product form builds 1.49 MiB. They agree to 1.0 × 10⁻⁷, which is the price of the identity (workflow 5).
+
+### Workflow 5: What a Broadcast Costs, Measured
+
+```python
+import time
+
+import numpy as np
+
+rng = np.random.default_rng(0)
+d = 10
+print(f"all distances between n points with d = {d} features, float64")
+print(f"{'n':>6} {'broadcast intermediate':>24} {'matrix-product form':>21} {'broadcast time':>16} {'matrix-product time':>21}")
+
+
+def best_ms(fn, repeats=3):
+    best = float("inf")
+    for _ in range(repeats):
+        t0 = time.perf_counter()
+        fn()
+        best = min(best, (time.perf_counter() - t0) * 1000)
+    return best
+
+
+for n in (250, 500, 1000, 2000, 4000):
+    X = rng.standard_normal((n, d))
+    mem_b = n * n * d * 8 / 1024**2
+    mem_m = n * n * 8 / 1024**2
+    sq = (X**2).sum(axis=1)
+    fast = lambda: np.sqrt(np.maximum(sq[:, None] + sq[None, :] - 2.0 * X @ X.T, 0.0))
+    t_m = best_ms(fast)
+    if n <= 2000:
+        slow = lambda: np.sqrt(((X[:, None, :] - X[None, :, :]) ** 2).sum(axis=2))
+        t_b = best_ms(slow)
+        tb = f"{t_b:13.1f} ms"
+    else:
+        tb = "not run".rjust(16)
+    print(f"{n:6d} {mem_b:21.1f} MiB {mem_m:18.1f} MiB {tb} {t_m:18.1f} ms")
+```
+
+**Observed Output (times vary by machine):**
+
+```text
+all distances between n points with d = 10 features, float64
+     n   broadcast intermediate   matrix-product form   broadcast time   matrix-product time
+   250                   4.8 MiB                0.5 MiB           4.3 ms                0.3 ms
+   500                  19.1 MiB                1.9 MiB          18.5 ms                3.4 ms
+  1000                  76.3 MiB                7.6 MiB          83.1 ms               12.0 ms
+  2000                 305.2 MiB               30.5 MiB         303.2 ms               61.6 ms
+  4000                1220.7 MiB              122.1 MiB          not run              186.3 ms
+```
+
+![On log scales, the memory and the time of computing all distances between n points with 10 features, by broadcasting a difference, which builds an n by n by d array, and by the matrix-product identity, which builds an n by n array. At 2,000 points the broadcast intermediate is 305 MiB against 30.5 MiB, and it takes about five times as long.](images/pairwise-distance-cost.svg)
+
+What to notice:
+
+- **The intermediate is d times larger.** 305.2 MiB against 30.5 MiB at 2,000 points, and at 4,000 the broadcast would need 1,220.7 MiB, so it was not run.
+- **It is also slower**: 303 ms against 62 ms at 2,000 points, about 5 times. Moving memory is the cost, not the arithmetic.
+- **The identity is not free.** `|a − b|² = |a|² + |b|² − 2 a·b` can come out slightly negative from rounding when two points are close, which is why the program clamps with `np.maximum(…, 0)`, and it loses a few digits (1.0 × 10⁻⁷ in workflow 4). For a nearest-neighbour search that is fine; for a tolerance of 10⁻¹² it is not.
+
 ---
 
 ## 6. Hands-On Exercises and Independent Challenge
@@ -851,6 +1112,8 @@ With repeated indices, `+=` reads each position once, adds one, and writes it ba
 - [NumPy: Indexing on ndarrays](https://numpy.org/doc/stable/user/basics.indexing.html) — views from basic slicing, copies from advanced indexing, boolean indexing and the repeated-index note.
 - [Harris et al., "Array Programming with NumPy" (Nature 585, 357, 2020; arXiv 2006.10256)](https://arxiv.org/abs/2006.10256) — the case study of section 3.
 - [NumPy: `numpy.ufunc.at`](https://numpy.org/doc/stable/reference/generated/numpy.ufunc.at.html) — unbuffered in-place operations such as `np.add.at`.
+- [Efron, Hastie, Johnstone and Tibshirani, "Least Angle Regression" (Annals of Statistics, 2004)](https://arxiv.org/abs/math/0406456) — the source of the diabetes table used in the build-up and in workflows 4 and 5.
+- [scikit-learn: `load_diabetes`](https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_diabetes.html) — the 442 patients, their ten columns and what each means.
 
 ## Next
 

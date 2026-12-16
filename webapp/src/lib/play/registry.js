@@ -482,6 +482,10 @@ export const PLAYS = {
   'strides-lab': {
     kind: 'Playground',
     title: 'See which bytes an array operation reads'
+  },
+  'broadcast-lab': {
+    kind: 'Playground',
+    title: 'Will these two shapes broadcast?'
   }
 };
 
