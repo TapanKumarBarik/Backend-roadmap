@@ -1,7 +1,7 @@
 # Module 05: Pandas Wrangling: groupby, merge, pivot, Reshaping, and Windows
 
 > **Prerequisites:** [Module 04: Pandas Core: Series, DataFrame, .loc/.iloc, and CSV/Parquet I/O](../04-pandas-series-dataframes-and-indexing/README.md).  
-> **Estimated Reading Time:** 40 minutes  
+> **Estimated Time:** 90 to 110 minutes with the lab and the programs  
 > **Target Audience:** Engineers who summarize, join and reshape tables to build reports or model features, and need the totals to add up
 
 > [!TIP]
@@ -12,6 +12,198 @@
 ## Why This Matters
 
 `groupby`, `merge`, `pivot` and `rolling` are where tables quietly change size and meaning. A group key that is missing drops its rows from every total. A key that repeats on the right side of a join doubles the amounts on the left. An average of group averages weighs a group of one row the same as a group of a thousand. A rolling window that includes the current row leaks the answer into a model's features. None of these raises an error. Section 3 shows two of them in a published economics result that influenced the debate on government debt.
+
+---
+
+## Build It Up: From a Dictionary of Totals to One `groupby`
+
+### By Hand: Mean bmi by Decade of Age
+
+Real data first. These are the first 12 of the 442 patients in scikit-learn's diabetes table (`load_diabetes(scaled=False)`, from Efron, Hastie, Johnstone and Tibshirani's 2004 paper on least-angle regression): the age in years and the body mass index.
+
+| Patient | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| age | 59 | 48 | 72 | 24 | 50 | 23 | 36 | 66 | 60 | 29 | 22 | 56 |
+| bmi | 32.1 | 21.6 | 30.5 | 25.3 | 23.0 | 22.6 | 22.0 | 26.2 | 32.1 | 30.0 | 18.6 | 28.0 |
+
+Split the patients into groups by decade of age (the 20s are ages 20 to 29), add up each group's bmi, and divide by the number of patients in it.
+
+**Pause here.** What is the mean bmi of the 20s? And is the average of the six group means the same as the average of all 12 bmi values?
+
+<details><summary>Check your answer</summary>
+
+Four patients are in their 20s (patients 3, 5, 9 and 10): 25.3 + 22.6 + 30.0 + 18.6 = 96.5, and 96.5 ÷ 4 = **24.125**. The average of the 12 values is 312.0 ÷ 12 = **26.000**, but the average of the six group means is **25.846**: it counts the one patient in his 30s as much as the four in their 20s. The program below prints both.
+
+</details>
+
+### The Slow Way: A Dictionary of Running Totals
+
+Doing it in code, one row at a time: for each patient find the group's running total and count, and add to them. Standard library only, so the program runs here. The last lines check the totals reconcile: the 12 rows are all in a group, and the group totals add up to the column total.
+
+```python
+"""By hand, in code: mean body mass index (bmi) of the first 12 patients of scikit-learn's diabetes table, in groups by decade of age.
+A dictionary of running totals, one row at a time: the plain way to split, apply and combine."""
+# (age in years, bmi) of patients 0 to 11, copied from load_diabetes(scaled=False)
+PATIENTS = [(59, 32.1), (48, 21.6), (72, 30.5), (24, 25.3), (50, 23.0), (23, 22.6),
+            (36, 22.0), (66, 26.2), (60, 32.1), (29, 30.0), (22, 18.6), (56, 28.0)]
+
+totals = {}    # decade -> [rows, sum of bmi]
+for age, bmi in PATIENTS:
+    decade = age // 10 * 10
+    entry = totals.setdefault(decade, [0, 0.0])
+    entry[0] += 1
+    entry[1] += bmi
+
+means = {}
+for decade in sorted(totals):
+    rows, total = totals[decade]
+    means[decade] = total / rows
+    print(f"{decade}s: {rows} patients, bmi total {total:5.1f}, mean {means[decade]:.2f}")
+
+print()
+print("rows seen:", len(PATIENTS), "| rows in the groups:", sum(rows for rows, _ in totals.values()))
+print(f"bmi total: {sum(b for _, b in PATIENTS):.1f} | total of the group totals: {sum(t for _, t in totals.values()):.1f}")
+print(f"mean of the 12 rows:           {sum(b for _, b in PATIENTS) / len(PATIENTS):.3f}")
+print(f"mean of the {len(means)} group means:     {sum(means.values()) / len(means):.3f}")
+weighted = sum(means[d] * totals[d][0] for d in means) / len(PATIENTS)
+print(f"group means weighted by rows:  {weighted:.3f}")
+```
+
+**Output:**
+
+```text
+20s: 4 patients, bmi total  96.5, mean 24.12
+30s: 1 patients, bmi total  22.0, mean 22.00
+40s: 1 patients, bmi total  21.6, mean 21.60
+50s: 3 patients, bmi total  83.1, mean 27.70
+60s: 2 patients, bmi total  58.3, mean 29.15
+70s: 1 patients, bmi total  30.5, mean 30.50
+
+rows seen: 12 | rows in the groups: 12
+bmi total: 312.0 | total of the group totals: 312.0
+mean of the 12 rows:           26.000
+mean of the 6 group means:     25.846
+group means weighted by rows:  26.000
+```
+
+The loop is correct, and every property of a grouped summary is something you wrote by hand: what to do with a patient without an age (the loop would crash), which groups to show, in which order. Weighting is the same: the third average, the group means weighted by their sizes, gives 26.000 again, which is the mean of the rows.
+
+### One Change at a Time: Let `groupby` Do the Splitting
+
+`groupby("decade")["bmi"].agg(...)` is the loop in one line, in compiled code, with a defined answer for a missing key. The program checks that it gives the loop's numbers on all 442 patients, shows what each average weighs, uses `transform` to put each group's mean on every row, and times both on a million rows (the 442 patients repeated 2,262 times).
+
+```python
+"""One change at a time: the dictionary loop of the by-hand program against groupby, on all 442 diabetes patients and then on a million rows."""
+import time
+
+import numpy as np
+import pandas as pd
+from sklearn.datasets import load_diabetes
+
+print("pandas", pd.__version__)
+patients = load_diabetes(scaled=False, as_frame=True).frame
+patients["decade"] = (patients["age"] // 10 * 10).astype(int)
+
+
+def loop_means(decades, bmis):
+    totals = {}
+    for decade, bmi in zip(decades, bmis):
+        entry = totals.setdefault(decade, [0, 0.0])
+        entry[0] += 1
+        entry[1] += bmi
+    return {d: (rows, total / rows) for d, (rows, total) in sorted(totals.items())}
+
+
+by_loop = loop_means(patients["decade"].tolist(), patients["bmi"].tolist())
+by_groupby = patients.groupby("decade")["bmi"].agg(rows="size", mean="mean")
+print("\n== 1. the same groups, two ways (all 442 patients) ==")
+print(by_groupby.round(3).to_string())
+agree = all(by_loop[d][0] == int(r.rows) and abs(by_loop[d][1] - r["mean"]) < 1e-9 for d, r in by_groupby.iterrows())
+print("the loop and groupby agree on every group:", agree)
+
+print("\n== 2. what each average weighs ==")
+overall = patients["bmi"].mean()
+of_means = by_groupby["mean"].mean()
+weighted = np.average(by_groupby["mean"], weights=by_groupby["rows"])
+print(f"  mean of the {len(by_groupby)} decade means: {of_means:.3f}   (the {int(by_groupby['rows'].min())} patients in the smallest group count as much as the {int(by_groupby['rows'].max())} in the largest)")
+print(f"  mean of the 442 rows:         {overall:.3f}")
+print(f"  decade means weighted by rows: {weighted:.3f}")
+
+print("\n== 3. transform: a group value on every row ==")
+patients["decade_mean"] = patients.groupby("decade")["bmi"].transform("mean")
+patients["above_decade_mean"] = patients["bmi"] - patients["decade_mean"]
+print(patients.loc[:5, ["age", "decade", "bmi", "decade_mean", "above_decade_mean"]].round(2).to_string())
+print("  rows in the frame:", len(patients), "| rows in agg:", len(by_groupby), "| mean of the differences is 0:", abs(float(patients["above_decade_mean"].mean())) < 1e-9)
+
+print("\n== 4. on a million rows (the table repeated 2,262 times: 999,804 rows) ==")
+big = pd.concat([patients[["decade", "bmi"]]] * 2262, ignore_index=True)
+decades, bmis = big["decade"].tolist(), big["bmi"].tolist()
+t0 = time.perf_counter()
+loop_means(decades, bmis)
+t_loop = time.perf_counter() - t0
+t0 = time.perf_counter()
+big.groupby("decade")["bmi"].agg(rows="size", mean="mean")
+t_groupby = time.perf_counter() - t0
+print(f"  dictionary loop: {t_loop:5.2f} s   groupby: {t_groupby:5.3f} s   ({len(big):,} rows)")
+```
+
+**Observed output (Python 3.13.14, pandas 3.1.2, scikit-learn 1.10; times are on this machine):**
+
+```text
+pandas 3.1.2
+
+== 1. the same groups, two ways (all 442 patients) ==
+        rows    mean
+decade              
+10         3  22.567
+20        41  23.856
+30        73  26.112
+40        97  26.370
+50       125  26.888
+60        90  27.012
+70        13  27.392
+the loop and groupby agree on every group: True
+
+== 2. what each average weighs ==
+  mean of the 7 decade means: 25.743   (the 3 patients in the smallest group count as much as the 125 in the largest)
+  mean of the 442 rows:         26.376
+  decade means weighted by rows: 26.376
+
+== 3. transform: a group value on every row ==
+    age  decade   bmi  decade_mean  above_decade_mean
+0  59.0      50  32.1        26.89               5.21
+1  48.0      40  21.6        26.37              -4.77
+2  72.0      70  30.5        27.39               3.11
+3  24.0      20  25.3        23.86               1.44
+4  50.0      50  23.0        26.89              -3.89
+5  23.0      20  22.6        23.86              -1.26
+  rows in the frame: 442 | rows in agg: 7 | mean of the differences is 0: True
+
+== 4. on a million rows (the table repeated 2,262 times: 999,804 rows) ==
+  dictionary loop:  0.07 s   groupby: 0.014 s   (999,804 rows)
+```
+
+![Mean bmi of the diabetes patients in seven age groups, with the number of patients in each: 10s 22.57 (3 patients), 20s 23.86 (41), 30s 26.11 (73), 40s 26.37 (97), 50s 26.89 (125), 60s 27.01 (90), 70s 27.39 (13). The mean of the 442 rows is 26.376; the mean of the seven group means is 25.743.](images/group-weights.svg)
+
+*The dots are the group means, sized by the number of patients. The solid line is the mean of all 442 rows; the dashed line is the mean of the seven group means, pulled down by the three patients of the smallest group.*
+
+- **`groupby` and the loop agree** on all seven groups. The mean of the seven group means is 25.743 and the mean of the 442 rows is 26.376: neither is wrong, but they answer different questions, and the weighted version gives the second number back.
+- **`transform` kept 442 rows** where `agg` returned 7, and the differences from the group mean average to zero.
+- **On a million rows `groupby` was about five times faster** here (0.014 s against 0.07 s). Speed is not the main gain at this size. The gain is that the one line has a defined answer for the cases the loop did not handle (next section), and that the grouped result can be checked against the column total.
+
+### Try It: Do the Groups Add Up?
+
+Edit the table: one row per line, a key and a value, with an empty key or an empty value meaning missing. The table shows each group's **size** (rows) and **count** (values that are not missing), and the four numbers below it reconcile the summary with the input: the total of the column, the sum of the group sums, the mean of the rows, and the mean of the group means. Switch `dropna=False` to keep the rows whose key is missing as a group of their own. The rules are pandas's, checked against 14 tables from a pandas run.
+
+<!-- play: groupby-lab -->
+
+Things to try:
+
+- **The `orders` table with the defaults.** The group sums add up to 57 of a total of 64: the order with no store (7) is in no group. Switch to `dropna=False` and they add up to 64, in four groups.
+- **South has 2 rows and 1 value.** `size` is 2 and `count` is 1, so its mean is over one order.
+- **The 12 patients.** The mean of the rows is 26 and the mean of the six group means is 25.846. Delete the lines of one group, and watch which of the two moves.
+- **Make the means agree.** Give every group the same number of rows (or the same mean) and the message says they agree.
+- **Your own table.** Try `x, 1`, `x, 3`, `y, 2`: the mean of the rows is 2, and the mean of the group means is 2 as well. Add a third `x` row with value 5 and they part.
 
 ---
 
@@ -451,7 +643,7 @@ What to notice:
 
 ---
 
-## 5. Practical Hands-On Verification Workflows (Python 3.13 + pandas 3.1.1)
+## 5. Practical Hands-On Verification Workflows (Python 3.13 + pandas 3.1.2)
 
 ### Workflow 1: groupby, Missing Keys, agg and transform
 
@@ -491,10 +683,10 @@ weights = orders.groupby("store")["amount"].count()
 print(f"  store means weighted by orders: {np.average(per_store, weights=weights):.3f}")
 ```
 
-**Observed Output:**
+**Observed Output (pandas 3.1.2, re-run for this revision):**
 
 ```text
-pandas 3.1.1
+pandas 3.1.2
    store  item  amount
 0  north   tea     4.0
 1  north   tea     6.0
@@ -687,6 +879,256 @@ day
 - **Rows versus days:** after a week with no data, the 3-row mean on 10 March (21.0) still mixed in 2 and 3 March; the 3-day mean (40.0) did not.
 - **Leakage and crossing entities:** the "leaky" column includes the week being predicted; `shift` without `groupby` gave customer b in week 1 customer a's week-3 spend (30.0). The grouped `shift(1)` and the shifted rolling mean use only each customer's past.
 
+### Workflow 4: groupby on 178 Real Wines
+
+The wine table that ships with scikit-learn (`load_wine`): 178 wines from three cultivars, with chemical measurements (UCI Machine Learning Repository). The program summarises `alcohol` and `proline` per cultivar, puts a z-score computed within each cultivar on every row, and then blanks some cells to show what a missing key and a missing value do. The wine table has no missing values; the blanked cells are marked in the program and in its output.
+
+```python
+"""groupby on the 178 real wines of scikit-learn's wine table: a summary per cultivar, values relative to the group (transform), and what a missing
+group key does to a total. The wine table has no missing values, so the program blanks some on purpose and says so."""
+import numpy as np
+import pandas as pd
+from sklearn.datasets import load_wine
+
+print("pandas", pd.__version__)
+wine = load_wine(as_frame=True).frame[["target", "alcohol", "proline"]].rename(columns={"target": "cultivar"})
+wine["cultivar"] = wine["cultivar"].map({0: "class_0", 1: "class_1", 2: "class_2"})
+print("rows:", len(wine), "| missing values:", int(wine.isna().sum().sum()))
+
+print("\n== 1. one row per group: agg ==")
+summary = wine.groupby("cultivar").agg(wines=("proline", "size"), mean_alcohol=("alcohol", "mean"), mean_proline=("proline", "mean"), sd_proline=("proline", "std"))
+print(summary.round(2).to_string())
+print("  the three group sizes add up to", int(summary["wines"].sum()), "rows of", len(wine))
+
+print("\n== 2. one value per row: transform ==")
+wine["proline_z_in_cultivar"] = wine.groupby("cultivar")["proline"].transform(lambda s: (s - s.mean()) / s.std())
+wine["proline_z_overall"] = (wine["proline"] - wine["proline"].mean()) / wine["proline"].std()
+print(wine.loc[[0, 70, 150], ["cultivar", "proline", "proline_z_overall", "proline_z_in_cultivar"]].round(2).to_string())
+by_group = wine.groupby("cultivar")[["proline_z_overall", "proline_z_in_cultivar"]].mean().round(3) + 0.0
+print("  mean of each z-score within a cultivar:")
+print(by_group.to_string())
+
+print("\n== 3. a missing key drops rows from every total (7 labels blanked on purpose) ==")
+blanked = wine.copy()
+blanked.loc[[3, 20, 41, 60, 90, 120, 160], "cultivar"] = None
+print("  rows with no cultivar:", int(blanked["cultivar"].isna().sum()))
+print("  total proline:                  ", float(blanked["proline"].sum()))
+print("  sum of the group totals:        ", float(blanked.groupby("cultivar")["proline"].sum().sum()))
+kept = blanked.groupby("cultivar", dropna=False)["proline"].sum()
+print("  with dropna=False, groups:      ", len(kept), "| sum of the group totals:", float(kept.sum()))
+print("  missing from the first version: ", float(blanked["proline"].sum() - blanked.groupby("cultivar")["proline"].sum().sum()))
+
+print("\n== 4. size against count (3 alcohol values blanked on purpose) ==")
+gappy = wine.copy()
+gappy.loc[[0, 1, 2], "alcohol"] = np.nan
+print(gappy.groupby("cultivar").agg(rows=("alcohol", "size"), values=("alcohol", "count"), mean=("alcohol", "mean")).round(3).to_string())
+```
+
+**Observed output (Python 3.13.14, pandas 3.1.2, scikit-learn 1.10):**
+
+```text
+pandas 3.1.2
+rows: 178 | missing values: 0
+
+== 1. one row per group: agg ==
+          wines  mean_alcohol  mean_proline  sd_proline
+cultivar                                               
+class_0      59         13.74       1115.71      221.52
+class_1      71         12.28        519.51      157.21
+class_2      48         13.15        629.90      115.10
+  the three group sizes add up to 178 rows of 178
+
+== 2. one value per row: transform ==
+    cultivar  proline  proline_z_overall  proline_z_in_cultivar
+0    class_0   1065.0               1.01                  -0.23
+70   class_1    870.0               0.39                   2.23
+150  class_2    500.0              -0.78                  -1.13
+  mean of each z-score within a cultivar:
+          proline_z_overall  proline_z_in_cultivar
+cultivar                                          
+class_0               1.171                    0.0
+class_1              -0.722                    0.0
+class_2              -0.372                    0.0
+
+== 3. a missing key drops rows from every total (7 labels blanked on purpose) ==
+  rows with no cultivar: 7
+  total proline:                   132947.0
+  sum of the group totals:         127347.0
+  with dropna=False, groups:       4 | sum of the group totals: 132947.0
+  missing from the first version:  5600.0
+
+== 4. size against count (3 alcohol values blanked on purpose) ==
+          rows  values    mean
+cultivar                      
+class_0     59      56  13.756
+class_1     71      71  12.279
+class_2     48      48  13.154
+```
+
+- **`agg`** gave one row per cultivar: 59, 71 and 48 wines, which add up to the 178 rows. Mean proline was 1115.71, 519.51 and 629.90, so cultivar 0 sits far above the other two.
+- **`transform` with a z-score** gave wine 0 an overall z-score of 1.01 (above the mean of all wines) and a z-score of -0.23 within its cultivar (slightly below its own cultivar's mean). Wine 70 was 0.39 overall and 2.23 within cultivar 1. The mean of the in-cultivar z-score is 0 in every group by construction; the mean of the overall one is 1.171, -0.722 and -0.372. A feature normalised within the group answers a different question from one normalised over the table.
+- **A missing key dropped 7 wines from every group.** With 7 cultivar labels blanked, the total proline was 132,947 and the sum of the group totals 127,347: 5,600 was in no group. `dropna=False` made a fourth group and the totals agreed.
+- **`size` counts rows and `count` counts values.** With 3 alcohol values blanked, cultivar 0 had 59 rows and 56 values, and its mean was over the 56.
+
+### Workflow 5: merge on 150 Real Flowers
+
+The iris table (`load_iris`: 150 flowers, 50 of each of three species, from Fisher's 1936 paper) joined to a species lookup. The flowers are real; the lookup tables are built in the program, one correct and two broken the way the module warns about: a species listed twice, and a species missing.
+
+```python
+"""merge on the 150 real flowers of scikit-learn's iris table: attach the species names from a three-row lookup table, then break the lookup in the
+ways the module warns about and watch the row count, the mean and validate= react. The lookup tables are built here; the flowers are real."""
+import pandas as pd
+from pandas.errors import MergeError
+from sklearn.datasets import load_iris
+
+print("pandas", pd.__version__)
+iris = load_iris(as_frame=True)
+flowers = iris.frame[["sepal length (cm)", "target"]].rename(columns={"sepal length (cm)": "sepal_length", "target": "species_id"})
+lookup = pd.DataFrame({"species_id": [0, 1, 2], "species": [str(n) for n in iris.target_names]})
+print("flowers:", len(flowers), "| mean sepal length:", round(float(flowers["sepal_length"].mean()), 4), "| lookup rows:", len(lookup))
+
+
+def report(label, frame):
+    print(f"  {label:42} rows {len(frame):4}   mean sepal length {frame['sepal_length'].mean():.4f}   total {frame['sepal_length'].sum():8.1f}")
+
+
+print("\n== 1. the join that works ==")
+good = flowers.merge(lookup, on="species_id", how="left", validate="many_to_one")
+report("lookup with one row per species", good)
+print("  rows per species:", good["species"].value_counts().sort_index().to_dict())
+
+print("\n== 2. the lookup gets a second row for one species ==")
+doubled = pd.concat([lookup, pd.DataFrame({"species_id": [1], "species": ["iris versicolour"]})], ignore_index=True)
+bad = flowers.merge(doubled, on="species_id", how="left")
+report("lookup with versicolor listed twice", bad)
+print("  rows per species:", bad["species"].value_counts().sort_index().to_dict())
+try:
+    flowers.merge(doubled, on="species_id", how="left", validate="many_to_one")
+except MergeError as err:
+    print("  validate='many_to_one' ->", type(err).__name__ + ":", str(err).splitlines()[0])
+
+print("\n== 3. the lookup loses a species ==")
+short = lookup[lookup["species_id"] != 2]
+inner = flowers.merge(short, on="species_id", how="inner")
+report("inner join, virginica missing from lookup", inner)
+left = flowers.merge(short, on="species_id", how="left")
+report("left join, virginica missing from lookup", left)
+print("  flowers with no species name after the left join:", int(left["species"].isna().sum()))
+outer = flowers.merge(short, on="species_id", how="outer", indicator=True)
+print("  indicator=True:", outer["_merge"].value_counts().to_dict())
+print("  mean sepal length by species after the left join:", left.groupby("species", dropna=False)["sepal_length"].mean().round(3).to_dict())
+```
+
+**Observed output (Python 3.13.14, pandas 3.1.2, scikit-learn 1.10):**
+
+```text
+pandas 3.1.2
+flowers: 150 | mean sepal length: 5.8433 | lookup rows: 3
+
+== 1. the join that works ==
+  lookup with one row per species            rows  150   mean sepal length 5.8433   total    876.5
+  rows per species: {'setosa': 50, 'versicolor': 50, 'virginica': 50}
+
+== 2. the lookup gets a second row for one species ==
+  lookup with versicolor listed twice        rows  200   mean sepal length 5.8665   total   1173.3
+  rows per species: {'iris versicolour': 50, 'setosa': 50, 'versicolor': 50, 'virginica': 50}
+  validate='many_to_one' -> MergeError: Merge keys are not unique in right dataset; not a many-to-one merge
+
+== 3. the lookup loses a species ==
+  inner join, virginica missing from lookup  rows  100   mean sepal length 5.4710   total    547.1
+  left join, virginica missing from lookup   rows  150   mean sepal length 5.8433   total    876.5
+  flowers with no species name after the left join: 50
+  indicator=True: {'both': 100, 'left_only': 50, 'right_only': 0}
+  mean sepal length by species after the left join: {'setosa': 5.006, 'versicolor': 5.936, nan: 6.588}
+```
+
+![Four joins of the 150 iris flowers to a species lookup. One row per species gives 150 rows and mean sepal length 5.8433. Versicolor listed twice gives 200 rows and 5.8665. An inner join without virginica gives 100 rows and 5.4710. A left join without virginica keeps 150 rows and 5.8433, with 50 species names missing.](images/merge-row-counts.svg)
+
+- **A repeated key in the lookup added 50 rows.** Every versicolor flower was matched twice, so 150 flowers became 200 rows, the total sepal length went from 876.5 to 1,173.3, and the mean changed from 5.8433 to 5.8665 because one species now counts double. `validate="many_to_one"` raised `MergeError` instead.
+- **An inner join dropped a whole species.** Without virginica in the lookup, 100 rows were left and the mean was 5.4710. Nothing was raised.
+- **A left join kept the rows and lost the names.** 150 rows, mean 5.8433, and 50 flowers with no species name. The `indicator=True` outer join counted 100 `both` and 50 `left_only`. Grouping by species after this join, with `dropna=False`, shows a group with a missing name and a mean of 6.588; with the default `dropna=True` those 50 flowers would silently be in no group (Workflow 4).
+
+### Workflow 6: Windows on Weekly CO2 and Quarterly GDP
+
+Two real series that ship with statsmodels: weekly CO2 at Mauna Loa, 1958 to 2001 (Keeling and Whorf), where some weeks have no reading, and US quarterly macroeconomic data, 1959 to 2009 (Federal Reserve Economic Data). The first part compares a window of 4 rows with a window of 28 days; the second builds a "mean of the last 4 quarters" feature with and without the current quarter.
+
+```python
+"""Windows on two real time series that ship with statsmodels: weekly CO2 at Mauna Loa (some weeks are missing) and US quarterly GDP (macrodata).
+A window of rows against a window of days, and a feature that includes the value it is meant to predict."""
+import numpy as np
+import pandas as pd
+import statsmodels.api as sm
+
+print("pandas", pd.__version__)
+co2 = sm.datasets.co2.load_pandas().data["co2"]
+print("co2 table:", len(co2), "weekly rows,", int(co2.isna().sum()), "with no reading;", co2.index[0].date(), "to", co2.index[-1].date())
+
+print("\n== 1. a window of rows against a window of days ==")
+seen = co2.dropna()
+gaps = seen.index.to_series().diff().dt.days
+print("  after dropping the empty weeks:", len(seen), "rows; days between neighbouring rows:", gaps.value_counts().sort_index().to_dict())
+by_rows = seen.rolling(4).mean()
+by_days = seen.rolling("28D").mean()
+spans = seen.index.to_series().diff(3).dt.days  # first date of a 4-row window to the last
+print("  4-row windows spanning more than 21 days (more than 4 weeks of calendar):", int((spans > 21).sum()), "of", int(spans.notna().sum()))
+widest = spans.idxmax()
+print("  the widest 4-row window ends", widest.date(), "and starts", int(spans.max()), "days earlier")
+window = seen.loc[:widest].tail(6)
+print(pd.DataFrame({"co2": window, "mean of last 4 rows": by_rows.loc[window.index].round(2), "mean of last 28 days": by_days.loc[window.index].round(2),
+                    "rows in the 28-day window": seen.rolling("28D").count().loc[window.index].astype(int)}).to_string())
+
+print("\n== 2. a feature that includes the value it predicts ==")
+macro = sm.datasets.macrodata.load_pandas().data
+growth = (macro["realgdp"].pct_change() * 100).rename("growth")
+growth.index = pd.PeriodIndex.from_fields(year=macro["year"].astype(int), quarter=macro["quarter"].astype(int), freq="Q")
+frame = pd.DataFrame({
+    "growth": growth,
+    "leaky: mean of last 4 quarters, this one included": growth.rolling(4).mean(),
+    "honest: mean of the previous 4 quarters": growth.shift(1).rolling(4).mean(),
+}).dropna()
+print("  quarters:", len(frame), "|", frame.index[0], "to", frame.index[-1])
+corr = frame.corr()["growth"]
+for name in frame.columns[1:]:
+    print(f"  correlation of growth with {name}: {corr[name]:.3f}")
+print(frame.tail(3).round(3).to_string())
+```
+
+**Observed output (Python 3.13.14, pandas 3.1.2, statsmodels 0.15):**
+
+```text
+pandas 3.1.2
+co2 table: 2284 weekly rows, 59 with no reading; 1958-03-29 to 2001-12-29
+
+== 1. a window of rows against a window of days ==
+  after dropping the empty weeks: 2225 rows; days between neighbouring rows: {7.0: 2202, 14.0: 14, 21.0: 2, 28.0: 2, 35.0: 1, 42.0: 1, 63.0: 1, 133.0: 1}
+  4-row windows spanning more than 21 days (more than 4 weeks of calendar): 63 of 2222
+  the widest 4-row window ends 1964-06-27 and starts 161 days earlier
+              co2  mean of last 4 rows  mean of last 28 days  rows in the 28-day window
+1964-01-04  319.0               318.60                318.60                          4
+1964-01-11  319.4               318.90                318.90                          4
+1964-01-18  319.8               319.22                319.22                          4
+1964-05-30  322.0               320.05                322.00                          1
+1964-06-06  322.0               320.80                322.00                          2
+1964-06-27  321.5               321.32                321.75                          2
+
+== 2. a feature that includes the value it predicts ==
+  quarters: 198 | 1960Q2 to 2009Q3
+  correlation of growth with leaky: mean of last 4 quarters, this one included: 0.625
+  correlation of growth with honest: mean of the previous 4 quarters: 0.284
+        growth  leaky: mean of last 4 quarters, this one included  honest: mean of the previous 4 quarters
+2009Q1  -1.647                                             -0.833                                   -0.467
+2009Q2  -0.185                                             -0.970                                   -0.833
+2009Q3   0.689                                             -0.629                                   -0.970
+```
+
+![Weekly CO2 readings from December 1963 to August 1964 with no readings between 18 January and 30 May. On 30 May 1964 the mean of the last 4 rows is 320.05, because the window reaches back to January; the mean of the last 28 days is 322.00, from the one reading in that period.](images/window-rows-vs-days.svg)
+
+![Quarterly US real GDP growth against the mean of the last four quarters including the current one (correlation 0.625) and against the mean of the previous four quarters (correlation 0.284).](images/leaky-window-feature.svg)
+
+- **Gaps are in real data.** The table has 2,284 weekly rows, 59 with no reading. After dropping those, neighbouring rows are 7 days apart 2,202 times, and further apart 22 times, up to 133 days once. 63 of the 2,222 windows of 4 rows span more than 21 days.
+- **A row window is not a time window.** On 30 May 1964, the 4-row mean (320.05) reached back to January; the 28-day window held one reading and its mean was 322.00. The widest 4-row window ends on 27 June 1964 and starts 161 days earlier.
+- **The current quarter in its own feature.** For 198 quarters (1960Q2 to 2009Q3), the correlation of quarterly growth with the mean of the last 4 quarters including the current one was 0.625; with the mean of the 4 previous quarters it was 0.284. The first feature holds a quarter of the value it is predicting (the current quarter has weight 1/4 in its mean), so the higher correlation is the leak, not skill.
+
 ---
 
 ## 6. Hands-On Exercises and Independent Challenge
@@ -697,26 +1139,36 @@ day
 2. **Choose the weights.** You report the average delivery time "per city". Some cities have 10 deliveries, some 10,000. When would you weight by city, and when by delivery?
 3. **Guard a join.** Write the merge of `events` (many rows per `user_id`) with `users` (one row per `user_id`) that fails if `users` has duplicates and shows which events had no user.
 4. **Build a feature.** For daily `sales` per `store`, write a feature "mean sales of the previous 7 days" that uses only past days of the same store.
+5. **Reconcile the wines.** In Workflow 4, the sum of the group totals is 127,347 against a total proline of 132,947. How many rows are missing from the groups, and what two ways fix it?
+6. **Count the rows.** In Workflow 5 the lookup lists versicolor twice. How many rows does the left join return, and what would you add to the merge so that it fails instead?
 
 <details><summary>Answers</summary>
 
 1. Rows with a missing region (dropped by `groupby`; check with `dropna=False` or `df["region"].isna().sum()`), and rows lost or duplicated by an earlier join (check `len()` and totals before and after it, and use `validate=`).
 2. Per city when each city is a unit of decision (for example, comparing city managers), and say so; per delivery when the question is about a typical delivery. Report the counts next to each city's average either way.
 3. ```python
+   import pandas as pd
+
+   # events and users are the two tables
    events.merge(users, on="user_id", how="left", validate="many_to_one", indicator=True)
    ```
    then `merged.loc[merged["_merge"] == "left_only"]`.
 4. ```python
+   import pandas as pd
+
+   # sales has one row per store and day
    daily = sales.set_index("day").sort_index()
    feature = daily.groupby("store")["sales"].transform(lambda s: s.rolling("7D", closed="left").mean())
    ```
    `closed="left"` leaves the current day out of its own window.
+5. 7 rows have no cultivar (their proline, 5,600 in total, is in no group). Either pass `dropna=False` so that they form a group of their own, or fill or repair the key first and check `df["cultivar"].isna().sum()` before grouping.
+6. 200 rows: the 50 versicolor flowers are matched twice. Add `validate="many_to_one"`, which raises `MergeError` because the keys of the lookup are not unique.
 
 </details>
 
 ### Independent Challenge
 
-A subscription company's churn dashboard shows the churn rate per plan, averaged across months, and a model uses each customer's "average monthly spend" as a feature. After a pricing change, a small new plan shows a 40% churn rate that leadership wants to act on, and the model's offline accuracy is much higher than its accuracy in production. Diagnose both.
+An illustrative scenario (the company is invented): a subscription company's churn dashboard shows the churn rate per plan, averaged across months, and a model uses each customer's "average monthly spend" as a feature. After a pricing change, a small new plan shows a 40% churn rate that leadership wants to act on, and the model's offline accuracy is much higher than its accuracy in production. Diagnose both.
 
 <details><summary>Architectural Discussion</summary>
 
@@ -816,6 +1268,12 @@ Whether the features use data from the prediction period or later: windows that 
 - [pandas: Merge, join, concatenate and compare](https://pandas.pydata.org/docs/user_guide/merging.html) — `validate` and `indicator`.
 - [pandas: Reshaping and pivot tables](https://pandas.pydata.org/docs/user_guide/reshaping.html) — `pivot`, `pivot_table` and `melt`.
 - [pandas: Windowing operations](https://pandas.pydata.org/docs/user_guide/window.html) — row and time windows, and `closed`.
+- [scikit-learn: `load_diabetes`](https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_diabetes.html) — the 442-patient table of the ladder (`scaled=False` gives the raw values).
+- [Efron, Hastie, Johnstone and Tibshirani, "Least Angle Regression", Annals of Statistics 32(2) (2004)](https://arxiv.org/abs/math/0406456) — the source of the diabetes data.
+- [scikit-learn: `load_wine`](https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_wine.html) and the [UCI Wine data set](https://archive.ics.uci.edu/dataset/109/wine) — Workflow 4.
+- [scikit-learn: `load_iris`](https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_iris.html) — Workflow 5 (Fisher, "The use of multiple measurements in taxonomic problems", Annals of Eugenics 7(2), 1936).
+- [statsmodels: Mauna Loa Weekly Atmospheric CO2 Data](https://www.statsmodels.org/stable/datasets/generated/co2.html) — Workflow 6, with its source (Keeling and Whorf, 2004).
+- [statsmodels: US Macroeconomic Data](https://www.statsmodels.org/stable/datasets/generated/macrodata.html) — Workflow 6; the data are from the Federal Reserve Economic Data (FRED).
 
 ## Next
 
