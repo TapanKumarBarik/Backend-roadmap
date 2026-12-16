@@ -1,7 +1,7 @@
 # Module 05: Evaluation Metrics: Regression, Classification, and PR vs. ROC Curves
 
 > **Prerequisites:** [Module 04: Bias-Variance, Learning Curves, and Overfitting](../04-bias-variance-tradeoff-underfitting-overfitting/README.md) and [Module 01: Problem Framing](../01-problem-framing-supervised-unsupervised-rl/README.md) (the metric must match the decision).  
-> **Estimated Reading Time:** 45 minutes  
+> **Estimated Time:** 100-120 minutes with the lab and the programs  
 > **Target Audience:** ML engineers, data scientists and analysts who choose, report and defend a model's numbers
 
 > [!TIP]
@@ -16,6 +16,233 @@ Every model comparison in this track ends in a number, and the number is only as
 This module defines every metric from first principles, writes them out in four languages with identical results, checks them against scikit-learn, and then measures the three things that go wrong most often: accuracy on rare classes, ROC curves that hide the cost of false alarms, and error metrics that disagree about which model is better.
 
 ---
+
+## Build It Up: From Ten Tumours to Every Threshold
+
+### By Hand: Ten Tumours at Two Thresholds
+
+Real data: the 569 breast tumours of scikit-learn's `load_breast_cancer` (Wolberg, Street and Mangasarian, from the UCI repository), 212 malignant and 357 benign. A logistic regression gave each tumour a probability of malignant while that tumour was held out of the fitting (5-fold cross-validation). Take ten of them:
+
+| Tumour | 0 | 39 | 146 | 40 | 19 | 49 | 68 | 81 | 133 | 157 |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Truth | malignant | malignant | malignant | malignant | benign | benign | benign | benign | benign | benign |
+| Score | 1.0000 | 0.8722 | 0.3959 | 0.0620 | 0.0501 | 0.0895 | 0.6831 | 0.3657 | 0.2114 | 0.3397 |
+
+A tumour is **called malignant** when its score is at or above the threshold. Do it for a threshold of 0.5 and for 0.3: how many malignant tumours are caught, how many are missed, how many benign ones raise a false alarm, and what are precision, recall, F1 and accuracy?
+
+**Pause here.** On paper, before you open the answer.
+
+<details><summary>Check your answer</summary>
+
+At **0.5** the tumours called malignant are 0 and 39 (both truly malignant) and 68 (benign): caught 2, missed 2 (tumours 146 and 40), false alarms 1, correct benign 5. Precision is 2 of 3 = **0.667**, recall 2 of 4 = **0.500**, F1 **0.571**, accuracy 7 of 10 = **0.700**. At **0.3** tumours 146, 81 and 157 join: caught 3, missed 1, false alarms 3, correct benign 3. Precision falls to **0.500**, recall rises to **0.750**, F1 is **0.600** and accuracy falls to **0.600**. Lowering the threshold bought one more catch with two more false alarms, and accuracy went down while recall went up: one threshold, two different stories.
+
+</details>
+
+### The Slow Way: Recount Everything at Every Threshold
+
+To choose a threshold from costs, the direct program recounts all 569 tumours at each of 99 thresholds (0.01 to 0.99). That is 56,331 comparisons for a data set that fits on a page, and it grows with the data size times the number of thresholds. Here a missed malignant tumour is assumed to cost 10 and a false alarm 1.
+
+### One Change at a Time: Sort Once and Sweep
+
+The one change: sort the scores once and walk the threshold downwards, letting one tumour at a time change sides. Each step updates the counts by one, so all thresholds cost one pass of 569 steps. The same walk gives the ROC curve and its area. The program uses the standard library only, so you can run it here.
+
+```python
+"""Metrics from counts, by hand and then for every threshold. Real data: the 569 breast tumours of scikit-learn's breast cancer set. SCORES holds, for each
+tumour, the probability of malignant that a logistic regression gave when that tumour was held out of the fitting (5-fold cross-validation), to 4 decimals;
+LABELS holds the truth (1 malignant, 0 benign). Written with the standard library only."""
+SCORES = [
+    1, 1, 1, 0.999, 0.9999, 0.9233, 0.9999, 0.9505, 0.9985, 0.9997, 0.9399, 0.9984, 0.9995, 0.5273,
+    0.9435, 0.9999, 0.9957, 1, 1, 0.0501, 0.0021, 0, 0.9943, 1, 1, 1, 0.9996, 0.9999,
+    1, 0.9544, 1, 0.9967, 1, 1, 0.9991, 0.9999, 0.96, 0.0001, 0.5964, 0.8722, 0.062, 0.732,
+    1, 0.9478, 0.898, 1, 0, 0.9889, 0.0067, 0.0895, 0.0016, 0.0007, 0.0006, 0.9998, 0.9435, 0.0014,
+    1, 0.996, 0.0005, 0, 0, 0.0001, 0.9988, 0, 0.9974, 0.993, 0.0009, 0.002, 0.6831, 0.0006,
+    1, 0, 1, 0.0603, 0.0027, 0.9997, 0.0015, 1, 1, 0.0068, 0.018, 0.3657, 1, 0.9996,
+    0.0053, 1, 0.7244, 1, 0.0315, 0.319, 0.0534, 0.5954, 0.0191, 0.0232, 0.998, 1, 0.0003, 0,
+    0.0007, 0.6814, 0.9527, 0, 0.002, 0.0018, 0.0001, 0.9823, 0.0937, 0.0029, 1, 0.0496, 0.0001, 0.0091,
+    0.038, 0.0001, 0.0004, 0.0103, 0, 0.9999, 1, 0.9972, 0.0005, 1, 1, 0.0276, 0.0002, 0.0013,
+    0.9576, 0.9984, 0.0963, 1, 0.0004, 0.9981, 0.9966, 0.2114, 1, 0.1153, 0.0029, 0.0006, 0.9998, 0,
+    0, 0.99, 0.0007, 0.0144, 0, 0.0001, 0.3959, 0.0044, 0.094, 0.0012, 0.0165, 0.0006, 0.0031, 0,
+    0.1031, 0.002, 0.9997, 0.3397, 0.0002, 0, 0.029, 0.9999, 1, 0.0036, 1, 0.0104, 0, 0.9895,
+    1, 0.0172, 0.0006, 0.9126, 0.988, 0, 0, 0, 0, 0.9961, 0.0002, 0.0001, 1, 1,
+    0.9962, 0, 0.6637, 0.0002, 0.9936, 0.004, 0.0013, 0.0001, 0.205, 0.0042, 0, 0.9917, 0.7749, 0.0013,
+    0.9977, 0.7867, 0.9999, 0.9992, 0.072, 0.9974, 1, 1, 0.1237, 0.5675, 0.0002, 0.9902, 0.2747, 0.0346,
+    1, 0.001, 1, 0.3299, 0.9894, 0.5484, 0.0097, 0.0001, 1, 1, 0.001, 0.0079, 0.0002, 0.9971,
+    0.0329, 0.3504, 0, 0.0366, 0.1061, 0.9828, 1, 0.0008, 0.0078, 1, 0.0001, 0.0179, 1, 1,
+    0.4367, 1, 0.0107, 0.0002, 0.0322, 0.0157, 0.9999, 0.0088, 0.0023, 0.0107, 0.034, 0.0018, 1, 0.003,
+    1, 0.9971, 1, 0.4872, 1, 0.9996, 1, 1, 1, 0.9071, 0.9982, 0.2785, 0.9999, 1,
+    0.0005, 0.0057, 0.004, 0.0003, 0.0002, 0.0002, 1, 0.0001, 0.9963, 0.056, 0, 0.9739, 0.0049, 0.0124,
+    1, 0.0018, 1, 0.9508, 0.0013, 0.0001, 0.0014, 0.0001, 0.0004, 0.0002, 0.0002, 0.4318, 0.0078, 0.0026,
+    0.0002, 0.0003, 0, 0.0024, 0.0108, 0.0001, 1, 0.0012, 1, 0, 0.0001, 0.0004, 0.0001, 0,
+    0.0001, 0.0001, 0.0015, 0.0061, 0.0007, 0, 0, 0, 0, 0.9998, 0.0002, 0, 0.0001, 0.9998,
+    0.0029, 1, 0.0009, 0.0009, 0.0006, 0.0001, 0.9997, 0.8503, 0.9639, 0.0212, 0.0003, 0.0001, 0.0003, 1,
+    0, 1, 0.0002, 1, 0.261, 0.0002, 0.0007, 1, 0.0038, 0, 0.0026, 0.0773, 0.0007, 0.0001,
+    0.0002, 0.9995, 1, 0.9994, 0, 0.0006, 0.0183, 0.0028, 0, 0.0014, 0.0001, 0.0073, 0.0038, 0.5244,
+    0.002, 1, 1, 0.0202, 1, 1, 1, 0.002, 0.9992, 1, 0.0021, 0.0607, 0.0003, 0.05,
+    0.0048, 0.9884, 0.013, 0.0001, 0.0002, 0.0033, 0.0007, 0.7508, 0.0006, 0.0001, 0, 0.9999, 0, 0,
+    1, 1, 0.0087, 0.0019, 0.2255, 0.0001, 0.0001, 0.0009, 1, 0.001, 0.0005, 0.0029, 0.0001, 0.0035,
+    0.1209, 0.0016, 0.9994, 0.0302, 0.0221, 0.0024, 0, 0.4632, 0.9254, 0.0037, 0.0008, 1, 0.0004, 0.001,
+    0.0035, 0.1422, 0.0029, 0.0732, 0.0017, 0.0001, 0.0007, 0.005, 0, 0.0003, 0.9945, 0.0005, 1, 1,
+    0.0102, 0.9737, 0.01, 0.0174, 0.0174, 0.0003, 0.0196, 0.9996, 0.0004, 0, 0.9539, 0.0381, 1, 0.0652,
+    0.1332, 1, 0.0001, 0.9999, 0.0111, 0.0222, 0.0082, 0.4343, 0.3284, 0.0588, 0.0139, 0.0005, 1, 1,
+    0.0309, 0.0012, 0.0121, 0.1928, 0.1893, 0.0001, 0.9999, 0.1687, 0.0012, 0.081, 0.0205, 0.0012, 0.0001, 0.0061,
+    0.0958, 0.0003, 0.0007, 0.9725, 0.0013, 0.0411, 0.0113, 0.0071, 0.1364, 0.008, 0.0392, 1, 0.0137, 0.7686,
+    0.0116, 0.1806, 0.9998, 0, 0.0049, 0.0676, 0.0733, 0.0101, 0.9998, 1, 0.0154, 0.995, 0.011, 1,
+    0.0001, 0.0001, 0.003, 0.0004, 0.0753, 0.9987, 0.0001, 0.0024, 0.9945, 0.0746, 0.6248, 0.0035, 0.9999, 1,
+    0.0735, 0.0147, 0.0004, 1, 0.0001, 0.0775, 0.0001, 0.0001, 0.4807, 0.0022, 0.0134, 0.0011, 0.0162, 0.0221,
+    0.0041, 1, 0.0002, 1, 0.7368, 0.0798, 0, 0.0001, 0.0001, 0.5842, 0.3543, 0.0885, 0.0027, 0.0383,
+    0.0001, 0.0001, 0, 0.0039, 0, 0.0004, 0.0287, 0, 0.0846, 0.0036, 0, 0.0001, 0.0224, 0.0356,
+    0.1772, 0.0001, 1, 1, 1, 1, 0.9849, 1, 0
+]
+LABELS = "".join([
+    "111111111111111111100011111111111111101111111101000001101100",
+    "001011000010110101100011011100010011000110000100100000000111",
+    "011000110101101100100100001000000000100001101001100110000100",
+    "111010100010011011110111010100101111001100010000011001001101",
+    "000010000010111111111111110000001010010010110000000000000100",
+    "101000000000000001000101000011100001010100010000000111000000",
+    "000001101110110000010000010001001100000010000000100000100100",
+    "000000000010110100000100101001010000000011000000100000000001",
+    "000000010100100000110101000001001010110001000000000001011000",
+    "00000000000000000000001111110"
+])
+LABELS = [int(c) for c in LABELS]
+N = len(SCORES)
+
+
+def counts(threshold, rows):
+    """Confusion counts if every tumour in `rows` with a score at or above the threshold is called malignant."""
+    tp = fp = fn = tn = 0
+    for i in rows:
+        called = SCORES[i] >= threshold
+        if called and LABELS[i]:
+            tp += 1
+        elif called:
+            fp += 1
+        elif LABELS[i]:
+            fn += 1
+        else:
+            tn += 1
+    return tp, fp, fn, tn
+
+
+def metrics(tp, fp, fn, tn):
+    precision = tp / (tp + fp) if tp + fp else 0.0
+    recall = tp / (tp + fn) if tp + fn else 0.0
+    f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+    return precision, recall, f1, (tp + tn) / (tp + fp + fn + tn)
+
+
+print("== by hand: ten tumours ==")
+ten = [0, 39, 146, 40, 19, 49, 68, 81, 133, 157]
+for i in ten:
+    print(f"  tumour {i:3d}: score {SCORES[i]:.4f}, {'malignant' if LABELS[i] else 'benign'}")
+for threshold in (0.5, 0.3):
+    tp, fp, fn, tn = counts(threshold, ten)
+    p, r, f, a = metrics(tp, fp, fn, tn)
+    print(f"  threshold {threshold}: caught {tp}, missed {fn}, false alarms {fp}, correct benign {tn}; precision {p:.3f}, recall {r:.3f}, F1 {f:.3f}, accuracy {a:.3f}")
+
+COST_OF_A_MISS = 10  # assumed for the exercise: a missed malignant tumour is as bad as ten false alarms
+print(f"\n== the slow way: recount all {N} tumours at each of 99 thresholds (a miss costs {COST_OF_A_MISS}, a false alarm 1) ==")
+best, best_cost, looked = None, None, 0
+for step in range(1, 100):
+    threshold = step / 100
+    tp, fp, fn, tn = counts(threshold, range(N))
+    looked += N
+    cost = fn * COST_OF_A_MISS + fp
+    if best_cost is None or cost < best_cost:
+        best, best_cost = threshold, cost
+tp, fp, fn, tn = counts(best, range(N))
+p, r, f, a = metrics(tp, fp, fn, tn)
+print(f"  {looked:,} comparisons. Cheapest threshold {best:.2f}: cost {best_cost}; precision {p:.3f}, recall {r:.3f}, F1 {f:.3f}, accuracy {a:.3f}")
+for threshold in (0.5, best):
+    tp, fp, fn, tn = counts(threshold, range(N))
+    print(f"  threshold {threshold:.2f}: caught {tp}, missed {fn}, false alarms {fp}, correct benign {tn}")
+
+print("\n== one change at a time: sort once, then sweep the threshold downwards ==")
+order = sorted(range(N), key=lambda i: -SCORES[i])
+positives = sum(LABELS)
+tp = fp = 0
+sweep = []  # (threshold, caught, false alarms) after letting each score in
+for k, i in enumerate(order):
+    if LABELS[i]:
+        tp += 1
+    else:
+        fp += 1
+    if k + 1 == N or SCORES[order[k + 1]] != SCORES[i]:
+        sweep.append((SCORES[i], tp, fp))
+cheapest = min(sweep, key=lambda t: ((positives - t[1]) * COST_OF_A_MISS + t[2], -t[0]))
+print(f"  {N} steps instead of {looked:,}, {len(sweep)} distinct scores. Cheapest threshold on the sweep: {cheapest[0]:.4f}, cost {(positives - cheapest[1]) * COST_OF_A_MISS + cheapest[2]}")
+tpr = [0.0] + [t[1] / positives for t in sweep]
+fpr = [0.0] + [t[2] / (N - positives) for t in sweep]
+auc = sum((fpr[j] - fpr[j - 1]) * (tpr[j] + tpr[j - 1]) / 2 for j in range(1, len(tpr)))
+print(f"  area under the ROC curve (trapezoids over the sweep): {auc:.4f}")
+for threshold in (0.5, 0.1):
+    row = [t for t in sweep if t[0] >= threshold][-1]
+    print(f"  at {threshold}: recall {row[1] / positives:.3f}, false alarm rate {row[2] / (N - positives):.3f}")
+print("  with these two rates, precision is  recall x share / (recall x share + false alarm rate x (1 - share))  where share is the malignant share of the people tested")
+for share in (0.373, 0.1, 0.01):
+    row = [t for t in sweep if t[0] >= 0.5][-1]
+    r_, f_ = row[1] / positives, row[2] / (N - positives)
+    print(f"  malignant share {share:>5.1%}: precision at 0.5 = {r_ * share / (r_ * share + f_ * (1 - share)):.3f}")
+```
+
+**Observed output (Python 3.13.14):**
+
+```text
+== by hand: ten tumours ==
+  tumour   0: score 1.0000, malignant
+  tumour  39: score 0.8722, malignant
+  tumour 146: score 0.3959, malignant
+  tumour  40: score 0.0620, malignant
+  tumour  19: score 0.0501, benign
+  tumour  49: score 0.0895, benign
+  tumour  68: score 0.6831, benign
+  tumour  81: score 0.3657, benign
+  tumour 133: score 0.2114, benign
+  tumour 157: score 0.3397, benign
+  threshold 0.5: caught 2, missed 2, false alarms 1, correct benign 5; precision 0.667, recall 0.500, F1 0.571, accuracy 0.700
+  threshold 0.3: caught 3, missed 1, false alarms 3, correct benign 3; precision 0.500, recall 0.750, F1 0.600, accuracy 0.600
+
+== the slow way: recount all 569 tumours at each of 99 thresholds (a miss costs 10, a false alarm 1) ==
+  56,331 comparisons. Cheapest threshold 0.11: cost 58; precision 0.882, recall 0.986, F1 0.931, accuracy 0.946
+  threshold 0.50: caught 203, missed 9, false alarms 3, correct benign 354
+  threshold 0.11: caught 209, missed 3, false alarms 28, correct benign 329
+
+== one change at a time: sort once, then sweep the threshold downwards ==
+  569 steps instead of 56,331, 257 distinct scores. Cheapest threshold on the sweep: 0.2050, cost 58
+  area under the ROC curve (trapezoids over the sweep): 0.9953
+  at 0.5: recall 0.958, false alarm rate 0.008
+  at 0.1: recall 0.986, false alarm rate 0.084
+  with these two rates, precision is  recall x share / (recall x share + false alarm rate x (1 - share))  where share is the malignant share of the people tested
+  malignant share 37.3%: precision at 0.5 = 0.985
+  malignant share 10.0%: precision at 0.5 = 0.927
+  malignant share  1.0%: precision at 0.5 = 0.535
+```
+
+What to read in the output:
+
+- **By hand:** at 0.5, 2 caught, 2 missed, 1 false alarm, precision 0.667, recall 0.500; at 0.3, 3 caught, 1 missed, 3 false alarms, precision 0.500, recall 0.750.
+- **The slow way:** 56,331 comparisons. At 0.50 the whole data set gives 203 caught, 9 missed and 3 false alarms; the cheapest threshold is **0.11**, with 209 caught, 3 missed and 28 false alarms, precision 0.882, recall 0.986 and a cost of 58.
+- **The sweep:** 569 steps, 257 distinct scores, the same cost of 58 at the cheapest point (0.2050, a different threshold on a plateau where several tie) and a ROC area of **0.9953**.
+- **Two rates are enough to move precision to another mix.** At 0.5 the recall is 0.958 and the false alarm rate 0.008. If the malignant share is 37.3% (as in this data) precision is **0.985**; at 10% it is 0.927; at **1% it is 0.535**. Neither rate changed. Only the number of benign tumours per malignant one did.
+
+![Histogram, on a logarithmic count axis, of the cross-validated probability of malignant for 357 benign and 212 malignant tumours, with thresholds at 0.50 and 0.11. At 0.50 the counts are 203 caught, 9 missed and 3 false alarms; at 0.11, 209 caught, 3 missed and 28 false alarms.](images/score-histogram-thresholds.svg)
+
+![Two curves of precision against the malignant share on a logarithmic axis, for threshold 0.5 (recall 0.958, false alarm rate 0.008) and threshold 0.1 (recall 0.986, false alarm rate 0.084). At threshold 0.5 precision is 0.985 at 37.3%, 0.927 at 10.0%, 0.535 at 1.0%.](images/precision-by-base-rate.svg)
+
+### Try It: Move the Threshold and the Base Rate
+
+The chart shows the 569 scores as bars (benign left, malignant right of each pair), sized for 10,000 people tested. Move the threshold, change how rare malignant tumours are, and set what a miss costs. The table gives the confusion counts per 10,000, and the cells give precision, recall, F1 and the cost. The recall and the false alarm rate come from the real tumours; the share only changes the mix. The tick at the bottom of the chart marks the cheapest threshold.
+
+<!-- play: base-rate-lab -->
+
+Things to try:
+
+- **Threshold 0.50, malignant share as in the data, miss cost 1.** Per 10,000: 3,568 caught, 158 missed, 53 false alarms and 6,221 correct benign; precision 0.985, recall 0.958, F1 0.971, cost 211. The cheapest threshold is 0.47.
+- **Lower the threshold to 0.10.** Recall rises to 0.986 and precision falls to 0.874; with a miss cost of 1 the cost goes from 211 to 580.
+- **Set the cost of a miss to 10.** The cheapest threshold drops to 0.11 (cost 1,019 per 10,000). At 50 it drops to 0.06.
+- **Make malignant tumours 1% of those tested, threshold 0.50.** Recall is still 0.958, but precision is 0.535: 96 caught for 83 false alarms. At threshold 0.10 precision is 0.106.
+- **At 0.1% malignant,** threshold 0.50 gives 10 caught and 84 false alarms, a precision of 0.102.
 
 ## 1. Architectural Mental Model: From Predictions to a Number
 
@@ -607,7 +834,7 @@ What to notice:
 
 ## 5. Practical Hands-On Verification Workflows (Python 3.13 + scikit-learn)
 
-Environment as in Module 00 (verified on **Python 3.13.14, scikit-learn 1.9.1, NumPy 2.5.5**). Workflow 1 imports the program above: save it as `metrics.py` next to the script and run the script with `python`.
+Environment as in Module 00 (verified on **Python 3.13.14, scikit-learn 1.10.0, NumPy 2.5.5, SciPy and statsmodels 0.15**). Workflow 1 imports the program above: save it as `metrics.py` next to the script and run the script with `python`.
 
 ### Workflow 1: Check the Definitions, Then Rare Positives and a Cost-Based Threshold
 
@@ -677,7 +904,7 @@ print(f"at {best:.2f}: precision {precision_score(y, called):.3f}, recall {recal
 **Observed Output:**
 
 ```text
-scikit-learn 1.9.1
+scikit-learn 1.10.0
 
 == 1. the lesson's 20 examples, computed by scikit-learn ==
 ROC AUC 0.8235   average precision 0.6000   at threshold 0.70: precision 0.500 recall 0.667 F1 0.571 accuracy 0.850
@@ -787,7 +1014,7 @@ for name, mask in (("true value below 100", small), ("true value above 250", lar
 **Observed Output:**
 
 ```text
-scikit-learn 1.9.1
+scikit-learn 1.10.0
 target: mean 152, from 25 to 346; 111 test patients
 
                      model    MAE  median AE   RMSE      R2    MAPE
@@ -810,6 +1037,176 @@ the same errors, scored in relative terms: MAPE divides by the true value, so sm
 - **Different metrics, different winners:** ridge is better by MAE (44.9 against 47.2) and RMSE (56.5 against 60.4), but the forest is better by MAPE (38.7% against 39.5%) and by median absolute error (38.2 against 38.9).
 - **One bad prediction:** replacing a single answer with 2,000 leaves the median absolute error at **38.9 (1.0 times)**, raises MAE to 59.0 (1.3 times) and raises **RMSE from 56.5 to 168.7 (3.0 times)**. RMSE is the metric that cannot be ignored when one wild prediction would be a disaster, and the one to be wary of when it might be a data glitch.
 - **MAPE is not scale-free in a useful way:** the same ridge model has a mean absolute error of 101.3 on patients with a true value above 250 (a 35.5% error) and a smaller 55.3 on those below 100 (an **86.8%** error). A percentage error makes small true values look terrible.
+
+### Workflow 4: Averaging a Metric Over Classes
+
+The wine data (178 wines, 3 cultivars, from the UCI repository), with the third cultivar cut down to its first 8 wines so that one class is rare: 59, 71 and 8 wines. Scaled logistic regression, 5-fold stratified cross-validated predictions, then the same predictions summarised four ways, and once more with the rare class always called cultivar 1:
+
+```python
+"""Averaging a metric over classes. The wine data (178 wines, 3 cultivars, 59 / 71 / 48), with the third cultivar cut down to 8 wines so that one class is rare. A scaled
+logistic regression, 5-fold stratified cross-validated predictions, then the same predictions summarised four ways."""
+import numpy as np
+from sklearn.datasets import load_wine
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, balanced_accuracy_score, classification_report, confusion_matrix, f1_score
+from sklearn.model_selection import StratifiedKFold, cross_val_predict
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+X, y = load_wine(return_X_y=True)
+keep = np.concatenate([np.flatnonzero(y == 0), np.flatnonzero(y == 1), np.flatnonzero(y == 2)[:8]])
+X, y = X[keep], y[keep]
+print(f"{len(y)} wines; per cultivar {np.bincount(y).tolist()}")
+model = make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))
+pred = cross_val_predict(model, X, y, cv=StratifiedKFold(5, shuffle=True, random_state=0))
+print("\nconfusion matrix (rows: true cultivar, columns: predicted)")
+print(confusion_matrix(y, pred))
+print("\n" + classification_report(y, pred, digits=3))
+print(f"{'accuracy':>20} {accuracy_score(y, pred):.3f}")
+for average in ("micro", "macro", "weighted"):
+    print(f"{'F1, ' + average:>20} {f1_score(y, pred, average=average):.3f}")
+print(f"{'balanced accuracy':>20} {balanced_accuracy_score(y, pred):.3f}")
+print("\nthe same predictions with the rare cultivar always called cultivar 1:")
+broken = np.where(y == 2, 1, pred)
+print(f"{'accuracy':>20} {accuracy_score(y, broken):.3f}")
+for average in ("micro", "macro", "weighted"):
+    print(f"{'F1, ' + average:>20} {f1_score(y, broken, average=average):.3f}")
+print(f"{'balanced accuracy':>20} {balanced_accuracy_score(y, broken):.3f}")
+```
+
+**Observed Output:**
+
+```text
+138 wines; per cultivar [59, 71, 8]
+
+confusion matrix (rows: true cultivar, columns: predicted)
+[[59  0  0]
+ [ 0 71  0]
+ [ 0  1  7]]
+
+              precision    recall  f1-score   support
+
+           0      1.000     1.000     1.000        59
+           1      0.986     1.000     0.993        71
+           2      1.000     0.875     0.933         8
+
+    accuracy                          0.993       138
+   macro avg      0.995     0.958     0.975       138
+weighted avg      0.993     0.993     0.993       138
+
+            accuracy 0.993
+           F1, micro 0.993
+           F1, macro 0.975
+        F1, weighted 0.993
+   balanced accuracy 0.958
+
+the same predictions with the rare cultivar always called cultivar 1:
+            accuracy 0.942
+           F1, micro 0.942
+           F1, macro 0.649
+        F1, weighted 0.915
+   balanced accuracy 0.667
+```
+
+![Grouped bars for the model's predictions and for the same predictions with the rare class always called cultivar 1. accuracy: 0.993 and 0.942; F1, micro: 0.993 and 0.942; F1, macro: 0.975 and 0.649; F1, weighted: 0.993 and 0.915; balanced accuracy: 0.958 and 0.667.](images/multiclass-averages.svg)
+
+- **The model makes one error in 138:** one of the 8 rare wines is called cultivar 1. Its recall is 0.875 and its F1 is 0.933; the other two classes are at 0.993 to 1.000.
+- **Micro F1 is accuracy** (0.993 for both), as it must be for single-label classes. Weighted F1 is dominated by the big classes (0.993); **macro F1 gives each class the same weight** and is lower (0.975), because the rare class counts as much as the other two.
+- **Now ignore the rare class completely:** accuracy is still **0.942** and weighted F1 0.915, but **macro F1 is 0.649** and balanced accuracy 0.667. A 5.1-point fall in accuracy hides a class that is never found.
+
+### Workflow 5: The Base Rate on Real Scores
+
+The same cross-validated scores as in the build-up (logistic regression, 569 tumours), with the malignant tumours thinned at random so that they are 37.3%, 10.1%, 3.0% and 1.1% of those scored, 200 draws each. The scores do not change, only the mix:
+
+```python
+"""The same real classifier at different base rates. Breast cancer data (357 benign, 212 malignant). Logistic regression is cross-validated on the full data; then the malignant
+tumours are thinned at random so that they are 37%, 10%, 3% and 1% of those scored, 200 times each, and ROC AUC, average precision and precision at a recall of 0.9 are measured
+on the thinned set (the scores do not change, only the mix)."""
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import average_precision_score, precision_recall_curve, roc_auc_score
+from sklearn.model_selection import StratifiedKFold, cross_val_predict
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+X, t = load_breast_cancer(return_X_y=True)
+y = (t == 0).astype(int)
+score = cross_val_predict(make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000)), X, y, cv=StratifiedKFold(5, shuffle=True, random_state=0), method="predict_proba")[:, 1]
+pos, neg = np.flatnonzero(y == 1), np.flatnonzero(y == 0)
+print(f"{'malignant share':>16} {'malignant':>10} {'ROC AUC':>8} {'avg precision':>14} {'precision at recall 0.9':>24} {'false alarms per hit':>21}")
+for share in (0.373, 0.10, 0.03, 0.01):
+    k = int(round(share * len(neg) / (1 - share))) if share < 0.37 else len(pos)
+    rows = []
+    for seed in range(200):
+        chosen = np.concatenate([neg, np.random.default_rng(seed).choice(pos, k, replace=False)])
+        yy, ss = y[chosen], score[chosen]
+        precision, recall, _ = precision_recall_curve(yy, ss)
+        at = float(precision[np.flatnonzero(recall >= 0.9)[-1]])
+        rows.append((roc_auc_score(yy, ss), average_precision_score(yy, ss), at))
+    r = np.mean(rows, axis=0)
+    print(f"{k / (k + len(neg)):>16.1%} {k:>10} {r[0]:>8.3f} {r[1]:>14.3f} {r[2]:>24.3f} {(1 - r[2]) / r[2]:>21.2f}")
+```
+
+**Observed Output:**
+
+```text
+ malignant share  malignant  ROC AUC  avg precision  precision at recall 0.9  false alarms per hit
+           37.3%        212    0.995          0.994                    1.000                  0.00
+           10.1%         40    0.995          0.982                    0.992                  0.01
+            3.0%         11    0.995          0.974                    0.965                  0.04
+            1.1%          4    0.995          0.959                    0.846                  0.18
+```
+
+![Three lines over malignant shares of 37.3%, 10.1%, 3.0% and 1.1%. ROC AUC stays at 0.995; average precision falls from 0.994 to 0.959; precision at recall 0.9 falls from 1.000 to 0.846. The axis starts at 0.8.](images/real-base-rates.svg)
+
+- **ROC AUC does not move:** 0.995 in every row.
+- **Average precision and precision at a recall of 0.9 do:** 0.994 to 0.959 and 1.000 to **0.846**. At 1.1% (4 malignant tumours of 361) there are 0.18 false alarms for every real case at a recall of 0.9, against 0.00 at 37.3%.
+- **The effect is milder than in Workflow 2** because this classifier is much better (ROC AUC 0.995 against 0.76 there). A weaker classifier loses far more precision at the same base rate. With 4 malignant tumours per draw, the 200-draw mean is also a noisy summary of what any one test set would show.
+
+### Workflow 6: Regression Metrics on Engel's Data
+
+Annual food spending against annual income of 235 Belgian households (Engel's data, statsmodels). A straight line and a straight line fitted on the logarithms of both (predictions turned back with `exp`), scored on 5-fold cross-validated predictions:
+
+```python
+"""Regression metrics on real data, and where the errors sit. Engel's food-expenditure data (statsmodels): annual food spending against annual income of 235 Belgian households.
+Two models, scored on 5-fold cross-validated predictions: a straight line, and a straight line fitted on the logarithms of both (its predictions are turned back with exp)."""
+import numpy as np
+from sklearn.linear_model import LinearRegression
+from sklearn.metrics import mean_absolute_error, mean_absolute_percentage_error, median_absolute_error, r2_score, root_mean_squared_error
+from sklearn.model_selection import KFold, cross_val_predict
+from statsmodels.datasets import engel
+
+data = engel.load_pandas().data
+income, food = data["income"].to_numpy().reshape(-1, 1), data["foodexp"].to_numpy()
+print(f"{len(food)} households; income {income.min():.0f} to {income.max():.0f}, food {food.min():.0f} to {food.max():.0f} Belgian francs; mean food {food.mean():.0f}")
+cv = KFold(5, shuffle=True, random_state=0)
+line = cross_val_predict(LinearRegression(), income, food, cv=cv)
+logged = np.exp(cross_val_predict(LinearRegression(), np.log(income), np.log(food), cv=cv))
+print(f"\n{'model':>22} {'MAE':>7} {'median AE':>10} {'RMSE':>7} {'R2':>7} {'MAPE':>7}")
+for name, p in (("straight line", line), ("line on logarithms", logged)):
+    print(f"{name:>22} {mean_absolute_error(food, p):>7.1f} {median_absolute_error(food, p):>10.1f} {root_mean_squared_error(food, p):>7.1f} {r2_score(food, p):>7.3f} {mean_absolute_percentage_error(food, p):>7.1%}")
+rich = income[:, 0] > np.percentile(income, 95)
+print(f"\nthe richest 5% of households ({int(rich.sum())}): mean absolute error {np.abs(line[rich] - food[rich]).mean():.1f} for the line, {np.abs(logged[rich] - food[rich]).mean():.1f} on logarithms")
+print(f"the other {int((~rich).sum())} households: mean absolute error {np.abs(line[~rich] - food[~rich]).mean():.1f} for the line, {np.abs(logged[~rich] - food[~rich]).mean():.1f} on logarithms")
+```
+
+**Observed Output:**
+
+```text
+235 households; income 377 to 4958, food 242 to 2033 Belgian francs; mean food 624
+
+                 model     MAE  median AE    RMSE      R2    MAPE
+         straight line    82.0       59.4   132.8   0.768   13.1%
+    line on logarithms    76.0       53.1   118.6   0.815   11.5%
+
+the richest 5% of households (12): mean absolute error 329.1 for the line, 284.9 on logarithms
+the other 223 households: mean absolute error 68.7 for the line, 64.8 on logarithms
+```
+
+- **The logarithmic model is better on all five metrics:** MAE 76.0 against 82.0, median absolute error 53.1 against 59.4, RMSE 118.6 against 132.8, $R^2$ 0.815 against 0.768 and MAPE 11.5% against 13.1%.
+- **RMSE above MAE is a signal.** For the straight line RMSE is 132.8 and MAE 82.0, a ratio of 1.6. The errors are not all alike: the 12 richest households (the top 5%) have a mean absolute error of 329.1, 4.8 times the 68.7 of the other 223.
+- **The median absolute error (59.4) is 28% below the mean (82.0),** so a typical household is better predicted than the average suggests, and a few big misses pull the mean up. Which number to report depends on whether those households matter.
 
 ---
 
@@ -890,6 +1287,7 @@ It reduced a few large errors at the cost of slightly larger typical errors (or 
 3. In Workflow 2, ROC AUC stayed at about 0.76 while average precision fell from 0.753 to 0.005. Why?
 4. Model A has a lower MAE and a higher RMSE than model B. What does that tell you about their errors?
 5. Why can $R^2$ be negative on a test set?
+6. On the tumour scores a threshold of 0.5 has recall 0.958 and a false alarm rate of 0.008. What happens to precision when malignant tumours are 1% of those tested, and why?
 
 <details><summary>Answers</summary>
 
@@ -898,6 +1296,7 @@ It reduced a few large errors at the cost of slightly larger typical errors (or 
 3. ROC AUC compares positives with negatives pair by pair and does not depend on how many negatives there are. Precision depends on the count of false positives per true positive, which grows when positives are rare, so average precision falls; the quality of the ranking did not change, the number of false alarms per hit did.
 4. A makes smaller errors most of the time but has some large ones; B's errors are uniformly moderate. MAE averages the absolute errors; RMSE squares them first, so a few large errors dominate it.
 5. $R^2$ compares the model's squared error with that of always predicting the mean of the test set. A model that is worse than that (for instance a training mean applied to a test set with a different mean, or a model with some very bad predictions) has a negative $R^2$.
+6. It falls to 0.535 (from 0.985 at 37.3% malignant), although recall and the false alarm rate are unchanged. Precision is recall x share / (recall x share + false alarm rate x (1 - share)): with fewer malignant tumours, the same small false alarm rate applies to many more benign ones (Build It Up).
 
 </details>
 
@@ -936,6 +1335,50 @@ It reduced a few large errors at the cost of slightly larger typical errors (or 
 - [scikit-learn: Metrics and scoring: quantifying the quality of predictions](https://scikit-learn.org/stable/modules/model_evaluation.html) — the reference for the classification, regression and ranking metrics used here, and for averaging in the multi-class case.
 - [scikit-learn: Precision-Recall](https://scikit-learn.org/stable/auto_examples/model_selection/plot_precision_recall.html) — worked precision-recall curves and average precision.
 - [scikit-learn: Receiver Operating Characteristic (ROC)](https://scikit-learn.org/stable/auto_examples/model_selection/plot_roc.html) — worked ROC curves and AUC.
+- [scikit-learn: toy datasets](https://scikit-learn.org/stable/datasets/toy_dataset.html), with the UCI pages for [Breast Cancer Wisconsin (Diagnostic)](https://archive.ics.uci.edu/dataset/17/breast+cancer+wisconsin+diagnostic) and [wine](https://archive.ics.uci.edu/dataset/109/wine) — the data of the build-up and Workflows 4 and 5.
+- [statsmodels: Engel (1857) food expenditure data](https://www.statsmodels.org/stable/datasets/generated/engel.html) — the 235 households of Workflow 6.
+- [scikit-learn: `classification_report`](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.classification_report.html) and [`balanced_accuracy_score`](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.balanced_accuracy_score.html) — the per-class and averaged scores of Workflow 4.
+
+## Cheat Sheet
+
+> [!cheatsheet] Evaluation metrics
+> ### The moves
+> - `confusion_matrix(y, called)` gives the four counts; `classification_report` gives them per class.
+> - `precision_score`, `recall_score`, `f1_score`: the metrics of one threshold.
+> - `roc_auc_score(y, score)` and `average_precision_score(y, score)` use the scores, not the calls.
+> - `precision_recall_curve` gives precision at every recall.
+> - `balanced_accuracy_score` and `f1_score(average="macro")` weigh classes equally.
+> - `mean_absolute_error`, `root_mean_squared_error`, `median_absolute_error`, `r2_score`, `mean_absolute_percentage_error` for regression.
+>
+> ### Decide
+> - Rare positives: average precision or precision at a recall, not accuracy or ROC AUC.
+> - Choose the threshold from costs of a miss and a false alarm, not 0.5.
+> - One wild error would be a disaster: RMSE. It might be a data glitch: median absolute error.
+> - Several classes of different size: macro F1 if each class matters equally, weighted if volume does.
+> - Always put the baseline row next to the model.
+>
+> ### Numbers worth remembering
+> - 3% positives: always answering benign scores accuracy 0.970; the model's 0.995 is close.
+> - ROC AUC stayed 0.760 to 0.765 while average precision fell 0.753 to 0.005 (Workflow 2).
+> - Same recall 0.958 and false alarm rate 0.008: precision 0.985 at 37.3% positives, 0.535 at 1%.
+> - A cost of 10 per miss moved the cheapest threshold to 0.11: 3 missed, 28 false alarms.
+> - One answer replaced by 2,000: RMSE 56.5 to 168.7 (3.0 times), median absolute error unchanged.
+> - Macro F1 0.975 fell to 0.649 when the 8-wine class was never found; accuracy only 0.993 to 0.942.
+>
+> ### Traps
+> - Accuracy on rare classes is close to the always-negative baseline.
+> - Quoting "AUC" without saying ROC or precision-recall.
+> - Recall from 11 positives: 0.830 with a spread of 0.241 over 50 folds.
+> - MAPE of 86.8% below 100 against 35.5% above 250 for the same model.
+> - $R^2$ of -0.000 for the training mean: a model must beat that row.
+> - A threshold chosen and scored on the same predictions is optimistic.
+>
+> ### Before you ship
+> - [ ] Name the metric and the baseline it must beat.
+> - [ ] State the base rate of the data the model will see.
+> - [ ] Choose the threshold on validation data and report on the test set.
+> - [ ] Read RMSE next to MAE: a big gap means a few large errors.
+> - [ ] Report the spread over folds when positives are few.
 
 ## Next
 
