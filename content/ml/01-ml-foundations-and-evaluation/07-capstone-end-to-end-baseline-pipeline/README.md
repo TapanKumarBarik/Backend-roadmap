@@ -1,7 +1,7 @@
 # Module 07: Capstone: End-to-End Baseline ML Pipeline
 
 > **Prerequisites:** Modules [00](../00-what-is-machine-learning/README.md) to [06](../06-probability-calibration-and-error-analysis/README.md) of this track.  
-> **Estimated Time to Complete:** 6 to 10 hours  
+> **Estimated Time to Complete:** 6 to 10 hours for the capstone, plus about 60 minutes for the build-up, the lab and the two real-data workflows  
 > **Target Audience:** Anyone who has worked through Track 01 and wants to prove, to a checker that cannot be argued with, that they can build a baseline that is honest
 
 > [!TIP]
@@ -28,6 +28,165 @@ flowchart TD
     class FIT,EVAL proc;
     class CHK out;
 ```
+
+## Build It Up: Who Gets a Call?
+
+### By Hand: Ten Patients, One Event
+
+The capstone asks for a threshold chosen from costs. Here is the same decision on real data, small enough to do on paper. The data is the diabetes set that ships with scikit-learn (442 patients; Efron, Hastie, Johnstone and Tibshirani, "Least Angle Regression", 2004), and the rare event is "disease progression a year later of at least 250", which 65 of the 442 patients (14.7%) have. The costs are the capstone's, used here as illustrative numbers: an event nobody called costs **30**, a call costs **2**. A logistic regression trained on 150 patients gives each other patient a probability. These are its answers for the first ten of 146 patients it had never seen:
+
+| Patient | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Score | 0.085 | 0.030 | 0.165 | 0.018 | 0.058 | 0.539 | 0.005 | 0.085 | 0.062 | 0.061 |
+| Event | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 |
+
+The rule is "call a patient when the probability is at least t".
+
+**Pause here.** On paper: what do these ten patients cost at t = 0.50, at t = 0.07, and if nobody is called? Which threshold would you choose?
+
+<details><summary>Check your answer</summary>
+
+At 0.50 only patient 6 (0.539) is called, and he is the one with the event: one call, **cost 2**. At 0.07 four patients are called (1, 3, 6 and 8), the event is still found: four calls, **cost 8**. Calling nobody leaves the event missed: **cost 30**. On these ten, 0.50 is the cheapest, and the ten patients "prove" a rule the capstone's checker would fail. The sample holds a single event, and its score happened to be 0.539. One event is not evidence about a threshold; the next patient with an event may score 0.12, and then 0.50 misses it at a cost of 30.
+
+</details>
+
+### The Slow Way: The Cost of Every Threshold
+
+The direct approach is to try every threshold on all 146 validation patients (a different 146 than the test patients) and count calls and misses. It needs a loop and nothing else. What it costs is events: the validation patients hold 22, and each miss is worth 15 calls, so the answer is decided by a handful of patients.
+
+### One Change at a Time: Choose on One Set, Judge on Another
+
+The change is the discipline of the capstone: pick the threshold on the validation patients, then read its cost on the test patients, which played no part in the choice. The program uses the standard library only, so you can run it here. It prints all three steps.
+
+```python
+"""A threshold chosen from costs, by hand, by loop, and by one change. Real data: the diabetes data set that ships with scikit-learn (442 patients) and the rare event
+'disease progression a year later of at least 250' (14.7% of the patients). A logistic regression was trained on 150 patients; below are its probabilities for 146 patients
+to choose a threshold on (validation) and for 146 more to judge on (test), rounded to 3 decimals, with what really happened. The costs are the capstone's:
+a patient with the event whom nobody called costs 30, a call costs 2 (illustrative numbers, as in the capstone)."""
+MISSED, CALL = 30, 2
+
+VAL_SCORE = [
+    0.348, 0.026, 0.008, 0.444, 0.642, 0.075, 0.233, 0.056, 0.003, 0.049, 0.247, 0.491, 0.015, 0.021, 0.013, 0.056, 0.034, 0.514, 0.221, 0.016, 0.031,
+    0.078, 0.732, 0.015, 0.007, 0.031, 0.064, 0.128, 0.011, 0.071, 0.840, 0.046, 0.077, 0.011, 0.101, 0.590, 0.018, 0.081, 0.101, 0.007, 0.073, 0.041,
+    0.650, 0.085, 0.780, 0.008, 0.217, 0.002, 0.338, 0.009, 0.106, 0.280, 0.810, 0.003, 0.010, 0.049, 0.028, 0.110, 0.153, 0.034, 0.070, 0.004, 0.298,
+    0.004, 0.082, 0.279, 0.809, 0.130, 0.155, 0.010, 0.174, 0.296, 0.085, 0.005, 0.032, 0.024, 0.015, 0.024, 0.507, 0.241, 0.092, 0.035, 0.006, 0.593,
+    0.039, 0.403, 0.006, 0.189, 0.046, 0.175, 0.098, 0.500, 0.157, 0.165, 0.029, 0.233, 0.049, 0.016, 0.098, 0.005, 0.428, 0.023, 0.032, 0.228, 0.338,
+    0.018, 0.012, 0.217, 0.023, 0.621, 0.127, 0.181, 0.012, 0.428, 0.248, 0.098, 0.040, 0.079, 0.011, 0.010, 0.086, 0.135, 0.020, 0.016, 0.054, 0.037,
+    0.397, 0.079, 0.337, 0.131, 0.004, 0.065, 0.018, 0.013, 0.069, 0.035, 0.026, 0.001, 0.004, 0.033, 0.003, 0.019, 0.304, 0.096, 0.169, 0.023,
+]
+VAL_LABEL = "10001000000000000000000000010000100100100000100000010000010000101110000000000010000100000000010100001000100000000100010000000000000000000000001000"
+TEST_SCORE = [
+    0.085, 0.030, 0.165, 0.018, 0.058, 0.539, 0.005, 0.085, 0.062, 0.061, 0.080, 0.115, 0.228, 0.518, 0.016, 0.004, 0.064, 0.011, 0.469, 0.003, 0.005,
+    0.088, 0.106, 0.014, 0.114, 0.067, 0.008, 0.108, 0.021, 0.023, 0.152, 0.013, 0.014, 0.210, 0.013, 0.637, 0.165, 0.021, 0.009, 0.220, 0.542, 0.451,
+    0.135, 0.006, 0.203, 0.216, 0.008, 0.017, 0.006, 0.064, 0.080, 0.120, 0.038, 0.802, 0.088, 0.084, 0.313, 0.057, 0.015, 0.380, 0.640, 0.008, 0.640,
+    0.021, 0.104, 0.024, 0.007, 0.031, 0.016, 0.052, 0.456, 0.021, 0.358, 0.052, 0.106, 0.017, 0.549, 0.007, 0.023, 0.088, 0.211, 0.032, 0.118, 0.318,
+    0.054, 0.058, 0.034, 0.013, 0.166, 0.057, 0.030, 0.022, 0.062, 0.018, 0.015, 0.224, 0.044, 0.506, 0.087, 0.046, 0.011, 0.860, 0.212, 0.129, 0.028,
+    0.131, 0.074, 0.028, 0.006, 0.017, 0.113, 0.258, 0.020, 0.009, 0.016, 0.104, 0.010, 0.024, 0.636, 0.020, 0.007, 0.034, 0.046, 0.017, 0.026, 0.399,
+    0.028, 0.034, 0.093, 0.251, 0.070, 0.901, 0.102, 0.011, 0.008, 0.270, 0.104, 0.664, 0.009, 0.081, 0.084, 0.259, 0.012, 0.326, 0.066, 0.061,
+]
+TEST_LABEL = "00000100000001001000000001000000010100000100000000000100100010100000000010001000000000000000000001000101000000100000001000000100010000000100000000"
+val = [(s, int(c)) for s, c in zip(VAL_SCORE, VAL_LABEL)]
+test = [(s, int(c)) for s, c in zip(TEST_SCORE, TEST_LABEL)]
+
+
+def cost(rows, threshold):
+    called = [(s, y) for s, y in rows if s >= threshold]
+    missed = sum(1 for s, y in rows if s < threshold and y == 1)
+    return missed * MISSED + len(called) * CALL
+
+
+print("== by hand: the first ten test patients, a call at 0.50 or at 0.07 ==")
+print(f"{'score':>7} {'event':>6} {'called at 0.50':>15} {'called at 0.07':>15}")
+for s, y in test[:10]:
+    print(f"{s:>7.3f} {y:>6} {'yes' if s >= 0.5 else 'no':>15} {'yes' if s >= 0.07 else 'no':>15}")
+print(f"cost at 0.50: {cost(test[:10], 0.5)}   cost at 0.07: {cost(test[:10], 0.07)}   nobody called: {cost(test[:10], 2.0)}")
+
+print()
+print("== the slow way: the cost of every threshold on the 146 validation patients (a few of 99) ==")
+print(f"{'threshold':>10} {'called':>7} {'missed':>7} {'cost':>6}")
+for t in (0.02, 0.05, 0.07, 0.10, 0.20, 0.30, 0.50, 0.70):
+    called = sum(1 for s, y in val if s >= t)
+    missed = sum(1 for s, y in val if s < t and y == 1)
+    print(f"{t:>10.2f} {called:>7} {missed:>7} {cost(val, t):>6}")
+
+print()
+print("== one change: choose the threshold on the validation patients, judge it on the test patients ==")
+grid = [round(i / 100, 2) for i in range(1, 100)]
+best = min(grid, key=lambda t: cost(val, t))
+print(f"cheapest threshold on validation: {best:.2f} (cost {cost(val, best)}); the rule 'call when p x {MISSED} > {CALL}' gives {CALL / MISSED:.3f}")
+print(f"{'on the 146 test patients':>26} {'cost':>6}")
+for name, t in ((f"threshold {best:.2f} (from costs)", best), ("threshold 0.50", 0.5), ("call everybody", 0.0), ("call nobody", 2.0)):
+    print(f"{name:>26} {cost(test, t):>6}")
+print(f"events in the test patients: {sum(y for _, y in test)}; found at {best:.2f}: {sum(1 for s, y in test if s >= best and y == 1)}; found at 0.50: {sum(1 for s, y in test if s >= 0.5 and y == 1)}")
+```
+
+**Observed output (Python 3.13.14):**
+
+```text
+== by hand: the first ten test patients, a call at 0.50 or at 0.07 ==
+  score  event  called at 0.50  called at 0.07
+  0.085      0              no             yes
+  0.030      0              no              no
+  0.165      0              no             yes
+  0.018      0              no              no
+  0.058      0              no              no
+  0.539      1             yes             yes
+  0.005      0              no              no
+  0.085      0              no             yes
+  0.062      0              no              no
+  0.061      0              no              no
+cost at 0.50: 2   cost at 0.07: 8   nobody called: 30
+
+== the slow way: the cost of every threshold on the 146 validation patients (a few of 99) ==
+ threshold  called  missed   cost
+      0.02     108       0    216
+      0.05      79       0    158
+      0.07      73       0    146
+      0.10      55       3    200
+      0.20      37       7    284
+      0.30      24      11    378
+      0.50      13      16    506
+      0.70       5      20    610
+
+== one change: choose the threshold on the validation patients, judge it on the test patients ==
+cheapest threshold on validation: 0.07 (cost 146); the rule 'call when p x 30 > 2' gives 0.067
+  on the 146 test patients   cost
+threshold 0.07 (from costs)    194
+            threshold 0.50    326
+            call everybody    292
+               call nobody    630
+events in the test patients: 21; found at 0.07: 19; found at 0.50: 11
+```
+
+![The cost of every decision threshold on 146 validation and 146 test patients. The curve falls steeply from calling everybody (292 on the test patients) to a minimum near 0.07, then climbs towards 630 for calling nobody; a threshold of 0.50 costs 326.](images/cost-by-threshold.svg)
+
+*Cost against threshold for the logistic regression on real patients (figure script `m01_07_capstone.py`).*
+
+What to read in the output:
+
+- **On the ten patients 0.50 costs 2 and 0.07 costs 8,** the reverse of what the full sample says. One event cannot choose a threshold.
+- **On the 146 validation patients the cost is 146 at 0.07, 506 at 0.50 and 610 at 0.70:** at 0.07 the program calls 73 patients and misses no event, because one missed event costs as much as 15 calls.
+- **The chosen 0.07 is close to the rule `call when p x 30 > 2`,** which gives 0.067, if the probabilities are right. That is why the capstone's reference pipeline calibrates the model and finds a threshold of 0.05.
+- **On the 146 test patients the chosen threshold costs 194 against 326 at 0.50,** a difference of 132. It finds 19 of the 21 events, 0.50 finds 11. The cost on test (194) is higher than on validation (146): the threshold was picked on the validation patients, so its validation cost is optimistic.
+- **A threshold of 0.50 costs more than calling everybody (292):** a default is not a decision until a cost chose it.
+
+### Try It: Put the Mistakes Back
+
+The reference pipeline of this capstone passes all eight checks. The lab holds six decisions that you can reverse one at a time or together: use the ticket column, keep the duplicates, estimate with a random split, use a forest as it comes, skip the calibration, fix the threshold at 0.5. Each of the 64 combinations was run through the capstone's own checker on customers who signed up later, so the checks, the reported score, the score on future customers and the cost of the threshold are all measured, not guessed.
+
+<!-- play: baseline-decisions-lab -->
+
+Things to try:
+
+- **The reference pipeline:** 8 of 8 checks; it reported 0.171 and scored 0.239 on future customers; its threshold of 0.05 costs 9,688, against 17,344 at 0.50 and 17,550 for calling nobody.
+- **The ticket column alone** fails 3 checks: the reported score rises to 0.874 while the score on future customers falls to 0.219, the ECE rises to 0.0915, and the threshold it picks (0.37) costs 17,550 on future customers, exactly what calling nobody costs.
+- **Duplicates alone** fail one check, the count. The score on future customers is 0.239 and the cost 9,770, against 0.239 and 9,688. A failing check is not always a much worse model, and the checker is a list of practices, not a score.
+- **A random split alone** fails the check on the description of the split, but its estimate (0.186) is *below* the 0.239 the future customers got, not above it. Here the split's honesty is about method; Workflow 2 measures how much the split matters on real data.
+- **Threshold 0.5 alone passes all 8 checks** (the check compares 0.5 with itself), yet it costs 17,344 where the reference costs 9,688. Read the cost cells, not only the score of checks.
+- **A forest with no repair** passes 8 checks and has an ECE of 0.0267, but scores 0.214 on future customers and its threshold costs 10,924 against 9,688; the logistic regression without calibration passes 8 and has 0.0288, against 0.0281 for the reference. With a model this close to calibrated, the check cannot tell them apart; section 4 shows where it can.
+- **All six together** pass 1 of 8: reported 0.862, scored 0.159, and the threshold costs 17,550, the same as calling nobody. This is close to the notebook pipeline of section 4, which reported 0.861 and scored 0.174.
+
+---
 
 ---
 
@@ -374,7 +533,34 @@ What each failure means:
 - **The model reads `cancellation_ticket`.** Setting it to 1 moves a prediction by 0.96. In training, a ticket is almost the label itself; at the moment of prediction nobody has opened one, so the model's best signal is gone.
 - **On future customers it scores 0.174**, below the simple rule (0.196). The 0.861 measured the leak, not churn.
 - **Its probabilities are not calibrated** for the world it will meet (ECE 0.0841), and with every future customer below 0.5 the threshold of 0.5 calls **nobody**: the cost is the same as doing nothing (17,550). The threshold check "passes" only because 0.5 is compared with itself; a threshold is not a decision until a cost chose it.
-- **Duplicates were not counted and the split ignored time.** Each would inflate the estimate on its own; here the leak dwarfs them.
+- **Duplicates were not counted and the split ignored time.** Each is a failed practice, but measured alone on the reference pipeline (table in this section) neither inflates the estimate: it reports 0.169 with duplicates and 0.186 with a random split, against 0.239 on future customers. The leaked column moves it to 0.874.
+
+### Which Mistake Costs What: All 64 Combinations, Measured
+
+Stretch goal 1 asks you to put the mistakes back one at a time. The lab above is that experiment run for you: the reference pipeline with each of six decisions reversed, through the checker, in all 64 combinations (the figure script `m01_07_capstone.py` runs them). The single mistakes:
+
+| Mistake put back | Checks passed | Reported AP | AP on future customers | ECE | Threshold | Cost | Cost at 0.50 |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| none (the reference) | 8 of 8 | 0.171 | 0.239 | 0.0281 | 0.05 | 9,688 | 17,344 |
+| ticket column used | 5 of 8 | 0.874 | 0.219 | 0.0915 | 0.37 | 17,550 | 17,550 |
+| duplicates kept | 7 of 8 | 0.169 | 0.239 | 0.0267 | 0.05 | 9,770 | 17,370 |
+| random split | 7 of 8 | 0.186 | 0.239 | 0.0281 | 0.05 | 9,688 | 17,344 |
+| forest, no repair | 8 of 8 | 0.179 | 0.214 | 0.0267 | 0.10 | 10,924 | 17,176 |
+| no calibration | 8 of 8 | 0.171 | 0.239 | 0.0288 | 0.04 | 9,702 | 17,322 |
+| threshold 0.5 | 8 of 8 | 0.171 | 0.239 | 0.0281 | 0.50 | 17,344 | 17,344 |
+| all six | 1 of 8 | 0.862 | 0.159 | 0.0847 | 0.50 | 17,550 | 17,550 |
+
+![Horizontal bars of the checks passed out of 8: the reference 8, the ticket column 5, duplicates kept 7, a random split 7, a forest with no repair 8, no calibration 8, threshold 0.5 8, all six together 1.](images/checks-by-mistake.svg)
+
+*Checks passed when one decision is put back (lab data).*
+
+![For five pipelines, a dumbbell from the average precision each one reported to the average precision it scored on future customers. The reference reported 0.171 and scored 0.239; with the ticket column the pipeline reported 0.874 and scored 0.219.](images/reported-vs-future.svg)
+
+*What each pipeline reported against what happened (lab data).*
+
+- **Only the ticket column is expensive in the score.** Alone it fails 3 checks, reports 0.874, scores 0.219 and ruins the threshold. Apart from the ticket column and the threshold, no single mistake moves the cost of the threshold by more than 1,236 against the reference.
+- **The checker does not see a bad threshold.** The threshold of 0.5 alone passes 8 of 8 and costs 17,344 against 9,688, because the check compares the threshold with 0.5 itself. That is the lesson of section 4 turned into a number.
+- **Mistakes add up on different checks.** The three that fail alone (ticket, duplicates, random split) fail 3, 1 and 1 checks; together with the other three the pipeline passes 1.
 
 ---
 
@@ -382,7 +568,7 @@ What each failure means:
 
 Once your pipeline passes all eight checks:
 
-1. **Measure each trap separately.** Starting from your pipeline, put back one mistake at a time (the ticket column, a random split, the duplicates, no calibration) and record which checks fail and how far the estimate moves.
+1. **Measure each trap separately.** Starting from your pipeline, put back one mistake at a time (the ticket column, a random split, the duplicates, no calibration) and record which checks fail and how far the estimate moves. The lab and the table in section 4 do this for the reference pipeline; do it for yours and compare.
 2. **A stronger model.** Try gradient boosting with the same validation. Does it beat your baseline on future customers by more than the noise between folds? Is it as well calibrated?
 3. **Drift.** The checker's months are later than yours. Compare your validation folds month by month; is the churn rate moving? What does a model that uses `signup_month` do differently from one that does not, and which model families can follow a trend beyond the months they saw?
 4. **The weakest region.** Look at the customers of the weakest region. Is anything in the recorded features related to their churn at all? What would you ask the business to start recording?
@@ -566,12 +752,198 @@ What it does, and why:
 
 ---
 
+## 8. Two Baseline Habits on Real Data
+
+The capstone's data is generated, so the checker can know the right answer. These two workflows use real data that ships with scikit-learn and statsmodels (nothing is downloaded) and show two habits the capstone relies on. Environment: Python 3.13.14, scikit-learn 1.10.0, NumPy 2.5.5, statsmodels 0.15.
+
+### Workflow 1: A Baseline Ladder With Its Noise
+
+The rungs of a baseline: do nothing, one rule on one measurement, a simple model, then flexible models. The diabetes data again, with the rare event "progression of at least 250" (65 of 442 patients). Each rung is scored by average precision over 5 x 5-fold stratified cross-validation, so there are 25 scores per rung, and the program prints their spread, not only their mean.
+
+```python
+"""A baseline ladder with its noise. Real data: the diabetes data set that ships with scikit-learn (442 patients), the rare event 'progression a year later of at least 250'
+(65 patients, 14.7%). Four rungs, from nothing to a flexible model, scored by average precision over 5 x 5-fold stratified cross-validation (25 scores each). The rule
+is the single measurement with the best ROC AUC on the training part of each fold."""
+import numpy as np
+import sklearn
+from sklearn.datasets import load_diabetes
+from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import average_precision_score, roc_auc_score
+from sklearn.model_selection import RepeatedStratifiedKFold
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+print(f"scikit-learn {sklearn.__version__}")
+X, progression = load_diabetes(return_X_y=True, scaled=False)
+y = (progression >= 250).astype(int)
+names = ["age", "sex", "bmi", "bp", "s1", "s2", "s3", "s4", "s5", "s6"]
+print(f"{len(y)} patients, {int(y.sum())} with the event ({y.mean():.1%})\n")
+scores = {"positive rate": [], "one-measurement rule": [], "logistic regression": [], "random forest": [], "boosted trees": []}
+chosen = []
+for train, test in RepeatedStratifiedKFold(n_splits=5, n_repeats=5, random_state=0).split(X, y):
+    scores["positive rate"].append(average_precision_score(y[test], np.full(len(test), y[train].mean())))
+    aucs = [roc_auc_score(y[train], X[train, j]) for j in range(10)]
+    j = int(np.argmax(np.abs(np.array(aucs) - 0.5)))
+    sign = 1 if aucs[j] >= 0.5 else -1
+    chosen.append(names[j])
+    scores["one-measurement rule"].append(average_precision_score(y[test], sign * X[test, j]))
+    models = {
+        "logistic regression": make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000)),
+        "random forest": RandomForestClassifier(n_estimators=200, random_state=0),
+        "boosted trees": GradientBoostingClassifier(n_estimators=100, max_depth=2, random_state=0),
+    }
+    for name, model in models.items():
+        scores[name].append(average_precision_score(y[test], model.fit(X[train], y[train]).predict_proba(X[test])[:, 1]))
+print(f"the rule's measurement, over the 25 folds: " + ", ".join(f"{n} x{chosen.count(n)}" for n in sorted(set(chosen))))
+print(f"{'rung':>22} {'mean AP':>8} {'std':>6} {'worst':>6} {'best':>6}")
+for name, v in scores.items():
+    print(f"{name:>22} {np.mean(v):>8.3f} {np.std(v, ddof=1):>6.3f} {min(v):>6.3f} {max(v):>6.3f}")
+print()
+rule = np.array(scores["one-measurement rule"])
+for name in ("logistic regression", "random forest", "boosted trees"):
+    diff = np.array(scores[name]) - rule
+    print(f"{name:>22} minus the rule: mean {diff.mean():+.3f}, beats it in {int((diff > 0).sum())} of 25 folds")
+```
+
+**Observed output (Python 3.13.14, scikit-learn 1.10.0, NumPy 2.5.5):**
+
+```text
+scikit-learn 1.10.0
+442 patients, 65 with the event (14.7%)
+
+the rule's measurement, over the 25 folds: bmi x25
+                  rung  mean AP    std  worst   best
+         positive rate    0.147  0.001  0.146  0.148
+  one-measurement rule    0.528  0.109  0.332  0.774
+   logistic regression    0.579  0.131  0.283  0.884
+         random forest    0.571  0.119  0.336  0.747
+         boosted trees    0.532  0.119  0.293  0.700
+
+   logistic regression minus the rule: mean +0.051, beats it in 19 of 25 folds
+         random forest minus the rule: mean +0.043, beats it in 18 of 25 folds
+         boosted trees minus the rule: mean +0.004, beats it in 14 of 25 folds
+```
+
+- **The yardstick is the positive rate:** 0.147, with almost no spread (0.001). Everything above it is signal.
+- **A rule on one measurement (body-mass index, chosen in all 25 folds) reaches 0.528.** The logistic regression reaches 0.579, the forest 0.571, the boosted trees 0.532.
+- **The spread across the 25 folds (0.109 to 0.131) is larger than the gaps between the rungs.** The logistic regression beats the rule by 0.051 on average and in 19 of 25 folds; the boosted trees by 0.004, in 14 of 25. The folds share their training data, so the 25 scores are not independent, but the lesson is plain: a flexible model has not earned its place until it beats the simple rule by more than this noise.
+- **The capstone's rule** ("late payments + support calls") plays the same part: 0.196 on future customers, a number the reference had to beat.
+
+### Workflow 2: A Time-Ordered Baseline, Random Split Against Forward Folds
+
+Real data with an order: 203 quarters of US macroeconomic data from 1959Q1 (statsmodels' `macrodata`, compiled from FRED). The question: will the unemployment rate be higher next quarter than this quarter? The program scores a logistic regression with a random 5-fold split and with four forward folds (train on the quarters before, test on the next 40; 22 in the last fold), next to two baselines: the positive rate and "it rose this quarter, so it will rise".
+
+```python
+"""A baseline ladder on time-ordered real data, with a random split and with forward folds. US macroeconomic data, 203 quarters from 1959Q1 (the macrodata set that ships
+with statsmodels, compiled from FRED, the Federal Reserve Bank of St. Louis). The question: will the unemployment rate be higher next quarter than this quarter? Features known
+at the end of a quarter: GDP growth, the change in unemployment, the change in the real interest rate, inflation, the unemployment rate and the real interest rate.
+202 quarters have a next quarter; 33.7% of them are 'higher'."""
+import numpy as np
+import statsmodels.api as sm
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import average_precision_score
+from sklearn.model_selection import KFold, cross_val_predict
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+d = sm.datasets.macrodata.load_pandas().data
+d["growth"] = np.log(d.realgdp).diff() * 100
+d["d_unemp"] = d.unemp.diff()
+d["d_realint"] = d.realint.diff()
+d["next_higher"] = (d.unemp.shift(-1) > d.unemp).astype(int)
+d = d.dropna().reset_index(drop=True)
+X = d[["growth", "d_unemp", "d_realint", "infl", "unemp", "realint"]].to_numpy()
+y = d.next_higher.to_numpy()
+n = len(y)
+print(f"{n} quarters with a next quarter, {y.mean():.1%} higher\n")
+model = lambda: make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000))
+persistence = (d.d_unemp > 0).astype(int).to_numpy()  # "it rose this quarter, so it rises next quarter"
+
+oof = cross_val_predict(model(), X, y, cv=KFold(5, shuffle=True, random_state=0), method="predict_proba")[:, 1]
+print(f"random 5-fold on all {n} quarters: average precision {average_precision_score(y, oof):.3f}")
+print("forward folds: train on the quarters before, test on the next 40 (22 in the last fold)")
+print(f"{'train quarters':>15} {'test quarters':>14} {'logistic':>9} {'persistence':>12} {'positive rate':>14}")
+fold_scores, parts_p, parts_y = [], [], []
+for first, last in ((60, 100), (100, 140), (140, 180), (180, n)):
+    p = model().fit(X[:first], y[:first]).predict_proba(X[first:last])[:, 1]
+    parts_p.append(p)
+    parts_y.append(y[first:last])
+    fold_scores.append(average_precision_score(y[first:last], p))
+    print(f"{'1 to ' + str(first):>15} {str(first + 1) + ' to ' + str(last):>14} {fold_scores[-1]:>9.3f} {average_precision_score(y[first:last], persistence[first:last]):>12.3f} {average_precision_score(y[first:last], np.full(last - first, y[:first].mean())):>14.3f}")
+pooled_p, pooled_y = np.concatenate(parts_p), np.concatenate(parts_y)
+print(f"pooled over the four forward folds ({len(pooled_y)} quarters): logistic {average_precision_score(pooled_y, pooled_p):.3f}, persistence {average_precision_score(y[60:], persistence[60:]):.3f}, positive rate {pooled_y.mean():.3f}")
+print(f"mean of the four fold scores {np.mean(fold_scores):.3f}, std {np.std(fold_scores, ddof=1):.3f}")
+```
+
+**Observed output (Python 3.13.14, scikit-learn 1.10.0, statsmodels 0.15):**
+
+```text
+202 quarters with a next quarter, 33.7% higher
+
+random 5-fold on all 202 quarters: average precision 0.714
+forward folds: train on the quarters before, test on the next 40 (22 in the last fold)
+ train quarters  test quarters  logistic  persistence  positive rate
+        1 to 60      61 to 100     0.794        0.604          0.375
+       1 to 100     101 to 140     0.847        0.604          0.275
+       1 to 140     141 to 180     0.652        0.465          0.300
+       1 to 180     181 to 202     0.842        0.731          0.455
+pooled over the four forward folds (142 quarters): logistic 0.722, persistence 0.590, positive rate 0.338
+mean of the four fold scores 0.784, std 0.091
+```
+
+- **Here the two splits agree:** average precision 0.714 with the random split, 0.722 pooled over the forward folds. The capstone's random split lied because of the leaked column and a drifting rate; this data has neither, and the habit that matters is to **measure the difference** instead of assuming it.
+- **The folds disagree with each other far more than the splits do:** 0.794, 0.847, 0.652 and 0.842, a mean of 0.784 and a standard deviation of 0.091. A single forward fold of 40 quarters is a noisy estimate.
+- **Both baselines are beaten, by different margins:** persistence scores 0.590 and the positive rate 0.338 on the same 142 quarters, against 0.722 for the logistic regression.
+
+---
+
 ## Further Reading and Sources
 
 - [Zinkevich, "Rules of Machine Learning: Best Practices for ML Engineering"](https://developers.google.com/machine-learning/guides/rules-of-ml) — Rule #4, "keep the first model simple and get the infrastructure right", is the spirit of this capstone.
 - [scikit-learn: Common pitfalls and recommended practices](https://scikit-learn.org/stable/common_pitfalls.html) — the leakage rules the checker enforces.
 - [scikit-learn: Probability calibration](https://scikit-learn.org/stable/modules/calibration.html) — the calibration methods used in the reference.
-- [Kapoor and Narayanan, "Leakage and the Reproducibility Crisis in ML-based Science" (arXiv 2207.07048)](https://arxiv.org/abs/2207.07048) — why a feature recorded after the outcome is the most common leak of all.
+- [Kapoor and Narayanan, "Leakage and the Reproducibility Crisis in ML-based Science" (arXiv 2207.07048)](https://arxiv.org/abs/2207.07048) — a survey of leakage errors in 17 fields and 329 papers, and a taxonomy of 8 types of leakage, of which a feature recorded after the outcome is one.
+- [scikit-learn: `average_precision_score`](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.average_precision_score.html), [`RepeatedStratifiedKFold`](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.RepeatedStratifiedKFold.html) and [cross-validation of time series](https://scikit-learn.org/stable/modules/cross_validation.html#cross-validation-of-time-series-data) — the metric and the splits of Workflows 1 and 2.
+- Data: the [diabetes data set of scikit-learn](https://scikit-learn.org/stable/datasets/toy_dataset.html) (442 patients; Efron, Hastie, Johnstone and Tibshirani, ["Least Angle Regression"](https://hastie.su.domains/Papers/LARS/LeastAngle_2002.pdf), Annals of Statistics, 2004) and the [`macrodata` set of statsmodels](https://www.statsmodels.org/stable/datasets/generated/macrodata.html) (US quarterly macroeconomic data, compiled from FRED).
+
+## Cheat Sheet
+
+> [!cheatsheet] Baseline ML pipeline
+> ### The moves
+> - `drop_duplicates()` before any split; report how many rows went.
+> - Forward folds: train on months `1..a`, validate on the next months.
+> - `CalibratedClassifierCV(model, method="sigmoid", cv=5)` makes probabilities mean what they say.
+> - Threshold from costs: minimise `30 x missed + 2 x calls` over a grid on validation predictions.
+> - `average_precision_score(y, p)` for a rare event; compare with the positive rate.
+>
+> ### Decide
+> - Call when `p x cost_missed > cost_call`: 2/32 = 0.067 here.
+> - Choose the threshold on validation, read its cost on data that played no part.
+> - Keep a model only if it beats the one-measurement rule by more than the fold spread.
+> - A column written after the outcome never goes in, whatever it scores.
+>
+> ### Numbers worth remembering
+> - Notebook pipeline: reported 0.861, scored 0.174 on future customers, 2 of 8 checks.
+> - Reference: reported 0.171, scored 0.239, ECE 0.0281, 8 of 8.
+> - Threshold 0.05 cost 9,688; 0.50 cost 17,344; calling nobody 17,550.
+> - Ticket column alone: reported 0.874, scored 0.219.
+> - 25-fold AP: rule 0.528, logistic regression 0.579, spread 0.109 to 0.131.
+>
+> ### Traps
+> - Threshold 0.5 alone passed 8 of 8 checks and cost 17,344.
+> - Ten patients with one event made 0.50 look cheapest (2 against 8).
+> - On the diabetes data a random split and forward folds agreed (0.714, 0.722); measure, do not assume.
+> - A validation cost of 146 became 194 on test patients.
+>
+> ### Before you ship
+> - [ ] No column known only after the outcome.
+> - [ ] Duplicates counted and removed.
+> - [ ] Estimate from folds that go forward in time.
+> - [ ] Beats the simple rule, with the fold spread stated.
+> - [ ] ECE checked on later data.
+> - [ ] Threshold chosen from costs, cost read on held-out data.
+> - [ ] Error rate per slice, weakest slice named.
 
 ## Next
 
