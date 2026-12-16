@@ -1,0 +1,158 @@
+/* The track stays legible when the library pane is resized. */
+.tree .row.data-row { gap: 9px; padding: 9px 10px; min-height: 40px; }
+.data-row .caret.leaf { display: none; }
+.tree .data-row .name { align-items: baseline; gap: 9px; }
+.tree .data-row .name .ttl { display: block; overflow: visible; font-size: 13px; }
+.tree .data-row .name .ord { font: 550 12px var(--mono); color: var(--fg-muted); }
+.tree .data-row.sel .name .ord { color: inherit; }
+.tree .data-row button.check {
+  position: relative;
+  border: 1.5px solid var(--fg-subtle);
+  border-radius: 50%;
+  width: 17px;
+  height: 17px;
+  color: var(--area-fg);
+}
+.tree .data-row button.check[data-s="done"] { border-color: var(--area); background: var(--area); }
+.tree .data-row button.check[data-s="wip"] { border-color: var(--area); }
+.tree .data-row button.check[data-s="wip"]::after { width: 9px; height: 9px; border-radius: 50%; background: var(--area); }
+.tree .data-row button.check:not([data-s="done"]) svg { display: none; }
+.tree .data-row button.check:hover { border-color: var(--area); box-shadow: 0 0 0 3px var(--area-tint); }
+.tree .data-row button.check::before { content: ""; position: absolute; width: 28px; height: 32px; }
+
+.lesson-outline button {
+  color: var(--area);
+  font-size: 12px;
+  font-weight: 600;
+  background: transparent;
+  padding: 4px 0 12px;
+  border: 0;
+}
+.lesson-outline button:hover { text-decoration: underline; }
+#toc .lesson-outline a { padding-block: 7px; line-height: 1.38; }
+#toc .lesson-outline a.lv3 { padding-block: 5px; }
+#toc .lesson-outline a:is(.on, .current-section) { border-color: var(--area); color: var(--area); font-weight: 650; }
+#toc .lesson-outline a.on { background: var(--area-tint); }
+
+#article.data-lesson {
+  container: lesson / inline-size;
+  padding: 26px clamp(16px, 2.6vw, 40px) 112px;
+  --lesson-ink: color-mix(in srgb, var(--area) 76%, var(--fg));
+  --lesson-wash: color-mix(in srgb, var(--area) 6%, var(--bg-raised));
+}
+#article.data-lesson #docHead {
+  padding: clamp(16px, 3.6cqi, 30px);
+  margin: 0;
+  background: linear-gradient(108deg, var(--bg-raised) 40%, var(--lesson-wash));
+  border: 1px solid var(--border-subtle);
+}
+.data-lesson #crumb { margin-bottom: 21px; }
+#article.data-lesson .crumb-trail a { color: var(--lesson-ink); }
+.data-lesson .crumb-pos { color: var(--fg-muted); font-size: 12px; }
+.data-lesson .crumb-pos .d { background: var(--area); }
+.data-lesson .crumb-pos .w { background: color-mix(in srgb, var(--area) 50%, var(--bg-raised)); }
+.lesson-title { display: flex; align-items: center; gap: 3cqi; }
+.lesson-number {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font: 650 12px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .09em;
+  color: var(--lesson-ink);
+}
+.lesson-number::before { content: ""; height: 2px; width: 24px; background: var(--area); }
+#article.data-lesson .doc-title {
+  padding: 0;
+  margin: 10px 0 0;
+  font-size: clamp(25px, 4.7cqi, 39px);
+  line-height: 1.13;
+  font-weight: 800;
+  letter-spacing: -.03em;
+}
+.lesson-notebook { width: min(23%, 168px); flex: none; color: var(--area); margin-left: auto; }
+.data-lesson #metaRow { margin-top: 16px; gap: 6px; }
+#article.data-lesson #readTime { font: 500 13px var(--sans); color: var(--fg-muted); gap: 7px; margin-right: auto; }
+.data-lesson #readTime svg { color: var(--lesson-ink); }
+.data-lesson #metaRow .icon-btn { width: 34px; height: 34px; border: 1px solid var(--border-subtle); background: var(--bg-raised); }
+.data-lesson #metaRow .icon-btn:is(:hover, .on) { background: var(--area-tint); color: var(--lesson-ink); }
+.data-lesson .reading-panel { left: auto; right: -40px; }
+.lesson-more { margin-top: 10px; font-size: 13px; }
+.lesson-more summary { cursor: pointer; color: var(--lesson-ink); font-weight: 600; width: fit-content; padding: 4px 0; }
+.lesson-more summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+#root .lesson-more .lpath-strip { margin: 10px 0; }
+
+.data-lesson #content .lesson-jumps {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 clamp(14px, 3cqi, 28px);
+  padding: 6px clamp(16px, 3.6cqi, 30px);
+  background: var(--lesson-wash);
+  border: 1px solid var(--border-subtle);
+  border-top: 0;
+}
+.data-lesson #content .lesson-jumps a {
+  color: var(--lesson-ink);
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 630;
+  padding: 7px 0;
+}
+.data-lesson #content .lesson-jumps a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.lesson-facts {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 13px 24px;
+  margin: 22px 0;
+  font-size: .91em;
+  line-height: 1.55;
+}
+.lesson-facts > :last-child { grid-column: 1 / -1; }
+.lesson-facts dt { font-size: 12px; font-weight: 650; color: var(--fg-muted); margin: 0 0 3px; }
+.lesson-facts dd { margin: 0; }
+.data-lesson #content .lesson-facts a { color: var(--lesson-ink); font-weight: 550; }
+#article.data-lesson #content .lesson-facts + .cblock-tip {
+  border: none;
+  border-left: 3px solid var(--area);
+  background: var(--lesson-wash);
+  padding: 16px 20px;
+}
+.data-lesson #content .lesson-facts + .cblock-tip .cblock-h {
+  background: transparent;
+  padding: 0 0 6px;
+  border: none;
+  color: var(--lesson-ink);
+}
+.data-lesson #content .lesson-facts + .cblock-tip .cblock-b { padding: 0; }
+.data-lesson #content .lesson-facts + .cblock-tip p { margin: 0; }
+#article.data-lesson #content h2 {
+  font-size: clamp(22px, 3.8cqi, 30px);
+  margin: 38px 0 16px;
+  line-height: 1.24;
+  text-wrap: pretty;
+}
+#article.data-lesson #content h2::before { content: none; }
+#article.data-lesson #content h3 { font-size: clamp(18px, 2.8cqi, 22px); line-height: 1.35; }
+.data-lesson #content hr:has(+ h2) { margin: 32px 0 0; }
+#article.data-lesson #content hr + h2 { margin-top: 26px; }
+.data-lesson #content :is(h2, h3) { scroll-margin-top: 18px; }
+/* Show the complete picture inline. The viewer moves the SVG out of this frame for zoom and pan. */
+.data-lesson #content .mermaid-diagram .diagram-scroll svg { min-width: 0 !important; }
+.data-lesson .mermaid-diagram .diagram-tools { flex-wrap: wrap; gap: 6px; padding: 6px; }
+.data-lesson #content .diagram-tools button { min-height: 36px; }
+.data-lesson .finish .btn-primary:not(.undo) { background: var(--lesson-ink); color: var(--area-fg); }
+
+@container lesson (max-width: 550px) {
+  .lesson-notebook { display: none; }
+  .data-lesson #crumb { gap: 7px; margin-bottom: 14px; }
+  .data-lesson #metaRow { row-gap: 12px; }
+  #article.data-lesson #readTime { flex-basis: 100%; }
+  .data-lesson .reading-panel { right: auto; left: -80px; }
+  .lesson-facts { grid-template-columns: 1fr; gap: 11px; }
+  .data-lesson #content .lesson-jumps { display: grid; grid-template-columns: repeat(3, 1fr); padding: 4px; gap: 0; }
+  .data-lesson #content .lesson-jumps:has(:nth-child(4):last-child) { grid-template-columns: repeat(2, 1fr); }
+  .data-lesson #content .lesson-jumps a { font-size: 13px; text-align: center; }
+  .data-lesson .mermaid-diagram .diagram-scroll { padding: 8px; }
+  #article.data-lesson #content .lesson-facts + .cblock-tip { padding: 14px; }
+}

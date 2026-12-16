@@ -2,6 +2,42 @@ import { useEffect, useState } from 'react';
 import NotesPanel from '../article/NotesPanel.jsx';
 import { CaretIcon } from '../common/icons.jsx';
 import ControlText from '../common/ControlText.jsx';
+import { dataLessonLabel } from '../../config/dataTrack.js';
+
+// On long data lessons keep every main section in reach, with the current section's subheadings underneath.
+function LessonOutline({ headings, activeId }) {
+  const [expanded, setExpanded] = useState(false);
+  const current = headings.findIndex((h) => h.id === activeId);
+  const parent = headings.slice(0, current + 1).findLast((h) => h.level === 'H2');
+  let section;
+  return (
+    <div className="lesson-outline">
+      <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        {expanded ? 'Only current subsections' : 'Show all subsections'}
+      </button>
+      {headings.map((h) => {
+        const sub = h.level === 'H3';
+        if (!sub) section = h;
+        if (sub && !expanded && section !== parent) return null;
+        const active = h.id === activeId;
+        return (
+          <a key={h.id} href={'#' + h.id} title={h.text}
+            aria-current={active ? 'location' : undefined}
+            className={(sub ? 'lv3 ' : '') + (active ? 'on' : h === parent ? 'current-section' : '')}
+          >
+            <ControlText text={sub ? h.text : h.text
+              .replace('Architectural Mental Model: ', '')
+              .replace(/Systematic Reference (?:and|&) Comparison Grids/, 'Reference tables')
+              .replace(/Practical Hands-On Verification Workflows.*/, 'Hands-on workflows')
+              .replace(/Hands-On Exercises (?:and|&) Independent Challenge/, 'Exercises and challenge')
+              .replace('Operational Validation Checkpoints and Checkpoint Quiz', 'Checkpoints and quiz')
+              .replace(' (carousel)', '')} />
+          </a>
+        );
+      })}
+    </div>
+  );
+}
 
 // The right rail carries both ways of working with the page you're on:
 // finding your way around it, and writing down what you took from it.
@@ -16,6 +52,18 @@ export default function RightRail({ headings, activeId, path, user, onLogin, sho
   useEffect(() => { setTab('toc'); }, [path]);
 
   const hasToc = headings.length > 0;
+  const outline = dataLessonLabel(path)
+    ? <LessonOutline key={path} headings={headings} activeId={activeId} />
+    : headings.map((h) => (
+      <a
+        key={h.id}
+        href={'#' + h.id}
+        className={(h.level === 'H3' ? 'lv3 ' : '') + (h.id === activeId ? 'on' : '')}
+        onClick={(e) => { e.preventDefault(); document.getElementById(h.id)?.scrollIntoView({ block: 'start' }); }}
+      >
+        <ControlText text={h.text} />
+      </a>
+    ));
   // Nothing to show on the home screen or a destination page — rendering an
   // empty <nav> here used to paint a dead 232px column with a border.
   if (!path && !hasToc) return null;
@@ -37,16 +85,7 @@ export default function RightRail({ headings, activeId, path, user, onLogin, sho
             <CaretIcon />
           </button>
         </div>
-        {headings.map((h) => (
-          <a
-            key={h.id}
-            href={'#' + h.id}
-            className={(h.level === 'H3' ? 'lv3 ' : '') + (h.id === activeId ? 'on' : '')}
-            onClick={(e) => { e.preventDefault(); document.getElementById(h.id)?.scrollIntoView({ block: 'start' }); }}
-          >
-            <ControlText text={h.text} />
-          </a>
-        ))}
+        {outline}
       </nav>
     );
   }
@@ -82,16 +121,7 @@ export default function RightRail({ headings, activeId, path, user, onLogin, sho
 
       {tab === 'toc' && (
         hasToc
-          ? headings.map((h) => (
-            <a
-              key={h.id}
-              href={'#' + h.id}
-              className={(h.level === 'H3' ? 'lv3 ' : '') + (h.id === activeId ? 'on' : '')}
-              onClick={(e) => { e.preventDefault(); document.getElementById(h.id)?.scrollIntoView({ block: 'start' }); }}
-            >
-              <ControlText text={h.text} />
-            </a>
-          ))
+          ? outline
           : <p className="rail-empty">No headings in this module.</p>
       )}
 

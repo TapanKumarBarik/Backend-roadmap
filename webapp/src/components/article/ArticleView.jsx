@@ -29,6 +29,8 @@ import PathStrip from './PathStrip.jsx';
 import LectureVideos from './LectureVideos.jsx';
 import SignpostSummary from './SignpostSummary.jsx';
 import { DataStackArt, updateModuleRows } from './DataTrack.jsx';
+import { DATA_TRACK, dataLessonLabel } from '../../config/dataTrack.js';
+import { enhanceDataLesson, LessonNotebook } from './DataLesson.jsx';
 import ProgressBar from '../common/ProgressBar.jsx';
 // The discussion is below the lesson, so it loads after it: the first page does not carry it.
 const CommentsSection = lazy(() => import('./CommentsSection.jsx'));
@@ -72,7 +74,8 @@ export default function ArticleView({
   const { html, rawText, loading, error, reload: reloadDoc } = useMarkdownDoc(path);
   const contentRef = useRef(null);
   const observerRef = useRef(null);
-  const dataTrack = node?.path === 'ml/00-python-data-stack-and-eda';
+  const dataTrack = node?.path === DATA_TRACK;
+  const dataLesson = !!dataLessonLabel(path);
 
   // An admin can edit the page where it is (the editor takes the place of the text). Reading is the default on every page.
   const isAdmin = !!user?.isAdmin;
@@ -113,6 +116,7 @@ export default function ArticleView({
 
     const heads = [...root.querySelectorAll('h2, h3')];
     const headingList = heads.map((h) => ({ id: h.id, level: h.tagName, text: h.textContent.replace(/^#/, '').trim() }));
+    if (dataLesson) enhanceDataLesson(root, headingList);
     onTocChange(headingList.length >= 2 ? headingList : []);
 
     if (observerRef.current) observerRef.current.disconnect();
@@ -206,8 +210,9 @@ export default function ArticleView({
       });
       return;
     }
-    const anchor = e.target.closest('.anchor');
+    const anchor = e.target.closest('[data-heading-anchor]');
     if (anchor) {
+      if (dataLesson && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) return;
       e.preventDefault();
       const id = anchor.dataset.headingAnchor;
       document.getElementById(id)?.scrollIntoView({ block: 'start' });
@@ -219,7 +224,7 @@ export default function ArticleView({
     if (handleVideoClick(e)) return;
     const link = e.target.closest('[data-internal-link]');
     if (link) {
-      if (dataTrack && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) return;
+      if ((dataTrack || dataLesson) && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) return;
       e.preventDefault();
       onOpenFile(link.dataset.path, link.dataset.heading || undefined);
     }
@@ -255,8 +260,28 @@ export default function ArticleView({
   // the count that matters to them (and for a one-track curriculum the same number again).
   const showPosition = !!position && !!position.curriculumPath && position.total > 1 && !pathPlace;
 
+  // Show a handful of tags. The rest are one click away in search.
+  const tags = nodeTags.length > 0 && (
+    <div id="tagRow">
+      {nodeTags.slice(0, 6).map((t) => (
+        <button key={t} className="tag" title={`${allTags[t] || 0} modules tagged ${t}`}
+          onClick={() => onOpenPalette('#' + t)}>
+          <span className="hash">#</span>{t}
+        </button>
+      ))}
+      {nodeTags.length > 6 && (
+        <button
+          className="tag tag-more"
+          title={`All tags: ${nodeTags.join(', ')}`}
+          onClick={() => onOpenPalette('#')}
+        >
+          +{nodeTags.length - 6}
+        </button>
+      )}
+    </div>
+  );
   return (
-    <article id="article" className={dataTrack ? 'data-track' : signpost ? 'article-signpost' : undefined}>
+    <article id="article" className={dataLesson ? 'data-lesson' : dataTrack ? 'data-track' : signpost ? 'article-signpost' : undefined}>
       {focus.on && <Suspense fallback={null}><FocusBar minutes={readTime ? readTime.minutes : 0} text={html} onExit={focus.toggle} onSetStatus={onSetStatus} onToast={onToast} /></Suspense>}
       {isAdmin && (
         <Suspense fallback={null}>
@@ -284,16 +309,25 @@ export default function ArticleView({
             </nav>
             {showPosition && !dataTrack && (
               <span className="crumb-pos" title={trackStats ? `${trackStats.done} of ${trackStats.total} done in ${placeName(position)}` : undefined}>
-                {position.index} of {position.total}
+                {dataLesson && trackStats ? `${trackStats.done} of ${trackStats.total} complete` : `${position.index} of ${position.total}`}
                 {trackStats && trackStats.total > 1 && <ProgressBar done={trackStats.done} wip={trackStats.wip} total={trackStats.total} />}
               </span>
             )}
           </div>
         )}
-        {!placeholder && <PathStrip place={pathPlace} offer={pathOffer} onPick={onPickPath} />}
+        {!placeholder && (!dataLesson || pathPlace) && <PathStrip place={pathPlace} offer={pathOffer} onPick={onPickPath} />}
         {/* The title normally comes from the module's own text, which a planned module does not have. */}
         {placeholder
           ? <h1 className="planned-title">{node?.title || node?.name}</h1>
+          : dataLesson && node ? (
+            <div className="lesson-title">
+              <div>
+                <span className="lesson-number">Module {ordinalOf(node)}</span>
+                <h1 className="doc-title">{topicOf(node)}</h1>
+              </div>
+              <LessonNotebook number={ordinalOf(node)} />
+            </div>
+          )
           : dataTrack ? <h1 className="doc-title">{topicOf(node)}</h1>
           : titleHtml && <h1 className="doc-title" dangerouslySetInnerHTML={{ __html: titleHtml }} />}
         {intro && <p className="track-intro" dangerouslySetInnerHTML={{ __html: intro[1] }} />}
@@ -325,29 +359,13 @@ export default function ArticleView({
           <ReadingOptions />
           <button type="button" className={'icon-btn' + (focus.on ? ' on' : '')} title={`${focus.on ? FOCUS.buttonOn : FOCUS.button} (${FOCUS.shortcut})`} aria-label={focus.on ? FOCUS.buttonOn : FOCUS.button} aria-pressed={focus.on} onClick={focus.toggle}><FocusIcon width="16" height="16" /></button>
         </div>}
-        {/* Some modules carry a dozen tags, which made the header shout
-            louder than the title underneath it. Show a handful; the rest
-            are one click away in search, which is where tag browsing
-            belongs anyway. */}
-        {nodeTags.length > 0 && (
-          <div id="tagRow">
-            {nodeTags.slice(0, 6).map((t) => (
-              <button key={t} className="tag" title={`${allTags[t] || 0} modules tagged ${t}`}
-                onClick={() => onOpenPalette('#' + t)}>
-                <span className="hash">#</span>{t}
-              </button>
-            ))}
-            {nodeTags.length > 6 && (
-              <button
-                className="tag tag-more"
-                title={`All tags: ${nodeTags.join(', ')}`}
-                onClick={() => onOpenPalette('#')}
-              >
-                +{nodeTags.length - 6}
-              </button>
-            )}
-          </div>
-        )}
+        {dataLesson && (nodeTags.length > 0 || pathOffer) ? (
+          <details className="lesson-more" key={path}>
+            <summary>{pathOffer ? 'Learning path and tags' : 'Lesson tags'}</summary>
+            {!pathPlace && <PathStrip offer={pathOffer} onPick={onPickPath} />}
+            {tags}
+          </details>
+        ) : tags}
       </header>
 
       {/* Keyed by the module so a video that is playing is gone when the reader moves on. */}

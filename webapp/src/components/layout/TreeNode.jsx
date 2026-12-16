@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { CaretIcon, PlayIcon, TickIcon } from '../common/icons.jsx';
 import { MARKER } from '../../config/videos.js';
+import { dataLessonLabel } from '../../config/dataTrack.js';
 import { subtreeStats, derivedStatus } from '../../lib/curriculum/progressStats.js';
 import { ordinalOf, shortTitle, stripOrdinal } from '../../lib/curriculum/curriculumPosition.js';
 import { isModule } from '../../lib/curriculum/nodeKind.js';
@@ -39,7 +40,8 @@ export default function TreeNode({
   // lessons refer to it) but quiet, and the name is the title without it.
   const fullTitle = node.title || node.name;
   const ordinal = depth === 0 ? null : ordinalOf(node);
-  const label = depth === 0 ? shortTitle(node) : stripOrdinal(fullTitle) || fullTitle;
+  const lesson = dataLessonLabel(node.file);
+  const label = depth === 0 ? shortTitle(node) : lesson || stripOrdinal(fullTitle) || fullTitle;
   const url = useMemo(() => (node.file ? routeUrl(node.file) : null), [node.file]);
   const nameContent = (
     <>
@@ -66,7 +68,7 @@ export default function TreeNode({
   return (
     <li className={'node' + (isOpen ? ' open' : '') + (node.planned ? ' planned' : '')} style={hidden ? { display: 'none' } : undefined}>
       <div
-        className={'row' + (hasKids ? ' dir' : '') + (node.file === currentFile ? ' sel' : '')}
+        className={'row' + (hasKids ? ' dir' : '') + (lesson ? ' data-row' : '') + (node.file === currentFile ? ' sel' : '')}
         data-file={node.file || undefined}
         title={node.planned ? 'Coming soon: this module has not been written yet' : fullTitle}
         onClick={handleRowClick}
@@ -89,10 +91,10 @@ export default function TreeNode({
                 <button
                   type="button"
                   className="check"
-                  tabIndex={-1}
+                  tabIndex={lesson ? 0 : -1}
                   data-s={status}
                   title="Cycle progress: not started → in progress → done"
-                  aria-label={`Progress: ${{ todo: 'not started', wip: 'in progress', done: 'done' }[status]}. Press to change.`}
+                  aria-label={`${lesson ? lesson + '. ' : ''}Progress: ${{ todo: 'not started', wip: 'in progress', done: 'done' }[status]}. Press to change.`}
                   onClick={handleCheckClick}
                 >
                   <TickIcon />

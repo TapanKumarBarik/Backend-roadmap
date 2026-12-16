@@ -141,6 +141,33 @@ test('the Python data track starts at 00 and follows progress in the sidebar', a
   }
 });
 
+test('Python lessons keep full titles, section links and phone diagrams usable', async () => {
+  const { context, page, goto } = await open('/ml/00-python-data-stack-and-eda/00-jupyter-uv-and-reproducible-data-environments/', { width: 1440, motion: 'reduce' });
+  try {
+    await goto();
+    const row = page.locator('#tree .row.sel');
+    assert.equal(await row.locator('.ord').innerText(), '00');
+    assert.ok((await row.getAttribute('title')).includes(await page.locator('h1.doc-title').innerText()));
+    assert.ok(await page.locator('#tree .data-row .ttl').evaluateAll((names) =>
+      names.length > 0 && names.every((n) => n.scrollHeight <= n.clientHeight + 1)));
+    assert.equal(await page.locator('.lesson-facts dt').count(), 3);
+    await page.locator('.lesson-more summary').click();
+    await page.locator('#tagRow .tag').first().waitFor();
+    await page.getByRole('button', { name: 'Show all subsections' }).click();
+    assert.equal(await page.locator('#toc .lv3').count(), await page.locator('#content h3').count());
+    await page.locator('.lesson-jumps').getByText('Quiz').click();
+    assert.equal(new URL(page.url()).hash, '#checkpoint-quiz');
+    await page.waitForFunction(() => Math.abs(document.getElementById('checkpoint-quiz').getBoundingClientRect().top) < 160);
+    await page.setViewportSize({ width: 320, height: 780 });
+    const frames = page.locator('.diagram-scroll');
+    await frames.first().locator('svg').waitFor();
+    assert.ok(await frames.evaluateAll((items) => items.every((el) => el.scrollWidth <= el.clientWidth + 1)));
+    assert.ok(await page.locator('#main').evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  } finally {
+    await context.close();
+  }
+});
+
 test('a line along the top fills as a lesson is read, and is empty at its start', async () => {
   const { context, page, goto } = await open(LESSON);
   await goto();
