@@ -1,7 +1,7 @@
 # Module 06: Data Cleaning: Missingness, Duplicates, Strings, Dates, and Outliers
 
 > **Prerequisites:** [Module 05: Pandas Wrangling: groupby, merge, pivot, Reshaping, and Windows](../05-pandas-groupby-merge-pivot-and-windows/README.md).  
-> **Estimated Reading Time:** 40 minutes  
+> **Estimated Time:** 75–90 minutes with the lab and the programs  
 > **Target Audience:** Engineers who prepare raw tables for analysis or model training and must decide what to fix, what to flag and what to leave alone
 
 > [!TIP]
@@ -12,6 +12,104 @@
 ## Why This Matters
 
 Cleaning decides which data your analysis sees. Missing values written as -999 or "unknown" pass every `isna()` check; filling blanks with the mean hides the fact that the people who left them blank were different; two rows for the same customer differ only by a space or an accent; "03/04/2026" is March in one country and April in another; and an outlier rule tuned on normal weeks deletes the one week that mattered. Section 3 is a documented case where valid but unexpected measurements were rejected by a processing range, and how the scientists noticed.
+
+---
+
+## Build It Up: From Ten Numbers to a Table With Holes
+
+The tables in this lesson are real ones that ship with scikit-learn. None of them has a blank, so where a lesson needs blanks they are **injected**: a seeded random generator blanks cells of a real table, and the program says how. The injected blanks are not data about the world, but because you know the true values you can see what each cleaning rule does to them.
+
+### By Hand: Two Blanks in Ten Values
+
+Here are the body-mass-index values of the first ten patients in the diabetes table (442 patients, from Efron, Hastie, Johnstone and Tibshirani's 2004 paper on least-angle regression): 32.1, 21.6, 30.5, 25.3, 23.0, 22.6, 22.0, 26.2, 32.1, 30.0. Add them up and divide by ten. Now suppose the two largest values, the two 32.1s, were left blank by the patients, and you average the eight that remain.
+
+**Pause here.** Predict: does the mean of the eight go up, down, or stay the same? Is the error a rounding error, or does it have a direction?
+
+<details><summary>Check your answer</summary>
+
+It goes down, from 26.54 to 25.15, a drop of 1.39. The values that were left out were the largest ones, so the ones that remain are a biased sample and the average has a direction. Fewer values would not make it worse by itself; *which* values are missing does.
+
+</details>
+
+### The Slow Way: Drop Every Row That Has a Blank
+
+The direct way to get a table without blanks is to delete every row that has one (**listwise deletion**; `dropna()` in pandas). With one column that costs 5% of the rows if 5% are blank. With ten columns it costs far more, because a row survives only if all ten of its values are present: with probability p blank in each column, a share (1 - p) to the power 10 of the rows survive. The program injects blanks at random into the ten feature columns of the diabetes table and counts: at 5% per column, 268 of 442 rows survive (60.6%), and at 10% only 158 (35.7%). A plain Python loop over the rows gets the same count (158) as `dropna()`. The cost is the rows: at 5% per column, 40% of a table of 442 rows is gone, and what is left is a smaller sample.
+
+### One Change at a Time: Keep the Row, Fill the Cell, Remember the Cell
+
+The change is to stop deleting rows. Fill each blank cell with its column's median, and add a column that records which cells were filled (a **missingness indicator**). All 442 rows stay, the 447 filled cells are marked, and the mean bmi comes out at 26.328, against a true 26.376 and 26.051 after dropping rows. That works here because the blanks were injected at random. Workflow 4 shows what happens when they are not.
+
+```python
+"""Build-up ladder on the diabetes table (442 patients, scikit-learn's copy; it has no blanks). The blanks below are INJECTED by a seeded generator."""
+import numpy as np
+import pandas as pd
+from sklearn.datasets import load_diabetes
+
+table = load_diabetes(as_frame=True, scaled=False).frame
+features = [c for c in table.columns if c != "target"]
+
+print("== by hand: the first ten body-mass-index values ==")
+bmi10 = table["bmi"].head(10).tolist()
+print("  values:", bmi10, "| mean", round(sum(bmi10) / 10, 2))
+left = sorted(bmi10)[:-2]
+print("  if the two largest are left blank:", sorted(bmi10)[-2:], "-> mean of the", len(left), "left", round(sum(left) / len(left), 2))
+
+print("\n== the slow way: drop every row that has any blank ==")
+rng = np.random.default_rng(6)
+for share in (0.02, 0.05, 0.10):
+    holed = table[features].mask(rng.random((len(table), len(features))) < share)
+    kept = holed.dropna()
+    print(f"  {share:.0%} of each of {len(features)} columns blank at random: {len(kept)} of {len(table)} rows survive "
+          f"({len(kept) / len(table):.1%}; expected (1 - p) to the power 10: {(1 - share) ** len(features):.1%})")
+rows_kept = 0
+for _, row in holed.iterrows():              # the same count with a plain loop
+    if not any(pd.isna(v) for v in row):
+        rows_kept += 1
+print("  a plain loop over the rows agrees:", rows_kept, "rows survive the 10% case")
+
+print("\n== one change at a time: keep the row, fill the cell, remember the cell ==")
+filled = holed.copy()
+for c in features:
+    filled[c + "_was_missing"] = holed[c].isna()
+    filled[c] = holed[c].fillna(holed[c].median())
+print("  rows kept:", len(filled), "of", len(table), "| columns now:", filled.shape[1])
+print("  blanks left:", int(filled[features].isna().sum().sum()), "| cells that were filled:", int(filled[[c + "_was_missing" for c in features]].sum().sum()))
+print("  mean bmi: true", round(table["bmi"].mean(), 3), "| drop-any-blank rows", round(holed.dropna()["bmi"].mean(), 3), "| median-filled", round(filled["bmi"].mean(), 3))
+```
+
+**Observed output (Python 3.13.14, pandas 3.1.2, scikit-learn 1.10):**
+
+```text
+== by hand: the first ten body-mass-index values ==
+  values: [32.1, 21.6, 30.5, 25.3, 23.0, 22.6, 22.0, 26.2, 32.1, 30.0] | mean 26.54
+  if the two largest are left blank: [32.1, 32.1] -> mean of the 8 left 25.15
+
+== the slow way: drop every row that has any blank ==
+  2% of each of 10 columns blank at random: 360 of 442 rows survive (81.4%; expected (1 - p) to the power 10: 81.7%)
+  5% of each of 10 columns blank at random: 268 of 442 rows survive (60.6%; expected (1 - p) to the power 10: 59.9%)
+  10% of each of 10 columns blank at random: 158 of 442 rows survive (35.7%; expected (1 - p) to the power 10: 34.9%)
+  a plain loop over the rows agrees: 158 rows survive the 10% case
+
+== one change at a time: keep the row, fill the cell, remember the cell ==
+  rows kept: 442 of 442 | columns now: 20
+  blanks left: 0 | cells that were filled: 447
+  mean bmi: true 26.376 | drop-any-blank rows 26.051 | median-filled 26.328
+```
+
+![With 442 rows and 10 columns, blanks injected at random in 2 percent, 5 percent and 10 percent of each column leave 81.4 percent, 60.6 percent, 35.7 percent of the rows; the formula (1 - p) to the power 10 gives 81.7, 59.9, 34.9 percent.](images/rows-lost-by-dropping.svg)
+
+### Try It: Blank Part of a Real Column
+
+Real bmi values of 442 patients are blanked in one of three ways, and the blanks are handled in one of four. The dots are the patients (bmi across, disease progression up); the table says what the analysis would conclude, next to the truth. The numbers are computed in your browser from the real table; the blanks come from a seeded generator, so "Blank a different set" gives another draw.
+
+<!-- play: missing-lab -->
+
+Things to try:
+
+- **High bmi more likely, 20%, drop them** (the first draw). 101 values are blank and the mean of the answers is 25.65 against a true 26.38: the people left out were the heavy ones. Switch to "any, at random" and the mean is 26.39.
+- **Fill with the mean.** The mean stays 25.65, so the fill hides nothing and repairs nothing, and the spread falls from 4.42 to 3.70 and the correlation with progress from 0.586 to 0.487, because every filled patient sits on one vertical line of amber dots.
+- **Predict from blood pressure.** The amber dots spread out again and the correlation recovers to 0.543, but the mean is still too low at 25.79: a prediction from another column cannot know that the blank was left because bmi was high.
+- **40% blank, high bmi more likely.** The mean of the answers falls to 24.68 and the standard deviation after mean-filling to 2.83. Press "Blank a different set" several times: the draws differ by a few tenths, the bias does not go away.
 
 ---
 
@@ -548,7 +646,7 @@ What to notice:
 
 ---
 
-## 5. Practical Hands-On Verification Workflows (Python 3.13 + pandas 3.1.1)
+## 5. Practical Hands-On Verification Workflows (Python 3.13 + pandas 3.1.2, scikit-learn 1.10)
 
 ### Workflow 1: Missing Values
 
@@ -771,6 +869,220 @@ print("  the three huge values and the zeros may be errors or real customers: lo
 - **Clock changes:** 02:30 on 29 March 2026 does not exist in Berlin, and pandas raises unless told what to do; 02:30 on 25 October happens twice, so `ambiguous="NaT"` refuses to guess.
 - **Skewed data:** the IQR rule flagged 45 of 1,000 spend values and the robust rule 31, most of them ordinary large spenders in a long-tailed distribution. Neither flagged the seven zeros (the lower IQR fence was negative), which may be the real errors. Dropping the IQR flags moved the mean from 63.72 to 35.84; clipping at the 99th percentile to 39.40.
 
+### Workflow 4: Real Data with Injected Blanks: What Each Fill Does
+
+The diabetes table has no blanks, so the program blanks about 20% of the `bmi` column itself, twice: once at random, and once with a chance that rises with bmi (the average is the same 20%). Because the true column is known, each way of handling the blanks can be checked against it. "Fill from the other columns" is a linear regression of bmi on the other eight feature columns, fitted on the rows that have a bmi.
+
+```python
+"""Workflow 4: blank out part of the bmi column of the diabetes table, either at random or with the largest values most likely to go (INJECTED by a seeded generator),
+and see what each way of handling the blanks does to the mean, the spread and the link between bmi and disease progression."""
+import numpy as np
+import pandas as pd
+from sklearn.datasets import load_diabetes
+from sklearn.linear_model import LinearRegression
+
+table = load_diabetes(as_frame=True, scaled=False).frame
+others = [c for c in table.columns if c not in ("bmi", "target")]
+truth = table["bmi"]
+rank = truth.rank(pct=True).to_numpy()            # 0 to 1: where each patient stands in the bmi order
+SHARE = 0.20                                       # on average, 20% of the values are blanked
+CHANCE = {"at random": np.full(len(table), SHARE),
+          "high values go": np.clip(2 * SHARE * rank, 0, 1)}   # the chance rises with bmi; its average is still 20%
+
+
+def summarize(bmi):
+    return bmi.mean(), bmi.std(), bmi.corr(table["target"])      # corr ignores the pairs that have a blank
+
+
+def handle(bmi):
+    seen = bmi.notna()
+    regression = LinearRegression().fit(table.loc[seen, others], bmi[seen])
+    imputed = bmi.copy()
+    imputed[~seen] = regression.predict(table.loc[~seen, others])
+    return {"drop the blanks": bmi, "fill with the mean": bmi.fillna(bmi.mean()), "fill with the median": bmi.fillna(bmi.median()),
+            "fill from the other columns": imputed}
+
+
+print(f"true bmi: mean {truth.mean():.3f}, standard deviation {truth.std():.3f}, correlation with target {truth.corr(table['target']):.3f}")
+for name, chance in CHANCE.items():
+    rng = np.random.default_rng(2026)
+    blank = rng.random(len(table)) < chance
+    bmi = truth.mask(blank)
+    print(f"\n{name}: {int(blank.sum())} of {len(table)} blank ({blank.mean():.1%}); the blanks' true mean {truth[blank].mean():.2f}, the answers' true mean {truth[~blank].mean():.2f}")
+    print(f"  {'method':30s} {'mean':>7s} {'std':>7s} {'corr with target':>17s}")
+    for method, series in handle(bmi).items():
+        mean, std, corr = summarize(series)
+        print(f"  {method:30s} {mean:7.3f} {std:7.3f} {corr:17.3f}")
+
+print("\n500 different draws of the blanks, the average of the estimate of the mean bmi (true 26.376):")
+for name, chance in CHANCE.items():
+    means = []
+    for seed in range(500):
+        blank = np.random.default_rng(seed).random(len(table)) < chance
+        means.append(truth.mask(blank).mean())
+    print(f"  {name:15s} average {np.mean(means):.3f}, spread between draws {np.std(means):.3f}")
+```
+
+**Observed Output:**
+
+```text
+true bmi: mean 26.376, standard deviation 4.418, correlation with target 0.586
+
+at random: 80 of 442 blank (18.1%); the blanks' true mean 26.60, the answers' true mean 26.33
+  method                            mean     std  corr with target
+  drop the blanks                 26.327   4.385             0.603
+  fill with the mean              26.327   3.968             0.551
+  fill with the median            26.195   3.977             0.546
+  fill from the other columns     26.368   4.108             0.605
+
+high values go: 83 of 442 blank (18.8%); the blanks' true mean 29.16, the answers' true mean 25.73
+  method                            mean     std  corr with target
+  drop the blanks                 25.731   4.201             0.578
+  fill with the mean              25.731   3.785             0.512
+  fill with the median            25.613   3.793             0.498
+  fill from the other columns     25.917   3.919             0.576
+
+500 different draws of the blanks, the average of the estimate of the mean bmi (true 26.376):
+  at random       average 26.372, spread between draws 0.106
+  high values go  average 25.751, spread between draws 0.111
+```
+
+![Diabetes bmi with 20 percent blanked. True mean 26.38, true standard deviation 4.42. With the highest values most likely to go, dropping the blanks gives a mean of 25.73, filling with the mean gives the same mean and a standard deviation of 3.79, and filling from the other columns gives 25.92 and 3.92. With blanks at random the mean stays near 26.33.](images/missing-mean-and-spread.svg)
+
+- **At random, nothing is biased, but filling still changes the shape.** Dropping the blanks gives a mean of 26.327 against a true 26.376. Filling with the mean keeps that mean and cuts the standard deviation from 4.418 to 3.968, and the correlation with progress from 0.586 to 0.551.
+- **When high values go missing, the mean is wrong whichever way the blanks are handled.** The 83 blanked patients have a true mean of 29.16 and the 359 who answered 25.73. Dropping gives 25.731; mean-filling gives the same, with a standard deviation of 3.785; filling from the other columns moves the mean to 25.917, closer, but not to 26.376.
+- **One draw cannot show the bias, 500 can.** Over 500 draws of the blanks the average estimate of the mean is 26.372 for blanks at random and 25.751 for blanks that favour high values, with a spread of about 0.11 between draws. The gap, about 0.62, is several times that spread.
+- **The analyst cannot see this from the answers.** The rows that remain look like a normal table. Only the knowledge of why the blanks occurred, or a second source for the blanked patients, can say that they were not a random sample.
+
+### Workflow 5: Real Data: Outlier Rules and Where the Flags Fall
+
+The breast-cancer table (569 tumours, 212 malignant and 357 benign, no blanks) has a skewed column, `area error`. The program applies four rules and counts the flags in each class.
+
+```python
+"""Workflow 5: four outlier rules on a real column, 'area error' of the Wisconsin breast-cancer table (569 tumours, 212 malignant, 357 benign; no blanks),
+and where the flags fall."""
+import numpy as np
+import pandas as pd
+from sklearn.datasets import load_breast_cancer
+
+table = load_breast_cancer(as_frame=True).frame
+table["class"] = table["target"].map({0: "malignant", 1: "benign"})
+x = table["area error"]
+print(f"{len(x)} values; mean {x.mean():.2f}, median {x.median():.2f}, largest {x.max():.2f}; skewness {x.skew():.2f}")
+print("median by class:", x.groupby(table["class"]).median().round(2).to_dict())
+
+q1, q3 = x.quantile([0.25, 0.75])
+med = x.median()
+mad = (x - med).abs().median()
+logx = np.log(x)
+lq1, lq3 = logx.quantile([0.25, 0.75])
+rules = {
+    "z-score > 3": ((x - x.mean()).abs() / x.std()) > 3,
+    "IQR fences": (x < q1 - 1.5 * (q3 - q1)) | (x > q3 + 1.5 * (q3 - q1)),
+    "robust z > 3.5": ((x - med).abs() / (1.4826 * mad)) > 3.5,
+    "IQR fences on log(x)": (logx < lq1 - 1.5 * (lq3 - lq1)) | (logx > lq3 + 1.5 * (lq3 - lq1)),
+}
+print(f"\n{'rule':22s} {'flagged':>8s} {'malignant':>10s} {'benign':>7s}   share of the malignant flagged")
+for name, flag in rules.items():
+    by = table.loc[flag, "class"].value_counts()
+    print(f"{name:22s} {int(flag.sum()):8d} {by.get('malignant', 0):10d} {by.get('benign', 0):7d}   {by.get('malignant', 0) / 212:.1%}")
+
+iqr_flag = rules["IQR fences"]
+print("\nwhat dropping the IQR flags does:")
+print(f"  rows left {int((~iqr_flag).sum())} of {len(x)}; malignant left {int(((~iqr_flag) & (table['class'] == 'malignant')).sum())} of 212")
+print(f"  share malignant: {(table['class'] == 'malignant').mean():.1%} before, {(table.loc[~iqr_flag, 'class'] == 'malignant').mean():.1%} after")
+print(f"  mean of area error: {x.mean():.2f} before, {x[~iqr_flag].mean():.2f} after")
+```
+
+**Observed Output:**
+
+```text
+569 values; mean 40.34, median 24.53, largest 542.20; skewness 5.45
+median by class: {'benign': 19.63, 'malignant': 58.46}
+
+rule                    flagged  malignant  benign   share of the malignant flagged
+z-score > 3                   6          6       0   2.8%
+IQR fences                   65         65       0   30.7%
+robust z > 3.5               81         80       1   37.7%
+IQR fences on log(x)          5          5       0   2.4%
+
+what dropping the IQR flags does:
+  rows left 504 of 569; malignant left 147 of 212
+  share malignant: 37.3% before, 29.2% after
+  mean of area error: 40.34 before, 28.35 after
+```
+
+![Rows flagged in the area error column: z-score > 3: 6 malignant and 0 benign; IQR fences: 65 malignant and 0 benign; robust z > 3.5: 80 malignant and 1 benign; IQR fences on log(x): 5 malignant and 0 benign.](images/outlier-flags-by-class.svg)
+
+- **The flags are not scattered, they sit on one class.** Of 65 values outside the IQR fences, all 65 are malignant, and of 81 robust-z flags 80 are. The median `area error` is 58.46 for malignant tumours and 19.63 for benign ones: the column carries the signal that a model would use.
+- **Dropping the flags changes the data, not just the tails.** Removing the 65 IQR flags leaves 504 rows and 147 of the 212 malignant tumours: the malignant share falls from 37.3% to 29.2%, and the mean of the column from 40.34 to 28.35.
+- **The rules disagree by a factor of 16.** The z-score flags 6, the IQR fences 65, the robust z 81 and the IQR fences on log(x) 5. The count depends on the shape you assumed: a skewed column looks very different on a log scale. Nothing in these runs says that the flagged tumours are measurement errors, and the Golden Rule applies: look at the flags by group before you delete anything.
+
+### Workflow 6: Real Data: A Real Duplicate, and Injected Dirty Text
+
+The iris table has one pair of identical measurements. The second half of the program injects dirty text into the species names (upper case for about 15% of the rows, spaces around 15%, a combining accent in 10%) to show the normalization key from Workflow 2 on more than seven rows.
+
+```python
+"""Workflow 6: duplicates in a real table (iris, 150 rows), then the same table with its species names messed up by a seeded generator (INJECTED: the real names
+are clean), and the key that makes them equal again."""
+import unicodedata
+
+import numpy as np
+import pandas as pd
+from sklearn.datasets import load_iris
+
+iris = load_iris(as_frame=True)
+table = iris.frame.copy()
+table["species"] = table["target"].map(dict(enumerate(iris.target_names)))
+measures = list(iris.feature_names)
+
+print("== 1. a real duplicate ==")
+print("  rows identical in every column:", int(table.duplicated().sum()))
+print(table[table.duplicated(measures, keep=False)][measures + ["species"]].to_string())
+first = table.drop_duplicates(measures, keep="first")
+print(f"  after drop_duplicates: {len(first)} rows; mean petal width {table['petal width (cm)'].mean():.4f} -> {first['petal width (cm)'].mean():.4f}")
+print("  to judge whether two readings are one flower measured twice, you need an identifier: the table has none")
+
+print("\n== 2. the same table with dirty species names (injected) ==")
+rng = np.random.default_rng(3)
+def dirty(name):
+    roll = rng.random()
+    if roll < 0.15:
+        return name.upper()
+    if roll < 0.30:
+        return " " + name + " "
+    if roll < 0.40:
+        return name.replace("e", "e\u0301", 1)     # an 'e' followed by a combining accent: looks the same, is a different string
+    return name
+messy = table["species"].map(dirty)
+print("  distinct names before cleaning:", messy.nunique(), "-> counts:", messy.value_counts().head(4).to_dict())
+key = messy.map(lambda t: unicodedata.normalize("NFC", t).strip().casefold())
+print("  after NFC + strip + casefold:", key.nunique(), "->", key.value_counts().to_dict())
+print("  NFC turns 'e' + accent into one 'é', which is still not 'e': the names with the accent stay apart until the accents are dropped as well")
+print("  distinct after NFKD + dropping accents too:", messy.map(lambda t: "".join(c for c in unicodedata.normalize("NFKD", t) if not unicodedata.combining(c)).strip().casefold()).nunique())
+```
+
+**Observed Output:**
+
+```text
+== 1. a real duplicate ==
+  rows identical in every column: 1
+     sepal length (cm)  sepal width (cm)  petal length (cm)  petal width (cm)    species
+101                5.8               2.7                5.1               1.9  virginica
+142                5.8               2.7                5.1               1.9  virginica
+  after drop_duplicates: 149 rows; mean petal width 1.1993 -> 1.1946
+  to judge whether two readings are one flower measured twice, you need an identifier: the table has none
+
+== 2. the same table with dirty species names (injected) ==
+  distinct names before cleaning: 11 -> counts: {'virginica': 37, 'setosa': 31, 'versicolor': 30, ' versicolor ': 11}
+  after NFC + strip + casefold: 5 -> {'virginica': 50, 'versicolor': 47, 'setosa': 46, 'sétosa': 4, 'vérsicolor': 3}
+  NFC turns 'e' + accent into one 'é', which is still not 'e': the names with the accent stay apart until the accents are dropped as well
+  distinct after NFKD + dropping accents too: 3
+```
+
+- **The duplicate is real, and the data cannot say whether it is a mistake.** Rows 101 and 142 are identical in all four measurements and both are *virginica*. Two flowers can have equal measurements to the recorded precision, so without an identifier the table cannot tell a duplicated row from a coincidence. Dropping the second moves the mean petal width from 1.1993 to 1.1946.
+- **Eleven spellings of three names.** After NFC, strip and casefold there are 5: the accented forms *sétosa* and *vérsicolor* stay apart, because NFC turns "e" plus a combining accent into one "é", which is still not "e". Dropping the accents too (NFKD, then removing the combining marks) gives 3. That last step is lossy, so a rule for names of people or places should not use it blindly.
+
 ---
 
 ## 6. Hands-On Exercises and Independent Challenge
@@ -895,6 +1207,11 @@ They are stored in local time across daylight saving changes: one hour does not 
 - [pandas: `to_datetime`](https://pandas.pydata.org/docs/reference/api/pandas.to_datetime.html) — `format`, `dayfirst`, `errors`.
 - [pandas: Time zone handling](https://pandas.pydata.org/docs/user_guide/timeseries.html#time-zone-handling) — `tz_localize`, `nonexistent` and `ambiguous`.
 - [Python: `unicodedata.normalize`](https://docs.python.org/3/library/unicodedata.html#unicodedata.normalize) — the normalization forms NFC, NFD, NFKC and NFKD.
+- [scikit-learn: toy datasets (diabetes, iris, breast cancer)](https://scikit-learn.org/stable/datasets/toy_dataset.html) — the three real tables used in the Build It Up section and Workflows 4 to 6; `load_diabetes(scaled=False)` gives the original units.
+- [Efron, Hastie, Johnstone and Tibshirani, "Least Angle Regression", Annals of Statistics 32(2), 2004](https://projecteuclid.org/journals/annals-of-statistics/volume-32/issue-2/Least-angle-regression/10.1214/009053604000000067.full) — the source of the diabetes table.
+- [UCI Machine Learning Repository: Breast Cancer Wisconsin (Diagnostic)](https://archive.ics.uci.edu/dataset/17/breast+cancer+wisconsin+diagnostic) — the source of the breast-cancer table and the meaning of `area error`.
+- [UCI Machine Learning Repository: Iris](https://archive.ics.uci.edu/dataset/53/iris) — Fisher's iris measurements.
+- [scikit-learn: Imputation of missing values](https://scikit-learn.org/stable/modules/impute.html) — `SimpleImputer`, `IterativeImputer` and `add_indicator`, the missingness indicator of the Build It Up section.
 
 ## Next
 
