@@ -1,7 +1,7 @@
 # Module 01: Problem Framing: Supervised, Unsupervised, Ranking, and RL
 
 > **Prerequisites:** [Module 00: What Is Machine Learning?](../00-what-is-machine-learning/README.md) and the [Track 01 Overview](../README.md).  
-> **Estimated Reading Time:** 35 minutes  
+> **Estimated Time:** 75-90 minutes with the lab and the programs  
 > **Target Audience:** Engineers and data scientists who will decide what a model should predict, and engineers who must judge whether a proposed ML project is the right project
 
 > [!TIP]
@@ -14,6 +14,151 @@
 Choosing an algorithm is the part of a machine-learning project that has the best tooling and the least leverage. The scikit-learn documentation's own guide on picking an estimator says that "often the hardest part of solving a machine learning problem can be finding the right estimator for the job", and the same is true one level up: the hardest part is finding the right *problem*. The same data can support a classifier, a regressor, a ranker or a clustering, and each answers a different question, is judged by a different number, and fails in a different way.
 
 This module is the map: the families of learning problems, the checklist that turns a business request into one of them, and three ways in which getting the framing wrong shows up in numbers. You will run all three in this lesson: the same data asked different questions, a model with the **lower error that ranks worse**, and a model that only learns about what it chose to show.
+
+## Build It Up: From a Number to a Shortlist
+
+### By Hand: Eight Patients and Three Follow-Ups
+
+Real data first. scikit-learn's diabetes table (`load_diabetes(scaled=False)`, from Efron, Hastie, Johnstone and Tibshirani's 2004 paper on least-angle regression) has 442 patients, ten measurements each, and a **progression score** one year later. A clinic can follow up only some of its patients, so the decision is *who*, not *how much*. Of the 111 patients that this lesson holds back to judge on, eight are shown below. Progression above 218 (the top quarter of the patients the models learned from) counts as **high**; patients 0, 67, 65 and 83 are high, and patient 30, at 217, is just below. Two scorers have given them numbers: **B**, the body-mass index itself, and **C**, a ridge regression fitted to the other patients.
+
+| Patient | Progression | B: bmi | C: ridge |
+| :--- | ---: | ---: | ---: |
+| 0 | 321 | 36.1 | 242 |
+| 67 | 317 | 30.8 | 226 |
+| 65 | 302 | 29.0 | 154 |
+| 83 | 297 | 27.7 | 206 |
+| 30 | 217 | 26.1 | 176 |
+| 4 | 175 | 30.6 | 188 |
+| 90 | 137 | 19.2 | 97 |
+| 57 | 61 | 26.0 | 120 |
+
+**Pause here.** The clinic can follow up 3 of these 8. Take the 3 highest scores of B, then the 3 highest of C. How many high patients does each choice contain?
+
+<details><summary>Check your answer</summary>
+
+B picks patients 0 (36.1), 67 (30.8) and 4 (30.6): **2** are high. C picks 0 (242), 67 (226) and 83 (206): **3** are high. B's numbers are nowhere near the progression scale (30 against 300), which does not matter for a shortlist; what matters is the order, and C's order is better.
+
+</details>
+
+### The Slow Way: Check Every Pair
+
+To judge a scorer on the whole judged set, the direct program takes every pair made of one high patient and one patient who is not high, and asks whether the scorer gave the high one the larger number (a tie counts as half). With 20 high and 91 not-high patients that is 20 x 91 = **1,820** pairs, a double loop. The share of pairs in the right order is a complete judgement of the order, whatever the size of the numbers, and it answers a different question from the error of the numbers.
+
+### One Change at a Time: Judge the Order, Not the Level
+
+The change is to judge each scorer twice: by the **error of its numbers** (RMSE) and by its **order** (the pair share, and how many high patients are among the 11 followed up, a tenth of the 111). The program adds two scorers to make the point: **A** gives every patient the same number, and **D** is C plus 100.
+
+```python
+"""One question, two framings: 'how much?' and 'who first?'. Real data: the 442 diabetes patients of scikit-learn (load_diabetes(scaled=False)): ten
+measurements and a disease-progression score one year later. A clinic can follow up 11 of the 111 patients it did not use for learning. Four scorers are
+judged by the error of their numbers (RMSE) and by how well their order finds the patients whose progression is above 218 (the top quarter of the training patients)."""
+import time
+
+import numpy as np
+from sklearn.datasets import load_diabetes
+from sklearn.linear_model import Ridge
+from sklearn.metrics import roc_auc_score
+from sklearn.model_selection import train_test_split
+
+data = load_diabetes(scaled=False)
+X_train, X_test, y_train, y_test = train_test_split(data.data, data.target, test_size=0.25, random_state=0)
+bmi_column = list(data.feature_names).index("bmi")
+cut = float(np.quantile(y_train, 0.75))
+high = y_test > cut
+print(f"{len(y_train)} patients to learn from, {len(y_test)} to judge on; progression above {cut:.0f} is 'high': {int(high.sum())} of the {len(y_test)} judged patients")
+
+# By hand: eight of the judged patients, sorted by progression.
+rows = np.argsort(-y_test)[[0, 1, 2, 3, 20, 40, 60, 100]]
+ridge = Ridge(alpha=1.0).fit(X_train, y_train)
+scorers = {
+    "A: the average of the training patients": lambda X: np.full(len(X), y_train.mean()),
+    "B: the body-mass index itself": lambda X: X[:, bmi_column],
+    "C: a ridge regression on all ten": lambda X: ridge.predict(X),
+    "D: C plus 100, the right order at the wrong level": lambda X: ridge.predict(X) + 100,
+}
+print("\neight judged patients, from the highest progression down:")
+print(f"{'patient':>8} {'progression':>12} {'bmi':>6} {'C':>7}")
+for i in rows:
+    print(f"{i:>8} {y_test[i]:>12.0f} {X_test[i, bmi_column]:>6.1f} {scorers['C: a ridge regression on all ten'](X_test)[i]:>7.0f}")
+
+
+def pair_share_slow(score, positive):
+    """Of all pairs (a high patient, a not-high patient), the share the scorer puts in the right order; a tie counts as half."""
+    right, pairs = 0.0, 0
+    for a in np.flatnonzero(positive):
+        for b in np.flatnonzero(~positive):
+            pairs += 1
+            right += 1.0 if score[a] > score[b] else (0.5 if score[a] == score[b] else 0.0)
+    return right / pairs, pairs
+
+
+print(f"\n{'scorer':50} {'rmse':>6} {'pairs right':>12} {'high among the first 11':>24}")
+for name, make in scorers.items():
+    score = make(X_test)
+    rmse = float(np.sqrt(((score - y_test) ** 2).mean()))
+    start = time.perf_counter()
+    share, pairs = pair_share_slow(score, high)
+    slow_s = time.perf_counter() - start
+    start = time.perf_counter()
+    auc = float(roc_auc_score(high, score))
+    fast_s = time.perf_counter() - start
+    first = np.argsort(-score, kind="stable")[:11]  # a tie keeps the order of the list
+    print(f"{name:50} {rmse:>6.1f} {share:>12.3f} {int(high[first].sum()):>20d} of 11")
+    assert abs(share - auc) < 1e-12
+print(f"\npairs checked by the slow way: {pairs:,} ({int(high.sum())} high x {int((~high).sum())} not high); roc_auc_score gives the same share for all four scorers")
+print(f"a random choice of 11 patients would contain {11 * high.mean():.1f} high ones on average; the clinic's best case is {min(11, int(high.sum()))}")
+```
+
+**Observed output (Python 3.13.14, NumPy 2.5.5, scikit-learn 1.10):**
+
+```text
+331 patients to learn from, 111 to judge on; progression above 218 is 'high': 20 of the 111 judged patients
+
+eight judged patients, from the highest progression down:
+ patient  progression    bmi       C
+       0          321   36.1     242
+      67          317   30.8     226
+      65          302   29.0     154
+      83          297   27.7     206
+      30          217   26.1     176
+       4          175   30.6     188
+      90          137   19.2      97
+      57           61   26.0     120
+
+scorer                                               rmse  pairs right  high among the first 11
+A: the average of the training patients              70.5        0.500                    4 of 11
+B: the body-mass index itself                       143.6        0.707                    5 of 11
+C: a ridge regression on all ten                     56.5        0.786                    6 of 11
+D: C plus 100, the right order at the wrong level   117.9        0.786                    6 of 11
+
+pairs checked by the slow way: 1,820 (20 high x 91 not high); roc_auc_score gives the same share for all four scorers
+a random choice of 11 patients would contain 2.0 high ones on average; the clinic's best case is 11
+```
+
+![Two bar charts for four scorers on 111 held-out diabetes patients. Error (RMSE): A 70.5, B 143.6, C 56.5, D 117.9. Share of high and not-high pairs in the right order: A 0.500, B 0.707, C 0.786, D 0.786. Of the first 11 patients, 4, 5, 6 and 6 are high. Scorer D is C shifted by 100: its error is larger and its order is the same.](images/error-vs-order.svg)
+
+*Orange bars are the ridge regression and its shifted copy. Same order, different error.*
+
+What to take from it:
+
+- **The error and the order are separate judgements.** B has the worst error (143.6) and a better order (0.707) than A, which has a smaller error (70.5) and an order worth nothing (0.500).
+- **D is C plus 100.** Its error is 117.9 against 56.5, and every number about its order is the same: 0.786 and 6 of 11.
+- **Equal scores order nothing.** A's 4 of 11 is the order of the list, not skill: a random choice of 11 would contain 2.0 high patients on average.
+- **The pair share is the area under the ROC curve.** `roc_auc_score` gives the same value as the double loop for all four scorers (the program asserts it), computed from ranks instead of 1,820 comparisons.
+- **The framing chose the metric.** "How much will progression rise?" is judged by an error in progression units. "Whom do we follow up?" is judged by how many of the first 11 are high.
+
+### Try It: Follow Up the First Few
+
+Pick a scorer and the number of patients to follow up. The 111 judged patients are drawn as squares, ranked by the scorer from the top left; red squares are the patients whose progression turned out high, and the outlined squares are the ones followed up. The readouts give how many of them are high, how many a random choice would find, and the two judgements of the scorer.
+
+<!-- play: review-lab -->
+
+Things to try:
+
+- **Compare C and D.** The squares do not move and the number found does not change, but the error of the numbers goes from 56.5 to 117.9. A shortlist does not care about the level.
+- **Press A.** Every score is equal, so the first 11 patients are the first 11 of the list: 4 are high, and the pair share is 0.500. The status line says so.
+- **Move the budget to 20 with C.** 8 of the 20 are high, where a random choice would find 3.6.
+- **Change the definition of high** to the top tenth (progression above 268, 10 patients). C finds 3 of the first 11 where a random choice finds 1.0; for the top half (above 139, 59 patients) it finds 9 of 11 against 5.8. The same scorer looks very different when the framing changes the definition of the positive class.
 
 ---
 
@@ -467,9 +612,9 @@ What to notice:
 
 ---
 
-## 5. Practical Hands-On Verification Workflows (Python 3.13 + scikit-learn)
+## 5. Practical Hands-On Verification Workflows (Python 3.13, NumPy 2.5.5, scikit-learn 1.10)
 
-Environment as in Module 00 (verified on **Python 3.13.14, scikit-learn 1.9.1, NumPy 2.5.5**; `pip install numpy scikit-learn`).
+Environment as in Module 00 (verified on **Python 3.13.14, scikit-learn 1.10, NumPy 2.5.5**; `pip install numpy scikit-learn`).
 
 ### Workflow 1: One Data Set, Several Questions
 
@@ -521,7 +666,7 @@ for share in (0.50, 0.75, 0.90):
 **Observed Output:**
 
 ```text
-scikit-learn 1.9.1, numpy 2.5.5
+scikit-learn 1.10.0, numpy 2.5.5
 
 == digits: one set of images, three questions ==
 supervised: which digit is it?  test accuracy 0.969 (always the commonest digit would score 0.102)
@@ -615,6 +760,8 @@ the noise in these ratings is 0.5, so no model can have an rmse below about 0.5
 
 Model A, "the user's average", has a **lower error than B** (0.778 against 0.997) because the largest source of variation in ratings is who gives them. But within one user's list its scores are all equal, so its order is **no better than random** (0.748 against 0.751 for a random order). B ignores the user entirely, so it is wrong about the level of every rating, and still orders each list well (0.947). C combines both and is best on error (0.503, close to the noise floor of 0.5), yet its **order is exactly as good as B's**: the user's average adds to every item of a list equally and cannot change the order. If the product is a ranked list, optimizing and reporting RMSE would have led you to ship A.
 
+![Two bar charts for three rating models on generated data. RMSE of A, B and C: 0.778, 0.997 and 0.503. NDCG at 10: 0.748, 0.947 and 0.947, against 0.751 for a random order, drawn as a dashed line. A has a lower error than B and an order no better than random.](images/rating-error-vs-ranking.svg)
+
 ### Workflow 3: Learning From What You Chose to Show
 
 Three banners with click rates 4%, 5% and 8%. An old policy showed banner 0 for 98% of 5,000 impressions and each other banner for 1%, so the logs hold only about 50 impressions of the best banner. Then three ways to continue for 15,000 more impressions, over 200 repeated runs:
@@ -678,6 +825,122 @@ random                          1,050           550                             
 ```
 
 The "greedy after logs" learner takes the estimates from the logs as truth and never tries anything else. With only about 50 impressions of banners 1 and 2, those estimates are noisy, and **in 26% of the runs the learner ended up preferring the wrong banner and never found out**. It lost 336 clicks of the 1,600 available. A learner that keeps trying the others 10% of the time found the best banner in every run and lost 248, **even though a tenth of its impressions were deliberate experiments**. The random policy shows the price of never using what you know (550 lost). This is the whole argument for treating "which action to take" as its own family of problems, with exploration built in, instead of as a classifier trained on logs.
+
+### Workflow 4: Clustering Has No Answer Key
+
+Framing a problem as "group these" removes the label that every supervised score depends on. The 1,797 handwritten digits of scikit-learn are clustered with k-means for k from 2 to 14 without showing it the digits. Three judgements follow: the **inertia** (what k-means itself minimizes), the **silhouette** (how much closer a sample is to its own cluster than to the next one; no labels needed), and the **adjusted Rand index** against the true digits, which exists here only because this data happens to be labelled.
+
+```python
+"""Clustering has no answer key. The 1,797 handwritten digits of scikit-learn (8x8 pixels), clustered with k-means for k from 2 to 14 without looking at the
+labels. Three ways to judge a clustering: the inertia (the sum of squared distances to the cluster centres, which k-means itself minimizes), the silhouette
+(how much closer a sample is to its own cluster than to the next one; it needs no labels), and the adjusted Rand index against the true digits (it needs labels,
+which a real clustering job does not have)."""
+import numpy as np
+from sklearn.cluster import KMeans
+from sklearn.datasets import load_digits
+from sklearn.metrics import adjusted_rand_score, silhouette_score
+
+X, y = load_digits(return_X_y=True)
+print(f"{X.shape[0]} images, {X.shape[1]} pixels each, {len(set(y))} true digits (not shown to k-means)")
+print(f"{'k':>3} {'inertia':>10} {'silhouette':>11} {'adjusted Rand':>14}")
+rows = []
+for k in range(2, 15):
+    model = KMeans(n_clusters=k, n_init=10, random_state=0).fit(X)
+    rows.append((k, model.inertia_, silhouette_score(X, model.labels_), adjusted_rand_score(y, model.labels_)))
+    print(f"{k:>3} {rows[-1][1]:>10,.0f} {rows[-1][2]:>11.3f} {rows[-1][3]:>14.3f}")
+falls = all(a[1] > b[1] for a, b in zip(rows, rows[1:]))
+print(f"\nthe inertia falls at every step: {falls}; it cannot choose k, because k = 1,797 would give 0")
+print(f"highest silhouette at k = {max(rows, key=lambda r: r[2])[0]} ({max(r[2] for r in rows):.3f}); highest agreement with the digits at k = {max(rows, key=lambda r: r[3])[0]} ({max(r[3] for r in rows):.3f})")
+```
+
+**Observed output (Python 3.13.14, NumPy 2.5.5, scikit-learn 1.10):**
+
+```text
+1797 images, 64 pixels each, 10 true digits (not shown to k-means)
+  k    inertia  silhouette  adjusted Rand
+  2  1,914,620       0.118          0.138
+  3  1,730,182       0.126          0.221
+  4  1,612,275       0.123          0.289
+  5  1,497,723       0.138          0.391
+  6  1,404,975       0.152          0.429
+  7  1,336,540       0.162          0.477
+  8  1,265,053       0.178          0.574
+  9  1,202,300       0.189          0.600
+ 10  1,165,189       0.183          0.666
+ 11  1,131,795       0.183          0.731
+ 12  1,112,363       0.185          0.650
+ 13  1,070,395       0.185          0.705
+ 14  1,043,525       0.188          0.701
+
+the inertia falls at every step: True; it cannot choose k, because k = 1,797 would give 0
+highest silhouette at k = 9 (0.189); highest agreement with the digits at k = 11 (0.731)
+```
+
+![Two charts over k from 2 to 14 for k-means on 1,797 digits. Left, the inertia falls at every step from 1,914,620 to 1,043,525. Right, the silhouette rises slowly from 0.118 to a highest 0.189 at k = 9 while the adjusted Rand index against the true digits rises from 0.138 to 0.731 at k = 11 and then wobbles.](images/kmeans-no-answer-key.svg)
+
+*The inertia has no elbow to read here, and the silhouette is small and flat compared with the agreement with the digits.*
+
+- **The inertia cannot choose k.** It falls at every step, and would reach 0 with one cluster per image.
+- **The silhouette, which needs no labels, is weak evidence:** it moves between 0.118 and 0.189 over the whole range and peaks at k = 9, while the digits themselves are 10 classes.
+- **The one judgement that looks right needs labels.** The agreement with the true digits peaks at k = 11 (0.731) and is not even highest at the true 10 (0.666). In a real job there is no such column, which is why a clustering has to be judged by whether the groups are useful and stable.
+
+### Workflow 5: A Few Labels Against None
+
+The lesson's fraud example had 12 confirmed cases. How much does a handful of labelled positives buy, compared with a detector that uses none? The breast-cancer samples are made rare on purpose: all 357 benign samples and 30 of the 212 malignant ones. A pool of 200 benign samples and up to 20 malignant ones is used for learning; 157 benign and 10 malignant samples are held back. An isolation forest (an unsupervised anomaly detector) sees the pool without its labels; a logistic regression sees the labels of 3, 12 or 20 malignant samples. Each is judged by the AUC on the held-back samples, over 30 random draws:
+
+```python
+"""Few labels, or none. The breast-cancer samples made rare on purpose, as in fraud: all 357 benign samples and only 30 of the 212 malignant ones (7.8% positive).
+Three ways to rank the samples that were not used to learn, judged by the area under the ROC curve (0.5 is chance): an unsupervised anomaly detector that never
+sees a label, a supervised model with 3 labelled malignant samples, and the same model with 12 and with 20."""
+import numpy as np
+from sklearn.datasets import load_breast_cancer
+from sklearn.ensemble import IsolationForest
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import roc_auc_score
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+X, y = load_breast_cancer(return_X_y=True)
+malignant, benign = np.flatnonzero(y == 0), np.flatnonzero(y == 1)
+DRAWS = 30
+results = {"unsupervised: isolation forest, no labels": [], "supervised, 3 malignant labels": [], "supervised, 12 malignant labels": [], "supervised, 20 malignant labels": []}
+for seed in range(DRAWS):
+    rng = np.random.default_rng(seed)
+    kept_malignant = rng.choice(malignant, 30, replace=False)
+    shuffled = rng.permutation(benign)
+    train_benign, test_benign = shuffled[:200], shuffled[200:]
+    test = np.concatenate([test_benign, kept_malignant[20:]])  # 157 benign and 10 malignant samples, never used to learn
+    forest = IsolationForest(random_state=seed).fit(X[np.concatenate([train_benign, kept_malignant[:20]])])  # sees samples, not labels
+    results["unsupervised: isolation forest, no labels"].append(roc_auc_score(y[test] == 0, -forest.score_samples(X[test])))
+    for n in (3, 12, 20):
+        train = np.concatenate([train_benign, kept_malignant[:n]])
+        model = make_pipeline(StandardScaler(), LogisticRegression(class_weight="balanced", max_iter=2000)).fit(X[train], y[train])
+        results[f"supervised, {n} malignant labels"].append(roc_auc_score(y[test] == 0, model.predict_proba(X[test])[:, 0]))
+print(f"{len(test_benign)} benign and {len(kept_malignant[20:])} malignant samples to judge on; learning pool of 200 benign samples and up to 20 malignant; {DRAWS} random draws")
+print(f"{'method':44} {'mean AUC':>9} {'std':>6} {'worst':>6}")
+for name, values in results.items():
+    print(f"{name:44} {np.mean(values):>9.3f} {np.std(values):>6.3f} {np.min(values):>6.3f}")
+```
+
+**Observed output (Python 3.13.14, NumPy 2.5.5, scikit-learn 1.10):**
+
+```text
+157 benign and 10 malignant samples to judge on; learning pool of 200 benign samples and up to 20 malignant; 30 random draws
+method                                        mean AUC    std  worst
+unsupervised: isolation forest, no labels        0.936  0.032  0.859
+supervised, 3 malignant labels                   0.987  0.021  0.909
+supervised, 12 malignant labels                  0.987  0.024  0.913
+supervised, 20 malignant labels                  0.988  0.018  0.943
+```
+
+![A bar chart of mean AUC over 30 draws on 167 judged samples, 10 of them malignant: 0.936 for an isolation forest that sees no labels, 0.987 with 3 malignant labels, 0.987 with 12 and 0.988 with 20. Whiskers show one standard deviation and triangles the worst draws: 0.859, 0.909, 0.913 and 0.943.](images/few-labels-auc.svg)
+
+*Bars are means over 30 draws; the triangles are the worst draw of each method.*
+
+- **No labels is a real option.** The unsupervised detector reaches 0.936 without ever seeing a diagnosis.
+- **A few labels help a lot here:** 3 malignant labels give 0.987. This data is unusually easy (Workflow 1 of Module 00 reached 0.958 accuracy on it), so do not expect the same from fraud.
+- **More labels help the worst case more than the mean.** The mean stays at 0.987-0.988 and the worst draw rises from 0.909 with 3 labels to 0.943 with 20.
+- **The judged set holds only 10 positives,** so one misordered pair moves an AUC by a visible step. The number of positives in the *judged* data is what limits how well any of this can be measured, which is why a model with 12 confirmed frauds can be built but not judged with confidence.
 
 ---
 
@@ -809,6 +1072,50 @@ What will be done with them, and how many people can be contacted (a ranking wit
 - [Netflix: "Goodbye Stars, Hello Thumbs" (5 April 2017)](https://about.netflix.com/en/news/goodbye-stars-hello-thumbs) — replacing stars with thumbs and the reported increase in ratings activity.
 - [Sutton and Barto, *Reinforcement Learning: An Introduction*, second edition (MIT Press, 2018)](http://incompleteideas.net/book/the-book-2nd.html) — the standard textbook for the bandit and reinforcement-learning families introduced here.
 - [scikit-learn: `ndcg_score`](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.ndcg_score.html) — the reference implementation of NDCG, including how it treats ties.
+- [Efron, Hastie, Johnstone and Tibshirani, "Least Angle Regression" (Annals of Statistics, 2004)](https://hastie.su.domains/Papers/LARS/LeastAngle_2002.pdf) — the source of the diabetes table used in the build-up and Workflow 1.
+- [UCI: Optical Recognition of Handwritten Digits](https://archive.ics.uci.edu/dataset/80/optical+recognition+of+handwritten+digits) — the origin of scikit-learn's 1,797 digit images (Workflows 1 and 4).
+- [UCI: Breast Cancer Wisconsin (Diagnostic)](https://archive.ics.uci.edu/dataset/17/breast+cancer+wisconsin+diagnostic) — the origin of the samples of Workflow 5 (Wolberg, Street and Mangasarian).
+- [scikit-learn: `IsolationForest`](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.IsolationForest.html) and [`silhouette_score`](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.silhouette_score.html) — the anomaly detector and the label-free clustering score of Workflows 4 and 5.
+- [scikit-learn: `roc_auc_score`](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.roc_auc_score.html) — the area under the ROC curve, which is the share of correctly ordered pairs used in the build-up.
+
+## Cheat Sheet
+
+> [!cheatsheet] Framing a problem: task, metric and baseline
+> ### The moves
+> - Ask four questions: the decision, the target, the unit and moment, the feedback.
+> - `roc_auc_score(high, score)` is the share of correctly ordered pairs.
+> - `ndcg_score(true[None, :], scores[None, :], k=10)` judges a ranked list.
+> - `KMeans(n_clusters=k, n_init=10, random_state=0)` groups with no labels.
+> - `IsolationForest(random_state=seed)` scores how unusual a sample is, with no labels.
+>
+> ### Decide
+> - The product is an ordered list: judge the order, not RMSE.
+> - Only the first k can be acted on: precision at k, with k the capacity.
+> - No labels: cluster or detect anomalies, and judge by usefulness.
+> - Outcomes of your own choices: bandit with exploration, not a classifier on logs.
+> - Binning a number: defend the threshold and compare with always-no.
+>
+> ### Numbers worth remembering
+> - Diabetes, 111 judged, 20 high: RMSE 70.5 / 143.6 / 56.5 / 117.9 for A to D.
+> - Pairs in the right order: 0.500, 0.707, 0.786, 0.786; first 11 hold 4, 5, 6, 6 high (random: 2.0).
+> - Top 25% cut: model accuracy 0.775 against 0.820 for always-no.
+> - Ratings, 12,000 judged: A has RMSE 0.778 and NDCG 0.748 (random 0.751).
+> - 1,797 digits: silhouette peaks at 0.189 (k = 9); agreement with digits at 0.731 (k = 11).
+> - Greedy after logs lost 336 clicks; 10% exploring lost 248.
+>
+> ### Traps
+> - A constant added to every score changes the error and no order.
+> - Equal scores keep list order: a "hit" can be luck.
+> - Inertia falls at every k: it cannot choose k.
+> - A model fitted to your own logs never learns about what it did not show (wrong banner in 26% of runs).
+> - Ten positives in the judged set make every AUC coarse.
+>
+> ### Before you ship
+> - [ ] The decision and its capacity are written down.
+> - [ ] The metric matches the product (order, top k, or number).
+> - [ ] A baseline is scored on the same data.
+> - [ ] The cut-off of any binned target is defended.
+> - [ ] The judged set has enough positives to read a difference.
 
 ## Next
 
