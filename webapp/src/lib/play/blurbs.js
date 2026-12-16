@@ -122,5 +122,6 @@ export const BLURBS = {
   'long-division': "Choose a division and step through binary long division: the divisor shifted left by k is tried for k from the highest to the lowest, a shifted divisor that fits in what is left is taken away and sets bit k of the answer, and what is left at the end is the remainder, with no multiplication or division used.",
   'fib-doubling': "Choose a Fibonacci number and step through finding it by halving n: the calls go down n, n halved, and so on to 0, and on the way back up each pair of Fibonacci numbers is made from the pair for half of its n with a product and a sum of squares, in about log2 of n calls.",
   'ols-fit-lab': "Drag the points of Anscombe's four datasets and watch the least-squares line, its squared errors and the two equations it must satisfy: the residuals sum to zero and are uncorrelated with x.",
+  'gd-contour-lab': "Run gradient descent on a line through the five points or the Engel households, with x in three different units, and watch the path across the loss contours, the step-size limit, and how many steps the condition number costs.",
   'gray-xor': "Choose a number of bits and step through the Gray code as i XOR i shifted right once: each code is shown in binary with its two parts, and the one bit that changed since the code before it is lit, which is the number of zeros at the end of i."
 };

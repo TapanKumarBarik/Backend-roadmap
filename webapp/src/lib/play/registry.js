@@ -474,6 +474,10 @@ export const PLAYS = {
   'ols-fit-lab': {
     kind: 'Playground',
     title: 'Fit a line through points you can move'
+  },
+  'gd-contour-lab': {
+    kind: 'Playground',
+    title: 'Walk downhill on the loss surface'
   }
 };
 

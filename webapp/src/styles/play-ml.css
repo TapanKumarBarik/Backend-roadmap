@@ -21,3 +21,21 @@
 #content .lec-play .mlfit__manual-box { display: grid; gap: 8px; justify-items: start; padding: 12px; border: 1px dashed var(--border-strong); margin-bottom: 12px; }
 #content .lec-play .mlfit__manual-box .hs-fields { width: 100%; }
 #content .lec-play .mlfit__heading { margin: 0; font: 700 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
+
+/* gradient-descent lab (widgets/gdContourLab.js): the loss surface as contours, the walk as a line */
+#content .lec-play .mlgd__svg { touch-action: none; cursor: crosshair; }
+#content .lec-play .mlgd__svg:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+#content .lec-play .mlgd__contour { fill: none; stroke: var(--border-strong); stroke-width: 1.4; }
+#content .lec-play .mlgd__contour--first { stroke: var(--fg-muted); stroke-width: 1.8; }
+#content .lec-play .mlgd__path { fill: none; stroke: var(--area); stroke-width: 2.2; stroke-linejoin: round; }
+#content .lec-play .mlgd__marks text { fill: var(--fg-muted); font: 600 12px var(--mono); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+#content .lec-play .mlgd__start { fill: var(--bg-raised); stroke: var(--fg); stroke-width: 2.5; }
+#content .lec-play .mlgd__end { fill: var(--area); stroke: var(--bg-raised); stroke-width: 2; }
+#content .lec-play .mlgd__min { fill: none; stroke: var(--danger); stroke-width: 3; stroke-linecap: round; }
+#content .lec-play .mlgd__axis { fill: var(--fg-muted); font: 600 12px var(--mono); }
+#content .lec-play .mlgd__note { fill: var(--fg-muted); font: 600 12px var(--mono); }
+#content .lec-play .mlgd__hint { margin: 0 0 8px; font-size: 13px; color: var(--fg-muted); }
+#content .lec-play .mlgd__eta { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; margin: 0 0 8px; }
+#content .lec-play .mlgd__eta label { display: grid; gap: 4px; flex: 1 1 260px; }
+#content .lec-play .mlgd__eta label span { font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .mlgd__eta label b { color: var(--fg); font-variant-numeric: tabular-nums; }

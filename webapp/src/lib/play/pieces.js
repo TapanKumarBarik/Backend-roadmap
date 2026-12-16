@@ -127,5 +127,6 @@ export const PIECES = {
   'long-division': () => import('./widgets/longDivision.js'),
   'fib-doubling': () => import('./widgets/fibDoubling.js'),
   'gray-xor': () => import('./widgets/grayXor.js'),
-  'ols-fit-lab': () => import('./widgets/olsFitLab.js')
+  'ols-fit-lab': () => import('./widgets/olsFitLab.js'),
+  'gd-contour-lab': () => import('./widgets/gdContourLab.js')
 };

@@ -1,6 +1,20 @@
 {
   "corrections": [
     {
+      "date": "2026-12-16",
+      "page": "ml/03-linear-models-and-svm/01-gradient-descent-for-linear-regression",
+      "title": "Gradient Descent and Conditioning for Linear Regression",
+      "wrong": "The lesson opened with an incident told as fact: in 2022 an ad-tech company's retraining job on a cluster, with a millisecond timestamp feature that nobody scaled, made no progress for two days and burned $85,000 of compute, with a timeline of times. It had no source, no company and no date, so it was an invented illustration presented as a real event. The lesson also said the Normal Equation cannot stream or run online, which is not true: X^T X and X^T y can be accumulated one row at a time in one pass, and the real limits are the O(d^2) memory and the O(d^3) solve. Its second drill gave 3,458 steps and a 494-fold cost for the badly scaled problem, but the numbers are 3,454 and 493 when the arithmetic is done. And it said that a constant step makes SGD wander in a limit cycle, when the iterates wander in a noise ball.",
+      "changed": "The invented incident is gone. The lesson now opens with five points you can walk by hand, then the same walk in other units, and every number in it comes from a program that was run, with the output shown: the real Longley data set (NIST publishes its correct coefficients to 15 digits), the diabetes data (442 patients) and the Engel households (235). The comparison of streaming the normal equation with streaming SGD was measured, and the drill numbers are recomputed. The SGD paragraph now says noise ball, and the lesson has a list of sources and checked links."
+    },
+    {
+      "date": "2026-12-16",
+      "page": "ml/03-linear-models-and-svm/00-ordinary-least-squares-and-normal-equation",
+      "title": "Ordinary Least Squares and the Normal Equation",
+      "wrong": "The lesson opened with an incident told as fact: in 2021 a real-estate pricing pipeline at a quantitative trading firm emitted the same area in square feet and in square metres, a naive matrix inversion produced weights of +14,200,000 and -152,847,000, and the firm submitted $18 million of errant bids before circuit breakers tripped, with a timeline of times. It had no source, no firm and no date, so it was an invented illustration presented as a real event.",
+      "changed": "The invented incident is replaced by a documented one: Longley's 1967 test of the least-squares programs of his day, on a small real data set whose correct coefficients NIST publishes to 15 digits. The lesson runs the normal equations and a QR solve on it and shows how many digits each gets right (7.4 and 13.0), in programs that were run, with the output printed."
+    },
+    {
       "date": "2026-11-13",
       "page": "genai/02-transformer-architecture/04-queries-keys-and-values",
       "title": "Queries, Keys, and Values",

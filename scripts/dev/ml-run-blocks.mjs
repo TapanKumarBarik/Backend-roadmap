@@ -11,6 +11,8 @@ const { context, page } = await openPage(browser, '/', { width: 1280, height: 10
 await answerApiInProcess(context, {});
 await page.goto(`${BASE}${lesson}`, { waitUntil: 'networkidle' });
 await page.locator('#content h2').first().waitFor();
+// the answers sit in closed <details> folds, whose buttons the role queries cannot see: open them first
+await page.evaluate(() => document.querySelectorAll('#content details').forEach((d) => d.setAttribute('open', '')));
 const blocks = page.locator('#content .codeblock').filter({ has: page.getByRole('button', { name: 'Run' }) });
 const count = await blocks.count();
 console.log('runnable blocks:', count);
@@ -20,18 +22,23 @@ for (let i = 0; i < count; i++) {
   const code = (await block.locator('pre').first().innerText()).replace(/\r/g, '');
   const started = Date.now();
   await block.getByRole('button', { name: 'Run' }).click();
-  await page.waitForFunction((idx) => {
-    const b = [...document.querySelectorAll('#content .codeblock')].filter((x) => [...x.querySelectorAll('button')].some((y) => /Run|Running|Stopped/.test(y.textContent)))[idx];
-    return b && !/Running/.test(b.innerText) && b.parentElement.innerText.length > 0 && /\n/.test(b.parentElement.querySelector('.cb-out, .run-output, output, pre + div')?.innerText || b.innerText + 'x\n');
-  }, i, { timeout: 60000 }).catch(() => {});
-  await page.waitForTimeout(2500);
+  // done when the button reads "Run" again (while it works it reads "Running…"); 60 s is far beyond the 10 s limit the page enforces
+  await page.waitForTimeout(300);
+  let finished = false;
+  for (let k = 0; k < 120; k++) {
+    const label = await block.evaluate((el) => [...el.querySelectorAll('button')].map((b) => b.textContent.trim()).join('|'));
+    if (!/Running/.test(label)) { finished = true; break; }
+    await page.waitForTimeout(500);
+  }
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
-  const all = await block.evaluate((el) => (el.parentElement?.innerText || '') + '\n' + el.innerText);
-  console.log(`--- block ${i}: starts "${code.slice(0, 70).replace(/\n/g, ' | ')}" (${seconds}s incl. 2.5s wait)`);
+  // the block's own text: the code, then "OUTPUT", then what the program printed; judge only the part after OUTPUT
+  const own = await block.evaluate((el) => el.innerText);
+  const printed = own.includes('OUTPUT') ? own.slice(own.indexOf('OUTPUT') + 6).replace(/^\s*Clear\s*/, '') : '';
+  console.log(`--- block ${i}: starts "${code.slice(0, 70).replace(/\n/g, ' | ')}" (${seconds}s, finished: ${finished}; the first run includes starting Python)`);
   const expected = expectedFiles[i] ? normalise(fs.readFileSync(expectedFiles[i], 'utf8')) : null;
-  if (expected) console.log('  whole expected output appears:', normalise(all).includes(expected));
-  else console.log('  page text after run (tail):', normalise(all).slice(-300).replace(/\n/g, ' | '));
-  console.log('  error text:', /Traceback|Stopped|Error/.test(all) ? 'YES' : 'no');
+  if (expected) console.log('  whole expected output appears:', normalise(printed).includes(expected));
+  else console.log('  printed (tail):', normalise(printed).slice(-300).replace(/\n/g, ' | '));
+  console.log('  traceback or stopped message:', /Traceback|Stopped|took too long|\bError:/.test(printed) ? 'YES' : 'no');
 }
 await context.close();
 await browser.close();

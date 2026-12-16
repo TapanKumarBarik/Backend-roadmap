@@ -865,6 +865,18 @@
       ]
     },
     {
+      "term": "Hessian",
+      "group": "ml",
+      "definition": "The matrix of second derivatives of a loss: how fast its slope changes in each direction. For the mean squared error of a linear model it is constant, and its largest eigenvalue sets the largest safe step size.",
+      "formula": "H = (2/n) X^T X",
+      "lesson": "ml/03-linear-models-and-svm/01-gradient-descent-for-linear-regression",
+      "related": [
+        "Gradient descent",
+        "Condition number",
+        "Learning rate"
+      ]
+    },
+    {
       "term": "Heteroscedasticity",
       "group": "stats",
       "definition": "Errors whose spread changes with the input, such as residuals that fan out as income grows. Least squares stays unbiased, but its standard errors and intervals are wrong.",
@@ -1019,6 +1031,17 @@
       ]
     },
     {
+      "term": "Learning-rate schedule",
+      "group": "ml",
+      "definition": "A rule that changes the step size during training, most often by shrinking it. A schedule such as eta_0 / (1 + a*t) satisfies the Robbins-Monro conditions and lets stochastic gradient descent keep improving instead of stopping at a noise floor.",
+      "formula": "eta_t = eta_0 / (1 + a t)",
+      "lesson": "ml/03-linear-models-and-svm/01-gradient-descent-for-linear-regression",
+      "related": [
+        "Learning rate",
+        "Stochastic gradient descent"
+      ]
+    },
+    {
       "term": "Leverage",
       "group": "ml",
       "definition": "How much a point's own target value pulls its fitted value, between 0 and 1. A point with leverage 1 is fitted exactly: the line is forced through it.",
@@ -1161,6 +1184,16 @@
       "related": [
         "Mean",
         "Outlier"
+      ]
+    },
+    {
+      "term": "Mini-batch",
+      "group": "ml",
+      "definition": "The handful of examples used for one step of stochastic gradient descent. A larger batch lowers the noise in the step roughly in proportion to its size, at the cost of reading more rows per step.",
+      "lesson": "ml/03-linear-models-and-svm/01-gradient-descent-for-linear-regression",
+      "related": [
+        "Stochastic gradient descent",
+        "Epoch"
       ]
     },
     {
@@ -1875,6 +1908,18 @@
       ]
     },
     {
+      "term": "Stochastic gradient descent",
+      "group": "ml",
+      "definition": "Gradient descent in which each step uses the gradient of one example or a small batch, not all the data. The step is noisy but its average is the true gradient, so data can stream in. A constant step size settles into a noise floor.",
+      "formula": "w <- w - eta * g_batch",
+      "lesson": "ml/03-linear-models-and-svm/01-gradient-descent-for-linear-regression",
+      "related": [
+        "Gradient descent",
+        "Mini-batch",
+        "Learning-rate schedule"
+      ]
+    },
+    {
       "term": "Supervised learning",
       "group": "ml",
       "definition": "Learning from examples that come with the right answer (the target), so the model can predict it for new inputs.",
@@ -2113,6 +2158,16 @@
       "lesson": "neural-networks/01-optimization-regularization-and-pytorch/01-weight-initialization-xavier-and-kaiming",
       "related": [
         "Vanishing gradient"
+      ]
+    },
+    {
+      "term": "Welford's algorithm",
+      "group": "ml",
+      "definition": "A way to keep the running mean and variance of a stream one value at a time, in constant memory and without the cancellation error of the textbook sum-of-squares formula. It is the core of a streaming standardiser.",
+      "lesson": "ml/03-linear-models-and-svm/01-gradient-descent-for-linear-regression",
+      "related": [
+        "Standardisation",
+        "Stochastic gradient descent"
       ]
     },
     {
