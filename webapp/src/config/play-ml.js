@@ -417,5 +417,158 @@ export const PLAY_ML = {
     xAxis: 'probability of malignant',
     callRight: 'called malignant to the right',
     summary: (per, share, t, bestT, bestCost, n) => `Counts are per ${per} people when ${share} of them are malignant: the recall and the false alarm rate measured on the ${n} real tumours are kept and the mix is changed. At a threshold of ${t} the cost is as shown; the cheapest threshold for this share and cost is ${bestT}, at ${bestCost}.`
+  },
+  m2chain: {
+    w1: 'Weight on mean radius, w1',
+    w2: 'Weight on mean texture, w2',
+    b: 'Bias, b',
+    bug: 'Plant the bug: flip the sign of the slope at z',
+    walk: 'Take 10 steps of 0.5 downhill',
+    label: 'The loss of one tumour as a function of w1, with the true tangent line at the current point and, when the bug is planted, the tangent the buggy gradient claims',
+    legend: 'Curve: the loss as w1 moves with w2 and b held. Solid line: the true slope (central differences). Dashed line: the slope the buggy gradient reports, drawn only when the bug is planted.',
+    xAxis: 'w1',
+    nodeHead: ['Node', 'Forward value', 'Slope of the loss, dL/dnode'],
+    rowZ: 'z = w1 x1 + w2 x2 + b',
+    rowP: 'p = sigmoid(z)',
+    rowL: 'L = -ln p',
+    paramHead: ['Parameter', 'Chain rule (backward pass)', 'Central difference'],
+    paramNames: ['dL/dw1', 'dL/dw2', 'dL/db'],
+    verdicts: { wrong: 'probably wrong (above 1e-2)', doubtful: 'uncomfortable (between 1e-4 and 1e-2)', fine: 'acceptable (between 1e-7 and 1e-4)', excellent: 'what a correct gradient in float64 looks like (1e-7 or less)' },
+    summary: (x1, x2, err, word) => `Tumour 0 of the breast cancer set, standardised features ${x1} and ${x2}, malignant. Largest relative error between the two gradients: ${err}, which is ${word}.`,
+    walked: (before, after) => `Ten steps of size 0.5 along the gradient shown moved the loss from ${before} to ${after}.`
+  },
+  bayestests: {
+    test: 'Test',
+    rate: 'Base rate: share of the people tested who are sick',
+    dataRate: '37.3% (as in the data)',
+    result: { null: 'not run', 1: 'positive', 0: 'negative' },
+    legend: 'The bar shows who has the chosen pattern of results among 10,000 people tested: red are sick, grey are healthy. The counts come from the 569 real tumours; only the base rate is changed.',
+    cells: ['Tumours with this pattern: malignant, benign', 'Posterior by counting', 'Posterior by multiplying ratios', 'Likelihood ratio counted', 'Likelihood ratio multiplied', 'Per 10,000 people with this pattern'],
+    barLabel: (sick, healthy) => `Among 10,000 people tested with this pattern of results, ${sick} are sick and ${healthy} are healthy`,
+    status: (s) => (!s.run
+      ? `No test run yet: the chance of being sick is the base rate, ${s.rate}.`
+      : `At a base rate of ${s.rate}, the chance of being sick is ${s.counted} by counting the ${s.n} tumours with this pattern and ${s.product} by multiplying likelihood ratios.${s.many ? ' Multiplying assumes the tests are independent given the diagnosis; here they are not, so the two can differ.' : ''}${s.noBenign ? ' No benign tumour had this pattern, so counting gives certainty, which a bigger sample would not.' : ''}`)
+  },
+  m2matrix: {
+    label: 'The unit square, the images of the two basis vectors and three irises under a 2 by 2 matrix',
+    entry: (n) => `Entry ${n}`,
+    presets: { identity: 'identity', lesson: 'the lesson matrix', stretch: 'stretch', rotate: 'rotate 30 degrees', shear: 'shear', project: 'project onto (1, 1)' },
+    view: 'Zoom to',
+    viewSquare: 'the unit square',
+    viewFlowers: 'the three irises',
+    legend: 'Amber: the unit square after the map. e1 and e2: where the two basis vectors go (the matrix columns). Dots (when zoomed out to the irises): the three flowers of the table, one per species.',
+    det: 'Determinant',
+    rank: 'Rank',
+    s1: 'Largest singular value',
+    s2: 'Smallest singular value',
+    columns: ['Flower', '(length, width) cm', 'After the matrix'],
+    verdict: {
+      keeps: (d) => `The determinant is ${d}: areas are multiplied by that factor and nothing is lost, so the map can be undone.`,
+      flips: (d) => `The determinant is ${d}: areas are multiplied by its size and the plane is flipped, like a mirror. Nothing is lost, so the map can be undone.`,
+      flat: (d) => `The determinant is ${d}: the square has collapsed onto a line. One direction is sent to zero, and two different inputs give the same output, so the map cannot be undone.`,
+      zero: () => 'Every input goes to the origin. The rank is 0.'
+    }
+  },
+  m2curve: {
+    a: 'Curvature along the first axis, lambda 1',
+    b: 'Curvature along the second axis, lambda 2',
+    angle: 'Turn the bowl',
+    pct: 'Step as a share of the safe limit 2 / lambda max',
+    presets: { bowl: 'Round bowl', valley: 'Narrow valley', tilted: 'Tilted valley', saddle: 'Saddle', ridge: 'Flat ridge' },
+    label: 'A square map of f(x) = one half x transpose H x, blue-green where it is above zero and red where it is below, with the path of gradient descent from the start point to the origin',
+    legend: 'Blue-green: f above zero. Red: f below zero. The ring is the start point, the filled dot the stationary point at the origin, the line the path of gradient descent with the step shown.',
+    cells: ['Hessian: row 1 / row 2', 'Eigenvalues (smallest, largest)', 'Stationary point', 'Condition number', 'Safe step below', 'Steps to shrink the distance 1000 times'],
+    kinds: { minimum: 'Minimum', maximum: 'Maximum', saddle: 'Saddle', flat: 'Flat in one direction' },
+    never: 'never',
+    pathNote: (n, escaped) => (escaped ? `After ${n} steps the path has left the map.` : `${n} steps drawn.`),
+    startNote: 'Start at (0.9, 0.9).',
+    summary: (kind, limit, best) => `${kind}. ` + (limit ? `Gradient descent is stable for a step below ${limit}` + (best ? `; the fixed step that contracts the slowest direction most is ${best}.` : ', and with a direction that curves downwards it still runs away along that direction.') : 'No direction curves upwards, so no step size keeps gradient descent from running away.')
+  },
+  mlemap: {
+    data: 'Data',
+    presets: { cold: 'Cold flights: 4 of 4', warm: 'Warm flights: 3 of 19', all: 'All flights: 7 of 23', own: 'Your own' },
+    trials: 'Trials n',
+    hits: 'Hits k',
+    priorMean: 'Prior mean',
+    strength: 'Prior strength (imaginary trials)',
+    flat: 'flat',
+    label: 'Likelihood, prior and posterior curves of a rate between 0 and 1, each scaled to a peak of 1',
+    legend: 'Teal: the likelihood of the data at each rate. Grey dashed: the prior. Red: the posterior, their product. The vertical lines mark the peaks: the maximum-likelihood estimate (MLE) and the maximum a posteriori estimate (MAP).',
+    xAxis: 'rate p',
+    mleTag: 'MLE',
+    mapTag: 'MAP',
+    legendLik: 'likelihood',
+    legendPrior: 'prior',
+    legendPost: 'posterior',
+    cells: ['Hits / trials', 'MLE', 'MAP (posterior mode)', 'Posterior mean', 'Prior worth'],
+    summary: (n, k, mle, map) => `${k} hits in ${n} trials: the likelihood peaks at ${mle} and the posterior at ${map}.`,
+    status: (s) => (s.n === 0
+      ? 'With no data the likelihood is flat and the posterior is just the prior.'
+      : s.flat
+        ? `A flat prior adds nothing, so the MAP (${s.map}) is the MLE (${s.mle}).`
+        : `The data alone say ${s.mle}; with the prior the posterior peaks at ${s.map}.${s.edge ? ' The MLE sits at the very edge, which no prior-free fit can step back from.' : ''}${s.same ? ' The prior and the data agree here.' : ''}`)
+  },
+  m2norm: {
+    label: 'A query vector q, two fixed candidates A and B and a third, C, set by an angle and a length',
+    angle: 'Angle of C',
+    length: 'Length of C',
+    legend: 'q = (4, 3). A = (8, 6) points the same way as q but is twice as long. B = (4, 2) points slightly differently and is close. C is yours.',
+    dot: 'Dot product q . C',
+    cosine: 'Cosine of q and C',
+    angleOut: 'Angle between q and C',
+    l2: 'L2 distance',
+    l1: 'L1 distance',
+    linf: 'L-infinity distance',
+    columns: ['Ranked by', 'First', 'Second', 'Third'],
+    rules: { euclid: 'smallest Euclidean distance', cosine: 'largest cosine', dot: 'largest dot product' },
+    agree: (id) => `Distance and angle agree: ${id} is first by both.`,
+    disagree: (a, b) => `They disagree: ${a} is nearest by distance and ${b} by angle. Cosine ignores length, so a long vector in the right direction wins it; distance punishes the length.`
+  },
+  letters: {
+    textLabel: 'Text to analyse',
+    presets: 'Try',
+    samples: {
+      English: 'Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do',
+      German: 'Als Gregor Samsa eines Morgens aus unruhigen Träumen erwachte, fand er sich in seinem Bett zu einem ungeheueren Ungeziefer verwandelt.',
+      French: "Phileas Fogg, esq., l'un des membres les plus singuliers et les plus remarqués du Reform-Club de Londres",
+      Spanish: 'En un lugar de la Mancha, de cuyo nombre no quiero acordarme, no ha mucho tiempo que vivía un hidalgo de los de lanza en astillero'
+    },
+    repeat: 'One letter',
+    uniform: 'Every letter once',
+    entropy: 'Entropy of your letters',
+    unit: 'bits per character',
+    columns: ['Model', 'Cross-entropy', 'KL'],
+    barsTitle: (name) => `Under the ${name} model (click a name above to change it), each letter's share of the KL divergence: bits per character, then your frequency against the model's. The table is in bits per character too.`,
+    space: 'space',
+    bitsShort: 'bits',
+    pq: (p, q) => `${(p * 100).toFixed(1)}% vs ${(q * 100).toFixed(1)}%`,
+    empty: 'Type some letters: only a to z are counted, accents are dropped and anything else becomes a space.',
+    status: (s) => `${s.n} characters, ${s.h} bits each by their own frequencies. The best-fitting model is ${s.best}: cross-entropy ${s.ce} bits, which is the entropy plus a KL divergence of ${s.kl}. Short texts are noisy: a few letters can match the wrong language.`
+  },
+  m2race: {
+    kappa: 'Condition number of the bowl',
+    angle: 'Turn the bowl',
+    lr: 'Adam learning rate',
+    presets: { aligned: 'Stretched along the axes', turned: 'The same bowl turned 30 degrees', round: 'Round bowl', sharp: 'Very stretched and turned' },
+    label: 'The loss of gradient descent, momentum and Adam as a share of the starting loss, on a logarithmic scale, against the number of steps',
+    legend: 'Lines: loss as a share of the starting loss on a log scale (grey: gradient descent with its best fixed step; green: momentum tuned by Polyak; red: Adam). The dashed line is the goal of one millionth. Lines that reach the bottom edge are at 1e-10 or lower.',
+    names: { gd: 'Gradient descent: steps to the goal', momentum: 'Momentum: steps to the goal', adam: 'Adam: steps to the goal' },
+    goal: 'goal 1e-6',
+    xAxis: 'steps',
+    never: (n) => `not within ${n}`,
+    summary: (kappa, step, beta, lr) => `Condition number ${kappa}. Gradient descent uses its best fixed step ${step}; momentum uses Polyak's tuned step and a momentum of ${beta}; Adam uses a learning rate of ${lr} and its usual 0.9 and 0.999. The start is (1, 0.5).`
+  },
+  m2svd: {
+    label: 'An 8 by 8 digit image next to its copy rebuilt from the first k terms of its singular value decomposition',
+    digit: 'Digit (the first image of each in the data)',
+    rank: 'Terms kept, k',
+    original: 'original',
+    copy: (k) => `rank ${k} copy`,
+    energy: 'Share of the image kept',
+    error: 'Relative error',
+    stored: 'Numbers stored',
+    legend: 'Darker means a higher grey level. The bars under the pictures are the 8 singular values; the amber ones are the terms in use. Relative error is the size of the difference divided by the size of the image.',
+    saves: (k, n) => `Rank ${k} stores ${n} numbers instead of 64: smaller than the image itself, at the error shown.`,
+    costs: (k, n) => `Rank ${k} stores ${n} numbers, more than the 64 of the image: for an image this small a low-rank copy is only worth it up to k = 3.`
   }
 };

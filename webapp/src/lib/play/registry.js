@@ -550,6 +550,42 @@ export const PLAYS = {
   'base-rate-lab': {
     kind: 'Playground',
     title: 'Move the threshold and the base rate on 569 real tumours'
+  },
+  'm2-chain-rule-lab': {
+    kind: 'Playground',
+    title: 'The chain rule on one tumour, checked by finite differences'
+  },
+  'bayes-tests-lab': {
+    kind: 'Playground',
+    title: 'Run three real tests on 569 tumours and watch the base rate move the posterior'
+  },
+  'm2-matrix-map-lab': {
+    kind: 'Playground',
+    title: 'What a 2 by 2 matrix does to the plane'
+  },
+  'm2-curvature-lab': {
+    kind: 'Playground',
+    title: 'Curvature of a bowl: Hessian, eigenvalues and the safe step'
+  },
+  'mle-map-curve': {
+    kind: 'Playground',
+    title: 'Pull a maximum-likelihood estimate with a prior: the likelihood and the posterior side by side'
+  },
+  'm2-norm-cosine-lab': {
+    kind: 'Playground',
+    title: 'Nearest by distance, nearest by angle'
+  },
+  'letter-entropy-lab': {
+    kind: 'Playground',
+    title: 'Type some text and see its entropy, cross-entropy and KL divergence under four languages'
+  },
+  'm2-optimizer-race-lab': {
+    kind: 'Playground',
+    title: 'Optimizer race: gradient descent, momentum and Adam on one bowl'
+  },
+  'm2-svd-rank-lab': {
+    kind: 'Playground',
+    title: 'Rebuild a digit from a few SVD terms'
   }
 };
 

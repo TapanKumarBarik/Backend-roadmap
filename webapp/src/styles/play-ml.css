@@ -219,3 +219,110 @@
 #content .lec-play .mlbr__label { fill: var(--fg-muted); font: 600 12px var(--mono); paint-order: stroke; stroke: var(--bg-raised); stroke-width: 4px; stroke-linejoin: round; }
 #content .lec-play .mlbr__control { margin: 0 0 8px; }
 #content .lec-play .mlbr__grid .mlfit__cell:first-child { grid-column: auto; }
+
+/* m2-chain-rule-lab: the loss against one weight, the tangent the gradient claims, and the table of nodes */
+#content .lec-play .mlcr__svg { max-height: 280px; height: auto; }
+#content .lec-play .mlcr__axis { stroke: var(--border-strong); stroke-width: 1.5; }
+#content .lec-play .mlcr__curve { fill: none; stroke: var(--fg-muted); stroke-width: 2.4; }
+#content .lec-play .mlcr__true { stroke: var(--area); stroke-width: 2.6; }
+#content .lec-play .mlcr__bad { stroke: var(--danger); stroke-width: 2.6; stroke-dasharray: 6 4; }
+#content .lec-play .mlcr__dot { fill: var(--fg); }
+#content .lec-play .mlcr__label { fill: var(--fg-muted); font: 600 12px var(--mono); paint-order: stroke; stroke: var(--bg-raised); stroke-width: 4px; stroke-linejoin: round; }
+#content .lec-play .mlcr__sliders { margin: 0 0 8px; }
+#content .lec-play .mlcr__bug { display: inline-flex; align-items: center; gap: 6px; font: 600 13px var(--mono); }
+
+/* bayes-tests-lab: a stacked bar of sick and healthy people with the chosen pattern of test results */
+#content .lec-play .mlbt__bar { display: flex; height: 26px; margin: 0 0 12px; background: var(--bg-sunken); border: 1px solid var(--border-subtle); overflow: hidden; }
+#content .lec-play .mlbt__sick { background: var(--danger); min-width: 1px; }
+#content .lec-play .mlbt__healthy { background: var(--fg-muted); opacity: .45; }
+#content .lec-play .mlbt__grid .mlfit__cell:first-child { grid-column: auto; }
+
+/* m2 matrix map lab */
+#content .lec-play .m2mm__axis { stroke: var(--fg-muted); stroke-width: 1.5; }
+#content .lec-play .m2mm__square { fill: color-mix(in srgb, var(--warn, #e9a053) 38%, transparent); stroke: var(--warn, #e9a053); stroke-width: 2.5; stroke-linejoin: round; }
+#content .lec-play .m2mm__e1 { stroke: var(--danger); stroke-width: 3; }
+#content .lec-play .m2mm__e2 { stroke: var(--area); stroke-width: 3; }
+#content .lec-play .m2mm__e1__dot { fill: var(--danger); }
+#content .lec-play .m2mm__e2__dot { fill: var(--area); }
+#content .lec-play .m2mm__flower { fill: var(--fg); stroke: var(--bg); stroke-width: 1.5; }
+#content .lec-play .m2mm__label { fill: var(--fg); font: 700 12px var(--mono); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
+#content .lec-play .m2mm__sliders label { flex: 1 1 110px; }
+
+/* m2-curvature-lab: a map of f(x) = 1/2 x^T H x and the path of gradient descent on it */
+#content .lec-play .mlcv__svg { max-height: 320px; height: auto; }
+#content .lec-play .mlcv__pos { fill: var(--area); }
+#content .lec-play .mlcv__neg { fill: var(--danger); }
+#content .lec-play .mlcv__frame { fill: none; stroke: var(--border-strong); stroke-width: 1.5; }
+#content .lec-play .mlcv__path { fill: none; stroke: var(--fg); stroke-width: 2; }
+#content .lec-play .mlcv__start { fill: none; stroke: var(--fg); stroke-width: 2; }
+#content .lec-play .mlcv__origin { fill: var(--fg); }
+#content .lec-play .mlcv__label { fill: var(--fg-muted); font: 600 12px var(--mono); paint-order: stroke; stroke: var(--bg-raised); stroke-width: 4px; stroke-linejoin: round; }
+#content .lec-play .mlcv__sliders { margin: 0 0 8px; }
+#content .lec-play .mlcv__grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+#content .lec-play .mlcv__grid .mlfit__cell:first-child { grid-column: auto; }
+
+/* mle-map-curve: three curves of a rate, with the MLE and MAP marked */
+#content .lec-play .mlmp__svg { max-height: 290px; height: auto; }
+#content .lec-play .mlmp__axis { stroke: var(--border-strong); stroke-width: 1.5; }
+#content .lec-play .mlmp__lik { fill: none; stroke: var(--area); stroke-width: 2.5; }
+#content .lec-play .mlmp__prior { fill: none; stroke: var(--fg-muted); stroke-width: 2; stroke-dasharray: 5 4; }
+#content .lec-play .mlmp__post { fill: none; stroke: var(--danger); stroke-width: 2.5; }
+#content .lec-play .mlmp__mle { stroke: var(--area); stroke-width: 1.5; stroke-dasharray: 2 3; }
+#content .lec-play .mlmp__map { stroke: var(--danger); stroke-width: 1.5; stroke-dasharray: 2 3; }
+#content .lec-play .mlmp__label, #content .lec-play .mlmp__tag { fill: var(--fg-muted); font: 600 12px var(--mono); paint-order: stroke; stroke: var(--bg-raised); stroke-width: 4px; stroke-linejoin: round; }
+#content .lec-play .mlmp__tag--mle { fill: var(--area); }
+#content .lec-play .mlmp__tag--map { fill: var(--danger); }
+#content .lec-play .mlmp__key--lik { fill: var(--area); }
+#content .lec-play .mlmp__key--prior { fill: var(--fg-muted); }
+#content .lec-play .mlmp__key--post { fill: var(--danger); }
+#content .lec-play .mlmp__ranges { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+#content .lec-play .mlmp__grid .mlfit__cell:first-child { grid-column: auto; }
+
+/* m2 norm and cosine lab */
+#content .lec-play .m2nc__q { stroke: var(--fg); stroke-width: 3; }
+#content .lec-play .m2nc__q__dot { fill: var(--fg); }
+#content .lec-play .m2nc__a { stroke: var(--area); stroke-width: 3; }
+#content .lec-play .m2nc__a__dot { fill: var(--area); }
+#content .lec-play .m2nc__b { stroke: var(--danger); stroke-width: 3; }
+#content .lec-play .m2nc__b__dot { fill: var(--danger); }
+#content .lec-play .m2nc__c { stroke: var(--warn, #e9a053); stroke-width: 3; }
+#content .lec-play .m2nc__c__dot { fill: var(--warn, #e9a053); }
+#content .lec-play .m2nc__label { fill: var(--fg); font: 700 13px var(--mono); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
+
+/* letter-entropy-lab: a text box, a table of four language models and the letters that cost the most */
+#content .lec-play .mllt__text { width: 100%; box-sizing: border-box; margin: 0 0 10px; padding: 8px 10px; font: 14px/1.5 var(--mono); color: var(--fg); background: var(--bg-sunken); border: 1px solid var(--border-subtle); resize: vertical; }
+#content .lec-play .mllt__cell { display: grid; gap: 2px; padding: 8px 10px; background: var(--bg-sunken); border: 1px solid var(--border-subtle); }
+#content .lec-play .mllt__cell span { font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .mllt__cell b { font: 800 16px var(--mono); font-variant-numeric: tabular-nums; color: var(--fg); }
+#content .lec-play .mllt__grid { grid-template-columns: 1fr; }
+#content .lec-play .mllt__table td { font-variant-numeric: tabular-nums; }
+#content .lec-play .mllt__best th, #content .lec-play .mllt__best td { background: var(--bg-sunken); font-weight: 700; }
+#content .lec-play .mllt__bars { display: grid; gap: 6px; margin: 0 0 12px; }
+#content .lec-play .mllt__bar { display: grid; grid-template-columns: 52px 1fr minmax(120px, auto); gap: 8px; align-items: center; font: 12px var(--mono); }
+#content .lec-play .mllt__ch { font-weight: 800; color: var(--fg); }
+#content .lec-play .mllt__track { height: 10px; background: var(--bg-sunken); border: 1px solid var(--border-subtle); }
+#content .lec-play .mllt__fill { display: block; height: 100%; background: var(--danger); }
+#content .lec-play .mllt__fill--neg { background: var(--fg-muted); opacity: .6; }
+#content .lec-play .mllt__val small { color: var(--fg-muted); font-size: 11px; display: block; }
+
+/* m2-optimizer-race-lab: loss shares of three optimisers on one bowl, log scale */
+#content .lec-play .mlor__svg { max-height: 300px; height: auto; }
+#content .lec-play .mlor__axis { stroke: var(--border-strong); stroke-width: 1.5; }
+#content .lec-play .mlor__rule { stroke: var(--border-subtle); stroke-width: 1; }
+#content .lec-play .mlor__goal { stroke: var(--fg-muted); stroke-width: 1.4; stroke-dasharray: 5 4; }
+#content .lec-play .mlor__line { fill: none; stroke-width: 2.4; stroke-linejoin: round; }
+#content .lec-play .mlor__gd { stroke: var(--fg-muted); }
+#content .lec-play .mlor__momentum { stroke: var(--area); }
+#content .lec-play .mlor__adam { stroke: var(--danger); }
+#content .lec-play .mlor__label { fill: var(--fg-muted); font: 600 12px var(--mono); paint-order: stroke; stroke: var(--bg-raised); stroke-width: 4px; stroke-linejoin: round; }
+#content .lec-play .mlor__sliders { margin: 0 0 8px; }
+#content .lec-play div.mlor__grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+#content .lec-play div.mlor__grid .mlfit__cell:first-child { grid-column: auto; }
+
+/* m2 svd rank lab */
+#content .lec-play .m2sv__cell { fill: var(--fg); }
+#content .lec-play .m2sv__copy .m2sv__cell { fill: var(--area); }
+#content .lec-play .m2sv__label { fill: var(--fg-muted); font: 700 12px var(--mono); }
+#content .lec-play .m2sv__bar { fill: var(--border-strong, #8a9099); }
+#content .lec-play .m2sv__bar--on { fill: var(--warn, #e9a053); }
+#content .lec-play .m2sv__svg { max-height: 300px; }

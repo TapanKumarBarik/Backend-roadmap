@@ -1,6 +1,62 @@
 {
   "corrections": [
     {
+      "date": "2026-12-17",
+      "page": "ml/02-math-for-machine-learning/08-information-theory-entropy-kl-and-cross-entropy",
+      "title": "Information Theory: Entropy, KL, and Cross-Entropy",
+      "wrong": "The lesson told a \"2021 speech-synthesis company\" and a \"2022 autonomous-vehicle trajectory forecaster\" as fact; both were invented. The typed outputs also differed from real runs (0.7121 and 1.7753 against 0.7218 and 1.9296; correlation 0.0018 against -0.0173; mutual information 2.5067 against 2.8321).",
+      "changed": "The invented cases are removed. The hook is Shannon 1951 (from the paper), and the numbers are replaced by captured runs."
+    },
+    {
+      "date": "2026-12-17",
+      "page": "ml/02-math-for-machine-learning/07-maximum-likelihood-and-map-estimation",
+      "title": "Maximum Likelihood and MAP Estimation",
+      "wrong": "The lesson told a \"2018 ad-tech bidding platform\" incident (12 ms to 2,000 ms, $140,000) as fact; it was invented. It described the Hauck-Donner effect wrongly, said lasso \"recovered the exact sparsity pattern (15 zero weights)\" when the true model has 16 zeros, and implied MAP lowered test error when in the real run plain maximum likelihood had the lowest test MSE (0.2909 against ridge 0.3768 and lasso 0.3346). A drill claimed a condition number of 2,000 amplifies a 0.1% error 2,000 times, which is only a worst-case bound.",
+      "changed": "The invented incident is replaced by the Challenger O-ring data from UCI. The wrong claims are removed or reworded, and every number is from a captured run."
+    },
+    {
+      "date": "2026-12-17",
+      "page": "ml/02-math-for-machine-learning/06-probability-distributions-and-bayes-theorem",
+      "title": "Probability Distributions and Bayes Theorem",
+      "wrong": "The lesson told a \"multinational payments processor\" fraud outage, with dollar figures and 14% churn, as fact; it had no source. The \"Verified Terminal Output\" was not what the code prints.",
+      "changed": "The invented case is removed. The hook is the real Casscells 1978 and Manrai 2014 studies of how doctors read a positive test, and all output is captured from real runs."
+    },
+    {
+      "date": "2026-12-17",
+      "page": "ml/02-math-for-machine-learning/05-gradient-descent-sgd-momentum-and-adam",
+      "title": "Gradient Descent: SGD, Momentum, and Adam",
+      "wrong": "The lesson told a \"Transformer reproduction outage\" ($120,000, 64 V100s, 3.8 points) and a \"2019 teams lost 2-4%\" story as fact, with no sources. The bias-correction pitfall said the first step is 31.6 times too large, but the real ratio is 3.16. It also called epsilon inside the square root a bug, though both placements are in use.",
+      "changed": "The invented stories are removed, the ratio is corrected to 3.16, and the epsilon claim is withdrawn. The hook is now Reddi et al. (ICLR 2018) and Loshchilov and Hutter (ICLR 2019), with the counter-example reproduced in a program."
+    },
+    {
+      "date": "2026-12-17",
+      "page": "ml/02-math-for-machine-learning/04-gradients-jacobians-and-hessians",
+      "title": "Gradients, Jacobians, and Hessians",
+      "wrong": "The lesson told a real-time-bidding incident (condition number about 1e7, 36 hours, lost revenue) as fact, with no source. It stated that almost all critical points are saddles as if proven, and a drill gave a wrong equality case (a step of 0.02 neither diverges nor converges). The typed terminal output did not match a real run.",
+      "changed": "The incident is removed; the saddle claim is labelled a heuristic, the drill is corrected, and the output is now captured from a real run."
+    },
+    {
+      "date": "2026-12-17",
+      "page": "ml/02-math-for-machine-learning/03-derivatives-partial-derivatives-and-chain-rule",
+      "title": "Derivatives, Partial Derivatives, and the Chain Rule",
+      "wrong": "The lesson told a 2022 InfoNCE sign-flip story ($64,000, 256 GPUs, NDCG 0.78 to 0.02) as fact, with no source. Its pitfalls table gave the finite-difference step as sqrt(epsilon) about 1e-5, but for a central difference it is epsilon^(1/3) (about 7e-6 in float64, 6e-3 in float32). A \"days per step\" claim had no basis, and exercise 1 had an arithmetic slip (6.988451 is really 6.988537).",
+      "changed": "The invented story is removed; the hook is the real CS231n gradient-check notes, and the planted bug is labelled as not a reported incident. The step-size table and exercise are corrected."
+    },
+    {
+      "date": "2026-12-17",
+      "page": "ml/02-math-for-machine-learning/02-eigenvalues-eigenvectors-and-svd",
+      "title": "Eigenvalues, Eigenvectors, and SVD",
+      "wrong": "The lesson told an \"August 2007 Quant Meltdown\" (covariance condition number about 1e16, +$450M long and -$450M short, over $5B lost in 72 hours) as fact, with no source; the whole portfolio-crash section was invented. It also said LoRA \"reduces VRAM overhead by over 80% with virtually zero loss in model accuracy\", which the LoRA paper does not say.",
+      "changed": "The hook is now PageRank (facts checked in the Brin and Page paper) and LoRA quoted from its abstract (10,000x fewer trainable parameters, 3x less GPU memory). The invented section is removed."
+    },
+    {
+      "date": "2026-12-17",
+      "page": "ml/02-math-for-machine-learning/01-norms-dot-products-and-cosine-similarity",
+      "title": "Norms, Dot Products, and Cosine Similarity",
+      "wrong": "The lesson told a \"November 2021 e-commerce flash-sale outage\" (14,200 zero vectors, 42 minutes, $1.8M lost) as fact; it had no source and was invented, as was a \"zero-vector NaN cascade\" timeline. An exercise also said float32 [1e-20, 1e-20] underflows to 0 and that np.linalg.norm prevents underflow. Both are false: 1e-40 is a valid subnormal float32, and np.linalg.norm does not rescale (two 1e-25 entries gave 0.0, two 1e25 entries gave inf), while math.hypot was right in all three cases.",
+      "changed": "The invented incidents are gone. The hook is now the real Beyer et al. 1999 and Aggarwal et al. 2001 papers on distance concentration, and the underflow exercise shows the measured results."
+    },
+    {
       "date": "2026-12-16",
       "page": "ml/01-ml-foundations-and-evaluation/07-capstone-end-to-end-baseline-pipeline",
       "title": "Capstone: End-to-End Baseline ML Pipeline",

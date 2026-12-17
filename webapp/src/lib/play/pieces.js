@@ -146,5 +146,14 @@ export const PIECES = {
   'bias-variance-lab': () => import('./widgets/biasVarianceLab.js'),
   'baseline-decisions-lab': () => import('./widgets/baselineLab.js'),
   'leak-lab': () => import('./widgets/leakLab.js'),
-  'base-rate-lab': () => import('./widgets/baseRateLab.js')
+  'base-rate-lab': () => import('./widgets/baseRateLab.js'),
+  'm2-chain-rule-lab': () => import('./widgets/mathChainRuleLab.js'),
+  'bayes-tests-lab': () => import('./widgets/bayesTestsLab.js'),
+  'm2-matrix-map-lab': () => import('./widgets/mathMatrixMapLab.js'),
+  'm2-curvature-lab': () => import('./widgets/mathCurvatureLab.js'),
+  'mle-map-curve': () => import('./widgets/mleMapLab.js'),
+  'm2-norm-cosine-lab': () => import('./widgets/mathNormCosineLab.js'),
+  'letter-entropy-lab': () => import('./widgets/letterEntropyLab.js'),
+  'm2-optimizer-race-lab': () => import('./widgets/mathOptimizerRaceLab.js'),
+  'm2-svd-rank-lab': () => import('./widgets/mathSvdRankLab.js')
 };

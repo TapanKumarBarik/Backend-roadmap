@@ -29,10 +29,20 @@ const compact = {
   '04-bias-variance-tradeoff-underfitting-overfitting': 'Bias, variance, learning curves',
   '05-evaluation-metrics-regression-and-classification': 'Evaluation metrics',
   '06-probability-calibration-and-error-analysis': 'Calibration and error analysis',
-  '07-capstone-end-to-end-baseline-pipeline': 'Capstone · Baseline pipeline'
+  '07-capstone-end-to-end-baseline-pipeline': 'Capstone · Baseline pipeline',
+  '00-vectors-matrices-and-linear-transformations': 'Vectors and matrices',
+  '01-norms-dot-products-and-cosine-similarity': 'Norms and cosine similarity',
+  '02-eigenvalues-eigenvectors-and-svd': 'Eigenvectors and SVD',
+  '03-derivatives-partial-derivatives-and-chain-rule': 'Derivatives and the chain rule',
+  '04-gradients-jacobians-and-hessians': 'Gradients and Hessians',
+  '05-gradient-descent-sgd-momentum-and-adam': 'Gradient descent and Adam',
+  '06-probability-distributions-and-bayes-theorem': 'Probability and Bayes',
+  '07-maximum-likelihood-and-map-estimation': 'MLE and MAP',
+  '08-information-theory-entropy-kl-and-cross-entropy': 'Entropy and KL divergence',
+  '09-capstone-gradient-descent-from-scratch': 'Capstone · Gradient descent'
 };
 
 export function compactLessonLabel(file) {
-  if (!file?.startsWith('ml/01-ml-foundations-and-evaluation/')) return null;
+  if (!file?.startsWith('ml/01-ml-foundations-and-evaluation/') && !file?.startsWith('ml/02-math-for-machine-learning/')) return null;
   return compact[file.split('/')[2]] || null;
 }

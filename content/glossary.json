@@ -70,6 +70,26 @@
       ]
     },
     {
+      "term": "Adam",
+      "group": "ml",
+      "definition": "An optimiser that scales each parameter's step by a running average of its gradient and the root of a running average of its squared gradient.",
+      "lesson": "ml/02-math-for-machine-learning/05-gradient-descent-sgd-momentum-and-adam",
+      "related": [
+        "Momentum",
+        "AdamW"
+      ]
+    },
+    {
+      "term": "AdamW",
+      "group": "ml",
+      "definition": "Adam with weight decay applied directly to the weights instead of being added to the gradient, so the decay is not rescaled by the gradient size.",
+      "lesson": "ml/02-math-for-machine-learning/05-gradient-descent-sgd-momentum-and-adam",
+      "related": [
+        "Adam",
+        "Learning rate"
+      ]
+    },
+    {
       "term": "Advanced indexing",
       "group": "data",
       "definition": "Indexing a NumPy array with an array of integers or booleans instead of slices. It always returns a copy, unlike a basic slice, which is a view, so two indexing steps on the left of an assignment write into a temporary.",
@@ -392,6 +412,16 @@
       ]
     },
     {
+      "term": "Chain rule",
+      "group": "ml",
+      "definition": "The derivative of a composition is the product of the local slopes along the path; when paths split and rejoin, their contributions add.",
+      "lesson": "ml/02-math-for-machine-learning/03-derivatives-partial-derivatives-and-chain-rule",
+      "related": [
+        "Backpropagation",
+        "Gradient check"
+      ]
+    },
+    {
       "term": "Chunking",
       "group": "genai",
       "definition": "Splitting documents into pieces small enough to embed and retrieve. Where the cuts fall changes what a search can find.",
@@ -427,6 +457,26 @@
       "lesson": "ml/08-recommender-systems-and-ranking/02-collaborative-filtering-user-and-item-knn",
       "related": [
         "Recommender system"
+      ]
+    },
+    {
+      "term": "Complete separation",
+      "group": "stats",
+      "definition": "When a feature splits the two classes with no overlap, logistic regression's likelihood has no maximum: the weight can grow forever. A prior or a penalty supplies a finite answer.",
+      "lesson": "ml/02-math-for-machine-learning/07-maximum-likelihood-and-map-estimation",
+      "related": [
+        "Maximum likelihood estimate",
+        "Maximum a posteriori estimate"
+      ]
+    },
+    {
+      "term": "Computation graph",
+      "group": "ml",
+      "definition": "A directed graph of the operations that turn parameters into a loss; the backward pass walks it in reverse, multiplying slopes along edges.",
+      "lesson": "ml/02-math-for-machine-learning/03-derivatives-partial-derivatives-and-chain-rule",
+      "related": [
+        "Chain rule",
+        "Backpropagation"
       ]
     },
     {
@@ -516,6 +566,16 @@
       "related": [
         "Stride",
         "Cache line"
+      ]
+    },
+    {
+      "term": "Convex function",
+      "group": "ml",
+      "definition": "A function whose Hessian is positive semi-definite everywhere, so any point with zero gradient is a global minimum.",
+      "lesson": "ml/02-math-for-machine-learning/04-gradients-jacobians-and-hessians",
+      "related": [
+        "Hessian",
+        "Condition number"
       ]
     },
     {
@@ -689,12 +749,31 @@
       ]
     },
     {
+      "term": "Determinant",
+      "group": "ml",
+      "definition": "For a square matrix, the factor by which it multiplies areas or volumes, negative if it flips orientation. A determinant of 0 means a direction is flattened and the matrix has no inverse.",
+      "lesson": "ml/02-math-for-machine-learning/00-vectors-matrices-and-linear-transformations",
+      "related": [
+        "Matrix rank",
+        "Null space"
+      ]
+    },
+    {
       "term": "Diffusion model",
       "group": "dl",
       "definition": "A generative model trained to remove noise step by step. Generating starts from pure noise and cleans it up into an image.",
       "lesson": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/06-diffusion-models-forward-noise-and-reverse-denoising",
       "related": [
         "GAN"
+      ]
+    },
+    {
+      "term": "Distance concentration",
+      "group": "ml",
+      "definition": "In many dimensions the nearest and the farthest point from a query are almost equally far, so the relative contrast (farthest minus nearest, over nearest) shrinks and nearest neighbours carry less meaning.",
+      "lesson": "ml/02-math-for-machine-learning/01-norms-dot-products-and-cosine-similarity",
+      "related": [
+        "Cosine similarity"
       ]
     },
     {
@@ -705,6 +784,16 @@
       "related": [
         "Normal distribution",
         "Random variable"
+      ]
+    },
+    {
+      "term": "Dot product",
+      "group": "ml",
+      "definition": "The sum of products of matching entries, u . v = |u| |v| cos(theta). It grows with both the lengths and the alignment of the two vectors, and is 0 for perpendicular vectors.",
+      "lesson": "ml/02-math-for-machine-learning/01-norms-dot-products-and-cosine-similarity",
+      "related": [
+        "Norm",
+        "Cosine similarity"
       ]
     },
     {
@@ -773,6 +862,16 @@
       "related": [
         "Statistical power",
         "Confidence interval"
+      ]
+    },
+    {
+      "term": "Eigenvector",
+      "group": "ml",
+      "definition": "A direction a square matrix only stretches: Av = lambda v. The eigenvalue lambda is the stretch factor. For a covariance matrix they are the principal directions and the variance along each.",
+      "lesson": "ml/02-math-for-machine-learning/02-eigenvalues-eigenvectors-and-svd",
+      "related": [
+        "PCA",
+        "Singular value decomposition"
       ]
     },
     {
@@ -994,6 +1093,16 @@
       ]
     },
     {
+      "term": "Gradient check",
+      "group": "ml",
+      "definition": "A test that compares a hand-written gradient with central finite differences and fails when their relative error is large.",
+      "lesson": "ml/02-math-for-machine-learning/03-derivatives-partial-derivatives-and-chain-rule",
+      "related": [
+        "Chain rule",
+        "Backpropagation"
+      ]
+    },
+    {
       "term": "Gradient descent",
       "group": "ml",
       "definition": "Training by repeatedly moving the parameters a small step in the direction that lowers the loss the fastest.",
@@ -1131,6 +1240,16 @@
       "related": [
         "Calibration",
         "Platt scaling"
+      ]
+    },
+    {
+      "term": "Jacobian",
+      "group": "ml",
+      "definition": "The matrix of all first partial derivatives of a vector-valued function; it is the best linear approximation of the function near a point.",
+      "lesson": "ml/02-math-for-machine-learning/04-gradients-jacobians-and-hessians",
+      "related": [
+        "Hessian",
+        "Chain rule"
       ]
     },
     {
@@ -1315,6 +1434,26 @@
       ]
     },
     {
+      "term": "Likelihood ratio",
+      "group": "stats",
+      "definition": "How much more likely a test result is in sick people than in healthy ones. Posterior odds are prior odds times this ratio, which is why the base rate keeps its say.",
+      "lesson": "ml/02-math-for-machine-learning/06-probability-distributions-and-bayes-theorem",
+      "related": [
+        "Bayes' theorem",
+        "Base rate"
+      ]
+    },
+    {
+      "term": "Linear map",
+      "group": "ml",
+      "definition": "A function that respects sums and scaling: T(au + bv) = aT(u) + bT(v). It is fixed by where it sends the basis vectors, and those images are the columns of its matrix.",
+      "lesson": "ml/02-math-for-machine-learning/00-vectors-matrices-and-linear-transformations",
+      "related": [
+        "Determinant",
+        "Matrix rank"
+      ]
+    },
+    {
       "term": "Linear regression",
       "group": "ml",
       "definition": "A model that predicts a number as a weighted sum of the features plus a constant, with weights chosen to minimise squared error.",
@@ -1384,6 +1523,16 @@
       ]
     },
     {
+      "term": "Low-rank approximation",
+      "group": "ml",
+      "definition": "A copy of a matrix built from its k largest singular-value terms, stored with k(m + n + 1) numbers instead of mn. By Eckart-Young no other rank-k matrix is closer.",
+      "lesson": "ml/02-math-for-machine-learning/02-eigenvalues-eigenvectors-and-svd",
+      "related": [
+        "Singular value decomposition",
+        "PCA"
+      ]
+    },
+    {
       "term": "Macro, micro and weighted average",
       "group": "eval",
       "definition": "Ways to combine per-class scores: macro averages the classes equally, micro pools all the counts, weighted averages by class size. A rare class moves macro most and weighted least.",
@@ -1412,6 +1561,36 @@
       "related": [
         "Standard error",
         "Confidence interval"
+      ]
+    },
+    {
+      "term": "Matrix rank",
+      "group": "ml",
+      "definition": "The number of independent directions in a matrix's output, the dimension of its column space. A feature table with rank below its number of columns has a column that is a combination of the others.",
+      "lesson": "ml/02-math-for-machine-learning/00-vectors-matrices-and-linear-transformations",
+      "related": [
+        "Null space",
+        "Multicollinearity"
+      ]
+    },
+    {
+      "term": "Maximum a posteriori estimate",
+      "group": "stats",
+      "definition": "The parameter value at the peak of the posterior, the likelihood times the prior. It is the maximum likelihood estimate pulled towards what the prior believed, and the pull fades as data grows.",
+      "lesson": "ml/02-math-for-machine-learning/07-maximum-likelihood-and-map-estimation",
+      "related": [
+        "Maximum likelihood estimate",
+        "Prior and posterior"
+      ]
+    },
+    {
+      "term": "Maximum likelihood estimate",
+      "group": "stats",
+      "definition": "The parameter value that makes the observed data most probable. With 4 successes in 4 trials it is a probability of 1, which shows why small samples need care.",
+      "lesson": "ml/02-math-for-machine-learning/07-maximum-likelihood-and-map-estimation",
+      "related": [
+        "Maximum a posteriori estimate",
+        "Prior and posterior"
       ]
     },
     {
@@ -1528,6 +1707,16 @@
       ]
     },
     {
+      "term": "Momentum",
+      "group": "ml",
+      "definition": "An optimiser that adds a decaying sum of past gradients to each step, so steps keep going along a steady direction and cancel across a zigzag.",
+      "lesson": "ml/02-math-for-machine-learning/05-gradient-descent-sgd-momentum-and-adam",
+      "related": [
+        "Gradient descent",
+        "Adam"
+      ]
+    },
+    {
       "term": "Multi-armed bandit",
       "group": "ml",
       "definition": "Choosing among options (ads, headlines) while learning which is best, balancing trying new ones against using the best so far.",
@@ -1559,6 +1748,16 @@
       ]
     },
     {
+      "term": "Natural frequencies",
+      "group": "stats",
+      "definition": "Probabilities restated as counts of people, such as 1 sick and 50 healthy among 1,000 who test positive. Counts make Bayes' rule easier to apply correctly than percentages do.",
+      "lesson": "ml/02-math-for-machine-learning/06-probability-distributions-and-bayes-theorem",
+      "related": [
+        "Bayes' theorem",
+        "Base rate"
+      ]
+    },
+    {
       "term": "NDCG",
       "group": "eval",
       "definition": "A score for a ranked list that rewards putting the most relevant items near the top, with each rank discounted by a logarithm.",
@@ -1585,6 +1784,16 @@
       "lesson": "ml/11-probability-and-statistics-for-ml/00-from-samples-to-populations",
       "related": [
         "Selection bias"
+      ]
+    },
+    {
+      "term": "Norm",
+      "group": "ml",
+      "definition": "A function that gives a vector a length: never negative, zero only for the zero vector, scaled by |c| when the vector is scaled by c, and obeying the triangle inequality. L1, L2 and L-infinity are the common ones.",
+      "lesson": "ml/02-math-for-machine-learning/01-norms-dot-products-and-cosine-similarity",
+      "related": [
+        "Cosine similarity",
+        "Dot product"
       ]
     },
     {
@@ -1626,6 +1835,16 @@
       "related": [
         "p-value",
         "Type I error"
+      ]
+    },
+    {
+      "term": "Null space",
+      "group": "ml",
+      "definition": "Every input x with Ax = 0. Two inputs that differ by a vector in the null space give the same output, so no computation on the output can tell them apart.",
+      "lesson": "ml/02-math-for-machine-learning/00-vectors-matrices-and-linear-transformations",
+      "related": [
+        "Matrix rank",
+        "Determinant"
       ]
     },
     {
@@ -1793,6 +2012,15 @@
       "related": [
         "Sample",
         "Sampling frame"
+      ]
+    },
+    {
+      "term": "Power iteration",
+      "group": "ml",
+      "definition": "Repeatedly multiply a vector by a matrix and rescale it to length 1. It converges to the eigenvector of the largest eigenvalue, at a speed set by the ratio of the first two eigenvalues.",
+      "lesson": "ml/02-math-for-machine-learning/02-eigenvalues-eigenvectors-and-svd",
+      "related": [
+        "Eigenvector"
       ]
     },
     {
@@ -2105,6 +2333,16 @@
       ]
     },
     {
+      "term": "Saddle point",
+      "group": "ml",
+      "definition": "A point where the gradient is zero but the Hessian has both positive and negative eigenvalues: a minimum in some directions and a maximum in others.",
+      "lesson": "ml/02-math-for-machine-learning/04-gradients-jacobians-and-hessians",
+      "related": [
+        "Hessian",
+        "Gradient descent"
+      ]
+    },
+    {
       "term": "Sample",
       "group": "stats",
       "definition": "The part of a population you actually measured. An estimate from a sample speaks for the group it was drawn from, which may not be the whole population.",
@@ -2208,6 +2446,17 @@
       "related": [
         "p-value",
         "Type I error"
+      ]
+    },
+    {
+      "term": "Singular value decomposition",
+      "group": "ml",
+      "definition": "Any matrix as A = U S V^T: rotate, stretch each axis by a singular value, rotate again. Truncating to the largest k singular values gives the best rank-k approximation.",
+      "lesson": "ml/02-math-for-machine-learning/02-eigenvalues-eigenvectors-and-svd",
+      "related": [
+        "Low-rank approximation",
+        "PCA",
+        "Condition number"
       ]
     },
     {

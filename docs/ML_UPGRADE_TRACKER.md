@@ -8,7 +8,7 @@ Scope: every module of the ML course (`content/ml/`, 15 tracks, 142 modules: 114
 
 ## Summary
 
-Modernized: **20** of 142 (track 00: 10 of 11; track 01: 8 of 8; 00/00 is being rewritten by another session). Old written lessons: 94. Placeholders: 28.
+Modernized: **29** of 142 (track 00: 10 of 11; track 01: 8 of 8; track 02: 9 of 10; 00/00 is being rewritten by another session). Old written lessons: 85. Placeholders: 28.
 
 | Track | Scope | Lectures | Done | Order |
 |---|---|---:|---:|---|
@@ -81,15 +81,15 @@ Order: Wave 3.
 
 | # | Lecture | Status |
 |---|---|---|
-| 00 | Vectors, Matrices, and Linear Transformations | Old |
-| 01 | Norms, Dot Products, Projections, and Cosine Similarity | Old |
-| 02 | Eigenvalues, Eigenvectors, and Singular Value Decomposition (SVD) | Old |
-| 03 | Derivatives, Partial Derivatives, and the Multivariable Chain Rule | Old |
-| 04 | Gradients, Jacobians, Hessians, and Convexity | Old |
-| 05 | Gradient Descent: Batch, SGD, Momentum, and Adam | Old |
-| 06 | Probability Distributions, Expectation, and Bayes Theorem | Old |
-| 07 | Maximum Likelihood (MLE) and Maximum A Posteriori (MAP) Estimation | Old |
-| 08 | Information Theory: Entropy, KL Divergence, and Cross-Entropy | Old |
+| 00 | Vectors, Matrices, and Linear Transformations | DONE |
+| 01 | Norms, Dot Products, Projections, and Cosine Similarity | DONE |
+| 02 | Eigenvalues, Eigenvectors, and Singular Value Decomposition (SVD) | DONE |
+| 03 | Derivatives, Partial Derivatives, and the Multivariable Chain Rule | DONE |
+| 04 | Gradients, Jacobians, Hessians, and Convexity | DONE |
+| 05 | Gradient Descent: Batch, SGD, Momentum, and Adam | DONE |
+| 06 | Probability Distributions, Expectation, and Bayes Theorem | DONE |
+| 07 | Maximum Likelihood (MLE) and Maximum A Posteriori (MAP) Estimation | DONE |
+| 08 | Information Theory: Entropy, KL Divergence, and Cross-Entropy | DONE |
 | 09 | Capstone: Gradient Descent Optimizer from Scratch | Old |
 
 ## Track 03: Linear models and SVM
