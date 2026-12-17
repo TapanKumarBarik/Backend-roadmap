@@ -1,762 +1,823 @@
 # Module 09: Capstone: Gradient Descent Optimizer from Scratch
 
-> **Prerequisites:** [Track 02, Module 08: Information Theory: Entropy, KL Divergence, and Cross-Entropy](../08-information-theory-entropy-kl-and-cross-entropy/README.md). Comprehensive mastery of linear algebra (eigenvalues, condition numbers, vector norms), multivariable calculus (gradients, Jacobians, Hessians), and probability theory.  
-> **Estimated Reading Time:** 45 minutes  
-> **Target Audience:** Senior machine learning engineers, systems architects, and infrastructure engineers building custom numerical training loops, deep learning optimizers, and production convergence monitors.
-
+> **Prerequisites:** [Track 02, Module 05: Gradient Descent: Batch, SGD, Momentum, and Adam](../05-gradient-descent-sgd-momentum-and-adam/README.md) and [Module 04: Gradients, Jacobians, Hessians, and Convexity](../04-gradients-jacobians-and-hessians/README.md). Module 08 (cross-entropy) gives the loss used here.  
+> **Estimated Time:** 120-150 minutes with the lab and the programs  
+> **Target Audience:** Engineers who have read how Adam works and now have to write one, test it, and trust it: backend engineers moving into ML, and ML engineers who reimplement an optimizer for a framework or a service.
+>
 > [!TIP]
-> **The Golden Rule of First-Order Optimization:** Optimization in high dimensions is fundamentally dictated by the Hessian's eigenvalue spectrum, not just the gradient vector. First-order methods like plain SGD oscillate violently or stall in anisotropic valleys where the condition number $\kappa \gg 1$; Momentum accumulates velocity along consistent directions while canceling cross-ravine jitter; adaptive methods (RMSProp, Adam) rescale gradients coordinate-by-coordinate; but only decoupled weight decay (AdamW) correctly penalizes weights without distorting the second-moment step size. Always pair adaptive optimizers with global gradient norm clipping to prevent catastrophic updates near non-convex cliffs.
+> **The Golden Rule of Writing an Optimizer:** **Test the pieces, not the final number.** A gradient that is wrong by a constant, an Adam step that is 3.16 times too long, or batches that hold one class each can leave the held-out accuracy where it was. Check the gradient against finite differences, check the first step against a number you can compute by hand, and check what the batches look like. Only then read the loss curve.
 
 ---
 
 ## Why This Matters
 
-Between 2017 and 2019, engineering teams across the industry noticed an insidious failure mode when training large-scale deep neural networks (transformer language models and multi-task recommender systems) using Adam:
-1. Adding classical $L_2$ weight regularization $\frac{\lambda}{2}\|\theta\|_2^2$ to the training loss produced models with demonstrably worse generalization than models trained with Stochastic Gradient Descent (SGD) with momentum.
-2. In multi-task models with sparse categorical embeddings (e.g., hundreds of millions of user/item IDs), training would progress smoothly for tens of thousands of steps before suddenly destabilizing—loss gradients spiked by three orders of magnitude, embedding weights exploded into `inf` or collapsed into `NaN`, and days of GPU cluster compute (costing tens of thousands of dollars) were instantly wiped out.
+**BERT's original fine-tuning optimizer left out a line of Adam, and small datasets paid for it (Zhang et al. and Mosbach et al., 2020, ICLR 2021).** The optimizer in the reference code of BERT (Devlin et al., 2019) is "BERTAdam", an Adam variant in which, in the words of Zhang, Wu, Katiyar, Weinberger and Artzi (*Revisiting Few-sample BERT Fine-tuning*), the bias correction is omitted: the running averages are used as they are, although they start at zero. On small datasets the authors report that the missing correction makes the early steps too large, and that without it "we observe many degenerate runs": on RTE they report that 48% of the fine-tuning runs over 50 random seeds ended below 55% accuracy, near guessing, and that the correction brings the runs together. They call the omission the main cause of degenerate models on small datasets. On the large MNLI dataset they find no significant difference. Mosbach, Andriushchenko and Klakow (*On the Stability of Fine-tuning BERT*) note the same detail ("it does not include the bias correction in ADAM") and find that putting it back gives more stable results and allows larger learning rates for BERT and ALBERT. The line is two divisions. Nothing crashed, no loss turned to infinity, and for years people tuned around it.
 
-**Standard Adam with $L_2$ (Flawed): Step 1 — Gradient & Moment Coupling**
-
-```mermaid
-flowchart TD
-    LossL2["Loss = L(theta) + (lambda / 2) * ||theta||^2"] --> GradTotal["Grad = g_t + lambda * theta_t"]
-    GradTotal --> SecMoment["Second Moment:<br/>v_t = beta2 * v_{t-1} + (1 - beta2) * Grad^2"]
-```
-
-**Standard Adam with $L_2$ (Flawed): Step 2 — Distorted Weight Decay**
-
-```mermaid
-flowchart TD
-    StepBad["Step = eta * (m_t / sqrt(v_t))<br/>Weight decay is DIVIDED by sqrt(v_t)!"] --> RareFeature["Rare Features (v_t ~ 0):<br/>Penalty * 1/eps = 10^8 -> BLOWS UP!"]
-    StepBad --> FreqFeature["Frequent Features (v_t >> 1):<br/>Penalty divided -> UNDER-REGULARIZED!"]
-```
-
-**AdamW: Decoupled Weight Decay (Correct)**
-
-```mermaid
-flowchart TD
-    PureGrad["Pure Loss Gradient:<br/>g_t = grad L(theta)"] --> PureMoments["Moments m_t, v_t track<br/>ONLY data gradients"]
-    PureMoments --> DecoupleStep["Step = eta * (m_t / sqrt(v_t))<br/>+ eta * lambda * theta_t"]
-    DecoupleStep --> StableNorm["Weights decay at constant rate eta * lambda<br/>Independent of gradient frequency!"]
-```
-
-The mathematical explanation was uncovered by Ilya Loshchilov and Frank Hutter (2017): **in standard Adam, $L_2$ regularization is not equivalent to weight decay**.  
-When $L_2$ regularization is applied to the loss function, the gradient passed to Adam is $g_t + \lambda \theta_t$. Because Adam scales updates by $\frac{1}{\sqrt{v_t} + \epsilon}$:
-- Features that appear **frequently** have large second moments $v_t$, meaning their regularization penalty is divided by a huge number—causing them to be **severely under-regularized**.
-- Features that appear **rarely** (such as tail-end sparse tokens or cold-start embeddings) have $v_t \approx 0$, meaning their regularization penalty is divided by $\epsilon \approx 10^{-8}$—causing their weights to be aggressively over-penalized or to explode upon encountering sudden gradient spikes!
-
-By decoupling weight decay from the moving-average second moment (creating **AdamW**), combining it with **global gradient norm clipping**, and employing a **cosine learning rate schedule**, modern training runs scale stably across billions of parameters.
-
-In this capstone module, we synthesize the entire mathematical curriculum—linear algebra, calculus, probability, and information theory—to architect and implement a production-grade, object-oriented optimization suite entirely from scratch in pure NumPy.
+That is the lesson of a capstone. The module has you write the optimizer, and the interesting part is what you do after: a harness that checks the pieces, and a measurement of what each mistake does. On the 569 breast cancer tumours of the Wisconsin data (Wolberg, Street and Mangasarian, UCI) the module's reference optimizer, mini-batch Adam on a logistic regression, ends at a training loss of 0.0377 and a held-out accuracy of 0.9720 (139 of 143 tumours). Put back, one at a time, six mistakes of the kind found in real code, and three of the six leave the accuracy at exactly 0.9720 and the training loss at or below the reference's, yet each fails a check. The accuracy alone passes 13 of the 63 broken combinations. The module is about the checks.
 
 ---
 
-## 1. Architectural Mental Model
+## Build It Up: From One Gradient to a Tested Optimizer
 
-An optimization algorithm is an agent navigating an unknown high-dimensional mathematical manifold $\mathbb{R}^d$:
-- **Linear Algebra** defines the geometric shape of the terrain (the curvature ellipsoids dictated by the Hessian matrix $\nabla^2 f(\theta)$).
-- **Multivariable Calculus** provides the local sensory compass (the negative gradient $-\nabla f(\theta)$ pointing along the line of steepest descent).
-- **Probability Theory** models the stochastic noise inherent in mini-batch sampling ($\mathbb{E}[g_t] = \nabla f(\theta)$, with covariance $\Sigma_g$).
-- **Information Theory** establishes the objective landscape itself (cross-entropy and relative entropy distances).
+### By Hand: A Gradient on Three Tumours, and How to Know It Is Right
 
-**Part 1: Base Class & First-Order Optimizers**
+Real data: three tumours of scikit-learn's `load_breast_cancer` (Wolberg, Street and Mangasarian, UCI), rows 0, 19 and 68. The one feature is the mean radius, standardised over all 569 tumours and rounded to one decimal, and the label is 1 for malignant.
 
-```mermaid
-flowchart LR
-    Base["BaseOptimizer<br/>- params: list[Parameter]<br/>- lr: float, state: dict<br/>+ zero_grad(), step()"] --> SGD["SGD<br/>+ step(): p -= lr * grad"]
-    Base --> SGDMom["SGDMomentum<br/>- momentum: float (beta)<br/>+ step(): v = beta*v + grad; p -= lr*v"]
-```
+| Tumour | 0 | 19 | 68 |
+| :--- | ---: | ---: | ---: |
+| $x$ (mean radius) | 1.1 | -0.2 | -1.4 |
+| $y$ (1 = malignant) | 1 | 0 | 0 |
 
-**Part 2: Adaptive & Decoupled Optimizers**
+The model is $p = \sigma(wx + b)$ and the loss is the mean log loss $L = \frac{1}{3}\sum_i \bigl[\ln(1 + e^{z_i}) - y_i z_i\bigr]$ with $z_i = w x_i + b$. At $w = b = 0$ every probability is $\tfrac12$. Find the loss, then the gradient $\partial L/\partial w = \frac13\sum_i (p_i - y_i)\,x_i$ and $\partial L/\partial b = \frac13\sum_i (p_i - y_i)$.
 
-```mermaid
-flowchart LR
-    Base["BaseOptimizer"] --> RMSProp["RMSProp<br/>- alpha: float, eps: float<br/>+ step(): s = alpha*s + (1-alpha)*grad^2<br/>p -= lr * grad / sqrt(s)"]
-    Base --> Adam["Adam<br/>- beta1, beta2, eps, L2<br/>+ step(): bias-corrected m, v; coupled L2"]
-    Base --> AdamW["AdamW<br/>- beta1, beta2, eps, weight_decay<br/>+ step(): decoupled decay + adaptive step"]
-```
+**Pause here.** Then test your gradient the way a library would: nudge $w$ by $\pm h$ with $h = 0.001$, compute the loss each time, and divide the difference by $2h$. What should you get, and what would you see if the gradient had the wrong sign, or if the loss had been summed and not averaged?
 
-**Part 3: Numerical Stabilization Utilities**
+<details><summary>Check your answer</summary>
 
-```mermaid
-flowchart TD
-    Clipper["clip_grad_norm(params, max_norm)<br/>Preserves direction, scales ||g||_2 <= C"]
-    Scheduler["CosineAnnealingLR(optimizer, T_max, eta_min)<br/>Smooth cyclic decay of learning rate"]
-```
+The loss is $\ln 2 = 0.6931$. The residuals $p - y$ are $-0.5, +0.5, +0.5$, so $\partial L/\partial w = (-0.5 \cdot 1.1 + 0.5 \cdot (-0.2) + 0.5 \cdot (-1.4))/3 = -0.45$ and $\partial L/\partial b = 0.5/3 = 0.1667$. The central difference gives the same two numbers to six decimals. A flipped sign would read $+0.45$, a relative error of 200% against the numeric value; a summed loss would read $-1.35$, also 200% away. A gradient check separates a right gradient from a wrong one by many orders of magnitude (7.56e-11 against 0.95 and 2.00 in the harness), so the exact tolerance hardly matters.
 
-### The Three Pathological Loss Landscapes
+One step of gradient descent with $\eta = 0.5$ moves to $w = 0.2250$, $b = -0.0833$ and lowers the loss to 0.5864. One step of Adam with a learning rate of 0.1 moves each parameter by exactly 0.1 (Module 05); without the bias correction it moves each by 0.3162. That ratio, 3.162, is $(1 - \beta_1)/\sqrt{1 - \beta_2}$, and it is the check the module uses to catch the BERTAdam omission.
 
-To stress-test an optimization engine, we subject it to three mathematically distinct loss surfaces:
+</details>
 
-**Landscapes 1 & 2: Ill-Conditioned & Non-Convex Valleys**
+### The Slow Way: Check Every Weight Against the Loss
 
-```mermaid
-flowchart TD
-    Land1["1. Ill-Conditioned Quadratic Bowl<br/>Hessian condition number kappa = 100<br/>Steep canyon walls, flat valley floor"]
-    Land2["2. Rosenbrock Banana Valley<br/>Non-convex parabolic canyon<br/>Narrow curved trench, non-zero gradient"]
-```
+The finite-difference check costs two loss evaluations per parameter. On the model of the Workflow below (30 weights and a bias) that is 62 loss evaluations for one gradient, against one backward pass: far too slow to train with, and exactly right for a test run once, on a handful of rows, before training. Run on 20 rows at a random point the check of the reference gradient gives a largest relative error of 7.56e-11 (Workflow 1).
 
-**Landscape 3: Saddle Point Geometry**
+### One Change at a Time: From a Gradient to a Library With Tests
 
-```mermaid
-flowchart TD
-    Land3["3. Hyperbolic Saddle Point<br/>Eigenvalues: lambda_1 > 0, lambda_2 < 0<br/>Zero gradient at origin, negative curvature cliff"]
-```
+1. **Write the loss and the gradient for a batch**, and a function that checks one against the other (`gradient_error` in the program below).
+2. **Write the optimizer steps** (SGD and Adam) as functions that take the parameters, the gradient and a state, so they can be tested alone.
+3. **Add three tests of the first step**: the loss on that batch goes down, Adam's first step is $\text{lr}$ in every weight that has a gradient, and the first batch holds both classes.
+4. **Put four mistakes back, one at a time**, and see which test catches which. Then read the table of the program's output, not the loss.
 
-1. **The Ill-Conditioned Quadratic Bowl ($\kappa = 100$):**
-   $$f(x_1, x_2) = \frac{1}{2}(x_1^2 + 100 x_2^2)$$
-   The Hessian is $H = \begin{bmatrix} 1 & 0 \\ 0 & 100 \end{bmatrix}$, with condition number $\kappa = \frac{100}{1} = 100$. The gradient along $x_2$ is 100 times steeper than along $x_1$.
-2. **The Rosenbrock Non-Convex "Banana" Valley:**
-   $$f(x_1, x_2) = (1 - x_1)^2 + 100(x_2 - x_1^2)^2$$
-   A classic benchmark featuring a narrow, parabolic curved canyon where the gradient points almost perpendicular to the path leading to the global minimum at $(1, 1)$.
-3. **The Hyperbolic Saddle Point:**
-   $$f(x_1, x_2) = x_1^2 - x_2^2$$
-   The Hessian has eigenvalues $+2$ and $-2$. The origin $(0, 0)$ has zero gradient ($\nabla f = \mathbf{0}$), but represents a catastrophic saddle point where descent along $x_2$ diverges to $-\infty$.
-
----
-
-## 2. Mathematical Foundation & Geometric Intuition
-
-### Analysis 1: The Geometry of the Quadratic Bowl & SGD Stability Limit
-
-Consider the quadratic objective:
-$$f(\mathbf{x}) = \frac{1}{2} \mathbf{x}^\top A \mathbf{x}$$
-where $A$ is a symmetric positive definite matrix with eigenvalues $\lambda_{\max} \ge \dots \ge \lambda_{\min} > 0$.
-
-The gradient is:
-$$\nabla f(\mathbf{x}) = A \mathbf{x}$$
-
-A standard gradient descent step with learning rate $\eta$ updates:
-$$\mathbf{x}_{t+1} = \mathbf{x}_t - \eta A \mathbf{x}_t = (I - \eta A)\mathbf{x}_t$$
-
-Expressing $\mathbf{x}_t$ in the orthonormal eigenbasis of $A$ (where $A = Q \Lambda Q^\top$):
-$$\tilde{\mathbf{x}}_{t+1} = (I - \eta \Lambda)\tilde{\mathbf{x}}_t$$
-
-For each coordinate $i \in \{1, \dots, d\}$:
-$$\tilde{x}_i^{(t+1)} = (1 - \eta \lambda_i) \tilde{x}_i^{(t)} = (1 - \eta \lambda_i)^{t+1} \tilde{x}_i^{(0)}$$
-
-#### The Stability Condition
-For the iteration to converge ($\tilde{x}_i^{(t)} \to 0$ as $t \to \infty$), the contraction factor must satisfy:
-$$|1 - \eta \lambda_i| < 1 \quad \forall i$$
-$$-1 < 1 - \eta \lambda_i < 1 \implies 0 < \eta \lambda_i < 2 \implies \eta < \frac{2}{\lambda_{\max}}$$
-
-> [!CRITICAL]
-> **The Anisotropy Bottleneck:**  
-> The maximum stable learning rate is strictly capped by the **steepest** direction: $\eta < \frac{2}{\lambda_{\max}}$.  
-> In our quadratic bowl where $\lambda_2 = 100$, we must choose $\eta < 0.02$.  
-> But along the **flattest** direction ($\lambda_1 = 1$), the contraction per step is:
-> $$1 - \eta \lambda_1 = 1 - 0.019(1) = 0.981$$
-> After $t = 100$ iterations:
-> $$(0.981)^{100} \approx 0.146$$
-> Plain SGD takes hundreds of steps to traverse the flat floor simply because it is held hostage by the stability limit of the steep canyon walls!
-
----
-
-### Analysis 2: Polyak Heavy-Ball Momentum
-
-Polyak momentum introduces physical inertia by maintaining a velocity buffer $\mathbf{v}_t$:
-$$\mathbf{v}_{t+1} = \beta \mathbf{v}_t + \mathbf{g}_t$$
-$$\mathbf{x}_{t+1} = \mathbf{x}_t - \eta \mathbf{v}_{t+1}$$
-where $\beta \in [0, 1)$ is the momentum decay coefficient (typically $\beta = 0.9$).
-
-Expanding the velocity recurrence over time:
-$$\mathbf{v}_{t+1} = \sum_{k=0}^t \beta^{t - k} \mathbf{g}_k$$
-
-#### Why Momentum Resolves Anisotropic Valleys
-1. **Along the oscillating direction ($x_2$):** Successive gradients alternate signs ($\mathbf{g}_k \approx -\mathbf{g}_{k-1}$). The sum of alternating signs cancels out in the velocity buffer:
-   $$\sum_{k=0}^t \beta^{t-k} (-1)^k \approx 0$$
-   High-frequency oscillations across the canyon walls are actively damped!
-2. **Along the consistent direction ($x_1$):** Successive gradients point in the same direction ($\mathbf{g}_k \approx g$). The velocity buffer accumulates:
-   $$\mathbf{v}_\infty = g \sum_{k=0}^\infty \beta^k = \frac{g}{1 - \beta}$$
-   For $\beta = 0.9$, the effective step size is amplified by a factor of $\frac{1}{1 - 0.9} = \mathbf{10\times}$, allowing the optimizer to accelerate along the canyon floor.
-
----
-
-### Analysis 3: RMSProp & Adam (Adaptive Moment Estimation)
-
-RMSProp normalizes coordinate updates by a running exponential average of squared gradients:
-$$\mathbf{s}_{t+1} = \alpha \mathbf{s}_t + (1 - \alpha) \mathbf{g}_t^2 \quad (\text{element-wise})$$
-$$\mathbf{x}_{t+1} = \mathbf{x}_t - \frac{\eta}{\sqrt{\mathbf{s}_{t+1}} + \epsilon} \odot \mathbf{g}_t$$
-
-Adam combines Momentum (first moment $\mathbf{m}_t$) and RMSProp (second uncentered moment $\mathbf{v}_t$):
-$$\mathbf{m}_{t+1} = \beta_1 \mathbf{m}_t + (1 - \beta_1)\mathbf{g}_t$$
-$$\mathbf{v}_{t+1} = \beta_2 \mathbf{v}_t + (1 - \beta_2)\mathbf{g}_t^2$$
-
-#### The Derivation of Bias Correction
-Because buffers are initialized at zero ($\mathbf{m}_0 = \mathbf{0}, \mathbf{v}_0 = \mathbf{0}$), early estimates are heavily biased toward zero.
-
-Expand $\mathbf{m}_t$ assuming the true gradient expectation $\mathbb{E}[\mathbf{g}_i] = \mathbf{g}$ is stationary:
-$$\mathbf{m}_t = (1 - \beta_1) \sum_{i=1}^t \beta_1^{t - i} \mathbf{g}_i$$
-Take expectations:
-$$\mathbb{E}[\mathbf{m}_t] = \mathbb{E}\left[ (1 - \beta_1) \sum_{i=1}^t \beta_1^{t - i} \mathbf{g}_i \right] = \mathbf{g} (1 - \beta_1) \sum_{i=1}^t \beta_1^{t - i}$$
-
-Evaluate the finite geometric series:
-$$\sum_{k=0}^{t-1} \beta_1^k = \frac{1 - \beta_1^t}{1 - \beta_1}$$
-
-Substituting back:
-$$\mathbb{E}[\mathbf{m}_t] = \mathbf{g} (1 - \beta_1) \left( \frac{1 - \beta_1^t}{1 - \beta_1} \right) = \mathbf{g} (1 - \beta_1^t)$$
-
-To obtain an **unbiased** estimator $\mathbb{E}[\hat{\mathbf{m}}_t] = \mathbf{g}$, we must divide by $(1 - \beta_1^t)$:
-$$\hat{\mathbf{m}}_t = \frac{\mathbf{m}_t}{1 - \beta_1^t}, \qquad \hat{\mathbf{v}}_t = \frac{\mathbf{v}_t}{1 - \beta_2^t}$$
-
-*Failure to apply this correction at step $t=1$ (with $\beta_1 = 0.9$):*  
-$\mathbf{m}_1 = (1 - 0.9)\mathbf{g}_1 = 0.1 \mathbf{g}_1$. Without correction, the initial step size is artificially suppressed by a factor of 10!
-
----
-
-### Analysis 4: The Adam vs. AdamW Derivation
-
-In standard Adam with $L_2$ regularization:
-$$\mathcal{L}_{\text{reg}}(\boldsymbol{\theta}) = \mathcal{L}(\boldsymbol{\theta}) + \frac{\lambda}{2} \|\boldsymbol{\theta}\|_2^2 \implies \nabla_{\boldsymbol{\theta}} \mathcal{L}_{\text{reg}} = \mathbf{g}_t + \lambda \boldsymbol{\theta}_t$$
-
-The parameter update is:
-$$\boldsymbol{\theta}_{t+1} = \boldsymbol{\theta}_t - \frac{\eta}{\sqrt{\hat{\mathbf{v}}_t} + \epsilon} \odot \left( \hat{\mathbf{m}}_t + \frac{\lambda}{1 - \beta_1^t} \boldsymbol{\theta}_t \right)$$
-
-Notice that the weight decay term is coupled with the adaptive learning rate scaling:
-$$\Delta \boldsymbol{\theta}_{\text{decay}} \propto -\frac{\eta \lambda}{\sqrt{\hat{\mathbf{v}}_t} + \epsilon} \odot \boldsymbol{\theta}_t$$
-
-In **AdamW (Decoupled Weight Decay)**, weight decay is applied directly to the parameter vector, completely separated from the adaptive gradient moment updates:
-$$\boldsymbol{\theta}_{t+1} = \boldsymbol{\theta}_t - \eta \lambda \boldsymbol{\theta}_t - \frac{\eta}{\sqrt{\hat{\mathbf{v}}_t} + \epsilon} \odot \hat{\mathbf{m}}_t$$
-
-Every parameter decays at a uniform, scale-invariant relative rate of $(1 - \eta \lambda)$, restoring the true mathematical behavior of $L_2$ shrinkage.
-
----
-
-## 3. Real-World Case Study / Production Failure
-
-### Multi-Task Recommender Instability at 500M Scale
-
-In 2021, an enterprise social platform trained a 12-billion-parameter multi-task recommendation transformer serving 500 million daily active users. The architecture shared large sparse embedding tables (representing user interests, hashtags, and creator IDs) across three simultaneous prediction heads: Click-Through Rate (CTR), Video Watch Time, and Comment Probability.
-
-**Step 1: Viral Event & Rare Token Trigger**
-
-```mermaid
-flowchart TD
-    Retrain["Weekly Retraining Pipeline<br/>12B Parameter Multi-Task Model<br/>Shared Embedding: 50M IDs x 256 Dim"] --> Step48k["Step 48,200 of 100,000"]
-    Step48k --> ViralEvent["Viral Breaking News Event occurs<br/>Hundreds of rare hashtags appear in batch"]
-    ViralEvent --> RareTokens["Rare Tokens had v_t ~ 0<br/>(near-zero historical frequency)"]
-```
-
-**Step 2: Coupled $L_2$ Amplification & Embedding Spike**
-
-```mermaid
-flowchart TD
-    L2Explosion["Coupled L2 in Adam:<br/>Penalty divided by (sqrt(v_t) + eps)<br/>Dividing by 1e-8 amplifies grad by 10^8!"] --> EmbedSpike["Embedding vectors for rare IDs<br/>jump from norm 1.0 to 45,000.0"]
-```
-
-**Step 3: LayerNorm Overflow & Cluster Halt**
-
-```mermaid
-flowchart TD
-    LayerNormCrash["Next Transformer LayerNorm receives 45,000.0<br/>Variance calculation overflows -> NaN"] --> ClusterHalt["All 512 GPUs halt on NaN loss check<br/>\$65,000 in cluster compute wasted"]
-```
-
-#### The Architecture and Root Cause
-1. The training infrastructure used standard Adam with $L_2$ weight decay (`weight_decay=1e-4`) and fixed learning rate $\eta = 5 \times 10^{-4}$.
-2. At step 48,200, a sudden real-world news event caused an influx of new, rare hashtags into the training stream.
-3. Because these hashtag IDs had near-zero historical frequency, their second-moment buffers were virtually zero: $\hat{\mathbf{v}}_t \approx 0$.
-4. When the coupled $L_2$ gradient $\lambda \boldsymbol{\theta}$ hit the Adam denominator, the effective update for those coordinates was scaled by $\frac{1}{\epsilon} = \frac{1}{10^{-8}} = 10^8$.
-5. The corresponding embedding vectors experienced an instantaneous update magnitude of over $10^4$. In the subsequent self-attention layer, the dot products produced logits exceeding $10^6$, causing `torch.softmax` to output `NaN`.
-6. The entire 512-GPU training cluster halted on a NaN loss assertion.
-
-#### The Architectural Remediation
-The platform engineering team implemented three foundational stabilization pillars:
-1. **Migration from Adam to AdamW:** Weight decay was decoupled from second-moment buffers, bounding the decay step to $\eta \lambda \boldsymbol{\theta}$ regardless of historical token frequency.
-2. **Global Gradient Norm Clipping ($\|\mathbf{g}\|_2 \le 1.0$):** If the aggregate gradient norm of the entire model exceeded $1.0$, all gradients were uniformly scaled down, preserving the descent direction while neutralizing catastrophic spikes.
-3. **Cosine Annealing with Linear Warmup:** A 5,000-step linear warmup gradually increased the learning rate from $0$ to $\eta_{\max}$, followed by a smooth cosine decay to $\eta_{\min}$, preventing large early gradient shocks.
-
-The retrained model completed 100,000 steps with zero NaN events and achieved a $+0.021$ improvement in validation AUC.
-
----
-
-## 4. Hands-on Implementation from Scratch
-
-Below is a self-contained, object-oriented, pure Python/NumPy implementation of:
-1. `BaseOptimizer`: Base class with parameter management and state dictionaries.
-2. `SGD`: Pure Stochastic Gradient Descent.
-3. `SGDMomentum`: Polyak heavy-ball momentum.
-4. `RMSProp`: Root Mean Square Propagation with coordinate-wise adaptive scaling.
-5. `Adam`: Kingma & Ba optimizer with bias correction and coupled $L_2$ regularization.
-6. `AdamW`: Decoupled weight decay optimizer.
-7. `clip_grad_norm`: Global Euclidean norm gradient clipping.
-8. `CosineAnnealingLR`: Cosine learning rate decay scheduler.
-9. Rigorous comparative benchmarking on:
-   - **Landscape 1:** Ill-conditioned Quadratic Bowl ($\kappa = 100$).
-   - **Landscape 2:** Rosenbrock Non-Convex Banana Valley.
+The program uses the standard library only, on 16 real tumours (every 36th row), so you can run it here. The data are two features (mean radius and mean concavity, standardised and rounded to one decimal).
 
 ```python
-"""
-Module 09: Capstone Gradient Descent Suite from Scratch.
-Author: Backend Roadmap Curriculum
-Requirements: pure Python, numpy
-"""
+"""A small optimiser library with a checker, on real data. Data: 16 tumours (every 36th row from row 0) of scikit-learn's breast cancer set
+(Wolberg, Street and Mangasarian, UCI): mean radius and mean concavity, standardised over all 569 tumours and rounded to one decimal; 1 = malignant.
+Logistic regression, mini-batches of 4, Adam or plain SGD. Four mistakes can be switched on one at a time and the checker reports which tests catch
+them. Standard library only."""
+import math
+import random
 
-import numpy as np
-from typing import List, Dict, Any
-
-
-# 1. Parameter Wrapper with Gradient Storage
-class Parameter(np.ndarray):
-    """
-    Subclasses numpy.ndarray to attach a .grad attribute,
-    mirroring the design of torch.Tensor in PyTorch.
-    """
-    def __new__(cls, input_array):
-        obj = np.asarray(input_array, dtype=np.float64).view(cls)
-        obj.grad = None
-        return obj
+ROWS = [(1.1, 2.7, 1), (0.0, 0.5, 1), (0.9, 1.0, 1), (2.3, 4.2, 1), (-1.0, -0.8, 0), (3.7, 2.5, 1), (-0.6, -0.3, 0), (1.6, 1.9, 1),
+        (-0.8, 0.0, 0), (-0.5, -0.9, 0), (-0.5, -1.1, 0), (-0.2, 0.0, 0), (1.7, 1.6, 1), (1.0, 1.6, 1), (-1.4, 0.1, 0), (-0.7, -0.3, 0)]
 
 
-# 2. Base Optimizer Class
-class BaseOptimizer:
-    def __init__(self, params: List[Parameter], lr: float = 1e-3):
-        self.params = params
-        self.lr = lr
-        self.state: Dict[str, Any] = {}
-
-    def zero_grad(self) -> None:
-        """Sets all parameter gradients to zero."""
-        for p in self.params:
-            if hasattr(p, "grad") and p.grad is not None:
-                p.grad = np.zeros_like(p)
-
-    def step(self) -> None:
-        """Executes a single optimization parameter update."""
-        raise NotImplementedError
+def loss(p, rows):
+    total = 0.0
+    for a, b, y in rows:
+        z = p[0] * a + p[1] * b + p[2]
+        total += math.log(1 + math.exp(z)) - y * z
+    return total / len(rows)
 
 
-# 3. Plain SGD
-class SGD(BaseOptimizer):
-    def step(self) -> None:
-        for p in self.params:
-            if p.grad is not None:
-                p -= self.lr * p.grad
+def make_grad(sign=False, summed=False):
+    def grad(p, rows):
+        g = [0.0, 0.0, 0.0]
+        for a, b, y in rows:
+            r = 1 / (1 + math.exp(-(p[0] * a + p[1] * b + p[2]))) - y
+            g[0] += r * a
+            g[1] += r * b
+            g[2] += r
+        scale = (1.0 if summed else 1 / len(rows)) * (-1.0 if sign else 1.0)
+        return [gi * scale for gi in g]
+    return grad
 
 
-# 4. SGD with Polyak Momentum
-class SGDMomentum(BaseOptimizer):
-    def __init__(self, params: List[Parameter], lr: float = 1e-3, momentum: float = 0.9):
-        super().__init__(params, lr)
-        self.momentum = momentum
-        for idx, p in enumerate(self.params):
-            self.state[f"velocity_{idx}"] = np.zeros_like(p)
-
-    def step(self) -> None:
-        for idx, p in enumerate(self.params):
-            if p.grad is not None:
-                v = self.state[f"velocity_{idx}"]
-                v[:] = self.momentum * v + p.grad
-                p -= self.lr * v
+def adam_step(p, g, state, lr=0.05, correct=True, b1=0.9, b2=0.999, eps=1e-8):
+    m, v, t = state
+    t += 1
+    m = [b1 * mi + (1 - b1) * gi for mi, gi in zip(m, g)]
+    v = [b2 * vi + (1 - b2) * gi * gi for vi, gi in zip(v, g)]
+    mh = [mi / (1 - b1 ** t) for mi in m] if correct else m
+    vh = [vi / (1 - b2 ** t) for vi in v] if correct else v
+    new = [pi - lr * a / (math.sqrt(c) + eps) for pi, a, c in zip(p, mh, vh)]
+    return new, (m, v, t)
 
 
-# 5. RMSProp
-class RMSProp(BaseOptimizer):
-    def __init__(self, params: List[Parameter], lr: float = 1e-3, alpha: float = 0.99, eps: float = 1e-8):
-        super().__init__(params, lr)
-        self.alpha = alpha
-        self.eps = eps
-        for idx, p in enumerate(self.params):
-            self.state[f"square_avg_{idx}"] = np.zeros_like(p)
-
-    def step(self) -> None:
-        for idx, p in enumerate(self.params):
-            if p.grad is not None:
-                s = self.state[f"square_avg_{idx}"]
-                s[:] = self.alpha * s + (1.0 - self.alpha) * (p.grad ** 2)
-                p -= self.lr * p.grad / (np.sqrt(s) + self.eps)
+def sgd_step(p, g, state, lr=0.05):
+    return [pi - lr * gi for pi, gi in zip(p, g)], state
 
 
-# 6. Adam (Standard with Coupled L2 Regularization)
-class Adam(BaseOptimizer):
-    def __init__(
-        self,
-        params: List[Parameter],
-        lr: float = 1e-3,
-        beta1: float = 0.9,
-        beta2: float = 0.999,
-        eps: float = 1e-8,
-        weight_decay: float = 0.0
-    ):
-        super().__init__(params, lr)
-        self.beta1 = beta1
-        self.beta2 = beta2
-        self.eps = eps
-        self.weight_decay = weight_decay
-        self.step_count = 0
-        for idx, p in enumerate(self.params):
-            self.state[f"m_{idx}"] = np.zeros_like(p)
-            self.state[f"v_{idx}"] = np.zeros_like(p)
-
-    def step(self) -> None:
-        self.step_count += 1
-        for idx, p in enumerate(self.params):
-            if p.grad is not None:
-                grad = p.grad.copy()
-                if self.weight_decay != 0.0:
-                    # Coupled L2 penalty added directly to gradient
-                    grad += self.weight_decay * p
-                    
-                m = self.state[f"m_{idx}"]
-                v = self.state[f"v_{idx}"]
-                
-                m[:] = self.beta1 * m + (1.0 - self.beta1) * grad
-                v[:] = self.beta2 * v + (1.0 - self.beta2) * (grad ** 2)
-                
-                # Unbiased moment estimates
-                m_hat = m / (1.0 - (self.beta1 ** self.step_count))
-                v_hat = v / (1.0 - (self.beta2 ** self.step_count))
-                
-                p -= self.lr * m_hat / (np.sqrt(v_hat) + self.eps)
+def train(step_fn, grad, rows, epochs=100, shuffle=True, seed=0):
+    rng = random.Random(seed)
+    p, state = [0.0, 0.0, 0.0], ([0.0] * 3, [0.0] * 3, 0)
+    rows = list(rows)
+    first = None
+    for _ in range(epochs):
+        if shuffle:
+            rng.shuffle(rows)
+        for s in range(0, len(rows), 4):
+            batch = rows[s:s + 4]
+            new, state = step_fn(p, grad(p, batch), state)
+            if first is None:
+                first = (p, new, batch)
+            p = new
+    return p, first
 
 
-# 7. AdamW (Decoupled Weight Decay)
-class AdamW(BaseOptimizer):
-    def __init__(
-        self,
-        params: List[Parameter],
-        lr: float = 1e-3,
-        beta1: float = 0.9,
-        beta2: float = 0.999,
-        eps: float = 1e-8,
-        weight_decay: float = 1e-2
-    ):
-        super().__init__(params, lr)
-        self.beta1 = beta1
-        self.beta2 = beta2
-        self.eps = eps
-        self.weight_decay = weight_decay
-        self.step_count = 0
-        for idx, p in enumerate(self.params):
-            self.state[f"m_{idx}"] = np.zeros_like(p)
-            self.state[f"v_{idx}"] = np.zeros_like(p)
-
-    def step(self) -> None:
-        self.step_count += 1
-        for idx, p in enumerate(self.params):
-            if p.grad is not None:
-                grad = p.grad
-                
-                # Decoupled step: direct weight decay before adaptive momentum update
-                p -= self.lr * self.weight_decay * p
-                
-                m = self.state[f"m_{idx}"]
-                v = self.state[f"v_{idx}"]
-                
-                m[:] = self.beta1 * m + (1.0 - self.beta1) * grad
-                v[:] = self.beta2 * v + (1.0 - self.beta2) * (grad ** 2)
-                
-                m_hat = m / (1.0 - (self.beta1 ** self.step_count))
-                v_hat = v / (1.0 - (self.beta2 ** self.step_count))
-                
-                p -= self.lr * m_hat / (np.sqrt(v_hat) + self.eps)
+def gradient_error(grad, rows):
+    p = [0.3, -0.2, 0.1]
+    g = grad(p, rows)
+    worst = 0.0
+    for j in range(3):
+        up, dn = list(p), list(p)
+        up[j] += 1e-5
+        dn[j] -= 1e-5
+        num = (loss(up, rows) - loss(dn, rows)) / 2e-5
+        worst = max(worst, abs(g[j] - num) / max(abs(g[j]), abs(num), 1e-12))
+    return worst
 
 
-# 8. Numerical Stabilization Utilities
-def clip_grad_norm(params: List[Parameter], max_norm: float = 1.0) -> float:
-    """
-    Clips gradients by their global Euclidean L2 norm.
-    Preserves exact gradient vector direction while bounding magnitude.
-    """
-    total_norm = 0.0
-    for p in params:
-        if p.grad is not None:
-            total_norm += np.sum(p.grad ** 2)
-    total_norm = np.sqrt(total_norm)
-    
-    clip_coefficient = max_norm / (total_norm + 1e-6)
-    if clip_coefficient < 1.0:
-        for p in params:
-            if p.grad is not None:
-                p.grad *= clip_coefficient
-                
-    return float(total_norm)
+def checker(name, grad, step_fn, shuffle=True, lr=0.05):
+    rows = ROWS if shuffle else sorted(ROWS, key=lambda r: r[2])
+    p, (p0, p1, batch) = train(step_fn, grad, rows, shuffle=shuffle)
+    moved = [abs(a - b) / lr for a, b in zip(p0, p1) if abs(a - b) > 0]  # a weight whose first gradient is exactly zero does not move
+    ys = [r[2] for r in batch]
+    results = [
+        ("gradient matches finite differences", gradient_error(grad, ROWS) < 1e-6, f"error {gradient_error(grad, ROWS):.1e}"),
+        ("first step goes downhill", loss(p1, batch) < loss(p0, batch), f"{loss(p0, batch):.4f} to {loss(p1, batch):.4f}"),
+        ("first Adam step is lr per weight", max(abs(f - 1) for f in moved) < 0.01, "steps/lr " + " ".join(f"{f:.3f}" for f in moved)),
+        ("first batch holds both classes", 0 < sum(ys) < len(ys), f"{sum(ys)} of {len(ys)} malignant"),
+    ]
+    print(f"{name:<22} final loss {loss(p, ROWS):8.4f} | " + " ".join("pass" if ok else "FAIL" for _, ok, _ in results))
+    return results
 
 
-class CosineAnnealingLR:
-    """
-    Decays learning rate following a cosine curve:
-    eta_t = eta_min + 0.5 * (eta_initial - eta_min) * (1 + cos(pi * t / T_max))
-    """
-    def __init__(self, optimizer: BaseOptimizer, T_max: int, eta_min: float = 1e-5):
-        self.optimizer = optimizer
-        self.T_max = T_max
-        self.eta_min = eta_min
-        self.initial_lr = optimizer.lr
-        self.current_step = 0
+print("== the reference, then one mistake at a time ==")
+good = make_grad()
+ref = checker("reference (Adam)", good, adam_step)
+checker("gradient sign flipped", make_grad(sign=True), adam_step)
+checker("loss summed, not mean", make_grad(summed=True), adam_step)
+checker("no bias correction", good, lambda p, g, s: adam_step(p, g, s, correct=False))
+checker("rows sorted by label", good, adam_step, shuffle=False)
+print("tests, in order:", " | ".join(name for name, _, _ in ref))
 
-    def step(self) -> None:
-        self.current_step += 1
-        cos_decay = (1.0 + np.cos(np.pi * self.current_step / self.T_max)) / 2.0
-        self.optimizer.lr = self.eta_min + (self.initial_lr - self.eta_min) * cos_decay
-
-
-# =====================================================================
-# BENCHMARK SUITE
-# =====================================================================
-
-# Problem 1: Ill-Conditioned Quadratic Bowl (kappa = 100)
-# f(x1, x2) = 0.5 * (x1^2 + 100 * x2^2)
-def quad_loss(x: Parameter) -> float:
-    return float(0.5 * (x[0] ** 2 + 100.0 * (x[1] ** 2)))
-
-def quad_grad(x: Parameter) -> np.ndarray:
-    return np.array([x[0], 100.0 * x[1]], dtype=np.float64)
-
-
-# Problem 2: Rosenbrock Banana Function
-# f(x1, x2) = (1 - x1)^2 + 100 * (x2 - x1^2)^2. Global min at (1.0, 1.0), loss = 0.0
-def rosenbrock_loss(x: Parameter) -> float:
-    return float((1.0 - x[0]) ** 2 + 100.0 * ((x[1] - (x[0] ** 2)) ** 2))
-
-def rosenbrock_grad(x: Parameter) -> np.ndarray:
-    dx0 = -2.0 * (1.0 - x[0]) - 400.0 * x[0] * (x[1] - (x[0] ** 2))
-    dx1 = 200.0 * (x[1] - (x[0] ** 2))
-    return np.array([dx0, dx1], dtype=np.float64)
-
-
-if __name__ == "__main__":
-    np.random.seed(42)
-
-    # -------------------------------------------------------------
-    # BENCHMARK 1: Quadratic Bowl (Anisotropy & Condition Number)
-    # -------------------------------------------------------------
-    init_quad = np.array([10.0, 1.0])
-    iters_quad = 250
-
-    print("=" * 82)
-    print("BENCHMARK 1: Ill-conditioned Quadratic Bowl (Hessian kappa = 100)")
-    print(f"Start Point: {init_quad} | Initial Loss: {quad_loss(init_quad):.4f}")
-    print("=" * 82)
-    print(f"{'Optimizer':<25} | {'Final Loss':<12} | {'Final (x1, x2)':<25} | {'Dist to Optimum':<15}")
-    print("-" * 82)
-
-    opts_quad = {
-        "SGD (lr=0.015)": lambda p: SGD([p], lr=0.015),
-        "SGD+Momentum (lr=0.005)": lambda p: SGDMomentum([p], lr=0.005, momentum=0.9),
-        "RMSProp (lr=0.1)": lambda p: RMSProp([p], lr=0.1),
-        "Adam (lr=0.1)": lambda p: Adam([p], lr=0.1),
-        "AdamW (lr=0.1)": lambda p: AdamW([p], lr=0.1, weight_decay=1e-4),
-    }
-
-    for name, factory in opts_quad.items():
-        param = Parameter(init_quad.copy())
-        opt = factory(param)
-        for _ in range(iters_quad):
-            param.grad = quad_grad(param)
-            clip_grad_norm([param], max_norm=50.0)
-            opt.step()
-            
-        dist = float(np.linalg.norm(param))
-        final_l = quad_loss(param)
-        coord = f"({param[0]:.4f}, {param[1]:.4e})"
-        print(f"{name:<25} | {final_l:<12.6e} | {coord:<25} | {dist:<15.6e}")
-
-    # -------------------------------------------------------------
-    # BENCHMARK 2: Rosenbrock Banana Valley (Non-Convex Curvature)
-    # -------------------------------------------------------------
-    init_rb = np.array([-1.5, 2.0])
-    iters_rb = 500
-
-    print("\n" + "=" * 82)
-    print("BENCHMARK 2: Rosenbrock Banana Valley (Non-Convex Curved Canyon)")
-    print(f"Start Point: {init_rb} | Initial Loss: {rosenbrock_loss(init_rb):.4f} | Target: (1.0, 1.0)")
-    print("=" * 82)
-    print(f"{'Optimizer':<25} | {'Final Loss':<12} | {'Final (x1, x2)':<25} | {'Dist to (1.0, 1.0)':<15}")
-    print("-" * 82)
-
-    opts_rb = {
-        "SGD (lr=0.001)": lambda p: SGD([p], lr=0.001),
-        "SGD+Momentum (lr=0.001)": lambda p: SGDMomentum([p], lr=0.001, momentum=0.9),
-        "RMSProp (lr=0.01)": lambda p: RMSProp([p], lr=0.01),
-        "Adam (lr=0.05)": lambda p: Adam([p], lr=0.05),
-        "AdamW (lr=0.05)": lambda p: AdamW([p], lr=0.05, weight_decay=1e-4),
-    }
-
-    for name, factory in opts_rb.items():
-        param = Parameter(init_rb.copy())
-        opt = factory(param)
-        for _ in range(iters_rb):
-            param.grad = rosenbrock_grad(param)
-            clip_grad_norm([param], max_norm=10.0)
-            opt.step()
-            
-        dist = float(np.linalg.norm(param - np.array([1.0, 1.0])))
-        final_l = rosenbrock_loss(param)
-        coord = f"({param[0]:.4f}, {param[1]:.4f})"
-        print(f"{name:<25} | {final_l:<12.6e} | {coord:<25} | {dist:<15.6e}")
-    print("=" * 82)
+print()
+print("== the 'loss summed' mistake with plain SGD: the same as a step 4 times larger (batches of 4) ==")
+for label, grad, lr in (("mean loss, step 0.05", good, 0.05), ("summed loss, step 0.05", make_grad(summed=True), 0.05), ("mean loss, step 0.2", good, 0.2)):
+    p, _ = train(lambda q, g, s, lr=lr: sgd_step(q, g, s, lr=lr), grad, ROWS)
+    print(f"SGD, {label:<24}: final loss {loss(p, ROWS):.6f}")
 ```
 
-### Terminal Output
+Observed output:
 
 ```text
-==================================================================================
-BENCHMARK 1: Ill-conditioned Quadratic Bowl (Hessian kappa = 100)
-Start Point: [10.  1.] | Initial Loss: 100.0000
-==================================================================================
-Optimizer                 | Final Loss   | Final (x1, x2)            | Dist to Optimum
-----------------------------------------------------------------------------------
-SGD (lr=0.015)            | 2.652812e-02 | (0.2303, -2.8047e-76)     | 2.303394e-01   
-SGD+Momentum (lr=0.005)   | 1.917900e-10 | (0.0000, -1.0377e-06)     | 1.664286e-05   
-RMSProp (lr=0.1)          | 7.078825e-04 | (0.0000, -3.7627e-03)     | 3.762665e-03   
-Adam (lr=0.1)             | 7.714329e-05 | (0.0124, -1.5980e-06)     | 1.242120e-02   
-AdamW (lr=0.1)            | 7.582513e-05 | (0.0123, -1.5977e-06)     | 1.231463e-02   
+== the reference, then one mistake at a time ==
+reference (Adam)       final loss   0.0324 | pass pass pass pass
+gradient sign flipped  final loss  44.4938 | FAIL FAIL pass pass
+loss summed, not mean  final loss   0.0324 | FAIL pass pass pass
+no bias correction     final loss   0.0109 | pass pass FAIL pass
+rows sorted by label   final loss   0.0331 | pass pass pass FAIL
+tests, in order: gradient matches finite differences | first step goes downhill | first Adam step is lr per weight | first batch holds both classes
 
-==================================================================================
-BENCHMARK 2: Rosenbrock Banana Valley (Non-Convex Curved Canyon)
-Start Point: [-1.5  2. ] | Initial Loss: 12.5000 | Target: (1.0, 1.0)
-==================================================================================
-Optimizer                 | Final Loss   | Final (x1, x2)            | Dist to (1.0, 1.0)
-----------------------------------------------------------------------------------
-SGD (lr=0.001)            | 4.505035e+00 | (-1.1210, 1.2646)         | 2.137483e+00   
-SGD+Momentum (lr=0.001)   | 6.175888e-03 | (0.9215, 0.8488)          | 1.703715e-01   
-RMSProp (lr=0.01)         | 8.310350e-01 | (0.0884, 0.0071)          | 1.347903e+00   
-Adam (lr=0.05)            | 6.193038e-06 | (0.9975, 0.9950)          | 5.563293e-03   
-AdamW (lr=0.05)           | 9.543022e-06 | (0.9969, 0.9938)          | 6.904250e-03   
-==================================================================================
+== the 'loss summed' mistake with plain SGD: the same as a step 4 times larger (batches of 4) ==
+SGD, mean loss, step 0.05    : final loss 0.093507
+SGD, summed loss, step 0.05  : final loss 0.051001
+SGD, mean loss, step 0.2     : final loss 0.051001
 ```
 
-### Analysis of the Benchmark Results
+Three things to read. The reference passes all four tests. The flipped sign is caught by the gradient and the downhill tests and ends at a loss of 44.49: the loss grows, the one case where the loss itself gives it away. The summed loss is caught only by the gradient check, and with Adam it trains exactly like the reference (0.0324 in both), because Adam divides its step by the gradient's own scale; with plain SGD the same mistake is a step 4 times larger (batches of 4), which the last three lines show: summed at 0.05 equals mean at 0.2 (0.051001 for both). Missing bias correction ends at a lower loss than the reference here (0.0109 against 0.0324), and the "rows sorted by label" case ends at 0.0331: a number that looks as good or better, while a test fails. This 16-row demonstration is a run of one seed, not a ranking of the methods. The first program in the Build It Up is the by-hand version of the same checks:
 
-1. **Benchmark 1 (Quadratic Bowl):**
-   - **SGD Bottleneck:** Although SGD crushes the steep coordinate $x_2 \to 0$ instantly, its progress along the flat coordinate $x_1$ stalls at $0.2303$ because its learning rate is constrained to $\eta = 0.015$ by the stability threshold $\eta < \frac{2}{100} = 0.02$.
-   - **Momentum Breakthrough:** SGD+Momentum accelerates along $x_1$, driving the loss to $1.91 \times 10^{-10}$—outperforming standard SGD by eight orders of magnitude!
-2. **Benchmark 2 (Rosenbrock Banana Valley):**
-   - **SGD Trapped:** SGD fails completely, stalling at loss $4.505$ and barely crawling from $-1.5$ to $-1.12$. The steep canyon walls generate cross-valley gradients that dominate the tiny slope pointing along the canyon floor toward $(1.0, 1.0)$.
-   - **Adam & AdamW Mastery:** Adam and AdamW converge to within $0.006$ of the true global minimum $(1.0, 1.0)$, reducing loss from $12.5$ to $6 \times 10^{-6}$. Their coordinate-wise adaptive scaling equalizes the steep wall curvature against the flat curved trench.
-
----
-
-## 5. Common Pitfalls & Anti-Patterns
-
-### Anti-Pattern 1: Clipping Gradients Coordinate-Wise Instead of by Global Vector Norm
-
-#### Bad: Element-Wise Value Clipping (Distorts Descent Vector)
 ```python
-# DANGEROUS: Changes the angle / direction of the gradient vector!
-def clip_grad_value_naive(params: List[Parameter], clip_val: float = 1.0) -> None:
-    for p in params:
-        if p.grad is not None:
-            # np.clip truncates coordinates independently, rotating the descent direction!
-            p.grad = np.clip(p.grad, -clip_val, clip_val)
+"""The hand-sized version of the capstone. Data: three tumours (rows 0, 19 and 68) of scikit-learn's breast cancer set (Wolberg, Street and
+Mangasarian, UCI): mean radius standardised over all 569 tumours and rounded to one decimal, label 1 = malignant. Model p = sigmoid(w x + b),
+loss = mean log loss. Standard library only."""
+import math
+
+X = [1.1, -0.2, -1.4]
+Y = [1, 0, 0]
+N = len(X)
+
+
+def loss(w, b):
+    total = 0.0
+    for x, y in zip(X, Y):
+        z = w * x + b
+        total += math.log(1 + math.exp(z)) - y * z
+    return total / N
+
+
+def grad(w, b):
+    r = [1 / (1 + math.exp(-(w * x + b))) - y for x, y in zip(X, Y)]
+    return sum(ri * x for ri, x in zip(r, X)) / N, sum(r) / N
+
+
+print("== by hand: the loss and the gradient at w = 0, b = 0 ==")
+print(f"loss {loss(0, 0):.4f} (that is ln 2: every probability is one half)")
+gw, gb = grad(0, 0)
+print(f"gradient: dL/dw = {gw:.4f}, dL/db = {gb:.4f}")
+
+print()
+print("== the gradient check: central differences with h = 0.001 ==")
+h = 1e-3
+num_w = (loss(h, 0) - loss(-h, 0)) / (2 * h)
+num_b = (loss(0, h) - loss(0, -h)) / (2 * h)
+print(f"dL/dw: analytic {gw:.6f}, numeric {num_w:.6f}")
+print(f"dL/db: analytic {gb:.6f}, numeric {num_b:.6f}")
+print(f"if the gradient had the wrong sign: dL/dw would read {-gw:.4f}, {abs(-gw - num_w) / abs(num_w):.1%} away from the numeric value")
+print(f"if the loss were summed and not averaged: dL/dw would read {gw * N:.4f}, {abs(gw * N - num_w) / abs(num_w):.1%} away")
+
+print()
+print("== one step of gradient descent and one of Adam from (0, 0) ==")
+eta = 0.5
+print(f"gradient descent, step {eta}: w = {-eta * gw:.4f}, b = {-eta * gb:.4f}, loss {loss(-eta * gw, -eta * gb):.4f}")
+lr, b1, b2, eps = 0.1, 0.9, 0.999, 1e-8
+for name, correct in (("with bias correction", True), ("without bias correction", False)):
+    mw, mb = (1 - b1) * gw, (1 - b1) * gb
+    vw, vb = (1 - b2) * gw * gw, (1 - b2) * gb * gb
+    if correct:
+        mw, mb, vw, vb = mw / (1 - b1), mb / (1 - b1), vw / (1 - b2), vb / (1 - b2)
+    sw = lr * mw / (math.sqrt(vw) + eps)
+    sb = lr * mb / (math.sqrt(vb) + eps)
+    print(f"Adam {name}: step in w = {-sw:.4f}, in b = {-sb:.4f}, so {abs(sw) / lr:.3f} times lr in w")
 ```
 
-#### Good: Global Norm Scaling (Preserves Exact Direction)
+Observed output:
+
+```text
+== by hand: the loss and the gradient at w = 0, b = 0 ==
+loss 0.6931 (that is ln 2: every probability is one half)
+gradient: dL/dw = -0.4500, dL/db = 0.1667
+
+== the gradient check: central differences with h = 0.001 ==
+dL/dw: analytic -0.450000, numeric -0.450000
+dL/db: analytic 0.166667, numeric 0.166667
+if the gradient had the wrong sign: dL/dw would read 0.4500, 200.0% away from the numeric value
+if the loss were summed and not averaged: dL/dw would read -1.3500, 200.0% away
+
+== one step of gradient descent and one of Adam from (0, 0) ==
+gradient descent, step 0.5: w = 0.2250, b = -0.0833, loss 0.5864
+Adam with bias correction: step in w = 0.1000, in b = -0.1000, so 1.000 times lr in w
+Adam without bias correction: step in w = 0.3162, in b = -0.3162, so 3.162 times lr in w
+```
+
+![Training loss of the reference optimiser and of six variants with one mistake each](images/loss-curves.svg)
+
+### Try It: Put the Mistakes Back
+
+The lab below has the reference optimizer of Workflow 1 (mini-batch Adam, 426 training tumours, 30 standardised features, a step of 0.05, batches of 32, 60 epochs) and six mistakes you can switch on in any combination. All 64 combinations were run, and the checker's seven checks, the final loss and the held-out accuracy are those measured numbers. The black line is the reference's training loss; the red line is the run you built.
+
+<!-- play: m2-optimizer-capstone-lab -->
+
+Things to try:
+
+- **Switch on "loss summed", "no bias correction" and "rows sorted by label" together.** The training loss ends at 0.0319 and the held-out accuracy is 0.9720, both at least as good as the reference's 0.0377 and 0.9720, and checks 1, 3 and 7 fail. This is a model that would ship.
+- **Switch on only "gradient sign flipped".** Checks 1, 2, 4, 5 and 6 fail; the loss ends at 597 and the accuracy is 0.1189, worse than guessing, because the model learned the opposite classes.
+- **Switch on "features not scaled" and "step 20 times too big".** The loss ends at 6.55 and the accuracy is 0.9441, within three points of the reference, yet checks 2, 4, 5 and 6 fail (check 6 allows 2 points).
+- **Switch on "step 20 times too big" and "loss summed".** Checks 1 and 5 fail; the loss ends at 0.0568 and accuracy 0.9650. Adam should make a summed loss invisible, yet the loss of this run (0.0568) differs from that of the big step alone (0.1986): with a step this large the run is sensitive to tiny differences, and ten seeds of the big step alone range from 0.04171 to 0.1986. One run of a bad setting is a weak guide, which is a reason to test the pieces.
+- **Switch all six on.** The loss ends at 1,126,944 and the accuracy is 0.3706, and all seven checks fail.
+
+![Checks failed by each single mistake](images/checks-by-mistake.svg)
+
+---
+
+## 1. The Design of the Harness
+
+The capstone is one harness with four parts, and it is the part you reuse on your own optimizer.
+
+```mermaid
+flowchart LR
+    Data["Real data<br/>569 tumours, 30 features<br/>train 426 / test 143"] --> Opt["Reference optimizer<br/>mini-batch Adam<br/>on logistic regression"]
+    Switches["Six switchable mistakes"] --> Opt
+    Opt --> Checks["Seven checks<br/>gradient, first step,<br/>blow-up, loss, accuracy, batches"]
+    Checks --> Table["Measured table<br/>64 runs, read by the lab"]
+```
+
+1. **The reference.** Mini-batch Adam on a logistic regression, standardised features (statistics from the training rows only), batches of 32 shuffled every epoch, a learning rate of 0.05, 60 epochs: 840 steps.
+2. **The switches.** Each mistake is one line of code in a different place: the features, the learning rate, the sign of the gradient, a division by the batch size, the bias correction, the order of the rows.
+3. **The checks.** Seven small tests, each with a threshold set from the reference run before any mistake was put back (the final-loss limit is 1.5 times the reference's, the accuracy limit 2 points below it, and the training loss may never exceed 1.5, about twice its starting value of $\ln 2$).
+4. **The measurement.** Every one of the 64 combinations is run, and the outcomes are written to a table: no check is predicted, all are measured.
+
+---
+
+## 2. The Maths the Checks Rest On
+
+**The gradient check.** The central difference $\dfrac{L(\theta + h e_j) - L(\theta - h e_j)}{2h}$ differs from $\partial L/\partial \theta_j$ by a term of order $h^2$ (Taylor's theorem), so with $h = 10^{-5}$ and a smooth loss the two agree to many digits in double precision, until rounding error of order $\epsilon_{\text{machine}}/h$ takes over. Compare with a relative error, $\lvert a - n\rvert/\max(\lvert a\rvert, \lvert n\rvert)$, and test at a random point, not at zero, where many gradients vanish by symmetry. A correct gradient in the harness gives 7.56e-11; a flipped sign gives 2.00 (it is exactly 2 because $\lvert a - n \rvert = 2\lvert n \rvert$) and a loss summed over 32 rows gives 0.95 (it would be $31/32 \approx 0.97$ if every parameter showed the full factor; the harness reports the worst of 31 parameters on 20 rows).
+
+**Adam's first step.** With zero-initialised averages, $m_1 = (1 - \beta_1) g$ and $v_1 = (1 - \beta_2) g^2$. With the correction $\hat m_1 = g$ and $\hat v_1 = g^2$ and the step is $\text{lr}\cdot g/(\lvert g \rvert + \epsilon) \approx \text{lr}\cdot\text{sign}(g)$. Without it the step is $\text{lr}\cdot\dfrac{(1 - \beta_1)\,g}{\sqrt{1 - \beta_2}\,\lvert g \rvert} = \dfrac{1 - \beta_1}{\sqrt{1 - \beta_2}}\ \text{lr}\cdot\text{sign}(g)$: 3.162 times too long for $\beta_1 = 0.9$, $\beta_2 = 0.999$, and 10 times too long for $\beta_2 = 0.9999$. The factor fades as $1 - \beta^t \to 1$, which takes 44 steps for $\beta_1 = 0.9$ and 4,603 for $\beta_2 = 0.999$ (Exercise 4): on a small dataset with few steps, the biased phase is most of the run, and on a large one it is a small part. That is the pattern the BERT authors report.
+
+**Scale invariance of Adam.** Multiply the gradient by $c$ and both $m$ and $\sqrt{v}$ scale by $c$, so the step $\text{lr}\,\hat m/(\sqrt{\hat v} + \epsilon)$ does not change, except through $\epsilon$. That is why a gradient that is $c$ times too big is invisible in Adam's loss curve, and visible in SGD's, where the step is $\eta g$ (a step $c$ times larger: stable only if $\eta c < 2/\lambda_{\max}$, Module 05). It also means a loss that is summed and not averaged changes the effect of any term added to the loss, such as a weight penalty, and it will not be seen in the loss curve.
+
+**Unscaled features.** The Hessian of the logistic loss is $\frac1n X^\top D X$ with $D$ diagonal, so a feature $1{,}000$ times larger gives a curvature a million times larger in its direction (Module 04). Adam divides each coordinate by its own gradient scale, but a step of the learning rate in a weight that multiplies a feature of size 1,000 moves the logit by 1,000 times as much. Workflow 1 measures what that does.
+
+---
+
+## 3. Real Case Study: BERTAdam and the Missing Division
+
+The case of the opening, seen as a test. Zhang et al. compare the same fine-tuning of BERT with and without the bias correction, on four small datasets (RTE, MRPC, STS-B and CoLA) with 50 random seeds each, and report that the biased version "consistently leads to worse averaged training loss" and gives many degenerate runs (on RTE, 48% below 55% accuracy), while on MNLI, with a large training set, there is no significant difference (dev accuracy 85.9 with and 86.0 without, each plus or minus 0.3). Mosbach et al. reach the same detail from the other side and add that the correction "allows to train using larger learning rates".
+
+What the harness of this module adds is the test that would have found it on the first day: Adam's first step must equal the learning rate in every weight that has a gradient. The test does not depend on the dataset, on the seed or on how many epochs you run. Our own measurement agrees with the shape of the case but not with its size: on the 569-tumour logistic regression omitting the correction does not hurt (final loss 0.0331 against 0.0378 for ten seeds each, accuracy 0.9699 against 0.9706); a convex problem with 840 steps is not a pretrained transformer fine-tuned on a small dataset, and the case should be read as a warning about the checks, not as proof of a specific effect size on your problem.
+
+![Held-out accuracy of all 64 mistake combinations against the number of checks failed](images/accuracy-vs-checks.svg)
+
+---
+
+## 4. Workflows
+
+### Workflow 1: The Harness, All 64 Combinations
+
+This is the capstone itself, with NumPy, SciPy and scikit-learn, executed locally; the page shows the captured output (the libraries do not run in the page). It trains the reference and every subset of the six mistakes, applies the seven checks, and writes the runs to a JSON file that the figure generator `scripts/figures/ml/m02_09_capstone.py` and the lab read. The thresholds are set from the reference run: a loss limit of 1.5 times its final loss and an accuracy limit of 2 points below its accuracy.
+
 ```python
-def clip_grad_norm_robust(params: List[Parameter], max_norm: float = 1.0) -> None:
-    total_norm = np.sqrt(sum(np.sum(p.grad ** 2) for p in params if p.grad is not None))
-    clip_coef = max_norm / (total_norm + 1e-6)
-    if clip_coef < 1.0:
-        for p in params:
-            if p.grad is not None:
-                p.grad *= clip_coef  # Scales vector uniformly, preserving true angle
+"""The capstone harness: one reference mini-batch Adam for logistic regression on the breast cancer data, six mistakes that can be put back, and a checker with seven checks."""
+import json
+import sys
+
+import numpy as np
+from scipy.special import expit
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import train_test_split
+
+SWITCHES = ["scale", "lr", "sign", "sum", "bias", "sorted"]
+CHECKS = [
+    "the gradient matches finite differences",
+    "the first step goes downhill",
+    "Adam's first step is lr in every weight",
+    "the training loss never blows up",
+    "the final training loss is close to the reference",
+    "held-out accuracy is within 2 points of the reference",
+    "every batch holds both classes",
+]
+LR, BATCH, EPOCHS, EPS = 0.05, 32, 60, 1e-8
+
+X0, t = load_breast_cancer(return_X_y=True)
+y_all = (t == 0).astype(float)  # 1 = malignant
+Xtr0, Xte0, ytr0, yte0 = train_test_split(X0, y_all, test_size=0.25, stratify=y_all, random_state=0)
+MU, SD = Xtr0.mean(0), Xtr0.std(0)
+
+
+def loss_fn(w, b, X, y):
+    z = X @ w + b
+    return float(np.mean(np.logaddexp(0, z) - y * z))
+
+
+def make_grad(sign, summed):
+    def grad(w, b, X, y):
+        r = expit(X @ w + b) - y
+        gw, gb = X.T @ r, r.sum()
+        if not summed:
+            gw, gb = gw / len(y), gb / len(y)
+        s = -1.0 if sign else 1.0
+        return s * gw, s * gb
+    return grad
+
+
+def grad_check(grad, X, y, rng):
+    w, b = rng.normal(0, 0.3, X.shape[1]), 0.1
+    ga, gb = grad(w, b, X, y)
+    worst = 0.0
+    for j in list(range(X.shape[1])) + [-1]:
+        h = 1e-5
+        if j == -1:
+            num = (loss_fn(w, b + h, X, y) - loss_fn(w, b - h, X, y)) / (2 * h)
+            ana = gb
+        else:
+            e = np.zeros_like(w); e[j] = h
+            num = (loss_fn(w + e, b, X, y) - loss_fn(w - e, b, X, y)) / (2 * h)
+            ana = ga[j]
+        worst = max(worst, abs(ana - num) / max(abs(ana), abs(num), 1e-12))
+    return worst
+
+
+def train(on, seed=0):
+    on = set(on)
+    if "scale" in on:
+        Xtr, Xte = Xtr0.copy(), Xte0.copy()
+    else:
+        Xtr, Xte = (Xtr0 - MU) / SD, (Xte0 - MU) / SD
+    ytr = ytr0.copy()
+    if "sorted" in on:
+        order = np.argsort(ytr, kind="stable"); Xtr, ytr = Xtr[order], ytr[order]
+    lr = LR * 20 if "lr" in on else LR
+    grad = make_grad("sign" in on, "sum" in on)
+    rng = np.random.default_rng(seed)
+    gcheck = grad_check(grad, Xtr[:20], ytr[:20], np.random.default_rng(1))
+    d = Xtr.shape[1]
+    w, b = np.zeros(d), 0.0
+    m, v = np.zeros(d + 1), np.zeros(d + 1)
+    n = len(ytr)
+    curve = [loss_fn(w, b, Xtr, ytr)]
+    step, first_move, first_down, mixed_ok = 0, None, None, True
+    with np.errstate(all="ignore"):
+        for ep in range(EPOCHS):
+            idx = np.arange(n) if "sorted" in on else rng.permutation(n)
+            for s in range(0, n, BATCH):
+                bi = idx[s:s + BATCH]
+                pos = ytr[bi].mean()
+                if ep == 0 and not (0.1 <= pos <= 0.9):
+                    mixed_ok = False
+                gw, gb = grad(w, b, Xtr[bi], ytr[bi])
+                g = np.r_[gw, gb]
+                step += 1
+                m = 0.9 * m + 0.1 * g
+                v = 0.999 * v + 0.001 * g * g
+                mh = m if "bias" in on else m / (1 - 0.9 ** step)
+                vh = v if "bias" in on else v / (1 - 0.999 ** step)
+                delta = lr * mh / (np.sqrt(vh) + EPS)
+                if step == 1:
+                    before = loss_fn(w, b, Xtr[bi], ytr[bi])
+                    w2, b2 = w - delta[:d], b - delta[d]
+                    first_down = loss_fn(w2, b2, Xtr[bi], ytr[bi]) < before
+                    nz = np.abs(g) > 0
+                    first_move = float(np.max(np.abs(np.abs(delta[nz]) / lr - 1)))
+                w, b = w - delta[:d], b - delta[d]
+            curve.append(loss_fn(w, b, Xtr, ytr))
+    acc = float(np.mean(((Xte @ w + b) > 0) == (yte0 == 1))) if np.all(np.isfinite(w)) else 0.5
+    return {"gcheck": gcheck, "first_down": bool(first_down), "first_move": first_move, "mixed": mixed_ok,
+            "curve": [float(c) for c in curve], "acc": acc, "w": w, "b": b}
+
+
+def main():
+    names = ["reference"]
+    out = {}
+    ref = train([])
+    runs = {}
+    for mask in range(2 ** len(SWITCHES)):
+        on = [s for i, s in enumerate(SWITCHES) if mask >> i & 1]
+        runs[mask] = (on, train(on))
+    ref_loss, ref_acc = ref["curve"][-1], ref["acc"]
+
+    def checks(r):
+        c = r["curve"]
+        fin = all(np.isfinite(c))
+        return [
+            r["gcheck"] < 1e-6,
+            r["first_down"],
+            bool(r["first_move"] < 0.01),
+            bool(fin and max(c) < 1.5),
+            bool(fin and c[-1] <= 1.5 * ref_loss),
+            r["acc"] >= ref_acc - 0.02,
+            r["mixed"],
+        ]
+    print(f"reference: final train loss {ref_loss:.4f}, held-out accuracy {ref_acc:.4f} ({int(round(ref_acc*len(yte0)))} of {len(yte0)}), train rows {len(ytr0)}, steps {EPOCHS*int(np.ceil(len(ytr0)/BATCH))}")
+    print(f"gradient check, relative error: {ref['gcheck']:.2e}; first step: largest | |step|/lr - 1 | = {ref['first_move']:.2e}")
+    print()
+    print("one mistake at a time (loss = mean log loss on the training rows after the last epoch)")
+    print(f"{'mistake':<10} {'final loss':>11} {'max loss':>9} {'held-out acc':>13}  failed checks")
+    meta = {}
+    for i, s in enumerate(SWITCHES):
+        on, r = runs[1 << i]
+        ck = checks(r)
+        cm = max(r["curve"])
+        fl = r["curve"][-1]
+        print(f"{s:<10} {fl:11.4g} {cm:9.4g} {r['acc']:13.4f}  " + (", ".join(str(k + 1) for k, ok in enumerate(ck) if not ok) or "none"))
+        meta[s] = {"gcheck": r["gcheck"], "first_move": r["first_move"]}
+    print()
+    print("details the checker reads: gradient-check error / first-step deviation / first step downhill / batches mixed")
+    for i, s in enumerate(SWITCHES):
+        r = runs[1 << i][1]
+        print(f"{s:<10} {r['gcheck']:.2e} {r['first_move']:.2e} {r['first_down']} {r['mixed']}")
+    fails_all = {}
+    for mask, (on, r) in runs.items():
+        fails_all[mask] = sum((0 if ok else 1) << k for k, ok in enumerate(checks(r)))
+    print()
+    print("subsets of mistakes that pass all seven checks:", [("+".join(runs[m][0]) or "none") for m, f in fails_all.items() if f == 0])
+    print("number of the 64 combinations that fail at least one check:", sum(1 for f in fails_all.values() if f))
+    print()
+    print("ten shuffle seeds per row (final training loss: mean, lowest, highest; held-out accuracy: mean)")
+    print(f"{'run':<10} {'mean':>9} {'lowest':>9} {'highest':>9} {'accuracy':>9}")
+    for label, on in [("reference", [])] + [(s, [s]) for s in SWITCHES]:
+        rs = [train(on, seed=k) for k in range(10)]
+        fl = [r["curve"][-1] for r in rs]
+        print(f"{label:<10} {np.mean(fl):9.4g} {min(fl):9.4g} {max(fl):9.4g} {np.mean([r['acc'] for r in rs]):9.4f}")
+    # save for figures and lab
+    export = {"switches": SWITCHES, "checks": CHECKS, "ref_loss": ref_loss, "ref_acc": ref_acc,
+              "runs": {str(m): {"on": on, "fails": fails_all[m], "curve": r["curve"], "acc": r["acc"], "gcheck": r["gcheck"], "first_move": r["first_move"]} for m, (on, r) in runs.items()}}
+    json.dump(export, open(sys.argv[1], "w"), default=float)
+
+
+main()
 ```
 
+Captured output (`python harness.py runs.json`):
+
+```text
+reference: final train loss 0.0377, held-out accuracy 0.9720 (139 of 143), train rows 426, steps 840
+gradient check, relative error: 7.56e-11; first step: largest | |step|/lr - 1 | = 1.26e-06
+
+one mistake at a time (loss = mean log loss on the training rows after the last epoch)
+mistake     final loss  max loss  held-out acc  failed checks
+scale            1.274     3.496        0.8601  2, 4, 5, 6
+lr              0.1986    0.6931        0.9091  5, 6
+sign               597       597        0.1189  1, 2, 4, 5, 6
+sum            0.03794    0.6931        0.9720  1
+bias           0.03276    0.6931        0.9720  3
+sorted          0.0368    0.6931        0.9720  7
+
+details the checker reads: gradient-check error / first-step deviation / first step downhill / batches mixed
+scale      5.11e-08 1.05e-04 False True
+lr         7.56e-11 1.26e-06 True True
+sign       2.00e+00 1.26e-06 False True
+sum        9.50e-01 3.95e-08 True True
+bias       7.56e-11 2.16e+00 True True
+sorted     1.43e-10 1.04e-06 True False
+
+subsets of mistakes that pass all seven checks: ['none']
+number of the 64 combinations that fail at least one check: 63
+
+ten shuffle seeds per row (final training loss: mean, lowest, highest; held-out accuracy: mean)
+run             mean    lowest   highest  accuracy
+reference    0.03784   0.03715   0.03893    0.9706
+scale          1.194    0.2276     3.812    0.8958
+lr           0.08487   0.04171    0.1986    0.9469
+sign           597.6     596.8     598.3    0.1189
+sum          0.03767   0.03706   0.03834    0.9720
+bias         0.03309   0.03206   0.03438    0.9699
+sorted        0.0368    0.0368    0.0368    0.9720
+```
+
+What to read in this output.
+
+- **The reference** ends at a training loss of 0.0377 and a held-out accuracy of 0.9720; its gradient check is 7.56e-11 and its first step is within 1.26e-06 of the learning rate in every coordinate.
+- **Unscaled features** fail four checks (2, 4, 5, 6). Over ten shuffle seeds the final loss ranges from 0.2276 to 3.812 and the accuracy averages 0.8958. Standardising is the first thing to do, before touching the optimizer.
+- **A step 20 times too big** fails the loss and accuracy checks (5 and 6): final loss 0.1986 for the first seed and 0.08487 on average, with a range of 0.04171 to 0.1986 over ten seeds.
+- **A flipped sign** fails five checks and ends at a loss of about 597; it is the only mistake where the loss curve alone would have told you.
+- **A summed loss** passes everything but the gradient check (check 1): its final loss over ten seeds is 0.03767 against 0.03784 for the reference. Adam hides it.
+- **No bias correction** fails only check 3, and ends lower than the reference (0.03309 against 0.03784 over ten seeds). A better number, from a bug.
+- **Rows sorted by label** fails only check 7 and lands on a loss of 0.0368 and the reference's accuracy: with this data and 60 epochs the optimizer survives batches of one class, which is not a reason to allow them. It is a single deterministic run, which is why its ten seeds are the same number.
+- **Every combination but one fails at least one check**: 63 of 64. The one that passes everything is the reference.
+
 ---
 
-### Anti-Pattern 2: Forgetting Adam Bias Correction During Early Epochs
+## 5. Common Pitfalls
 
-At iteration $t=1$, with default $\beta_1 = 0.9, \beta_2 = 0.999$:
-$$\mathbf{m}_1 = 0.1 \mathbf{g}_1, \qquad \mathbf{v}_1 = 0.001 \mathbf{g}_1^2$$
-
-If bias correction is omitted:
-$$\Delta \boldsymbol{\theta} = \frac{0.1 \mathbf{g}_1}{\sqrt{0.001 \mathbf{g}_1^2} + \epsilon} = \frac{0.1}{\sqrt{0.001}} \text{sign}(\mathbf{g}_1) \approx 3.16 \text{sign}(\mathbf{g}_1)$$
-
-With correct bias correction:
-$$\hat{\mathbf{m}}_1 = \frac{0.1 \mathbf{g}_1}{1 - 0.9^1} = \mathbf{g}_1, \qquad \hat{\mathbf{v}}_1 = \frac{0.001 \mathbf{g}_1^2}{1 - 0.999^1} = \mathbf{g}_1^2$$
-$$\Delta \boldsymbol{\theta} = \frac{\mathbf{g}_1}{\sqrt{\mathbf{g}_1^2} + \epsilon} = 1.0 \text{sign}(\mathbf{g}_1)$$
-Without bias correction, early steps fluctuate violently by a factor of over $\sqrt{10} \approx 3.16\times$.
-
----
-
-### Anti-Pattern 3: In-Place Parameter Mutation Without State Decoupling
-
-In object-oriented optimizers, parameter buffers in `self.state` must be deep copies or pre-allocated zero arrays matching the parameter shapes. Referencing `p` directly causes state buffers to mutate when parameters are updated, corrupting momentum histories.
+1. **Judging an optimizer by the loss curve alone.** Three of the six mistakes end within 0.001 of the reference's loss or below it (0.0379, 0.0328 and 0.0368 against 0.0377). A curve cannot see a gradient that is off by a constant, a first step of the wrong size, or batches of one class. Run the three small tests first.
+2. **Testing the gradient at zero, or on one row.** At $w = 0$ many gradients cancel by symmetry; the check passes a wrong formula. Test at a random point, on a few rows, with a relative error.
+3. **Averaging by hand and forgetting.** The 32-times-too-big gradient is harmless to Adam's loss and a step 32 times larger for SGD. Read your loss function's `reduction` (mean or sum) the first time you meet it.
+4. **Fitting the scaler on all the data.** The harness standardises with training-row statistics only; with the held-out rows included the test set is no longer unseen (Track 01, Module 02).
+5. **Setting thresholds after seeing the mistakes.** The harness fixes them from the reference run first. A threshold chosen to make a known bug fail proves nothing about the next one.
+6. **One seed.** The unscaled run ranges from 0.2276 to 3.812 over ten seeds. When a difference is smaller than the seed-to-seed spread, run more seeds before you decide.
 
 ---
 
 ## 6. Self-Check & Exercises
 
-### Drill 1: Optimal Learning Rate on a 1D Quadratic
-Given the 1D objective $f(x) = \frac{1}{2} a x^2$ with $a > 0$:
-1. Write the gradient $\nabla f(x)$ and the gradient descent update $x_{t+1}$.
-2. For what value of learning rate $\eta^*$ does the optimizer converge to the exact global minimum $x^* = 0$ in **exactly one step**?
-3. What happens if $\eta = \frac{2}{a}$? What happens if $\eta > \frac{2}{a}$?
+All four answers were computed by the program below (standard library only), and the numbers in the answers are from its output. The data are the three tumours of the by-hand section.
 
-<details><summary><strong>Solution & Walkthrough</strong></summary>
+```python
+"""The computed answers to the exercises. Data: the three tumours of the by-hand section (rows 0, 19 and 68 of scikit-learn's breast cancer set, mean
+radius standardised and rounded to one decimal, 1 = malignant). Standard library only."""
+import math
 
-**Step 1:** The gradient is $\nabla f(x) = a x$.  
-The update rule is:
-$$x_{t+1} = x_t - \eta (a x_t) = (1 - \eta a) x_t$$
+X = [1.1, -0.2, -1.4]
+Y = [1, 0, 0]
+N = len(X)
 
-**Step 2 (Exact 1-step convergence):**  
-To reach $x_{t+1} = 0$ in one step:
-$$1 - \eta^* a = 0 \implies \eta^* = \frac{1}{a}$$
-Since the Hessian is $H = a$, the optimal step is $\eta^* = H^{-1}$ (the exact 1D Newton-Raphson step).
 
-**Step 3:**
-- If $\eta = \frac{2}{a}$, the contraction factor is $1 - \frac{2}{a} a = 1 - 2 = -1$. The parameter bounces endlessly between $+x_0$ and $-x_0$ without converging: $x_t = (-1)^t x_0$.
-- If $\eta > \frac{2}{a}$, the contraction factor $|1 - \eta a| > 1$. The parameter oscillates with exponentially growing amplitude, exploding to $\pm \infty$.
+def loss(w, b):
+    return sum(math.log(1 + math.exp(w * x + b)) - y * (w * x + b) for x, y in zip(X, Y)) / N
+
+
+def grad(w, b):
+    r = [1 / (1 + math.exp(-(w * x + b))) - y for x, y in zip(X, Y)]
+    return sum(ri * x for ri, x in zip(r, X)) / N, sum(r) / N
+
+
+print("== exercise 1: gradient and gradient check at w = 0.5, b = -0.2 ==")
+gw, gb = grad(0.5, -0.2)
+h = 1e-3
+nw = (loss(0.5 + h, -0.2) - loss(0.5 - h, -0.2)) / (2 * h)
+nb = (loss(0.5, -0.2 + h) - loss(0.5, -0.2 - h)) / (2 * h)
+print(f"loss {loss(0.5, -0.2):.4f}; analytic ({gw:.5f}, {gb:.5f}); numeric ({nw:.5f}, {nb:.5f})")
+print(f"relative errors {abs(gw - nw) / abs(nw):.1e}, {abs(gb - nb) / abs(nb):.1e}")
+
+print()
+print("== exercise 2: scale the gradient by 32, as a summed loss does for a batch of 32 ==")
+g, c = 0.45, 32.0
+lr, eps = 0.05, 1e-8
+adam_step = lambda g: lr * g / (math.sqrt(g * g) + eps)  # the first corrected Adam step is lr * g / (|g| + eps)
+print(f"SGD step: {lr * g:.5f} with the mean, {lr * g * c:.5f} with the sum")
+print(f"Adam first step: {adam_step(g):.8f} with the mean, {adam_step(g * c):.8f} with the sum")
+tiny = 1e-9
+print(f"Adam first step on a gradient of {tiny:g}: {adam_step(tiny):.4f} (epsilon matters once the gradient is near {eps:g})")
+
+print()
+print("== exercise 3: how far off is the first step without bias correction? ==")
+for b1, b2 in ((0.9, 0.999), (0.9, 0.99), (0.9, 0.9999), (0.0, 0.999)):
+    print(f"beta1 {b1}, beta2 {b2}: first step is {(1 - b1) / math.sqrt(1 - b2):.3f} times lr")
+
+print()
+print("== exercise 4: how many steps until the bias factors are within 1% of 1? ==")
+for name, beta in (("beta1 = 0.9", 0.9), ("beta2 = 0.999", 0.999)):
+    t = 1
+    while 1 - beta ** t < 0.99:
+        t += 1
+    print(f"{name}: 1 - beta^t reaches 0.99 at t = {t}")
+```
+
+Observed output:
+
+```text
+== exercise 1: gradient and gradient check at w = 0.5, b = -0.2 ==
+loss 0.4763; analytic (-0.31483, 0.10041); numeric (-0.31483, 0.10041)
+relative errors 5.2e-08, 4.5e-08
+
+== exercise 2: scale the gradient by 32, as a summed loss does for a batch of 32 ==
+SGD step: 0.02250 with the mean, 0.72000 with the sum
+Adam first step: 0.05000000 with the mean, 0.05000000 with the sum
+Adam first step on a gradient of 1e-09: 0.0045 (epsilon matters once the gradient is near 1e-08)
+
+== exercise 3: how far off is the first step without bias correction? ==
+beta1 0.9, beta2 0.999: first step is 3.162 times lr
+beta1 0.9, beta2 0.99: first step is 1.000 times lr
+beta1 0.9, beta2 0.9999: first step is 10.000 times lr
+beta1 0.0, beta2 0.999: first step is 31.623 times lr
+
+== exercise 4: how many steps until the bias factors are within 1% of 1? ==
+beta1 = 0.9: 1 - beta^t reaches 0.99 at t = 44
+beta2 = 0.999: 1 - beta^t reaches 0.99 at t = 4603
+```
+
+### Exercise 1: Gradient and Gradient Check at a New Point
+
+At $w = 0.5$, $b = -0.2$ on the three tumours, compute the gradient by hand (or in code) and check it by central differences with $h = 0.001$.
+
+<details><summary>Answer</summary>
+
+The loss is 0.4763 and the gradient is $(-0.31483, 0.10041)$. The central differences give the same to five decimals, with relative errors of 5.2e-08 and 4.5e-08: below the $10^{-6}$ limit of the harness.
+
+</details>
+
+### Exercise 2: Why Does Adam Not Care That the Loss Is Summed?
+
+A batch of 32 with a summed loss has a gradient 32 times the mean. Take a gradient of 0.45: what are the SGD step and the first Adam step with a learning rate of 0.05, for the mean and the sum? When does the equality stop?
+
+<details><summary>Answer</summary>
+
+SGD: 0.02250 with the mean and 0.72000 with the sum, 32 times larger. Adam's first step: 0.05000000 in both cases, because $m$ and $\sqrt v$ scale together. It stops when $\epsilon$ matters: on a gradient of $10^{-9}$ Adam's first step is 0.0045, not 0.05, since $\sqrt{\hat v} = 10^{-9}$ is smaller than $\epsilon = 10^{-8}$.
+
+</details>
+
+### Exercise 3: How Far Off Is the First Step Without Correction?
+
+Compute $(1 - \beta_1)/\sqrt{1 - \beta_2}$ for $(0.9, 0.999)$, $(0.9, 0.99)$, $(0.9, 0.9999)$ and $(0, 0.999)$.
+
+<details><summary>Answer</summary>
+
+3.162, 1.000, 10.000 and 31.623 times the learning rate. With $\beta_2 = 0.99$ the two errors happen to cancel at the first step, which is a reminder that the test for the first step is not a test of the whole bias correction: the later steps are still off. The harness uses the common default $\beta_2 = 0.999$.
+
+</details>
+
+### Exercise 4: How Long Does the Bias Last?
+
+How many steps does it take for $1 - \beta^t$ to reach 0.99, for $\beta = 0.9$ and for $\beta = 0.999$? What does that say about a run of 840 steps and a run of 100,000?
+
+<details><summary>Answer</summary>
+
+44 steps for $\beta_1 = 0.9$ and 4,603 for $\beta_2 = 0.999$. In 840 steps the second average is never within 1% of unbiased: 0.999^840 is about 0.43, so $1 - \beta_2^t$ is about 0.57 at the end. In 100,000 steps the biased phase is under 5% of the run. That is consistent with the BERT finding that the effect is large on small datasets and absent on MNLI.
+
+</details>
+
+### Exercise 5: Add a Check
+
+Write one more check for the harness that would catch "the loss is summed" without the gradient check, for SGD. What is its threshold?
+
+<details><summary>Answer</summary>
+
+Compare the first SGD step with $\eta$ times the gradient of the mean loss; the summed loss gives a step equal to the batch size times larger (32 times with batches of 32, 4 times in the 16-row program, where summed at 0.05 reached the same loss, 0.051001, as the mean at 0.2). Any threshold between 1.1 and the batch size would do. The gradient check is still better: it needs no optimizer.
 
 </details>
 
 ---
 
-### Drill 2: Optimal Step Size for General Quadratic Bowls
-For a multidimensional quadratic $f(\mathbf{x}) = \frac{1}{2}\mathbf{x}^\top A \mathbf{x}$ with eigenvalues $\lambda_{\max} \ge \dots \ge \lambda_{\min} > 0$:
-Prove that the learning rate that minimizes the maximum contraction factor $\max_i |1 - \eta \lambda_i|$ across all dimensions is:
-$$\eta^* = \frac{2}{\lambda_{\max} + \lambda_{\min}}$$
+## 7. Checkpoints and Checkpoint Quiz
 
-<details><summary><strong>Solution & Walkthrough</strong></summary>
+<details><summary><strong>Checkpoint 1: Training loss and held-out accuracy are as good as last week's. Do you still need the checks?</strong></summary>
 
-**Step 1:** The worst-case contraction factor governing the slowest rate of convergence is:
-$$\rho(\eta) = \max \left( |1 - \eta \lambda_{\min}|, \, |1 - \eta \lambda_{\max}| \right)$$
+Yes. In the lab, the combination of a summed loss, no bias correction and sorted rows ends at 0.0319 and 0.9720, equal to or better than the reference, and fails three checks. The checks protect the next change, not only this run.
 
-**Step 2:** For small $\eta$, $1 - \eta \lambda_{\min} > 0$ decreases as $\eta$ increases.  
-For larger $\eta$, $\eta \lambda_{\max} > 1$, so $1 - \eta \lambda_{\max} < 0$, meaning $|1 - \eta \lambda_{\max}| = \eta \lambda_{\max} - 1$ increases as $\eta$ increases.
+</details>
 
-**Step 3:** The maximum of these two linear functions is minimized at their point of intersection:
-$$1 - \eta^* \lambda_{\min} = \eta^* \lambda_{\max} - 1$$
-$$2 = \eta^* (\lambda_{\max} + \lambda_{\min})$$
-$$\eta^* = \frac{2}{\lambda_{\max} + \lambda_{\min}}$$
+<details><summary><strong>Checkpoint 2: Your gradient check gives a relative error of 0.95. What is the most likely cause?</strong></summary>
 
-At this optimal learning rate, the worst-case contraction factor is:
-$$\rho^* = 1 - \frac{2\lambda_{\min}}{\lambda_{\max} + \lambda_{\min}} = \frac{\lambda_{\max} - \lambda_{\min}}{\lambda_{\max} + \lambda_{\min}} = \frac{\kappa - 1}{\kappa + 1}$$
-where $\kappa = \frac{\lambda_{\max}}{\lambda_{\min}}$ is the condition number.  
-When $\kappa = 100$, $\rho^* = \frac{99}{101} \approx 0.9802$. Even under the theoretically optimal learning rate, plain SGD contracts by only $2\%$ per step!
+A missing division by the batch size or the number of rows: with 32 rows the analytic gradient is 32 times the numeric one, and the relative error is $1 - 1/32 \approx 0.97$ (0.95 in the harness, which checked 20 rows and so mixes in other terms). An error of exactly 2.00 is a flipped sign.
+
+</details>
+
+<details><summary><strong>Checkpoint 3: Your unscaled features give a loss that jumps between 0.2 and 3.5. Is the learning rate too high?</strong></summary>
+
+Probably the scale and not the rate: in the lab the unscaled run alone does that at a learning rate of 0.05, and standardising fixes it. Check the feature ranges first; then the learning rate.
+
+</details>
+
+### Checkpoint Quiz
+
+1. Write the central-difference gradient check and say how large a relative error means a bug.
+2. What does Adam's first step equal with and without bias correction?
+3. Why does a summed loss not show up in Adam's loss curve, and where does it show up?
+4. Why are the checker's thresholds fixed from the reference run before the mistakes are put back?
+5. In the module's measurement, how many of the 63 broken combinations would a test of held-out accuracy alone (within 2 points of the reference) have let through?
+6. Why was sorting the rows by label caught by a check on the batches and not by the loss?
+
+<details><summary>Answers</summary>
+
+1. $\bigl(L(\theta + he_j) - L(\theta - he_j)\bigr)/2h$, compared with the analytic derivative as a relative error. The correct gradient gave 7.56e-11 and the wrong ones 0.95 and 2.00, so the harness's limit of $10^{-6}$ separates them by many orders of magnitude on each side.
+2. With it, $\text{lr}\cdot\text{sign}(g)$ in each coordinate (0.1000 in the by-hand program). Without it, $(1 - \beta_1)/\sqrt{1 - \beta_2}$ times that: 3.162 times (0.3162).
+3. Adam's step is invariant to the scale of the gradient except through $\epsilon$ (0.05000000 for both in Exercise 2). It shows in the gradient check, in SGD, and in anything added to the loss.
+4. A threshold chosen after seeing the mistakes is tuned to them. Fixing it from the reference run (1.5 times its loss, 2 points below its accuracy) tests what the checks catch that you did not plan for.
+5. 13 of 63: the other 50 fall below the accuracy limit, but 13 would have passed an accuracy-only test.
+6. With this data and 60 epochs the optimizer lands on 0.0368 and the same accuracy, so the loss cannot see it; the first-epoch batches hold one class each, which check 7 sees directly.
 
 </details>
 
 ---
 
-### Drill 3: Adam Bias Correction Numerical Calculation
-Suppose at step $t=1$, a model parameter has gradient $g_1 = 4.0$.  
-Given Adam hyperparameters $\beta_1 = 0.9, \beta_2 = 0.99, \epsilon = 10^{-8}, \eta = 0.01$, and initial buffers $m_0 = 0, v_0 = 0$:
-1. Calculate raw moments $m_1$ and $v_1$.
-2. Calculate bias-corrected moments $\hat{m}_1$ and $\hat{v}_1$.
-3. Compute the parameter update $\Delta \theta = -\frac{\eta}{\sqrt{\hat{v}_1} + \epsilon} \hat{m}_1$.
-4. What would the update have been without bias correction?
+## 8. Interview Practice
 
-<details><summary><strong>Solution & Walkthrough</strong></summary>
+> [!interview]
+> You have reimplemented Adam for an internal training library. How do you convince a reviewer it is correct?
 
-**Step 1:** Raw moments:
-$$m_1 = 0.9(0) + (1 - 0.9)(4.0) = 0.1 \times 4.0 = 0.40$$
-$$v_1 = 0.99(0) + (1 - 0.99)(4.0^2) = 0.01 \times 16.0 = 0.16$$
+<details><summary>What a strong answer covers</summary>
 
-**Step 2:** Bias-corrected moments at $t=1$:
-$$\hat{m}_1 = \frac{m_1}{1 - 0.9^1} = \frac{0.40}{0.10} = 4.0$$
-$$\hat{v}_1 = \frac{v_1}{1 - 0.99^1} = \frac{0.16}{0.01} = 16.0$$
+- A gradient check against finite differences at a random point, on a few rows, with a relative error (7.56e-11 for the correct gradient in this module).
+- A first-step test: with bias correction the step is the learning rate times the sign of the gradient in each weight that has one; without it 3.162 times that.
+- A comparison against the reference implementation of a framework on a small problem, and a loss-and-accuracy comparison across several seeds, because a curve can look fine with a bug in it (a model with three bugs ended at 0.0319 against 0.0377).
+- Say what you would still not know: epsilon placement and weight-decay conventions differ between implementations, so say which one you copied.
 
-**Step 3:** Correct update:
-$$\Delta \theta = -\frac{0.01}{\sqrt{16.0} + 10^{-8}} \times 4.0 = -\frac{0.01}{4.0} \times 4.0 = -0.0100$$
-The step size exactly equals the base learning rate $\eta = 0.01$.
+</details>
 
-**Step 4:** Without bias correction:
-$$\Delta \theta_{\text{uncorrected}} = -\frac{0.01}{\sqrt{0.16} + 10^{-8}} \times 0.40 = -\frac{0.01}{0.40} \times 0.40 = -0.0100$$
-*Note on step 1:* Because $g_1^2$ was single-valued, $\sqrt{v_1} = \sqrt{0.01 g_1^2} = 0.1 g_1$, which coincidentally canceled out the $0.1$ in $m_1$. But at step $t=2$, if gradient drops to $g_2 = 0.0$, the uncorrected update drops to 0 immediately while the corrected version tracks the proper moving average.
+> [!interview]
+> A fine-tuning job gives wildly different accuracy across random seeds on a small dataset. What do you check in the optimizer?
+
+<details><summary>What a strong answer covers</summary>
+
+- Whether the optimizer applies Adam's bias correction (Zhang et al. report 48% of RTE runs below 55% accuracy for BERTAdam over 50 seeds), and whether there is a warm-up.
+- That the learning rate is not too large (a 20-times-too-large step ended at 0.1986 against 0.0377 here), and that the data order is shuffled.
+- Then run more seeds before concluding: the spread of one setting (0.2276 to 3.812 for unscaled features here) can be as large as the difference between settings.
+
+</details>
+
+> [!interview]
+> Why would a loss that is summed over the batch not change Adam's training curve, and why should you still fix it?
+
+<details><summary>What a strong answer covers</summary>
+
+- Adam's step is invariant to a constant scale of the gradient (up to epsilon): 0.05000000 for the mean and the sum in the exercise.
+- But the gradient is then wrong by a constant (gradient check 0.95), which changes anything added to the loss, makes SGD's step 32 times larger and makes the logged loss and gradient norms incomparable between batch sizes.
+- You would catch it with a gradient check, not with a curve.
+
+</details>
+
+> [!interview]
+> Walk through what you would test before trusting a custom training loop with mini-batches.
+
+<details><summary>What a strong answer covers</summary>
+
+- The gradient, the first step, the first batches (both classes present, shuffled each epoch), a held-out metric from a split fitted without the test rows, and the loss never exceeding a few times its starting value.
+- Thresholds set from a known-good run, then measured against deliberately broken runs, as in this module's 64 combinations.
 
 </details>
 
 ---
 
-[$\leftarrow$ Previous Module](../08-information-theory-entropy-kl-and-cross-entropy/README.md) | [Track Overview](../README.md) | [Next Module $\rightarrow$](../../03-linear-models-and-svm/00-ordinary-least-squares-and-normal-equation/README.md)
+## Further Reading and Sources
+
+- [Zhang, Wu, Katiyar, Weinberger and Artzi, "Revisiting Few-sample BERT Fine-tuning" (arXiv 2006.05987)](https://arxiv.org/abs/2006.05987) — the BERTAdam bias-correction finding, with the 50-seed experiments quoted in the opening and Section 3.
+- [Mosbach, Andriushchenko and Klakow, "On the Stability of Fine-tuning BERT" (ICLR 2021, arXiv 2006.04884)](https://arxiv.org/abs/2006.04884) — the same detail from the optimisation side, with warm-up and larger learning rates.
+- [Kingma and Ba, "Adam: A Method for Stochastic Optimization"](https://arxiv.org/abs/1412.6980) — the algorithm and its bias correction (Section 2).
+- [Stanford CS231n: Neural Networks Part 3, "Gradient checks"](https://cs231n.github.io/neural-networks-3/#gradient-checks) — the practice of checking an analytic gradient numerically, with relative error and thresholds.
+- [PyTorch: `torch.optim.Adam`](https://docs.pytorch.org/docs/stable/generated/torch.optim.Adam.html) — a framework's reference implementation to test yours against, with its epsilon placement.
+- [scikit-learn: breast cancer dataset](https://scikit-learn.org/stable/datasets/toy_dataset.html#breast-cancer-dataset) and the [UCI page for Breast Cancer Wisconsin (Diagnostic)](https://archive.ics.uci.edu/dataset/17/breast+cancer+wisconsin+diagnostic) — the data of the Build It Up and Workflow 1.
+
+## Cheat Sheet
+
+> [!cheatsheet] Testing a from-scratch optimizer
+> ### The moves
+> - Gradient check: `(L(w+h*e) - L(w-h*e)) / (2*h)`, $h = 10^{-5}$, at a random point on a few rows.
+> - Compare with a relative error: `abs(a-n) / max(abs(a), abs(n))`.
+> - First-step test: Adam moves every weight that has a gradient by `lr`.
+> - Batch test: the first epoch's batches hold both classes.
+> - Run all combinations of the switches and read the table, not one curve.
+>
+> ### Decide
+> - A right gradient gave 7.56e-11, wrong ones 0.95 and 2.00; the harness limit is $10^{-6}$. An error of exactly 2 is a flipped sign.
+> - Fix thresholds from a known-good run before putting any mistake back.
+> - Standardise with training rows only; then pick the step.
+> - A difference smaller than the spread over seeds is not a difference: run more seeds.
+>
+> ### Numbers worth remembering
+> - Reference: training loss 0.0377, held-out accuracy 0.9720 (139 of 143), 840 steps.
+> - Correct gradient check 7.56e-11; flipped sign 2.00; loss summed over 32 rows 0.95.
+> - Adam's first step without bias correction: $(1 - \beta_1)/\sqrt{1 - \beta_2}$ = 3.162 times lr.
+> - Bias factors reach 0.99 after 44 steps ($\beta = 0.9$) and 4,603 steps ($\beta = 0.999$).
+> - 63 of 64 combinations fail a check; 13 of those 63 stay within 2 points of the reference accuracy.
+>
+> ### Traps
+> - Summed loss under Adam: same curve (0.0324 in both), wrong gradient.
+> - No bias correction: a first step 3.162 times too long, and a lower final loss (0.0331 against 0.0378).
+> - Unscaled features: loss between 0.2276 and 3.812 over ten seeds.
+> - Flipped sign: loss 597 and accuracy 0.1189, worse than guessing.
+> - Sorted rows: loss 0.0368, accuracy 0.9720, and every first-epoch batch one class.
+>
+> ### Before you ship
+> - [ ] Gradient check passes at a random point (below $10^{-6}$).
+> - [ ] First step equals the learning rate per weight (Adam).
+> - [ ] The training loss stays below its limit and the batches are shuffled.
+> - [ ] Held-out accuracy and loss are compared over several seeds.
+
+## Next
+
+Continue to **[Track 03, Module 00: Ordinary Least Squares and the Normal Equation](../../03-linear-models-and-svm/00-ordinary-least-squares-and-normal-equation/README.md)**, where the first model of the course is fitted in one step and then by the gradient descent you have just tested.
