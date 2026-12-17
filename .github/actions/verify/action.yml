@@ -22,61 +22,61 @@ runs:
     # the check below then validates the content itself. (Locally, `npm run check` still says when the committed copy is stale.)
     - name: Build the practice content
       shell: bash
-      run: npm run practice:build
+      run: node scripts/dev/run-annotated.mjs "practice:build" npm run practice:build
 
     # A missing await on isAdmin() silently grants admin to everyone; see scripts/check/check-admin-guards.mjs.
     # The same step checks that paths.json and every lesson image are valid.
     - name: Check admin guards, learning paths and images
       shell: bash
-      run: npm run check
+      run: node scripts/dev/run-annotated.mjs "check" npm run check
 
     # A coding problem has to be solvable as written: its model solution passes every test and its starting code fails, with ordinary Python and in
     # Pyodide, the Python the browser runs (scripts/check/check-code-problems.mjs). Python 3 is on GitHub's Ubuntu runners. Slower than the other
     # checks, so a step of its own.
     - name: Check the coding problems
       shell: bash
-      run: npm run check:code
+      run: node scripts/dev/run-annotated.mjs "check:code" npm run check:code
 
     # A SQL problem has to give the tables it expects: its model solution is run on the problem's data and on each variant of it, with the engine and
     # the code the browser uses (scripts/check/check-sql-problems.mjs), and the starting query must not already be the answer.
     - name: Check the SQL problems
       shell: bash
-      run: npm run check:sql
+      run: node scripts/dev/run-annotated.mjs "check:sql" npm run check:sql
 
     - name: Lint
       shell: bash
-      run: npm run lint
+      run: node scripts/dev/run-annotated.mjs "lint" npm run lint
 
     - name: Type check
       shell: bash
-      run: npm run typecheck
+      run: node scripts/dev/run-annotated.mjs "typecheck" npm run typecheck
 
     - name: Unit tests
       shell: bash
-      run: npm test
+      run: node scripts/dev/run-annotated.mjs "npm test" npm test
 
     # Assembles the whole site in dist/, the only thing deployed. See the "build" script in the root package.json.
     - name: Build the site
       shell: bash
-      run: npm run build
+      run: node scripts/dev/run-annotated.mjs "build" npm run build
 
     # What a visitor downloads: the first page, and what the heavy screens (the writing studio, the workspace, the admin) add.
     # The budgets are in site.config.json; an editor or a diagram library cannot slip into the first download unnoticed.
     - name: Check the size of what is downloaded
       shell: bash
-      run: npm run check:bundle
+      run: node scripts/dev/run-annotated.mjs "check:bundle" npm run check:bundle
 
     # Every address the site has published (docs/url-registry.tsv) still answers, with the same canonical address and no new noindex:
     # a published address is a promise to everyone who linked to it. See docs/URL_MIGRATION_REGISTRY.md.
     - name: Check that every published address still answers
       shell: bash
-      run: npm run check:urls
+      run: node scripts/dev/run-annotated.mjs "check:urls" npm run check:urls
 
     # What a search engine reads in the built site, as a whole: every indexable page has its own title, description and canonical, no two share
     # one, the sitemap lists exactly the indexable pages, structured data parses and the links in the pre-rendered text lead somewhere.
     - name: Check what search engines read
       shell: bash
-      run: npm run check:seo-build
+      run: node scripts/dev/run-annotated.mjs "check:seo-build" npm run check:seo-build
 
     # The pages as a reader gets them: a lesson opens, links work, videos play under the real security policy, the
     # built pages carry what search engines read. Chrome is preinstalled on GitHub's Ubuntu runners.
