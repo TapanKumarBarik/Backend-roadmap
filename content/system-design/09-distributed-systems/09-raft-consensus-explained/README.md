@@ -623,7 +623,7 @@ No. Raft is CP: with no quorum or no leader it refuses writes. Timing affects li
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Raft Consensus Quiz](/practice/quizzes/ds-raft-consensus/).
+Test your understanding with these 6 quick questions, or take the full [16-question Raft Consensus Quiz](/practice/quiz/ds-raft-consensus/).
 
 <details>
 <summary><strong>1. How many node failures can a 5-node Raft cluster tolerate while still committing writes?</strong></summary>

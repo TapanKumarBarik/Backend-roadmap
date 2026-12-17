@@ -655,7 +655,7 @@ Combine three layers: (1) **Schema Registry** (`FULL_TRANSITIVE`) for structural
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Event-Driven Microservices Quiz](/practice/quizzes/msg-event-driven-microservices/).
+Test your understanding with these 6 quick questions, or take the full [16-question Event-Driven Microservices Quiz](/practice/quiz/msg-event-driven-microservices/).
 
 <details>
 <summary><strong>1. What is the difference between `correlation_id` and `causation_id`?</strong></summary>

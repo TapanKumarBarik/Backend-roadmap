@@ -1,5 +1,5 @@
 {
-  "title": "Pub/Sub & Fan-Out: One Event, Many Services (SNS → SQS, Filters, Redis)",
+  "title": "Pub/Sub & Fan-Out: One Event, Many Services (SNS → SQS, Filters, Redis) Quiz",
   "topic": "system-design",
   "difficulty": "intermediate",
   "module": "system-design/10-messaging/20-pub-sub-fan-out/README.md",

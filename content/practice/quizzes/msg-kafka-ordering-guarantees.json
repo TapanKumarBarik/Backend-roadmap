@@ -1,5 +1,5 @@
 {
-  "title": "Kafka Ordering Guarantees: Partition Keys, Retries & Sequence Numbers",
+  "title": "Kafka Ordering Guarantees: Partition Keys, Retries & Sequence Numbers Quiz",
   "topic": "system-design",
   "difficulty": "intermediate",
   "module": "system-design/10-messaging/07-kafka-ordering-guarantees/README.md",

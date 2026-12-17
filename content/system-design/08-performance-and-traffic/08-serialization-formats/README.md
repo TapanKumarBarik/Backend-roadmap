@@ -426,7 +426,7 @@ Usually in parse time and size, but measure—JSON with `orjson` (plus compressi
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Serialization Formats Quiz](/practice/quizzes/perf-serialization-formats/).
+Test your understanding with these 6 quick questions, or take the full [16-question Serialization Formats Quiz](/practice/quiz/perf-serialization-formats/).
 
 <details>
 <summary><strong>1. Which serialization format is the best default for public REST APIs?</strong></summary>

@@ -1,5 +1,5 @@
 {
-  "title": "Distributed Transactions in Microservices: 2PC vs Sagas vs Outbox",
+  "title": "Distributed Transactions in Microservices: 2PC vs Sagas vs Outbox Quiz",
   "topic": "system-design",
   "difficulty": "intermediate",
   "module": "system-design/09-distributed-systems/15-distributed-transactions-in-microservices/README.md",

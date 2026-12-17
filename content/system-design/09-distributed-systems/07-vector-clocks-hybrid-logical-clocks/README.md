@@ -585,7 +585,7 @@ Rare: over 24 hours, 99.94% of requests saw exactly one version and about 0.001%
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Vector Clocks & HLC Quiz](/practice/quizzes/ds-vector-clocks-hybrid-logical-clocks/).
+Test your understanding with these 6 quick questions, or take the full [16-question Vector Clocks & HLC Quiz](/practice/quiz/ds-vector-clocks-hybrid-logical-clocks/).
 
 <details>
 <summary><strong>1. Given $V_1 = \{X:2, Y:1\}$ and $V_2 = \{X:2, Y:3\}$, which version dominates?</strong></summary>

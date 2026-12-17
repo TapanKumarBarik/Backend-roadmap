@@ -494,7 +494,7 @@ Sticky sessions accidentally pin by past request without designed recovery or fe
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Scaling Stateful Services Quiz](/practice/quizzes/perf-scaling-stateful-services/).
+Test your understanding with these 6 quick questions, or take the full [16-question Scaling Stateful Services Quiz](/practice/quiz/perf-scaling-stateful-services/).
 
 <details>
 <summary><strong>1. Why not make every service stateless by putting all state in Redis?</strong></summary>

@@ -834,7 +834,7 @@ One giant cluster has an unbounded blast radius: a bad config push, BGP hiccup, 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Multi-Tenant SaaS Platform Quiz](/practice/quizzes/sdp-multi-tenant-saas-platform/).
+Test your understanding with these 6 quick questions, or take the full [16-question Multi-Tenant SaaS Platform Quiz](/practice/quiz/sdp-multi-tenant-saas-platform/).
 
 <details>
 <summary><strong>1. Why must `tenant_id` never be read from an HTTP header like `X-Tenant-Id` or a URL query parameter?</strong></summary>

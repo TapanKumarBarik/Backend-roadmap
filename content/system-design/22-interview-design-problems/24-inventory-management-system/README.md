@@ -794,7 +794,7 @@ Apply **Safety Stock / Channel Buffers**: publish `MAX(0, ATP - safety_buffer)` 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Inventory Management System Quiz](/practice/quizzes/sdp-inventory-management-system/).
+Test your understanding with these 6 quick questions, or take the full [16-question Inventory Management System Quiz](/practice/quiz/sdp-inventory-management-system/).
 
 <details>
 <summary><strong>1. Why is the hot `stock_balance` table (~250M rows = 30 GB) easy to keep in RAM while `stock_events` (~47.3 TB/year) must be tiered?</strong></summary>

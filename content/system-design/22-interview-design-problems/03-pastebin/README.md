@@ -834,7 +834,7 @@ Our async Kafka `paste.created` pipeline runs regex/entropy secret detection (li
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Pastebin Practice Quiz](/practice/quizzes/sdp-pastebin/).
+Test your understanding with these 6 quick questions, or take the full [16-question Pastebin Practice Quiz](/practice/quiz/sdp-pastebin/).
 
 <details>
 <summary><strong>1. Why inline compressed pastes `<= 1 KB` directly in the metadata row?</strong></summary>

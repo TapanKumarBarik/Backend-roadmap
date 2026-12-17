@@ -536,7 +536,7 @@ They pull at their own pace so the log buffers, but **lag must be monitored**—
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Backpressure Quiz](/practice/quizzes/perf-backpressure/).
+Test your understanding with these 6 quick questions, or take the full [16-question Backpressure Quiz](/practice/quiz/perf-backpressure/).
 
 <details>
 <summary><strong>1. Why is an unbounded queue dangerous during a traffic spike?</strong></summary>

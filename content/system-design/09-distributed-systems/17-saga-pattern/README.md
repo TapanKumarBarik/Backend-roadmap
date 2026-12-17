@@ -618,7 +618,7 @@ It is difficult to debug and its complexity grows with the number of services, a
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Saga Pattern Quiz](/practice/quizzes/ds-saga-pattern/).
+Test your understanding with these 6 quick questions, or take the full [16-question Saga Pattern Quiz](/practice/quiz/ds-saga-pattern/).
 
 <details>
 <summary><strong>1. What are the three types of transactions in a saga?</strong></summary>

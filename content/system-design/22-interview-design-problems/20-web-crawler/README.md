@@ -818,7 +818,7 @@ Because every component—Frontier, Fetchers, DNS/Robots Cache, Bloom Filter, an
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Web Crawler Quiz](/practice/quizzes/sdp-web-crawler/).
+Test your understanding with these 6 quick questions, or take the full [16-question Web Crawler Quiz](/practice/quiz/sdp-web-crawler/).
 
 <details>
 <summary><strong>1. Roughly how much RAM does a Bloom filter need for 10 billion seen URLs at a 1% false-positive rate?</strong></summary>

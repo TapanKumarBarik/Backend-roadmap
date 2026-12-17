@@ -1,5 +1,5 @@
 {
-  "title": "Kafka Consumer Groups & Rebalancing (Why More Consumers Don't Help)",
+  "title": "Kafka Consumer Groups & Rebalancing (Why More Consumers Don't Help) Quiz",
   "topic": "system-design",
   "difficulty": "intermediate",
   "module": "system-design/10-messaging/05-kafka-consumer-groups-rebalancing/README.md",

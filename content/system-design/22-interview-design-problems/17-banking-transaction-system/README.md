@@ -850,7 +850,7 @@ Include a unique constraint `UNIQUE(transfer_id, account_id, delta_type)` on `le
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Banking Transaction System Quiz](/practice/quizzes/sdp-banking-transaction-system/).
+Test your understanding with these 6 quick questions, or take the full [16-question Banking Transaction System Quiz](/practice/quiz/sdp-banking-transaction-system/).
 
 <details>
 <summary><strong>1. Why must a banking core choose CP (Consistency) over AP (Availability) during a network partition?</strong></summary>

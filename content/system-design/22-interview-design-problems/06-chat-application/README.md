@@ -894,7 +894,7 @@ Bucket partitions by time `(conversation_id, yyyy_mm_dd)` or `(conversation_id, 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Chat Application Practice Quiz](/practice/quizzes/sdp-chat-application/).
+Test your understanding with these 6 quick questions, or take the full [16-question Chat Application Practice Quiz](/practice/quiz/sdp-chat-application/).
 
 <details>
 <summary><strong>1. Why must Chat Server 1 persist the message to ScyllaDB *before* pushing to the recipient or returning `server_ack`?</strong></summary>

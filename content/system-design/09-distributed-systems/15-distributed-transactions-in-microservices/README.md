@@ -567,7 +567,7 @@ Make each compensation idempotent (a refund keyed by the original payment ID), r
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Distributed Transactions Quiz](/practice/quizzes/ds-distributed-transactions-in-microservices/).
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed Transactions Quiz](/practice/quiz/ds-distributed-transactions-in-microservices/).
 
 <details>
 <summary><strong>1. What should you check before implementing 2PC or a saga across two services?</strong></summary>

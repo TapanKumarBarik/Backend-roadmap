@@ -760,7 +760,7 @@ The conditional SQL update checks `WHERE reserved_rooms + :qty <= total_rooms + 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Hotel Booking System Quiz](/practice/quizzes/sdp-hotel-booking-system/).
+Test your understanding with these 6 quick questions, or take the full [16-question Hotel Booking System Quiz](/practice/quiz/sdp-hotel-booking-system/).
 
 <details>
 <summary><strong>1. Why should hotel inventory track `(hotel_id, room_type_id, date)` counts rather than physical room numbers like `#402`?</strong></summary>

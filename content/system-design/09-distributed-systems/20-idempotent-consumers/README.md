@@ -600,7 +600,7 @@ No. It deduplicates producer retries into the log, but a consumer can still repr
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Idempotent Consumers Quiz](/practice/quizzes/ds-idempotent-consumers/).
+Test your understanding with these 6 quick questions, or take the full [16-question Idempotent Consumers Quiz](/practice/quiz/ds-idempotent-consumers/).
 
 <details>
 <summary><strong>1. What is the difference between "exactly-once delivery" and "exactly-once effect"?</strong></summary>

@@ -1,5 +1,5 @@
 {
-  "title": "Kafka Producers & Consumers: acks=all, Batching, Keys & Prefetch",
+  "title": "Kafka Producers & Consumers: acks=all, Batching, Keys & Prefetch Quiz",
   "topic": "system-design",
   "difficulty": "intermediate",
   "module": "system-design/10-messaging/03-kafka-producers-consumers/README.md",

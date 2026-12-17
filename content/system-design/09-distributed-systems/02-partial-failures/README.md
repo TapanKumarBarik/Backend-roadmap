@@ -543,7 +543,7 @@ When tail latency matters and the operation is idempotent: send a second request
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Partial Failures Quiz](/practice/quizzes/ds-partial-failures/).
+Test your understanding with these 6 quick questions, or take the full [16-question Partial Failures Quiz](/practice/quiz/ds-partial-failures/).
 
 <details>
 <summary><strong>1. According to Little's Law ($L = \lambda W$), how many threads are held if a dependency receives 20 req/s and takes 30 seconds per call?</strong></summary>

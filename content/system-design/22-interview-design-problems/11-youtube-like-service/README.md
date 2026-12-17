@@ -768,7 +768,7 @@ Partition Cassandra by `(video_id, month_bucket)` to bound partition size, and m
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question YouTube-like Service Quiz](/practice/quizzes/sdp-youtube-like-service/).
+Test your understanding with these 6 quick questions, or take the full [16-question YouTube-like Service Quiz](/practice/quiz/sdp-youtube-like-service/).
 
 <details>
 <summary><strong>1. Why does YouTube partition comments in Cassandra by `(video_id, month_bucket)`?</strong></summary>

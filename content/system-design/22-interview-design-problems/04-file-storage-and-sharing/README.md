@@ -879,7 +879,7 @@ Enforce per-user **pending-upload quotas** (e.g., max 10 active upload sessions 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question File Storage & Sharing Practice Quiz](/practice/quizzes/sdp-file-storage-and-sharing/).
+Test your understanding with these 6 quick questions, or take the full [16-question File Storage & Sharing Practice Quiz](/practice/quiz/sdp-file-storage-and-sharing/).
 
 <details>
 <summary><strong>1. Why is 4 MB the industry sweet spot for fixed chunking over 256 KB or 64 MB?</strong></summary>

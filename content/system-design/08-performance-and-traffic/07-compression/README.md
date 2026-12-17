@@ -444,7 +444,7 @@ Yes—fewer bytes read from disk; decompression is often faster than the I/O sav
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Compression Quiz](/practice/quizzes/perf-compression/).
+Test your understanding with these 6 quick questions, or take the full [16-question Compression Quiz](/practice/quiz/perf-compression/).
 
 <details>
 <summary><strong>1. Which HTTP compression codec typically produces 15–20% smaller text responses than gzip?</strong></summary>

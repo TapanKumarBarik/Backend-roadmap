@@ -1,5 +1,5 @@
 {
-  "title": "Vector Clocks & Hybrid Logical Clocks: Detecting Conflicts",
+  "title": "Vector Clocks & Hybrid Logical Clocks: Detecting Conflicts Quiz",
   "topic": "system-design",
   "difficulty": "intermediate",
   "module": "system-design/09-distributed-systems/07-vector-clocks-hybrid-logical-clocks/README.md",

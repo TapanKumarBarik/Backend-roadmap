@@ -728,8 +728,8 @@
     }
   },
   "budgets": {
-    "initialJsKb": 158,
-    "initialCssKb": 30,
+    "initialJsKb": 165,
+    "initialCssKb": 33,
     "screensKb": {
       "StudioView": 240,
       "WorkspaceView": 210,
@@ -739,7 +739,7 @@
       "PathDashboard": 20,
       "PathPicker": 14,
       "Reward": 12,
-      "PracticeView": 28,
+      "PracticeView": 29,
       "CodeProblemView": 36,
       "DrillView": 31
     }

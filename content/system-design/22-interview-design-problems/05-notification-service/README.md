@@ -837,7 +837,7 @@ Enforce **per-producer & per-user frequency caps** (e.g., max 5 marketing notifi
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Notification Service Practice Quiz](/practice/quizzes/sdp-notification-service/).
+Test your understanding with these 6 quick questions, or take the full [16-question Notification Service Practice Quiz](/practice/quiz/sdp-notification-service/).
 
 <details>
 <summary><strong>1. Why should the notification ingestion API return `202 Accepted` instead of waiting for third-party provider delivery?</strong></summary>

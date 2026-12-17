@@ -568,7 +568,7 @@ Local health awareness: a node that is itself slow, because of CPU starvation or
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Failure Detection Quiz](/practice/quizzes/ds-failure-detection/).
+Test your understanding with these 6 quick questions, or take the full [16-question Failure Detection Quiz](/practice/quiz/ds-failure-detection/).
 
 <details>
 <summary><strong>1. What is the difference between completeness and accuracy in a failure detector?</strong></summary>

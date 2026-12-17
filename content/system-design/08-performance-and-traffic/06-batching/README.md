@@ -501,7 +501,7 @@ Under light traffic a size limit alone would delay the first items indefinitely.
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Batching Quiz](/practice/quizzes/perf-batching/).
+Test your understanding with these 6 quick questions, or take the full [16-question Batching Quiz](/practice/quiz/perf-batching/).
 
 <details>
 <summary><strong>1. In the amortization formula $\text{Time/item} = F/B + c$, what do $F$, $B$, and $c$ represent?</strong></summary>

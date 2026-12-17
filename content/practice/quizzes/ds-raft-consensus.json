@@ -1,5 +1,5 @@
 {
-  "title": "Raft Consensus Explained: Leader Election & Log Replication",
+  "title": "Raft Consensus Explained: Leader Election & Log Replication Quiz",
   "topic": "system-design",
   "difficulty": "intermediate",
   "module": "system-design/09-distributed-systems/09-raft-consensus-explained/README.md",

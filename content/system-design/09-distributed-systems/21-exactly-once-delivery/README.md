@@ -587,7 +587,7 @@ No. It prevents duplicate log entries from producer retries, but consumers can s
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Exactly-Once Delivery Quiz](/practice/quizzes/ds-exactly-once-delivery/).
+Test your understanding with these 6 quick questions, or take the full [16-question Exactly-Once Delivery Quiz](/practice/quiz/ds-exactly-once-delivery/).
 
 <details>
 <summary><strong>1. What is the difference between at-most-once, at-least-once, and an exactly-once effect?</strong></summary>

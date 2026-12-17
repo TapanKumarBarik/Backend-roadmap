@@ -1,5 +1,5 @@
 {
-  "title": "Paxos Explained: Prepare, Promise, Accept — and vs Raft",
+  "title": "Paxos Explained: Prepare, Promise, Accept — and vs Raft Quiz",
   "topic": "system-design",
   "difficulty": "advanced",
   "module": "system-design/09-distributed-systems/10-paxos-explained/README.md",

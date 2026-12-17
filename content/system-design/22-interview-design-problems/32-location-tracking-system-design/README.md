@@ -827,7 +827,7 @@ Maintain the device's last valid `(lat, lng, ts)` in the Position Updater. Compu
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Location Tracking Quiz](/practice/quizzes/sdp-location-tracking/).
+Test your understanding with these 6 quick questions, or take the full [16-question Location Tracking Quiz](/practice/quiz/sdp-location-tracking/).
 
 <details>
 <summary><strong>1. Why does Uber H3 outperform Geohash for live map heatmaps and proximity queries?</strong></summary>

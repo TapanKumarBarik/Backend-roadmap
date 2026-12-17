@@ -847,7 +847,7 @@ Posting lists are sorted, so delta gaps are small integers. PForDelta packs 128 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Search Engine Quiz](/practice/quizzes/sdp-search-engine/).
+Test your understanding with these 6 quick questions, or take the full [16-question Search Engine Quiz](/practice/quiz/sdp-search-engine/).
 
 <details>
 <summary><strong>1. Why should raw/compressed document text for snippets live in a separate Document Store rather than inside the inverted index?</strong></summary>

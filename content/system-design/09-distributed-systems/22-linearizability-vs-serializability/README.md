@@ -589,7 +589,7 @@ For single-row decisions: compare-and-set, a lock, a unique key, a counter with 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Linearizability vs Serializability Quiz](/practice/quizzes/ds-linearizability-vs-serializability/).
+Test your understanding with these 6 quick questions, or take the full [16-question Linearizability vs Serializability Quiz](/practice/quiz/ds-linearizability-vs-serializability/).
 
 <details>
 <summary><strong>1. Which guarantee is CAP's "C" (Consistency) referring to: linearizability or ACID consistency?</strong></summary>

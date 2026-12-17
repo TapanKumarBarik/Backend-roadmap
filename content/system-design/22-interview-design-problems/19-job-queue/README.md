@@ -837,7 +837,7 @@ Scale on **`oldest_unacked_job_age_sec`** (SLA breach indicator) combined with `
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Job Queue Quiz](/practice/quizzes/sdp-job-queue/).
+Test your understanding with these 6 quick questions, or take the full [16-question Job Queue Quiz](/practice/quiz/sdp-job-queue/).
 
 <details>
 <summary><strong>1. Using Little's Law, how many concurrent worker slots are needed for 16,667 jobs/s averaging 2 seconds each?</strong></summary>

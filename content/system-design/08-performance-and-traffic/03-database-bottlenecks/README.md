@@ -478,7 +478,7 @@ Partitioning splits a table within one database. Sharding spreads data across mu
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Database Bottlenecks Quiz](/practice/quizzes/perf-database-bottlenecks/).
+Test your understanding with these 6 quick questions, or take the full [16-question Database Bottlenecks Quiz](/practice/quiz/perf-database-bottlenecks/).
 
 <details>
 <summary><strong>1. What are the four primary resources a database runs out of?</strong></summary>

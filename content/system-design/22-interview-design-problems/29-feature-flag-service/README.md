@@ -714,7 +714,7 @@ Use **immutable ruleset snapshots** with atomic pointer swaps in the SDK, and op
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Feature Flag Service Quiz](/practice/quizzes/sdp-feature-flag-service/).
+Test your understanding with these 6 quick questions, or take the full [16-question Feature Flag Service Quiz](/practice/quiz/sdp-feature-flag-service/).
 
 <details>
 <summary><strong>1. How long does an in-memory SDK flag evaluation typically take?</strong></summary>

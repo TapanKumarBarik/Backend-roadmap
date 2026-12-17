@@ -982,7 +982,7 @@ Shard by `merchant_id` across 16–32 nodes and **range-partition** `ledger_entr
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Payment Processing System Quiz](/practice/quizzes/sdp-payment-processing-system/).
+Test your understanding with these 6 quick questions, or take the full [16-question Payment Processing System Quiz](/practice/quiz/sdp-payment-processing-system/).
 
 <details>
 <summary><strong>1. Why must monetary amounts be stored as 64-bit integer minor units (`BIGINT` cents) instead of `FLOAT` or `DOUBLE`?</strong></summary>

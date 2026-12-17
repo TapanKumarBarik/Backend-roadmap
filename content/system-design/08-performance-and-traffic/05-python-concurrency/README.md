@@ -488,7 +488,7 @@ To bound memory growth from leaks (`max_requests` / max lifetime).
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Python Concurrency Quiz](/practice/quizzes/perf-python-concurrency/).
+Test your understanding with these 6 quick questions, or take the full [16-question Python Concurrency Quiz](/practice/quiz/perf-python-concurrency/).
 
 <details>
 <summary><strong>1. Which Python concurrency primitive is best for pure-Python CPU-bound work?</strong></summary>

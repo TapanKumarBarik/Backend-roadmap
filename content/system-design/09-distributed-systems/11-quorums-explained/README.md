@@ -616,7 +616,7 @@ When you need a single ordered history and linearizable operations: locks, uniqu
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Quorums Quiz](/practice/quizzes/ds-quorums-explained/).
+Test your understanding with these 6 quick questions, or take the full [16-question Quorums Quiz](/practice/quiz/ds-quorums-explained/).
 
 <details>
 <summary><strong>1. With $N=3, W=1, R=1$, what is the probability a read misses the latest write if replicas are chosen uniformly?</strong></summary>

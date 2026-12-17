@@ -1,5 +1,5 @@
 {
-  "title": "Transactional Outbox Pattern: Fixing the Dual-Write Problem",
+  "title": "Transactional Outbox Pattern: Fixing the Dual-Write Problem Quiz",
   "topic": "system-design",
   "difficulty": "intermediate",
   "module": "system-design/10-messaging/15-transactional-outbox-pattern/README.md",

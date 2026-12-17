@@ -728,7 +728,7 @@ Even 500 ms of NTP clock skew between Gateway A and Gateway B causes Gateway B t
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Rate Limiter Practice Quiz](/practice/quizzes/sdp-rate-limiter/).
+Test your understanding with these 6 quick questions, or take the full [16-question Rate Limiter Practice Quiz](/practice/quiz/sdp-rate-limiter/).
 
 <details>
 <summary><strong>1. Why must rate limiting by authenticated `api_key` or `user_id` take precedence over `client_ip`?</strong></summary>

@@ -908,7 +908,7 @@ Only split when a single agent hits context pollution (too many conflicting tool
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Enterprise AI Agent Platform Quiz](/practice/quizzes/sdp-enterprise-ai-agent-platform/).
+Test your understanding with these 6 quick questions, or take the full [16-question Enterprise AI Agent Platform Quiz](/practice/quiz/sdp-enterprise-ai-agent-platform/).
 
 <details>
 <summary><strong>1. What is OAuth 2.0 On-Behalf-Of (OBO) token exchange in an MCP Tool Gateway?</strong></summary>

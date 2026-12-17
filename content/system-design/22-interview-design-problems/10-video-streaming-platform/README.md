@@ -708,7 +708,7 @@ Apply **hysteresis** and **EWMA smoothing** on throughput measurements: require 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Video Streaming Platform Quiz](/practice/quizzes/sdp-video-streaming-platform/).
+Test your understanding with these 6 quick questions, or take the full [16-question Video Streaming Platform Quiz](/practice/quiz/sdp-video-streaming-platform/).
 
 <details>
 <summary><strong>1. Why does a VOD platform split a 2-hour movie into 4-second segments before transcoding?</strong></summary>

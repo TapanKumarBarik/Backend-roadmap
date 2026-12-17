@@ -585,7 +585,7 @@ Raft elects inside the replicated system using terms and majority votes (lesson 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Leader Election Quiz](/practice/quizzes/ds-leader-election/).
+Test your understanding with these 6 quick questions, or take the full [16-question Leader Election Quiz](/practice/quiz/ds-leader-election/).
 
 <details>
 <summary><strong>1. What is a "zombie leader"?</strong></summary>

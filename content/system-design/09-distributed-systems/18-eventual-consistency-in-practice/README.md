@@ -587,7 +587,7 @@ Update the UI optimistically from the local write (the count goes to 100 immedia
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Eventual Consistency Quiz](/practice/quizzes/ds-eventual-consistency-in-practice/).
+Test your understanding with these 6 quick questions, or take the full [16-question Eventual Consistency Quiz](/practice/quiz/ds-eventual-consistency-in-practice/).
 
 <details>
 <summary><strong>1. What is the difference between read-your-writes and monotonic reads?</strong></summary>

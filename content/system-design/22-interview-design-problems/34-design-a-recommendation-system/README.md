@@ -768,7 +768,7 @@ Replace single-objective CTR optimization with a **multi-task learning (MTL)** o
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Recommendation System Quiz](/practice/quizzes/sdp-recommendation-system/).
+Test your understanding with these 6 quick questions, or take the full [16-question Recommendation System Quiz](/practice/quiz/sdp-recommendation-system/).
 
 <details>
 <summary><strong>1. Why does the Two-Tower architecture work so well for Stage 1 Retrieval?</strong></summary>

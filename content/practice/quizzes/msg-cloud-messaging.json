@@ -1,5 +1,5 @@
 {
-  "title": "Cloud Messaging: SQS, SNS, Service Bus, Event Hubs, Pub/Sub vs Kafka",
+  "title": "Cloud Messaging: SQS, SNS, Service Bus, Event Hubs, Pub/Sub vs Kafka Quiz",
   "topic": "system-design",
   "difficulty": "intermediate",
   "module": "system-design/10-messaging/19-cloud-messaging/README.md",

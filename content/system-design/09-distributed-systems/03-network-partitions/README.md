@@ -507,7 +507,7 @@ About 90 seconds of blocked traffic made redundant fileserver pairs each treat a
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Network Partitions Quiz](/practice/quizzes/ds-network-partitions/).
+Test your understanding with these 6 quick questions, or take the full [16-question Network Partitions Quiz](/practice/quiz/ds-network-partitions/).
 
 <details>
 <summary><strong>1. What is the quorum size for a 5-node cluster, and how many node failures can it survive?</strong></summary>

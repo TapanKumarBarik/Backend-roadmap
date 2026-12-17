@@ -926,7 +926,7 @@ Each document has a single **home region** (typically the creator's region) wher
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Google Docs Quiz](/practice/quizzes/sdp-google-docs/).
+Test your understanding with these 6 quick questions, or take the full [16-question Google Docs Quiz](/practice/quiz/sdp-google-docs/).
 
 <details>
 <summary><strong>1. Why does the WebSocket Gateway route all connections for a `doc_id` to a single Session Server?</strong></summary>

@@ -621,7 +621,7 @@ In a **single local ACID transaction**, the Saga participant: (1) inserts `incom
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Inbox Pattern & Deduplication Quiz](/practice/quizzes/msg-inbox-pattern-deduplication/).
+Test your understanding with these 6 quick questions, or take the full [16-question Inbox Pattern & Deduplication Quiz](/practice/quiz/msg-inbox-pattern-deduplication/).
 
 <details>
 <summary><strong>1. Why is `UPDATE orders SET status = 'PAID'` naturally idempotent while `UPDATE accounts SET balance = balance + 50` is not?</strong></summary>

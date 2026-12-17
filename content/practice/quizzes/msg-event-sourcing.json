@@ -1,5 +1,5 @@
 {
-  "title": "Event Sourcing Explained: Event Store, Snapshots, Projections & Pitfalls",
+  "title": "Event Sourcing Explained: Event Store, Snapshots, Projections & Pitfalls Quiz",
   "topic": "system-design",
   "difficulty": "intermediate",
   "module": "system-design/10-messaging/13-event-sourcing-explained/README.md",

@@ -719,7 +719,7 @@ On startup, the daemon runs a **local tree reconciliation scan**: it walks the w
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Dropbox / Google Drive Quiz](/practice/quizzes/sdp-dropbox-google-drive/).
+Test your understanding with these 6 quick questions, or take the full [16-question Dropbox / Google Drive Quiz](/practice/quiz/sdp-dropbox-google-drive/).
 
 <details>
 <summary><strong>1. Why do clients upload blocks directly to S3 via presigned URLs instead of streaming 4 MB chunks through the Metadata API servers?</strong></summary>

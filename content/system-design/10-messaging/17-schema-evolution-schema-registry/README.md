@@ -741,7 +741,7 @@ Use **crypto-shredding**: encrypt PII fields inside the schema using a per-user 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Schema Evolution & Schema Registry Quiz](/practice/quizzes/msg-schema-evolution-schema-registry/).
+Test your understanding with these 6 quick questions, or take the full [16-question Schema Evolution & Schema Registry Quiz](/practice/quiz/msg-schema-evolution-schema-registry/).
 
 <details>
 <summary><strong>1. What is the 5-byte prefix that Confluent/Glue Schema Registry serializers prepend to every binary Kafka message?</strong></summary>

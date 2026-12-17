@@ -734,7 +734,7 @@ Vector clocks only *detect* concurrency and leave siblings for the application t
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question CRDTs Quiz](/practice/quizzes/ds-crdts-explained/).
+Test your understanding with these 6 quick questions, or take the full [16-question CRDTs Quiz](/practice/quiz/ds-crdts-explained/).
 
 <details>
 <summary><strong>1. What are the three algebraic laws a state-based CRDT merge function must satisfy?</strong></summary>

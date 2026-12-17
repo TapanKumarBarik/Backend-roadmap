@@ -529,7 +529,7 @@ Move the effect behind something that can: a database table with a conditional u
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Distributed Locks Quiz](/practice/quizzes/ds-distributed-locks/).
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed Locks Quiz](/practice/quiz/ds-distributed-locks/).
 
 <details>
 <summary><strong>1. What is the difference between an efficiency lock and a correctness lock?</strong></summary>

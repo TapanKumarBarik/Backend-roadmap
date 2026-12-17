@@ -1,5 +1,5 @@
 {
-  "title": "Message Queues vs Event Streams: RabbitMQ/SQS vs Kafka",
+  "title": "Message Queues vs Event Streams: RabbitMQ/SQS vs Kafka Quiz",
   "topic": "system-design",
   "difficulty": "beginner",
   "module": "system-design/10-messaging/02-message-queues-vs-event-streams/README.md",

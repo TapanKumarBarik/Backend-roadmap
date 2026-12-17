@@ -516,7 +516,7 @@ Carefully: synthetic traffic with limits and a kill switch, or shadow traffic—
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Load Testing Quiz](/practice/quizzes/perf-load-testing-vs-stress-soak-spike-tests/).
+Test your understanding with these 6 quick questions, or take the full [16-question Load Testing Quiz](/practice/quiz/perf-load-testing-vs-stress-soak-spike-tests/).
 
 <details>
 <summary><strong>1. Which test type specifically catches slow memory leaks, file-descriptor leaks, or disk-filling logs?</strong></summary>

@@ -203,4 +203,4 @@ The purpose of a back-of-the-envelope estimate is to guide a design decision and
 
 ## Next
 
-Continue with [next track: CS Core overview](../../README/README.md).
+Continue with [next track: CS Core overview](../../README.md).

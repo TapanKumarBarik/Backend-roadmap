@@ -585,7 +585,7 @@ No. It can move the overload to a shared downstream (a database), increasing con
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Why Use a Message Broker Quiz](/practice/quizzes/msg-why-use-a-message-broker/).
+Test your understanding with these 6 quick questions, or take the full [16-question Why Use a Message Broker Quiz](/practice/quiz/msg-why-use-a-message-broker/).
 
 <details>
 <summary><strong>1. If three synchronous downstream services each have 99.9% availability, what is the combined availability of a checkout request that calls all three?</strong></summary>

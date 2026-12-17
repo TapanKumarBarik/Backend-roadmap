@@ -2,7 +2,7 @@
 
 The computer-science ground under every backend, systems and interview topic: how an operating system runs programs, the discrete maths behind algorithms and probability, and puzzles that train how you think.
 
-> **Build status:** all 65 lessons across 10 tracks are ready with printable PDFs. Each lesson follows the [CS Core chapter standard](../../docs/CS_CORE.md), with notes, a topic-specific diagram, runnable examples where they teach the idea, practice, and a printable PDF.
+> **Build status:** all 65 lessons across 10 tracks are ready with printable PDFs. Each lesson follows the CS Core chapter standard, with notes, a topic-specific diagram, runnable examples where they teach the idea, practice, and a printable PDF.
 
 > **Complete Operating Systems book:** [Download the 49-lecture book](/notes/cs-core/operating-systems-complete-guide.pdf), or [find it on the Study Packs page](/study-packs/#operating-systems-complete-book).
 

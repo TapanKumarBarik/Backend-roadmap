@@ -782,7 +782,7 @@ Apply sliding-window rate limits per `user_id` and IP at the API Gateway, and ro
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Social Media Platform Practice Quiz](/practice/quizzes/sdp-social-media-platform/).
+Test your understanding with these 6 quick questions, or take the full [16-question Social Media Platform Practice Quiz](/practice/quiz/sdp-social-media-platform/).
 
 <details>
 <summary><strong>1. Why store every follow relationship twice (`following:{follower_id}` and `followers:{followee_id}`)?</strong></summary>

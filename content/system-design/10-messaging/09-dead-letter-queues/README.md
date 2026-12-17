@@ -579,7 +579,7 @@ Maintain backward-compatible schemas in a Schema Registry (Avro/Protobuf/JSON Sc
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Dead-Letter Queues Quiz](/practice/quizzes/msg-dead-letter-queues/).
+Test your understanding with these 6 quick questions, or take the full [16-question Dead-Letter Queues Quiz](/practice/quiz/msg-dead-letter-queues/).
 
 <details>
 <summary><strong>1. What is a poison message, and how does it differ from a transient failure?</strong></summary>

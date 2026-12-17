@@ -909,7 +909,7 @@ Store the user's IANA timezone (e.g., `America/New_York`) alongside the cron exp
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Distributed Task Scheduler Quiz](/practice/quizzes/sdp-distributed-task-scheduler/).
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed Task Scheduler Quiz](/practice/quiz/sdp-distributed-task-scheduler/).
 
 <details>
 <summary><strong>1. Why does a distributed task scheduler offer at-least-once rather than exactly-once execution?</strong></summary>

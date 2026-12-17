@@ -502,7 +502,7 @@ Assume the wall clock can repeat or step back, use monotonic clocks for interval
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Clock Skew Quiz](/practice/quizzes/ds-clock-skew/).
+Test your understanding with these 6 quick questions, or take the full [16-question Clock Skew Quiz](/practice/quiz/ds-clock-skew/).
 
 <details>
 <summary><strong>1. What is the difference between clock drift and clock skew?</strong></summary>

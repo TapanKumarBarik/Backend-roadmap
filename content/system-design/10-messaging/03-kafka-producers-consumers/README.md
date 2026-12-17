@@ -596,7 +596,7 @@ End-to-end batch compression: the producer compresses the batch, the broker vali
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Kafka Producers & Consumers Quiz](/practice/quizzes/msg-kafka-producers-consumers/).
+Test your understanding with these 6 quick questions, or take the full [16-question Kafka Producers & Consumers Quiz](/practice/quiz/msg-kafka-producers-consumers/).
 
 <details>
 <summary><strong>1. What does `acks=all` (`-1`) actually wait for before returning success to the producer?</strong></summary>

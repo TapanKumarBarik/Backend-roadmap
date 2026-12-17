@@ -778,7 +778,7 @@ Instantly upon `hold_expires_at` (5 minutes), even if the background sweeper has
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Ticket Booking System Quiz](/practice/quizzes/sdp-ticket-booking-system/).
+Test your understanding with these 6 quick questions, or take the full [16-question Ticket Booking System Quiz](/practice/quiz/sdp-ticket-booking-system/).
 
 <details>
 <summary><strong>1. How does the system serve 83,000 seat-map reads/second for an 80,000-seat stadium without crushing PostgreSQL?</strong></summary>

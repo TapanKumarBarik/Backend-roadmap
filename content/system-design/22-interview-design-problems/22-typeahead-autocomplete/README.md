@@ -818,7 +818,7 @@ Stage the new `.fst` snapshot on local NVMe from S3, pre-warm the OS page cache 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Typeahead / Autocomplete Quiz](/practice/quizzes/sdp-typeahead-autocomplete/).
+Test your understanding with these 6 quick questions, or take the full [16-question Typeahead / Autocomplete Quiz](/practice/quiz/sdp-typeahead-autocomplete/).
 
 <details>
 <summary><strong>1. Why must `top_k` completions be precomputed at every trie node instead of traversing the subtree at query time?</strong></summary>

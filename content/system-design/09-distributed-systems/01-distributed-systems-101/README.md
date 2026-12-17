@@ -553,7 +553,7 @@ Both. Independent replicas raise availability ($1-(1-a)^k$), but they add lag, f
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Distributed Systems 101 Quiz](/practice/quizzes/ds-distributed-systems-101/).
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed Systems 101 Quiz](/practice/quiz/ds-distributed-systems-101/).
 
 <details>
 <summary><strong>1. What distinguishes a distributed system from a multi-threaded server on one machine?</strong></summary>

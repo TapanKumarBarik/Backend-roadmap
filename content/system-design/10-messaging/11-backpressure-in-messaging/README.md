@@ -567,7 +567,7 @@ Never mix critical and non-critical events in the same topic/queue. Separate the
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Backpressure in Messaging Quiz](/practice/quizzes/msg-backpressure-in-messaging/).
+Test your understanding with these 6 quick questions, or take the full [16-question Backpressure in Messaging Quiz](/practice/quiz/msg-backpressure-in-messaging/).
 
 <details>
 <summary><strong>1. Why does a message broker make backpressure harder to notice than synchronous HTTP?</strong></summary>

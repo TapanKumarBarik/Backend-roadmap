@@ -554,7 +554,7 @@ Most transient network blips (a single TCP reset or leader election) resolve in 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Retries & Delayed Messages Quiz](/practice/quizzes/msg-retries-delayed-messages/).
+Test your understanding with these 6 quick questions, or take the full [16-question Retries & Delayed Messages Quiz](/practice/quiz/msg-retries-delayed-messages/).
 
 <details>
 <summary><strong>1. What two problems happen when you sleep for 60 seconds inside a Kafka consumer's `poll()` loop?</strong></summary>

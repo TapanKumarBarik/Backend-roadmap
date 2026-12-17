@@ -599,7 +599,7 @@ Disguising a synchronous-intent **Command** as an **Event**—for example, `Orde
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Event Types Quiz](/practice/quizzes/msg-event-types/).
+Test your understanding with these 6 quick questions, or take the full [16-question Event Types Quiz](/practice/quiz/msg-event-types/).
 
 <details>
 <summary><strong>1. What is the fundamental semantic difference between a Command and a Domain Event?</strong></summary>

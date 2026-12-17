@@ -717,7 +717,7 @@ Do not replicate cache writes directly across WANs (race conditions). Instead, r
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Distributed Cache Quiz](/practice/quizzes/sdp-distributed-cache/).
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed Cache Quiz](/practice/quiz/sdp-distributed-cache/).
 
 <details>
 <summary><strong>1. For a 5 TB working set (2 KB avg entry) at 1M RPS with 64 GB usable RAM and 100K RPS capacity per node, what bounds cluster size?</strong></summary>

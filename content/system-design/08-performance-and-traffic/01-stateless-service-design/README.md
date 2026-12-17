@@ -569,7 +569,7 @@ Statelessness lets any instance serve any request. Idempotency makes repeats saf
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Stateless Service Design Quiz](/practice/quizzes/perf-stateless-service-design/).
+Test your understanding with these 6 quick questions, or take the full [16-question Stateless Service Design Quiz](/practice/quiz/perf-stateless-service-design/).
 
 <details>
 <summary><strong>1. Does "stateless service" mean the application has no state anywhere?</strong></summary>

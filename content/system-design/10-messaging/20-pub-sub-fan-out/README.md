@@ -633,7 +633,7 @@ Never edit a live production filter policy blindly. Create a shadow/canary SQS q
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Pub/Sub & Fan-Out Quiz](/practice/quizzes/msg-pub-sub-fan-out/).
+Test your understanding with these 6 quick questions, or take the full [16-question Pub/Sub & Fan-Out Quiz](/practice/quiz/msg-pub-sub-fan-out/).
 
 <details>
 <summary><strong>1. What happens if two distinct microservices (`email` and `analytics`) subscribe to the same SQS queue?</strong></summary>

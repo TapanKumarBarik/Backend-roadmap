@@ -761,7 +761,7 @@ When a scrape target disappears, the collector emits a **Prometheus staleness ma
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Metrics Collection System Quiz](/practice/quizzes/sdp-metrics-collection-system/).
+Test your understanding with these 6 quick questions, or take the full [16-question Metrics Collection System Quiz](/practice/quiz/sdp-metrics-collection-system/).
 
 <details>
 <summary><strong>1. At 10M active time series scraped every 10 seconds, what is the sustained ingestion rate and compressed Gorilla storage for 15 days raw?</strong></summary>

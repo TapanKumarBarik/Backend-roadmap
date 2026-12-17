@@ -466,7 +466,7 @@ Age reflects user-visible delay. Depth alone can look fine while a stuck partiti
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Asynchronous Processing Quiz](/practice/quizzes/perf-asynchronous-processing/).
+Test your understanding with these 6 quick questions, or take the full [16-question Asynchronous Processing Quiz](/practice/quiz/perf-asynchronous-processing/).
 
 <details>
 <summary><strong>1. Which HTTP status code should you return when accepting a long-running report generation job?</strong></summary>

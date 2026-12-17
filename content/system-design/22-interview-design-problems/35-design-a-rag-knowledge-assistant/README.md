@@ -944,7 +944,7 @@ Single-shot retrieval fails when Doc A mentions "Project Apollo" and Doc B defin
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question RAG Knowledge Assistant Quiz](/practice/quizzes/sdp-rag-knowledge-assistant/).
+Test your understanding with these 6 quick questions, or take the full [16-question RAG Knowledge Assistant Quiz](/practice/quiz/sdp-rag-knowledge-assistant/).
 
 <details>
 <summary><strong>1. Why does fixed 500-token chunking degrade enterprise RAG accuracy, and what replaces it?</strong></summary>

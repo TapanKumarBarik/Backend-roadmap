@@ -1,5 +1,5 @@
 {
-  "title": "Leader Election: Leases, etcd & Fencing Tokens vs Zombies",
+  "title": "Leader Election: Leases, etcd & Fencing Tokens vs Zombies Quiz",
   "topic": "system-design",
   "difficulty": "intermediate",
   "module": "system-design/09-distributed-systems/08-leader-election/README.md",

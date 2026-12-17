@@ -1,5 +1,5 @@
 {
-  "title": "Backpressure in Messaging: Consumer Lag, Bounded Queues & Autoscaling",
+  "title": "Backpressure in Messaging: Consumer Lag, Bounded Queues & Autoscaling Quiz",
   "topic": "system-design",
   "difficulty": "intermediate",
   "module": "system-design/10-messaging/11-backpressure-in-messaging/README.md",

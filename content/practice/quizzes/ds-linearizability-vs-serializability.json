@@ -1,5 +1,5 @@
 {
-  "title": "Linearizability vs Serializability (and Strict Serializability)",
+  "title": "Linearizability vs Serializability (and Strict Serializability) Quiz",
   "topic": "system-design",
   "difficulty": "advanced",
   "module": "system-design/09-distributed-systems/22-linearizability-vs-serializability/README.md",

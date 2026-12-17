@@ -528,7 +528,7 @@ Stop writes to both sides, pick the authoritative history (usually the side with
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Split Brain Quiz](/practice/quizzes/ds-split-brain/).
+Test your understanding with these 6 quick questions, or take the full [16-question Split Brain Quiz](/practice/quiz/ds-split-brain/).
 
 <details>
 <summary><strong>1. Why can two disjoint sides of a cluster never both hold a majority quorum?</strong></summary>

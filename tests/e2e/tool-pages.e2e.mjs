@@ -562,7 +562,7 @@ test('the corrections page carries the whole log in its HTML: each fix, its less
 
 test('the study packs page offers every PDF in its HTML: a link for each file, the file itself in the build and a real PDF, and the page is in the sitemap and the home page footer', () => {
   const html = fs.readFileSync(path.join(ROOT, 'dist', 'study-packs', 'index.html'), 'utf8');
-  assert.match(html, /<title>Azure Study Packs · [^<]+<\/title>/);
+  assert.match(html, /<title>Study Packs[^<]*<\/title>/);
   assert.match(html, new RegExp(`<link rel="canonical" href="${config.site.url}/study-packs/">`));
   assert.match(html, /<h1>Study packs &amp; PDF books<\/h1>/);
   assert.doesNotMatch(html, /noindex/);
@@ -574,8 +574,9 @@ test('the study packs page offers every PDF in its HTML: a link for each file, t
   for (const pack of catalogue.sections.flatMap((section) => section.packs)) assert.ok(html.includes(`id="${pack.id}"`) || html.includes(pack.title), `a card for the pack ${pack.id}`);
   assert.ok((html.match(/type="application\/pdf"/g) || []).length >= files.length, 'a link for each file');
   for (const f of files) {
-    const href = `/${catalogue.folder}/${f.file}`;
-    assert.ok(html.includes(`href="${href}"`), `it links to ${href}`);
+    // A book may sit in another notes folder than the catalogue's (the Operating Systems book is under /notes/cs-core/): the page must still link the file it serves.
+    const href = html.includes(`href="/${catalogue.folder}/${f.file}"`) ? `/${catalogue.folder}/${f.file}` : (html.match(new RegExp(`href="(/notes/[^"]*/${f.file.replace(/[.]/g, '\.')})"`)) || [])[1];
+    assert.ok(href, `it links to ${f.file}`);
     const built = path.join(ROOT, 'dist', href);
     assert.ok(serves(href), `${href} is a file the site serves`);
     assert.equal(fs.readFileSync(built).subarray(0, 5).toString('latin1'), '%PDF-', `${href} is a PDF`);

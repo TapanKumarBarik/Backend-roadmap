@@ -878,7 +878,7 @@ Yes, under asynchronous cross-region replication. Mitigate by (1) routing the cr
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question URL Shortener Practice Quiz](/practice/quizzes/sdp-url-shortener/).
+Test your understanding with these 6 quick questions, or take the full [16-question URL Shortener Practice Quiz](/practice/quiz/sdp-url-shortener/).
 
 <details>
 <summary><strong>1. How many unique 7-character codes does Base62 (`[0-9a-zA-Z]`) provide?</strong></summary>

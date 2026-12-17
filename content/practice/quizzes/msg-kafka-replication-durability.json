@@ -1,5 +1,5 @@
 {
-  "title": "Kafka Replication & Durability: ISR, min.insync.replicas, acks=all",
+  "title": "Kafka Replication & Durability: ISR, min.insync.replicas, acks=all Quiz",
   "topic": "system-design",
   "difficulty": "intermediate",
   "module": "system-design/10-messaging/06-kafka-replication-durability/README.md",

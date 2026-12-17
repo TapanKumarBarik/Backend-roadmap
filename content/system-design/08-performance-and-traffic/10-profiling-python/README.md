@@ -507,7 +507,7 @@ When the target is met or remaining frames are small relative to effort—Amdahl
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Profiling Python Quiz](/practice/quizzes/perf-profiling-python/).
+Test your understanding with these 6 quick questions, or take the full [16-question Profiling Python Quiz](/practice/quiz/perf-profiling-python/).
 
 <details>
 <summary><strong>1. What is the key difference between a sampling profiler (`py-spy`) and a deterministic profiler (`cProfile`)?</strong></summary>

@@ -533,7 +533,7 @@ With `RF=3`, both `min.insync.replicas=2` and Raft need 2 replicas. However, ISR
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Kafka Replication & Durability Quiz](/practice/quizzes/msg-kafka-replication-durability/).
+Test your understanding with these 6 quick questions, or take the full [16-question Kafka Replication & Durability Quiz](/practice/quiz/msg-kafka-replication-durability/).
 
 <details>
 <summary><strong>1. With `RF=3` and `min.insync.replicas=2`, how many broker failures can a partition tolerate while still accepting `acks=all` writes?</strong></summary>

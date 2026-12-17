@@ -587,7 +587,7 @@ SQS bills per request ($\sim\$0.40/\text{M}$). At 100 msg/s, SQS costs $\sim\$30
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Cloud Messaging Quiz](/practice/quizzes/msg-cloud-messaging/).
+Test your understanding with these 6 quick questions, or take the full [16-question Cloud Messaging Quiz](/practice/quiz/msg-cloud-messaging/).
 
 <details>
 <summary><strong>1. Why does adding more stateless workers to SQS Standard scale throughput immediately, whereas Kafka/Kinesis/Event Hubs require adding partitions first?</strong></summary>

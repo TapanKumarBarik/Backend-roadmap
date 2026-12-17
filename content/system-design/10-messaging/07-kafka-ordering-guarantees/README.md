@@ -569,7 +569,7 @@ First, `CreateTime` comes from producer clocks, which suffer from NTP drift/cloc
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Kafka Ordering Guarantees Quiz](/practice/quizzes/msg-kafka-ordering-guarantees/).
+Test your understanding with these 6 quick questions, or take the full [16-question Kafka Ordering Guarantees Quiz](/practice/quiz/msg-kafka-ordering-guarantees/).
 
 <details>
 <summary><strong>1. Where does Kafka guarantee strict FIFO message ordering?</strong></summary>

@@ -556,7 +556,7 @@ Never for causally related pairs, but for concurrent pairs it looks like an orde
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Lamport Clocks Quiz](/practice/quizzes/ds-lamport-clocks-happens-before/).
+Test your understanding with these 6 quick questions, or take the full [16-question Lamport Clocks Quiz](/practice/quiz/ds-lamport-clocks-happens-before/).
 
 <details>
 <summary><strong>1. Node P2 has local Lamport clock $L = 2$ and receives a message stamped $M = 5$. What is P2's new $L$?</strong></summary>

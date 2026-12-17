@@ -494,7 +494,7 @@ Yes—they increase arrival rate and can push the system over the knee into coll
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Queueing Theory Quiz](/practice/quizzes/perf-queueing-theory/).
+Test your understanding with these 6 quick questions, or take the full [16-question Queueing Theory Quiz](/practice/quiz/perf-queueing-theory/).
 
 <details>
 <summary><strong>1. Does Little's Law ($L = \lambda W$) require Poisson/exponential arrivals to be valid?</strong></summary>

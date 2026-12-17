@@ -582,7 +582,7 @@ Seeds are well-known contact points that let new nodes find the cluster. They ar
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Gossip Protocols Quiz](/practice/quizzes/ds-gossip-protocols/).
+Test your understanding with these 6 quick questions, or take the full [16-question Gossip Protocols Quiz](/practice/quiz/ds-gossip-protocols/).
 
 <details>
 <summary><strong>1. Why does push-pull gossip converge faster than pure push or pure pull?</strong></summary>

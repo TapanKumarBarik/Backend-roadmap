@@ -514,7 +514,7 @@ Yes at scale: with many calls per user request, “one in a thousand” becomes 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Tail Latency at Scale Quiz](/practice/quizzes/perf-tail-latency-at-scale/).
+Test your understanding with these 6 quick questions, or take the full [16-question Tail Latency at Scale Quiz](/practice/quiz/perf-tail-latency-at-scale/).
 
 <details>
 <summary><strong>1. If each backend shard is slow 1% of the time ($p = 0.01$) and a request fans out to $N = 100$ shards in parallel, roughly what percentage of user requests hit at least one slow shard?</strong></summary>

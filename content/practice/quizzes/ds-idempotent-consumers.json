@@ -1,5 +1,5 @@
 {
-  "title": "Idempotent Consumers: Dedup Tables, Upserts & Idempotency Keys",
+  "title": "Idempotent Consumers: Dedup Tables, Upserts & Idempotency Keys Quiz",
   "topic": "system-design",
   "difficulty": "intermediate",
   "module": "system-design/09-distributed-systems/20-idempotent-consumers/README.md",

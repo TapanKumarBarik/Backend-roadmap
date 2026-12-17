@@ -291,7 +291,8 @@ test('Roadmaps opens from the phone bar and remains visible after Back and reloa
   await search.waitFor();
   await page.reload({ waitUntil: 'networkidle' });
   await search.waitFor();
-  assert.equal(await page.locator('.explore-card:visible').count(), 17);
+  const pathCount = JSON.parse(fs.readFileSync(new URL('../../content/paths.json', import.meta.url), 'utf8')).paths.length;
+  assert.equal(await page.locator('.explore-card:visible').count(), pathCount, 'every path is a card');
   await context.close();
 });
 
@@ -478,7 +479,7 @@ test('Today lists what to do now from what is due and where the reader left off,
     localStorage.setItem('docs.lastFile', last);
   }, {
     review: { 'q:http-caching/q1': { box: 0, due: '2020-01-01' }, 'q:http-caching/q2': { box: 1, due: '2999-01-01' } },
-    tracker: { version: 1, items: { 'SD-A-001': { s: 'Needs Revision' }, 'GAI-GF-001': { s: 'Needs Revision' }, 'SD-A-002': { s: 'Completed', c: 5, d: '2026-11-17' } } },
+    tracker: { version: 1, items: { 'SD-A-001': { s: 'Needs Revision' }, 'GAI-GF-001': { s: 'Needs Revision' }, 'SD-A-002': { s: 'Completed', c: 5, d: new Date().toISOString().slice(0, 10) } } },
     last: lesson
   });
   await first.goto();

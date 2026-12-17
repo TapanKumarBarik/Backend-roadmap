@@ -635,7 +635,7 @@ By default, Elasticsearch buffers writes for 1,000 ms before making them searcha
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question CQRS Quiz](/practice/quizzes/msg-cqrs/).
+Test your understanding with these 6 quick questions, or take the full [16-question CQRS Quiz](/practice/quiz/msg-cqrs/).
 
 <details>
 <summary><strong>1. What is the difference between Same-DB Logical CQRS and Polyglot Physical CQRS?</strong></summary>

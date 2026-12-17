@@ -826,7 +826,7 @@ Run a Flink stream check comparing consecutive `(lat, lng, ts)` pings for imposs
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Ride-Hailing Platform Quiz](/practice/quizzes/sdp-ride-hailing-platform/).
+Test your understanding with these 6 quick questions, or take the full [16-question Ride-Hailing Platform Quiz](/practice/quiz/sdp-ride-hailing-platform/).
 
 <details>
 <summary><strong>1. Why should 250K driver GPS pings/second never be written directly to a relational SQL database?</strong></summary>

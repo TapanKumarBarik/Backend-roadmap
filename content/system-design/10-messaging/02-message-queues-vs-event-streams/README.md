@@ -638,7 +638,7 @@ Yes—it is a common production pattern. Use Kafka as the central event backbone
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Queues vs Event Streams Quiz](/practice/quizzes/msg-queues-vs-event-streams/).
+Test your understanding with these 6 quick questions, or take the full [16-question Queues vs Event Streams Quiz](/practice/quiz/msg-queues-vs-event-streams/).
 
 <details>
 <summary><strong>1. What is the fundamental difference between a destructive read and a non-destructive read?</strong></summary>

@@ -637,7 +637,7 @@ $L = \lambda W$: queue length grows with arrival rate and time in system. Satura
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question USE Method Quiz](/practice/quizzes/perf-the-use-method/).
+Test your understanding with these 6 quick questions, or take the full [16-question USE Method Quiz](/practice/quiz/perf-the-use-method/).
 
 <details>
 <summary><strong>1. What does USE stand for, and in what order should you check the three signals?</strong></summary>

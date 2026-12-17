@@ -1,5 +1,5 @@
 {
-  "title": "Kafka Topics, Partitions & Offsets (Retention + Log Compaction)",
+  "title": "Kafka Topics, Partitions & Offsets (Retention + Log Compaction) Quiz",
   "topic": "system-design",
   "difficulty": "intermediate",
   "module": "system-design/10-messaging/04-kafka-topics-partitions-offsets/README.md",

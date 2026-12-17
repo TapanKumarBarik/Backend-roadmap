@@ -779,7 +779,7 @@ The server learns who talks to whom, timestamps, and message sizes. Minimize it 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question WhatsApp-like Messaging Practice Quiz](/practice/quizzes/sdp-whatsapp-like-messaging/).
+Test your understanding with these 6 quick questions, or take the full [16-question WhatsApp-like Messaging Practice Quiz](/practice/quiz/sdp-whatsapp-like-messaging/).
 
 <details>
 <summary><strong>1. Why must offline queues and sessions be keyed by `device_id` rather than `user_id`?</strong></summary>

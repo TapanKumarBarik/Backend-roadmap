@@ -1,5 +1,5 @@
 {
-  "title": "Retries & Delayed Messages: Retry Topics Without Blocking Kafka",
+  "title": "Retries & Delayed Messages: Retry Topics Without Blocking Kafka Quiz",
   "topic": "system-design",
   "difficulty": "intermediate",
   "module": "system-design/10-messaging/10-retries-delayed-messages/README.md",

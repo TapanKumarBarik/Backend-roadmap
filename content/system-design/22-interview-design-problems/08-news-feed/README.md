@@ -798,7 +798,7 @@ Use `post_id` as the unique member in the Redis `ZSET` (so `ZADD` naturally dedu
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question News Feed Practice Quiz](/practice/quizzes/sdp-news-feed/).
+Test your understanding with these 6 quick questions, or take the full [16-question News Feed Practice Quiz](/practice/quiz/sdp-news-feed/).
 
 <details>
 <summary><strong>1. How does skipping dormant users (`inactive > 14 days`) impact fan-out workers?</strong></summary>

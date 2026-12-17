@@ -759,7 +759,7 @@ Apply **dynamic radius throttling** (temporarily shrink restaurant delivery radi
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Food Delivery Platform Quiz](/practice/quizzes/sdp-food-delivery-platform/).
+Test your understanding with these 6 quick questions, or take the full [16-question Food Delivery Platform Quiz](/practice/quiz/sdp-food-delivery-platform/).
 
 <details>
 <summary><strong>1. Why does food delivery use payment Authorization at checkout and Capture after pickup?</strong></summary>

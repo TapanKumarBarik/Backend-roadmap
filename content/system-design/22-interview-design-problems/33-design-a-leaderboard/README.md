@@ -782,7 +782,7 @@ You cannot use raw `ZINCRBY` with bit-packed scores because incrementing the sco
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Leaderboard Quiz](/practice/quizzes/sdp-leaderboard/).
+Test your understanding with these 6 quick questions, or take the full [16-question Leaderboard Quiz](/practice/quiz/sdp-leaderboard/).
 
 <details>
 <summary><strong>1. What two data structures power a Redis Sorted Set (`ZSET`) under the hood?</strong></summary>

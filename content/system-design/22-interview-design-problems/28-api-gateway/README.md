@@ -839,7 +839,7 @@ Stream request/response bodies rather than buffering whole payloads in memory, e
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question API Gateway Quiz](/practice/quizzes/sdp-api-gateway/).
+Test your understanding with these 6 quick questions, or take the full [16-question API Gateway Quiz](/practice/quiz/sdp-api-gateway/).
 
 <details>
 <summary><strong>1. Why should an API Gateway verify JWTs locally using cached JWKS instead of calling an Auth Service per request?</strong></summary>

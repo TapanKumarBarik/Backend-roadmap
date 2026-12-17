@@ -613,7 +613,7 @@ Not in the protocol, but operators can: a heuristic commit or abort on an in-dou
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Two-Phase Commit Quiz](/practice/quizzes/ds-two-phase-commit-explained-and-why-it-blocks/).
+Test your understanding with these 6 quick questions, or take the full [16-question Two-Phase Commit Quiz](/practice/quiz/ds-two-phase-commit-explained-and-why-it-blocks/).
 
 <details>
 <summary><strong>1. What is the "decision point" in Two-Phase Commit?</strong></summary>

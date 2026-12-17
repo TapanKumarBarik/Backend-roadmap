@@ -1,5 +1,5 @@
 {
-  "title": "Delivery Semantics: At-Most-Once vs At-Least-Once (Offset Commits)",
+  "title": "Delivery Semantics: At-Most-Once vs At-Least-Once (Offset Commits) Quiz",
   "topic": "system-design",
   "difficulty": "intermediate",
   "module": "system-design/10-messaging/08-delivery-semantics/README.md",

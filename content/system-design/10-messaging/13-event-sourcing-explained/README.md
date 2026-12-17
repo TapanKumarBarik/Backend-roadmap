@@ -650,7 +650,7 @@ Kafka lacks per-aggregate **optimistic concurrency** (`append if stream_version 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Event Sourcing Quiz](/practice/quizzes/msg-event-sourcing/).
+Test your understanding with these 6 quick questions, or take the full [16-question Event Sourcing Quiz](/practice/quiz/msg-event-sourcing/).
 
 <details>
 <summary><strong>1. In Event Sourcing, what is the single source of truth?</strong></summary>

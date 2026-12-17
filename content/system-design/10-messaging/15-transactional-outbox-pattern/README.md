@@ -651,7 +651,7 @@ Track `retry_count` and `status` (`PENDING`, `FAILED`) on the outbox row. If a r
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Transactional Outbox Quiz](/practice/quizzes/msg-transactional-outbox/).
+Test your understanding with these 6 quick questions, or take the full [16-question Transactional Outbox Quiz](/practice/quiz/msg-transactional-outbox/).
 
 <details>
 <summary><strong>1. What are the two classic failure modes of the Dual-Write Problem?</strong></summary>

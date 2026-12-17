@@ -685,7 +685,7 @@ Use Debezium CDC on the Catalog DB: every committed price change emits a `Produc
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question E-Commerce Platform Quiz](/practice/quizzes/sdp-e-commerce-platform/).
+Test your understanding with these 6 quick questions, or take the full [16-question E-Commerce Platform Quiz](/practice/quiz/sdp-e-commerce-platform/).
 
 <details>
 <summary><strong>1. Why should inventory be reserved with a 10-minute TTL before charging the payment card?</strong></summary>

@@ -574,7 +574,7 @@ Faster failure detection on real crashes, but any brief GC pause or transient ne
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Kafka Consumer Groups & Rebalancing Quiz](/practice/quizzes/msg-kafka-consumer-groups-rebalancing/).
+Test your understanding with these 6 quick questions, or take the full [16-question Kafka Consumer Groups & Rebalancing Quiz](/practice/quiz/msg-kafka-consumer-groups-rebalancing/).
 
 <details>
 <summary><strong>1. Why can't two consumers in the same consumer group read from the same partition concurrently?</strong></summary>

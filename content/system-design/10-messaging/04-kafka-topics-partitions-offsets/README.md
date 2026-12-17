@@ -570,7 +570,7 @@ If compaction runs and purges the tombstones after 24 hours, the offline consume
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Kafka Topics, Partitions & Offsets Quiz](/practice/quizzes/msg-kafka-topics-partitions-offsets/).
+Test your understanding with these 6 quick questions, or take the full [16-question Kafka Topics, Partitions & Offsets Quiz](/practice/quiz/msg-kafka-topics-partitions-offsets/).
 
 <details>
 <summary><strong>1. Why can't Kafka delete a single message immediately from the middle of a log segment?</strong></summary>

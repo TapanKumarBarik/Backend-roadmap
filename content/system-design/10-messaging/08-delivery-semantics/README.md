@@ -559,7 +559,7 @@ Yes—for single-topic consumers! If you store `(topic, partition, offset)` in a
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Delivery Semantics Quiz](/practice/quizzes/msg-delivery-semantics/).
+Test your understanding with these 6 quick questions, or take the full [16-question Delivery Semantics Quiz](/practice/quiz/msg-delivery-semantics/).
 
 <details>
 <summary><strong>1. When does a consumer achieve at-most-once vs. at-least-once delivery?</strong></summary>

@@ -46479,7 +46479,7 @@
    ]
   },
   "ds-clock-skew": {
-   "title": "Clock Skew: Why You Can't Trust Timestamps (NTP, TrueTime)",
+   "title": "Clock Skew: Why You Can't Trust Timestamps (NTP, TrueTime) Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/09-distributed-systems/05-clock-skew/README.md",
@@ -46904,7 +46904,7 @@
    ]
   },
   "ds-crdts-explained": {
-   "title": "CRDTs Explained: G-Counters, OR-Sets & Conflict-Free Merges",
+   "title": "CRDTs Explained: G-Counters, OR-Sets & Conflict-Free Merges Quiz",
    "topic": "system-design",
    "difficulty": "advanced",
    "module": "system-design/09-distributed-systems/19-crdts-explained/README.md",
@@ -47754,7 +47754,7 @@
    ]
   },
   "ds-distributed-systems-101": {
-   "title": "Distributed Systems 101: Why Distribute & the 8 Fallacies",
+   "title": "Distributed Systems 101: Why Distribute & the 8 Fallacies Quiz",
    "topic": "system-design",
    "difficulty": "beginner",
    "module": "system-design/09-distributed-systems/01-distributed-systems-101/README.md",
@@ -48179,7 +48179,7 @@
    ]
   },
   "ds-distributed-transactions-in-microservices": {
-   "title": "Distributed Transactions in Microservices: 2PC vs Sagas vs Outbox",
+   "title": "Distributed Transactions in Microservices: 2PC vs Sagas vs Outbox Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/09-distributed-systems/15-distributed-transactions-in-microservices/README.md",
@@ -48604,7 +48604,7 @@
    ]
   },
   "ds-eventual-consistency-in-practice": {
-   "title": "Eventual Consistency in Practice: Conflicts, Guarantees & UX",
+   "title": "Eventual Consistency in Practice: Conflicts, Guarantees & UX Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/09-distributed-systems/18-eventual-consistency-in-practice/README.md",
@@ -49454,7 +49454,7 @@
    ]
   },
   "ds-failure-detection": {
-   "title": "Failure Detection: Heartbeats, Timeouts & Phi Accrual",
+   "title": "Failure Detection: Heartbeats, Timeouts & Phi Accrual Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/09-distributed-systems/04-failure-detection/README.md",
@@ -50304,7 +50304,7 @@
    ]
   },
   "ds-idempotent-consumers": {
-   "title": "Idempotent Consumers: Dedup Tables, Upserts & Idempotency Keys",
+   "title": "Idempotent Consumers: Dedup Tables, Upserts & Idempotency Keys Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/09-distributed-systems/20-idempotent-consumers/README.md",
@@ -50737,7 +50737,7 @@
    ]
   },
   "ds-lamport-clocks-happens-before": {
-   "title": "Lamport Clocks & Happens-Before, Explained Simply",
+   "title": "Lamport Clocks & Happens-Before, Explained Simply Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/09-distributed-systems/06-lamport-clocks-happens-before-explained-simply/README.md",
@@ -51162,7 +51162,7 @@
    ]
   },
   "ds-leader-election": {
-   "title": "Leader Election: Leases, etcd & Fencing Tokens vs Zombies",
+   "title": "Leader Election: Leases, etcd & Fencing Tokens vs Zombies Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/09-distributed-systems/08-leader-election/README.md",
@@ -51587,7 +51587,7 @@
    ]
   },
   "ds-linearizability-vs-serializability": {
-   "title": "Linearizability vs Serializability (and Strict Serializability)",
+   "title": "Linearizability vs Serializability (and Strict Serializability) Quiz",
    "topic": "system-design",
    "difficulty": "advanced",
    "module": "system-design/09-distributed-systems/22-linearizability-vs-serializability/README.md",
@@ -52012,7 +52012,7 @@
    ]
   },
   "ds-network-partitions": {
-   "title": "Network Partitions: CP vs AP, Split Brain & Reconciliation",
+   "title": "Network Partitions: CP vs AP, Split Brain & Reconciliation Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/09-distributed-systems/03-network-partitions/README.md",
@@ -52437,7 +52437,7 @@
    ]
   },
   "ds-partial-failures": {
-   "title": "Partial Failures: Why a Slow Node Is Worse Than a Dead One",
+   "title": "Partial Failures: Why a Slow Node Is Worse Than a Dead One Quiz",
    "topic": "system-design",
    "difficulty": "beginner",
    "module": "system-design/09-distributed-systems/02-partial-failures/README.md",
@@ -52862,7 +52862,7 @@
    ]
   },
   "ds-paxos-explained": {
-   "title": "Paxos Explained: Prepare, Promise, Accept — and vs Raft",
+   "title": "Paxos Explained: Prepare, Promise, Accept — and vs Raft Quiz",
    "topic": "system-design",
    "difficulty": "advanced",
    "module": "system-design/09-distributed-systems/10-paxos-explained/README.md",
@@ -53287,7 +53287,7 @@
    ]
   },
   "ds-quorums-explained": {
-   "title": "Quorums Explained: W + R Exceeds N, Sloppy Quorums & Hinted Handoff",
+   "title": "Quorums Explained: W + R Exceeds N, Sloppy Quorums & Hinted Handoff Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/09-distributed-systems/11-quorums-explained/README.md",
@@ -53712,7 +53712,7 @@
    ]
   },
   "ds-raft-consensus": {
-   "title": "Raft Consensus Explained: Leader Election & Log Replication",
+   "title": "Raft Consensus Explained: Leader Election & Log Replication Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/09-distributed-systems/09-raft-consensus-explained/README.md",
@@ -54137,7 +54137,7 @@
    ]
   },
   "ds-saga-pattern": {
-   "title": "Saga Pattern: Choreography vs Orchestration & Compensations",
+   "title": "Saga Pattern: Choreography vs Orchestration & Compensations Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/09-distributed-systems/17-saga-pattern/README.md",
@@ -54987,7 +54987,7 @@
    ]
   },
   "ds-two-phase-commit-explained-and-why-it-blocks": {
-   "title": "Two-Phase Commit (2PC) Explained — and Why It Blocks",
+   "title": "Two-Phase Commit (2PC) Explained — and Why It Blocks Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/09-distributed-systems/16-two-phase-commit-explained-and-why-it-blocks/README.md",
@@ -55420,7 +55420,7 @@
    ]
   },
   "ds-vector-clocks-hybrid-logical-clocks": {
-   "title": "Vector Clocks & Hybrid Logical Clocks: Detecting Conflicts",
+   "title": "Vector Clocks & Hybrid Logical Clocks: Detecting Conflicts Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/09-distributed-systems/07-vector-clocks-hybrid-logical-clocks/README.md",
@@ -107033,7 +107033,7 @@
    ]
   },
   "msg-backpressure-in-messaging": {
-   "title": "Backpressure in Messaging: Consumer Lag, Bounded Queues & Autoscaling",
+   "title": "Backpressure in Messaging: Consumer Lag, Bounded Queues & Autoscaling Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/10-messaging/11-backpressure-in-messaging/README.md",
@@ -107450,7 +107450,7 @@
    ]
   },
   "msg-cloud-messaging": {
-   "title": "Cloud Messaging: SQS, SNS, Service Bus, Event Hubs, Pub/Sub vs Kafka",
+   "title": "Cloud Messaging: SQS, SNS, Service Bus, Event Hubs, Pub/Sub vs Kafka Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/10-messaging/19-cloud-messaging/README.md",
@@ -107875,7 +107875,7 @@
    ]
   },
   "msg-cqrs": {
-   "title": "CQRS Explained: Separate Read and Write Models (and When Not To)",
+   "title": "CQRS Explained: Separate Read and Write Models (and When Not To) Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/10-messaging/14-cqrs-explained/README.md",
@@ -108292,7 +108292,7 @@
    ]
   },
   "msg-dead-letter-queues": {
-   "title": "Dead-Letter Queues: Handling Poison Messages (Retry Limits & Redrive)",
+   "title": "Dead-Letter Queues: Handling Poison Messages (Retry Limits & Redrive) Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/10-messaging/09-dead-letter-queues/README.md",
@@ -108709,7 +108709,7 @@
    ]
   },
   "msg-delivery-semantics": {
-   "title": "Delivery Semantics: At-Most-Once vs At-Least-Once (Offset Commits)",
+   "title": "Delivery Semantics: At-Most-Once vs At-Least-Once (Offset Commits) Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/10-messaging/08-delivery-semantics/README.md",
@@ -109126,7 +109126,7 @@
    ]
   },
   "msg-event-driven-microservices": {
-   "title": "Event-Driven Microservices: Choreography, Event Spaghetti & Tracing",
+   "title": "Event-Driven Microservices: Choreography, Event Spaghetti & Tracing Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/10-messaging/18-event-driven-microservices/README.md",
@@ -109551,7 +109551,7 @@
    ]
   },
   "msg-event-sourcing": {
-   "title": "Event Sourcing Explained: Event Store, Snapshots, Projections & Pitfalls",
+   "title": "Event Sourcing Explained: Event Store, Snapshots, Projections & Pitfalls Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/10-messaging/13-event-sourcing-explained/README.md",
@@ -109968,7 +109968,7 @@
    ]
   },
   "msg-event-types": {
-   "title": "Event Types: Notifications vs State Transfer vs Commands, Thin vs Fat",
+   "title": "Event Types: Notifications vs State Transfer vs Commands, Thin vs Fat Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/10-messaging/12-event-types/README.md",
@@ -110385,7 +110385,7 @@
    ]
   },
   "msg-inbox-pattern-deduplication": {
-   "title": "Inbox Pattern & Deduplication: Never Process a Message Twice",
+   "title": "Inbox Pattern & Deduplication: Never Process a Message Twice Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/10-messaging/16-inbox-pattern-deduplication/README.md",
@@ -110802,7 +110802,7 @@
    ]
   },
   "msg-kafka-consumer-groups-rebalancing": {
-   "title": "Kafka Consumer Groups & Rebalancing (Why More Consumers Don't Help)",
+   "title": "Kafka Consumer Groups & Rebalancing (Why More Consumers Don't Help) Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/10-messaging/05-kafka-consumer-groups-rebalancing/README.md",
@@ -111219,7 +111219,7 @@
    ]
   },
   "msg-kafka-ordering-guarantees": {
-   "title": "Kafka Ordering Guarantees: Partition Keys, Retries & Sequence Numbers",
+   "title": "Kafka Ordering Guarantees: Partition Keys, Retries & Sequence Numbers Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/10-messaging/07-kafka-ordering-guarantees/README.md",
@@ -111636,7 +111636,7 @@
    ]
   },
   "msg-kafka-producers-consumers": {
-   "title": "Kafka Producers & Consumers: acks=all, Batching, Keys & Prefetch",
+   "title": "Kafka Producers & Consumers: acks=all, Batching, Keys & Prefetch Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/10-messaging/03-kafka-producers-consumers/README.md",
@@ -112053,7 +112053,7 @@
    ]
   },
   "msg-kafka-replication-durability": {
-   "title": "Kafka Replication & Durability: ISR, min.insync.replicas, acks=all",
+   "title": "Kafka Replication & Durability: ISR, min.insync.replicas, acks=all Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/10-messaging/06-kafka-replication-durability/README.md",
@@ -112470,7 +112470,7 @@
    ]
   },
   "msg-kafka-topics-partitions-offsets": {
-   "title": "Kafka Topics, Partitions & Offsets (Retention + Log Compaction)",
+   "title": "Kafka Topics, Partitions & Offsets (Retention + Log Compaction) Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/10-messaging/04-kafka-topics-partitions-offsets/README.md",
@@ -112887,7 +112887,7 @@
    ]
   },
   "msg-pub-sub-fan-out": {
-   "title": "Pub/Sub & Fan-Out: One Event, Many Services (SNS → SQS, Filters, Redis)",
+   "title": "Pub/Sub & Fan-Out: One Event, Many Services (SNS → SQS, Filters, Redis) Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/10-messaging/20-pub-sub-fan-out/README.md",
@@ -113312,7 +113312,7 @@
    ]
   },
   "msg-queues-vs-event-streams": {
-   "title": "Message Queues vs Event Streams: RabbitMQ/SQS vs Kafka",
+   "title": "Message Queues vs Event Streams: RabbitMQ/SQS vs Kafka Quiz",
    "topic": "system-design",
    "difficulty": "beginner",
    "module": "system-design/10-messaging/02-message-queues-vs-event-streams/README.md",
@@ -113729,7 +113729,7 @@
    ]
   },
   "msg-retries-delayed-messages": {
-   "title": "Retries & Delayed Messages: Retry Topics Without Blocking Kafka",
+   "title": "Retries & Delayed Messages: Retry Topics Without Blocking Kafka Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/10-messaging/10-retries-delayed-messages/README.md",
@@ -114146,7 +114146,7 @@
    ]
   },
   "msg-schema-evolution-schema-registry": {
-   "title": "Schema Evolution & Schema Registry: Backward vs Forward Compatibility",
+   "title": "Schema Evolution & Schema Registry: Backward vs Forward Compatibility Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/10-messaging/17-schema-evolution-schema-registry/README.md",
@@ -114571,7 +114571,7 @@
    ]
   },
   "msg-transactional-outbox": {
-   "title": "Transactional Outbox Pattern: Fixing the Dual-Write Problem",
+   "title": "Transactional Outbox Pattern: Fixing the Dual-Write Problem Quiz",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/10-messaging/15-transactional-outbox-pattern/README.md",
@@ -114996,7 +114996,7 @@
    ]
   },
   "msg-why-use-a-message-broker": {
-   "title": "Why Use a Message Broker? Decoupling, Load Levelling & the Costs",
+   "title": "Why Use a Message Broker? Decoupling, Load Levelling & the Costs Quiz",
    "topic": "system-design",
    "difficulty": "beginner",
    "module": "system-design/10-messaging/01-why-use-a-message-broker-decoupling-load-levelling-the-costs/README.md",

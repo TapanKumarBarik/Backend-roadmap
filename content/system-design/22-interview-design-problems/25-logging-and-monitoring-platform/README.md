@@ -702,7 +702,7 @@ Run deterministic **PII scrubbing** in the stateless Processors (and optionally 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Logging and Monitoring Platform Quiz](/practice/quizzes/sdp-logging-and-monitoring-platform/).
+Test your understanding with these 6 quick questions, or take the full [16-question Logging and Monitoring Platform Quiz](/practice/quiz/sdp-logging-and-monitoring-platform/).
 
 <details>
 <summary><strong>1. At 5 TB/day raw logs (500 B/line) and 5:1 Zstd compression, roughly how much hot NVMe (7 days, 2x replicated) and cold S3 storage (365 days) are required?</strong></summary>

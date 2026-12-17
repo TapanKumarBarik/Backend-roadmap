@@ -1,5 +1,5 @@
 {
-  "title": "Clock Skew: Why You Can't Trust Timestamps (NTP, TrueTime)",
+  "title": "Clock Skew: Why You Can't Trust Timestamps (NTP, TrueTime) Quiz",
   "topic": "system-design",
   "difficulty": "intermediate",
   "module": "system-design/09-distributed-systems/05-clock-skew/README.md",

@@ -500,7 +500,7 @@ Performance tests in CI, dashboards, and alerts on the target metrics.
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Make It Faster Strategy Quiz](/practice/quizzes/perf-make-it-faster/).
+Test your understanding with these 6 quick questions, or take the full [16-question Make It Faster Strategy Quiz](/practice/quiz/perf-make-it-faster/).
 
 <details>
 <summary><strong>1. What is the "critical path" in a distributed trace?</strong></summary>

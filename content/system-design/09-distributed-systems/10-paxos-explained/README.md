@@ -599,7 +599,7 @@ It means no deterministic asynchronous protocol can guarantee *termination* if e
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Paxos Quiz](/practice/quizzes/ds-paxos-explained/).
+Test your understanding with these 6 quick questions, or take the full [16-question Paxos Quiz](/practice/quiz/ds-paxos-explained/).
 
 <details>
 <summary><strong>1. What are the three roles in Basic Paxos?</strong></summary>
