@@ -1175,6 +1175,43 @@ The fitted predictions and residuals are strictly orthogonal in $\mathbb{R}^n$, 
 - [`numpy.linalg.lstsq`](https://numpy.org/doc/stable/reference/generated/numpy.linalg.lstsq.html), [`sklearn.linear_model.LinearRegression`](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.LinearRegression.html) and the [statsmodels regression guide](https://www.statsmodels.org/stable/regression.html): the library routines used in the workflows.
 - [Gauss-Markov theorem (Wikipedia)](https://en.wikipedia.org/wiki/Gauss%E2%80%93Markov_theorem): the assumptions and the statement proved in section 3.
 
+## Cheat Sheet
+
+> [!cheatsheet] Least squares and the normal equation
+> ### The moves
+> - Minimise $\lVert y - Xw \rVert^2$: the residual is orthogonal to every column of $X$, so $X^T X w = X^T y$.
+> - Add a column of ones for the intercept; $P = X(X^T X)^{-1}X^T$ is the hat matrix, $\hat y = Py$.
+> - Solve with `np.linalg.lstsq` or QR on scaled columns, not by inverting $X^T X$.
+> - Leverage $h_i = P_{ii}$: $0 \le h_i \le 1$, $\sum_i h_i = d$, $\text{Var}(e_i) = \sigma^2(1 - h_i)$.
+> - Report the condition number $\kappa$ with the fit.
+>
+> ### Decide
+> - Columns on similar scales and $\kappa$ small: the normal equations are the fastest and just as accurate.
+> - Very different scales or near-collinear columns: scale first, then `lstsq` or QR.
+> - $\kappa$ still huge after scaling: drop or combine columns, or regularise (module 03).
+> - Residual funnel or runs of one sign: transform, weight, or move to a time-series model.
+> - Leverage above $2d/n$: look at that point before you trust the line.
+>
+> ### Numbers worth remembering
+> - Five points: slope 0.90, intercept 1.30, RSS 1.90, $R^2$ 0.81; the residuals sum to exactly 0.
+> - Anscombe's four sets: slope 0.50, intercept 3.00, $R^2$ 0.67 in all four.
+> - Engel, 235 households: food $= 147 + 0.485\,\text{income}$, $R^2$ 0.83; residual spread 48, 75 and 173 across income thirds.
+> - Longley (NIST): normal equations 7.4 correct digits, QR 13.0.
+> - Polynomial degree 8: the normal equations keep 0.0 digits, QR 5.8.
+>
+> ### Traps
+> - Inverting $X^T X$ squares the condition number and throws digits away.
+> - No intercept column: the line is forced through the origin.
+> - A high $R^2$ says nothing about the shape: Anscombe's four sets all give 0.67.
+> - Judging a fit on the data it was fitted to.
+> - Reading a coefficient as a lever you can pull.
+>
+> ### Before you ship
+> - [ ] Plot the data and the residuals against the fitted values.
+> - [ ] Print $\kappa$ and pick the solver from it.
+> - [ ] Check the leverage of each point against $2d/n$.
+> - [ ] Score the fit on held-out data, not on the training rows.
+
 ## Next
 
 Continue to **[Module 01: Gradient Descent and Conditioning for Linear Regression](../01-gradient-descent-for-linear-regression/README.md)**, which finds the same line by walking down the bowl of section 1.2 instead of jumping to the bottom, and shows why the conditioning that cost this module its digits also decides how fast that walk is.
