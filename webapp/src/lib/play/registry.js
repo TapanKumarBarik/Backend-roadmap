@@ -586,6 +586,10 @@ export const PLAYS = {
   'm2-svd-rank-lab': {
     kind: 'Playground',
     title: 'Rebuild a digit from a few SVD terms'
+  },
+  'm2-optimizer-capstone-lab': {
+    kind: 'Playground',
+    title: 'Optimiser capstone: six mistakes, seven checks'
   }
 };
 

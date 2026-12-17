@@ -155,5 +155,6 @@ export const PIECES = {
   'm2-norm-cosine-lab': () => import('./widgets/mathNormCosineLab.js'),
   'letter-entropy-lab': () => import('./widgets/letterEntropyLab.js'),
   'm2-optimizer-race-lab': () => import('./widgets/mathOptimizerRaceLab.js'),
-  'm2-svd-rank-lab': () => import('./widgets/mathSvdRankLab.js')
+  'm2-svd-rank-lab': () => import('./widgets/mathSvdRankLab.js'),
+  'm2-optimizer-capstone-lab': () => import('./widgets/mathOptimizerCapstoneLab.js')
 };

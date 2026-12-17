@@ -1220,4 +1220,4 @@ The lower cross-entropy one is better calibrated in the sense that it assigns mo
 
 ## Next
 
-Continue to **[Module 09: Capstone: Gradient Descent Optimizer from Scratch](../09-capstone-gradient-descent-optimizer-from-scratch/README.md)**, where the losses of the last three modules are minimised with an optimiser you write yourself.
+Continue to **[Module 09: Capstone: Gradient Descent Optimizer from Scratch](../09-capstone-gradient-descent-from-scratch/README.md)**, where the losses of the last three modules are minimised with an optimiser you write yourself.

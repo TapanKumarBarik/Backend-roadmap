@@ -150,5 +150,6 @@ export const BLURBS = {
   'letter-entropy-lab': "Type or paste text and read the entropy of its letters, then its cross-entropy and KL divergence under letter models fitted on real English, German, French and Spanish books, and which language fits best.",
   'm2-optimizer-race-lab': "Stretch a quadratic bowl, turn it, and race gradient descent, tuned momentum and Adam on it: see each loss curve and how many steps each needs to lose a millionth of its loss.",
   'm2-svd-rank-lab': "Pick one of ten real handwritten digit images, 8 by 8 pixels, and rebuild it from its first k singular-value terms, watching the share of the image kept, the error and how many numbers the copy stores.",
+  'm2-optimizer-capstone-lab': "Put back up to six optimiser mistakes (unscaled features, a step too big, a flipped sign, a summed loss, no bias correction, sorted rows) and see which of seven checks fail and what the training loss does, from 64 real runs.",
   'gray-xor': "Choose a number of bits and step through the Gray code as i XOR i shifted right once: each code is shown in binary with its two parts, and the one bit that changed since the code before it is lit, which is the number of zeros at the end of i."
 };

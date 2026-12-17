@@ -570,5 +570,47 @@ export const PLAY_ML = {
     legend: 'Darker means a higher grey level. The bars under the pictures are the 8 singular values; the amber ones are the terms in use. Relative error is the size of the difference divided by the size of the image.',
     saves: (k, n) => `Rank ${k} stores ${n} numbers instead of 64: smaller than the image itself, at the error shown.`,
     costs: (k, n) => `Rank ${k} stores ${n} numbers, more than the 64 of the image: for an image this small a low-rank copy is only worth it up to k = 3.`
+  },
+  m2cap: {
+    intro: 'The reference optimiser (mini-batch Adam, standardised features, a step of 0.05) passes all seven checks. Put a mistake back and see which checks notice. Every one of the 64 combinations was run on the 569 breast cancer tumours.',
+    switches: {
+      scale: 'features not scaled',
+      lr: 'step 20 times too big',
+      sign: 'gradient sign flipped',
+      sum: 'loss summed, not mean',
+      bias: 'no bias correction',
+      sorted: 'rows sorted by label'
+    },
+    explain: {
+      scale: 'the raw columns are used, so one feature is thousands of times larger than another.',
+      lr: 'Adam steps by 1.0 instead of 0.05.',
+      sign: 'the update adds the gradient, so it climbs the loss.',
+      sum: 'the gradient is the sum over the batch, so it is 32 times the mean.',
+      bias: 'the running averages start at zero and are not rescaled, so the first steps are 3.16 times too long.',
+      sorted: 'the training rows are sorted by class and read in order, so each batch is one class.'
+    },
+    none: 'No mistake switched on.',
+    all: 'Put all six back',
+    reset: 'Reset',
+    total: 'Checks passed',
+    loss: 'Final training loss',
+    acc: 'Held-out accuracy',
+    pass: 'PASS',
+    fail: 'FAIL',
+    together: 'these mistakes together',
+    label: 'The training loss against the epoch, on a logarithmic axis: the reference in black and the run you built in red',
+    legend: 'Black: the reference. Red: the run with the mistakes you switched on. Loss on a log scale, clipped to 0.02 to 10,000.',
+    xAxis: 'epoch',
+    evidence: [
+      (r, who) => `${who}: the largest relative error against finite differences is ${r.gradError.toPrecision(2)} (the limit is 1e-6)`,
+      (r, who) => `${who}: the first step raised the loss on the first batch`,
+      (r, who) => `${who}: the first step is off the learning rate by up to ${(r.firstMove * 100).toPrecision(3)}%`,
+      (r, who) => `${who}: the training loss reached ${r.maxLoss.toPrecision(3)} (the limit is 1.5)`,
+      (r, who) => `${who}: the final loss is ${r.finalLoss.toPrecision(3)} (the limit is 0.0565)`,
+      (r, who) => `${who}: held-out accuracy is ${r.acc.toFixed(4)} (the limit is 0.9520)`,
+      (r, who) => `${who}: a batch of the first epoch held almost one class`
+    ],
+    statusNone: (loss, acc) => `The reference passes every check: final training loss ${loss.toPrecision(3)}, held-out accuracy ${acc.toFixed(4)}.`,
+    status: (n, passed, total, alone) => `${n} mistake${n === 1 ? '' : 's'} put back, ${passed} of ${total} checks pass. Alone they would fail ${alone.join(' + ')} checks.`
   }
 };

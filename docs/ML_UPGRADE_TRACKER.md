@@ -8,7 +8,7 @@ Scope: every module of the ML course (`content/ml/`, 15 tracks, 142 modules: 114
 
 ## Summary
 
-Modernized: **29** of 142 (track 00: 10 of 11; track 01: 8 of 8; track 02: 9 of 10; 00/00 is being rewritten by another session). Old written lessons: 85. Placeholders: 28.
+Modernized: **30** of 142 (track 00: 10 of 11; track 01: 8 of 8; track 02: 10 of 10; 00/00 is being rewritten by another session). Old written lessons: 84. Placeholders: 28.
 
 | Track | Scope | Lectures | Done | Order |
 |---|---|---:|---:|---|
@@ -90,7 +90,7 @@ Order: Wave 3.
 | 06 | Probability Distributions, Expectation, and Bayes Theorem | DONE |
 | 07 | Maximum Likelihood (MLE) and Maximum A Posteriori (MAP) Estimation | DONE |
 | 08 | Information Theory: Entropy, KL Divergence, and Cross-Entropy | DONE |
-| 09 | Capstone: Gradient Descent Optimizer from Scratch | Old |
+| 09 | Capstone: Gradient Descent Optimizer from Scratch | DONE |
 
 ## Track 03: Linear models and SVM
 

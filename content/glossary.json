@@ -266,6 +266,16 @@
       ]
     },
     {
+      "term": "Bias correction",
+      "group": "ml",
+      "definition": "Adam's rescaling of its running averages by 1 minus beta to the power t, which undoes their start at zero so the first steps are not too short or too long.",
+      "lesson": "ml/02-math-for-machine-learning/09-capstone-gradient-descent-from-scratch",
+      "related": [
+        "Adam",
+        "Gradient check"
+      ]
+    },
+    {
       "term": "Bias of an estimator",
       "group": "stats",
       "definition": "How far an estimator's average answer, over many samples, is from the true value. It cannot be seen in a single estimate, only from theory or simulation.",
@@ -1021,6 +1031,16 @@
       "related": [
         "LoRA",
         "Instruction tuning"
+      ]
+    },
+    {
+      "term": "Finite difference",
+      "group": "ml",
+      "definition": "An estimate of a derivative from two nearby values of the function, (f(x+h) - f(x-h)) / 2h, used to test a hand-written gradient against the loss itself.",
+      "lesson": "ml/02-math-for-machine-learning/09-capstone-gradient-descent-from-scratch",
+      "related": [
+        "Gradient check",
+        "Gradient descent"
       ]
     },
     {

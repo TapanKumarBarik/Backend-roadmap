@@ -326,3 +326,15 @@
 #content .lec-play .m2sv__bar { fill: var(--border-strong, #8a9099); }
 #content .lec-play .m2sv__bar--on { fill: var(--warn, #e9a053); }
 #content .lec-play .m2sv__svg { max-height: 300px; }
+
+/* m2-optimizer-capstone-lab: six mistakes, seven checks, one loss chart */
+#content .lec-play .mloc__cells { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0 0 8px; }
+#content .lec-play .mloc__cells .mlfit__cell:first-child { grid-column: auto; }
+#content .lec-play .mloc__cells .mlcl__total { max-width: none; margin: 0; }
+#content .lec-play .mloc__svg { max-height: 280px; height: auto; margin: 0 0 4px; }
+#content .lec-play .mloc__axis { stroke: var(--border-strong); stroke-width: 1.5; }
+#content .lec-play .mloc__rule { stroke: var(--border-subtle); stroke-width: 1; }
+#content .lec-play .mloc__line { fill: none; stroke-width: 2.4; stroke-linejoin: round; }
+#content .lec-play .mloc__ref { stroke: var(--fg); }
+#content .lec-play .mloc__you { stroke: var(--danger); }
+#content .lec-play .mloc__tick { fill: var(--fg-muted); font: 600 12px var(--mono); }

@@ -2,6 +2,13 @@
   "corrections": [
     {
       "date": "2026-12-17",
+      "page": "ml/02-math-for-machine-learning/09-capstone-gradient-descent-from-scratch",
+      "title": "Capstone: Gradient Descent Optimizer from Scratch",
+      "wrong": "The lesson told a \"Multi-Task Recommender Instability at 500M Scale\" case (a 2021 social platform, 12 billion parameters, 512 GPUs, $65,000 wasted, +0.021 AUC) as fact, with no source. It also said engineering teams across the industry saw Adam with L2 produce NaNs, and that adding L2 in Adam caused a 10^8 amplification on rare tokens; neither was supported.",
+      "changed": "The invented case is gone. The hook is now the real, documented case of BERT's original fine-tuning optimizer leaving out Adam's bias correction (Zhang et al. and Mosbach et al., both on arXiv), and every number in the lesson comes from a captured run."
+    },
+    {
+      "date": "2026-12-17",
       "page": "ml/02-math-for-machine-learning/08-information-theory-entropy-kl-and-cross-entropy",
       "title": "Information Theory: Entropy, KL, and Cross-Entropy",
       "wrong": "The lesson told a \"2021 speech-synthesis company\" and a \"2022 autonomous-vehicle trajectory forecaster\" as fact; both were invented. The typed outputs also differed from real runs (0.7121 and 1.7753 against 0.7218 and 1.9296; correlation 0.0018 against -0.0173; mutual information 2.5067 against 2.8321).",
