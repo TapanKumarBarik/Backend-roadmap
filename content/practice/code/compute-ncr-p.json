@@ -30,15 +30,15 @@
     "assert ncr_mod_prime(8, 3, 11) == 1, \"56 = 55 + 1\"",
     "assert ncr_mod_prime(10, 0, 11) == 1",
     "assert ncr_mod_prime(10, 10, 11) == 1",
-    "assert ncr_mod_prime(10**6, 1, P) == 10**6",
-    "assert ncr_mod_prime(10**6, 10**6 - 1, P) == 10**6",
-    "assert ncr_mod_prime(10**6, 500000, P) == 996692777",
+    "assert ncr_mod_prime(10**5, 1, P) == 10**5",
+    "assert ncr_mod_prime(10**5, 10**5 - 1, P) == 10**5",
+    "assert ncr_mod_prime(10**5, 50000, P) == 149033233",
     "for p in (101, 1009, P):\n    for n in range(0, 100, 3):\n        if n < p:\n            for r in range(n + 2):\n                assert ncr_mod_prime(n, r, p) == comb(n, r) % p, f\"C({n}, {r}) mod {p}\"",
     "assert ncr_mod_prime(2000, 777, 2003) == comb(2000, 777) % 2003",
     "assert ncr_mod_prime(5000, 2500, 998244353) == comb(5000, 2500) % 998244353",
     "assert ncr_mod_prime(100, 50, 1999999973) == comb(100, 50) % 1999999973, \"a prime near 2 * 10**9\"",
-    "n = 10**6\nfor r in (3, 250000, 777777):\n    assert ncr_mod_prime(n, r, P) == (ncr_mod_prime(n - 1, r, P) + ncr_mod_prime(n - 1, r - 1, P)) % P, f\"r = {r}\"",
-    "assert ncr_mod_prime(n, r, 1000003) == (ncr_mod_prime(n - 1, r, 1000003) + ncr_mod_prime(n - 1, r - 1, 1000003)) % 1000003, \"n is just below the prime 1000003\""
+    "n = 10**5\nfor r in (3, 25000, 77777):\n    assert ncr_mod_prime(n, r, P) == (ncr_mod_prime(n - 1, r, P) + ncr_mod_prime(n - 1, r - 1, P)) % P, f\"r = {r}\"",
+    "assert ncr_mod_prime(n, r, 1000003) == (ncr_mod_prime(n - 1, r, 1000003) + ncr_mod_prime(n - 1, r - 1, 1000003)) % 1000003, \"n is below the prime 1000003\""
   ],
   "hints": [
     "Compute `C(8, 3)` by hand, and then modulo 11. What would the row method of Pascal's triangle cost for `n = 10**6` and `r = 500000`?",

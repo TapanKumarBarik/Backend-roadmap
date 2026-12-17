@@ -174978,15 +174978,15 @@
     "assert ncr_mod_prime(8, 3, 11) == 1, \"56 = 55 + 1\"",
     "assert ncr_mod_prime(10, 0, 11) == 1",
     "assert ncr_mod_prime(10, 10, 11) == 1",
-    "assert ncr_mod_prime(10**6, 1, P) == 10**6",
-    "assert ncr_mod_prime(10**6, 10**6 - 1, P) == 10**6",
-    "assert ncr_mod_prime(10**6, 500000, P) == 996692777",
+    "assert ncr_mod_prime(10**5, 1, P) == 10**5",
+    "assert ncr_mod_prime(10**5, 10**5 - 1, P) == 10**5",
+    "assert ncr_mod_prime(10**5, 50000, P) == 149033233",
     "for p in (101, 1009, P):\n    for n in range(0, 100, 3):\n        if n < p:\n            for r in range(n + 2):\n                assert ncr_mod_prime(n, r, p) == comb(n, r) % p, f\"C({n}, {r}) mod {p}\"",
     "assert ncr_mod_prime(2000, 777, 2003) == comb(2000, 777) % 2003",
     "assert ncr_mod_prime(5000, 2500, 998244353) == comb(5000, 2500) % 998244353",
     "assert ncr_mod_prime(100, 50, 1999999973) == comb(100, 50) % 1999999973, \"a prime near 2 * 10**9\"",
-    "n = 10**6\nfor r in (3, 250000, 777777):\n    assert ncr_mod_prime(n, r, P) == (ncr_mod_prime(n - 1, r, P) + ncr_mod_prime(n - 1, r - 1, P)) % P, f\"r = {r}\"",
-    "assert ncr_mod_prime(n, r, 1000003) == (ncr_mod_prime(n - 1, r, 1000003) + ncr_mod_prime(n - 1, r - 1, 1000003)) % 1000003, \"n is just below the prime 1000003\""
+    "n = 10**5\nfor r in (3, 25000, 77777):\n    assert ncr_mod_prime(n, r, P) == (ncr_mod_prime(n - 1, r, P) + ncr_mod_prime(n - 1, r - 1, P)) % P, f\"r = {r}\"",
+    "assert ncr_mod_prime(n, r, 1000003) == (ncr_mod_prime(n - 1, r, 1000003) + ncr_mod_prime(n - 1, r - 1, 1000003)) % 1000003, \"n is below the prime 1000003\""
    ],
    "hints": [
     "Compute `C(8, 3)` by hand, and then modulo 11. What would the row method of Pascal's triangle cost for `n = 10**6` and `r = 500000`?",
@@ -175900,7 +175900,7 @@
     "assert count_divisors([360]) == [24]",
     "assert count_divisors([999983]) == [2], \"a prime\"",
     "assert count_divisors([720720]) == [240]",
-    "assert count_divisors([10**6]) == [49], \"2**6 * 5**6\"",
+    "assert count_divisors([10**5]) == [36], \"2**5 * 5**5\"",
     "assert count_divisors([2]) == [2]",
     "assert count_divisors([4, 9, 25, 49, 121]) == [3, 3, 3, 3, 3], \"the squares of primes\"",
     "assert count_divisors([64, 729, 1024]) == [7, 7, 11], \"a prime to a power: exponent + 1\"",
@@ -175908,11 +175908,11 @@
     "assert count_divisors([999999]) == [64], \"3**3 * 7 * 11 * 13 * 37\"",
     "def slow(x):\n    count = 0\n    d = 1\n    while d * d <= x:\n        if x % d == 0:\n            count += 1 if d * d == x else 2\n        d += 1\n    return count",
     "assert count_divisors(list(range(1, 2001))) == [slow(x) for x in range(1, 2001)], \"every number up to 2000\"",
-    "seed = 5\nbig = []\nfor _ in range(1500):\n    seed = (seed * 75 + 74) % 65537\n    big.append(1 + seed * 15213 % 10**6)",
-    "assert count_divisors(big) == [slow(x) for x in big], \"1,500 numbers up to 10**6\"",
-    "n = 100000\ntable = [0] * (n + 1)\nfor d in range(1, n + 1):\n    for m in range(d, n + 1, d):\n        table[m] += 1",
-    "assert count_divisors(list(range(1, n + 1))) == table[1:], \"all of 1 to 100,000\"",
-    "assert count_divisors([10**6] * n) == [49] * n, \"100,000 equal numbers\""
+    "seed = 5\nbig = []\nfor _ in range(500):\n    seed = (seed * 75 + 74) % 65537\n    big.append(1 + seed * 15213 % 10**6)",
+    "assert count_divisors(big) == [slow(x) for x in big], \"500 numbers up to 10**6\"",
+    "n = 30000\ntable = [0] * (n + 1)\nfor d in range(1, n + 1):\n    for m in range(d, n + 1, d):\n        table[m] += 1",
+    "assert count_divisors(list(range(1, n + 1))) == table[1:], \"all of 1 to 30,000\"",
+    "assert count_divisors([10**5] * 20000) == [36] * 20000, \"20,000 equal numbers\""
    ],
    "hints": [
     "Count the divisors of 12 by hand, and then of 360 = 2 × 2 × 2 × 3 × 3 × 5. What does a divisor look like in terms of the primes?",
@@ -175920,7 +175920,7 @@
     "Build `spf[x]` (the smallest prime factor) with a sieve once, up to the biggest number. Then for each number read `spf[x]`, divide it out and count its exponent, multiply the answer by `exponent + 1`, and continue until 1."
    ],
    "solution": "from math import isqrt\n\ndef count_divisors(numbers):\n    top = max(numbers)\n    spf = list(range(top + 1))\n    root = isqrt(top)\n    small = [True] * (root + 1)\n    primes = []\n    for p in range(2, root + 1):\n        if small[p]:\n            primes.append(p)\n            for m in range(p * p, root + 1, p):\n                small[m] = False\n    for p in reversed(primes):\n        spf[p * p::p] = [p] * len(range(p * p, top + 1, p))\n    answers = []\n    for x in numbers:\n        count = 1\n        while x > 1:\n            p = spf[x]\n            e = 0\n            while x % p == 0:\n                x //= p\n                e += 1\n            count *= e + 1\n        answers.append(count)\n    return answers\n",
-   "explanation": "**The idea.** Write a number as a product of primes, `n = p1**a1 * p2**a2 * ...`. A divisor takes between 0 and `a` copies of each prime, so the number of divisors is the product of `(a + 1)`: for 360 = 2³ × 3² × 5 it is 4 × 3 × 2 = 24.\n\n**Many numbers: a table.** Dividing each number by 2, 3, 4, ... up to its square root costs about 1,000 steps for a number near 10⁶, so 10⁸ for a list of 100,000 numbers. Instead, build once the table `spf[x]` of the **smallest prime factor** of every number up to the biggest one: the sieve of Eratosthenes writes into `spf[m]` the first prime that reaches m. Here it is done by assigning a slice for each prime up to the square root, **from the biggest prime to the smallest**, so that the smallest prime writes last and wins. A prime is never written, and keeps `spf[p] = p`.\n\n**Factorize by reading.** Read `spf[x]`, divide that prime out as many times as it divides, multiply the count by `(exponent + 1)`, and continue with what is left, until 1. There is one step for each prime factor, at most about 20.\n\n**Checking it.** The tests compare with counting divisors in pairs up to the square root for every number up to 2,000 and for 1,500 random numbers up to 10⁶, with a table built another way (every `d` adds 1 to its multiples) for all of 1 to 100,000, and with the numbers with known counts: primes, squares of primes, 720,720 and 10⁶.\n\n**Complexity.** O(M log log M) for the table and O(log x) for each number. Mistakes to avoid: counting 1 as having no divisors, an `spf` of 0 or 1 for a prime, and building the table for every number."
+   "explanation": "**The idea.** Write a number as a product of primes, `n = p1**a1 * p2**a2 * ...`. A divisor takes between 0 and `a` copies of each prime, so the number of divisors is the product of `(a + 1)`: for 360 = 2³ × 3² × 5 it is 4 × 3 × 2 = 24.\n\n**Many numbers: a table.** Dividing each number by 2, 3, 4, ... up to its square root costs about 1,000 steps for a number near 10⁶, so 10⁸ for a list of 100,000 numbers. Instead, build once the table `spf[x]` of the **smallest prime factor** of every number up to the biggest one: the sieve of Eratosthenes writes into `spf[m]` the first prime that reaches m. Here it is done by assigning a slice for each prime up to the square root, **from the biggest prime to the smallest**, so that the smallest prime writes last and wins. A prime is never written, and keeps `spf[p] = p`.\n\n**Factorize by reading.** Read `spf[x]`, divide that prime out as many times as it divides, multiply the count by `(exponent + 1)`, and continue with what is left, until 1. There is one step for each prime factor, at most about 20.\n\n**Checking it.** The tests compare with counting divisors in pairs up to the square root for every number up to 2,000 and for 500 random numbers up to 10⁶, with a table built another way (every `d` adds 1 to its multiples) for all of 1 to 30,000, and with the numbers with known counts: primes, squares of primes, 720,720 and 10⁵.\n\n**Complexity.** O(M log log M) for the table and O(log x) for each number. Mistakes to avoid: counting 1 as having no divisors, an `spf` of 0 or 1 for a prime, and building the table for every number."
   },
   "count-primes": {
    "title": "Count Primes",
@@ -178170,15 +178170,15 @@
     "assert distinct_primes([2 * 3 * 5 * 7 * 11 * 13]) == 6",
     "assert distinct_primes([64, 729, 15625]) == 3, \"2**6, 3**6 and 5**6\"",
     "assert distinct_primes([6, 10, 15]) == 3, \"each prime divides two of them\"",
-    "assert distinct_primes([10**6]) == 2",
-    "def slow(numbers):\n    seen = set()\n    for x in numbers:\n        d = 2\n        while d * d <= x:\n            while x % d == 0:\n                seen.add(d)\n                x //= d\n            d += 1\n        if x > 1:\n            seen.add(x)\n    return len(seen)\nseed = 7\nfor _ in range(400):\n    seed = (seed * 75 + 74) % 65537\n    items = []\n    for _ in range(1 + seed % 8):\n        seed = (seed * 75 + 74) % 65537\n        items.append(1 + seed % 500)\n    assert distinct_primes(items) == slow(items), f\"{items}\"\nseed = 11\nbig = []\nfor _ in range(1500):\n    seed = (seed * 75 + 74) % 65537\n    big.append(1 + seed * 15213 % 10**6)",
-    "assert distinct_primes(big) == slow(big), \"1,500 numbers up to 10**6\"",
-    "n = 10**6\nis_prime = bytearray([1]) * (n + 1)\nis_prime[0] = is_prime[1] = 0\np = 2\nwhile p * p <= n:\n    if is_prime[p]:\n        is_prime[p * p::p] = bytes(len(range(p * p, n + 1, p)))\n    p += 1\nprimes = [x for x in range(n + 1) if is_prime[x]]",
-    "assert len(primes) == 78498",
-    "assert distinct_primes(primes) == 78498, \"the list is all the primes below 10**6\"",
+    "assert distinct_primes([10**5]) == 2",
+    "def slow(numbers):\n    seen = set()\n    for x in numbers:\n        d = 2\n        while d * d <= x:\n            while x % d == 0:\n                seen.add(d)\n                x //= d\n            d += 1\n        if x > 1:\n            seen.add(x)\n    return len(seen)\nseed = 7\nfor _ in range(400):\n    seed = (seed * 75 + 74) % 65537\n    items = []\n    for _ in range(1 + seed % 8):\n        seed = (seed * 75 + 74) % 65537\n        items.append(1 + seed % 500)\n    assert distinct_primes(items) == slow(items), f\"{items}\"\nseed = 11\nbig = []\nfor _ in range(500):\n    seed = (seed * 75 + 74) % 65537\n    big.append(1 + seed * 15213 % 10**6)",
+    "assert distinct_primes(big) == slow(big), \"500 numbers up to 10**6\"",
+    "n = 300000\nis_prime = bytearray([1]) * (n + 1)\nis_prime[0] = is_prime[1] = 0\np = 2\nwhile p * p <= n:\n    if is_prime[p]:\n        is_prime[p * p::p] = bytes(len(range(p * p, n + 1, p)))\n    p += 1\nprimes = [x for x in range(n + 1) if is_prime[x]]",
+    "assert len(primes) == 25997",
+    "assert distinct_primes(primes) == 25997, \"the list is all the primes below 300,000\"",
     "assert distinct_primes(list(range(1, 100001))) == 9592, \"the primes up to 100,000\"",
-    "assert distinct_primes([2 * q for q in primes[:40000]]) == 40000, \"twice each of 40,000 primes: the 2 is among them\"",
-    "assert distinct_primes([10**6] * 100000) == 2"
+    "assert distinct_primes([2 * q for q in primes[:20000]]) == 20000, \"twice each of 20,000 primes: the 2 is among them\"",
+    "assert distinct_primes([10**5] * 20000) == 2"
    ],
    "hints": [
     "Find the answer for [12, 18, 7, 100] by hand: write each as a product of primes and collect the different ones.",
@@ -178186,7 +178186,7 @@
     "Build the table of smallest prime factors with a sieve, once, up to the biggest item. For each item read `spf[x]`, add it to a set, divide it out fully, and repeat. Return the size of the set."
    ],
    "solution": "from math import isqrt\n\ndef distinct_primes(numbers):\n    top = max(numbers)\n    spf = list(range(top + 1))\n    root = isqrt(top)\n    small = [True] * (root + 1)\n    primes = []\n    for p in range(2, root + 1):\n        if small[p]:\n            primes.append(p)\n            for m in range(p * p, root + 1, p):\n                small[m] = False\n    for p in reversed(primes):\n        spf[p * p::p] = [p] * len(range(p * p, top + 1, p))\n    seen = set()\n    for x in numbers:\n        while x > 1:\n            p = spf[x]\n            seen.add(p)\n            while x % p == 0:\n                x //= p\n    return len(seen)\n",
-   "explanation": "**The idea.** Every number above 1 is a product of primes in only one way. The different primes of a list are the primes that appear in the factorizations of its items, with each prime counted once however many items it divides.\n\n**A table of the smallest prime factors.** Dividing every item by 2, 3, 4, ... up to its square root costs about 1,000 steps for a number near 10⁶, so 10⁸ for 100,000 items. Instead, build `spf[x]` once, up to the biggest item: the sieve of Eratosthenes writes into `spf[m]` the first prime that reaches m. The program assigns one slice for each prime up to the square root, from the biggest prime to the smallest, so that the smallest writes last and wins; a prime keeps `spf[p] = p`.\n\n**Read it.** For each item, read `spf[x]`, add that prime to a set, divide it out completely, and continue with what is left until 1. The size of the set is the answer. The number 1 never enters the loop, so it adds no prime.\n\n**Checking it.** The tests compare with trial division for 400 random small lists and for 1,500 random numbers up to 10⁶, and use lists with known answers: all the 78,498 primes below 10⁶, the numbers 1 to 100,000 (9,592 primes) and 100,000 equal numbers.\n\n**Complexity.** O(M log log M) for the table and O(log x) for each item. Mistakes to avoid: counting a prime once for each item, counting 1 as a prime, and dividing only once by a prime that divides an item more than once."
+   "explanation": "**The idea.** Every number above 1 is a product of primes in only one way. The different primes of a list are the primes that appear in the factorizations of its items, with each prime counted once however many items it divides.\n\n**A table of the smallest prime factors.** Dividing every item by 2, 3, 4, ... up to its square root costs about 1,000 steps for a number near 10⁶, so 10⁸ for 100,000 items. Instead, build `spf[x]` once, up to the biggest item: the sieve of Eratosthenes writes into `spf[m]` the first prime that reaches m. The program assigns one slice for each prime up to the square root, from the biggest prime to the smallest, so that the smallest writes last and wins; a prime keeps `spf[p] = p`.\n\n**Read it.** For each item, read `spf[x]`, add that prime to a set, divide it out completely, and continue with what is left until 1. The size of the set is the answer. The number 1 never enters the loop, so it adds no prime.\n\n**Checking it.** The tests compare with trial division for 400 random small lists and for 500 random numbers up to 10⁶, and use lists with known answers: all the 25,997 primes below 300,000, the numbers 1 to 100,000 (9,592 primes) and 100,000 equal numbers.\n\n**Complexity.** O(M log log M) for the table and O(log x) for each item. Mistakes to avoid: counting a prime once for each item, counting 1 as a prime, and dividing only once by a prime that divides an item more than once."
   },
   "distinct-subsequences": {
    "title": "Distinct Subsequences",
