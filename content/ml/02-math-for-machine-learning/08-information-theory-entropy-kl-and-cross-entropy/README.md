@@ -1,43 +1,148 @@
 # Module 08: Information Theory: Entropy, KL Divergence, and Cross-Entropy
 
-> **Prerequisites:** [Track 02, Module 07: Maximum Likelihood (MLE) and Maximum A Posteriori (MAP) Estimation](../07-maximum-likelihood-and-map-estimation/README.md). Familiarity with discrete and continuous probability distributions, expectation, and logarithmic calculus.  
-> **Estimated Reading Time:** 40-45 minutes  
-> **Target Audience:** Machine learning engineers, deep learning architects, and backend engineers seeking a rigorous understanding of the information-theoretic foundations underlying loss functions, generative modeling, variational inference, and non-linear feature selection.
+> **Prerequisites:** [Track 02, Module 07: Maximum Likelihood (MLE) and Maximum A Posteriori (MAP) Estimation](../07-maximum-likelihood-and-map-estimation/README.md). Familiarity with discrete and continuous distributions, expectation, and logarithms.  
+> **Estimated Time:** 120-140 minutes with the lab and the programs  
+> **Target Audience:** Machine learning engineers who use `CrossEntropyLoss` and `log_loss` every day and want to know what the number means, and why minimising it is the same as maximising a likelihood.
 
 > [!TIP]
-> **The Golden Rule of Information Theory in ML:** Minimizing cross-entropy loss is mathematically identical to minimizing the Kullback-Leibler (KL) divergence from the empirical data distribution to your parametric model, which in turn is identical to maximizing log-likelihood. Never treat cross-entropy as a black-box classification loss—it measures the average code length wasted when encoding true events $P$ using an imperfect hypothesis $Q$. Know your KL direction: Forward KL ($P \parallel Q$) is **zero-avoiding** (mode-covering), forcing models to average over ambiguity; Reverse KL ($Q \parallel P$) is **zero-forcing** (mode-seeking), driving variational models to latch onto single sharp modes while dropping the rest.
+> **The Golden Rule of Information Theory in ML:** **Entropy** is the average number of bits the best possible code needs per symbol of a source. **Cross-entropy** is the average number of bits you pay when you code that source with a model's probabilities instead of the true ones, and it equals the entropy plus the **KL divergence**, the extra bits caused by the model being wrong. Minimising cross-entropy, minimising the KL divergence from the data to the model, and maximising log-likelihood are the same problem. Know the direction: forward KL ($P \parallel Q$) punishes a model that misses anything the data does, so it spreads out; reverse KL ($Q \parallel P$) lets a model ignore parts of the data, so it picks one mode.
 
 ---
 
 ## Why This Matters
 
-Every time you write `nn.CrossEntropyLoss()` in PyTorch or compute `log_loss()` in scikit-learn, you are not executing an ad-hoc heuristic. You are optimizing an information-theoretic distance originally derived by Claude Shannon in 1948 and extended by Solomon Kullback and Richard Leibler in 1951.
+Claude Shannon founded the subject in 1948 and, in 1951, used it to ask a question that sounds trivial: how many bits does one letter of English cost? ("Prediction and Entropy of Printed English", Bell System Technical Journal 30.) Treating the 26 letters and the space as 27 equally likely symbols costs about 4.75 bits each. Using the real letter frequencies cost him about 4.14 bits. Letting readers predict the next letter from the preceding text, he estimated that with long contexts English drops to roughly one bit per letter: three quarters of what you type is predictable. Everything that follows (compression, language models, the loss function of a classifier) is a way to turn "how surprised is the model by what really happened" into a number.
 
-In 2021, a high-growth speech synthesis company deployed a neural text-to-speech (TTS) acoustic engine trained to predict spectrogram pitch contours and phoneme durations from phonetic text embeddings. In laboratory evaluations on single-speaker datasets, the system scored state-of-the-art Mean Opinion Scores (MOS). However, once rolled out to customer-facing interactive voice agents across multi-speaker telephony traffic, users immediately reported the synthetic voices sounded "dull, metallic, monotone, and slurred."
+Every time you call `nn.CrossEntropyLoss()` or `log_loss()` you are measuring exactly that, in nats or bits. This module builds entropy, cross-entropy and KL divergence on counting letters, checks them on real books, and shows what forward and reverse KL do to a bell curve fitted to real measurements.
 
-The engineering post-mortem uncovered an information-theoretic failure at the heart of the loss function:
-1. Speech acoustics are inherently **multimodal**: when a human says the phrase *"Good morning"*, the vocal pitch contour might rise inquisitively (mode 1) or fall assertively (mode 2).
-2. The acoustic model was trained using Mean Squared Error (MSE) on continuous pitch targets. As derived in Module 07, minimizing MSE under additive Gaussian noise is mathematically equivalent to minimizing the **Forward KL Divergence** $D_{KL}(P_{\text{true}} \parallel Q_{\theta})$.
-3. Forward KL is strictly **zero-avoiding / mode-covering**: if the true distribution $P$ has density at both pitch $+100\,\text{Hz}$ and pitch $-100\,\text{Hz}$, any model distribution $Q$ that places zero density on either mode is penalized infinitely ($P(x) \ln \frac{P(x)}{0} \to \infty$).
-4. To avoid this infinite penalty, the model did the only mathematically safe thing: it placed its single predicted mode at the arithmetic mean of the two modes ($0\,\text{Hz}$), right in the deep valley where no human speaker ever speaks. The synthetic voice was robotic because the loss function forced it to average two contradictory truths.
+> The earlier version of this lesson opened with "a high-growth speech synthesis company" whose model sounded "dull, metallic" after training with a squared-error loss, and its case study described an autonomous-vehicle team's trajectory forecaster that braked in an intersection. No sources for either exists, so both were removed. The principle they illustrated (a loss that averages two modes lands between them) is real and is shown below on real measurements.
 
-**Option A: Forward KL ($D_{\text{KL}}(P \parallel Q)$) — Zero-Avoiding / Mode-Covering**
+---
 
-```mermaid
-flowchart TD
-    MultimodalTruth["True Data Distribution P(x)<br/>Bimodal: Mode 1 (+100 Hz) and Mode 2 (-100 Hz)"] -->|"Forward KL: D_KL(P || Q)"| FwdBehavior["Q must cover ALL modes where P > 0<br/>Penalizes Q(x) = 0 heavily"]
-    FwdBehavior --> FwdResult["Places Gaussian peak at x = 0 Hz<br/>Result: Unnatural, robotic average"]
+## Build It Up: Counting Bits
+
+### By Hand: Four Symbols
+
+A source emits four symbols with probabilities 1/2, 1/4, 1/8 and 1/8. A fixed-length code spends 2 bits on each. A cleverer code gives the common symbol a short word: `0`, `10`, `110`, `111`.
+
+**Pause here.** On paper: (1) the average length of the clever code; (2) the **entropy** $H = -\sum p \log_2 p$ of the source, and how it compares; (3) you build a code for the wrong model, "all four equally likely" (so 2 bits each). How many bits per symbol do you pay on this source, and how many of them are wasted?
+
+<details><summary>Check your answer</summary>
+
+(1) 1/2 x 1 + 1/4 x 2 + 1/8 x 3 + 1/8 x 3 = **1.75** bits. (2) $H$ = 1/2 x 1 + 1/4 x 2 + 1/8 x 3 + 1/8 x 3 = **1.75** bits: the code's lengths are exactly $-\log_2 p$, so no code can beat it. (3) With the uniform model you pay 2.00 bits per symbol, the **cross-entropy**; the 0.25 bits above the entropy are the **KL divergence** $D_{KL}(P \parallel Q)$. The program prints all three.
+
+</details>
+
+### The Slow Way: Count the Letters, Price Each One
+
+For real text, count how often each of the 27 symbols occurs and price each at $-\log_2$ of its frequency. It needs a whole passage before the counts mean anything, and it ignores order: it prices a letter without looking at its neighbours.
+
+### One Change at a Time: Price Letters With Someone Else's Model
+
+The one change is to take a model fitted elsewhere (here, letter frequencies from the first 60% of a whole book) and price a different text with it. That is cross-entropy, and the excess over the text's own entropy is the KL divergence. The program prices an English and a German passage under an English and a German model. It uses the standard library only, so you can run it here.
+
+```python
+"""Entropy, cross-entropy and KL divergence, by hand and then on real text. Part 1 is a four-letter source small enough to check on paper.
+Part 2 uses an English and a German passage (the first sentences of 'Alice's Adventures in Wonderland' and of Kafka's 'Die Verwandlung', Project Gutenberg,
+public domain) and two letter models fitted on the first 60% of those two books (27 symbols: a space and a to z, add-one smoothing)."""
+import math
+import re
+import unicodedata
+
+print("== by hand: a source with probabilities 1/2, 1/4, 1/8, 1/8 ==")
+P = [0.5, 0.25, 0.125, 0.125]
+Q = [0.25, 0.25, 0.25, 0.25]
+lengths = [1, 2, 3, 3]
+print("ideal code lengths -log2(p):", [-math.log2(p) for p in P], "bits; the code 0, 10, 110, 111 has lengths", lengths)
+H = -sum(p * math.log2(p) for p in P)
+print(f"entropy H(P) = {H:.3f} bits, average length of that code = {sum(p * n for p, n in zip(P, lengths)):.3f} bits")
+CE = -sum(p * math.log2(q) for p, q in zip(P, Q))
+print(f"cross-entropy with a uniform model Q: {CE:.3f} bits; KL(P||Q) = {CE - H:.3f} bits; H + KL = {H + (CE - H):.3f}")
+
+ENGLISH = [0.204249, 0.066665, 0.011041, 0.017484, 0.036296, 0.097416, 0.014705, 0.019021, 0.053423, 0.056952, 0.000787, 0.008275, 0.036246, 0.015935, 0.051837, 0.061243, 0.011336, 0.001230, 0.039701, 0.048714, 0.078456, 0.024615, 0.005926, 0.020386, 0.000848, 0.016562, 0.000652]
+GERMAN = [0.165646, 0.050669, 0.014588, 0.029063, 0.038712, 0.141988, 0.013923, 0.029048, 0.044669, 0.059059, 0.001556, 0.011008, 0.029006, 0.022285, 0.082405, 0.022158, 0.004358, 0.000071, 0.065964, 0.050329, 0.049593, 0.040156, 0.006919, 0.015409, 0.000057, 0.000042, 0.011319]
+SYMBOLS = " abcdefghijklmnopqrstuvwxyz"
+TEXTS = {
+    "English passage": 'Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do: once or twice she had peeped into the book her sister was reading, but it had no pictures or conversations in it, “and what is the use of a book,” thought Alice “without pictures or conversations?” So she was considering in',
+    "German passage": 'Als Gregor Samsa eines Morgens aus unruhigen Träumen erwachte, fand er sich in seinem Bett zu einem ungeheueren Ungeziefer verwandelt. Er lag auf seinem panzerartig harten Rücken und sah, wenn er den Kopf ein wenig hob, seinen gewölbten, braunen, von bogenförmigen Versteifungen geteilten Bauch, auf dessen Höhe sich die',
+}
+
+
+def letters(text):
+    folded = "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
+    return re.sub(r"[^a-z]+", " ", folded).strip()
+
+
+def distribution(text):
+    counts = [text.count(s) for s in SYMBOLS]
+    return [c / len(text) for c in counts]
+
+
+def entropy(p):
+    return -sum(v * math.log2(v) for v in p if v > 0)
+
+
+def cross_entropy(p, q):
+    return -sum(v * math.log2(w) for v, w in zip(p, q) if v > 0)
+
+
+print()
+print("== the slow way: count the letters, then price each one at -log2 of its frequency ==")
+for name, raw in TEXTS.items():
+    text = letters(raw)
+    p = distribution(text)
+    print(f"{name}: {len(text)} characters, {len([v for v in p if v > 0])} different symbols, entropy {entropy(p):.3f} bits per character (a fixed 5-bit code would use 5)")
+
+print()
+print("== one change: price the letters with someone else's model ==")
+print(f"{'text':<16} {'entropy':>8} {'under English':>14} {'under German':>13}   KL under English / German")
+for name, raw in TEXTS.items():
+    p = distribution(letters(raw))
+    h = entropy(p)
+    ce_en, ce_de = cross_entropy(p, ENGLISH), cross_entropy(p, GERMAN)
+    print(f"{name:<16} {h:>8.3f} {ce_en:>14.3f} {ce_de:>13.3f}   {ce_en - h:.3f} / {ce_de - h:.3f}")
+print()
+print("KL is not symmetric. Between the two whole-book models themselves:")
+print(f"  KL(English || German) = {cross_entropy(ENGLISH, GERMAN) - entropy(ENGLISH):.3f} bits; KL(German || English) = {cross_entropy(GERMAN, ENGLISH) - entropy(GERMAN):.3f} bits")
 ```
 
-**Option B: Reverse KL ($D_{\text{KL}}(Q \parallel P)$) — Zero-Forcing / Mode-Seeking**
+Observed output:
 
-```mermaid
-flowchart TD
-    MultimodalTruth["True Data Distribution P(x)<br/>Bimodal: Mode 1 (+100 Hz) and Mode 2 (-100 Hz)"] -->|"Reverse KL: D_KL(Q || P)"| RevBehavior["Q must NOT put mass where P = 0<br/>Penalizes Q(x) > 0 when P(x) = 0"]
-    RevBehavior --> RevResult["Picks ONE valid mode (+100 Hz)<br/>Result: Sharp, natural, but mode-dropping"]
+```text
+== by hand: a source with probabilities 1/2, 1/4, 1/8, 1/8 ==
+ideal code lengths -log2(p): [1.0, 2.0, 3.0, 3.0] bits; the code 0, 10, 110, 111 has lengths [1, 2, 3, 3]
+entropy H(P) = 1.750 bits, average length of that code = 1.750 bits
+cross-entropy with a uniform model Q: 2.000 bits; KL(P||Q) = 0.250 bits; H + KL = 2.000
+
+== the slow way: count the letters, then price each one at -log2 of its frequency ==
+English passage: 318 characters, 22 different symbols, entropy 3.941 bits per character (a fixed 5-bit code would use 5)
+German passage: 313 characters, 23 different symbols, entropy 3.976 bits per character (a fixed 5-bit code would use 5)
+
+== one change: price the letters with someone else's model ==
+text              entropy  under English  under German   KL under English / German
+English passage     3.941          4.047         4.189   0.106 / 0.247
+German passage      3.976          4.213         4.027   0.237 / 0.052
+
+KL is not symmetric. Between the two whole-book models themselves:
+  KL(English || German) = 0.244 bits; KL(German || English) = 0.157 bits
 ```
 
-Had the engineers understood the geometric asymmetry between Forward KL and Reverse KL, they would have formulated the acoustic generator with a variational autoencoder (VAE) or diffusion framework that aligns with the desired mode structure.
+What the output shows. The hand-worked source has an entropy of 1.750 bits, a cross-entropy of 2.000 under the uniform model and a KL divergence of 0.250: the identity H + KL = cross-entropy holds exactly. The two passages (about 315 characters each) have entropies of 3.941 and 3.976 bits per character, against 5 for a fixed 5-bit code. Priced by the model of the right language, the English passage costs 4.047 bits and the German 4.027; priced by the wrong language, 4.189 (English text, German model) and 4.213 (German text, English model). Because the passages are short, their own entropies are underestimates and the "right model" costs a little more than the passage's own entropy: the KL of 0.106 for English under its own model is partly the small sample, not a bad model. The last line shows KL is not symmetric: 0.244 bits from the English model to the German, 0.157 the other way.
+
+![Frequency of each of 27 symbols in Alice's Adventures in Wonderland](images/letter-frequencies.svg)
+
+### Try It: Which Language Is This?
+
+Type or paste text, or use a preset. The lab counts the letters (a to z, accents dropped, anything else a space), shows their entropy, and prices them under four letter models fitted on real English, German, French and Spanish books. The best-fitting model is the one with the lowest cross-entropy. Click a model's name to see which letters cost it the most.
+
+<!-- play: letter-entropy-lab -->
+
+Things to try:
+
+- **The four presets** are the opening sentences of the four books the models were fitted on; each is recognised by its own model. They are 100 to 135 characters long.
+- **"One letter":** the entropy is 0 (one symbol is certain), and the cross-entropy under every model is just the price of that letter, for example a z.
+- **"Every letter once":** 26 equally likely letters, so the entropy is log2(26) = 4.700 bits, the highest possible for 26 symbols, and no language fits well.
+- **Shorten a preset to one word:** the verdict gets unreliable. In the lesson's experiment (Workflow 2) the same method was right 47.6% of the time on 5-character snippets and 97.1% on 100-character ones. Letter counts are weak evidence in short texts.
 
 ---
 
@@ -195,7 +300,7 @@ $$\text{Cov}(X, Y) = \mathbb{E}[X \cdot X^2] - \mathbb{E}[X]\mathbb{E}[X^2] = \m
 
 An automated feature-selection pipeline relying on Pearson correlation will discard $X$ as "useless noise." In contrast, Mutual Information computes:
 $$I(X; Y) = H(Y) - H(Y \mid X) = H(Y) - 0 = H(Y) > 0$$
-Mutual information detects any arbitrary deterministic, polynomial, periodic, or chaotic non-linear relationship.
+Mutual information detects non-linear dependence of any shape. (For continuous variables the exact value is infinite here, so in practice it is estimated from bins or neighbours and the number depends on the estimator, as Workflow 5 shows.)
 
 ---
 
@@ -279,54 +384,353 @@ $$\arg\min_\theta \mathcal{L}_{\text{Cross-Entropy}}(\theta) \equiv \arg\min_\th
 
 ---
 
-## 3. Real-World Case Study / Production Failure
+## 3. Real Case Study: Shannon's Question, Answered on a Real Book
 
-### Mode Collapse vs. Mode Blur in Production Multimodal Pipelines
+The same measurement Shannon made, on a different text. Workflow 1 takes "Alice's Adventures in Wonderland" (Project Gutenberg #11, public domain), reduces it to 27 symbols, and estimates how many bits a character costs under six models: all symbols equal, the letter frequencies, each letter given the previous one, given the previous two, and two general-purpose compressors.
 
-In 2022, a generative AI team at an autonomous vehicle company built a trajectory forecasting network to predict the next 5-second path of nearby vehicles at an intersection. At an uncontrolled four-way junction, an approaching vehicle has two distinct legal choices: turn left (mode 1, probability $0.45$) or continue straight (mode 2, probability $0.55$). Turning diagonally through oncoming traffic is an illegal maneuver that results in a collision.
+### Workflow 1: How Many Bits Does a Letter Cost?
 
-**Step 1: Multimodal Intersection & Forward KL Training**
+```python
+"""Workflow 1: how many bits does one letter of English cost? Real text: 'Alice's Adventures in Wonderland' (Project Gutenberg #11, public domain).
+The text is lowercased, accents removed, and everything that is not a letter is turned into a single space, so the alphabet has 27 symbols."""
+import bz2
+import lzma
+import math
+import re
+import unicodedata
+import urllib.request
+from collections import Counter
 
-```mermaid
-flowchart TD
-    DataPaths["Vehicle at 4-way Intersection<br/>Path A: Turn Left (45%)<br/>Path B: Go Straight (55%)"] --> ModelTrain["Model trained with standard MSE / Forward KL"]
-    ModelTrain --> ZeroAvoid["Forward KL forbids predicting 0% on either path"]
+import numpy as np
+
+URL = "https://www.gutenberg.org/cache/epub/11/pg11.txt"
+raw = urllib.request.urlopen(URL).read().decode("utf-8")
+body = raw.split("*** START OF", 1)[1].split("\n", 1)[1].split("*** END OF", 1)[0]
+text = "".join(c for c in unicodedata.normalize("NFKD", body.lower()) if not unicodedata.combining(c))
+text = re.sub(r"[^a-z]+", " ", text).strip()
+print(f"{len(text):,} characters, {len(set(text))} distinct symbols")
+
+
+def entropy(counts):
+    p = np.array(list(counts.values()), dtype=float)
+    p /= p.sum()
+    return float(-(p * np.log2(p)).sum())
+
+
+h1 = entropy(Counter(text))
+h2_joint = entropy(Counter(text[i:i + 2] for i in range(len(text) - 1)))
+h3_joint = entropy(Counter(text[i:i + 3] for i in range(len(text) - 2)))
+print()
+print(f"{'model':<46} {'bits per character':>19}")
+print(f"{'uniform over 27 symbols, log2(27)':<46} {math.log2(27):>19.3f}")
+print(f"{'letter frequencies only, H(X)':<46} {h1:>19.3f}")
+print(f"{'given the previous letter, H(X2 | X1)':<46} {h2_joint - h1:>19.3f}")
+print(f"{'given the previous two, H(X3 | X1, X2)':<46} {h3_joint - h2_joint:>19.3f}")
+data = text.encode("ascii")
+for name, packed in (("bz2 compressed size", bz2.compress(data, 9)), ("lzma compressed size", lzma.compress(data, preset=9))):
+    print(f"{name:<46} {8 * len(packed) / len(text):>19.3f}")
+print()
+print(f"mutual information between neighbouring letters: {h1 - (h2_joint - h1):.3f} bits")
+top = Counter(text).most_common(8)
+print("most common symbols:", ", ".join(f"{'space' if c == ' ' else c} {n / len(text):.3f}" for c, n in top))
 ```
 
-**Step 2: Mode-Averaging Failure in Production**
+Observed output:
 
-```mermaid
-flowchart TD
-    ZeroAvoid["Forward KL forbids predicting 0% on either path"] --> Averaging["Predicts average path: 45-degree diagonal!"]
-    Averaging --> PlannerFail["Autonomous Vehicle Planner triggers emergency brake<br/>Vehicle stops dead in intersection center"]
+```text
+135,509 characters, 27 distinct symbols
+
+model                                           bits per character
+uniform over 27 symbols, log2(27)                            4.755
+letter frequencies only, H(X)                                4.046
+given the previous letter, H(X2 | X1)                        3.210
+given the previous two, H(X3 | X1, X2)                       2.445
+bz2 compressed size                                          2.085
+lzma compressed size                                         2.316
+
+mutual information between neighbouring letters: 0.836 bits
+most common symbols: space 0.202, e 0.101, t 0.079, a 0.065, o 0.060, i 0.056, h 0.055, n 0.052
 ```
 
-#### The Architecture and Root Cause
-The trajectory generator was trained to minimize the expected Euclidean loss between true trajectories and predicted trajectories $\hat{\mathbf{y}}$:
-$$\mathcal{L} = \mathbb{E}_{\mathbf{y} \sim P}[\|\mathbf{y} - \hat{\mathbf{y}}\|_2^2]$$
+![Bits per character of English text under six models](images/context-bits.svg)
 
-Under a standard conditional Gaussian model $\mathcal{N}(\hat{\mathbf{y}}, \sigma^2 I)$, this objective optimizes **Forward KL Divergence** $D_{KL}(P_{\text{data}} \parallel Q_{\theta})$. Because Forward KL penalizes zero density wherever $P_{\text{data}} > 0$, a unimodal generator cannot pick one path without incurring a massive penalty on the other path.
+What the output shows.
 
-The optimal prediction under Forward KL is the conditional expectation:
-$$\hat{\mathbf{y}}^* = \mathbb{E}_{P}[\mathbf{y}] = 0.45 \cdot \mathbf{y}_{\text{left}} + 0.55 \cdot \mathbf{y}_{\text{straight}}$$
+- 27 equally likely symbols cost log2(27) = 4.755 bits. The real letter frequencies cost **4.046** (Shannon's figure for his sample of English was 4.14). The space alone is 20.2% of the characters and e is 10.1%.
+- Knowing the previous letter lowers the cost to 3.210 bits, and the previous two to 2.445. The mutual information between neighbouring letters is 0.836 bits: that is the information one letter gives about the next, and it is the same entropy difference.
+- bz2 compresses the text to 2.085 bits per character and lzma to 2.316. A compressor is a model that uses far longer contexts (whole repeated phrases), which is why it beats the 2-letter context.
+- Estimates of conditional entropy from one book are **biased low** for long contexts: the table of 27 x 27 x 27 = 19,683 three-letter combinations is filled from only 135,509 characters, so the estimate of 2.445 is partly the table memorising the text. Shannon's one bit per letter came from people predicting letters with 100 characters of context, which no counting table can do.
 
-The model outputted a single hallucinated trajectory heading straight through the intersection diagonally, directly into oncoming lanes! The safety monitor identified the generated path as an imminent collision hazard, triggering emergency stops in live field trials.
+### Workflow 2: Cross-Entropy and KL Between Languages
 
-#### The Remediation
-The engineering team replaced the unimodal objective with a mixture density network (MDN) trained with an explicit multi-hypothesis loss (Winner-Takes-All loss) and variational inference with an annealed Reverse KL term. By allowing the network to output multiple distinct modes ($K = 3$) with mixture weights $\pi_k$, the model predicted two sharp trajectories ($Q_1 = \text{turn left}$, $Q_2 = \text{go straight}$) with zero mass in the lethal diagonal zone.
+Letter models are fitted on the first 60% of four books (English, German, French, Spanish) and tested on the last 40%. Rows of the table are the text, columns the model.
+
+```python
+"""Workflow 2: cross-entropy and KL divergence between real languages, and language identification as 'pick the model with the lowest cross-entropy'.
+Four books from Project Gutenberg (public domain): English (Alice's Adventures in Wonderland, #11), German (Die Verwandlung, #22367),
+French (Le tour du monde en quatre-vingts jours, #800) and Spanish (Don Quijote, #2000). A letter model is fitted on the first 60% of each book
+(27 symbols, add-one smoothing) and everything is measured on the last 40%, which the model has not seen."""
+import random
+import re
+import unicodedata
+import urllib.request
+from collections import Counter
+
+import numpy as np
+
+BOOKS = {"English": 11, "German": 22367, "French": 800, "Spanish": 2000}
+SYMBOLS = " abcdefghijklmnopqrstuvwxyz"
+
+
+def load(book_id):
+    raw = urllib.request.urlopen(f"https://www.gutenberg.org/cache/epub/{book_id}/pg{book_id}.txt").read().decode("utf-8")
+    body = raw.split("*** START OF", 1)[1].split("\n", 1)[1].split("*** END OF", 1)[0]
+    folded = "".join(c for c in unicodedata.normalize("NFKD", body.lower()) if not unicodedata.combining(c))
+    return re.sub(r"[^a-z]+", " ", folded).strip()
+
+
+def distribution(text, smooth=1):
+    counts = Counter(text)
+    total = len(text) + smooth * len(SYMBOLS)
+    return {s: (counts[s] + smooth) / total for s in SYMBOLS}
+
+
+def entropy(p):
+    v = np.array([p[s] for s in SYMBOLS])
+    return float(-(v * np.log2(v)).sum())
+
+
+def cross_entropy(p, q):
+    """Bits per character when text with letter frequencies p is coded with a model q. Letters absent from the text contribute nothing."""
+    v = np.array([p[s] for s in SYMBOLS])
+    w = np.array([q[s] for s in SYMBOLS])
+    return float(-(v[v > 0] * np.log2(w[v > 0])).sum())
+
+
+texts = {name: load(i) for name, i in BOOKS.items()}
+train = {n: t[: int(0.6 * len(t))] for n, t in texts.items()}
+test = {n: t[int(0.6 * len(t)):] for n, t in texts.items()}
+models = {n: distribution(t) for n, t in train.items()}
+held = {n: distribution(t) for n, t in test.items()}
+
+print("== entropy of each language's letters (held-out part), bits per character ==")
+for n in BOOKS:
+    print(f"{n:<8} {entropy(held[n]):.3f}")
+
+print()
+print("== cross-entropy of the held-out text (rows) under each language's model (columns), bits per character ==")
+print(f"{'':<8}" + "".join(f"{n:>9}" for n in BOOKS))
+for n in BOOKS:
+    print(f"{n:<8}" + "".join(f"{cross_entropy(held[n], models[m]):>9.3f}" for m in BOOKS))
+
+print()
+print("== KL divergence D(text || model) = cross-entropy - entropy, bits per character ==")
+print(f"{'':<8}" + "".join(f"{n:>9}" for n in BOOKS))
+for n in BOOKS:
+    print(f"{n:<8}" + "".join(f"{cross_entropy(held[n], models[m]) - entropy(held[n]):>9.3f}" for m in BOOKS))
+
+print()
+print("== a second English book (Pride and Prejudice, #1342) under the English model ==")
+pride = distribution(load(1342))
+print(f"entropy {entropy(pride):.3f}, cross-entropy under the Alice model {cross_entropy(pride, models['English']):.3f}, KL {cross_entropy(pride, models['English']) - entropy(pride):.4f}")
+
+print()
+print("== language identification: random snippets of the held-out text, label = model with the lowest cross-entropy ==")
+rng = random.Random(0)
+print(f"{'snippet length':>15} {'accuracy':>9}   (400 snippets per language)")
+for length in (5, 10, 20, 50, 100):
+    right = total = 0
+    for n in BOOKS:
+        t = test[n]
+        for _ in range(400):
+            start = rng.randrange(len(t) - length)
+            snippet = distribution(t[start:start + length], smooth=0)
+            guess = min(BOOKS, key=lambda m: cross_entropy(snippet, models[m]))
+            right += guess == n
+            total += 1
+    print(f"{length:>15} {right / total:>9.3f}")
+```
+
+Observed output:
+
+```text
+== entropy of each language's letters (held-out part), bits per character ==
+English  4.056
+German   4.033
+French   3.985
+Spanish  3.971
+
+== cross-entropy of the held-out text (rows) under each language's model (columns), bits per character ==
+          English   German   French  Spanish
+English     4.060    4.299    4.326    4.584
+German      4.199    4.034    4.288    4.560
+French      4.159    4.230    3.986    4.086
+Spanish     4.183    4.399    4.056    3.971
+
+== KL divergence D(text || model) = cross-entropy - entropy, bits per character ==
+          English   German   French  Spanish
+English     0.003    0.243    0.269    0.528
+German      0.166    0.002    0.255    0.528
+French      0.174    0.245    0.001    0.101
+Spanish     0.212    0.428    0.086    0.000
+
+== a second English book (Pride and Prejudice, #1342) under the English model ==
+entropy 4.098, cross-entropy under the Alice model 4.109, KL 0.0117
+
+== language identification: random snippets of the held-out text, label = model with the lowest cross-entropy ==
+ snippet length  accuracy   (400 snippets per language)
+              5     0.476
+             10     0.601
+             20     0.740
+             50     0.906
+            100     0.971
+```
+
+![KL divergence from each language's held-out text to each language's letter model](images/language-kl.svg)
+
+![Accuracy of language identification against snippet length](images/language-id-accuracy.svg)
+
+What the output shows.
+
+- Each language is its own best model: the diagonal of the KL table is 0.003, 0.002, 0.001 and 0.000 bits per character.
+- The off-diagonal numbers say which languages resemble each other: French and Spanish are close (0.101 and 0.086), English and Spanish far (0.528 one way, 0.212 the other).
+- **KL is not symmetric.** English coded with the German model costs 0.243 bits per character, German coded with the English model 0.166. The two directions differ because each weights the mismatch by a different distribution.
+- A second English book (Pride and Prejudice) coded with the Alice model costs 4.109 bits against its own entropy of 4.098: a KL of 0.0117, because both are English.
+- **Language identification** is "pick the model with the lowest cross-entropy": 0.476 accurate on 5-character snippets, 0.601 on 10, 0.740 on 20, 0.906 on 50 and 0.971 on 100, against 0.25 for guessing. It uses nothing but letter counts.
 
 ---
 
-## 4. Hands-on Implementation from Scratch
+## 4. Practical Hands-On Verification Workflows (Python 3.13, NumPy 2.5, SciPy, scikit-learn 1.10)
 
-The following production-grade script implements pure NumPy functions for:
-1. Shannon Entropy $H(P)$ in bits and nats.
-2. Cross-Entropy $H(P, Q)$.
-3. Forward KL Divergence $D_{KL}(P \parallel Q)$.
-4. Reverse KL Divergence $D_{KL}(Q \parallel P)$.
-5. Mutual Information $I(X; Y)$ from 2D empirical contingency histograms.
-6. A numerical simulation proving that Pearson correlation fails on non-linear data ($Y = X^2$) while Mutual Information succeeds.
-7. A bimodal target experiment proving that Forward KL covers modes while Reverse KL seeks a single mode.
+### Workflow 3: The Classification Loss Is a Cross-Entropy
+
+For one-hot labels the entropy of the labels is zero, so the cross-entropy to the model is the KL divergence from the labels to the model and equals the average negative log-likelihood of the right class. Three ways to compute it on iris, and the loss at the fitted weights against weights nudged away.
+
+```python
+"""Workflow 3: the loss you already use is a cross-entropy. Iris (150 flowers, 3 species), a multinomial logistic regression with a very weak penalty.
+The same number three ways: scikit-learn's log_loss, the cross-entropy of the one-hot labels under the predicted probabilities, and the average
+negative log-likelihood of the labels (Module 07). Then the loss at the fitted weights and at weights nudged away from them."""
+import numpy as np
+from sklearn.datasets import load_iris
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import log_loss
+from sklearn.preprocessing import StandardScaler
+
+X, y = load_iris(return_X_y=True)
+X = StandardScaler().fit_transform(X)
+model = LogisticRegression(alpha=1e-6, max_iter=10_000, tol=1e-10).fit(X, y)
+proba = model.predict_proba(X)
+onehot = np.eye(3)[y]
+
+sk = log_loss(y, proba)
+ce = float(-np.mean(np.sum(onehot * np.log(proba), axis=1)))
+nll = float(-np.mean(np.log(proba[np.arange(len(y)), y])))
+print(f"log_loss {sk:.6f}; cross-entropy of one-hot labels {ce:.6f}; negative log-likelihood {nll:.6f} (nats per flower)")
+print(f"in bits: {sk / np.log(2):.6f}")
+h_label = -np.sum(onehot * np.log(np.where(onehot > 0, onehot, 1)), axis=1).mean()
+print(f"entropy of a one-hot label: {abs(h_label):.1f}, so the cross-entropy is the KL divergence from the labels to the model")
+
+
+def loss(w, b):
+    z = X @ w.T + b
+    z -= z.max(axis=1, keepdims=True)
+    p = np.exp(z) / np.exp(z).sum(axis=1, keepdims=True)
+    return float(-np.mean(np.log(p[np.arange(len(y)), y])))
+
+
+rng = np.random.default_rng(0)
+w, b = model.coef_, model.intercept_
+print(f"loss at the fitted weights {loss(w, b):.6f}")
+worse = [loss(w + 0.05 * rng.standard_normal(w.shape), b) for _ in range(5)]
+print("loss after nudging every weight by about 0.05:", ", ".join(f"{v:.6f}" for v in worse))
+print(f"a model that always predicts the three species equally: {np.log(3):.6f} nats ({np.log2(3):.3f} bits)")
+```
+
+Observed output:
+
+```text
+log_loss 0.039662; cross-entropy of one-hot labels 0.039662; negative log-likelihood 0.039662 (nats per flower)
+in bits: 0.057220
+entropy of a one-hot label: 0.0, so the cross-entropy is the KL divergence from the labels to the model
+loss at the fitted weights 0.039662
+loss after nudging every weight by about 0.05: 0.039700, 0.039733, 0.039682, 0.039762, 0.039667
+a model that always predicts the three species equally: 1.098612 nats (1.585 bits)
+```
+
+`log_loss`, the cross-entropy of the one-hot labels and the negative log-likelihood are all 0.039662 nats per flower (0.057220 bits). Nudging every weight by about 0.05 raises it to between 0.039667 and 0.039762: the fitted weights sit at the minimum, as maximum likelihood says (Module 07). A model that always predicts the three species equally scores 1.098612 nats, 1.585 bits.
+
+### Workflow 4: One Bell Curve for Two Humps
+
+Petal length of the 150 iris flowers has two humps: setosa near 1.5 cm, and versicolor with virginica from 3 to 7 cm. No flower has a petal length between 2.0 and 3.0 cm. A normal curve is fitted to a density estimate of the data by minimising the forward KL $D_{KL}(P \parallel Q)$ and the reverse KL $D_{KL}(Q \parallel P)$.
+
+```python
+"""Workflow 4: fitting one Gaussian to a two-humped real distribution, by forward KL and by reverse KL. Real data: the petal lengths of the 150 iris
+flowers (setosa near 1.5 cm, versicolor and virginica from 3 to 7 cm). The target P is a kernel density estimate of the petal lengths on a grid;
+Q is a normal curve with mean mu and standard deviation sigma, normalised on the same grid."""
+import numpy as np
+from scipy.optimize import minimize
+from scipy.stats import gaussian_kde, norm
+from sklearn.datasets import load_iris
+
+x = load_iris().data[:, 2]
+grid = np.linspace(-1, 9, 1001)
+dx = grid[1] - grid[0]
+p = gaussian_kde(x, bw_method=0.1)(grid)
+p /= p.sum() * dx
+print(f"{len(x)} flowers, petal length {x.min():.1f} to {x.max():.1f} cm, mean {x.mean():.3f}, standard deviation {x.std():.3f}")
+print(f"flowers with petal length between 2.0 and 3.0 cm: {int(((x > 2.0) & (x < 3.0)).sum())}")
+
+
+def q_of(mu, sigma):
+    q = norm.pdf(grid, mu, sigma)
+    return q / (q.sum() * dx)
+
+
+def forward(params):  # KL(P || Q)
+    q = np.maximum(q_of(*params), 1e-300)
+    return float(np.sum(p * (np.log(np.maximum(p, 1e-300)) - np.log(q))) * dx)
+
+
+def reverse(params):  # KL(Q || P)
+    q = q_of(*params)
+    return float(np.sum(q * (np.log(np.maximum(q, 1e-300)) - np.log(np.maximum(p, 1e-300)))) * dx)
+
+
+fw = minimize(forward, [3.0, 2.0], bounds=[(0, 8), (0.05, 5)], method="L-BFGS-B")
+print()
+print(f"forward KL(P||Q) fit: mean {fw.x[0]:.3f}, sd {fw.x[1]:.3f}, KL {fw.fun:.3f} nats (the mean and spread of the data)")
+print("reverse KL(Q||P) fits from different starting points:")
+for start in ([1.5, 0.5], [4.5, 1.0], [3.0, 2.0]):
+    r = minimize(reverse, start, bounds=[(0, 8), (0.05, 5)], method="L-BFGS-B")
+    print(f"  start {start}: mean {r.x[0]:.3f}, sd {r.x[1]:.3f}, KL(Q||P) {r.fun:.3f}, and the same Q measured the other way, KL(P||Q) {forward(r.x):.3f}")
+print(f"density of the data at the forward-fit mean: {np.interp(fw.x[0], grid, p):.3f} per cm; at the peak of the versicolor and virginica hump: {p[grid > 3].max():.3f}")
+```
+
+Observed output:
+
+```text
+150 flowers, petal length 1.0 to 6.9 cm, mean 3.758, standard deviation 1.759
+flowers with petal length between 2.0 and 3.0 cm: 0
+
+forward KL(P||Q) fit: mean 3.745, sd 1.816, KL 0.521 nats (the mean and spread of the data)
+reverse KL(Q||P) fits from different starting points:
+  start [1.5, 0.5]: mean 1.462, sd 0.246, KL(Q||P) 1.100, and the same Q measured the other way, KL(P||Q) 67.397
+  start [4.5, 1.0]: mean 4.874, sd 0.812, KL(Q||P) 0.422, and the same Q measured the other way, KL(P||Q) 2.561
+  start [3.0, 2.0]: mean 4.874, sd 0.812, KL(Q||P) 0.422, and the same Q measured the other way, KL(P||Q) 2.561
+density of the data at the forward-fit mean: 0.118 per cm; at the peak of the versicolor and virginica hump: 0.313
+```
+
+![Normal curves fitted to the petal lengths of 150 iris flowers by forward and by reverse KL divergence](images/forward-reverse-kl.svg)
+
+What the output shows.
+
+- **Forward KL** gives a single wide curve with mean 3.745 and standard deviation 1.816 (KL 0.521 nats): the mean and spread of all the data. The data density at that mean is 0.118 per cm against 0.313 at the top of the larger hump, and the curve also lays probability over the gap with no flowers in it. It is "mode covering": a model punished for missing any flower stretches over everything.
+- **Reverse KL** has two local optima. One sits on the larger hump (mean 4.874, standard deviation 0.812, reverse KL 0.422); the other on setosa alone (mean 1.462, standard deviation 0.246, reverse KL 1.100). Which one you reach depends on the starting point: it is "mode seeking". Measured the other way, the setosa-only curve has a forward KL of 67.397 nats, because it gives almost no probability to flowers that exist.
+- **Squared error is a forward-KL fit.** A regression trained with squared error on such targets predicts the conditional mean, so with two plausible outcomes it predicts a value between them. The remedy is a model that can output a mixture, not a different optimiser. (This is a statement about the loss, shown here on a one-variable density; no field incident is claimed.)
+
+### Workflow 5: The Identities and a Mutual-Information Check
+
+This is the NumPy program of the earlier version of this lesson, run again. Step 1 verifies H(P, Q) = H(P) + KL on the four-symbol source. Step 2 compares forward and reverse KL for a synthetic two-hump target (an equal mixture of N(-2, 0.5) and N(2, 0.5)) against a wide and a narrow normal. Step 3 shows that Pearson correlation is blind to y = x squared while mutual information, estimated from a 30-bin histogram, is not. The earlier version printed output this code does not produce (for example 0.7121 where the code gives 0.7218); the output below is the real one.
 
 ```python
 """
@@ -513,7 +917,7 @@ if __name__ == "__main__":
     print("=" * 75)
 ```
 
-### Terminal Output
+Observed output:
 
 ```text
 ===========================================================================
@@ -533,8 +937,8 @@ STEP 2: Forward KL (Mode Covering) vs. Reverse KL (Mode Seeking)
 ===========================================================================
 Candidate Model              | Forward KL D_KL(P || Q) | Reverse KL D_KL(Q || P)
 ---------------------------------------------------------------------------
-Q_wide (mu=0, sigma=2.0)     |             0.7121 nats |             1.7753 nats
-Q_single (mu=2, sigma=0.5)   |            12.9476 nats |             0.6931 nats
+Q_wide (mu=0, sigma=2.0)     |             0.7218 nats |             1.9296 nats
+Q_single (mu=2, sigma=0.5)   |            12.9475 nats |             0.6931 nats
 ---------------------------------------------------------------------------
 Insight: Forward KL heavily penalizes Q_single (12.95 nats) because Q ignores mode 1.
          Reverse KL prefers Q_single (0.69 nats), choosing to model one mode sharply.
@@ -543,69 +947,46 @@ Insight: Forward KL heavily penalizes Q_single (12.95 nats) because Q ignores mo
 STEP 3: Non-Linear Dependence: Pearson Correlation vs. Mutual Information
 ===========================================================================
 Relationship: Y = X^2 + N(0, 0.2^2) over X in [-3, 3]
-Pearson Correlation Coefficient (r):    0.0018 (Near 0.0! Blind to parabola)
-Mutual Information Score:               2.5067 bits (Successfully detects shared info)
+Pearson Correlation Coefficient (r):   -0.0173 (Near 0.0! Blind to parabola)
+Mutual Information Score:               2.8321 bits (Successfully detects shared info)
 ===========================================================================
 ```
 
----
-
-## 5. Common Pitfalls & Anti-Patterns
-
-### Anti-Pattern 1: Naive `p * np.log2(p)` Triggering `NaN` on Zero Probabilities
-
-In IEEE 754 floating point arithmetic:
-$$\log_2(0) = -\infty, \qquad 0 \times (-\infty) = \text{NaN}$$
-
-#### Bad: Naive Multiplication
-```python
-# CRASHES: Returns NaN if any element of p is 0.0
-def naive_entropy(p: np.ndarray) -> float:
-    return -np.sum(p * np.log2(p))  # Evaluates to NaN!
-```
-
-#### Good: Safe Masking via Epsilon or Boolean Indexing
-```python
-def robust_entropy(p: np.ndarray, eps: float = 1e-15) -> float:
-    p = np.asarray(p, dtype=np.float64)
-    p = p / np.sum(p)
-    # Filter strictly positive entries; mathematically lim_{t -> 0} t * log(t) = 0
-    positive_p = p[p > eps]
-    return float(-np.sum(positive_p * np.log2(positive_p)))
-```
+The identity holds exactly (2.0000 = 1.7500 + 0.2500). The wide curve has forward KL 0.7218 and reverse KL 1.9296 nats; the narrow curve locked onto one mode has forward KL 12.9475 and reverse KL 0.6931 nats, which is ln 2: it captures exactly half of the target's mass. Pearson correlation of x and x squared plus noise is -0.0173 while the histogram estimate of mutual information is 2.8321 bits. That figure depends on the 30 bins and the 3,000 samples: a different binning or estimator gives a different number, so compare it with a shuffled baseline rather than reading it as an absolute.
 
 ---
 
-### Anti-Pattern 2: Mixing Units (Nats vs. Bits) Across Loss Functions
+## 5. Exercises and Independent Challenge
 
-Natural logarithm produces **nats**; base-2 logarithm produces **bits**.
-$$1 \text{ nat} = \frac{1}{\ln(2)} \approx 1.4427 \text{ bits}, \qquad 1 \text{ bit} = \ln(2) \approx 0.6931 \text{ nats}$$
+### Practical Exercises
 
-In deep learning frameworks, PyTorch's `F.cross_entropy` and `nn.KLDivLoss` use the natural logarithm ($\ln$). If you calculate theoretical channel capacity or rate-distortion bounds in bits while calculating loss gradients in nats, your regularization weights will be miscalibrated by a factor of $1.44\times$.
+1. A source emits A, B, C with probabilities 0.7, 0.2 and 0.1. Compute its entropy and the cross-entropy under a uniform model. How many bits per symbol are wasted?
+2. In the language table, which is larger, the cost of coding French with the Spanish model or Spanish with the French model, and why are they different?
+3. A classifier assigns probability 0.9 to the true class on one example and 0.1 on another. What is the average cross-entropy in nats? What if both were 0.5?
+4. Why is the entropy of a one-hot label 0, and what does that make the cross-entropy loss?
+5. The language identifier is right 90.6% of the time on 50-character snippets. About how long must a snippet be to reach 97%?
 
----
+<details><summary>Answers</summary>
 
-### Anti-Pattern 3: Passing Softmax Probabilities into PyTorch `nn.KLDivLoss`
+1. $H = -(0.7 \log_2 0.7 + 0.2 \log_2 0.2 + 0.1 \log_2 0.1)$ = **1.157** bits. The uniform model costs $\log_2 3$ = 1.585 bits, so **0.428** bits per symbol are wasted (the KL divergence).
+2. Spanish coded with the French model is cheaper: 0.086 against 0.101 bits per character. KL is not symmetric, so it is not a distance; the direction says which distribution does the coding and which weights the mismatch.
+3. Per example the cost is $-\ln$ of the probability on the true class: 0.1054 nats for 0.9 and 2.3026 for 0.1, average **1.204** nats. Two probabilities of 0.5 give $\ln 2$ = **0.693** nats, lower than 1.204: the confident mistake (2.3026) costs more than the confident success saves (0.1054).
+4. One class has probability 1, so $-\sum p \ln p = 0$. The cross-entropy is therefore the KL divergence to the model, and equals $-\ln p_{\text{true class}}$.
+5. From the accuracy curve, 100 characters gave 0.971, so about 100 (50 more); the exact number depends on the languages. Evidence grows with length.
 
-PyTorch's `nn.KLDivLoss` expects the input prediction to be **log-probabilities**, not raw probabilities.
+</details>
 
-#### Bad: Passing Softmax to `KLDivLoss`
-```python
-# INCORRECT: Computes sum(target * (target - prob)) instead of sum(target * (log(target) - log_prob))
-criterion = torch.nn.KLDivLoss(reduction="batchmean")
-loss = criterion(torch.softmax(logits, dim=-1), target_probs)  # Mathematically invalid!
-```
+### Independent Challenge
 
-#### Good: Passing Log-Softmax
-```python
-criterion = torch.nn.KLDivLoss(reduction="batchmean")
-log_probs = torch.log_softmax(logits, dim=-1)
-loss = criterion(log_probs, target_probs)  # Correct KL Divergence
-```
+An illustrative scenario (invented for this exercise, not a reported case): you must pick the loss for a model that forecasts where a delivery van will be in 10 minutes. The van takes the left or the right road at a junction, about equally often. Compare a squared-error head with a mixture head, and say what you would plot to see the difference.
 
----
+<details><summary>Architectural Discussion</summary>
 
-## 6. Self-Check & Exercises
+Squared error is a forward-KL fit of one Gaussian, so it predicts the average position, which is on neither road (the iris fit in Workflow 4 puts its peak between the humps in the same way). A mixture density head with two components can place a peak on each road and is trained with the negative log-likelihood (cross-entropy). What to plot: predicted against actual positions, and the predicted density, and report the log-likelihood of held-out trips rather than only the mean error, because the mean error of the average position can look acceptable.
+
+</details>
+
+### Conceptual and Calculation Drills
 
 ### Drill 1: Entropy of a Biased Coin
 Let $X \sim \text{Bernoulli}(p)$ be a coin flip that comes up heads with probability $p$.
@@ -613,7 +994,7 @@ Let $X \sim \text{Bernoulli}(p)$ be a coin flip that comes up heads with probabi
 2. For what value of $p$ is entropy maximized, and what is its value in bits?
 3. What is the entropy when $p = 0.0$ or $p = 1.0$?
 
-<details><summary><strong>Solution & Walkthrough</strong></summary>
+<details><summary><strong>Solution and walkthrough</strong></summary>
 
 **Step 1:** The probability mass function is $P(\text{Heads}) = p$ and $P(\text{Tails}) = 1 - p$.
 $$H(p) = -p \log_2(p) - (1 - p)\log_2(1 - p)$$
@@ -638,7 +1019,7 @@ A deterministic coin yields zero information upon observation.
 ### Drill 2: Analytical KL Divergence Between Two Gaussians
 Given two univariate Gaussian distributions $P \sim \mathcal{N}(\mu_1, \sigma_1^2)$ and $Q \sim \mathcal{N}(\mu_2, \sigma_2^2)$, derive the closed-form equation for $D_{KL}(P \parallel Q)$ in nats.
 
-<details><summary><strong>Solution & Walkthrough</strong></summary>
+<details><summary><strong>Solution and walkthrough</strong></summary>
 
 **Step 1:** Write the definition of KL divergence:
 $$D_{KL}(P \parallel Q) = \int_{-\infty}^{\infty} p(x) \ln \left(\frac{p(x)}{q(x)}\right) dx = \mathbb{E}_P[\ln p(X)] - \mathbb{E}_P[\ln q(X)]$$
@@ -677,7 +1058,7 @@ Suppose you analyze user engagement with a recommender system. You observe click
 
 Compute $I(X; Y)$ in bits. Does platform provide information about click probability?
 
-<details><summary><strong>Solution & Walkthrough</strong></summary>
+<details><summary><strong>Solution and walkthrough</strong></summary>
 
 **Step 1:** Compute marginal distributions:
 $$P(X = \text{Mobile}) = 0.30 + 0.20 = 0.50$$
@@ -703,4 +1084,140 @@ $$= 0.17549 - 0.11699 - 0.10 + 0.16602 = 0.1245 \text{ bits}$$
 
 ---
 
-[$\leftarrow$ Previous Module](../07-maximum-likelihood-and-map-estimation/README.md) | [Track Overview](../README.md) | [Next Module $\rightarrow$](../09-capstone-gradient-descent-from-scratch/README.md)
+## 6. Common Mistakes and Troubleshooting
+
+| Symptom | Cause | Fix |
+| :--- | :--- | :--- |
+| `NaN` in an entropy | $0 \log 0$ evaluated naively | Skip zero probabilities (the convention is 0 log 0 = 0), as the programs here do |
+| Infinite KL | The model gives probability 0 to something that happens | Smooth the model: the letter models add one to every count |
+| Losses that cannot be compared | Mixed bits (log base 2) and nats (natural log) | Fix one unit: 0.057220 bits is 0.039662 nats, a factor of ln 2 |
+| `KLDivLoss` gives odd values in PyTorch | It expects log-probabilities as input, not probabilities | Pass `log_softmax` of the logits as the input and probabilities as the target |
+| KL(P to Q) quoted as a distance | KL is not symmetric (0.243 against 0.166 here) | Say which direction, or use a symmetric measure |
+| A model that fits only one cluster | Reverse KL or a likelihood with too few components | Use a model with a component per mode, or train with forward KL |
+| An entropy estimate that looks too good | Too little data for long contexts (2.445 bits from 135,509 characters) | Estimate on held-out text, or use a compressor as a sanity check |
+| "Correlation is zero so the variables are unrelated" | Pearson sees only linear dependence | Check mutual information against a shuffled baseline |
+
+---
+
+## 7. Operational Validation Checkpoints and Checkpoint Quiz
+
+<details><summary><strong>Checkpoint 1: Your classifier's log loss is 0.35 on validation and 0.05 on training. What does the number mean in bits, and what does the gap say?</strong></summary>
+
+0.35 nats is 0.35 / ln 2 = 0.505 bits: on average the model needs about half a bit to say which class happened. The training value is much lower, so the model is more certain on data it has seen, which is overfitting; check the learning curve (Module 01.04) and the calibration (Module 01.06).
+
+</details>
+
+<details><summary><strong>Checkpoint 2: Two models have the same accuracy but different cross-entropy. Which is better, and why?</strong></summary>
+
+The lower cross-entropy one is better calibrated in the sense that it assigns more probability to what happened. Accuracy counts only whether the top class was right; cross-entropy rewards confident correct answers and punishes confident mistakes (0.1054 nats at 0.9 against 2.3026 at 0.1 for the true class).
+
+</details>
+
+### Checkpoint Quiz
+
+1. State the identity linking entropy, cross-entropy and KL divergence.
+2. Why is KL divergence never negative, and when is it zero?
+3. Why does minimising cross-entropy loss equal maximum likelihood?
+4. Which direction of KL spreads a unimodal model over two modes, and which makes it pick one?
+5. English letters cost 4.046 bits with frequencies only and 3.210 given the previous letter. What is the difference?
+
+<details><summary>Answers</summary>
+
+1. $H(P, Q) = H(P) + D_{KL}(P \parallel Q)$; the program checked 2.0000 = 1.7500 + 0.2500.
+2. Gibbs' inequality (Jensen's inequality applied to the logarithm); it is zero only when $P = Q$.
+3. For one-hot labels the cross-entropy is the average negative log-likelihood of the right class, so minimising one maximises the other (0.039662 both ways in Workflow 3).
+4. Forward KL (the data distribution first) spreads over both; reverse KL picks one mode (Workflow 4).
+5. 0.836 bits: the mutual information between neighbouring letters.
+
+</details>
+
+---
+
+## 8. Interview Practice
+
+> [!interview]
+> Why do we train classifiers with cross-entropy rather than accuracy or squared error?
+
+<details><summary>What a strong answer covers</summary>
+
+- Cross-entropy is the negative log-likelihood of the labels, so minimising it is maximum likelihood, and it is the KL divergence from the data to the model up to a constant.
+- It is smooth and its gradient with a softmax is simply predicted minus true; accuracy has zero gradient almost everywhere.
+- It is a proper scoring rule: it is minimised by the true probabilities, which gives calibrated probabilities (Module 01.06).
+- It punishes a confident mistake much more than an unsure one (2.3026 nats at 0.1 against 0.6931 at 0.5).
+
+</details>
+
+> [!interview]
+> Explain forward and reverse KL and what each does when fitting a Gaussian to a two-humped distribution.
+
+<details><summary>What a strong answer covers</summary>
+
+- Forward KL (P first) is infinite wherever the model gives zero to something the data does, so the model covers everything: one wide curve between the humps.
+- Reverse KL (Q first) is only paid where the model puts mass, so the model can sit on one hump: mode seeking, with several local optima.
+- Squared-error regression is forward-KL for a Gaussian; variational inference typically uses reverse KL.
+- Ground it with numbers: on iris petal length, forward KL gave mean 3.745 and sd 1.816; reverse gave 4.874 and 0.812, or 1.462 and 0.246.
+
+</details>
+
+> [!interview]
+> A teammate reports "mutual information 2.83 bits between two features, so they are strongly related". What do you check?
+
+<details><summary>What a strong answer covers</summary>
+
+- How it was estimated: histogram bins, sample size, estimator; the value depends on these.
+- Compare with a shuffled baseline (one feature permuted) to see what noise alone gives.
+- MI is symmetric and detects non-linear dependence that Pearson misses (correlation -0.0173 for y = x squared), but it does not say the direction or the shape.
+
+</details>
+
+---
+
+## Further Reading and Sources
+
+- [Shannon, "Prediction and Entropy of Printed English", Bell System Technical Journal 30 (1951)](https://sites.socsci.uci.edu/~rfutrell/teaching/itl-davis/readings/shannon1951prediction.pdf) — the letter-level experiments quoted in the introduction.
+- [Shannon, "A Mathematical Theory of Communication", Bell System Technical Journal 27 (1948)](https://people.math.harvard.edu/~ctm/home/text/others/shannon/entropy/entropy.pdf) — entropy, coding and the channel.
+- [Project Gutenberg: Alice's Adventures in Wonderland](https://www.gutenberg.org/ebooks/11) — the text of Workflow 1, with [Die Verwandlung](https://www.gutenberg.org/ebooks/22367), [Le tour du monde en quatre-vingts jours](https://www.gutenberg.org/ebooks/800) and [Don Quijote](https://www.gutenberg.org/ebooks/2000) for the language models.
+- [Wikipedia: Kullback-Leibler divergence](https://en.wikipedia.org/wiki/Kullback%E2%80%93Leibler_divergence) and [Cross-entropy](https://en.wikipedia.org/wiki/Cross-entropy) — definitions, asymmetry and the identity used here.
+- [scikit-learn: `log_loss`](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.log_loss.html) — the cross-entropy loss of Workflow 3.
+- [SciPy: `scipy.stats.gaussian_kde`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.gaussian_kde.html) — the density estimate in Workflow 4.
+- [PyTorch: `KLDivLoss`](https://docs.pytorch.org/docs/stable/generated/torch.nn.KLDivLoss.html) — the input-as-log-probabilities convention.
+
+---
+
+## Cheat Sheet
+
+> [!cheatsheet] Entropy, cross-entropy and KL divergence
+> ### The moves
+> - Entropy: `-(p * np.log2(p)).sum()`, skipping zeros.
+> - Cross-entropy: `-(p * np.log2(q)).sum()`; KL is cross-entropy minus entropy.
+> - `sklearn.metrics.log_loss(y, proba)` is cross-entropy in nats.
+> - Bits = nats / ln 2.
+> - `scipy.stats.gaussian_kde(x)` gives a density to compare with.
+>
+> ### Decide
+> - Classification loss: cross-entropy (it is the log-likelihood).
+> - Two modes and a unimodal model: expect forward KL to straddle them and reverse KL to pick one.
+> - Compare distributions with KL only after stating the direction.
+> - Guard infinite KL with smoothing (add-one on counts).
+>
+> ### Numbers worth remembering
+> - 4-symbol source: H 1.750, cross-entropy under uniform 2.000, KL 0.250 bits.
+> - English letters: 4.755 bits if equal, 4.046 by frequency, 3.210 given the previous letter.
+> - Language identification: 0.476 at 5 characters, 0.906 at 50, 0.971 at 100.
+> - Iris log loss 0.039662 nats = 0.057220 bits.
+>
+> ### Traps
+> - KL(English to German) 0.243, the other way 0.166.
+> - A 3-letter-context entropy of 2.445 bits is biased low on 135,509 characters.
+> - A histogram mutual information of 2.8321 bits depends on the bins.
+> - `KLDivLoss` wants log-probabilities as input.
+>
+> ### Before you ship
+> - [ ] Bits or nats stated for every loss.
+> - [ ] KL direction stated.
+> - [ ] No zero probabilities in the model (smoothed).
+> - [ ] Entropy and MI estimated on held-out data, with a shuffled baseline.
+
+## Next
+
+Continue to **[Module 09: Capstone: Gradient Descent Optimizer from Scratch](../09-capstone-gradient-descent-optimizer-from-scratch/README.md)**, where the losses of the last three modules are minimised with an optimiser you write yourself.
