@@ -1,27 +1,175 @@
 # Module 06: Probability Distributions, Expectation, and Bayes Theorem
 
 > **Prerequisites:** [Track 02, Module 05: Gradient Descent: Batch, SGD, Momentum, and Adam](../05-gradient-descent-sgd-momentum-and-adam/README.md)  
-> **Estimated Reading Time:** 35-45 minutes  
-> **Target Audience:** Backend engineers and machine learning practitioners who need an uncompromising mathematical foundation in probability spaces, conditional reasoning, expectation algebra, multivariate Gaussian geometry, and Bayesian inference to design reliable probabilistic services.
->
+> **Estimated Time:** 110-130 minutes with the lab and the programs  
+> **Target Audience:** Backend engineers and machine learning practitioners who need a working command of conditional probability, Bayes' theorem, expectation algebra and the Gaussian, in order to read a model's output as a probability and to know what a "99% accurate" test really tells them.
+
 > [!TIP]
-> **The Golden Rule of Bayesian Reasoning:** High classifier accuracy ($P(\text{Alert} \mid \text{Fraud})$) is meaningless without the base rate ($P(\text{Fraud})$)—in low-prevalence regimes, false positives mathematically overpower true detections. Always condition on evidence by dividing by the total marginal probability of that evidence: never confuse likelihood with posterior probability.
+> **The Golden Rule of Bayesian Reasoning:** A test's accuracy ($P(\text{positive} \mid \text{sick})$) is not the chance that you are sick when it says positive ($P(\text{sick} \mid \text{positive})$). To turn one into the other you need the **base rate**: posterior odds are prior odds times the **likelihood ratio**. When the condition is rare, false alarms from the healthy majority outnumber true detections, however good the test.
 
 ---
 
 ## Why This Matters
 
-Every machine learning system operates under conditions of fundamental uncertainty: sensor noise, incomplete user telemetry, label ambiguity, and non-deterministic environment transitions. Deterministic thinking leads to brittle production systems that fail silently or catastrophically when presented with novel distributions.
+In 1978 Casscells, Schoenberger and Graboys asked 60 people at four Harvard Medical School teaching hospitals (20 house officers, 20 fourth-year students, 20 attending physicians) a short question: a test for a disease that strikes 1 person in 1,000 has a false positive rate of 5%; a person tests positive; what is the chance that they have the disease? (The usual reading is that every sick person tests positive.) The correct answer is about 2%. Only 11 of the 60 gave it (18%), and 27 (45%) answered 95%, the test's accuracy. In 2014 Manrai and colleagues asked 61 doctors, residents and students the same question: 14 (23%) were right and 27 (44%) said 95%. Four decades later the answer had not moved.
 
-A classic, costly real-world incident occurred at a multinational financial payments processor. The fraud engineering team trained an ad-click/transaction fraud classifier that achieved a stellar **99% Sensitivity (Recall / True Positive Rate)** and a **99% Specificity (True Negative Rate / 1% False Positive Rate)** on offline validation sets.
+The same slip is made by engineers. A fraud model, a spam filter, a security scanner or a medical classifier is described by its sensitivity and specificity, and then deployed on a population where the thing it looks for is rare. This module builds Bayes' theorem from counting, shows it on real tumour measurements at four base rates, and then gives you the distributions and expectation algebra the rest of the track uses.
 
-Confident in these metrics, the platform team deployed an automated mitigation pipeline: any transaction flagged by the model was immediately blocked, and the associated card was frozen. 
+> The earlier version of this lesson opened with "a multinational financial payments processor" that froze customers' cards after a 99% accurate fraud model was deployed, with dollar amounts and churn figures. No source for that incident exists, so it was removed. The arithmetic it illustrated is real and is below, on real data.
 
-Within 48 hours, customer support channels were overwhelmed by thousands of enraged customers. High-net-worth clients attempting legitimate purchases of luxury goods, international travel flights, and home furnishings found their accounts locked. Over **90.9% of all blocked transactions were false positives**! The platform processed \$50,000,000 in daily volume, and the automated system blocked \$550,000 in transactions—of which \$500,000 were entirely legitimate payments. In addition to losing transaction processing fees, the company suffered catastrophic customer churn and brand damage.
+---
 
-The root cause was the **Base Rate Fallacy (False Positive Paradox)**. The actual incidence (prevalence) of fraudulent transactions was 1 in 1,000 ($0.1\%$). When a rare event is evaluated against a 1% false positive rate across 99.9% of innocent transactions, the volume of false alarms overwhelms true detections by a factor of ten to one.
+## Build It Up: From a 2 x 2 Table to Bayes' Rule
 
-Understanding probability distributions, expectation algebra, covariance geometry, and Bayes' theorem allows you to build probabilistic architectures that calibrate risk, make mathematically sound decisions under uncertainty, and avoid catastrophic production blunders.
+### By Hand: One Test on 569 Tumours
+
+Real data: the Wisconsin breast-cancer data that ships with scikit-learn (569 tumours measured from fine-needle-aspirate images, 212 malignant and 357 benign; Street, Wolberg and Mangasarian, 1993). A "test" here is one measurement and a cut-off: **test A** is "mean concave points of at least 0.05". Counting the tumours gives:
+
+| | Malignant | Benign |
+| :--- | ---: | ---: |
+| A positive | 193 | 30 |
+| A negative | 19 | 327 |
+
+**Pause here.** On paper: (1) the test's **sensitivity** (the share of malignant tumours it flags) and **specificity** (the share of benign ones it clears); (2) among the 223 tumours where A was positive, what share are malignant? (3) Suppose the same test were used to screen people of whom only 1 in 1,000 is sick, keeping the sensitivity and specificity you found. Guess first: is a positive result more like 90%, 50% or 10%?
+
+<details><summary>Check your answer</summary>
+
+(1) Sensitivity 193/212 = **0.910**, specificity 327/357 = **0.916**. (2) 193/223 = **0.865**: in this data, where 37.3% of the tumours are malignant, a positive result is right about 87% of the time. (3) The program below counts it out: at 1 in 1,000 a positive result is right only **0.011** of the time, about 1 in 90. The test did not change; the people tested did.
+
+</details>
+
+### The Slow Way: Count 100,000 People at Each Base Rate
+
+The direct way keeps the sensitivity and specificity and builds a population: 100,000 people, a base rate of sick ones, and a count of who is caught and who is a false alarm. It is slow only in that you must do it again for every base rate. The table it prints is the whole lesson in four rows: the false alarms come from the healthy majority, so they barely change (5,269 to 8,395) while the caught cases fall with the number of sick people.
+
+### One Change at a Time: Odds Times a Likelihood Ratio
+
+The one change is to stop counting people and keep only two numbers. The **likelihood ratio** of a positive result is sensitivity divided by (1 - specificity): how many times more likely a positive is in a sick person than in a healthy one. Then Bayes' rule is a multiplication: **posterior odds = prior odds x likelihood ratio**. A second test can then be applied the same way, by multiplying again, but only if the two tests are independent given the diagnosis. The program ends by checking that on real data, using the real counts of tumours for every pair of results. It uses the standard library only, so you can run it here.
+
+```python
+"""Bayes' rule three ways. Real data: the Wisconsin breast-cancer data set that ships with scikit-learn (569 tumours, 212 malignant, 357 benign;
+Street, Wolberg and Mangasarian, 1993). A "test" here is one measurement and a cut-off: A = mean concave points of at least 0.05,
+B = worst radius of at least 16, C = mean texture of at least 20. The counts below were made from the data; the program uses only these counts."""
+
+# (malignant, benign) among tumours where A was positive, then where A was negative
+A_POS, A_NEG = (193, 30), (19, 327)
+# (malignant, benign) for every pair of results: key = (A result, other test's result), 1 = positive
+AB = {(1, 1): (177, 7), (1, 0): (16, 23), (0, 1): (14, 30), (0, 0): (5, 297)}
+AC = {(1, 1): (128, 3), (1, 0): (65, 27), (0, 1): (14, 80), (0, 0): (5, 247)}
+
+print("== by hand: the 2 x 2 table of test A ==")
+mal = A_POS[0] + A_NEG[0]
+ben = A_POS[1] + A_NEG[1]
+sens = A_POS[0] / mal
+spec = A_NEG[1] / ben
+print(f"malignant {mal}, benign {ben}, share malignant {mal / (mal + ben):.3f}")
+print(f"sensitivity P(positive | malignant) = {A_POS[0]}/{mal} = {sens:.3f}")
+print(f"specificity P(negative | benign)    = {A_NEG[1]}/{ben} = {spec:.3f}")
+print(f"P(malignant | positive) in this data = {A_POS[0]}/{sum(A_POS)} = {A_POS[0] / sum(A_POS):.3f}")
+
+print()
+print("== the slow way: 100,000 people at each base rate, counted out ==")
+print(f"{'base rate':>10} {'malignant':>10} {'caught':>7} {'benign':>8} {'false alarms':>13} {'P(malignant | positive)':>24}")
+for rate in (0.373, 0.05, 0.01, 0.001):
+    people = 100_000
+    sick = people * rate
+    caught = sick * sens
+    false_alarms = (people - sick) * (1 - spec)
+    print(f"{rate:>10.3f} {sick:>10.0f} {caught:>7.0f} {people - sick:>8.0f} {false_alarms:>13.0f} {caught / (caught + false_alarms):>24.3f}")
+
+print()
+print("== one change: odds form, posterior odds = prior odds x likelihood ratio ==")
+lr_pos = sens / (1 - spec)
+lr_neg = (1 - sens) / spec
+print(f"likelihood ratio of a positive A = {lr_pos:.2f}; of a negative A = {lr_neg:.3f}")
+
+
+def odds(p):
+    return p / (1 - p)
+
+
+def prob(o):
+    return o / (1 + o)
+
+
+prior = 0.001
+after_one = prob(odds(prior) * lr_pos)
+print(f"base rate {prior}: after one positive A, P(malignant) = {after_one:.4f}")
+
+
+def pair_counts(table):
+    """Sensitivity and specificity of the second test (index 1 of each key), and the real counts when both are positive."""
+    m = sum(v[0] for v in table.values())
+    b = sum(v[1] for v in table.values())
+    s2 = (table[(1, 1)][0] + table[(0, 1)][0]) / m
+    sp2 = (table[(1, 0)][1] + table[(0, 0)][1]) / b
+    return s2, sp2
+
+
+for name, table in (("B (worst radius)", AB), ("C (mean texture)", AC)):
+    s2, sp2 = pair_counts(table)
+    lr2 = s2 / (1 - sp2)
+    mal_both, ben_both = table[(1, 1)]
+    mal_all = sum(v[0] for v in table.values())
+    ben_all = sum(v[1] for v in table.values())
+    prior_data = mal_all / (mal_all + ben_all)
+    naive = prob(odds(prior_data) * lr_pos * lr2)
+    real = mal_both / (mal_both + ben_both)
+    print(f"A and {name} both positive, base rate {prior_data:.3f} (the data's own):")
+    print(f"  second test alone: sensitivity {s2:.3f}, specificity {sp2:.3f}, likelihood ratio {lr2:.2f}")
+    print(f"  multiplying the two ratios says {naive:.4f}; counting the {mal_both + ben_both} tumours where both were positive says {real:.4f}")
+    print(f"  product of ratios {lr_pos * lr2:.1f}, real ratio {(mal_both / mal_all) / (ben_both / ben_all):.1f}")
+```
+
+Observed output:
+
+```text
+== by hand: the 2 x 2 table of test A ==
+malignant 212, benign 357, share malignant 0.373
+sensitivity P(positive | malignant) = 193/212 = 0.910
+specificity P(negative | benign)    = 327/357 = 0.916
+P(malignant | positive) in this data = 193/223 = 0.865
+
+== the slow way: 100,000 people at each base rate, counted out ==
+ base rate  malignant  caught   benign  false alarms  P(malignant | positive)
+     0.373      37300   33957    62700          5269                    0.866
+     0.050       5000    4552    95000          7983                    0.363
+     0.010       1000     910    99000          8319                    0.099
+     0.001        100      91    99900          8395                    0.011
+
+== one change: odds form, posterior odds = prior odds x likelihood ratio ==
+likelihood ratio of a positive A = 10.83; of a negative A = 0.098
+base rate 0.001: after one positive A, P(malignant) = 0.0107
+A and B (worst radius) both positive, base rate 0.373 (the data's own):
+  second test alone: sensitivity 0.901, specificity 0.896, likelihood ratio 8.69
+  multiplying the two ratios says 0.9824; counting the 184 tumours where both were positive says 0.9620
+  product of ratios 94.2, real ratio 42.6
+A and C (mean texture) both positive, base rate 0.373 (the data's own):
+  second test alone: sensitivity 0.670, specificity 0.768, likelihood ratio 2.88
+  multiplying the two ratios says 0.9488; counting the 131 tumours where both were positive says 0.9771
+  product of ratios 31.2, real ratio 71.8
+```
+
+![Posterior probability of disease after a positive test, against the base rate, with a band for the uncertainty of the test's own numbers](images/posterior-by-base-rate.svg)
+
+![Alerts out of 100,000 people tested at four base rates, split into caught cases and false alarms](images/alerts-by-base-rate.svg)
+
+What the output shows. The likelihood ratio of a positive A is 10.83 and of a negative A is 0.098, so a positive result multiplies the odds by about 11 whatever the base rate. At 1 in 1,000 the odds start at about 1 to 999, and 11 times that is still about 1 to 90. When A and B (worst radius) are both positive, multiplying the two ratios gives a posterior of 0.9824 but counting the 184 tumours where both were positive gives 0.9620: B largely repeats what A already said (large tumours have both high concave points and a large radius), so its ratio is partly double-counted. With A and C (mean texture) the product, 0.9488, is lower than the count, 0.9771. Dependence can push the answer either way; the product rule is a model of the tests, not a law.
+
+![Posterior from multiplying likelihood ratios against the posterior counted in the data](images/naive-vs-counted.svg)
+
+### Try It: Run the Tests Yourself
+
+Three real tests on the 569 tumours: run any of them and choose a result (positive, negative, or not run), then choose the base rate. The bar shows, among 10,000 people tested, how many with exactly this pattern of results are sick and how many are healthy. The posterior is shown two ways: counting the tumours that had this pattern, and multiplying each test's likelihood ratio.
+
+<!-- play: bayes-tests-lab -->
+
+Things to try:
+
+- **A positive, base rate "as in the data":** the posterior is 0.8655. Move the base rate to 0.1% and it drops to 0.0107, with the same test and the same two counts.
+- **A positive and B positive** at the data's own rate: the product says 0.9824, the count 0.9620. Then run C instead of B and watch the gap change sign.
+- **All three positive:** 117 malignant tumours and no benign one had this pattern, so counting gives certainty. That is the sample being small, not the world being certain: a pattern with zero benign cases still has a nonzero chance of being benign.
+- **A negative:** a negative result lowers the posterior, but at a base rate of 37.3% it is still 0.0550. Not all the risk goes away.
 
 ---
 
@@ -308,84 +456,110 @@ However, $X$ and $Y$ are completely dependent: if you know $X = 0.5$, $Y$ is gua
 
 ---
 
-## 3. Real-World Case Study / Production Failure
+## 3. Real Case Study: Doctors, a 1-in-1,000 Disease and a 5% False Positive Rate
 
-### The Fraud Engine Outage: The Base Rate Fallacy
+The study that opened this lesson is the clearest real case of the base rate fallacy, because the arithmetic is small enough to do in your head and the errors were still common.
 
-#### The Architecture
-A payment processing platform handles $N = 100{,}000$ transactions per day. The true fraud rate (prevalence) is 1 in 1,000:
-$$P(\text{Fraud}) = 0.001 \implies 100 \text{ fraudulent transactions per day}$$
-$$P(\text{Legitimate}) = 0.999 \implies 99{,}900 \text{ legitimate transactions per day}$$
+**What was asked and what happened.** Casscells, Schoenberger and Graboys (New England Journal of Medicine, 1978) gave 60 people at four Harvard teaching hospitals the question quoted at the top. 11 (18%) answered 2%; 27 (45%) answered 95%. Manrai, Bhatia, Strymish, Kohane and Jain (JAMA Internal Medicine, 2014) repeated it with 61 people: 14 (23%) correct, 27 (44%) said 95%. They counted "2%", "1.96%" and "under 2%" as correct. The figures above are from the 2014 paper, which reports both studies.
 
-The engineering team trained a gradient-boosted decision tree on engineered payment features. The offline confusion matrix yielded:
-- **Sensitivity (True Positive Rate / Recall):** $P(\text{Alert} \mid \text{Fraud}) = 0.99$
-- **Specificity (True Negative Rate):** $P(\text{Normal} \mid \text{Legitimate}) = 0.99$
-- **False Positive Rate (FPR):** $P(\text{Alert} \mid \text{Legitimate}) = 1 - 0.99 = 0.01$
+**The arithmetic.** Out of 1,000 people, 1 is sick and tests positive; of the 999 healthy people, 5% (about 50) also test positive. A positive result is therefore one of about 51 positives, of which 1 is sick: 1/51, 1.96%. The program in Workflow 1 prints exactly this (0.0196, with 1 sick and 50.0 healthy among the positives).
 
-The platform team implemented an automated policy: any transaction receiving an `Alert` was blocked instantly, and the customer's account was frozen.
+**What to take from it.**
 
-#### The Mathematical Trap
-Let us compute the total probability of an alert firing across all transactions:
-$$P(\text{Alert}) = P(\text{Alert} \mid \text{Fraud}) P(\text{Fraud}) + P(\text{Alert} \mid \text{Legitimate}) P(\text{Legitimate})$$
-$$P(\text{Alert}) = (0.99 \times 0.001) + (0.01 \times 0.999) = 0.00099 + 0.00999 = 0.01098$$
-
-Notice that out of 100,000 transactions:
-- True Positives (Alerted & Fraud): $100{,}000 \times 0.00099 = 99 \text{ transactions}$
-- False Positives (Alerted & Legitimate): $100{,}000 \times 0.00999 = 999 \text{ transactions}$
-
-Now apply Bayes' Theorem to find the **Precision (Posterior Probability of Fraud)**:
-
-$$P(\text{Fraud} \mid \text{Alert}) = \frac{P(\text{Alert} \mid \text{Fraud}) P(\text{Fraud})}{P(\text{Alert})} = \frac{0.00099}{0.01098} \approx \mathbf{0.09016} \implies \mathbf{9.02\%}$$
-
-**Step 1a: Fraudulent Transactions (0.1% of 100,000)**
-
-```mermaid
-flowchart LR
-    FRAUD["100 Fraudulent<br/>Transactions (0.1%)"] -->|"99% TPR"| TP["99 True Positives<br/>(Correctly Flagged)"]
-    FRAUD -->|"1% FNR"| FN["1 False Negative<br/>(Missed Fraud)"]
-```
-
-**Step 1b: Legitimate Transactions (99.9% of 100,000)**
-
-```mermaid
-flowchart LR
-    LEGIT["99,900 Legitimate<br/>Transactions (99.9%)"] -->|"1% FPR"| FP["999 False Positives<br/>(INCORRECTLY FLAGGED)"]
-    LEGIT -->|"99% TNR"| TN["98,901 True Negatives<br/>(Clean)"]
-```
-
-**Step 2: Alert Aggregation & Precision**
-
-```mermaid
-flowchart TD
-    TP["99 True Positives"] --> ALERTS["Total Alerts<br/>99 + 999 = 1,098"]
-    FP["999 False Positives"] --> ALERTS
-    ALERTS --> PRECISION["Precision = 99 / 1,098 = 9.02%<br/>(91% False Alarms)"]
-```
-
-#### Production Consequences
-Because precision was only $9.02\%$:
-- For every 1 true criminal caught, the system falsely accused and blocked **10 innocent, high-value customers**.
-- Over 999 legitimate transactions were aborted every day, triggering \$500,000+ in blocked customer funds.
-- Overwhelmed support desks failed to respond within customer SLAs, causing a 14% month-over-month surge in account cancellations.
-
-#### The Architectural Solution
-1. **Tiered Interventions instead of Hard Blocks:**
-   - Score $\in [0.99, 1.0]$: Hard block ($P(\text{Fraud} \mid \text{Alert}) > 0.85$).
-   - Score $\in [0.90, 0.99)$: Soft step-up authentication (SMS 2FA / push confirmation).
-   - Score $< 0.90$: Allow with post-transaction asynchronous anomaly analysis.
-2. **Prior-Adjusted Decision Thresholds (Cost-Sensitive Matrix):**
-   Bayesian decision theory requires balancing the expected cost of a False Positive (customer friction: $C_{\text{FP}} = \$50$) versus a False Negative (chargeback loss: $C_{\text{FN}} = \$200$). An alert should be triggered only when:
-   $$\frac{P(\text{Fraud} \mid \mathbf{x})}{P(\text{Legitimate} \mid \mathbf{x})} > \frac{C_{\text{FP}}}{C_{\text{FN}}}$$
+- Counting people ("1 sick and 50 healthy") is easier to get right than multiplying percentages. When you must explain a result to someone, say it in counts.
+- Knowing sensitivity and specificity is not enough: the base rate belongs in the same sentence. A model card that reports recall and false positive rate and not the population it will see is incomplete.
+- The result is a property of the population, not of the test. The same test, used where the condition is common (the tumour data, 37.3%), is right 87% of the time; where it is rare, 1%.
 
 ---
 
-## 4. Hands-on Implementation from Scratch
+## 4. Practical Hands-On Verification Workflows (Python 3.13, NumPy 2.5, SciPy, scikit-learn 1.10)
 
-We implement two core probabilistic systems in pure NumPy:
-1. **A Sequential Bayesian Update Simulator** using conjugate Beta-Binomial distributions, tracking posterior density evolution and credible intervals as evidence streams in.
-2. **A Multivariate Gaussian Sampling and Geometry Engine**, sampling correlated high-dimensional vectors via Cholesky decomposition and computing empirical Mahalanobis distance contours against theoretical $\chi^2$ distributions.
+These run locally with the real libraries; the lesson shows the captured output.
 
-### Executable Python Implementation
+### Workflow 1: The 1978 Question, Then the Same Arithmetic With Uncertainty
+
+The first lines recompute the Harvard question. The rest takes test A, builds exact 95% intervals (Clopper-Pearson) for its sensitivity and specificity from the counts 193/212 and 327/357, and carries them through Bayes' rule to see how far the posterior can move. Then it does the same by simulation: draw the two rates from their Beta posteriors and look at the spread of the answer at a base rate of 0.001.
+
+```python
+"""Workflow 1: the question doctors were asked in 1978, then the same arithmetic on real tumour measurements, with the uncertainty of the
+test's own sensitivity and specificity carried through to the answer."""
+import numpy as np
+from scipy.stats import beta
+from sklearn.datasets import load_breast_cancer
+
+# Casscells, Schoenberger and Graboys (1978): prevalence 1 in 1,000, false positive rate 5%, and (the usual reading) every sick person tests positive
+prev, fpr, sens = 0.001, 0.05, 1.0
+print("== the 1978 question ==")
+print(f"P(sick | positive) = {sens * prev / (sens * prev + fpr * (1 - prev)):.4f}")
+print(f"per 1,000 people: {1000 * prev * sens:.0f} sick and positive, {1000 * (1 - prev) * fpr:.1f} healthy and positive")
+
+data = load_breast_cancer()
+X, y = data.data, (data.target == 0).astype(int)
+names = list(data.feature_names)
+test = X[:, names.index("mean concave points")] >= 0.05
+tp, fn = int((test & (y == 1)).sum()), int((~test & (y == 1)).sum())
+tn, fp = int((~test & (y == 0)).sum()), int((test & (y == 0)).sum())
+print()
+print("== test A on the 569 tumours ==")
+print(f"tp {tp}, fn {fn}, tn {tn}, fp {fp}")
+
+
+def clopper_pearson(k, n, level=0.95):
+    a = (1 - level) / 2
+    lo = 0.0 if k == 0 else beta.ppf(a, k, n - k + 1)
+    hi = 1.0 if k == n else beta.ppf(1 - a, k + 1, n - k)
+    return lo, hi
+
+
+s_lo, s_hi = clopper_pearson(tp, tp + fn)
+c_lo, c_hi = clopper_pearson(tn, tn + fp)
+s, c = tp / (tp + fn), tn / (tn + fp)
+print(f"sensitivity {s:.3f} (95% interval {s_lo:.3f} to {s_hi:.3f}); specificity {c:.3f} (95% interval {c_lo:.3f} to {c_hi:.3f})")
+
+
+def ppv(base, se, sp):
+    return se * base / (se * base + (1 - sp) * (1 - base))
+
+
+print()
+print(f"{'base rate':>10} {'posterior':>10} {'worst case':>11} {'best case':>10}")
+for base in (0.373, 0.05, 0.01, 0.001):
+    print(f"{base:>10.3f} {ppv(base, s, c):>10.4f} {ppv(base, s_lo, c_lo):>11.4f} {ppv(base, s_hi, c_hi):>10.4f}")
+
+# the same answer by simulation: draw sensitivity and specificity from their Beta posteriors (uniform prior)
+rng = np.random.default_rng(0)
+se_draw = rng.beta(tp + 1, fn + 1, 20_000)
+sp_draw = rng.beta(tn + 1, fp + 1, 20_000)
+post = ppv(0.001, se_draw, sp_draw)
+print()
+print(f"base rate 0.001, 20,000 draws: median {np.median(post):.4f}, 2.5% to 97.5% = {np.percentile(post, 2.5):.4f} to {np.percentile(post, 97.5):.4f}")
+```
+
+Observed output:
+
+```text
+== the 1978 question ==
+P(sick | positive) = 0.0196
+per 1,000 people: 1 sick and positive, 50.0 healthy and positive
+
+== test A on the 569 tumours ==
+tp 193, fn 19, tn 327, fp 30
+sensitivity 0.910 (95% interval 0.864 to 0.945); specificity 0.916 (95% interval 0.882 to 0.943)
+
+ base rate  posterior  worst case  best case
+     0.373     0.8657      0.8135     0.9074
+     0.050     0.3631      0.2784     0.4642
+     0.010     0.0986      0.0689     0.1426
+     0.001     0.0107      0.0073     0.0162
+
+base rate 0.001, 20,000 draws: median 0.0105, 2.5% to 97.5% = 0.0076 to 0.0151
+```
+
+The sensitivity is 0.910 (interval 0.864 to 0.945) and the specificity 0.916 (0.882 to 0.943). At a base rate of 0.001, the posterior is 0.0107, and within the intervals it can be anywhere from 0.0073 to 0.0162; the simulation gives a 95% range of 0.0076 to 0.0151. The conclusion (a positive result is still about 1 in 100) does not depend on which end is true. At the data's own rate the posterior, 0.8657, is better known (0.8135 to 0.9074), because the sick are common and sensitivity and specificity matter less there.
+
+### Workflow 2: Sequential Beta-Binomial Updating and the Multivariate Gaussian
+
+This is the pure NumPy program of the earlier version of this lesson, run again. Part 1 updates a Beta prior as batches of Bernoulli trials arrive and compares it with the maximum-likelihood rate. Part 2 samples a correlated Gaussian through a Cholesky factor and checks the share inside 1, 2 and 3 "sigma" Mahalanobis ellipses against the chi-square value. The earlier version printed a different "verified" output that this code does not reproduce (its random draws, and the sign of an eigenvector, differ); the output below is the real one. An eigenvector's sign is arbitrary, so the angle is now taken modulo 180 degrees.
 
 ```python
 """Sequential Bayesian Conjugate Updating and Multivariate Gaussian Geometry.
@@ -511,9 +685,10 @@ if __name__ == "__main__":
     theoretical_corr = Sigma[0, 1] / np.sqrt(Sigma[0, 0] * Sigma[1, 1])
 
     # Compute orientation of principal axis
+    # An eigenvector's sign is arbitrary, so the angle is taken modulo 180 degrees
     angle_deg = np.degrees(
         np.arctan2(engine.eigvecs[1, 1], engine.eigvecs[0, 1])
-    )
+    ) % 180
 
     print(f"Theoretical Mean Vector   : {mu}")
     print(f"Theoretical Covariance    :\n{Sigma}")
@@ -561,10 +736,9 @@ if __name__ == "__main__":
     )
 ```
 
-### Verified Terminal Output
+Observed output:
 
 ```text
-# Output:
 ================================================================================
 PART 1: SEQUENTIAL BAYESIAN BETA-BINOMIAL UPDATING
 ================================================================================
@@ -576,11 +750,11 @@ Streaming Observation Milestones:
 ---------------------------------------------------------------------------
 Milestone    | New Hits   | Cumul Hits   | MLE Rate   | Bayes Post   | Post Std  
 ---------------------------------------------------------------------------
-After    5 trials | 4          | 4            | 0.8000     | 0.5000       | 0.1387    
-After   20 trials | 7          | 11           | 0.5500     | 0.4815       | 0.0944    
-After   50 trials | 18         | 29           | 0.5800     | 0.5439       | 0.0654    
-After  200 trials | 100        | 129          | 0.6450     | 0.6329       | 0.0334    
-After 1000 trials | 515        | 644          | 0.6440     | 0.6415       | 0.0151    
+After    5 trials | 2          | 2            | 0.4000     | 0.3333       | 0.1307    
+After   20 trials | 10         | 12           | 0.6000     | 0.5185       | 0.0944    
+After   50 trials | 17         | 29           | 0.5800     | 0.5439       | 0.0654    
+After  200 trials | 96         | 125          | 0.6250     | 0.6135       | 0.0338    
+After 1000 trials | 492        | 617          | 0.6170     | 0.6147       | 0.0153    
 
 ================================================================================
 PART 2: MULTIVARIATE GAUSSIAN SAMPLING & GEOMETRY
@@ -590,83 +764,156 @@ Theoretical Covariance    :
 [[4.  2.5]
  [2.5 3. ]]
 Eigenvalues (Curvature)   : [0.95049024 6.04950976]
-Principal Axis Direction  : [0.77287966 0.63455122]
+Principal Axis Direction  : [-0.77334214 -0.63398891]
 Ellipse Orientation Angle : 39.35 degrees
 Theoretical Pearson Corr  : 0.7217
 
 Monte Carlo Verification (N = 100,000 samples):
-  Sample Mean Vector      : [1.9971, 5.0027]
+  Sample Mean Vector      : [1.9956, 4.9981]
   Sample Covariance Matrix:
-[[4.00818701 2.51819566]
- [2.51819566 3.02384255]]
-  Sample Pearson Corr     : 0.7233
+[[3.98991151 2.48891712]
+ [2.48891712 3.00958436]]
+  Sample Pearson Corr     : 0.7182
 
 Confidence Ellipsoid Probability Coverage:
-  1-Sigma (d^2 <= 1): Observed = 39.31% | Theoretical = 39.35%
-  2-Sigma (d^2 <= 4): Observed = 86.38% | Theoretical = 86.47%
-  3-Sigma (d^2 <= 9): Observed = 98.86% | Theoretical = 98.89%
+  1-Sigma (d^2 <= 1): Observed = 39.27% | Theoretical = 39.35%
+  2-Sigma (d^2 <= 4): Observed = 86.27% | Theoretical = 86.47%
+  3-Sigma (d^2 <= 9): Observed = 98.89% | Theoretical = 98.89%
 ```
 
----
+Part 1: the prior Beta(2, 5) has mean 0.2857. After 5 trials with 2 hits the posterior mean is 0.3333 against a maximum-likelihood rate of 0.4000, and after 1,000 trials (617 hits) the two are 0.6147 and 0.6170: the prior's pull fades as data arrives. Part 2: the share of 100,000 samples inside the 2-sigma ellipse is 86.27% against the theoretical 86.47%.
 
-## 5. Common Pitfalls & Anti-Patterns
+### Workflow 3: Zero Correlation Is Not Independence
 
-### Anti-Pattern 1: The Base Rate Fallacy in Classifier Thresholding
-
-```python
-# DANGEROUS: Using a default 0.5 probability threshold regardless of prevalence
-# In a 1-in-10,000 fraud regime, model predictions of p = 0.6 still yield >90% false positives!
-is_fraud = model.predict_proba(x)[:, 1] > 0.5
-
-# PRODUCTION ROBUST: Threshold adjusted via Bayesian Decision Theory & Cost Matrix
-# Let C_fp = Cost of False Positive ($50 friction), C_fn = Cost of False Negative ($500 fraud loss)
-# Bayes-optimal threshold tau = C_fp / (C_fp + C_fn) = 50 / 550 = 0.0909
-cost_optimal_threshold = 50.0 / (50.0 + 500.0)
-is_actionable_fraud = model.predict_proba(x)[:, 1] > cost_optimal_threshold
-```
-
----
-
-### Anti-Pattern 2: Assuming Zero Covariance Guarantees Independence
+A deterministic relation, y = x squared, has a correlation of about zero with x; mutual information, which sees any dependence, does not.
 
 ```python
-# DANGEROUS: Eliminating features or assuming safety based purely on correlation
+"""Zero correlation is not independence: y = x squared is fully determined by x, yet its Pearson correlation with x is about zero."""
 import numpy as np
-
-x = np.random.uniform(-1, 1, size=10000)
-y = x**2  # Deterministic non-linear dependency!
-corr = np.corrcoef(x, y)[0, 1]
-print(f"Correlation: {corr:.4f}")  # ~0.0000
-
-# WRONG DEDUCTION: "Because correlation is zero, x and y are independent"
-# PRODUCTION ROBUST: Test for non-linear dependency using Mutual Information
 from sklearn.feature_selection import mutual_info_regression
 
-mi = mutual_info_regression(x.reshape(-1, 1), y)[0]
-print(f"Mutual Information: {mi:.4f}")  # Large positive value! Confirms strong dependency.
+rng = np.random.default_rng(0)
+x = rng.uniform(-1, 1, size=10_000)
+y = x ** 2
+print(f"Pearson correlation of x and x^2: {np.corrcoef(x, y)[0, 1]:.4f}")
+print(f"mutual information (nats): {mutual_info_regression(x.reshape(-1, 1), y, random_state=0)[0]:.4f}")
+z = rng.uniform(-1, 1, size=10_000)
+print(f"mutual information with an unrelated column: {mutual_info_regression(x.reshape(-1, 1), z, random_state=0)[0]:.4f}")
 ```
+
+Observed output:
+
+```text
+Pearson correlation of x and x^2: -0.0098
+mutual information (nats): 6.5746
+mutual information with an unrelated column: 0.0030
+```
+
+The Pearson correlation of x and x squared is -0.0098, while the mutual information estimate is 6.5746 nats against 0.0030 for an unrelated column. The size of the first number is a property of the nearest-neighbour estimator on a perfectly deterministic relation, not a meaningful quantity; what matters is that it is far above the value for the unrelated column.
 
 ---
 
-### Anti-Pattern 3: Inverting Ill-Conditioned Covariance Matrices Without Jitter
+## 5. Exercises and Independent Challenge
+
+### Practical Exercises
+
+All use the tumour counts of the first program (tests A, B, C; 212 malignant, 357 benign). The program below the answers computes them.
+
+1. A negative result on test A: what is the chance the tumour is malignant at base rates of 37.3%, 5% and 0.1%?
+2. At what base rate does one positive A give a posterior of exactly 50%?
+3. A positive and B negative, at a base rate of 5%: what is the posterior, and how many tumours is it based on?
+4. All three tests positive: why is the counted posterior 1, and what would you do about it?
+5. A spam filter catches 98% of spam and wrongly flags 1% of good mail. Spam is 2% of the mail. What share of flagged mail is spam?
+
+<details><summary>Answers</summary>
+
+1. 0.05501 at 37.3%, 0.00512 at 5% and 0.00010 at 0.1%. A negative result removes most of the risk but at 37.3% not all of it.
+2. The likelihood ratio is 10.83, so the base rate where the posterior odds are 1 to 1 is 1/(1 + 10.83) = **0.0845**: below about 8.5%, a positive A is more likely wrong than right.
+3. 16 malignant and 23 benign tumours had this pattern; the posterior is **0.0581**. Only 39 tumours stand behind the number.
+4. 117 malignant and 0 benign tumours had this pattern, so the ratio is infinite. A sample of 357 benign tumours does not prove none can look like this. Adding half a tumour to each count gives a ratio of 395.0 and, at a base rate of 0.001, a posterior of 0.2833: far from certain.
+5. Per 1,000 messages: 20 spam, 19.6 caught; 980 good, 9.8 wrongly flagged. Flagged mail is spam with probability 19.6/(19.6 + 9.8) = **0.667**, from 0.98 x 0.02 / (0.98 x 0.02 + 0.01 x 0.98).
+
+</details>
 
 ```python
-# DANGEROUS: Direct inversion of sample covariance matrix
-# Prone to singular matrix crash or extreme numerical instability when N < d or collinear features exist
-Sigma_inv = np.linalg.inv(sample_cov)
+"""Answers to the exercises, computed from the counts of the lesson (Wisconsin breast-cancer data, tests A, B, C as in the first program)."""
+MAL, BEN = 212, 357
+CELLS = {"111": (117, 0), "110": (60, 7), "101": (11, 3), "100": (5, 20), "011": (10, 6), "010": (4, 24), "001": (4, 74), "000": (1, 223)}
 
-# PRODUCTION ROBUST: Tikhonov Regularization (diagonal jitter) + Cholesky solve
-def robust_mahalanobis_solve(X_diff, Sigma, jitter=1e-6):
-    Sigma_reg = Sigma + jitter * np.eye(Sigma.shape[0])
-    L = np.linalg.cholesky(Sigma_reg)
-    # Solve L @ Y = X_diff.T, then norm(Y)^2
-    Y = np.linalg.solve(L, X_diff.T)
-    return np.sum(Y**2, axis=0)
+
+def match(pattern):
+    """pattern like '1?0': a 1 or 0 must match, ? means that test was not run. Returns (malignant, benign)."""
+    m = b = 0
+    for key, (cm, cb) in CELLS.items():
+        if all(p == "?" or p == k for p, k in zip(pattern, key)):
+            m += cm
+            b += cb
+    return m, b
+
+
+def posterior(pattern, rate):
+    m, b = match(pattern)
+    odds = rate / (1 - rate) * (m / MAL) / (b / BEN)
+    return odds / (1 + odds)
+
+
+print("Exercise 1: P(malignant | A negative)")
+for rate in (0.373, 0.05, 0.001):
+    print(f"  base rate {rate}: {posterior('0??', rate):.5f}")
+
+print("Exercise 2: base rate at which one positive A gives a 50% posterior")
+m, b = match("1??")
+lr = (m / MAL) / (b / BEN)
+print(f"  likelihood ratio {lr:.2f}, so prior odds 1/{lr:.2f}, base rate {1 / (1 + lr):.4f}")
+
+print("Exercise 3: A positive and B negative, at base rate 0.05")
+m, b = match("10?")
+print(f"  {m} malignant and {b} benign tumours had this pattern; posterior {posterior('10?', 0.05):.4f}")
+
+print("Exercise 4: all three positive")
+m, b = match("111")
+print(f"  {m} malignant, {b} benign; counted ratio is infinite, so the counted posterior is 1.0000 at any base rate")
+smoothed = ((m + 0.5) / (MAL + 1)) / ((b + 0.5) / (BEN + 1))
+odds = 0.001 / 0.999 * smoothed
+print(f"  adding half a tumour to each count gives a ratio of {smoothed:.1f}, and at base rate 0.001 a posterior of {odds / (1 + odds):.4f}")
+
+print("Exercise 5: spam filter, 98% caught, 1% of good mail flagged, 2% of mail is spam")
+spam, good = 1000 * 0.02, 1000 * 0.98
+caught, wrong = spam * 0.98, good * 0.01
+print(f"  per 1,000 messages: {caught:.1f} spam caught, {wrong:.1f} good mail flagged, share of flagged that is spam {caught / (caught + wrong):.3f}")
+
+print("Checkpoint 1: recall 0.95, false positive rate 0.02, base rate 1 in 1,000")
+share = 0.95 * 0.001 / (0.95 * 0.001 + 0.02 * 0.999)
+print(f"  share of alerts that are real {share:.4f}, about 1 in {1 / share:.0f}")
+print(f"Checkpoint 2: act above 1/(1+10) = {1 / 11:.4f}")
 ```
 
----
+Observed output:
 
-## 6. Self-Check & Exercises
+```text
+Exercise 1: P(malignant | A negative)
+  base rate 0.373: 0.05501
+  base rate 0.05: 0.00512
+  base rate 0.001: 0.00010
+Exercise 2: base rate at which one positive A gives a 50% posterior
+  likelihood ratio 10.83, so prior odds 1/10.83, base rate 0.0845
+Exercise 3: A positive and B negative, at base rate 0.05
+  16 malignant and 23 benign tumours had this pattern; posterior 0.0581
+Exercise 4: all three positive
+  117 malignant, 0 benign; counted ratio is infinite, so the counted posterior is 1.0000 at any base rate
+  adding half a tumour to each count gives a ratio of 395.0, and at base rate 0.001 a posterior of 0.2833
+Exercise 5: spam filter, 98% caught, 1% of good mail flagged, 2% of mail is spam
+  per 1,000 messages: 19.6 spam caught, 9.8 good mail flagged, share of flagged that is spam 0.667
+Checkpoint 1: recall 0.95, false positive rate 0.02, base rate 1 in 1,000
+  share of alerts that are real 0.0454, about 1 in 22
+Checkpoint 2: act above 1/(1+10) = 0.0909
+```
+
+### Independent Challenge
+
+An illustrative scenario (invented for this exercise, not a reported case): a scanner flags a rare condition in 1 of every 50,000 services, with sensitivity 99.5% and a 0.1% false positive rate. Work out the posterior, the false alarms per real detection and the false positive rate needed for 50% precision.
+
+The three drills below do exactly that, then derive the Beta-Binomial update and the conditional Gaussian.
 
 ### Conceptual and Calculation Drills
 
@@ -782,4 +1029,136 @@ Information never increases uncertainty: observing evidence can only reduce or m
 
 ---
 
-[$\leftarrow$ Previous Module](../05-gradient-descent-sgd-momentum-and-adam/README.md) | [Track Overview](../README.md) | [Next Module $\rightarrow$](../07-maximum-likelihood-and-map-estimation/README.md)
+## 6. Common Mistakes and Troubleshooting
+
+| Symptom | Cause | Fix |
+| :--- | :--- | :--- |
+| "The test is 91% accurate, so a positive means 91% likely" | Confusing P(positive given sick) with P(sick given positive) | Use counts: out of 1,000 people, how many positives, and how many of those are sick |
+| A fine model produces a flood of false alarms in production | The deployed base rate is far below the one the model was tested on | Recompute precision at the deployment base rate; in this lesson 0.866 at 37.3% became 0.011 at 0.1% |
+| A second test seems to make the model far more certain | Likelihood ratios were multiplied for tests that share information | Count the joint cases, or model the dependence; the product gave 0.9824 against 0.9620 counted |
+| "Correlation is zero, so the features are unrelated" | Pearson sees only linear dependence | Check mutual information or plot the pair (correlation -0.0098 for x and x squared) |
+| A pattern with zero cases gives probability exactly 0 or 1 | Estimating from counts with no smoothing | Add a pseudo-count (half a case per cell moved 1.0000 to 0.2833) |
+| An unstable covariance inverse | Collinear features or fewer samples than dimensions | Add a small diagonal jitter and solve with a Cholesky factor instead of inverting |
+
+---
+
+## 7. Operational Validation Checkpoints and Checkpoint Quiz
+
+<details><summary><strong>Checkpoint 1: Your classifier has 95% recall and a 2% false positive rate. A manager says "so 98% of alerts are real". What do you answer?</strong></summary>
+
+That would hold only if half the cases were positive. Ask for the base rate and compute: with a base rate of 1 in 1,000, about 1 in 22 alerts is real (0.95 x 0.001 against 0.02 x 0.999). Give the number as counts of people.
+
+</details>
+
+<details><summary><strong>Checkpoint 2: You must choose a threshold for a fraud score; the cost of a false alarm is 1 and of a miss is 10. Does the base rate matter?</strong></summary>
+
+Yes. For a calibrated probability p the cost-minimising rule is to act when p is above 1/(1 + 10), about 0.09, but only if the probability reflects the deployment base rate. If the model was trained on balanced data, correct its odds for the real base rate first.
+
+</details>
+
+### Checkpoint Quiz
+
+1. State Bayes' theorem in odds form.
+2. Why does the same test give a posterior of 0.866 in one population and 0.011 in another?
+3. When is it valid to multiply the likelihood ratios of two tests?
+4. Does zero correlation between two variables mean they are independent? When is it true?
+5. A Beta(2, 5) prior is updated with 2 hits in 5 trials. What is the posterior?
+
+<details><summary>Answers</summary>
+
+1. Posterior odds = prior odds x likelihood ratio, where the ratio is P(result given sick) / P(result given healthy).
+2. The base rate differs (37.3% against 0.1%). Sensitivity and specificity are the same, so the likelihood ratio (10.83) is the same, but it multiplies very different prior odds.
+3. When the tests are independent given the diagnosis (conditionally independent). Here it was not exactly true for A with B (0.9824 against 0.9620) or A with C (0.9488 against 0.9771).
+4. No: y = x squared has a correlation near zero (-0.0098). Zero correlation implies independence only for jointly Gaussian variables.
+5. Beta(2 + 2, 5 + 3) = Beta(4, 8), with mean 4/12 = 0.3333, as in Workflow 2.
+
+</details>
+
+---
+
+## 8. Interview Practice
+
+> [!interview]
+> A fraud model has 99% recall and a 1% false positive rate. Fraud is 0.1% of transactions. What fraction of its alerts are fraud, and what do you do about it?
+
+<details><summary>What a strong answer covers</summary>
+
+- Per 100,000 transactions: 100 fraud, 99 caught; 99,900 legitimate, 999 false alarms; precision 99/1,098, about 9%.
+- The base rate decides precision; recall and false positive rate do not.
+- Do not block on every alert: tier the response by score (step-up check, review queue, block), and choose the threshold from the costs of a miss and a false alarm.
+- Measure precision at the production base rate, and monitor the base rate itself.
+
+</details>
+
+> [!interview]
+> Two features each "predict" the label. You multiply their likelihood ratios in a naive Bayes model. When does that go wrong?
+
+<details><summary>What a strong answer covers</summary>
+
+- It assumes the features are independent given the class; correlated features are counted twice, so probabilities are over-confident.
+- The ranking can still be good while the probabilities are wrong: calibrate afterwards (Module 01.06).
+- Show it with a count of the joint cases, as in the tumour example (0.9824 against 0.9620 for two correlated tests, and a gap in the other direction for another pair).
+
+</details>
+
+> [!interview]
+> Derive the posterior of a conversion rate after k conversions in n trials with a Beta(a, b) prior, and say what the prior does.
+
+<details><summary>What a strong answer covers</summary>
+
+- Posterior Beta(a + k, b + n - k), because the Beta prior is conjugate to the binomial likelihood.
+- The prior acts as a + b pseudo-observations: its pull fades as n grows (Workflow 2: posterior mean 0.3333 against maximum likelihood 0.4000 after 5 trials, 0.6147 against 0.6170 after 1,000).
+- This is MAP estimation with a Beta prior: the next module.
+
+</details>
+
+---
+
+## Further Reading and Sources
+
+- [Manrai, Bhatia, Strymish, Kohane and Jain, "Medicine's Uncomfortable Relationship With Math: Calculating Positive Predictive Value", JAMA Internal Medicine 2014](https://pmc.ncbi.nlm.nih.gov/articles/PMC4955674) — the 61-person replication and the figures for the 1978 study quoted above.
+- [Casscells, Schoenberger and Graboys, "Interpretation by Physicians of Clinical Laboratory Results", New England Journal of Medicine 299:999-1001 (1978)](https://pubmed.ncbi.nlm.nih.gov/692627/) — the original question (the full text is behind a paywall; the abstract page lists the citation).
+- [Wikipedia: Bayes' theorem](https://en.wikipedia.org/wiki/Bayes%27_theorem) and [Base rate fallacy](https://en.wikipedia.org/wiki/Base_rate_fallacy) — the odds form and the standard examples.
+- [UCI: Breast Cancer Wisconsin (Diagnostic)](https://archive.ics.uci.edu/dataset/17/breast+cancer+wisconsin+diagnostic) — the data and its creators; it ships in scikit-learn as `load_breast_cancer` ([toy datasets](https://scikit-learn.org/stable/datasets/toy_dataset.html)).
+- [SciPy: `scipy.stats.beta`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.beta.html) — the Beta distribution used for the intervals of Workflow 1.
+- [scikit-learn: `mutual_info_regression`](https://scikit-learn.org/stable/modules/generated/sklearn.feature_selection.mutual_info_regression.html) — the estimator of Workflow 3.
+
+---
+
+## Cheat Sheet
+
+> [!cheatsheet] Probability and Bayes' theorem
+> ### The moves
+> - Posterior odds = prior odds x likelihood ratio.
+> - Likelihood ratio of a positive = sensitivity / (1 - specificity).
+> - Say it in counts: out of 1,000 people, how many positives, how many sick.
+> - `scipy.stats.beta.ppf` gives exact intervals for a rate from k out of n.
+> - `rng.beta(k + 1, n - k + 1, size)` draws a rate from its posterior (uniform prior).
+> - Beta(a, b) prior plus k hits in n trials gives Beta(a + k, b + n - k).
+>
+> ### Decide
+> - Ask for the base rate before judging any test result.
+> - Multiply likelihood ratios only if the tests are independent given the diagnosis.
+> - Zero cases in a cell: add a pseudo-count before computing a ratio.
+> - Zero correlation: check mutual information before dropping a feature.
+>
+> ### Numbers worth remembering
+> - Test A: sensitivity 0.910, specificity 0.916, likelihood ratio 10.83.
+> - Posterior after one positive A: 0.866 at 37.3%, 0.363 at 5%, 0.099 at 1%, 0.011 at 0.1%.
+> - A positive A is right at least half the time only above a base rate of 0.0845.
+> - 1978 question: correct answer 0.0196; 11 of 60 got it, 14 of 61 in 2014.
+>
+> ### Traps
+> - Product of ratios 0.9824 against counted 0.9620 for A and B.
+> - A pattern with 0 benign cases gave a posterior of exactly 1.0000.
+> - Correlation of x and x squared: -0.0098.
+>
+> ### Before you ship
+> - [ ] Precision recomputed at the deployment base rate.
+> - [ ] Sensitivity and specificity reported with intervals.
+> - [ ] Dependence between combined tests checked by counting.
+> - [ ] Responses tiered by score, not one hard block.
+
+## Next
+
+Continue to **[Module 07: Maximum Likelihood (MLE) and Maximum A Posteriori (MAP) Estimation](../07-maximum-likelihood-and-map-estimation/README.md)**, where the Beta prior of Workflow 2 becomes the regulariser of a model.
