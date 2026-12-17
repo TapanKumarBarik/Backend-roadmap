@@ -1,808 +1,776 @@
 # Module 01: Norms, Dot Products, Projections, and Cosine Similarity
 
-> **Prerequisites:** [Track 02, Module 00: Vectors, Matrices, and Linear Transformations](../00-vectors-matrices-and-linear-transformations/README.md). Basic multivariable vector algebra and NumPy array broadcasting.  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** Backend engineers and machine learning practitioners building search retrieval engines, recommendation systems, embedding pipelines, or custom loss functions who need rigorous mathematical foundations for vector geometry, distance metrics, and numerical stability.
+> **Prerequisites:** [Track 02, Module 00: Vectors, Matrices, and Linear Transformations](../00-vectors-matrices-and-linear-transformations/README.md). Basic vector algebra and NumPy broadcasting.  
+> **Estimated Time:** 100-120 minutes with the lab and the programs  
+> **Target Audience:** Engineers and practitioners who build search, recommendation, embedding or nearest-neighbour systems, or write loss functions, and need to know which vector measure fits which job
 
 > [!TIP]
-> **The Golden Rule of Vector Metrics:** Never treat distance metrics as interchangeable plug-in hyperparameters: select $L_1$, $L_2$, or cosine similarity based on whether coordinate scale conveys physical magnitude or arbitrary token frequency, and always enforce an explicit $\epsilon$-guard when normalizing vectors or computing projections. In high-dimensional spaces ($d > 50$), raw Euclidean distance suffers from distance concentration where the ratio of distance spread to minimum distance collapses toward zero, while unnormalized dot products allow frequent, high-magnitude entities to dominate top-$k$ nearest neighbors; dividing by an unguarded zero or subnormal norm triggers silent `NaN` cascades that poison downstream rankers, search indexes, and microservice connection pools.
+> **The Golden Rule of Vector Measures:** A distance and a similarity answer different questions. **Euclidean distance** asks how far apart two points are, so it reacts to length; **cosine similarity** asks whether two vectors point the same way, so it ignores length; the **dot product** rewards both. Choose from what the length of your vectors *means* (a size, or an arbitrary scale), **normalize** once if it means nothing, guard every division by a length that can be zero, and expect nearest-neighbour search to lose contrast as the number of dimensions grows.
 
 ---
 
 ## Why This Matters
 
-Almost every modern information retrieval, retrieval-augmented generation (RAG), and recommendation system relies on scoring vector similarity. In modern deep learning, neural networks map complex entities—text passages, customer purchase histories, images, audio—into dense geometric vectors called embeddings. Whether a user receives relevant recommendations or an e-commerce platform crashes depends entirely on how those vectors are measured against each other.
+Almost every retrieval, recommendation and nearest-neighbour system ends in the same step: score a query vector against many stored vectors and keep the best few. Which score you choose decides what "best" means. A catalogue photo and a dim phone photo of the same product have the same pattern and different brightness; two documents about the same topic have the same words in different amounts. Whether a system calls them alike depends on whether it measures a distance, an angle or a dot product.
 
-In November 2021, an e-commerce platform experienced a catastrophic retrieval outage during a flash sale. The retrieval engine used a two-tower deep neural network serving 10 million product embeddings through an approximate nearest-neighbor (ANN) index. During catalog ingestion, an ETL edge-case produced zero vectors (`[0.0, 0.0, ..., 0.0]`) for 14,200 cold-start products with missing descriptions. When the serving engine computed batch cosine similarity between incoming user query vectors and product embeddings:
+A second problem arrives with the dimensions. In 1999 Beyer, Goldstein, Ramakrishnan and Shaft published "When Is 'Nearest Neighbor' Meaningful?", showing that under a broad set of conditions, as the number of dimensions grows, the distance to the nearest point approaches the distance to the farthest one: asking for the nearest neighbour stops being a sharp question. Two years later Aggarwal, Hinneburg and Keim examined the same problem from the point of view of the distance measure used. Section 5 measures it, on simulated points and on real handwritten digits.
 
-$$\text{Cosine Similarity}(\mathbf{u}, \mathbf{v}) = \frac{\mathbf{u}^\top \mathbf{v}}{\|\mathbf{u}\|_2 \|\mathbf{v}\|_2}$$
-
-The denominator for zero vectors evaluated to `0.0`. In standard IEEE 754 floating-point arithmetic, computing `0.0 / 0.0` yields `NaN` (Not a Number). The vector search library used a quickselect-based top-$k$ heap. Under IEEE 754 rules, every comparison involving `NaN` (`NaN < x`, `NaN > x`, `NaN == x`) evaluates to `false`. This violated the strict weak ordering contract of the sorting algorithm, causing undefined memory traversal and sorting `NaN` items directly to the top rank. 
-
-The serving layer passed these `NaN` recommendations to downstream pricing and ad-scoring microservices. The scoring layers threw unhandled serialization exceptions, triggering an automated retry loop. Within 90 seconds, client retries caused a thundering herd that exhausted backend thread pools. The service remained degraded for 42 minutes, causing an estimated \$1.8M in lost sales. A single numerical stability guard—$\max(\|\mathbf{v}\|_2, \epsilon)$—would have prevented the entire collapse.
-
-Beyond production bugs, understanding vector geometry determines model quality. When engineers naively migrate a k-nearest-neighbors (kNN) search from 32-dimensional image features to 1536-dimensional text embeddings using Euclidean distance, retrieval quality degrades toward random selection. This degradation is not a software bug; it is a fundamental mathematical theorem known as the **curse of dimensionality** (distance concentration). This module establishes the rigorous mathematical foundation, geometric intuition, and production implementations required to build bulletproof vector systems.
+This module builds the toolbox from three real flowers: norms, the dot product, projections, cosine and its relation to Euclidean distance, and the two numerical traps that turn a correct formula into a wrong ranking.
 
 ---
 
-## 1. Architectural Mental Model
+## Build It Up: From Three Flowers to 22,350 Comparisons
 
-To build intuition for vector operations, we must distinguish between two fundamental geometric properties of any vector: **magnitude** (how much energy or scale it holds) and **orientation** (where it points in the space).
+### By Hand: Three Flowers, Three Questions
 
-**Part 1a: Magnitude (Norms)**
+Real data: Fisher's iris measurements (1936), the 150 flowers of the UCI repository's iris data set as bundled with scikit-learn. Each flower is a vector of four lengths in cm: sepal length, sepal width, petal length, petal width. Three of them, the first of each species:
 
-```mermaid
-flowchart TD
-    L1["L1 Norm (Manhattan):<br/>Sum of |x_i| along grid axes"] ~~~ L2["L2 Norm (Euclidean):<br/>Straight-line distance"]
-    L2 ~~~ Linf["L-infinity Norm (Chebyshev):<br/>Max single coordinate"]
-```
+| Flower | Sepal length | Sepal width | Petal length | Petal width |
+| :--- | ---: | ---: | ---: | ---: |
+| setosa | 5.1 | 3.5 | 1.4 | 0.2 |
+| versicolor | 7.0 | 3.2 | 4.7 | 1.4 |
+| virginica | 6.3 | 3.3 | 6.0 | 2.5 |
 
-**Part 1b: Orientation & Alignment**
+1. Find the $L_1$, $L_2$ and $L_\infty$ norms of the versicolor.
+2. Find the dot product, the cosine of the angle and the Euclidean distance for the pair versicolor and virginica, and for the pair versicolor and setosa. (Cosine is the dot product divided by the two lengths.)
+3. Now double every measurement of the setosa (a flower of the same shape and twice the size). What happens to its cosine with the versicolor, and to its distance from the versicolor?
 
-```mermaid
-flowchart TD
-    DotProd["Dot Product (Inner Product): Alignment weighted by magnitude"]
-    CosSim["Cosine Similarity: Pure angle on unit hypersphere"]
-```
+**Pause here.** On paper, before you open the answer.
 
-**Part 2: Vector Retrieval Pipeline — Encoding & Normalization**
+<details><summary>Check your answer</summary>
 
-```mermaid
-flowchart TD
-    Raw["Raw Entity / Text Passage"] --> Tower["Encoder Tower (Transformer / DNN)"]
-    Tower --> Embed["Raw Embedding: u in R^d"]
-    Embed --> NormGuard["L2 Norm Guard: u / max(||u||, eps)"]
-    NormGuard -.->|"Guards against"| ZeroFail["Zero-Vector NaN Crash"]
-```
+1. $L_1 = 7.0 + 3.2 + 4.7 + 1.4 = 16.3$; $L_2 = \sqrt{49 + 10.24 + 22.09 + 1.96} = \sqrt{83.29} = 9.126$; $L_\infty = 7.0$ (the largest entry).
+2. Versicolor and virginica: dot product $7.0 \cdot 6.3 + 3.2 \cdot 3.3 + 4.7 \cdot 6.0 + 1.4 \cdot 2.5 = 86.36$, lengths 9.126 and 9.635 (the virginica's squares add to 92.83), cosine $86.36 / (9.126 \cdot 9.635) = 0.982$, distance $\sqrt{0.49 + 0.01 + 1.69 + 1.21} = 1.844$. Versicolor and setosa: dot product 53.76, cosine 0.928, distance 4.004. So the versicolor is nearer to the virginica by both measures, but note how high both cosines are: every measurement is positive, so all the vectors point into the same corner of the space.
+3. The cosine stays **0.928**: doubling a vector does not change its direction. The distance changes from 4.004 to **5.412**, because the doubled flower moved. A distance reacts to size; a cosine does not.
 
-**Part 3: Vector Retrieval Pipeline — Indexing & MIPS**
+</details>
 
-```mermaid
-flowchart TD
-    UnitVec["Unit Vector: u_hat in S^(d-1)"] --> Index["ANN Index (HNSW / ScaNN / FAISS)"]
-    Index --> Search["Max Inner Product Search (MIPS)"]
-    Search --> TopK["Top-K Retrieved Entities"]
-    Search -.->|"Unit-sphere equivalence"| Equiv["argmin ||u_hat - v_hat||_2<br/>== argmax (u_hat dot v_hat)"]
-```
+### The Slow Way: Measure All 149 Others, for Every Flower
 
-### Magnitude vs. Orientation
+To check how well "nearest" finds the same species, take each of the 150 flowers, measure its distance to the 149 others and keep the nearest: 150 x 149 = **22,350 comparisons** for a table that fits on a page. Written the direct way, a Euclidean comparison takes a square root each time (22,350 of them) and a cosine takes two more to find the two lengths (44,700 square roots), although the length of each flower never changes.
 
-A vector $\mathbf{x} \in \mathbb{R}^d$ is an ordered tuple of $d$ real numbers. We can decompose any non-zero vector into two independent factors:
+### One Change at a Time: Work Out Each Length Once
 
-$$\mathbf{x} = \|\mathbf{x}\| \cdot \hat{\mathbf{x}}$$
-
-where $\|\mathbf{x}\| \in \mathbb{R}^+$ is a scalar measuring **length** (norm), and $\hat{\mathbf{x}} = \frac{\mathbf{x}}{\|\mathbf{x}\|}$ is a **unit vector** living on the surface of a unit hypersphere ($\mathbb{S}^{d-1}$), representing pure **direction**.
-
-In natural language processing and recommendation systems, vector orientation captures semantic meaning (e.g., whether a document is about quantum computing or cooking), while vector magnitude often correlates with token frequency, document length, or model confidence. If a model scores similarity using raw Euclidean distance or unnormalized dot products, longer documents with high token counts will dominate search results solely due to their magnitude.
-
-### The Metric Zoo: How We Measure Distance
-
-Depending on how we constrain movement in vector space, we arrive at different distance metrics:
-1. **Manhattan Distance ($L_1$):** Travel restricted to axis-aligned grid paths (like a taxi in Manhattan). Emphasizes coordinate sparsity.
-2. **Euclidean Distance ($L_2$):** Straight-line ruler distance through space. Rotationally invariant.
-3. **Chebyshev Distance ($L_\infty$):** The maximum difference across any single dimension (like a chess king moving diagonally or orthogonally).
-
-```
-        L1 Norm Ball (p=1)            L2 Norm Ball (p=2)          L_infinity Ball (p=inf)
-              (0, 1)                        (0, 1)                      (0, 1)
-                /\                            __                          ____
-               /  \                        .-'  '-.                      |    |
-              /    \                      /        \                     |    |
-   (-1, 0)   +      +   (1, 0)   (-1, 0) (          ) (1, 0)    (-1, 0) |----+----| (1, 0)
-              \    /                      \        /                     |    |
-               \  /                        '-.__.-'                      |    |
-                \/                          (0, -1)                      |____|
-              (0, -1)                                                   (0, -1)
-          Sharp corners                  Smooth circle                Rigid square
-     (promotes sparse zeros)        (rotationally invariant)     (coordinate bound)
-```
-
-### Projections and Dot Products
-
-The dot product $\mathbf{u}^\top \mathbf{v}$ is an algebraic engine that computes **directional alignment**. When we project vector $\mathbf{u}$ onto vector $\mathbf{v}$, we ask: *"How much of vector $\mathbf{u}$ acts along the direction of $\mathbf{v}$?"*
-- If $\mathbf{u}$ and $\mathbf{v}$ are perpendicular ($90^\circ$), their dot product is zero; neither contains information along the other.
-- If they point in the same direction ($0^\circ$), their dot product is maximized.
-- If they point in opposite directions ($180^\circ$), their dot product is maximally negative.
-
----
-
-## 2. Mathematical Foundation & Geometric Intuition
-
-### 2.1 Formal Axioms of a Vector Norm
-
-Let $V$ be a vector space over the field of real numbers $\mathbb{R}$. A **norm** is a function $\|\cdot\|: V \to [0, \infty)$ that assigns a non-negative real length to each vector, satisfying three fundamental axioms for all $\mathbf{u}, \mathbf{v} \in V$ and all scalars $\alpha \in \mathbb{R}$:
-
-1. **Non-negativity and Definiteness:**
-   $$\|\mathbf{v}\| \ge 0, \quad \text{and} \quad \|\mathbf{v}\| = 0 \iff \mathbf{v} = \mathbf{0}$$
-   A vector has zero length if and only if it is the zero vector.
-2. **Absolute Homogeneity (Scalability):**
-   $$\|\alpha \mathbf{v}\| = |\alpha| \, \|\mathbf{v}\|$$
-   Scaling a vector by $\alpha$ scales its length by the absolute value $|\alpha|$.
-3. **Triangle Inequality (Subadditivity):**
-   $$\|\mathbf{u} + \mathbf{v}\| \le \|\mathbf{u}\| + \|\mathbf{v}\|$$
-   The direct path between two points is the shortest possible path.
-
-Any norm induces a valid distance metric $d(\mathbf{u}, \mathbf{v}) = \|\mathbf{u} - \mathbf{v}\|$, satisfying symmetry, definiteness, and the triangle inequality.
-
-### 2.2 The Family of $L_p$ Norms (Minkowski Norms)
-
-For any real number $p \ge 1$, the **$L_p$ norm** (also called the Minkowski norm) of a vector $\mathbf{x} = [x_1, x_2, \dots, x_d]^\top \in \mathbb{R}^d$ is defined as:
-
-$$\|\mathbf{x}\|_p = \left( \sum_{i=1}^d |x_i|^p \right)^{\frac{1}{p}}$$
-
-Let us analyze the three most critical instances in machine learning:
-
-#### The $L_1$ Norm (Manhattan / Taxicab Norm)
-Setting $p = 1$:
-
-$$\|\mathbf{x}\|_1 = \sum_{i=1}^d |x_i|$$
-
-The $L_1$ norm sums the absolute values of the coordinates. The unit ball $\{\mathbf{x} \in \mathbb{R}^d : \|\mathbf{x}\|_1 \le 1\}$ forms a cross-polytope (a diamond in 2D, an octahedron in 3D). Because the unit ball has sharp corners aligned with the coordinate axes, constraining optimization problems using an $L_1$ penalty (as in Lasso regression) forces solutions to intersect at the axes, driving redundant feature coefficients exactly to zero.
-
-#### The $L_2$ Norm (Euclidean Norm)
-Setting $p = 2$:
-
-$$\|\mathbf{x}\|_2 = \sqrt{\sum_{i=1}^d x_i^2} = \sqrt{\mathbf{x}^\top \mathbf{x}}$$
-
-The $L_2$ norm corresponds to standard Euclidean distance derived from the Pythagorean theorem. Unlike all other $L_p$ norms, the $L_2$ norm is **rotationally invariant**: if $R$ is an orthogonal rotation matrix ($R^\top R = I$), then:
-
-$$\|R\mathbf{x}\|_2 = \sqrt{(R\mathbf{x})^\top (R\mathbf{x})} = \sqrt{\mathbf{x}^\top R^\top R \mathbf{x}} = \sqrt{\mathbf{x}^\top \mathbf{x}} = \|\mathbf{x}\|_2$$
-
-The gradient of the squared $L_2$ norm with respect to $\mathbf{x}$ is smooth and linear everywhere:
-
-$$\nabla_{\mathbf{x}} \left( \frac{1}{2} \|\mathbf{x}\|_2^2 \right) = \mathbf{x}$$
-
-This smooth gradient makes $L_2$ regularization (Weight Decay / Ridge regression) computationally stable for gradient-based optimizers.
-
-#### The $L_\infty$ Norm (Chebyshev / Maximum Norm)
-Taking the limit as $p \to \infty$:
-
-$$\|\mathbf{x}\|_\infty = \lim_{p \to \infty} \left( \sum_{i=1}^d |x_i|^p \right)^{\frac{1}{p}} = \max_{1 \le i \le d} |x_i|$$
-
-*Proof of the limit:* Let $x_{\max} = \max_i |x_i|$. If $x_{\max} = 0$, the vector is zero and the limit holds trivially. For $x_{\max} > 0$:
-
-$$\|\mathbf{x}\|_p = \left( \sum_{i=1}^d |x_i|^p \right)^{1/p} = x_{\max} \left( \sum_{i=1}^d \left( \frac{|x_i|}{x_{\max}} \right)^p \right)^{1/p}$$
-
-Let $k$ be the number of coordinates where $|x_i| = x_{\max}$ ($1 \le k \le d$). As $p \to \infty$, for any coordinate with $|x_i| < x_{\max}$, $(|x_i|/x_{\max})^p \to 0$. Thus:
-
-$$\lim_{p \to \infty} \left( \sum_{i=1}^d \left( \frac{|x_i|}{x_{\max}} \right)^p \right)^{1/p} = \lim_{p \to \infty} k^{1/p} = 1$$
-
-Therefore, $\lim_{p \to \infty} \|\mathbf{x}\|_p = x_{\max} \cdot 1 = \max_i |x_i|$. $\blacksquare$
-
-#### Why $p < 1$ Is Not a True Norm
-When $0 < p < 1$, the function $\|\mathbf{x}\|_p = (\sum_i |x_i|^p)^{1/p}$ fails the triangle inequality. Consider $\mathbf{u} = [1, 0]^\top$ and $\mathbf{v} = [0, 1]^\top$ with $p = 0.5$:
-- $\|\mathbf{u}\|_{0.5} = (1^{0.5} + 0^{0.5})^2 = 1$
-- $\|\mathbf{v}\|_{0.5} = (0^{0.5} + 1^{0.5})^2 = 1$
-- $\mathbf{u} + \mathbf{v} = [1, 1]^\top \implies \|\mathbf{u} + \mathbf{v}\|_{0.5} = (1^{0.5} + 1^{0.5})^2 = (1 + 1)^2 = 4$
-
-Here, $\|\mathbf{u} + \mathbf{v}\|_{0.5} = 4 > \|\mathbf{u}\|_{0.5} + \|\mathbf{v}\|_{0.5} = 2$. The unit ball is concave (inward-curving), making optimization problems non-convex and NP-hard.
-
-### 2.3 Dot Products (Inner Products)
-
-For vectors $\mathbf{u}, \mathbf{v} \in \mathbb{R}^d$, the standard dot product is defined algebraically as:
-
-$$\mathbf{u} \cdot \mathbf{v} = \mathbf{u}^\top \mathbf{v} = \sum_{i=1}^d u_i v_i$$
-
-Geometrically, in Euclidean space, the dot product connects vector lengths to the angle $\theta$ between them:
-
-$$\mathbf{u}^\top \mathbf{v} = \|\mathbf{u}\|_2 \|\mathbf{v}\|_2 \cos \theta$$
-
-#### Step-by-Step Derivation via the Law of Cosines
-Consider the triangle in $\mathbb{R}^d$ formed by vectors $\mathbf{u}$, $\mathbf{v}$, and the difference vector $\mathbf{w} = \mathbf{u} - \mathbf{v}$. Let $\theta$ be the angle between $\mathbf{u}$ and $\mathbf{v}$.
-
-```
-                 u
-                ^
-               / \
-              /   \  w = u - v
-             /     \
-            / theta \
-           +---------> v
-```
-
-By the geometric Law of Cosines:
-
-$$\|\mathbf{w}\|_2^2 = \|\mathbf{u}\|_2^2 + \|\mathbf{v}\|_2^2 - 2 \|\mathbf{u}\|_2 \|\mathbf{v}\|_2 \cos \theta$$
-
-Substitute $\mathbf{w} = \mathbf{u} - \mathbf{v}$ and expand the squared Euclidean norm using matrix algebra:
-
-$$\|\mathbf{u} - \mathbf{v}\|_2^2 = (\mathbf{u} - \mathbf{v})^\top (\mathbf{u} - \mathbf{v}) = \mathbf{u}^\top \mathbf{u} - \mathbf{u}^\top \mathbf{v} - \mathbf{v}^\top \mathbf{u} + \mathbf{v}^\top \mathbf{v}$$
-
-Since the dot product of real vectors is symmetric ($\mathbf{u}^\top \mathbf{v} = \mathbf{v}^\top \mathbf{u}$) and $\mathbf{u}^\top \mathbf{u} = \|\mathbf{u}\|_2^2$:
-
-$$\|\mathbf{u} - \mathbf{v}\|_2^2 = \|\mathbf{u}\|_2^2 + \|\mathbf{v}\|_2^2 - 2 \mathbf{u}^\top \mathbf{v}$$
-
-Equating the geometric and algebraic formulations:
-
-$$\|\mathbf{u}\|_2^2 + \|\mathbf{v}\|_2^2 - 2 \mathbf{u}^\top \mathbf{v} = \|\mathbf{u}\|_2^2 + \|\mathbf{v}\|_2^2 - 2 \|\mathbf{u}\|_2 \|\mathbf{v}\|_2 \cos \theta$$
-
-Subtracting $\|\mathbf{u}\|_2^2 + \|\mathbf{v}\|_2^2$ and dividing by $-2$:
-
-$$\mathbf{u}^\top \mathbf{v} = \|\mathbf{u}\|_2 \|\mathbf{v}\|_2 \cos \theta \quad \blacksquare$$
-
-### 2.4 The Cauchy-Schwarz Inequality
-
-The Cauchy-Schwarz inequality is one of the most fundamental theorems in all of mathematics:
-
-$$|\mathbf{u}^\top \mathbf{v}| \le \|\mathbf{u}\|_2 \|\mathbf{v}\|_2$$
-
-with equality holding if and only if $\mathbf{u}$ and $\mathbf{v}$ are linearly dependent (collinear: $\mathbf{u} = c\mathbf{v}$ for some scalar $c$).
-
-#### Rigorous Proof via Non-Negative Quadratic Forms
-If $\mathbf{u} = \mathbf{0}$, then $|\mathbf{0}^\top \mathbf{v}| = 0 = \|\mathbf{0}\|_2 \|\mathbf{v}\|_2$, and the inequality holds. Assume $\mathbf{u} \ne \mathbf{0}$.
-
-Construct a scalar quadratic function $q(t)$ for any real parameter $t \in \mathbb{R}$:
-
-$$q(t) = \|t \mathbf{u} + \mathbf{v}\|_2^2$$
-
-By Axiom 1 of vector norms, the norm of any vector is non-negative. Therefore, $q(t) \ge 0$ for all $t \in \mathbb{R}$. Expanding $q(t)$:
-
-$$q(t) = (t \mathbf{u} + \mathbf{v})^\top (t \mathbf{u} + \mathbf{v}) = t^2 (\mathbf{u}^\top \mathbf{u}) + 2t (\mathbf{u}^\top \mathbf{v}) + (\mathbf{v}^\top \mathbf{v})$$
-
-Let:
-- $A = \mathbf{u}^\top \mathbf{u} = \|\mathbf{u}\|_2^2 > 0$
-- $B = 2(\mathbf{u}^\top \mathbf{v})$
-- $C = \mathbf{v}^\top \mathbf{v} = \|\mathbf{v}\|_2^2$
-
-Thus, $q(t) = A t^2 + B t + C \ge 0$. 
-
-For a quadratic polynomial $A t^2 + B t + C$ with $A > 0$ to remain greater than or equal to zero for all $t \in \mathbb{R}$, it can have at most one real root. Therefore, its discriminant $\Delta = B^2 - 4AC$ must be non-positive:
-
-$$\Delta = B^2 - 4AC \le 0$$
-
-Substitute $A, B, C$ back into the discriminant:
-
-$$\left(2(\mathbf{u}^\top \mathbf{v})\right)^2 - 4 \|\mathbf{u}\|_2^2 \|\mathbf{v}\|_2^2 \le 0$$
-
-$$4 (\mathbf{u}^\top \mathbf{v})^2 \le 4 \|\mathbf{u}\|_2^2 \|\mathbf{v}\|_2^2$$
-
-$$(\mathbf{u}^\top \mathbf{v})^2 \le \|\mathbf{u}\|_2^2 \|\mathbf{v}\|_2^2$$
-
-Taking the square root of both sides gives the Cauchy-Schwarz inequality:
-
-$$|\mathbf{u}^\top \mathbf{v}| \le \|\mathbf{u}\|_2 \|\mathbf{v}\|_2 \quad \blacksquare$$
-
-### 2.5 Vector Projections and Decomposition
-
-Every vector $\mathbf{u}$ can be decomposed into two mutually orthogonal components relative to a reference vector $\mathbf{v} \ne \mathbf{0}$:
-
-$$\mathbf{u} = \mathbf{u}_{\parallel} + \mathbf{u}_{\perp}$$
-
-where $\mathbf{u}_{\parallel}$ is parallel to $\mathbf{v}$, and $\mathbf{u}_{\perp}$ is strictly orthogonal to $\mathbf{v}$ ($\mathbf{u}_{\perp}^\top \mathbf{v} = 0$).
-
-```
-         u
-         ^
-        /|
-       / |
-      /  | u_perp (error/residual vector)
-     /   |
-    +----+----> v
-      u_parallel = proj_v(u)
-```
-
-1. **Scalar Projection (Signed Magnitude):**
-   $$\text{scal}_{\mathbf{v}}(\mathbf{u}) = \|\mathbf{u}\|_2 \cos \theta = \frac{\mathbf{u}^\top \mathbf{v}}{\|\mathbf{v}\|_2}$$
-2. **Vector Projection:**
-   Multiply the scalar projection by the unit direction vector of $\mathbf{v}$:
-   $$\mathbf{u}_{\parallel} = \text{proj}_{\mathbf{v}}(\mathbf{u}) = \left( \frac{\mathbf{u}^\top \mathbf{v}}{\|\mathbf{v}\|_2} \right) \frac{\mathbf{v}}{\|\mathbf{v}\|_2} = \left( \frac{\mathbf{u}^\top \mathbf{v}}{\mathbf{v}^\top \mathbf{v}} \right) \mathbf{v}$$
-3. **Orthogonal Residual:**
-   $$\mathbf{u}_{\perp} = \mathbf{u} - \mathbf{u}_{\parallel} = \mathbf{u} - \left( \frac{\mathbf{u}^\top \mathbf{v}}{\mathbf{v}^\top \mathbf{v}} \right) \mathbf{v}$$
-
-#### Verification of Orthogonality
-We verify that the dot product of $\mathbf{u}_{\perp}$ with $\mathbf{v}$ is identically zero:
-
-$$\mathbf{u}_{\perp}^\top \mathbf{v} = \left( \mathbf{u} - \frac{\mathbf{u}^\top \mathbf{v}}{\mathbf{v}^\top \mathbf{v}} \mathbf{v} \right)^\top \mathbf{v} = \mathbf{u}^\top \mathbf{v} - \frac{\mathbf{u}^\top \mathbf{v}}{\mathbf{v}^\top \mathbf{v}} (\mathbf{v}^\top \mathbf{v}) = \mathbf{u}^\top \mathbf{v} - \mathbf{u}^\top \mathbf{v} = 0 \quad \blacksquare$$
-
-#### The Projection Matrix
-We can express projection onto $\mathbf{v}$ as an outer product matrix operator:
-
-$$\text{proj}_{\mathbf{v}}(\mathbf{u}) = \frac{\mathbf{v} (\mathbf{v}^\top \mathbf{u})}{\mathbf{v}^\top \mathbf{v}} = \left( \frac{\mathbf{v} \mathbf{v}^\top}{\mathbf{v}^\top \mathbf{v}} \right) \mathbf{u} = P_{\mathbf{v}} \mathbf{u}$$
-
-The projection matrix $P_{\mathbf{v}} = \frac{\mathbf{v} \mathbf{v}^\top}{\mathbf{v}^\top \mathbf{v}}$ satisfies two critical properties:
-- **Symmetric:** $P_{\mathbf{v}}^\top = P_{\mathbf{v}}$
-- **Idempotent:** $P_{\mathbf{v}}^2 = P_{\mathbf{v}}$ (projecting an already-projected vector changes nothing: $P_{\mathbf{v}}(P_{\mathbf{v}}\mathbf{u}) = P_{\mathbf{v}}\mathbf{u}$).
-
-### 2.6 Cosine Similarity vs. Euclidean Distance
-
-Cosine similarity measures the cosine of the angle between two non-zero vectors:
-
-$$S_C(\mathbf{u}, \mathbf{v}) = \frac{\mathbf{u}^\top \mathbf{v}}{\|\mathbf{u}\|_2 \|\mathbf{v}\|_2} = \hat{\mathbf{u}}^\top \hat{\mathbf{v}}$$
-
-By Cauchy-Schwarz, $S_C(\mathbf{u}, \mathbf{v}) \in [-1, 1]$. In text embeddings where coordinates are non-negative (e.g. TF-IDF), $S_C \in [0, 1]$.
-
-#### The Geometric Equivalence Theorem
-What is the exact mathematical relationship between Euclidean distance and Cosine Similarity? Let $\hat{\mathbf{u}} = \frac{\mathbf{u}}{\|\mathbf{u}\|_2}$ and $\hat{\mathbf{v}} = \frac{\mathbf{v}}{\|\mathbf{v}\|_2}$ be unit vectors. The squared Euclidean distance between them is:
-
-$$\|\hat{\mathbf{u}} - \hat{\mathbf{v}}\|_2^2 = (\hat{\mathbf{u}} - \hat{\mathbf{v}})^\top (\hat{\mathbf{u}} - \hat{\mathbf{v}}) = \hat{\mathbf{u}}^\top \hat{\mathbf{u}} - 2 \hat{\mathbf{u}}^\top \hat{\mathbf{v}} + \hat{\mathbf{v}}^\top \hat{\mathbf{v}}$$
-
-Since $\hat{\mathbf{u}}^\top \hat{\mathbf{u}} = 1$, $\hat{\mathbf{v}}^\top \hat{\mathbf{v}} = 1$, and $\hat{\mathbf{u}}^\top \hat{\mathbf{v}} = S_C(\mathbf{u}, \mathbf{v})$:
-
-$$\|\hat{\mathbf{u}} - \hat{\mathbf{v}}\|_2^2 = 1 - 2 S_C(\mathbf{u}, \mathbf{v}) + 1 = 2 \left( 1 - S_C(\mathbf{u}, \mathbf{v}) \right)$$
-
-Taking the square root:
-
-$$\|\hat{\mathbf{u}} - \hat{\mathbf{v}}\|_2 = \sqrt{2 \left( 1 - S_C(\mathbf{u}, \mathbf{v}) \right)}$$
-
-$$\min \|\hat{\mathbf{u}} - \hat{\mathbf{v}}\|_2 \iff \max S_C(\mathbf{u}, \mathbf{v})$$
-
-**Crucial Engineering Consequence:** If vectors are pre-normalized to unit $L_2$ norm, **minimizing Euclidean distance is mathematically identical to maximizing Cosine Similarity**. This identity allows production systems to use high-speed Maximum Inner Product Search (MIPS) hardware instructions (`vdotq_f32`, AVX-512) instead of expensive square root distance computations.
-
-#### Why Cosine Distance Is Not a True Metric
-Cosine distance is commonly defined as:
-
-$$D_C(\mathbf{u}, \mathbf{v}) = 1 - S_C(\mathbf{u}, \mathbf{v})$$
-
-$D_C$ is **not** a formal mathematical metric because it violates the triangle inequality.
-*Counterexample:* Consider vectors in $\mathbb{R}^2$: $\mathbf{u} = [1, 0]^\top$, $\mathbf{v} = \left[\frac{\sqrt{2}}{2}, \frac{\sqrt{2}}{2}\right]^\top$ ($45^\circ$), and $\mathbf{w} = [0, 1]^\top$ ($90^\circ$).
-- $D_C(\mathbf{u}, \mathbf{v}) = 1 - \cos(45^\circ) = 1 - \frac{\sqrt{2}}{2} \approx 0.2929$
-- $D_C(\mathbf{v}, \mathbf{w}) = 1 - \cos(45^\circ) \approx 0.2929$
-- $D_C(\mathbf{u}, \mathbf{w}) = 1 - \cos(90^\circ) = 1.0$
-
-Here, $D_C(\mathbf{u}, \mathbf{v}) + D_C(\mathbf{v}, \mathbf{w}) \approx 0.5858 < D_C(\mathbf{u}, \mathbf{w}) = 1.0$. The sum of two sides is strictly less than the third side! If you load $D_C$ into spatial partitioning data structures that depend on the triangle inequality (such as VP-Trees, BK-Trees, or Cover Trees), search queries will prune valid branches and silently drop true nearest neighbors. To use a true angular metric, use **Angular Distance**:
-
-$$D_{\text{angular}}(\mathbf{u}, \mathbf{v}) = \frac{\arccos(S_C(\mathbf{u}, \mathbf{v}))}{\pi} \in [0, 1]$$
-
-### 2.7 The Curse of Dimensionality on Distances
-
-In high-dimensional spaces, vector geometry defies 3D intuition. Two related phenomena undermine naive distance computations:
-
-#### 1. Volume Concentration in Hypersphere Shells
-The volume of a $d$-dimensional ball of radius $R$ is:
-
-$$V_d(R) = \frac{\pi^{d/2}}{\Gamma\left(\frac{d}{2} + 1\right)} R^d$$
-
-Consider the thin shell between radius $(1 - \epsilon)R$ and $R$ for a small $\epsilon = 0.05$ (the outer 5% of the radius):
-
-$$\frac{V_{\text{shell}}}{V_{\text{total}}} = \frac{R^d - ((1 - \epsilon)R)^d}{R^d} = 1 - (1 - \epsilon)^d$$
-
-In dimension $d = 1000$:
-
-$$\frac{V_{\text{shell}}}{V_{\text{total}}} = 1 - (0.95)^{1000} \approx 1 - 5.29 \times 10^{-23} \approx 1.0000000$$
-
-Over 99.999999% of the entire volume of a 1000-dimensional ball resides in the outermost 5% crust! Almost no volume exists in the interior.
-
-#### 2. The Distance Concentration Theorem (Beyer et al., 1999)
-Beyer, Goldstein, Ramakrishnan, and Shaft proved that under very general distributional conditions, as dimensionality $d \to \infty$, the distance to the nearest neighbor ($d_{\min}$) and the distance to the farthest neighbor ($d_{\max}$) converge to the same value:
-
-$$\lim_{d \to \infty} \frac{d_{\max} - d_{\min}}{d_{\min}} = 0$$
-
-```
-Relative Distance Spread ((d_max - d_min) / d_min) vs Dimension d:
-Dim = 2     : [==================================================] 225.3
-Dim = 10    : [=====] 4.51
-Dim = 100   : [=] 0.59
-Dim = 1000  : [] 0.15 (Distances become indistinguishable!)
-```
-
-When all pairwise distances are within 5% of each other, Euclidean distance loses discriminative power. High-dimensional vector search works in practice only when data lies on a lower-dimensional non-linear manifold, or when embeddings are normalized to unit length and compared via angular orientation.
-
----
-
-## 3. Real-World Case Study / Production Failure
-
-### The Zero-Vector NaN Cascade in E-Commerce Semantic Search
-
-#### Architecture Overview
-A large retail recommendation platform deployed a semantic product search engine indexing 12 million products. The query service received search terms, encoded them into 768-dimensional vectors using a DistilBERT model, and scored them against pre-computed product catalog embeddings stored in an in-memory vector index.
-
-**Part 1: Zero-Vector Ingestion & Cosine Scoring**
-
-```mermaid
-flowchart TD
-    Catalog["Product Catalog DB<br/>(Batch BERT ETL)"] -->|"Empty text -> [0, 0, ...]"| S3["Catalog Embeddings Store"]
-    S3 -->|"Nightly Ingest"| IndexServer["Vector Search Index"]
-
-    UserQuery["User Query"] --> QueryTower["Query Encoder"]
-    QueryTower --> FastCosine["Batch Cosine Kernel (BLAS GEMM)"]
-    IndexServer --> FastCosine
-```
-
-**Part 2: The NaN Sorting & Retry Cascade**
-
-```mermaid
-flowchart TD
-    NaNMatrix["Similarity Matrix with NaNs (0.0 / 0.0)"] -->|"std::sort / quickselect"| SortCrash["NaNs Promoted to Rank 0"]
-    SortCrash -->|"HTTP 200 + NaN payload"| Downstream["Pricing & Ranking Services"]
-    Downstream -->|"Unhandled JSON Exception"| Service500["HTTP 500 -> Retry Storm & Exhaustion"]
-```
-
-#### Incident Timeline and Root Cause Analysis
-
-1. **02:00 UTC - ETL Catalog Ingest:** A vendor sync created 14,200 new catalog listings with empty description fields. The embedding service had a fallback: if text length was zero, it emitted a vector of all zeros: $\mathbf{v}_{\text{empty}} = \mathbf{0} \in \mathbb{R}^{768}$.
-2. **06:00 UTC - Flash Sale Traffic Spike:** Peak morning traffic arrived (65,000 requests/sec).
-3. **06:02 UTC - The Mathematical Singularity:** The search microservice computed cosine similarity between incoming query batch $Q \in \mathbb{R}^{B \times 768}$ and document embeddings $D \in \mathbb{R}^{M \times 768}$:
+The one change: divide every flower by its own length once (150 square roots), so that every flower is a **unit vector**. Then the cosine of two flowers is just their dot product, and for the Euclidean ranking a square root is not needed at all: the nearest flower by squared distance is the nearest by distance. The two ways must give the same neighbours, and for unit vectors the squared distance must equal $2 - 2\cos\theta$; the program checks both. It uses the standard library only, so you can run it here.
 
 ```python
-# The defective production code
-def score_catalog(query_vec, doc_matrix):
-    query_norm = np.linalg.norm(query_vec)
-    doc_norms = np.linalg.norm(doc_matrix, axis=1)
-    
-    # Bug: If doc_matrix has a zero vector, doc_norms contains 0.0
-    # dot_products / (query_norm * 0.0) -> 0.0 / 0.0 -> NaN
-    scores = np.dot(doc_matrix, query_vec) / (doc_norms * query_norm)
-    
-    # Sort scores to get top-k
-    top_indices = np.argsort(scores)[::-1][:10]
-    return top_indices
+"""Norms, dot products and cosine on real data. The 150 irises of Fisher (1936), as in the UCI repository and scikit-learn: (sepal length, sepal width, petal length,
+petal width) in cm, 50 flowers per species in the order setosa, versicolor, virginica. First the by-hand numbers of the lesson, then leave-one-out nearest neighbour
+with four ways to measure "near", the slow way and the one-change way. Standard library only."""
+import math
+
+FLOWERS = [
+    (5.1, 3.5, 1.4, 0.2), (4.9, 3.0, 1.4, 0.2), (4.7, 3.2, 1.3, 0.2), (4.6, 3.1, 1.5, 0.2), (5.0, 3.6, 1.4, 0.2), (5.4, 3.9, 1.7, 0.4), (4.6, 3.4, 1.4,
+    0.3), (5.0, 3.4, 1.5, 0.2), (4.4, 2.9, 1.4, 0.2), (4.9, 3.1, 1.5, 0.1), (5.4, 3.7, 1.5, 0.2), (4.8, 3.4, 1.6, 0.2), (4.8, 3.0, 1.4, 0.1), (4.3, 3.0,
+    1.1, 0.1), (5.8, 4.0, 1.2, 0.2), (5.7, 4.4, 1.5, 0.4), (5.4, 3.9, 1.3, 0.4), (5.1, 3.5, 1.4, 0.3), (5.7, 3.8, 1.7, 0.3), (5.1, 3.8, 1.5, 0.3), (5.4,
+    3.4, 1.7, 0.2), (5.1, 3.7, 1.5, 0.4), (4.6, 3.6, 1.0, 0.2), (5.1, 3.3, 1.7, 0.5), (4.8, 3.4, 1.9, 0.2), (5.0, 3.0, 1.6, 0.2), (5.0, 3.4, 1.6, 0.4),
+    (5.2, 3.5, 1.5, 0.2), (5.2, 3.4, 1.4, 0.2), (4.7, 3.2, 1.6, 0.2), (4.8, 3.1, 1.6, 0.2), (5.4, 3.4, 1.5, 0.4), (5.2, 4.1, 1.5, 0.1), (5.5, 4.2, 1.4,
+    0.2), (4.9, 3.1, 1.5, 0.2), (5.0, 3.2, 1.2, 0.2), (5.5, 3.5, 1.3, 0.2), (4.9, 3.6, 1.4, 0.1), (4.4, 3.0, 1.3, 0.2), (5.1, 3.4, 1.5, 0.2), (5.0, 3.5,
+    1.3, 0.3), (4.5, 2.3, 1.3, 0.3), (4.4, 3.2, 1.3, 0.2), (5.0, 3.5, 1.6, 0.6), (5.1, 3.8, 1.9, 0.4), (4.8, 3.0, 1.4, 0.3), (5.1, 3.8, 1.6, 0.2), (4.6,
+    3.2, 1.4, 0.2), (5.3, 3.7, 1.5, 0.2), (5.0, 3.3, 1.4, 0.2), (7.0, 3.2, 4.7, 1.4), (6.4, 3.2, 4.5, 1.5), (6.9, 3.1, 4.9, 1.5), (5.5, 2.3, 4.0, 1.3),
+    (6.5, 2.8, 4.6, 1.5), (5.7, 2.8, 4.5, 1.3), (6.3, 3.3, 4.7, 1.6), (4.9, 2.4, 3.3, 1.0), (6.6, 2.9, 4.6, 1.3), (5.2, 2.7, 3.9, 1.4), (5.0, 2.0, 3.5,
+    1.0), (5.9, 3.0, 4.2, 1.5), (6.0, 2.2, 4.0, 1.0), (6.1, 2.9, 4.7, 1.4), (5.6, 2.9, 3.6, 1.3), (6.7, 3.1, 4.4, 1.4), (5.6, 3.0, 4.5, 1.5), (5.8, 2.7,
+    4.1, 1.0), (6.2, 2.2, 4.5, 1.5), (5.6, 2.5, 3.9, 1.1), (5.9, 3.2, 4.8, 1.8), (6.1, 2.8, 4.0, 1.3), (6.3, 2.5, 4.9, 1.5), (6.1, 2.8, 4.7, 1.2), (6.4,
+    2.9, 4.3, 1.3), (6.6, 3.0, 4.4, 1.4), (6.8, 2.8, 4.8, 1.4), (6.7, 3.0, 5.0, 1.7), (6.0, 2.9, 4.5, 1.5), (5.7, 2.6, 3.5, 1.0), (5.5, 2.4, 3.8, 1.1),
+    (5.5, 2.4, 3.7, 1.0), (5.8, 2.7, 3.9, 1.2), (6.0, 2.7, 5.1, 1.6), (5.4, 3.0, 4.5, 1.5), (6.0, 3.4, 4.5, 1.6), (6.7, 3.1, 4.7, 1.5), (6.3, 2.3, 4.4,
+    1.3), (5.6, 3.0, 4.1, 1.3), (5.5, 2.5, 4.0, 1.3), (5.5, 2.6, 4.4, 1.2), (6.1, 3.0, 4.6, 1.4), (5.8, 2.6, 4.0, 1.2), (5.0, 2.3, 3.3, 1.0), (5.6, 2.7,
+    4.2, 1.3), (5.7, 3.0, 4.2, 1.2), (5.7, 2.9, 4.2, 1.3), (6.2, 2.9, 4.3, 1.3), (5.1, 2.5, 3.0, 1.1), (5.7, 2.8, 4.1, 1.3), (6.3, 3.3, 6.0, 2.5), (5.8,
+    2.7, 5.1, 1.9), (7.1, 3.0, 5.9, 2.1), (6.3, 2.9, 5.6, 1.8), (6.5, 3.0, 5.8, 2.2), (7.6, 3.0, 6.6, 2.1), (4.9, 2.5, 4.5, 1.7), (7.3, 2.9, 6.3, 1.8),
+    (6.7, 2.5, 5.8, 1.8), (7.2, 3.6, 6.1, 2.5), (6.5, 3.2, 5.1, 2.0), (6.4, 2.7, 5.3, 1.9), (6.8, 3.0, 5.5, 2.1), (5.7, 2.5, 5.0, 2.0), (5.8, 2.8, 5.1,
+    2.4), (6.4, 3.2, 5.3, 2.3), (6.5, 3.0, 5.5, 1.8), (7.7, 3.8, 6.7, 2.2), (7.7, 2.6, 6.9, 2.3), (6.0, 2.2, 5.0, 1.5), (6.9, 3.2, 5.7, 2.3), (5.6, 2.8,
+    4.9, 2.0), (7.7, 2.8, 6.7, 2.0), (6.3, 2.7, 4.9, 1.8), (6.7, 3.3, 5.7, 2.1), (7.2, 3.2, 6.0, 1.8), (6.2, 2.8, 4.8, 1.8), (6.1, 3.0, 4.9, 1.8), (6.4,
+    2.8, 5.6, 2.1), (7.2, 3.0, 5.8, 1.6), (7.4, 2.8, 6.1, 1.9), (7.9, 3.8, 6.4, 2.0), (6.4, 2.8, 5.6, 2.2), (6.3, 2.8, 5.1, 1.5), (6.1, 2.6, 5.6, 1.4),
+    (7.7, 3.0, 6.1, 2.3), (6.3, 3.4, 5.6, 2.4), (6.4, 3.1, 5.5, 1.8), (6.0, 3.0, 4.8, 1.8), (6.9, 3.1, 5.4, 2.1), (6.7, 3.1, 5.6, 2.4), (6.9, 3.1, 5.1,
+    2.3), (5.8, 2.7, 5.1, 1.9), (6.8, 3.2, 5.9, 2.3), (6.7, 3.3, 5.7, 2.5), (6.7, 3.0, 5.2, 2.3), (6.3, 2.5, 5.0, 1.9), (6.5, 3.0, 5.2, 2.0), (6.2, 3.4,
+    5.4, 2.3), (5.9, 3.0, 5.1, 1.8)
+]
+SPECIES = [i // 50 for i in range(150)]
+NAMES = ["setosa", "versicolor", "virginica"]
+
+
+def l1(v):
+    return sum(abs(t) for t in v)
+
+
+def l2(v):
+    return math.sqrt(sum(t * t for t in v))
+
+
+def linf(v):
+    return max(abs(t) for t in v)
+
+
+def dot(u, v):
+    return sum(a * b for a, b in zip(u, v))
+
+
+def cosine(u, v):
+    return dot(u, v) / (l2(u) * l2(v))
+
+
+def sub(u, v):
+    return [a - b for a, b in zip(u, v)]
+
+
+setosa, versicolor, virginica = FLOWERS[0], FLOWERS[50], FLOWERS[100]
+print("== by hand: three flowers ==")
+for name, f in (("setosa", setosa), ("versicolor", versicolor), ("virginica", virginica)):
+    print(f"  {name:<10} {f}  L1 {l1(f):.3f}  L2 {l2(f):.4f}  Linf {linf(f):.1f}")
+print(f"  versicolor . virginica = {dot(versicolor, virginica):.2f}, cosine {cosine(versicolor, virginica):.4f}, distance {l2(sub(versicolor, virginica)):.4f}")
+print(f"  versicolor . setosa    = {dot(versicolor, setosa):.2f}, cosine {cosine(versicolor, setosa):.4f}, distance {l2(sub(versicolor, setosa)):.4f}")
+print(f"  virginica  . setosa    = {dot(virginica, setosa):.2f}, cosine {cosine(virginica, setosa):.4f}, distance {l2(sub(virginica, setosa)):.4f}")
+big = [2 * t for t in setosa]
+print(f"  the setosa doubled (same shape, twice the size): cosine with versicolor {cosine(versicolor, big):.4f}, distance {l2(sub(versicolor, big)):.4f}")
+
+print("== the slow way: for every flower, measure the other 149 and keep the nearest ==")
+sqrt_calls = 0
+
+
+def counted_sqrt(x):
+    global sqrt_calls
+    sqrt_calls += 1
+    return math.sqrt(x)
+
+
+def nearest(i, measure):
+    best, best_j = None, None
+    for j in range(150):
+        if j != i:
+            d = measure(FLOWERS[i], FLOWERS[j])
+            if best is None or d < best:
+                best, best_j = d, j
+    return best_j
+
+
+def slow_l2(u, v):
+    return counted_sqrt(sum((a - b) ** 2 for a, b in zip(u, v)))
+
+
+def slow_cos_distance(u, v):
+    global sqrt_calls
+    sqrt_calls += 2
+    return 1 - dot(u, v) / (l2(u) * l2(v))
+
+
+measures = {
+    "Euclidean (L2)": slow_l2,
+    "Manhattan (L1)": lambda u, v: l1(sub(u, v)),
+    "Chebyshev (Linf)": lambda u, v: linf(sub(u, v)),
+    "cosine distance": slow_cos_distance,
+}
+slow = {}
+for name, measure in measures.items():
+    sqrt_calls = 0
+    picks = [nearest(i, measure) for i in range(150)]
+    slow[name] = picks
+    right = sum(SPECIES[p] == SPECIES[i] for i, p in enumerate(picks))
+    print(f"  {name:<17} nearest neighbour has the right species for {right} of 150 flowers  (square roots: {sqrt_calls})")
+
+print("== one change: work out each flower's length once, and compare squared distances ==")
+sqrt_calls = 0
+UNIT = []
+for f in FLOWERS:
+    n = counted_sqrt(sum(t * t for t in f))
+    UNIT.append([t / n for t in f])
+picks_cos = []
+for i in range(150):
+    best, best_j = None, None
+    for j in range(150):
+        if j != i:
+            s = dot(UNIT[i], UNIT[j])
+            if best is None or s > best:
+                best, best_j = s, j
+    picks_cos.append(best_j)
+picks_l2 = []
+for i in range(150):
+    best, best_j = None, None
+    for j in range(150):
+        if j != i:
+            d = sum((a - b) ** 2 for a, b in zip(FLOWERS[i], FLOWERS[j]))
+            if best is None or d < best:
+                best, best_j = d, j
+    picks_l2.append(best_j)
+print(f"  square roots in total: {sqrt_calls} (one per flower)")
+print(f"  cosine neighbours same as before: {picks_cos == slow['cosine distance']}; Euclidean neighbours same as before: {picks_l2 == slow['Euclidean (L2)']}")
+worst = max(abs(sum((a - b) ** 2 for a, b in zip(UNIT[i], UNIT[j])) - (2 - 2 * dot(UNIT[i], UNIT[j]))) for i in range(0, 150, 7) for j in range(0, 150, 11))
+print(f"  for unit vectors the squared distance is 2 - 2 * cosine; largest gap over 300 pairs: {worst:.1e}")
+smallest = min(dot(UNIT[i], UNIT[j]) for i in range(150) for j in range(150) if i != j)
+print(f"  the smallest cosine between any two of the 150 flowers: {smallest:.4f} (every measurement is positive)")
 ```
 
-4. **The IEEE 754 Trap:** When `scores` contained `NaN`, `np.argsort` (based on introsort) encountered invalid comparisons. Under IEEE 754, `NaN < x` is `false` and `NaN > x` is `false`. Because `NaN` is incomparable to any number, the sorting algorithm's invariants were corrupted. Depending on the compiler and library version, `NaN` values were either sorted straight to the top (rank 0) or placed unpredictably.
-5. **Downstream Blast Radius:** The top-10 IDs returned to the ranking service were products with `NaN` similarity scores. When the pricing service attempted to compute discounted prices via `discount = base_price * (1.0 - score)`, the prices became `NaN`. The JSON serializer crashed with:
-   `ValueError: Out of range float values are not JSON compliant: NaN`.
-6. **The Cascading Collapse:** The frontend received 500 Internal Server Errors and automatically retried each failed request 3 times with zero backoff. This multiplied inbound traffic by 4x, exhausting backend gRPC connection pools and dropping overall system availability from 99.99% to 11.4%.
+Observed output:
 
-#### The Architectural Remediation
-The engineering team resolved the incident by enforcing three structural invariants:
+```text
+== by hand: three flowers ==
+  setosa     (5.1, 3.5, 1.4, 0.2)  L1 10.200  L2 6.3451  Linf 5.1
+  versicolor (7.0, 3.2, 4.7, 1.4)  L1 16.300  L2 9.1263  Linf 7.0
+  virginica  (6.3, 3.3, 6.0, 2.5)  L1 18.100  L2 9.6348  Linf 6.3
+  versicolor . virginica = 86.36, cosine 0.9821, distance 1.8439
+  versicolor . setosa    = 53.76, cosine 0.9284, distance 4.0037
+  virginica  . setosa    = 52.58, cosine 0.8601, distance 5.2849
+  the setosa doubled (same shape, twice the size): cosine with versicolor 0.9284, distance 5.4120
+== the slow way: for every flower, measure the other 149 and keep the nearest ==
+  Euclidean (L2)    nearest neighbour has the right species for 144 of 150 flowers  (square roots: 22350)
+  Manhattan (L1)    nearest neighbour has the right species for 143 of 150 flowers  (square roots: 0)
+  Chebyshev (Linf)  nearest neighbour has the right species for 145 of 150 flowers  (square roots: 0)
+  cosine distance   nearest neighbour has the right species for 144 of 150 flowers  (square roots: 44700)
+== one change: work out each flower's length once, and compare squared distances ==
+  square roots in total: 150 (one per flower)
+  cosine neighbours same as before: True; Euclidean neighbours same as before: True
+  for unit vectors the squared distance is 2 - 2 * cosine; largest gap over 300 pairs: 6.1e-16
+  the smallest cosine between any two of the 150 flowers: 0.8062 (every measurement is positive)
+```
 
-1. **The Epsilon Guard Invariant:** Every norm division must be clamped from below by an explicit machine-precision floor $\epsilon$:
+What to notice: the four ways to measure "near" find a neighbour of the right species for 143 to 145 flowers of 150, so on this data they are interchangeable; they are not when the lengths mean different things, as Workflow 1 shows. The cosine neighbours and the Euclidean neighbours are the same flowers after the change, with 150 square roots instead of 22,350 or 44,700.
 
-$$\hat{\mathbf{v}} = \frac{\mathbf{v}}{\max(\|\mathbf{v}\|_2, \epsilon)}, \quad \epsilon = 10^{-12}$$
+![A 150 by 150 heat map of the cosine similarity between irises, grouped by species. Every value lies between 0.8062 and 1; the species form only faint blocks.](images/iris-cosine-heatmap.svg)
 
-2. **Pre-Normalization at Ingest:** Document vectors are validated and normalized to unit length *at indexing time*, never inside the critical serving path:
-   $$\text{doc\_matrix} = \frac{\text{doc\_matrix}}{\max(\|\text{doc\_matrix}\|_2, \epsilon)}$$
-   Once normalized, similarity computation becomes a single BLAS Level-3 matrix multiplication without divisions: $\text{Scores} = Q \cdot D^\top$.
-3. **Dead-Vector Validation:** Ingestion validation drops any vector where $\|\mathbf{v}\|_2 < 10^{-6}$ and alerts the catalog team.
+*Cosine between every pair of flowers: with only positive measurements, the smallest value is still 0.8062. An angle alone separates the species weakly here, because the species differ more in size than in shape.*
+
+### Try It: Distance or Angle?
+
+One query $\mathbf{q} = (4, 3)$ and three candidates. $A = (8, 6)$ points exactly where $\mathbf{q}$ points but is twice as long, $B = (4, 2)$ is close but points slightly elsewhere, and $C$ is yours to place by angle and length.
+
+<!-- play: m2-norm-cosine-lab -->
+
+Things to try:
+
+- Read the first row of the ranking table. Which of $A$ and $B$ does the Euclidean distance rank first, and which does the cosine? The disagreement is the whole lesson in one picture.
+- Set $C$'s angle equal to $\mathbf{q}$'s (about 37 degrees) and slide its length from 0.5 to 12. The cosine stays at 1.00 and the dot product grows with the length. Which distance is smallest, and where?
+- Put $C$ at 150 degrees. The cosine goes negative. What does the dot product do, and what rank does $C$ get by distance?
 
 ---
 
-## 4. Hands-on Implementation from Scratch
+## 1. Architectural Mental Model: Length and Direction
 
-Below is a complete, self-contained Python implementation using NumPy. It includes:
-1. Arbitrary $L_p$ norm computation ($p=1, 2, \infty$).
-2. Vectorized, $\epsilon$-guarded $L_2$ normalization.
-3. Vector projection and orthogonal decomposition.
-4. Production-grade batch cosine similarity with epsilon stability.
-5. The Beyer et al. distance concentration experiment demonstrating the curse of dimensionality.
+Every vector has two properties that a measure can look at: its **length** (how large it is) and its **direction** (what it points at). Each way of comparing two vectors keeps one, the other or both:
+
+| Measure | Formula | Sees length? | Sees direction? | Use when |
+| :--- | :--- | :---: | :---: | :--- |
+| Euclidean distance | $\lVert \mathbf{u} - \mathbf{v} \rVert_2$ | yes | yes | length is a real quantity (sizes, prices, coordinates) |
+| Manhattan distance | $\lVert \mathbf{u} - \mathbf{v} \rVert_1$ | yes | yes | many coordinates, a few of which can be wildly off |
+| Chebyshev distance | $\lVert \mathbf{u} - \mathbf{v} \rVert_\infty$ | yes | yes | the worst single coordinate is what matters |
+| Dot product | $\mathbf{u}^\top \mathbf{v}$ | yes | yes | a model learned to use length as confidence (some recommenders) |
+| Cosine similarity | $\dfrac{\mathbf{u}^\top \mathbf{v}}{\lVert \mathbf{u} \rVert_2 \lVert \mathbf{v} \rVert_2}$ | no | yes | length is an artefact (brightness, document length) |
+
+### Norms: What "Length" Can Mean
+
+A **norm** assigns a vector a length and must satisfy three rules: it is never negative and is zero only for the zero vector; scaling a vector by $c$ scales its norm by $|c|$; and the **triangle inequality** holds, $\lVert \mathbf{u} + \mathbf{v} \rVert \le \lVert \mathbf{u} \rVert + \lVert \mathbf{v} \rVert$ (the direct road is never longer than the detour). The family used in machine learning is
+
+$$\lVert \mathbf{x} \rVert_p = \Big( \sum_i |x_i|^p \Big)^{1/p}, \qquad \lVert \mathbf{x} \rVert_\infty = \max_i |x_i|$$
+
+$p = 1$ adds the absolute values (Manhattan, or taxicab), $p = 2$ is the straight-line length, and $p = \infty$ takes the largest entry. They are always ordered $\lVert \mathbf{x} \rVert_\infty \le \lVert \mathbf{x} \rVert_2 \le \lVert \mathbf{x} \rVert_1$: the largest entry is part of the sum of squares, and $\lVert \mathbf{x} \rVert_1^2 = \lVert \mathbf{x} \rVert_2^2 + \sum_{i \ne j} |x_i||x_j|$ with the cross terms non-negative. The versicolor of the build-up had 7.0, 9.126 and 16.3, in that order.
+
+![The unit balls of the L1 norm (a diamond), the L2 norm (a circle) and the infinity norm (a square), with the dashed curve for p = 0.5, which is not a norm.](images/unit-balls.svg)
+
+*Every point on a curve is at length 1 in that norm. The dashed curve bends inwards: for $p < 1$ the triangle inequality fails. With $\mathbf{e}_1 = (1, 0)$ and $\mathbf{e}_2 = (0, 1)$ and $p = 0.5$, $\lVert \mathbf{e}_1 + \mathbf{e}_2 \rVert_{0.5} = (1 + 1)^2 = 4$, which is larger than $\lVert \mathbf{e}_1 \rVert + \lVert \mathbf{e}_2 \rVert = 2$.*
+
+### The Dot Product and the Angle
+
+The dot product of two vectors is $\mathbf{u}^\top \mathbf{v} = \sum_i u_i v_i$. Expanding $\lVert \mathbf{u} - \mathbf{v} \rVert_2^2$ gives $\lVert \mathbf{u} \rVert^2 + \lVert \mathbf{v} \rVert^2 - 2\,\mathbf{u}^\top \mathbf{v}$; the law of cosines for the triangle with sides $\mathbf{u}$, $\mathbf{v}$ and $\mathbf{u} - \mathbf{v}$ says the same quantity is $\lVert \mathbf{u} \rVert^2 + \lVert \mathbf{v} \rVert^2 - 2 \lVert \mathbf{u} \rVert \lVert \mathbf{v} \rVert \cos\theta$. Comparing the two,
+
+$$\mathbf{u}^\top \mathbf{v} = \lVert \mathbf{u} \rVert_2 \, \lVert \mathbf{v} \rVert_2 \cos\theta$$
+
+The dot product is a length times a length times an alignment. Perpendicular vectors have dot product 0. Because $|\cos\theta| \le 1$, we get the **Cauchy-Schwarz inequality** $|\mathbf{u}^\top \mathbf{v}| \le \lVert \mathbf{u} \rVert \lVert \mathbf{v} \rVert$, which is what keeps cosine similarity between $-1$ and $1$. A proof that does not need an angle: for any number $t$, $0 \le \lVert \mathbf{u} - t\mathbf{v} \rVert^2 = \lVert \mathbf{u} \rVert^2 - 2t\,\mathbf{u}^\top\mathbf{v} + t^2 \lVert \mathbf{v} \rVert^2$; choosing $t = \mathbf{u}^\top\mathbf{v} / \lVert \mathbf{v} \rVert^2$ leaves $\lVert \mathbf{u} \rVert^2 - (\mathbf{u}^\top \mathbf{v})^2 / \lVert \mathbf{v} \rVert^2 \ge 0$.
+
+### Projection: Splitting a Vector Along Another
+
+The part of $\mathbf{u}$ that lies along $\mathbf{v}$ is
+
+$$\mathbf{u}_\parallel = \frac{\mathbf{u}^\top \mathbf{v}}{\mathbf{v}^\top \mathbf{v}}\,\mathbf{v}, \qquad \mathbf{u}_\perp = \mathbf{u} - \mathbf{u}_\parallel$$
+
+and the leftover $\mathbf{u}_\perp$ is perpendicular to $\mathbf{v}$: $\mathbf{u}_\perp^\top \mathbf{v} = \mathbf{u}^\top \mathbf{v} - \frac{\mathbf{u}^\top\mathbf{v}}{\mathbf{v}^\top\mathbf{v}}\mathbf{v}^\top\mathbf{v} = 0$. This is the matrix $P = \mathbf{v}\mathbf{v}^\top / \mathbf{v}^\top\mathbf{v}$ of Module 00. Least squares (Track 03) is exactly this: the fitted values are the projection of the targets onto the columns of the data matrix, and the residual is what is left, perpendicular to them.
+
+### Cosine Against Euclidean Distance
+
+If both vectors are normalized to length 1, the expansion above gives
+
+$$\lVert \hat{\mathbf{u}} - \hat{\mathbf{v}} \rVert_2^2 = 2 - 2\cos\theta$$
+
+so after normalizing, ranking by Euclidean distance, by cosine and by the dot product are **the same ranking**. This is why many vector indexes ask you to normalize your embeddings and then use whichever of the three is fastest. The program of the build-up checked it (largest gap $6.1 \times 10^{-16}$ over 300 pairs), and Workflow 1 checks it on 450 test images.
+
+Cosine *distance*, $1 - \cos\theta$, is not a true metric: it can break the triangle inequality. Three unit vectors at 0, 45 and 90 degrees have $d(x, z) = 1$ but $d(x, y) + d(y, z) = 0.5858$ (the exercise program prints both). The angle itself, $\arccos(\cos\theta)$, does satisfy it: 1.5708 on both sides. Algorithms that rely on the triangle inequality (some tree indexes, some clustering bounds) should use the angle or the Euclidean distance of the normalized vectors.
+
+### The Curse of Dimensionality for Distances
+
+Draw 1,000 points uniformly in the unit cube and one query. Define the **relative contrast** as (farthest distance minus nearest distance) divided by the nearest. In 2 dimensions the farthest point is tens of times as far as the nearest; in many dimensions all the points sit at almost the same distance. The reason is that a distance is a sum of $d$ independent-ish terms: its mean grows like $d$, its spread only like $\sqrt{d}$, so the spread shrinks relative to the mean. Beyer et al. proved a general version of this under a condition on how the distances vary. Workflow 2 measures it.
+
+![Relative contrast against dimension on log-log axes: for simulated uniform points it falls from about 76 at 2 dimensions to 0.117 at 1,000 for L2, with L1 above and L-infinity below; for real digit pixels it falls more slowly, from 12.5 at 8 pixels to 3.2 at 64.](images/distance-concentration.svg)
+
+*Contrast of distances against dimension. L1 keeps the most contrast and L-infinity the least. The real digit images, whose pixels are strongly correlated, lose contrast much more slowly than random points: what matters is the number of independent directions in the data, not the number of columns.*
+
+---
+
+## 2. Systematic Reference and Comparison Grids
+
+### Choosing the Measure
+
+| Situation | Reach for | Because |
+| :--- | :--- | :--- |
+| Embeddings from a trained model | Cosine, or normalize then dot product | length is usually an artefact of training |
+| Text counts or TF-IDF | Cosine | a longer document has bigger counts but the same topic |
+| Physical measurements in one unit each (and scaled) | Euclidean | length is a real size |
+| Features with outliers or many irrelevant columns | Manhattan | one huge coordinate dominates a squared sum |
+| "No feature may be off by more than $\varepsilon$" | Chebyshev | the worst coordinate is the constraint |
+| A recommender trained with dot-product scores | Dot product (do not normalize) | the model uses length as popularity or confidence |
+| Features on different scales | Standardize first, then any of the above | otherwise the big-unit column decides |
+
+### The Calls
+
+| Task | Call |
+| :--- | :--- |
+| A norm | `np.linalg.norm(x, ord=1)`, `ord=2` (default), `ord=np.inf`; `axis=1` for each row |
+| Dot product of every row pair | `A @ B.T` |
+| Normalize rows | `A / np.linalg.norm(A, axis=1, keepdims=True)` (guard the zero rows) |
+| Pairwise distances | `sklearn.metrics.pairwise_distances(A, B, metric="euclidean")` (also `"manhattan"`, `"chebyshev"`, `"cosine"`) |
+| Pairwise cosine similarity | `sklearn.metrics.pairwise.cosine_similarity(A, B)` (a zero row scores 0) |
+| Length without overflow | `math.hypot(*x)` |
+
+---
+
+## 3. Real Case Study: "When Is Nearest Neighbor Meaningful?"
+
+This case is documented in two papers and is not an outage. It is a result that changed how nearest-neighbour methods are used.
+
+| What the papers say | Detail |
+| :--- | :--- |
+| The question | Beyer, Goldstein, Ramakrishnan and Shaft, "When Is 'Nearest Neighbor' Meaningful?", International Conference on Database Theory (ICDT), 1999 |
+| The result | Under a broad set of conditions, much broader than independent and identically distributed dimensions, the distance to the nearest data point approaches the distance to the farthest one as the dimensionality increases (the paper's abstract) |
+| The follow-up | Aggarwal, Hinneburg and Keim, "On the Surprising Behavior of Distance Metrics in High Dimensional Space", ICDT 2001. Its abstract notes that "in high dimensional space, the concept of proximity, distance or nearest neighbor may not even be qualitatively meaningful", and it examines the problem from the point of view of the distance metric used |
+
+**What the simulation and the digits add.** Workflow 2 shows the effect and its limits: the median relative contrast of $L_2$ on uniform points falls from 75.743 at 2 dimensions to 0.117 at 1,000, and $L_1$ keeps more contrast than $L_2$, which keeps more than $L_\infty$ (0.145, 0.117, 0.089 at 1,000). On real digit images it falls from 12.548 at 8 pixels to 3.179 at all 64, a mild decline, because the 64 pixels are far from independent.
+
+### What to Take From It
+
+1. **The number of columns is not the dimension that matters.** Correlated features carry fewer independent directions, and contrast depends on those. Measure it on your own data before assuming the worst.
+2. **Mind the norm.** In the simulation, $L_1$ held contrast better than $L_2$, and $L_\infty$ worst; if you do use a distance in many dimensions, it is a choice worth a test.
+3. **A nearest-neighbour answer needs a contrast check.** If the ratio of the farthest to the nearest distance is close to 1, the "nearest" item is barely nearer than a random one, and a small change of metric will reorder the list.
+4. **Reduce first.** Projecting to the few directions that carry the variation (Module 02) restores contrast and speeds the search.
+
+---
+
+## 4. Practical Hands-On Verification Workflows (Python 3.13 + NumPy 2.5 + scikit-learn 1.10)
+
+The workflows were run locally; the library programs show what they printed.
+
+### Workflow 1: Euclidean, Manhattan, Chebyshev and Cosine on Real Images
+
+The 1,797 handwritten digits of scikit-learn (the UCI optical recognition set), 8 by 8 pixels. One-nearest-neighbour accuracy on 450 test images, then again after each test image is scaled by a random factor between 0.25 and 4, as if scanned with a different ink density:
 
 ```python
-"""
-production_vector_metrics.py
-Vectorized Norms, Projections, Cosine Similarity, and Distance Concentration.
-Requires: numpy >= 1.20.0
-"""
+"""Euclidean distance against cosine on real images. Data: the 1,797 handwritten digits of scikit-learn (the UCI optical recognition set, Alpaydin and Kaynak), 8 by 8
+pixels with 16 grey levels. One-nearest-neighbour classification with a fixed 75/25 split. Then the test images are scaled by a random factor between 0.25 and 4, as if
+they were scanned with a different ink density or brightness: a scale change that cosine ignores and Euclidean distance does not."""
+import numpy as np
+from sklearn.datasets import load_digits
+from sklearn.metrics import pairwise_distances
+from sklearn.model_selection import train_test_split
+
+X, y = load_digits(return_X_y=True)
+Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.25, stratify=y, random_state=0)
+rng = np.random.default_rng(0)
+factors = rng.uniform(0.25, 4.0, size=len(Xte))
+Xte_scaled = Xte * factors[:, None]
+print(f"images {X.shape}, grey levels {X.min():.0f} to {X.max():.0f}; train {len(Xtr)}, test {len(Xte)}; any all-zero image: {bool((np.linalg.norm(X, axis=1) == 0).any())}")
+print(f"test images scaled by factors from {factors.min():.2f} to {factors.max():.2f}")
+
+
+def accuracy(metric, test):
+    d = pairwise_distances(test, Xtr, metric=metric)
+    return (ytr[d.argmin(axis=1)] == yte).mean()
+
+
+print("== 1-nearest-neighbour accuracy on the test images ==")
+print(f"{'metric':<12}{'as scanned':>12}{'rescaled':>12}")
+for metric in ("euclidean", "manhattan", "chebyshev", "cosine"):
+    print(f"{metric:<12}{accuracy(metric, Xte):>12.4f}{accuracy(metric, Xte_scaled):>12.4f}")
+
+print("== normalise first, then use Euclidean distance ==")
+unit = lambda A: A / np.linalg.norm(A, axis=1, keepdims=True)
+d_cos = pairwise_distances(Xte_scaled, Xtr, metric="cosine")
+d_unit = pairwise_distances(unit(Xte_scaled), unit(Xtr))
+print(f"same nearest neighbour for every test image: {bool((d_cos.argmin(axis=1) == d_unit.argmin(axis=1)).all())}")
+print(f"largest gap between squared unit-vector distance and 2 * cosine distance: {np.abs(d_unit ** 2 - 2 * d_cos).max():.1e}")
+
+print("== what the length of an image is ==")
+norms = np.linalg.norm(X, axis=1)
+print(f"length of the 1,797 images: smallest {norms.min():.2f}, median {np.median(norms):.2f}, largest {norms.max():.2f}")
+for digit in (0, 1, 8):
+    print(f"  mean length of the {digit}s: {norms[y == digit].mean():.2f}")
+```
+
+Observed output:
+
+```text
+images (1797, 64), grey levels 0 to 16; train 1347, test 450; any all-zero image: False
+test images scaled by factors from 0.25 to 3.99
+== 1-nearest-neighbour accuracy on the test images ==
+metric        as scanned    rescaled
+euclidean         0.9822      0.9022
+manhattan         0.9822      0.9333
+chebyshev         0.9667      0.9000
+cosine            0.9800      0.9800
+== normalise first, then use Euclidean distance ==
+same nearest neighbour for every test image: True
+largest gap between squared unit-vector distance and 2 * cosine distance: 1.7e-15
+== what the length of an image is ==
+length of the 1,797 images: smallest 46.83, median 62.14, largest 76.90
+  mean length of the 0s: 60.33
+  mean length of the 1s: 64.30
+  mean length of the 8s: 63.23
+```
+
+![Grouped bars of nearest-neighbour accuracy for four distance measures on digits, as scanned and after rescaling. Cosine stays at 0.980; Euclidean falls from 0.982 to 0.902.](images/digits-rescaled.svg)
+
+*A change of brightness costs Euclidean distance 8 points of accuracy and costs cosine nothing: cosine is unchanged by construction.*
+
+What to notice: as scanned, Euclidean and Manhattan (0.9822) and cosine (0.9800) are about equal. After rescaling, cosine is exactly as accurate as before (0.9800) while Euclidean falls to 0.9022, Chebyshev to 0.9000 and Manhattan to 0.9333. Normalizing first and using Euclidean distance gave the same nearest neighbour as cosine for every test image. As scanned, the lengths of the images vary only between 46.83 and 76.90 (the 1s average 64.30 and the 0s 60.33), a narrow range, and Euclidean distance did as well as cosine. A factor of 16 between the largest and smallest rescaling is not narrow, and that is what broke it.
+
+### Workflow 2: How Fast Distances Lose Contrast
+
+```python
+"""Distance concentration. Relative contrast = (farthest distance - nearest distance) / nearest distance, from one query to 1,000 points. Part 1 is a SIMULATION:
+points drawn uniformly from the unit cube in d dimensions, 50 repeats per d. Part 2 is REAL data: the 64 pixels of scikit-learn's handwritten digits, using k randomly
+chosen pixels (the 1,797 images, 50 random queries and pixel sets per k, each query against the other images; queries whose nearest image is identical on those pixels are skipped)."""
+import numpy as np
+from sklearn.datasets import load_digits
+
+rng = np.random.default_rng(0)
+
+
+def contrast(points, query, p):
+    diff = np.abs(points - query)
+    d = diff.max(axis=1) if p == np.inf else (diff ** p).sum(axis=1) ** (1 / p)
+    return (d.max() - d.min()) / d.min()
+
+
+print("== simulated: 1,000 uniform points, median relative contrast over 50 repeats ==")
+print(f"{'d':>6}{'L1':>10}{'L2':>10}{'Linf':>10}")
+for d in (2, 10, 100, 1000):
+    rows = {p: [] for p in (1, 2, np.inf)}
+    for _ in range(50):
+        pts, q = rng.random((1000, d)), rng.random(d)
+        for p in rows:
+            rows[p].append(contrast(pts, q, p))
+    print(f"{d:>6}" + "".join(f"{np.median(rows[p]):>10.3f}" for p in (1, 2, np.inf)))
+
+print("== real: digit images, k random pixels, L2, median over queries ==")
+X = load_digits().data
+print(f"{'k':>6}{'contrast':>10}")
+for k in (8, 16, 32, 64):
+    vals = []
+    for _ in range(50):
+        cols = rng.choice(64, size=k, replace=False)
+        i = rng.integers(len(X))
+        others = np.delete(X[:, cols], i, axis=0)
+        d = np.sqrt(((others - X[i, cols]) ** 2).sum(axis=1))
+        if d.min() > 0:
+            vals.append((d.max() - d.min()) / d.min())
+    print(f"{k:>6}{np.median(vals):>10.3f}  ({len(vals)} usable queries)")
+```
+
+Observed output:
+
+```text
+== simulated: 1,000 uniform points, median relative contrast over 50 repeats ==
+     d        L1        L2      Linf
+     2    79.776    75.743    72.646
+    10     3.573     2.940     2.313
+   100     0.551     0.435     0.345
+  1000     0.145     0.117     0.089
+== real: digit images, k random pixels, L2, median over queries ==
+     k  contrast
+     8    12.548  (40 usable queries)
+    16     5.741  (50 usable queries)
+    32     4.001  (50 usable queries)
+    64     3.179  (50 usable queries)
+```
+
+The first table is a **simulation**: uniform random points, chosen to show the mechanism. The second is **real**: random subsets of the digit pixels. Compare the two columns' trends, not their levels.
+
+### Workflow 3: The Two Guards: A Zero Vector and a Tiny or Huge One
+
+```python
+"""Two numerical guards, shown on the machine. First, a zero vector in a cosine ranking: 0 / 0 is NaN, and NumPy's argmax treats NaN as the largest value, so the
+NaN item is returned as the best match. Second, the length of a float32 vector whose entries are tiny or huge: np.linalg.norm squares the entries, math.hypot rescales."""
+import math
+import warnings
 
 import numpy as np
+from sklearn.metrics.pairwise import cosine_similarity
 
+query = np.array([1.0, 2.0, 2.0])
+items = np.array([[1.0, 2.0, 1.9], [0.0, 0.0, 0.0], [2.0, 0.0, -1.0]])
 
-def lp_norm(x: np.ndarray, p: float = 2.0, axis: int = -1, keepdims: bool = False) -> np.ndarray:
-    """
-    Compute the Lp norm of an array along a specified axis.
-    Supports p = 1, p = 2, p = np.inf, or any real p >= 1.
-    """
-    if p == 1.0:
-        return np.sum(np.abs(x), axis=axis, keepdims=keepdims)
-    elif p == 2.0:
-        return np.sqrt(np.sum(x ** 2, axis=axis, keepdims=keepdims))
-    elif p == np.inf:
-        return np.max(np.abs(x), axis=axis, keepdims=keepdims)
-    elif p < 1.0:
-        raise ValueError(f"p must be >= 1.0 for a valid Minkowski norm, got p={p}")
-    else:
-        return np.sum(np.abs(x) ** p, axis=axis, keepdims=keepdims) ** (1.0 / p)
+print("== a zero vector among the items ==")
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    naive = items @ query / (np.linalg.norm(items, axis=1) * np.linalg.norm(query))
+print(f"naive cosine:     {naive}   warning: {caught[0].message if caught else 'none'}")
+print(f"argmax of naive:  item {naive.argmax()}  (the zero vector wins)")
+print(f"sorted, largest first: {sorted(naive.tolist(), reverse=True)}")
+EPS = 1e-12
+guarded = items @ query / (np.maximum(np.linalg.norm(items, axis=1), EPS) * np.linalg.norm(query))
+print(f"guarded (norm at least {EPS}): {guarded.round(4)}   argmax: item {guarded.argmax()}")
+print(f"scikit-learn cosine_similarity: {(cosine_similarity(query[None, :], items)[0].round(4) + 0.0)}   (a zero vector scores 0)")
 
-
-def l2_normalize(x: np.ndarray, eps: float = 1e-12, axis: int = -1) -> np.ndarray:
-    """
-    Normalize vectors to unit L2 length with an epsilon guard against zero division.
-    Handles single 1D vectors and multi-dimensional batches.
-    """
-    norms = np.linalg.norm(x, axis=axis, keepdims=True)
-    # Epsilon guard: clamp denominator from below
-    safe_norms = np.maximum(norms, eps)
-    return x / safe_norms
-
-
-def vector_projection(u: np.ndarray, v: np.ndarray, eps: float = 1e-12):
-    """
-    Decompose vector u into parallel and perpendicular components relative to v.
-    Returns:
-        u_parallel: Projection of u onto v
-        u_perp: Component of u orthogonal to v
-    """
-    v_dot_v = np.dot(v, v)
-    if v_dot_v < eps:
-        # If target vector v is zero, projection is zero, residual is u
-        return np.zeros_like(u), u.copy()
-    
-    scalar_proj = np.dot(u, v) / v_dot_v
-    u_parallel = scalar_proj * v
-    u_perp = u - u_parallel
-    return u_parallel, u_perp
-
-
-def batch_cosine_similarity(Q: np.ndarray, D: np.ndarray, eps: float = 1e-12) -> np.ndarray:
-    """
-    Compute pairwise cosine similarity between query batch Q and document batch D.
-    Q: Shape (N, d)
-    D: Shape (M, d)
-    Returns:
-        Similarity matrix of shape (N, M) with values strictly in [-1.0, 1.0]
-    """
-    # Guarded normalization
-    Q_unit = l2_normalize(Q, eps=eps, axis=1)
-    D_unit = l2_normalize(D, eps=eps, axis=1)
-    
-    # High-speed BLAS Level 3 GEMM (Matrix Multiplication)
-    sim_matrix = Q_unit @ D_unit.T
-    
-    # Clip numerical precision overshoots (e.g. 1.0000000000000002)
-    return np.clip(sim_matrix, -1.0, 1.0)
-
-
-def run_curse_of_dimensionality_experiment():
-    """
-    Demonstrate distance concentration (Beyer et al., 1999).
-    As dimension increases, (d_max - d_min) / d_min collapses toward zero.
-    """
-    rng = np.random.default_rng(42)
-    dimensions = [2, 10, 50, 100, 500, 1000]
-    n_points = 1000
-    n_samples = 5000
-
-    print("=" * 70)
-    print("EXPERIMENT: Curse of Dimensionality and Distance Concentration")
-    print("=" * 70)
-    print(f"{'Dim (d)':>8} | {'Min Dist':>9} | {'Max Dist':>9} | {'Mean Dist':>9} | {'Rel Spread':>12}")
-    print("-" * 70)
-
-    for d in dimensions:
-        # Uniform random points in [-1, 1]^d
-        X = rng.uniform(-1.0, 1.0, size=(n_points, d))
-        
-        # Sample random pairs
-        idx1 = rng.integers(0, n_points, size=n_samples)
-        idx2 = rng.integers(0, n_points, size=n_samples)
-        valid = idx1 != idx2
-        idx1, idx2 = idx1[valid], idx2[valid]
-        
-        diffs = X[idx1] - X[idx2]
-        dists = np.linalg.norm(diffs, axis=1)
-        
-        d_min = np.min(dists)
-        d_max = np.max(dists)
-        d_mean = np.mean(dists)
-        rel_spread = (d_max - d_min) / d_min
-        
-        print(f"{d:8d} | {d_min:9.4f} | {d_max:9.4f} | {d_mean:9.4f} | {rel_spread:12.4f}")
-    print("=" * 70)
-
-
-if __name__ == "__main__":
-    print("1. VERIFYING NORMS ON VECTOR [3.0, -4.0]")
-    x = np.array([3.0, -4.0])
-    print(f"L1 Norm:       {lp_norm(x, p=1):.4f} (Expected: 7.0000)")
-    print(f"L2 Norm:       {lp_norm(x, p=2):.4f} (Expected: 5.0000)")
-    print(f"L_inf Norm:    {lp_norm(x, p=np.inf):.4f} (Expected: 4.0000)")
-
-    print("\n2. VECTOR PROJECTION AND ORTHOGONAL DECOMPOSITION")
-    u = np.array([3.0, 4.0])
-    v = np.array([1.0, 0.0])  # x-axis
-    u_par, u_perp = vector_projection(u, v)
-    print(f"u:             {u}")
-    print(f"v:             {v}")
-    print(f"u_parallel:    {u_par}")
-    print(f"u_perp:        {u_perp}")
-    print(f"Orthogonality check (u_par . u_perp): {np.dot(u_par, u_perp):.6f}")
-
-    print("\n3. BATCH COSINE SIMILARITY WITH ZERO-VECTOR GUARD")
-    Q = np.array([[1.0, 2.0], [3.0, 0.0]])
-    # D contains normal vectors, opposite vector, and an empty zero vector
-    D = np.array([[1.0, 2.0], [0.0, 4.0], [-1.0, -2.0], [0.0, 0.0]])
-    
-    sims = batch_cosine_similarity(Q, D)
-    print("Pairwise Cosine Similarity Matrix (2 queries x 4 documents):")
-    print(np.round(sims, 4))
-    print("Notice: Document 3 (all zeros) safely returned 0.0 similarity without NaN!")
-
-    print("\n4. RUNNING CURSE OF DIMENSIONALITY SIMULATION")
-    run_curse_of_dimensionality_experiment()
+print("== the length of a float32 vector ==")
+for value in (1e-20, 1e-25, 1e25):
+    x = np.array([value, value], dtype=np.float32)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        print(f"entries {value:g}: np.linalg.norm {np.linalg.norm(x)!s:>12}   math.hypot {math.hypot(*x.astype(float)):.4e}   exact {math.sqrt(2) * value:.4e}")
 ```
 
-### Realistic Terminal Output
+Observed output:
 
+```text
+== a zero vector among the items ==
+naive cosine:     [0.99967733        nan 0.        ]   warning: invalid value encountered in divide
+argmax of naive:  item 1  (the zero vector wins)
+sorted, largest first: [0.9996773256667957, nan, 0.0]
+guarded (norm at least 1e-12): [0.9997 0.     0.    ]   argmax: item 0
+scikit-learn cosine_similarity: [0.9997 0.     0.    ]   (a zero vector scores 0)
+== the length of a float32 vector ==
+entries 1e-20: np.linalg.norm 1.4142097e-20   math.hypot 1.4142e-20   exact 1.4142e-20
+entries 1e-25: np.linalg.norm          0.0   math.hypot 1.4142e-25   exact 1.4142e-25
+entries 1e+25: np.linalg.norm          inf   math.hypot 1.4142e+25   exact 1.4142e+25
 ```
-1. VERIFYING NORMS ON VECTOR [3.0, -4.0]
-L1 Norm:       7.0000 (Expected: 7.0000)
-L2 Norm:       5.0000 (Expected: 5.0000)
-L_inf Norm:    4.0000 (Expected: 4.0000)
 
-2. VECTOR PROJECTION AND ORTHOGONAL DECOMPOSITION
-u:             [3. 4.]
-v:             [1. 0.]
-u_parallel:    [3. 0.]
-u_perp:        [0. 4.]
-Orthogonality check (u_par . u_perp): 0.000000
-
-3. BATCH COSINE SIMILARITY WITH ZERO-VECTOR GUARD
-Pairwise Cosine Similarity Matrix (2 queries x 4 documents):
-[[ 1.      0.8944 -1.      0.    ]
- [ 0.4472  0.     -0.4472  0.    ]]
-Notice: Document 3 (all zeros) safely returned 0.0 similarity without NaN!
-
-4. RUNNING CURSE OF DIMENSIONALITY SIMULATION
-======================================================================
-EXPERIMENT: Curse of Dimensionality and Distance Concentration
-======================================================================
- Dim (d) |  Min Dist |  Max Dist | Mean Dist |   Rel Spread
-----------------------------------------------------------------------
-       2 |    0.0112 |    2.5614 |    1.0562 |     225.3189
-      10 |    0.7951 |    4.3832 |    2.5241 |       4.5136
-      50 |    4.0184 |    7.5061 |    5.7573 |       0.8683
-     100 |    6.2231 |    9.9264 |    8.1662 |       0.5951
-     500 |   16.3524 |   20.0381 |   18.2480 |       0.2255
-    1000 |   24.0392 |   27.6134 |   25.8081 |       0.1487
-======================================================================
-```
+What to notice: with a zero vector among the items, the naive cosine is `nan` and **`argmax` returns the zero vector as the best match**, because NumPy treats NaN as the largest value; sorting a list that holds a NaN gave an order in which the NaN sits between real scores, not at either end. The guard (a floor on the length) and scikit-learn's convention (a zero vector scores 0) both rank correctly. And `np.linalg.norm` squares the entries, so in float32 a vector of two 1e-25 entries has length **0.0** and one of two 1e25 entries has length **inf**; at 1e-20 the squares are subnormal and the length is right to only about 6 digits (1.4142097e-20 against 1.4142135e-20). `math.hypot` rescales and is right in all three cases.
 
 ---
 
-## 5. Common Pitfalls & Anti-Patterns
+## 5. Hands-On Exercises and Independent Challenge
 
-| Anti-Pattern / Naive Approach | Consequence in Production | Production-Grade Fix |
-| :--- | :--- | :--- |
-| **Unguarded Norm Division:**<br>`x / np.linalg.norm(x)` | Zero or subnormal vectors generate `NaN`. `NaN` corrupts heaps and sorting logic. | `x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-12)` |
-| **Python Nested Loops for Pairwise Sim:**<br>`for q in Q: for d in D: dot(q, d)` | $O(N \cdot M \cdot d)$ interpreter overhead; CPU stalls; 500x latency penalty. | Vectorize: pre-normalize matrices once, then run single BLAS GEMM: `Q_norm @ D_norm.T`. |
-| **Using Cosine Distance in Metric Trees:**<br>`dist = 1.0 - cosine_sim` in VP-Trees | Violates triangle inequality; tree pruning drops true nearest neighbors silently. | Use Angular Distance $\frac{\arccos(S)}{\pi}$, or use Euclidean distance on $L_2$-normalized vectors. |
-| **Unscaled Dot-Product Attention:**<br>`scores = Q @ K.T` | In large dimensions ($d_k=128$), dot products grow large ($O(\sqrt{d_k})$); Softmax saturates, causing vanishing gradients. | Scale by square root of head dimension: `scores = (Q @ K.T) / np.sqrt(d_k)`. |
-| **Catastrophic Cancellation in Float32:**<br>`1.0 - np.dot(u, v)` for nearly identical vectors | In float32, $1.0 - 0.99999994$ suffers severe precision loss and rounding to zero. | Compute distance via normalized difference vector: $0.5 \cdot \|\hat{\mathbf{u}} - \hat{\mathbf{v}}\|_2^2$. |
+### Practical Exercises
 
-### Code Comparison: Naive vs. Production-Grade
+1. **Norm calculation and ordering.** For $\mathbf{v} = [2, -3, 6]^\top$ find $\lVert \mathbf{v} \rVert_1$, $\lVert \mathbf{v} \rVert_2$ and $\lVert \mathbf{v} \rVert_\infty$. Does $\lVert \mathbf{v} \rVert_\infty \le \lVert \mathbf{v} \rVert_2 \le \lVert \mathbf{v} \rVert_1$ hold for every vector, and why?
+2. **Orthogonal decomposition.** For $\mathbf{u} = [4, 7]^\top$ and $\mathbf{v} = [2, 1]^\top$ compute the scalar projection of $\mathbf{u}$ on $\mathbf{v}$, the parallel part, the perpendicular part, and check that the perpendicular part is orthogonal to $\mathbf{v}$.
+3. **Distance on the sphere.** Two unit vectors have cosine similarity $-0.5$. What is the angle, the Euclidean distance between them, and the largest possible distance between two unit vectors?
+4. **Underflow.** A float32 vector has two entries of $10^{-25}$. What does `np.linalg.norm` return, why, and what does `math.hypot` do differently?
+5. **Which document is nearest?** Word-count vectors $\mathbf{a} = (3, 0, 1)$, $\mathbf{b} = (6, 0, 2)$ (the same text repeated twice) and $\mathbf{d} = (1, 2, 0)$. Which of $\mathbf{b}$ and $\mathbf{d}$ is nearer to $\mathbf{a}$ by Euclidean distance, and which by cosine? Which answer would you want for a search engine?
+6. **A distance that is not a metric.** Three unit vectors at 0, 45 and 90 degrees: compute the cosine distance $1 - \cos\theta$ for the pairs and test the triangle inequality. Then do it with the angle.
+
+<details><summary>Answers</summary>
+
+1. $\lVert \mathbf{v} \rVert_1 = 11$, $\lVert \mathbf{v} \rVert_2 = \sqrt{49} = 7$, $\lVert \mathbf{v} \rVert_\infty = 6$, so $6 \le 7 \le 11$. It holds for every vector: the largest entry's square is one term of the sum of squares, so $\lVert \mathbf{v} \rVert_\infty \le \lVert \mathbf{v} \rVert_2$; and $\lVert \mathbf{v} \rVert_1^2 = \lVert \mathbf{v} \rVert_2^2 + \sum_{i \ne j}|v_i||v_j| \ge \lVert \mathbf{v} \rVert_2^2$.
+2. $\mathbf{u}^\top\mathbf{v} = 15$, $\mathbf{v}^\top\mathbf{v} = 5$. Scalar projection $15/\sqrt{5} = 6.7082$. Parallel part $3\,(2, 1) = (6, 3)$. Perpendicular part $(4, 7) - (6, 3) = (-2, 4)$, and $(-2)(2) + (4)(1) = 0$.
+3. $\theta = \arccos(-0.5) = 120^\circ$; distance $\sqrt{2(1 - (-0.5))} = \sqrt{3} = 1.73205$; the largest distance occurs at cosine $-1$ (opposite vectors): $\sqrt{4} = 2$, in any dimension.
+4. `np.linalg.norm` returned `0.0`: it squares each entry, $(10^{-25})^2 = 10^{-50}$ is below the smallest float32 number (about $1.4 \times 10^{-45}$), so the sum is 0. The true length is $1.4142 \times 10^{-25}$. `math.hypot` divides by the largest entry before squaring, so it never forms the tiny square. (At $10^{-20}$ the square, $10^{-40}$, is a subnormal float32, which still exists but with fewer digits: the program printed 1.4142097e-20.) A guard that treats a computed length of 0 as "no direction" would here treat a real, non-zero vector as the zero vector.
+5. Euclidean distances: $\mathbf{b}$ is 3.1623 from $\mathbf{a}$ and $\mathbf{d}$ is 3.0000, so by distance **$\mathbf{d}$** is nearer, although it is about a different topic. Cosines: $\mathbf{b}$ 1.0000 and $\mathbf{d}$ 0.4243, so by cosine **$\mathbf{b}$** is nearer. A search engine wants $\mathbf{b}$: the same words in the same proportions.
+6. $d(x, z) = 1.0000$ but $d(x, y) + d(y, z) = 0.5858$, so the triangle inequality fails. The angle gives 1.5708 on both sides, so it passes.
 
 ```python
-# -------------------------------------------------------------------------
-# DANGEROUS & NAIVE: Fails on cold start, slow, leaks memory
-# -------------------------------------------------------------------------
-def naive_cosine_similarity(query_batch, doc_batch):
-    num_queries = len(query_batch)
-    num_docs = len(doc_batch)
-    similarity_grid = np.zeros((num_queries, num_docs))
-    
-    for i in range(num_queries):
-        for j in range(num_docs):
-            # Anti-pattern 1: Recomputing norms inside nested loops (O(N*M))
-            # Anti-pattern 2: Zero division produces NaN without warning
-            u = query_batch[i]
-            v = doc_batch[j]
-            similarity_grid[i, j] = np.dot(u, v) / (np.linalg.norm(u) * np.linalg.norm(v))
-            
-    return similarity_grid
+"""The numbers behind the exercise answers of the lesson."""
+import numpy as np
 
+print("== exercise 1: v = (2, -3, 6) ==")
+v = np.array([2.0, -3.0, 6.0])
+print(f"L1 {np.abs(v).sum():.0f}, L2 {np.linalg.norm(v):.0f}, Linf {np.abs(v).max():.0f}")
 
-# -------------------------------------------------------------------------
-# PRODUCTION-GRADE: Fully vectorized, epsilon-guarded, BLAS GEMM accelerated
-# -------------------------------------------------------------------------
-def robust_cosine_similarity(query_batch: np.ndarray, doc_batch: np.ndarray, eps: float = 1e-12) -> np.ndarray:
-    # 1. Vectorized L2 norms computed once along axis 1 (O(N + M))
-    q_norms = np.linalg.norm(query_batch, axis=1, keepdims=True)
-    d_norms = np.linalg.norm(doc_batch, axis=1, keepdims=True)
-    
-    # 2. Vectorized epsilon clamp guarantees no division by zero or subnormal floats
-    q_safe = query_batch / np.maximum(q_norms, eps)
-    d_safe = doc_batch / np.maximum(d_norms, eps)
-    
-    # 3. High-throughput BLAS matrix multiplication
-    similarity_grid = q_safe @ d_safe.T
-    
-    # 4. Enforce strict floating-point bounds [-1.0, 1.0] against precision overflow
-    return np.clip(similarity_grid, -1.0, 1.0)
+print("== exercise 2: project u = (4, 7) on v = (2, 1) ==")
+u, w = np.array([4.0, 7.0]), np.array([2.0, 1.0])
+parallel = (u @ w) / (w @ w) * w
+perp = u - parallel
+print(f"u . v = {u @ w:.0f}, scalar projection {u @ w / np.linalg.norm(w):.4f}, parallel {parallel}, perpendicular {perp}, perpendicular . v = {perp @ w:.0f}")
+
+print("== exercise 3: two unit vectors with cosine -0.5 ==")
+c = -0.5
+print(f"angle {np.degrees(np.arccos(c)):.0f} degrees, distance {np.sqrt(2 * (1 - c)):.5f}, largest possible distance {np.sqrt(2 * (1 - (-1))):.1f}")
+
+print("== exercise 5: word counts of three documents ==")
+a, b, d = np.array([3.0, 0.0, 1.0]), np.array([6.0, 0.0, 2.0]), np.array([1.0, 2.0, 0.0])
+cos = lambda p, q: p @ q / (np.linalg.norm(p) * np.linalg.norm(q))
+print(f"a = {a}, b = 2a = {b}, d = {d}")
+print(f"cosine(a, b) {cos(a, b):.4f}, distance {np.linalg.norm(a - b):.4f}")
+print(f"cosine(a, d) {cos(a, d):.4f}, distance {np.linalg.norm(a - d):.4f}")
+
+print("== exercise 6: cosine distance and the triangle inequality ==")
+x, y, z = (np.array([np.cos(t), np.sin(t)]) for t in np.radians([0, 45, 90]))
+cd = lambda p, q: 1 - cos(p, q)
+print(f"cosine distance: d(x, z) = {cd(x, z):.4f}, d(x, y) + d(y, z) = {cd(x, y) + cd(y, z):.4f}")
+ad = lambda p, q: np.arccos(np.clip(cos(p, q), -1, 1))
+print(f"angle (radians): d(x, z) = {ad(x, z):.4f}, d(x, y) + d(y, z) = {ad(x, y) + ad(y, z):.4f}")
 ```
 
----
+```text
+== exercise 1: v = (2, -3, 6) ==
+L1 11, L2 7, Linf 6
+== exercise 2: project u = (4, 7) on v = (2, 1) ==
+u . v = 15, scalar projection 6.7082, parallel [6. 3.], perpendicular [-2.  4.], perpendicular . v = 0
+== exercise 3: two unit vectors with cosine -0.5 ==
+angle 120 degrees, distance 1.73205, largest possible distance 2.0
+== exercise 5: word counts of three documents ==
+a = [3. 0. 1.], b = 2a = [6. 0. 2.], d = [1. 2. 0.]
+cosine(a, b) 1.0000, distance 3.1623
+cosine(a, d) 0.4243, distance 3.0000
+== exercise 6: cosine distance and the triangle inequality ==
+cosine distance: d(x, z) = 1.0000, d(x, y) + d(y, z) = 0.5858
+angle (radians): d(x, z) = 1.5708, d(x, y) + d(y, z) = 1.5708
+```
 
-## 6. Self-Check & Exercises
-
-### Conceptual and Calculation Drills
-
-1. **Norm Calculation & Unit Ball Geometry:**
-   Given vector $\mathbf{v} = [2, -3, 6]^\top$:
-   - Calculate $\|\mathbf{v}\|_1$, $\|\mathbf{v}\|_2$, and $\|\mathbf{v}\|_\infty$.
-   - Does this vector satisfy $\|\mathbf{v}\|_\infty \le \|\mathbf{v}\|_2 \le \|\mathbf{v}\|_1$? Prove whether this ordering holds for all vectors in $\mathbb{R}^d$.
-
-2. **Orthogonal Decomposition Drill:**
-   Let $\mathbf{u} = [4, 7]^\top$ and $\mathbf{v} = [2, 1]^\top$.
-   - Compute the scalar projection of $\mathbf{u}$ onto $\mathbf{v}$.
-   - Find the parallel vector $\mathbf{u}_{\parallel} = \text{proj}_{\mathbf{v}}(\mathbf{u})$ and the orthogonal residual $\mathbf{u}_{\perp}$.
-   - Verify algebraically that $\mathbf{u}_{\perp} \cdot \mathbf{v} = 0$.
-
-3. **Euclidean Distance on Hyperspheres:**
-   Suppose two unit embedding vectors $\hat{\mathbf{u}}$ and $\hat{\mathbf{v}}$ have a cosine similarity of $-0.50$.
-   - What is the angle $\theta$ between them in radians and degrees?
-   - What is the exact Euclidean distance $\|\hat{\mathbf{u}} - \hat{\mathbf{v}}\|_2$?
-   - What is the maximum possible Euclidean distance between any two unit vectors on $\mathbb{S}^{d-1}$?
-
-4. **Floating-Point Underflow in Euclidean Norms:**
-   A microservice receives a sensor reading vector $\mathbf{x} = [10^{-20}, 10^{-20}]^\top$ represented in standard IEEE 754 32-bit single-precision floats (`float32`).
-   - What happens if the service computes $\|\mathbf{x}\|_2 = \sqrt{x_1^2 + x_2^2}$ naively?
-   - How does the hypotenuse scaling algorithm (`np.linalg.norm` / `math.hypot`) prevent underflow and overflow?
-
----
-
-### Detailed Solutions
-
-<details><summary>Click to expand solution for Exercise 1</summary>
-
-**Calculations:**
-- $\|\mathbf{v}\|_1 = |2| + |-3| + |6| = 2 + 3 + 6 = 11$
-- $\|\mathbf{v}\|_2 = \sqrt{2^2 + (-3)^2 + 6^2} = \sqrt{4 + 9 + 36} = \sqrt{49} = 7$
-- $\|\mathbf{v}\|_\infty = \max(|2|, |-3|, |6|) = 6$
-
-**Norm Ordering Proof:**
-For any vector $\mathbf{x} \in \mathbb{R}^d$:
-1. Let $|x_k| = \max_i |x_i| = \|\mathbf{x}\|_\infty$. Then $\|\mathbf{x}\|_2 = \sqrt{\sum_i x_i^2} \ge \sqrt{x_k^2} = |x_k| = \|\mathbf{x}\|_\infty$.
-2. Expanding the squared $L_1$ norm:
-   $$\|\mathbf{x}\|_1^2 = \left( \sum_{i=1}^d |x_i| \right)^2 = \sum_{i=1}^d x_i^2 + \sum_{i \ne j} |x_i| |x_j| = \|\mathbf{x}\|_2^2 + \sum_{i \ne j} |x_i| |x_j|$$
-   Since the cross-terms $\sum_{i \ne j} |x_i||x_j| \ge 0$, we have $\|\mathbf{x}\|_1^2 \ge \|\mathbf{x}\|_2^2$, which implies $\|\mathbf{x}\|_1 \ge \|\mathbf{x}\|_2$.
-
-Thus, for all $\mathbf{x} \in \mathbb{R}^d$, the universal sandwich inequality holds:
-
-$$\|\mathbf{x}\|_\infty \le \|\mathbf{x}\|_2 \le \|\mathbf{x}\|_1$$
-
-Here, $6 \le 7 \le 11$, which matches our calculations.
 </details>
 
-<details><summary>Click to expand solution for Exercise 2</summary>
+### Independent Challenge
 
-**Given:** $\mathbf{u} = [4, 7]^\top$, $\mathbf{v} = [2, 1]^\top$.
+A recommender stores user and item embeddings and ranks items for a user by the dot product. After a retraining, popular items appear in nearly every list and niche items disappear, although offline accuracy is unchanged. A colleague proposes switching to cosine similarity. Using the ideas of this module, explain what may have changed, whether cosine is the right fix, and what you would check before choosing.
 
-1. Dot products and norms:
-   - $\mathbf{u}^\top \mathbf{v} = (4)(2) + (7)(1) = 8 + 7 = 15$
-   - $\mathbf{v}^\top \mathbf{v} = 2^2 + 1^2 = 5$
-   - $\|\mathbf{v}\|_2 = \sqrt{5}$
+<details><summary>Architectural Discussion</summary>
 
-2. **Scalar Projection:**
-   $$\text{scal}_{\mathbf{v}}(\mathbf{u}) = \frac{\mathbf{u}^\top \mathbf{v}}{\|\mathbf{v}\|_2} = \frac{15}{\sqrt{5}} = 3\sqrt{5} \approx 6.7082$$
+**What may have changed.** The dot product is $\lVert \mathbf{u} \rVert \lVert \mathbf{v} \rVert \cos\theta$, so an item with a large embedding length is boosted for every user. Training with a dot-product objective often makes popular items longer; a retraining with a different regularization strength or number of steps can change how much length varies, and with it how much the ranking is a popularity ranking.
 
-3. **Vector Projection ($\mathbf{u}_{\parallel}$):**
-   $$\mathbf{u}_{\parallel} = \left( \frac{\mathbf{u}^\top \mathbf{v}}{\mathbf{v}^\top \mathbf{v}} \right) \mathbf{v} = \frac{15}{5} \begin{bmatrix} 2 \\ 1 \end{bmatrix} = 3 \begin{bmatrix} 2 \\ 1 \end{bmatrix} = \begin{bmatrix} 6 \\ 3 \end{bmatrix}$$
+**Is cosine the fix?** It removes length from the ranking entirely, which removes the popularity boost but also any useful signal that the model stored in the length (confidence, quality). It is a change of the model's scoring rule, not a bug fix, and it should be tested against the metric that matters (for example a held-out ranking metric), not chosen to make the lists look more varied.
 
-4. **Orthogonal Residual ($\mathbf{u}_{\perp}$):**
-   $$\mathbf{u}_{\perp} = \mathbf{u} - \mathbf{u}_{\parallel} = \begin{bmatrix} 4 \\ 7 \end{bmatrix} - \begin{bmatrix} 6 \\ 3 \end{bmatrix} = \begin{bmatrix} -2 \\ 4 \end{bmatrix}$$
+**What to check first.** The distribution of embedding lengths before and after the retraining; the correlation of item length with item popularity; the ranking metric under both rules on a held-out set; and, if cosine wins, normalize the vectors once at index time so the nearest-neighbour index can use the dot product, which equals cosine for unit vectors. Guard the normalization against zero vectors (Workflow 3).
 
-5. **Orthogonality Check:**
-   $$\mathbf{u}_{\perp}^\top \mathbf{v} = (-2)(2) + (4)(1) = -4 + 4 = 0$$
-   The residual is perpendicular to $\mathbf{v}$.
-</details>
-
-<details><summary>Click to expand solution for Exercise 3</summary>
-
-**Given:** $\|\hat{\mathbf{u}}\|_2 = 1$, $\|\hat{\mathbf{v}}\|_2 = 1$, and $S_C(\hat{\mathbf{u}}, \hat{\mathbf{v}}) = -0.50$.
-
-1. **Angle $\theta$:**
-   $$\cos \theta = -0.50 \implies \theta = \arccos(-0.50) = \frac{2\pi}{3} \text{ radians} = 120^\circ$$
-
-2. **Euclidean Distance:**
-   Using the hypersphere distance identity:
-   $$\|\hat{\mathbf{u}} - \hat{\mathbf{v}}\|_2 = \sqrt{2(1 - S_C)} = \sqrt{2(1 - (-0.50))} = \sqrt{2(1.50)} = \sqrt{3.0} \approx 1.73205$$
-
-3. **Maximum Possible Distance:**
-   Cosine similarity is bounded below by $-1.0$ (when vectors are diametrically opposite, $\theta = 180^\circ$, $\hat{\mathbf{u}} = -\hat{\mathbf{v}}$).
-   $$\|\hat{\mathbf{u}} - \hat{\mathbf{v}}\|_{\max} = \sqrt{2(1 - (-1.0))} = \sqrt{2(2)} = \sqrt{4} = 2.0$$
-   The maximum possible Euclidean distance between any two unit vectors in any dimension is always exactly $2.0$.
-</details>
-
-<details><summary>Click to expand solution for Exercise 4</summary>
-
-1. **Underflow in IEEE 754 Float32:**
-   The smallest positive normalized number in single-precision IEEE 754 float32 is approximately $1.175 \times 10^{-38}$.
-   For coordinate $x_1 = 10^{-20}$, squaring it yields $x_1^2 = 10^{-40}$.
-   Because $10^{-40} < 1.175 \times 10^{-38}$, intermediate squaring causes float32 underflow directly to `0.0`.
-   Thus:
-   $$\|\mathbf{x}\|_2 = \sqrt{0.0 + 0.0} = 0.0$$
-   The service incorrectly reports a zero norm for a non-zero vector! This triggers downstream division-by-zero crashes. Similarly, if coordinates are $10^{25}$, squaring them yields $10^{50} > 3.4 \times 10^{38}$ (max float32), overflowing to `+Inf`.
-
-2. **The Hypotenuse Scaling Trick (Blue's Algorithm / Moler-Morrison):**
-   To avoid underflow or overflow from intermediate squaring, robust libraries factor out the maximum absolute coordinate $x_{\max} = \max_i |x_i|$:
-   $$\|\mathbf{x}\|_2 = x_{\max} \sqrt{\sum_{i=1}^d \left( \frac{x_i}{x_{\max}} \right)^2}$$
-   Here, each scaled coordinate $\frac{x_i}{x_{\max}} \in [-1, 1]$. Squaring numbers in $[-1, 1]$ never overflows or underflows.
-   For $\mathbf{x} = [10^{-20}, 10^{-20}]^\top$:
-   $$x_{\max} = 10^{-20}, \quad \frac{x_i}{x_{\max}} = 1.0 \implies \|\mathbf{x}\|_2 = 10^{-20} \sqrt{1.0^2 + 1.0^2} = \sqrt{2} \times 10^{-20}$$
-   This computes the mathematically exact answer without loss of precision.
 </details>
 
 ---
 
-## Navigation
+## 6. Common Mistakes and Troubleshooting
 
-[$\leftarrow$ Previous Module: Vectors, Matrices, and Linear Transformations](../00-vectors-matrices-and-linear-transformations/README.md) | [Track Overview](../README.md) | [Next Module: Eigenvalues, Eigenvectors, and SVD $\rightarrow$](../02-eigenvalues-eigenvectors-and-svd/README.md)
+- **Euclidean distance on unnormalized text or embedding vectors.** Length decides the ranking; normalize or use cosine (Workflow 1: 0.9022 against 0.9800 after a rescale).
+- **Cosine on data that has not been centred.** With only positive measurements every cosine is high (the iris minimum was 0.8062), so small differences carry the signal; consider centring or standardizing first.
+- **An unguarded division by a length.** A zero vector gives `nan`, and `argmax` returns it as the best match. Floor the length, or filter zero vectors at ingestion.
+- **Trusting `np.linalg.norm` on float32 values of extreme size.** It squares first and can return 0.0 or inf; use float64 or `math.hypot`.
+- **Using cosine distance where the triangle inequality is needed.** Use the angle or the Euclidean distance of the normalized vectors.
+- **Assuming the metric you tuned in 50 dimensions works in 1,500.** Check the relative contrast of your own data; reduce dimensions first if it is near zero.
+- **Mixing features of different scales.** The column in the largest unit decides a Euclidean distance. Standardize first.
+- **Normalizing a dot-product model's vectors.** If the model was trained with the dot product, length may carry information. Test before removing it.
+
+---
+
+## 7. Operational Validation Checkpoints and Checkpoint Quiz
+
+<details><summary><strong>Checkpoint 1: A semantic search returns the same few long documents for every query. What do you check?</strong></summary>
+
+Whether the score is a raw dot product or a Euclidean distance on unnormalized vectors, so that length (a long document with big counts or a long embedding) wins regardless of direction. Compare the ranking with cosine or after normalizing, and look at the distribution of vector lengths.
+
+</details>
+
+<details><summary><strong>Checkpoint 2: Your top-k results contain a document with score <code>nan</code> at rank 1. What happened and how do you stop it?</strong></summary>
+
+A zero vector (an empty document, a failed embedding) produced 0 / 0. NumPy's `argmax` treats NaN as the largest value, so it wins. Floor the length with a small epsilon or drop zero vectors when they are indexed, and alert on NaNs in scores.
+
+</details>
+
+<details><summary><strong>Checkpoint 3: Nearest-neighbour accuracy fell when you moved from 64 to 1,536 dimensions with the same metric. Is it a bug?</strong></summary>
+
+Not necessarily: distances concentrate as dimensions grow. Measure the relative contrast on a sample of your data, compare $L_1$ and $L_2$, and try reducing the dimensions (PCA, Module 02) before the search.
+
+</details>
+
+### Checkpoint Quiz
+
+1. What are the three rules every norm must obey?
+2. Which ordering do $L_1$, $L_2$ and $L_\infty$ always satisfy?
+3. For unit vectors, how does the Euclidean distance relate to the cosine?
+4. Why is $1 - \cos\theta$ not a metric, and what can you use instead?
+5. What does the dot product add to cosine, and when is that useful?
+6. What is the relative contrast of distances, and what happens to it as the number of dimensions grows?
+
+<details><summary>Answers</summary>
+
+1. Non-negative and zero only for the zero vector; scaled by $|c|$ when the vector is scaled by $c$; the triangle inequality.
+2. $\lVert \mathbf{x} \rVert_\infty \le \lVert \mathbf{x} \rVert_2 \le \lVert \mathbf{x} \rVert_1$.
+3. $\lVert \hat{\mathbf{u}} - \hat{\mathbf{v}} \rVert^2 = 2 - 2\cos\theta$, so the three rankings agree.
+4. It can break the triangle inequality (0, 45, 90 degrees: 1.0 against 0.5858). The angle $\arccos\cos\theta$, or the Euclidean distance of the normalized vectors, satisfies it.
+5. Length: the product of the two lengths times the cosine. Useful when a model has learned to use length as confidence or popularity.
+6. (Farthest minus nearest) / nearest distance from a query. It shrinks towards 0 as dimensions grow (0.117 at 1,000 dimensions for $L_2$ on uniform points), more slowly when the features are correlated.
+
+</details>
+
+---
+
+## 8. Interview Practice
+
+> [!interview]
+> When would you use cosine similarity instead of Euclidean distance, and how are they related?
+
+<details><summary>What a strong answer covers</summary>
+
+- Cosine compares direction and ignores length; Euclidean distance reacts to both. Use cosine when length is an artefact (document length, image brightness, embedding norm), Euclidean when it is a real size.
+- For unit vectors $\lVert \hat{\mathbf{u}} - \hat{\mathbf{v}} \rVert^2 = 2 - 2\cos\theta$, so after normalizing the two give the same ranking and the dot product too: normalize once at index time.
+- A measured example: after rescaling test digits by 0.25 to 4, nearest-neighbour accuracy fell from 0.982 to 0.902 for Euclidean and stayed at 0.980 for cosine.
+
+</details>
+
+> [!interview]
+> Your vector search returns nonsense for a small set of queries and a NaN score shows up in the logs. Walk me through it.
+
+<details><summary>What a strong answer covers</summary>
+
+- Suspect a zero (or near-zero) vector: cosine divides by a length, giving 0 / 0. NaN comparisons are false, so ranking code misbehaves (`argmax` returns the NaN item).
+- Fix at the source (reject or flag empty embeddings at ingestion) and in the scorer (floor the length with an epsilon), and add a monitor on NaN or inf scores.
+- Mention the float32 trap: `np.linalg.norm` squares entries, so extreme magnitudes give 0.0 or inf; `math.hypot` or float64 avoids it.
+
+</details>
+
+> [!interview]
+> Why does k-nearest-neighbours get worse in very high dimensions, and what do you do about it?
+
+<details><summary>What a strong answer covers</summary>
+
+- Distance concentration: the relative gap between the nearest and the farthest point shrinks, so "nearest" is barely nearer than random (Beyer et al., 1999).
+- It depends on the number of independent directions, not on the number of columns: correlated features lose contrast more slowly (the digit pixels did).
+- Remedies: reduce dimensions (PCA or learned embeddings), try $L_1$ or a normalized dot product, learn a metric, and measure the contrast on your data before choosing.
+
+</details>
+
+---
+
+## Further Reading and Sources
+
+- [Beyer, Goldstein, Ramakrishnan and Shaft, "When Is 'Nearest Neighbor' Meaningful?" (ICDT 1999)](https://link.springer.com/chapter/10.1007/3-540-49257-7_15) — the result behind section 3.
+- [Aggarwal, Hinneburg and Keim, "On the Surprising Behavior of Distance Metrics in High Dimensional Space" (ICDT 2001)](https://link.springer.com/chapter/10.1007/3-540-44503-X_27) — the effect of the choice of $L_p$ norm.
+- [UCI Machine Learning Repository: Iris](https://archive.ics.uci.edu/dataset/53/iris) — the 150 flowers of the build-up (Fisher, 1936).
+- [UCI Machine Learning Repository: Optical Recognition of Handwritten Digits](https://archive.ics.uci.edu/dataset/80/optical+recognition+of+handwritten+digits) — the digit images of Workflow 1, with `load_digits` in [scikit-learn](https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_digits.html).
+- [scikit-learn: pairwise metrics, affinities and kernels](https://scikit-learn.org/stable/modules/metrics.html) — the distances and similarities the lesson calls, and how zero vectors are handled.
+- [NumPy: `numpy.linalg.norm`](https://numpy.org/doc/stable/reference/generated/numpy.linalg.norm.html) — the `ord` argument and the formulas it uses.
+- [Python: `math.hypot`](https://docs.python.org/3/library/math.html#math.hypot) — the length of a vector of any number of coordinates, computed without squaring tiny or huge entries.
+- [Deisenroth, Faisal and Ong, *Mathematics for Machine Learning*](https://mml-book.github.io/) — chapter 3 covers norms, inner products, angles and projections.
+
+## Cheat Sheet
+
+> [!cheatsheet] Norms, dot products and cosine
+> ### The moves
+> - `np.linalg.norm(x, ord=1)`, `ord=2`, `ord=np.inf`: the three lengths; `axis=1` per row.
+> - `A @ B.T`: every dot product at once.
+> - `A / np.linalg.norm(A, axis=1, keepdims=True)`: unit rows (guard the zero rows).
+> - `pairwise_distances(A, B, metric="cosine")` or `"euclidean"`, `"manhattan"`, `"chebyshev"`.
+> - `cosine_similarity(A, B)`: a zero row scores 0 instead of NaN.
+> - `math.hypot(*x)`: a length that does not overflow or underflow.
+>
+> ### Decide
+> - Length is a real size: Euclidean. Length is an artefact (brightness, text length): cosine.
+> - Normalize once at index time; then dot product, cosine and Euclidean give the same ranking.
+> - A model trained with dot products: keep the lengths, test before normalizing.
+> - Many correlated columns: measure the relative contrast on your own data before fearing the curse.
+> - A bound that needs the triangle inequality: use the angle, not $1 - \cos\theta$.
+>
+> ### Numbers worth remembering
+> - Versicolor (7.0, 3.2, 4.7, 1.4): L1 16.3, L2 9.126, Linf 7.0.
+> - Doubling a flower: cosine stays 0.928, distance 4.004 became 5.412.
+> - 150 flowers: 22,350 pair comparisons; 150 square roots once instead of 44,700.
+> - Digits rescaled by 0.25 to 4: Euclidean 0.9822 to 0.9022; cosine 0.9800 unchanged.
+> - Contrast at 1,000 dimensions (uniform points): L1 0.145, L2 0.117, Linf 0.089.
+> - Unit vectors: squared distance = 2 - 2 cos (gap 6.1e-16).
+>
+> ### Traps
+> - Zero vector: `0 / 0` is `nan`, and `argmax` returns it as the best match.
+> - float32 `np.linalg.norm` of two 1e-25 entries: 0.0; of two 1e25: inf.
+> - Cosine of positive-only data is high everywhere (iris minimum 0.8062).
+> - Cosine distance fails the triangle inequality (1.0000 against 0.5858).
+> - A column in big units decides a Euclidean distance.
+>
+> ### Before you ship
+> - [ ] Decide whether length means something, and write the answer next to the metric.
+> - [ ] Floor every length you divide by, and alert on NaN or inf scores.
+> - [ ] Standardize features before a Euclidean distance.
+> - [ ] Check the relative contrast of a sample of your data.
+> - [ ] Test the metric on a held-out ranking, not on how the lists look.
+
+## Next
+
+Continue to **[Module 02: Eigenvalues, Eigenvectors, and Singular Value Decomposition (SVD)](../02-eigenvalues-eigenvectors-and-svd/README.md)**, where the directions a matrix stretches most give a way to reduce dimensions (PCA) and to rebuild data from a few directions.
