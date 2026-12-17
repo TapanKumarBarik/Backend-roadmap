@@ -196,6 +196,15 @@
       ]
     },
     {
+      "term": "Basis expansion",
+      "group": "ml",
+      "definition": "Replacing each input by a longer list of functions of it (powers, splines, waves) so a linear fit can follow a curve.",
+      "lesson": "ml/03-linear-models-and-svm/02-polynomial-features-and-model-complexity",
+      "related": [
+        "Polynomial features"
+      ]
+    },
+    {
       "term": "Batch inference",
       "group": "ops",
       "definition": "Predicting for many examples on a schedule, such as every night, and storing the results. Real-time inference answers each request as it arrives.",
@@ -451,6 +460,16 @@
       ]
     },
     {
+      "term": "Class weight",
+      "group": "ml",
+      "definition": "A multiplier on the loss of every example of one class. A weight w on the rare class multiplies the odds the model reports by about w and makes its errors count w times as much.",
+      "lesson": "ml/03-linear-models-and-svm/06-handling-class-imbalance-weights-smote-thresholds",
+      "related": [
+        "Class imbalance",
+        "Decision threshold"
+      ]
+    },
+    {
       "term": "Classification",
       "group": "ml",
       "definition": "Predicting which category an example belongs to, such as fraud or not fraud.",
@@ -634,6 +653,16 @@
       "lesson": "genai/08-embeddings-and-vector-databases/03-cosine-similarity-and-distance-metrics",
       "related": [
         "Embedding"
+      ]
+    },
+    {
+      "term": "Cost matrix",
+      "group": "eval",
+      "definition": "A table of what each kind of error costs, such as 5 for approving a bad loan and 1 for refusing a good one; it sets the cut-off that minimises expected cost.",
+      "lesson": "ml/03-linear-models-and-svm/09-capstone-credit-risk-and-fraud-baseline",
+      "related": [
+        "Cost-based threshold",
+        "Decision threshold"
       ]
     },
     {
@@ -875,6 +904,15 @@
       ]
     },
     {
+      "term": "Effective degrees of freedom",
+      "group": "ml",
+      "definition": "How many free parameters a penalised fit really uses. For ridge it is the sum of s squared over s squared plus lambda, between zero and the number of columns.",
+      "lesson": "ml/03-linear-models-and-svm/03-regularization-ridge-lasso-and-elasticnet",
+      "related": [
+        "Ridge and lasso"
+      ]
+    },
+    {
       "term": "Eigenvector",
       "group": "ml",
       "definition": "A direction a square matrix only stretches: Av = lambda v. The eigenvalue lambda is the stretch factor. For a covariance matrix they are the principal directions and the variance along each.",
@@ -882,6 +920,16 @@
       "related": [
         "PCA",
         "Singular value decomposition"
+      ]
+    },
+    {
+      "term": "Elastic net",
+      "group": "ml",
+      "definition": "A linear model with both an L1 and an L2 penalty on the weights: it drops weights like the lasso and spreads weight over correlated columns like ridge.",
+      "lesson": "ml/03-linear-models-and-svm/03-regularization-ridge-lasso-and-elasticnet",
+      "related": [
+        "Ridge and lasso",
+        "Regularisation"
       ]
     },
     {
@@ -962,6 +1010,15 @@
       "lesson": "ml/10-mlops-serving-drift-and-experimentation/01-experiment-tracking-and-model-registry-with-mlflow",
       "related": [
         "Model registry"
+      ]
+    },
+    {
+      "term": "Extrapolation",
+      "group": "ml",
+      "definition": "Predicting at inputs outside the range the model was fitted on. A flexible polynomial has nothing to hold it down there and can be wildly wrong.",
+      "lesson": "ml/03-linear-models-and-svm/02-polynomial-features-and-model-complexity",
+      "related": [
+        "Polynomial features"
       ]
     },
     {
@@ -1134,6 +1191,16 @@
       ]
     },
     {
+      "term": "Gram matrix",
+      "group": "ml",
+      "definition": "The n by n table of a kernel's value for every pair of training points; storing it in float64 takes 8 n squared bytes, which is why exact kernel SVMs stop scaling.",
+      "lesson": "ml/03-linear-models-and-svm/08-the-kernel-trick-and-rbf-svms",
+      "related": [
+        "Kernel trick",
+        "RBF kernel"
+      ]
+    },
+    {
       "term": "Groupby",
       "group": "data",
       "definition": "Splitting rows into groups by a key and computing a summary for each group, such as the average order value per customer.",
@@ -1204,6 +1271,15 @@
       ]
     },
     {
+      "term": "Hinge loss",
+      "group": "ml",
+      "definition": "The loss max(0, 1 - y f(x)) used by support vector machines: zero for a point beyond its margin gutter, growing in a straight line for a point inside or on the wrong side.",
+      "lesson": "ml/03-linear-models-and-svm/07-support-vector-machines-and-max-margin",
+      "related": [
+        "Support vector machine"
+      ]
+    },
+    {
       "term": "Hyperparameter",
       "group": "ml",
       "definition": "A setting chosen before training, such as the learning rate, the depth of a tree or the strength of regularisation, and tuned on validation data.",
@@ -1260,6 +1336,15 @@
       "related": [
         "Calibration",
         "Platt scaling"
+      ]
+    },
+    {
+      "term": "Iteratively reweighted least squares",
+      "group": "ml",
+      "definition": "Newton's method for logistic regression, written as a weighted least-squares fit repeated with new weights p(1 - p) until the weights stop changing.",
+      "lesson": "ml/03-linear-models-and-svm/04-logistic-regression-and-odds-ratios",
+      "related": [
+        "Logistic regression"
       ]
     },
     {
@@ -1512,6 +1597,15 @@
       ]
     },
     {
+      "term": "Log-sum-exp",
+      "group": "ml",
+      "definition": "The quantity log of the sum of exp(z_k), computed as the largest z plus a log of shifted exponentials so that it neither overflows nor underflows.",
+      "lesson": "ml/03-linear-models-and-svm/05-multiclass-softmax-and-one-vs-rest",
+      "related": [
+        "Softmax"
+      ]
+    },
+    {
       "term": "Logistic regression",
       "group": "ml",
       "definition": "A classifier that turns a weighted sum of the features into a probability between 0 and 1 with the sigmoid function.",
@@ -1520,6 +1614,16 @@
       "related": [
         "Classification",
         "Loss function"
+      ]
+    },
+    {
+      "term": "Logit",
+      "group": "ml",
+      "definition": "The log of the odds, ln(p / (1 - p)). Logistic regression models it as a linear function of the features; the sigmoid turns it back into a probability.",
+      "lesson": "ml/03-linear-models-and-svm/04-logistic-regression-and-odds-ratios",
+      "related": [
+        "Logistic regression",
+        "Sigmoid function"
       ]
     },
     {
@@ -1621,6 +1725,15 @@
       "related": [
         "Likelihood",
         "Prior and posterior"
+      ]
+    },
+    {
+      "term": "Maximum-margin classifier",
+      "group": "ml",
+      "definition": "A linear classifier that, among all lines separating the classes, picks the one with the widest empty street between them; the street width is 2/|w|.",
+      "lesson": "ml/03-linear-models-and-svm/07-support-vector-machines-and-max-margin",
+      "related": [
+        "Support vector machine"
       ]
     },
     {
@@ -1868,6 +1981,26 @@
       ]
     },
     {
+      "term": "Nystroem approximation",
+      "group": "ml",
+      "definition": "A low-rank approximation of the kernel matrix built from a few hundred landmark rows, giving explicit features on which a linear model approximates a kernel SVM.",
+      "lesson": "ml/03-linear-models-and-svm/08-the-kernel-trick-and-rbf-svms",
+      "related": [
+        "Gram matrix",
+        "Random Fourier features"
+      ]
+    },
+    {
+      "term": "Odds ratio",
+      "group": "ml",
+      "definition": "How much the odds of an outcome are multiplied when a feature goes up by one unit, holding the others fixed; in logistic regression it is the exponential of the weight.",
+      "lesson": "ml/03-linear-models-and-svm/04-logistic-regression-and-odds-ratios",
+      "related": [
+        "Logistic regression",
+        "Relative risk"
+      ]
+    },
+    {
       "term": "One-hot encoding",
       "group": "data",
       "definition": "Turning a category into one 0/1 column per value, so that no false order between the values is implied.",
@@ -1875,6 +2008,34 @@
       "related": [
         "Categorical variable",
         "Cardinality"
+      ]
+    },
+    {
+      "term": "One-standard-error rule",
+      "group": "ml",
+      "definition": "Choose the strongest penalty (the simplest model) whose cross-validated error is within one standard error of the best, because those differences are noise.",
+      "lesson": "ml/03-linear-models-and-svm/03-regularization-ridge-lasso-and-elasticnet",
+      "related": [
+        "Regularisation"
+      ]
+    },
+    {
+      "term": "One-vs-one",
+      "group": "ml",
+      "definition": "A way to handle K classes with a binary classifier for every pair of classes, K(K-1)/2 in all, where each pair votes and the class with most votes wins.",
+      "lesson": "ml/03-linear-models-and-svm/05-multiclass-softmax-and-one-vs-rest",
+      "related": [
+        "One-vs-rest"
+      ]
+    },
+    {
+      "term": "One-vs-rest",
+      "group": "ml",
+      "definition": "A way to handle K classes with K binary classifiers, each separating one class from all the others; the class with the highest score wins.",
+      "lesson": "ml/03-linear-models-and-svm/05-multiclass-softmax-and-one-vs-rest",
+      "related": [
+        "Softmax",
+        "Cross-entropy"
       ]
     },
     {
@@ -1907,6 +2068,16 @@
         "Linear regression",
         "Residual",
         "Normal equation"
+      ]
+    },
+    {
+      "term": "Out-of-fold predictions",
+      "group": "eval",
+      "definition": "Scores for each training row from a model that did not see that row during fitting, so choices such as a cut-off can be made on the training rows without peeking at the test rows.",
+      "lesson": "ml/03-linear-models-and-svm/09-capstone-credit-risk-and-fraud-baseline",
+      "related": [
+        "Data leakage",
+        "Decision threshold"
       ]
     },
     {
@@ -2025,6 +2196,15 @@
       ]
     },
     {
+      "term": "Polynomial features",
+      "group": "ml",
+      "definition": "Columns that are powers of an input, and products of inputs, added to a linear model so that it can fit a curve; the model stays linear in its weights.",
+      "lesson": "ml/03-linear-models-and-svm/02-polynomial-features-and-model-complexity",
+      "related": [
+        "Basis expansion"
+      ]
+    },
+    {
       "term": "Population",
       "group": "stats",
       "definition": "Everyone or everything you want a statement about, such as all customers next quarter, not only those in the database today.",
@@ -2099,6 +2279,16 @@
       "lesson": "ml/02-math-for-machine-learning/07-maximum-likelihood-and-map-estimation",
       "related": [
         "Bayes' theorem"
+      ]
+    },
+    {
+      "term": "Prior shift",
+      "group": "ml",
+      "definition": "A change in how common each class is between training and use, with the same features for each class. It moves the right probabilities and the right threshold, not the ranking.",
+      "lesson": "ml/03-linear-models-and-svm/06-handling-class-imbalance-weights-smote-thresholds",
+      "related": [
+        "Class imbalance",
+        "Base rate"
       ]
     },
     {
@@ -2181,6 +2371,16 @@
       ]
     },
     {
+      "term": "Random Fourier features",
+      "group": "ml",
+      "definition": "A random map to a few hundred cosine features whose inner product approximates the RBF kernel, so a fast linear model can stand in for an exact kernel SVM.",
+      "lesson": "ml/03-linear-models-and-svm/08-the-kernel-trick-and-rbf-svms",
+      "related": [
+        "RBF kernel",
+        "Nystroem approximation"
+      ]
+    },
+    {
       "term": "Random variable",
       "group": "stats",
       "definition": "A quantity whose value depends on chance, such as the number of heads in ten tosses or tomorrow's demand.",
@@ -2188,6 +2388,16 @@
       "related": [
         "Distribution",
         "Expected value"
+      ]
+    },
+    {
+      "term": "RBF kernel",
+      "group": "ml",
+      "definition": "The similarity K(x, z) = exp(-gamma times the squared distance), 1 for identical points and near 0 for distant ones; it stands for an inner product in infinitely many dimensions.",
+      "lesson": "ml/03-linear-models-and-svm/08-the-kernel-trick-and-rbf-svms",
+      "related": [
+        "Kernel trick",
+        "Support vector machine"
       ]
     },
     {
@@ -2241,12 +2451,31 @@
       ]
     },
     {
+      "term": "Regularisation path",
+      "group": "ml",
+      "definition": "The weights of a penalised model drawn as the penalty strength changes: ridge weights shrink smoothly, lasso weights reach zero one after another.",
+      "lesson": "ml/03-linear-models-and-svm/03-regularization-ridge-lasso-and-elasticnet",
+      "related": [
+        "Ridge and lasso",
+        "Regularisation"
+      ]
+    },
+    {
       "term": "Reinforcement learning",
       "group": "ml",
       "definition": "Learning to act by trial and reward: an agent tries actions in an environment and is trained to collect more reward over time.",
       "lesson": "ml/09-reinforcement-learning-and-bandits/00-mdps-states-actions-rewards-and-policies",
       "related": [
         "Multi-armed bandit"
+      ]
+    },
+    {
+      "term": "Relative risk",
+      "group": "ml",
+      "definition": "The ratio of two probabilities. It is close to the odds ratio only when the outcome is rare; otherwise an odds ratio of 2 is a much smaller risk ratio.",
+      "lesson": "ml/03-linear-models-and-svm/04-logistic-regression-and-odds-ratios",
+      "related": [
+        "Odds ratio"
       ]
     },
     {
@@ -2350,6 +2579,15 @@
       "lesson": "ml/00-python-data-stack-and-eda/07-polars-lazy-frames-and-larger-than-memory-data",
       "related": [
         "Parquet"
+      ]
+    },
+    {
+      "term": "Runge phenomenon",
+      "group": "ml",
+      "definition": "A high-degree polynomial through equally spaced points swings wildly near the ends of the interval, and gets worse as points are added.",
+      "lesson": "ml/03-linear-models-and-svm/02-polynomial-features-and-model-complexity",
+      "related": [
+        "Polynomial features"
       ]
     },
     {
@@ -2458,6 +2696,15 @@
       ]
     },
     {
+      "term": "Sigmoid function",
+      "group": "ml",
+      "definition": "The curve 1 / (1 + e^-z) that turns any real number into a probability between 0 and 1; its slope is p(1 - p), at most 0.25.",
+      "lesson": "ml/03-linear-models-and-svm/04-logistic-regression-and-odds-ratios",
+      "related": [
+        "Logit"
+      ]
+    },
+    {
       "term": "Significance level",
       "group": "stats",
       "definition": "The false-positive rate you accept when there is no effect, written alpha and usually 0.05. A result is called significant when its p-value is at or below it.",
@@ -2487,6 +2734,34 @@
       "related": [
         "Median",
         "Outlier"
+      ]
+    },
+    {
+      "term": "SMOTE",
+      "group": "ml",
+      "definition": "Synthetic Minority Over-sampling Technique: it adds rare-class examples made by interpolating between a rare example and one of its nearest rare neighbours, instead of copying rows.",
+      "lesson": "ml/03-linear-models-and-svm/06-handling-class-imbalance-weights-smote-thresholds",
+      "related": [
+        "Class imbalance"
+      ]
+    },
+    {
+      "term": "Soft margin",
+      "group": "ml",
+      "definition": "The SVM that allows some points inside the margin or misclassified, paying C for each unit of violation. A small C gives a wide street with many violations, a large C a narrow one.",
+      "lesson": "ml/03-linear-models-and-svm/07-support-vector-machines-and-max-margin",
+      "related": [
+        "Support vector machine",
+        "Hinge loss"
+      ]
+    },
+    {
+      "term": "Soft-thresholding",
+      "group": "ml",
+      "definition": "The lasso's one-weight update: subtract the penalty from the size of the raw estimate, and set the weight to exactly zero if that would cross zero.",
+      "lesson": "ml/03-linear-models-and-svm/03-regularization-ridge-lasso-and-elasticnet",
+      "related": [
+        "Ridge and lasso"
       ]
     },
     {
@@ -2601,6 +2876,16 @@
       "related": [
         "Unsupervised learning",
         "Target"
+      ]
+    },
+    {
+      "term": "Support vector",
+      "group": "ml",
+      "definition": "A training point on or inside the margin of a support vector machine, or on its wrong side. Only these points define the line: delete any other and the fit does not change.",
+      "lesson": "ml/03-linear-models-and-svm/07-support-vector-machines-and-max-margin",
+      "related": [
+        "Support vector machine",
+        "Hinge loss"
       ]
     },
     {
@@ -2823,6 +3108,15 @@
       "related": [
         "Learning curve",
         "Overfitting"
+      ]
+    },
+    {
+      "term": "Vandermonde matrix",
+      "group": "ml",
+      "definition": "The design matrix of a polynomial fit: row i holds 1, x_i, x_i squared and so on. Its columns grow alike fast, so it is badly conditioned.",
+      "lesson": "ml/03-linear-models-and-svm/02-polynomial-features-and-model-complexity",
+      "related": [
+        "Condition number"
       ]
     },
     {

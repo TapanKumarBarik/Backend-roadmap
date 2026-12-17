@@ -39,10 +39,20 @@ const compact = {
   '06-probability-distributions-and-bayes-theorem': 'Probability and Bayes',
   '07-maximum-likelihood-and-map-estimation': 'MLE and MAP',
   '08-information-theory-entropy-kl-and-cross-entropy': 'Entropy and KL divergence',
-  '09-capstone-gradient-descent-from-scratch': 'Capstone · Gradient descent'
+  '09-capstone-gradient-descent-from-scratch': 'Capstone · Gradient descent',
+  '00-ordinary-least-squares-and-normal-equation': 'Least squares',
+  '01-gradient-descent-for-linear-regression': 'Gradient descent for regression',
+  '02-polynomial-features-and-model-complexity': 'Polynomial features',
+  '03-regularization-ridge-lasso-and-elasticnet': 'Ridge, lasso, elastic net',
+  '04-logistic-regression-and-odds-ratios': 'Logistic regression',
+  '05-multiclass-softmax-and-one-vs-rest': 'Softmax and one-vs-rest',
+  '06-handling-class-imbalance-weights-smote-thresholds': 'Class imbalance',
+  '07-support-vector-machines-and-max-margin': 'Support vector machines',
+  '08-the-kernel-trick-and-rbf-svms': 'Kernels and RBF',
+  '09-capstone-credit-risk-and-fraud-baseline': 'Capstone · Credit risk baseline'
 };
 
 export function compactLessonLabel(file) {
-  if (!file?.startsWith('ml/01-ml-foundations-and-evaluation/') && !file?.startsWith('ml/02-math-for-machine-learning/')) return null;
+  if (!file?.startsWith('ml/01-ml-foundations-and-evaluation/') && !file?.startsWith('ml/02-math-for-machine-learning/') && !file?.startsWith('ml/03-linear-models-and-svm/')) return null;
   return compact[file.split('/')[2]] || null;
 }

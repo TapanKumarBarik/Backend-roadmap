@@ -590,6 +590,38 @@ export const PLAYS = {
   'm2-optimizer-capstone-lab': {
     kind: 'Playground',
     title: 'Optimiser capstone: six mistakes, seven checks'
+  },
+  'm3-softmax-lab': {
+    kind: 'Playground',
+    title: 'Softmax, one-vs-rest and the shift that breaks the naive formula'
+  },
+  'poly-reach-lab': {
+    kind: 'Playground',
+    title: 'Fit a polynomial to the slower cars and see how far it reaches'
+  },
+  'm3-credit-baseline-lab': {
+    kind: 'Playground',
+    title: 'Credit baseline: six mistakes, eight checks'
+  },
+  'm3-kernel-surface-lab': {
+    kind: 'Playground',
+    title: 'Kernel SVM: the decision surface as a sum of kernel terms'
+  },
+  'm3-fraud-threshold-lab': {
+    kind: 'Playground',
+    title: 'A rare-event threshold: fraud rate, cost of a miss and who gets flagged'
+  },
+  'reg-path-lab': {
+    kind: 'Playground',
+    title: 'Turn up the penalty on 442 patients: ridge, lasso, elastic net'
+  },
+  'm3-margin-lab': {
+    kind: 'Playground',
+    title: 'Slide C and delete flowers: which ones hold the line in place'
+  },
+  'logit-odds-lab': {
+    kind: 'Playground',
+    title: 'Fit the shuttle O-ring data yourself: weights, log-loss and odds ratios'
   }
 };
 

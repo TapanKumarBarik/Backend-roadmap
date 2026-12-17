@@ -156,5 +156,13 @@ export const PIECES = {
   'letter-entropy-lab': () => import('./widgets/letterEntropyLab.js'),
   'm2-optimizer-race-lab': () => import('./widgets/mathOptimizerRaceLab.js'),
   'm2-svd-rank-lab': () => import('./widgets/mathSvdRankLab.js'),
-  'm2-optimizer-capstone-lab': () => import('./widgets/mathOptimizerCapstoneLab.js')
+  'm2-optimizer-capstone-lab': () => import('./widgets/mathOptimizerCapstoneLab.js'),
+  'm3-softmax-lab': () => import('./widgets/softmaxLab.js'),
+  'poly-reach-lab': () => import('./widgets/polyReachLab.js'),
+  'm3-credit-baseline-lab': () => import('./widgets/creditBaselineLab.js'),
+  'm3-kernel-surface-lab': () => import('./widgets/svmKernelSurfaceLab.js'),
+  'm3-fraud-threshold-lab': () => import('./widgets/fraudLab.js'),
+  'reg-path-lab': () => import('./widgets/regPathLab.js'),
+  'm3-margin-lab': () => import('./widgets/marginLab.js'),
+  'logit-odds-lab': () => import('./widgets/logitOddsLab.js')
 };

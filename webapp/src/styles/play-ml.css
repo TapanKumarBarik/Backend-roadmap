@@ -338,3 +338,104 @@
 #content .lec-play .mloc__ref { stroke: var(--fg); }
 #content .lec-play .mloc__you { stroke: var(--danger); }
 #content .lec-play .mloc__tick { fill: var(--fg-muted); font: 600 12px var(--mono); }
+
+/* softmax lab (module 03.05) */
+#content .lec-play .mlsm__svg { max-height: 300px; height: auto; }
+#content .lec-play .mlsm__axis { stroke: var(--border-strong); stroke-width: 1.5; }
+#content .lec-play .mlsm__one { stroke: var(--fg-muted); stroke-width: 1.2; stroke-dasharray: 3 4; }
+#content .lec-play .mlsm__bar--soft { fill: var(--area); }
+#content .lec-play .mlsm__bar--ovr { fill: var(--fg-muted); fill-opacity: .45; }
+#content .lec-play .mlsm__key { stroke: none; }
+#content .lec-play .mlsm__name { fill: var(--fg); font: 600 13px var(--mono); }
+#content .lec-play .mlsm__name--true { fill: var(--danger); font-weight: 800; }
+#content .lec-play .mlsm__num, #content .lec-play .mlsm__tick { fill: var(--fg-muted); font: 600 12px var(--mono); }
+#content .lec-play .mlsm__grid .mlfit__cell:first-child { grid-column: auto; }
+#content .lec-play .mlsm__grid { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+
+/* poly-reach lab */
+#content .lec-play .mlpr__svg { touch-action: none; }
+#content .lec-play .mlpr__gline { stroke: var(--border-subtle); stroke-width: 1; }
+#content .lec-play .mlpr__axis { stroke: var(--border-strong); stroke-width: 1.2; }
+#content .lec-play .mlpr__label { fill: var(--fg-muted); font: 600 12px var(--mono); }
+#content .lec-play .mlpr__beyond { fill: color-mix(in srgb, var(--area) 14%, transparent); }
+#content .lec-play .mlpr__train { fill: var(--fg-muted); opacity: .55; }
+#content .lec-play .mlpr__held { fill: none; stroke: var(--fg); stroke-width: 1.2; }
+#content .lec-play .mlpr__fit { fill: none; stroke: var(--area); stroke-width: 2.8; stroke-linejoin: round; }
+#content .lec-play .mlpr__control label { min-width: 200px; }
+#content .lec-play .mlpr__grid .mlfit__cell:first-child { grid-column: auto; }
+
+/* m3-credit-baseline-lab: six mistakes, eight checks, a cost bar chart */
+#content .lec-play .m3cb__label { fill: var(--fg-muted); font: 700 14px var(--mono); }
+#content .lec-play .m3cb__value { fill: var(--fg); font: 700 14px var(--mono); }
+#content .lec-play .m3cb__bar { fill: var(--fg); }
+#content .lec-play .m3cb__bar--you { fill: var(--danger); }
+#content .lec-play .m3cb__bar--none { fill: var(--border-strong, #8a9099); }
+
+/* m3-kernel-surface-lab: a decision surface made of kernel terms */
+#content .lec-play .m3ks__canvas { display: block; width: 100%; max-width: 520px; height: auto; margin: 0 0 6px; background: var(--bg-sunken); border: 1px solid var(--border-subtle); cursor: crosshair; }
+#content .lec-play .m3ks__row { display: grid; grid-template-columns: 70px 1fr 56px; gap: 10px; align-items: center; margin: 0 0 6px; font: 700 13px var(--mono); max-width: 520px; }
+#content .lec-play .m3ks__row[hidden] { display: none; }
+#content .lec-play .m3ks__row .mlcl__score { font-size: 16px; text-align: right; }
+#content .lec-play .m3ks__probe { display: grid; gap: 2px; margin: 0 0 8px; font: 600 12px var(--mono); color: var(--fg-muted); overflow-wrap: anywhere; }
+#content .lec-play .m3ks__probe b { color: var(--fg); font-size: 13px; }
+
+/* class-imbalance lab (module 03.06) */
+#content .lec-play .mlfr__svg { max-height: 300px; height: auto; }
+#content .lec-play .mlfr__axis { stroke: var(--border-strong); stroke-width: 1.5; }
+#content .lec-play .mlfr__tick { stroke: var(--border-strong); stroke-width: 1.2; }
+#content .lec-play .mlfr__label { fill: var(--fg-muted); font: 600 12px var(--mono); }
+#content .lec-play .mlfr__legit { fill: var(--area); fill-opacity: .55; }
+#content .lec-play .mlfr__fraud { fill: var(--danger); fill-opacity: .6; }
+#content .lec-play .mlfr__key { stroke: none; }
+#content .lec-play .mlfr__flag { fill: var(--fg); fill-opacity: .07; }
+#content .lec-play .mlfr__line { stroke: var(--fg); stroke-width: 2; stroke-dasharray: 2 3; }
+#content .lec-play .mlfr__best { stroke: var(--fg); stroke-width: 2.2; }
+#content .lec-play .mlfr__grid .mlfit__cell:first-child { grid-column: auto; }
+#content .lec-play .mlfr__grid { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+
+/* ridge and lasso path lab */
+#content .lec-play .mlrp__svg { max-height: 360px; }
+#content .lec-play .mlrp__label { fill: var(--fg-muted); font: 600 12px var(--mono); }
+#content .lec-play .mlrp__zerolabel { fill: var(--fg-muted); font: 600 11px var(--mono); }
+#content .lec-play .mlrp__zero { stroke: var(--border-strong); stroke-width: 1.5; }
+#content .lec-play .mlrp__pos { fill: var(--area); }
+#content .lec-play .mlrp__neg { fill: var(--danger); }
+#content .lec-play .mlrp__ols { stroke: var(--fg); stroke-width: 2; }
+#content .lec-play .mlrp__gline { stroke: var(--border-subtle); stroke-width: 1; }
+#content .lec-play .mlrp__curve { fill: none; stroke: var(--fg); stroke-width: 2.2; stroke-linejoin: round; }
+#content .lec-play .mlrp__mark { stroke: var(--fg-muted); stroke-width: 1.5; }
+#content .lec-play .mlrp__mark--se { stroke-dasharray: 5 4; }
+#content .lec-play .mlrp__dot { fill: var(--area); stroke: var(--bg-raised); stroke-width: 2; }
+#content .lec-play .mlrp__control label { min-width: 220px; }
+#content .lec-play .mlrp__grid .mlfit__cell:first-child { grid-column: auto; }
+
+/* margin lab (module 03.07) */
+#content .lec-play .mlsv__svg { max-height: 420px; height: auto; }
+#content .lec-play .mlsv__axis { stroke: var(--border-strong); stroke-width: 1.5; }
+#content .lec-play .mlsv__label { fill: var(--fg-muted); font: 600 12px var(--mono); }
+#content .lec-play .mlsv__street { fill: var(--area); fill-opacity: .12; }
+#content .lec-play .mlsv__line { stroke: var(--fg); stroke-width: 2.2; }
+#content .lec-play .mlsv__gutter { stroke: var(--fg-muted); stroke-width: 1.4; stroke-dasharray: 5 4; }
+#content .lec-play .mlsv__dot { stroke: var(--bg-raised); stroke-width: 1; cursor: pointer; }
+#content .lec-play .mlsv__dot:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+#content .lec-play .mlsv__dot--a { fill: var(--warn, #e9a053); }
+#content .lec-play .mlsv__dot--b { fill: var(--area); }
+#content .lec-play .mlsv__dot--gone { fill: none; stroke: var(--fg-muted); stroke-width: 1.4; opacity: .6; }
+#content .lec-play .mlsv__key { cursor: default; }
+#content .lec-play .mlsv__ring { fill: none; stroke: var(--fg); stroke-width: 1.4; }
+#content .lec-play .mlsv__grid .mlfit__cell:first-child { grid-column: auto; }
+#content .lec-play .mlsv__grid { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+
+/* logistic regression lab: the shuttle O-ring data */
+#content .lec-play .mllo__svg { touch-action: none; max-height: 340px; }
+#content .lec-play .mllo__label { fill: var(--fg-muted); font: 600 12px var(--mono); }
+#content .lec-play .mllo__gline { stroke: var(--border-subtle); stroke-width: 1; }
+#content .lec-play .mllo__outside { fill: color-mix(in srgb, var(--area) 14%, transparent); }
+#content .lec-play .mllo__yes { fill: var(--fg); }
+#content .lec-play .mllo__no { fill: none; stroke: var(--fg); stroke-width: 1.4; }
+#content .lec-play .mllo__fit { fill: none; stroke: var(--area); stroke-width: 2.8; }
+#content .lec-play .mllo__best { fill: none; stroke: var(--fg-muted); stroke-width: 1.8; stroke-dasharray: 6 5; }
+#content .lec-play .mllo__probe { stroke: var(--border-strong); stroke-width: 1.2; stroke-dasharray: 3 3; }
+#content .lec-play .mllo__dot { fill: var(--area); stroke: var(--bg-raised); stroke-width: 2; }
+#content .lec-play .mllo__control label { min-width: 200px; }
+#content .lec-play .mllo__grid .mlfit__cell:first-child { grid-column: auto; }

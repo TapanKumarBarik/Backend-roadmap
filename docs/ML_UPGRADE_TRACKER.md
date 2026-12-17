@@ -8,7 +8,7 @@ Scope: every module of the ML course (`content/ml/`, 15 tracks, 142 modules: 114
 
 ## Summary
 
-Modernized: **30** of 142 (track 00: 10 of 11; track 01: 8 of 8; track 02: 10 of 10; 00/00 is being rewritten by another session). Old written lessons: 84. Placeholders: 28.
+Modernized: **38** of 142 (track 00: 10 of 11; track 01: 8 of 8; track 02: 10 of 10; track 03: 10 of 10; 00/00 is being rewritten by another session). Old written lessons: 76. Placeholders: 28.
 
 | Track | Scope | Lectures | Done | Order |
 |---|---|---:|---:|---|
@@ -102,14 +102,14 @@ Order: Wave 1 (pilot track).
 |---|---|---|
 | 00 | Ordinary Least Squares and the Normal Equation | DONE (bca0772b) |
 | 01 | Gradient Descent and Conditioning for Linear Regression | DONE (e739353b) |
-| 02 | Polynomial Features, Basis Expansion, and Complexity | Next |
-| 03 | Regularization: Ridge (L2), Lasso (L1), and ElasticNet | Old |
-| 04 | Logistic Regression, Log-Loss, and Odds Ratios | Old |
-| 05 | Multiclass Classification: Softmax and One-vs-Rest | Old |
-| 06 | Handling Class Imbalance: Weights, Resampling, and Threshold Tuning | Old |
-| 07 | Support Vector Machines and Maximum-Margin Classifiers | Old |
-| 08 | The Kernel Trick, RBF Kernels, and Soft Margins | Old |
-| 09 | Capstone: Credit Risk and Fraud Baseline Model | Old |
+| 02 | Polynomial Features, Basis Expansion, and Complexity | DONE |
+| 03 | Regularization: Ridge (L2), Lasso (L1), and ElasticNet | DONE |
+| 04 | Logistic Regression, Log-Loss, and Odds Ratios | DONE |
+| 05 | Multiclass Classification: Softmax and One-vs-Rest | DONE |
+| 06 | Handling Class Imbalance: Weights, Resampling, and Threshold Tuning | DONE |
+| 07 | Support Vector Machines and Maximum-Margin Classifiers | DONE |
+| 08 | The Kernel Trick, RBF Kernels, and Soft Margins | DONE |
+| 09 | Capstone: Credit Risk and Fraud Baseline Model | DONE |
 
 ## Track 04: Decision trees and gradient boosting
 
