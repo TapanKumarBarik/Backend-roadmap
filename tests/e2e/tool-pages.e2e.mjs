@@ -575,7 +575,7 @@ test('the study packs page offers every PDF in its HTML: a link for each file, t
   assert.ok((html.match(/type="application\/pdf"/g) || []).length >= files.length, 'a link for each file');
   for (const f of files) {
     // A book may sit in another notes folder than the catalogue's (the Operating Systems book is under /notes/cs-core/): the page must still link the file it serves.
-    const href = html.includes(`href="/${catalogue.folder}/${f.file}"`) ? `/${catalogue.folder}/${f.file}` : (html.match(new RegExp(`href="(/notes/[^"]*/${f.file.replace(/[.]/g, '\.')})"`)) || [])[1];
+    const href = html.includes(`href="/${catalogue.folder}/${f.file}"`) ? `/${catalogue.folder}/${f.file}` : (html.match(new RegExp(`href="(/notes/[^"]*/${f.file.replace(/[.]/g, '[.]')})"`)) || [])[1];
     assert.ok(href, `it links to ${f.file}`);
     const built = path.join(ROOT, 'dist', href);
     assert.ok(serves(href), `${href} is a file the site serves`);
