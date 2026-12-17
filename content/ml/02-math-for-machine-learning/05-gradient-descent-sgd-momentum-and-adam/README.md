@@ -1,27 +1,346 @@
 # Module 05: Gradient Descent: Batch, SGD, Momentum, and Adam
 
 > **Prerequisites:** [Track 02, Module 04: Gradients, Jacobians, Hessians, and Convexity](../04-gradients-jacobians-and-hessians/README.md)  
-> **Estimated Reading Time:** 35-45 minutes  
+> **Estimated Time:** 120-140 minutes with the lab and the programs  
 > **Target Audience:** Backend engineers and machine learning practitioners who need an exhaustive, mathematically rigorous, and production-tested understanding of first-order, accelerated, and adaptive optimization algorithms.
 >
 > [!TIP]
-> **The Golden Rule of First-Order Optimization:** Bound your learning rate by the maximum curvature ($\eta < \frac{2}{\lambda_{\max}}$) to prevent catastrophic divergence, and always use decoupled weight decay (AdamW) instead of $L_2$ penalty when training deep architectures with adaptive learning rates. In an adaptive optimizer, an $L_2$ penalty divides the penalty by the historical gradient magnitude, penalizing frequently active parameters far less than dormant ones.
+> **The Golden Rule of First-Order Optimization:** Bound your learning rate by the maximum curvature ($\eta < \frac{2}{\lambda_{\max}}$) to prevent divergence, and prefer decoupled weight decay (AdamW) to an $L_2$ penalty when you train with an adaptive optimizer. Inside Adam an $L_2$ penalty is divided by the same running gradient scale as the rest of the gradient, so parameters with small gradients are pulled to zero faster than parameters with large ones.
 
 ---
 
 ## Why This Matters
 
-Virtually all modern deep learning models—from ResNets and diffusion models to GPT-4, Claude, and Gemini—are trained using variants of gradient descent. While backpropagation computes the exact gradients with respect to hundreds of billions of parameters, the **optimizer** decides how those gradients translate into parameter updates.
+Virtually all modern deep learning models are trained with variants of gradient descent. Backpropagation computes the gradient; the **optimizer** decides how that gradient becomes a parameter update, and the choice has consequences that are not obvious from the update rule.
 
-Choosing or configuring an optimizer without understanding its underlying mathematics leads directly to expensive production incidents. In 2019, multiple engineering teams attempted to reproduce state-of-the-art transformer and vision architectures (such as early BERT, RoBERTa, and Vision Transformer variants) using standard framework defaults. Engineers configured PyTorch's `torch.optim.Adam(..., weight_decay=1e-2)` expecting regularized generalization.
+**Adam can fail to converge, on a convex problem (Reddi, Kale and Kumar, ICLR 2018).** In "On the Convergence of Adam and Beyond" the authors give "an explicit example of a simple convex optimization setting where Adam does not converge to the optimal solution", and trace the cause to the exponential moving average of squared gradients: a rare, large gradient is forgotten while the small ones that follow it are remembered. The Build It Up below runs their example with the standard library, so you can see it: with $C = 10$ the best answer is $x = -1$; SGD ends at -0.999, their AMSGrad variant at -1.000 and Adam at +1.000, the worst point of the interval.
 
-Instead, the models exhibited erratic training dynamics, training loss plateaus, and a 2% to 4% degradation in downstream validation accuracy compared to the published baselines. For large multi-million-dollar training runs spanning hundreds of GPU clusters for weeks, this gap represented wasted compute budgets exceeding hundreds of thousands of dollars (\$100,000+).
+**Weight decay inside Adam is not weight decay (Loshchilov and Hutter, ICLR 2019).** In "Decoupled Weight Decay Regularization" the authors show that $L_2$ regularization and weight decay are equivalent for SGD but "not the case for adaptive gradient algorithms, such as Adam", note that common implementations of Adam employ $L_2$ regularization while calling it weight decay, and propose decoupling the decay from the gradient step (AdamW), which, they report, substantially improves Adam's generalization on image classification. The module reproduces the mechanism on a constructed two-weight example, labelled as such.
 
-The root cause was subtle: in standard implementations of Adam with an $L_2$ penalty, the regularization gradient is added directly to the loss gradient *before* computing the exponential moving average of squared gradients ($v_t$). As a result, parameters that receive large and frequent gradients (such as embeddings for common words or early convolutional filters) have their weight decay divided by a massive $\sqrt{v_t}$. Conversely, weights with tiny historical gradients (rare tokens or dormant neurons) undergo disproportionately aggressive decay.
+Between the two stories sits the ordinary work of choosing a step size, a momentum and a batch size. On the 569 breast tumours of the Wisconsin data (30 standardised features), 1,000 full-batch steps leave the loss at 0.0519 for gradient descent at its largest safe step, 0.0457 for momentum and 0.0348 for Adam at a learning rate of 0.1. With the raw, unscaled features, gradient descent at its largest safe step is stuck at 0.3043 after 2,000 steps, while Adam with a learning rate of 0.01 reaches 0.0808, because Adam rescales each coordinate.
 
-The discovery and widespread adoption of **AdamW** (Loshchilov & Hutter, ICLR 2019)—which decouples weight decay entirely from the adaptive gradient moment updates—restored uniform regularization and became the mandatory default across the entire modern transformer and LLM ecosystem.
+---
 
-Understanding the progression from classical Batch Gradient Descent to Stochastic Gradient Descent (SGD), Polyak Momentum, Nesterov Acceleration, AdaGrad, RMSProp, Adam, and AdamW is an essential competency for any backend or ML engineer maintaining training infrastructure.
+## Build It Up: From One Gradient Step to Adam
+
+### By Hand: The First Steps From Zero
+
+Real data: the four tumours of Module 04 (rows 0, 19, 68 and 146 of scikit-learn's `load_breast_cancer`, Wolberg, Street and Mangasarian, UCI), predicting a tumour's mean area from its mean radius and mean perimeter with no intercept, all standardised and rounded to one decimal, loss $f(w) = \frac{1}{2n}\sum_i (x_i \cdot w - y_i)^2$:
+
+| Tumour | 0 | 19 | 68 | 146 |
+| :--- | ---: | ---: | ---: | ---: |
+| $x_1$ (radius) | 1.1 | -0.2 | -1.4 | -0.7 |
+| $x_2$ (perimeter) | 1.3 | -0.2 | -1.4 | -0.5 |
+| $y$ (area) | 1.0 | -0.3 | -1.2 | -0.6 |
+
+The Hessian of this loss has eigenvalues 0.0095 and 1.9005 (Module 04). Starting at $w = (0, 0)$: find the gradient $\nabla f = X^\top(Xw - y)/n$; take one step of gradient descent with $\eta = 1.0$; then take one step of Adam with $\text{lr} = 0.1$, $\beta_1 = 0.9$, $\beta_2 = 0.999$ and $\epsilon = 10^{-8}$, which needs $m_1 = (1 - \beta_1) g$, $v_1 = (1 - \beta_2) g^2$, the corrected $\hat m_1 = m_1/(1 - \beta_1)$, $\hat v_1 = v_1/(1 - \beta_2)$ and the step $\text{lr} \cdot \hat m_1/(\sqrt{\hat v_1} + \epsilon)$ in each coordinate.
+
+**Pause here.** What does Adam's first step look like, and why?
+
+<details><summary>Check your answer</summary>
+
+At zero, $\nabla f = (-0.815, -0.835)$, so gradient descent with $\eta = 1.0$ moves to $(0.815, 0.835)$. For Adam, $m_1 = (-0.0815, -0.0835)$ and $v_1 = (0.000664, 0.000697)$; the corrections undo the factors $1 - \beta_1$ and $1 - \beta_2$ and give $\hat m_1 = g$ and $\hat v_1 = g^2$ (0.6642 and 0.6972). The step is $\text{lr} \cdot g/\lvert g \rvert$, which is $\text{lr}$ times the sign of the gradient in each coordinate: $w = (0.1000, 0.1000)$. On the first step Adam ignores how big the gradient is, which is why its learning rate is a distance and not a multiple of a gradient.
+
+</details>
+
+### The Slow Way: Plain Gradient Descent
+
+Gradient descent with a fixed step costs one gradient per step and, as Module 04 showed, needs hundreds of steps on this loss because the condition number is 200: 362 steps at $\eta = 1.0$ and 3,627 at $\eta = 0.1$ to get within $10^{-6}$ of the minimum.
+
+### One Change at a Time: Momentum, Nesterov, Adam
+
+1. **Add momentum.** Keep a running sum $v \leftarrow \beta v + g$ and step along $v$: steady directions add up, zigzags cancel. At $\beta = 0.9$ it takes 338 steps at $\eta = 0.1$ (against 3,627 for plain descent at the same step) and 122 at $\eta = 1.0$. Polyak's tuned values for a quadratic, $\eta = 4/(\sqrt{\lambda_{\max}} + \sqrt{\lambda_{\min}})^2$ and $\beta = \bigl(\tfrac{\sqrt\kappa - 1}{\sqrt\kappa + 1}\bigr)^2$, need 81 steps: on a quadratic the number of steps scales with $\sqrt{\kappa}$ and not $\kappa$.
+2. **Evaluate the gradient where momentum is going** (Nesterov): 341 steps at $\eta = 0.1$, about the same here.
+3. **Divide each coordinate by its own gradient scale** (Adam): 373 steps at a learning rate of 0.1 and 2,379 at 0.01. On this small problem, whose two features are strongly correlated, Adam is not better than tuned momentum; its strength is scale, shown in Workflow 1.
+4. **Run Reddi, Kale and Kumar's counter-example** to see what Adam's short memory can do.
+5. **Compare an $L_2$ penalty inside Adam with decoupled decay.**
+
+All three programs below use the standard library only, so you can run them here.
+
+```python
+"""Four optimisers on one real loss. Data: four tumours (rows 0, 19, 68 and 146) of scikit-learn's breast cancer set (Wolberg, Street and Mangasarian,
+UCI): predict a tumour's mean area from its mean radius and mean perimeter, no intercept, all standardised over the 569 tumours and rounded to one
+decimal. Loss f(w) = 1/(2n) * sum((x . w - y)^2). Its Hessian has eigenvalues 0.0095 and 1.9005 (Module 04). Standard library only."""
+import math
+
+X = [(1.1, 1.3), (-0.2, -0.2), (-1.4, -1.4), (-0.7, -0.5)]
+Y = [1.0, -0.3, -1.2, -0.6]
+N = len(X)
+LO, HI = 0.0095, 1.9005  # the eigenvalues printed by Module 04
+
+
+def loss(w):
+    return sum((a * w[0] + b * w[1] - y) ** 2 for (a, b), y in zip(X, Y)) / (2 * N)
+
+
+def grad(w):
+    r = [a * w[0] + b * w[1] - y for (a, b), y in zip(X, Y)]
+    return [sum(ri * a for ri, (a, b) in zip(r, X)) / N, sum(ri * b for ri, (a, b) in zip(r, X)) / N]
+
+
+# the exact minimum from the normal equations
+sxx = sum(a * a for a, b in X) / N
+sxy = sum(a * b for a, b in X) / N
+syy = sum(b * b for a, b in X) / N
+bx = sum(a * y for (a, b), y in zip(X, Y)) / N
+by = sum(b * y for (a, b), y in zip(X, Y)) / N
+det = sxx * syy - sxy * sxy
+W_STAR = [(syy * bx - sxy * by) / det, (sxx * by - sxy * bx) / det]
+F_STAR = loss(W_STAR)
+
+print("== by hand: the first steps from w = (0, 0) ==")
+g0 = grad([0.0, 0.0])
+print(f"gradient at zero: ({g0[0]:.3f}, {g0[1]:.3f})")
+print(f"gradient descent, step 1.0: w = ({-1.0 * g0[0]:.3f}, {-1.0 * g0[1]:.3f})")
+lr, b1, b2, eps = 0.1, 0.9, 0.999, 1e-8
+m = [(1 - b1) * g for g in g0]
+v = [(1 - b2) * g * g for g in g0]
+mh = [mi / (1 - b1) for mi in m]
+vh = [vi / (1 - b2) for vi in v]
+step1 = [lr * a / (math.sqrt(c) + eps) for a, c in zip(mh, vh)]
+print(f"Adam step 1: m = ({m[0]:.4f}, {m[1]:.4f}), v = ({v[0]:.6f}, {v[1]:.6f}), corrected m = ({mh[0]:.3f}, {mh[1]:.3f}), corrected v = ({vh[0]:.4f}, {vh[1]:.4f})")
+print(f"Adam step 1: w = ({-step1[0]:.4f}, {-step1[1]:.4f}), that is lr * sign(g) in each coordinate")
+
+CAP = 20000
+TARGET = 1e-6
+
+
+def count(step_fn, state):
+    """Steps until the loss is within 1e-6 of its minimum, or the loss gap left after CAP steps."""
+    w = [0.0, 0.0]
+    for k in range(1, CAP + 1):
+        w, state = step_fn(w, state)
+        gap = loss(w) - F_STAR
+        if gap < TARGET:
+            return f"{k} steps"
+    return f"not there after {CAP}: gap {gap:.1e}"
+
+
+def gd(eta):
+    return lambda w, s: ([w[0] - eta * grad(w)[0], w[1] - eta * grad(w)[1]], s)
+
+
+def heavy_ball(eta, beta):
+    def step(w, s):
+        g = grad(w)
+        s = [beta * s[0] + g[0], beta * s[1] + g[1]]
+        return [w[0] - eta * s[0], w[1] - eta * s[1]], s
+    return step
+
+
+def nesterov(eta, beta):
+    def step(w, s):
+        ahead = [w[0] - eta * beta * s[0], w[1] - eta * beta * s[1]]  # look where the momentum is taking us
+        g = grad(ahead)
+        s = [beta * s[0] + g[0], beta * s[1] + g[1]]
+        return [w[0] - eta * s[0], w[1] - eta * s[1]], s
+    return step
+
+
+def adam(lr, b1=0.9, b2=0.999, eps=1e-8):
+    def step(w, s):
+        m, vv, t = s
+        t += 1
+        g = grad(w)
+        m = [b1 * mi + (1 - b1) * gi for mi, gi in zip(m, g)]
+        vv = [b2 * vi + (1 - b2) * gi * gi for vi, gi in zip(vv, g)]
+        w = [wi - lr * (mi / (1 - b1 ** t)) / (math.sqrt(vi / (1 - b2 ** t)) + eps) for wi, mi, vi in zip(w, m, vv)]
+        return w, (m, vv, t)
+    return step
+
+
+print()
+print("== the slow way: plain gradient descent ==")
+for eta in (1.0, 0.1):
+    print(f"gradient descent, step {eta}: {count(gd(eta), None)}")
+
+print()
+print("== one change at a time ==")
+rho = ((math.sqrt(HI / LO) - 1) / (math.sqrt(HI / LO) + 1)) ** 2
+polyak_eta = 4 / (math.sqrt(HI) + math.sqrt(LO)) ** 2
+print(f"momentum 0.9, step 0.1: {count(heavy_ball(0.1, 0.9), [0.0, 0.0])}")
+print(f"momentum 0.9, step 1.0: {count(heavy_ball(1.0, 0.9), [0.0, 0.0])}")
+print(f"Polyak's tuned momentum (beta {rho:.4f}, step {polyak_eta:.4f}): {count(heavy_ball(polyak_eta, rho), [0.0, 0.0])}")
+print(f"Nesterov 0.9, step 0.1: {count(nesterov(0.1, 0.9), [0.0, 0.0])}")
+for lr in (0.1, 0.01):
+    print(f"Adam, lr {lr}: {count(adam(lr), ([0.0, 0.0], [0.0, 0.0], 0))}")
+```
+
+Observed output:
+
+```text
+== by hand: the first steps from w = (0, 0) ==
+gradient at zero: (-0.815, -0.835)
+gradient descent, step 1.0: w = (0.815, 0.835)
+Adam step 1: m = (-0.0815, -0.0835), v = (0.000664, 0.000697), corrected m = (-0.815, -0.835), corrected v = (0.6642, 0.6972)
+Adam step 1: w = (0.1000, 0.1000), that is lr * sign(g) in each coordinate
+
+== the slow way: plain gradient descent ==
+gradient descent, step 1.0: 362 steps
+gradient descent, step 0.1: 3627 steps
+
+== one change at a time ==
+momentum 0.9, step 0.1: 338 steps
+momentum 0.9, step 1.0: 122 steps
+Polyak's tuned momentum (beta 0.7533, step 1.8359): 81 steps
+Nesterov 0.9, step 0.1: 341 steps
+Adam, lr 0.1: 373 steps
+Adam, lr 0.01: 2379 steps
+```
+
+The second program is the counter-example of Reddi, Kale and Kumar, a construction from their paper and not a data set: the loss at step $t$ is $Cx$ when $t \bmod 3 = 1$ and $-x$ otherwise, on $x \in [-1, 1]$, so three steps cost $(C - 2)x$ and the best $x$ is $-1$.
+
+```python
+"""The counter-example of Reddi, Kale and Kumar, "On the Convergence of Adam and Beyond" (ICLR 2018), run. It is a construction from the paper,
+not a data set. On x in [-1, 1] the loss at step t is f_t(x) = C x when t mod 3 = 1 and -x otherwise, with C > 2. Over every three steps the
+gradients add to C - 2 > 0, so the best x is -1. The paper takes beta1 = 0 and beta2 = 1 / (1 + C^2) for Adam, and a step alpha / sqrt(t).
+Standard library only."""
+import math
+
+C = 10.0
+ALPHA = 0.1
+B2 = 1 / (1 + C * C)
+EPS = 1e-8
+
+
+def grad(t):
+    return C if t % 3 == 1 else -1.0
+
+
+def run(kind, steps=30000, checkpoints=(3, 30, 300, 3000, 30000)):
+    x, v, vmax = 0.0, 0.0, 0.0
+    seen = {}
+    for t in range(1, steps + 1):
+        g = grad(t)
+        a = ALPHA / math.sqrt(t)
+        if kind == "sgd":
+            x -= a * g
+        else:
+            v = B2 * v + (1 - B2) * g * g
+            vhat = v / (1 - B2 ** t)  # bias correction, as in Adam
+            if kind == "amsgrad":
+                vmax = max(vmax, vhat)  # never let the scale forget a large gradient
+                vhat = vmax
+            x -= a * g / (math.sqrt(vhat) + EPS)
+        x = max(-1.0, min(1.0, x))
+        if t in checkpoints:
+            seen[t] = x
+    return seen
+
+
+print(f"C = {C:g}, beta2 = 1/(1 + C^2) = {B2:.5f}; the best x is -1 because C - 2 = {C - 2:g} > 0 per three steps")
+print(f"{'step':>7} {'SGD':>8} {'Adam':>8} {'AMSGrad':>8}")
+runs = {k: run(k) for k in ("sgd", "adam", "amsgrad")}
+for t in (3, 30, 300, 3000, 30000):
+    print(f"{t:7d} {runs['sgd'][t]:8.3f} {runs['adam'][t]:8.3f} {runs['amsgrad'][t]:8.3f}")
+print()
+print("regret per step after 30000 steps (average loss of the iterate minus the loss of x = -1):")
+for k in ("sgd", "adam", "amsgrad"):
+    x = runs[k][30000]
+    per_step = ((C * x) + (-x) * 2) / 3 - ((C * -1) + (+1) * 2) / 3  # loss of x on an average step minus loss of x = -1
+    print(f"  {k:8s} x = {x:6.3f}: {per_step:.3f}")
+```
+
+Observed output:
+
+```text
+C = 10, beta2 = 1/(1 + C^2) = 0.00990; the best x is -1 because C - 2 = 8 > 0 per three steps
+   step      SGD     Adam  AMSGrad
+      3   -0.872    0.008   -0.087
+     30   -0.963    0.155   -0.295
+    300   -0.988    0.700   -0.930
+   3000   -0.996    1.000   -1.000
+  30000   -0.999    1.000   -1.000
+
+regret per step after 30000 steps (average loss of the iterate minus the loss of x = -1):
+  sgd      x = -0.999: 0.003
+  adam     x =  1.000: 5.333
+  amsgrad  x = -1.000: 0.000
+```
+
+The third compares an $L_2$ penalty inside Adam with decoupled decay. It is a constructed demonstration: two weights start at 1, with loss gradients of size 1 and 0.001 and the same decay strength.
+
+```python
+"""Weight decay inside Adam (an L2 penalty added to the gradient) against decoupled weight decay (AdamW, Loshchilov and Hutter, ICLR 2019).
+Two weights both start at 1. The loss gradient of weight A is +-1 at random and that of weight B is +-0.001 (a weight that is touched by little
+signal, like the embedding of a rare token); both have a decay strength of 1.0. The signs come from a fixed linear congruential generator, so the
+run is the same every time. This is a constructed demonstration, not a measurement of a real model. Standard library only."""
+import math
+
+LR, DECAY, B1, B2, EPS = 0.001, 1.0, 0.9, 0.999, 1e-8
+SCALES = {"weight A, gradient 1": 1.0, "weight B, gradient 0.001": 0.001}
+
+
+def signs(n, seed=12345):
+    s, out = seed, []
+    for _ in range(n):
+        s = (1103515245 * s + 12345) % 2 ** 31
+        out.append(1.0 if (s >> 16) & 1 else -1.0)
+    return out
+
+
+def run(mode, scale, steps=3000, marks=(100, 500, 1000, 3000)):
+    u = signs(steps)
+    w, m, v = 1.0, 0.0, 0.0
+    seen = {}
+    for t in range(1, steps + 1):
+        g = scale * u[t - 1]
+        if mode == "l2":
+            g += DECAY * w  # the penalty goes into the gradient, then through Adam's scaling
+        m = B1 * m + (1 - B1) * g
+        v = B2 * v + (1 - B2) * g * g
+        step = LR * (m / (1 - B1 ** t)) / (math.sqrt(v / (1 - B2 ** t)) + EPS)
+        w -= step
+        if mode == "decoupled":
+            w -= LR * DECAY * w  # the decay is applied to the weight itself, outside the adaptive scaling
+        if t in marks:
+            seen[t] = w
+    return seen
+
+
+print(f"learning rate {LR}, decay strength {DECAY}; weights start at 1")
+print(f"{'':<36} {'step 100':>9} {'500':>7} {'1000':>7} {'3000':>7}")
+for mode, label in (("l2", "Adam + L2"), ("decoupled", "AdamW")):
+    for name, scale in SCALES.items():
+        seen = run(mode, scale)
+        print(f"{label + ', ' + name:<36} " + " ".join(f"{seen[t]:9.3f}" if i == 0 else f"{seen[t]:7.3f}" for i, t in enumerate((100, 500, 1000, 3000))))
+print()
+print(f"pure decay would leave exp(-lr * decay * steps) of the weight: {math.exp(-LR * DECAY * 100):.3f} at 100, {math.exp(-LR * DECAY * 500):.3f} at 500, "
+      f"{math.exp(-LR * DECAY * 1000):.3f} at 1000, {math.exp(-LR * DECAY * 3000):.3f} at 3000")
+```
+
+Observed output:
+
+```text
+learning rate 0.001, decay strength 1.0; weights start at 1
+                                      step 100     500    1000    3000
+Adam + L2, weight A, gradient 1          0.933   0.701   0.453   0.089
+Adam + L2, weight B, gradient 0.001      0.902   0.561   0.258   0.000
+AdamW, weight A, gradient 1              0.908   0.630   0.366   0.068
+AdamW, weight B, gradient 0.001          0.908   0.630   0.366   0.068
+
+pure decay would leave exp(-lr * decay * steps) of the weight: 0.905 at 100, 0.607 at 500, 0.368 at 1000, 0.050 at 3000
+```
+
+What to read in these outputs. **Program 1:** the first Adam step is (0.1000, 0.1000), the sign step. Tuned momentum needs 81 steps against 362 for plain descent at its best fixed step; Adam at lr 0.1 needs 373. **Program 2:** after 30,000 steps Adam sits at 1.000, the point with the largest loss; its regret is 5.333 per step against 0.003 for SGD and 0.000 for AMSGrad. **Program 3:** at step 1,000 AdamW has left 0.366 of both weights, and Adam with an $L_2$ penalty has left 0.453 of weight A and 0.258 of weight B; at step 3,000 weight B is at 0.000 while weight A is at 0.089. The weight with the smaller gradient is decayed faster, which is the distortion that AdamW removes.
+
+![Steps for gradient descent, momentum, Nesterov and Adam to reach 1e-6 of the minimum](images/steps-by-optimizer.svg)
+
+![Position of SGD, Adam and AMSGrad on the Reddi, Kale and Kumar counter-example](images/adam-counterexample.svg)
+
+### Try It: Race Three Optimizers on One Bowl
+
+The bowl has curvatures 1 and 1/condition number, and starts at (1, 0.5). Gradient descent uses its best fixed step; momentum uses Polyak's tuned step and momentum; Adam uses the learning rate you choose. The chart shows each loss as a share of the starting loss on a log scale, and the cells give the steps each needs to lose a millionth (at most 600). Turn the bowl and watch which optimizer cares.
+
+<!-- play: m2-optimizer-race-lab -->
+
+Things to try:
+
+- **Stretched along the axes, condition number 100.** Gradient descent needs 346 steps, tuned momentum 58, Adam (lr 0.1) 82.
+- **Turn the same bowl 30 degrees.** Gradient descent and momentum still need 346 and 58, because they do not depend on how the axes are laid out; Adam now needs 334. At 60 degrees it needs 297, and at 90 degrees, where the bowl is aligned again, 95. Adam's per-coordinate scaling helps only when the curvature lines up with the coordinates.
+- **Condition number 1000, aligned.** Gradient descent is not there in 600 steps, momentum needs 204, Adam 82. Turned 30 degrees, Adam is not there in 600 either.
+- **"Round bowl" (condition number 1).** Gradient descent and momentum finish in 1 step; Adam needs 111: with nothing to fix, its sign-like steps are a cost.
+- **Adam's learning rate on the 30-degree bowl at condition number 100.** At 0.01 it is not there in 600 steps; at 0.5 it takes 95.
 
 ---
 
@@ -338,47 +657,29 @@ Every parameter now experiences true, uniform weight decay proportional to its v
 
 ---
 
-## 3. Real-World Case Study / Production Failure
+## 3. Real Case Study: Adam's Short Memory and Decoupled Weight Decay
 
-### The Transformer Reproduction Outage: Adam vs. AdamW
+Two published results change how Adam should be used. This section states what they say and what we measured, and keeps the two apart.
 
-During the transition from classical recurrent networks to the Transformer architecture, researchers and engineering teams at several major tech firms sought to train large-scale language models (BERT-Large, 340M parameters) and Vision Transformers (ViT-B/16, 86M parameters).
+### Case 1: Adam Does Not Always Converge (Reddi, Kale and Kumar, ICLR 2018)
 
-#### The Incident
-The training script was set up using standard PyTorch:
-```python
-# The catastrophic configuration:
-optimizer = torch.optim.Adam(
-    model.parameters(), lr=1e-4, weight_decay=0.01  # Misleading L2 penalty!
-)
-```
-The cluster consisted of 64 $\times$ NVIDIA V100 (32GB) GPUs running distributed data-parallel training for 14 days, consuming an estimated \$120,000 in cloud compute credits.
+The authors show a convex problem on which Adam, with the settings $\beta_1 = 0$ and $\beta_2 = 1/(1 + C^2)$, ends at the worst point. The mechanism: the one large gradient $C$ in every three steps is divided by a running scale that is almost entirely made of the latest squared gradient, so it is "scaled down by a factor of almost $C$", while the two small gradients of size 1 are not scaled down; the sum of the three steps points the wrong way. Their remedy, AMSGrad, never lets the scale shrink (it keeps the maximum of the running average), which gives Adam a "long-term memory" of large gradients.
 
-As training progressed past step 100,000:
-1. **Embedding Norm Explosion:** The norms of high-frequency word embedding tokens (e.g., `the`, `and`, punctuation tokens) grew from $\|w\|_2 \approx 1.0$ to $\|w\|_2 > 250.0$.
-2. **Rare Token Annihilation:** Rare tokens (specialist medical terms, technical code identifiers) had their embedding norms crushed to $\|w\|_2 < 10^{-4}$.
-3. **Generalization Gap:** When evaluated on SQuAD and GLUE benchmarks, the resulting model scored **3.8 points lower** than the published BERT baseline. The validation loss hit a plateau at step 80,000 and refused to improve.
+| Run (Program 2, $C = 10$, step $0.1/\sqrt{t}$) | $x$ after 300 steps | $x$ after 30,000 steps | Regret per step |
+| :--- | ---: | ---: | ---: |
+| SGD | -0.988 | -0.999 | 0.003 |
+| Adam | 0.700 | 1.000 | 5.333 |
+| AMSGrad | -0.930 | -1.000 | 0.000 |
 
-#### The Architectural Autopsy
-The diagnostic logs revealed the exact mechanism:
-- Token frequency in natural language follows Zipf's law. High-frequency tokens receive gradients in 95% of mini-batches, yielding $\hat{v}_{i} \sim 1.0$. Their effective decay was:
-  $$\lambda_{\text{eff}} = \frac{0.01}{\sqrt{1.0} + 1e-8} = 0.01$$
-- Low-frequency tokens receive gradients in only 0.01% of mini-batches, yielding $\hat{v}_{i} \sim 10^{-8}$. Their effective decay was:
-  $$\lambda_{\text{eff}} = \frac{0.01}{\sqrt{10^{-8}} + 1e-8} = \frac{0.01}{10^{-4}} = 100.0$$
-The rare token embeddings were being regularized **10,000 times more aggressively** than common token embeddings!
+What the case does and does not say. It is a construction on a one-dimensional convex problem, designed to isolate the cause; it is not a measurement of how often Adam fails on a neural network, where it is the default for good reasons (Workflow 1 shows the benefit on badly scaled features). What it shows is that "Adam has converged because the loss stopped moving" is a claim that needs checking, and that the average squared gradient is a design decision with consequences.
 
-#### The Resolution
-The fix required changing a single line of code:
-```python
-# The production fix:
-optimizer = torch.optim.AdamW(
-    model.parameters(), lr=1e-4, weight_decay=0.01  # True decoupled weight decay
-)
-```
-Upon switching to `AdamW`:
-- Common token embedding norms stabilized at $\|w\|_2 \in [0.9, 1.4]$.
-- Rare token embeddings remained expressive and preserved their geometric position in the semantic manifold.
-- The model matched the published benchmark within 120,000 steps, recovering the 3.8-point accuracy deficit and avoiding the need to rerun the \$120,000 training campaign.
+### Case 2: L2 Regularization Is Not Weight Decay in Adam (Loshchilov and Hutter, ICLR 2019)
+
+The authors' abstract states that the two are "equivalent for standard stochastic gradient descent (when rescaled by the learning rate), but as we demonstrate this is not the case for adaptive gradient algorithms, such as Adam", and that common implementations "employ L2 regularization (often calling it weight decay in what may be misleading due to the inequivalence we expose)". AdamW applies the decay to the weights directly, outside the adaptive scaling, and in their image classification experiments substantially improves Adam's generalization.
+
+What we measured in Program 3 is the mechanism only, on two weights we made up: with the same decay strength and learning rate, AdamW leaves 0.366 of both weights at step 1,000, while Adam with an $L_2$ penalty leaves 0.453 of the weight with a large gradient and 0.258 of the one with a small gradient (and 0.000 of it by step 3,000). We did not train a transformer, and the size of the effect on real models is in the paper, not here.
+
+![Weights under Adam with an L2 penalty and under AdamW](images/decoupled-decay.svg)
 
 ---
 
@@ -590,10 +891,11 @@ if __name__ == "__main__":
             )
 ```
 
-### Verified Terminal Output
+### Observed Output
+
+The captured output of the program above, run with NumPy 2.5. The five optimizers start at the same point and are compared on how many iterations they need to bring the gradient norm below 1e-4.
 
 ```text
-# Output:
 ===========================================================================
 OPTIMIZER COMPARISON ON ILL-CONDITIONED BOWL (kappa=50.0, x0=[ 2. 10.])
 Convergence Criterion: ||grad f(x)|| < 1e-4
@@ -610,7 +912,7 @@ Optimizer: SGD+Momentum (lr=0.015, b=0.9)
   Iterations Taken : 231 / 500
   Final Position   : [-1.575072e-06, 4.230976e-05]
   Final Loss       : 9.570793e-10
-  Final ||grad||   : 8.932822e-05
+  Final ||grad||   : 8.939936e-05
   Status           : CONVERGED
 
 Optimizer: RMSProp (lr=0.2, b=0.99)
@@ -624,16 +926,228 @@ Optimizer: Adam (lr=0.4, b1=0.9, b2=0.999)
   Iterations Taken : 229 / 500
   Final Position   : [9.185229e-07, 3.324806e-05]
   Final Loss       : 5.738088e-10
-  Final ||grad||   : 5.666993e-05
+  Final ||grad||   : 5.669783e-05
   Status           : CONVERGED
 
 Optimizer: AdamW (lr=0.4, wd=0.01)
   Iterations Taken : 220 / 500
   Final Position   : [-2.102633e-07, 4.473718e-08]
   Final Loss       : 1.106267e-12
-  Final ||grad||   : 1.060855e-05
+  Final ||grad||   : 1.051326e-05
   Status           : CONVERGED
 ```
+
+What to read in it. With a step of 0.015 plain SGD (here a full gradient, so plain gradient descent) has a gradient norm of 5.2e-03 after 500 iterations, while momentum, RMSProp, Adam and AdamW get below 1e-4 in 231, 83, 229 and 220 iterations. The condition number is only 50, so the gap would widen on a worse-conditioned problem: the optimizers that divide by a gradient scale are insensitive to the axis scales, and momentum is insensitive to the step size within its stability range.
+
+### Workflow 1: Optimizers on 569 Real Tumours
+
+```python
+"""Optimisers on real data: logistic regression on the 569 breast tumours of scikit-learn's breast cancer set (30 features and a bias), as in
+Module 04. Needs numpy and scipy. The loss is the mean log loss. Full-batch runs start from zero weights; the mini-batch runs use a fixed seed."""
+import numpy as np
+from scipy.special import expit
+from sklearn.datasets import load_breast_cancer
+
+X0, t = load_breast_cancer(return_X_y=True)
+y = (t == 0).astype(float)
+n = len(y)
+STD = np.c_[(X0 - X0.mean(0)) / X0.std(0), np.ones(n)]
+RAW = np.c_[X0, np.ones(n)]
+
+
+def loss(A, w, idx=slice(None)):
+    z = A[idx] @ w
+    return float(np.mean(np.logaddexp(0, z) - y[idx] * z))
+
+
+def grad(A, w, idx=slice(None)):
+    return A[idx].T @ (expit(A[idx] @ w) - y[idx]) / len(y[idx])
+
+
+def descend(A, kind, steps, lr, beta=0.9, batch=None, seed=0, decay=False):
+    """Returns the loss after every step (full loss, even when the gradient is a mini-batch)."""
+    rng = np.random.default_rng(seed)
+    w = np.zeros(A.shape[1])
+    mom = np.zeros_like(w)
+    m = np.zeros_like(w)
+    v = np.zeros_like(w)
+    out = [loss(A, w)]
+    for k in range(1, steps + 1):
+        idx = slice(None) if batch is None else rng.choice(n, batch, replace=False)
+        eta = lr / np.sqrt(k) if decay else lr
+        if kind == "nesterov":
+            g = grad(A, w - eta * beta * mom, idx)
+        else:
+            g = grad(A, w, idx)
+        if kind == "gd":
+            w = w - eta * g
+        elif kind == "momentum":
+            mom = beta * mom + g
+            w = w - eta * mom
+        elif kind == "nesterov":
+            mom = beta * mom + g
+            w = w - eta * mom
+        elif kind == "adam":
+            m = 0.9 * m + 0.1 * g
+            v = 0.999 * v + 0.001 * g * g
+            w = w - eta * (m / (1 - 0.9 ** k)) / (np.sqrt(v / (1 - 0.999 ** k)) + 1e-8)
+        out.append(loss(A, w))
+    return np.array(out)
+
+
+H0 = 0.25 * STD.T @ STD / n
+lmax = np.linalg.eigvalsh(H0)[-1]
+print(f"standardised features: largest curvature at zero {lmax:.3f}, so the largest safe fixed step is {2 / lmax:.3f}")
+print()
+print("== full batch, standardised features: loss after 10, 100 and 1000 steps (a nearly unpenalised fit reaches 0.0049) ==")
+runs = {
+    "gradient descent, step 1/lmax": descend(STD, "gd", 1000, 1 / lmax),
+    "momentum 0.9, step 0.1": descend(STD, "momentum", 1000, 0.1),
+    "Nesterov 0.9, step 0.1": descend(STD, "nesterov", 1000, 0.1),
+    "Adam, lr 0.01": descend(STD, "adam", 1000, 0.01),
+    "Adam, lr 0.1": descend(STD, "adam", 1000, 0.1),
+}
+for name, ls in runs.items():
+    print(f"{name:32s} {ls[10]:.4f} {ls[100]:.4f} {ls[1000]:.4f}")
+
+print()
+print("== the same optimisers with the raw features (no standardising), 2000 steps ==")
+Hraw = 0.25 * RAW.T @ RAW / n
+lraw = np.linalg.eigvalsh(Hraw)[-1]
+for name, ls in {
+    f"gradient descent, step 1/lmax = {1 / lraw:.1e}": descend(RAW, "gd", 2000, 1 / lraw),
+    "Adam, lr 0.01": descend(RAW, "adam", 2000, 0.01),
+    "Adam, lr 0.1": descend(RAW, "adam", 2000, 0.1),
+}.items():
+    print(f"{name:42s} {ls[2000]:.4f}")
+
+print()
+print("== mini-batches of 32, standardised, 3000 steps: how noisy is the loss at the end? ==")
+for name, kw in (("constant step 0.3", dict(lr=0.3)), ("step 0.3 / sqrt(k)", dict(lr=0.3, decay=True))):
+    ls = descend(STD, "gd", 3000, batch=32, **kw)
+    tail = ls[-500:]
+    print(f"{name:20s} loss at step 3000 {ls[-1]:.4f}; over the last 500 steps mean {tail.mean():.4f}, spread (max - min) {tail.max() - tail.min():.4f}")
+full = descend(STD, "gd", 3000, 0.3)
+print(f"{'full batch, step 0.3':20s} loss at step 3000 {full[-1]:.4f}; over the last 500 steps spread {full[-500:].max() - full[-500:].min():.6f}")
+```
+
+Observed output:
+
+```text
+standardised features: largest curvature at zero 3.320, so the largest safe fixed step is 0.602
+
+== full batch, standardised features: loss after 10, 100 and 1000 steps (a nearly unpenalised fit reaches 0.0049) ==
+gradient descent, step 1/lmax    0.1513 0.0763 0.0519
+momentum 0.9, step 0.1           0.1043 0.0586 0.0457
+Nesterov 0.9, step 0.1           0.1045 0.0588 0.0457
+Adam, lr 0.01                    0.3107 0.0912 0.0503
+Adam, lr 0.1                     0.0769 0.0524 0.0348
+
+== the same optimisers with the raw features (no standardising), 2000 steps ==
+gradient descent, step 1/lmax = 2.4e-06    0.3043
+Adam, lr 0.01                              0.0808
+Adam, lr 0.1                               0.1671
+
+== mini-batches of 32, standardised, 3000 steps: how noisy is the loss at the end? ==
+constant step 0.3    loss at step 3000 0.0467; over the last 500 steps mean 0.0472, spread (max - min) 0.0032
+step 0.3 / sqrt(k)   loss at step 3000 0.0755; over the last 500 steps mean 0.0763, spread (max - min) 0.0016
+full batch, step 0.3 loss at step 3000 0.0463; over the last 500 steps spread 0.000879
+```
+
+How to read it:
+
+- **Standardised features, full batch.** At the largest safe fixed step gradient descent is at a loss of 0.0519 after 1,000 steps. Momentum is at 0.0457, Nesterov 0.0457, Adam at lr 0.1 0.0348; Adam at lr 0.01 is slow (0.3107 at step 10 and 0.0503 at step 1,000). The nearly unpenalised fit reaches 0.0049, so every method is still descending: the features are correlated (condition number 1.0e+05 in Module 04).
+- **Raw features.** The largest safe fixed step is 2.4e-06 and 2,000 steps leave gradient descent at 0.3043. Adam with a learning rate of 0.01 reaches 0.0808 and with 0.1 reaches 0.1671: it is insensitive to the units, but its learning rate still matters.
+- **Mini-batches of 32.** With a constant step of 0.3 the loss at the end moves by 0.0032 (max minus min over the last 500 steps) around a mean of 0.0472, against 0.000879 for full batch: that is the noise ball. A step of $0.3/\sqrt{k}$ cuts the spread to 0.0016 but leaves the loss higher (0.0755 at step 3,000), because the steps have become small.
+
+![Loss of gradient descent, momentum and Adam on the breast cancer logistic regression](images/optimizers-on-tumours.svg)
+
+### Workflow 2: The Drills and the Pitfalls, Computed
+
+```python
+"""The three drills of this module, computed. Needs numpy only."""
+import numpy as np
+
+print("== Drill 1: Adam's bias correction ==")
+beta2, sigma2 = 0.999, 4.0
+rng = np.random.default_rng(0)
+g = rng.normal(0, np.sqrt(sigma2), size=(200000, 20))  # 200,000 runs of 20 steps, E[g^2] = 4
+v = np.zeros(200000)
+for t in range(1, 21):
+    v = beta2 * v + (1 - beta2) * g[:, t - 1] ** 2
+    if t in (1, 5, 20):
+        print(f"t = {t:2d}: mean of v_t {v.mean():.5f} (theory sigma^2 (1 - beta2^t) = {sigma2 * (1 - beta2 ** t):.5f}); mean of corrected v_t {np.mean(v / (1 - beta2 ** t)):.4f} (sigma^2 = {sigma2})")
+
+print()
+print("== Drill 2: eigenvalues 250 and 0.5 ==")
+lmax, lmin = 250.0, 0.5
+print(f"condition number {lmax / lmin:g}, divergence threshold 2 / {lmax:g} = {2 / lmax}")
+eta = 0.007
+print(f"step {eta}: contraction {abs(1 - eta * lmax):.4f} (steep axis) and {abs(1 - eta * lmin):.4f} (flat axis)")
+x = np.array([1.0, 1.0])
+for k in range(1, 100001):
+    x = x * np.array([1 - eta * lmax, 1 - eta * lmin])
+    if abs(x[1]) < 1e-3:
+        break
+print(f"steps until the flat coordinate has shrunk 1000 times: {k} (formula ln 0.001 / ln 0.9965 = {np.log(1e-3) / np.log(0.9965):.0f})")
+for e in (0.0079, 0.008, 0.0081):
+    y = np.array([1.0, 1.0])
+    for _ in range(3000):
+        y = y * np.array([1 - e * lmax, 1 - e * lmin])
+    print(f"step {e}: after 3000 steps the steep coordinate is {y[0]:.3e}")
+
+print()
+print("== Drill 3: the effective decay of an L2 penalty inside Adam ==")
+lr, lam, eps = 1e-3, 1.0, 1e-8
+for gabs in (1.0, 1e-4):
+    print(f"|g| = {gabs:g}: effective decay per step {lr * lam / (gabs + eps):.3e}; AdamW decays {lr * lam:.1e}; ratio {lr * lam / (gabs + eps) / (lr * lam):.0f}")
+
+print()
+print("== Pitfall 1: where epsilon goes ==")
+lr, eps = 0.1, 1e-8
+m_hat, v_hat = 0.5, 0.0
+print(f"v_hat = 0: step with eps outside the root {lr * m_hat / (np.sqrt(v_hat) + eps):.3e}, inside the root {lr * m_hat / np.sqrt(v_hat + eps):.3e}")
+print(f"largest amplification of m_hat: outside 1/eps = {1 / eps:.0e}, inside 1/sqrt(eps) = {1 / np.sqrt(eps):.0e}")
+
+print()
+print("== Pitfall 2: Adam's first step without bias correction ==")
+lr, b1, b2 = 0.1, 0.9, 0.999
+g = 0.8
+m, v = (1 - b1) * g, (1 - b2) * g * g
+with_fix = lr * (m / (1 - b1)) / (np.sqrt(v / (1 - b2)) + eps)
+without = lr * m / (np.sqrt(v) + eps)
+print(f"gradient {g}: first step with correction {with_fix:.4f}, without {without:.4f}, ratio {without / with_fix:.2f} (0.1 / sqrt(0.001) = {0.1 / np.sqrt(0.001):.2f})")
+```
+
+Observed output:
+
+```text
+== Drill 1: Adam's bias correction ==
+t =  1: mean of v_t 0.00398 (theory sigma^2 (1 - beta2^t) = 0.00400); mean of corrected v_t 3.9842 (sigma^2 = 4.0)
+t =  5: mean of v_t 0.01995 (theory sigma^2 (1 - beta2^t) = 0.01996); mean of corrected v_t 3.9976 (sigma^2 = 4.0)
+t = 20: mean of v_t 0.07922 (theory sigma^2 (1 - beta2^t) = 0.07924); mean of corrected v_t 3.9989 (sigma^2 = 4.0)
+
+== Drill 2: eigenvalues 250 and 0.5 ==
+condition number 500, divergence threshold 2 / 250 = 0.008
+step 0.007: contraction 0.7500 (steep axis) and 0.9965 (flat axis)
+steps until the flat coordinate has shrunk 1000 times: 1971 (formula ln 0.001 / ln 0.9965 = 1970)
+step 0.0079: after 3000 steps the steep coordinate is 1.032e-33
+step 0.008: after 3000 steps the steep coordinate is 1.000e+00
+step 0.0081: after 3000 steps the steep coordinate is 1.485e+32
+
+== Drill 3: the effective decay of an L2 penalty inside Adam ==
+|g| = 1: effective decay per step 1.000e-03; AdamW decays 1.0e-03; ratio 1
+|g| = 0.0001: effective decay per step 9.999e+00; AdamW decays 1.0e-03; ratio 9999
+
+== Pitfall 1: where epsilon goes ==
+v_hat = 0: step with eps outside the root 5.000e+06, inside the root 5.000e+02
+largest amplification of m_hat: outside 1/eps = 1e+08, inside 1/sqrt(eps) = 1e+04
+
+== Pitfall 2: Adam's first step without bias correction ==
+gradient 0.8: first step with correction 0.1000, without 0.3162, ratio 3.16 (0.1 / sqrt(0.001) = 3.16)
+```
+
+The solutions in Section 6 use these values. Drill 3's formula gives an "effective decay" of 9.999 per step for a weight with a gradient of $10^{-4}$: more than 1, which is not a rate the optimizer can reach, because Adam's step is bounded by about the learning rate. The steady-state formula shows the direction of the distortion, not the size of the effect (Program 3 measured the size on a small example).
 
 ---
 
@@ -644,19 +1158,22 @@ Optimizer: AdamW (lr=0.4, wd=0.01)
 In custom CUDA kernels or scratch optimizer implementations, placement of the numerical stability parameter $\epsilon$ within the denominator produces drastically different numerical behavior:
 
 ```python
-# DANGEROUS / BUGGY IMPLEMENTATION:
-# Epsilon placed inside the square root
+import numpy as np
+
+lr, eps = 0.1, 1e-8
+m_hat, v_hat = np.array([0.5]), np.array([0.0])  # a coordinate whose squared-gradient average is still zero
+
+# Epsilon placed inside the square root (a different algorithm from the paper's):
 update = lr * m_hat / np.sqrt(v_hat + eps)
 
-# PRODUCTION STANDARD (PyTorch & Adam paper):
-# Epsilon placed outside the square root
+# Epsilon placed outside the square root (the formulation of the Adam paper and of PyTorch):
 update = lr * m_hat / (np.sqrt(v_hat) + eps)
 ```
 
-**Why this matters:**
+**Why this matters (both placements are in use, and they are different algorithms):**
 If $v_{\text{hat}} \to 0$ (common in early training or dormant parameters), $\frac{1}{\sqrt{v_{\text{hat}} + \epsilon}} \to \frac{1}{\sqrt{10^{-8}}} = 10^4 = 10{,}000$.
 In contrast, $\frac{1}{\sqrt{v_{\text{hat}}} + \epsilon} \to \frac{1}{10^{-8}} = 10^8$.
-While $10^8$ appears larger, in practice, if an author tunes $\epsilon = 10^{-16}$ for double precision, placing it inside versus outside alters the maximum gradient amplification threshold by a factor of $\frac{1}{\sqrt{\epsilon}}$! Always follow the official PyTorch standard: `denom = v_hat.sqrt().add_(eps)`.
+The largest amplification of $\hat m$ is $1/\epsilon$ outside the root and $1/\sqrt{\epsilon}$ inside, so a value of $\epsilon$ tuned for one placement does not transfer to the other (Workflow 2: with $\hat v = 0$ and $\hat m = 0.5$ the step is 5.000e+06 outside and 5.000e+02 inside). When you reproduce a published result, copy the placement of the reference implementation.
 
 ---
 
@@ -665,31 +1182,35 @@ While $10^8$ appears larger, in practice, if an author tunes $\epsilon = 10^{-16
 Some developers omit Adam's bias correction steps ($\hat{m}_t = \frac{m_t}{1 - \beta_1^t}$ and $\hat{v}_t = \frac{v_t}{1 - \beta_2^t}$) under the assumption that "learning rate warmup will hide the initialization artifacts."
 
 ```python
-# DANGEROUS: Omitting bias correction
-# At step t=1, with beta2=0.999, v_1 is underestimated by 1000x!
+import numpy as np
+
+lr, beta1, beta2, eps, t = 0.1, 0.9, 0.999, 1e-8, 1
+g = np.array([0.8])
+m, v = (1 - beta1) * g, (1 - beta2) * g * g  # the moments after the first step
+
+# Omitting bias correction
+# At step t=1, with beta2=0.999, v_1 is underestimated by 1000x (and m_1 by 10x)!
 step = lr * m / (np.sqrt(v) + eps)
 
-# PRODUCTION ROBUST: Always apply exact bias correction
+# Apply the exact bias correction
 bias_correction1 = 1.0 - beta1**t
 bias_correction2 = 1.0 - beta2**t
 step = lr * (m / bias_correction1) / (np.sqrt(v / bias_correction2) + eps)
 ```
 
-**Consequence:** Without bias correction at $t = 1$, $v_1 = (1 - \beta_2) g_1^2 = 0.001 g_1^2$. The denominator becomes $\sqrt{0.001} |g_1| \approx 0.0316 |g_1|$, which artificially amplifies the step by $\approx \frac{1}{0.0316} \approx 31.6\times$, triggering gradient explosions in the very first backward pass.
+**Consequence:** Without bias correction at $t = 1$, $m_1 = 0.1\, g_1$ and $v_1 = 0.001\, g_1^2$, so the step is $\text{lr} \cdot 0.1 g_1/(\sqrt{0.001}\,|g_1|) = 3.16\,\text{lr}\cdot\text{sign}(g_1)$: the first step is 3.16 times larger than the corrected one, $\text{lr}\cdot\text{sign}(g_1)$ (Workflow 2: 0.3162 against 0.1000 for lr 0.1). The error fades as $t$ grows, which is why warm-up hides it, but it is a systematic bias and not a harmless one in the first steps.
 
 ---
 
 ### Anti-Pattern 3: Passing Weight Decay to Adam Instead of Using AdamW
 
 ```python
-# NAIVE / DAMAGING FOR TRANSFORMERS:
-# Passes L2 regularization directly into standard Adam
+# An L2 penalty inside Adam: the weight_decay argument of Adam is added to the gradient
 import torch
 
 optimizer = torch.optim.Adam(model.parameters(), lr=1e-4, weight_decay=1e-2)
 
-# PRODUCTION ROBUST FOR ALL TRANSFORMERS / MODERN DEEP LEARNING:
-# Decouples weight decay completely from moment estimates
+# Decoupled weight decay (AdamW), as Loshchilov and Hutter propose
 optimizer = torch.optim.AdamW(model.parameters(), lr=1e-4, weight_decay=1e-2)
 ```
 
@@ -698,6 +1219,8 @@ optimizer = torch.optim.AdamW(model.parameters(), lr=1e-4, weight_decay=1e-2)
 ## 6. Self-Check & Exercises
 
 ### Conceptual and Calculation Drills
+
+The computed answers to all three drills, and to the two pitfalls of Section 5, are in Workflow 2 of Section 4.
 
 #### Drill 1: Derivation of the Adam Bias Correction Factor
 Let $v_0 = \mathbf{0}$, and consider the recursive update:
@@ -752,7 +1275,7 @@ $$\kappa = \frac{\lambda_{\max}}{\lambda_{\min}} = \frac{250.0}{0.5} = 500.0$$
 **Part 2: Divergence Threshold**
 For convergence, we require $|1 - \eta \lambda_i| < 1$ for all $\lambda_i$. The critical upper bound is dictated by the maximum eigenvalue:
 $$\eta_{\text{crit}} = \frac{2}{\lambda_{\max}} = \frac{2}{250.0} = 0.008$$
-If $\eta \ge 0.008$, gradient descent will oscillate with increasing amplitude along the principal eigenvector and diverge to $\infty$.
+If $\eta > 0.008$, gradient descent will oscillate with increasing amplitude along the principal eigenvector and diverge to $\infty$; at exactly $\eta = 0.008$ the steep coordinate flips sign for ever without shrinking (Workflow 2 shows 1.032e-33 at 0.0079, 1.000e+00 at 0.008 and 1.485e+32 at 0.0081 after 3,000 steps).
 
 **Part 3: Convergence at $\eta = 0.007$**
 Since $\eta = 0.007 < 0.008$, the algorithm will strictly converge.
@@ -794,13 +1317,139 @@ It is inversely proportional to the gradient magnitude $|g_t|$!
 
 **Part 3: Impact on Sparse vs. Frequent Tokens**
 - **Frequent Token (e.g., common English words):** Receives gradients in almost every batch. $|g_t| \approx 1.0$. The effective decay rate is $\lambda_{\text{eff}} \approx \eta \lambda$.
-- **Sparse Token (e.g., rare technical vocabulary):** Receives zero gradients for 99.9% of steps. When it does receive a small gradient, $|g_t| \approx 10^{-4}$. Its effective decay rate is:
+- **Sparse Token (e.g., rare technical vocabulary):** For this exercise, take a gradient size of $|g_t| \approx 10^{-4}$ (an illustrative value, not a measurement). Its effective decay rate is:
   $$\lambda_{\text{eff}} \approx \frac{\eta \lambda}{10^{-4}} = 10{,}000 \cdot (\eta \lambda)$$
-  The rare token is regularized $10{,}000\times$ more strongly than the frequent token, driving its embedding weights to zero and destroying vocabulary expressiveness.
+  With these illustrative sizes the formula gives a decay about $10{,}000\times$ stronger for the sparse token (9,999 in Workflow 2, with $\epsilon = 10^{-8}$). Read it as the direction of the distortion: the steady-state formula overstates the size, because Adam's step is bounded by about the learning rate, and Program 3 measured a faster but not an instant decay of the small-gradient weight.
 - **AdamW Fix:** In AdamW, the decay is explicitly $(1 - \eta \lambda)\theta_t$, ensuring that every token decays at the exact same constant rate $\eta \lambda$, preserving semantic representation across the entire embedding matrix.
 
 </details>
 
 ---
 
-[$\leftarrow$ Previous Module](../04-gradients-jacobians-and-hessians/README.md) | [Track Overview](../README.md) | [Next Module $\rightarrow$](../06-probability-distributions-and-bayes-theorem/README.md)
+## 7. Checkpoints and Checkpoint Quiz
+
+<details><summary><strong>Checkpoint 1: Your loss has stopped moving under Adam. Has it converged?</strong></summary>
+
+Not necessarily. On Reddi, Kale and Kumar's problem Adam stops moving at $x = 1$, the worst point, with a regret of 5.333 per step (Program 2). Check the gradient norm, compare with a run of SGD with momentum or AMSGrad, and look at the validation metric, not only the training loss.
+
+</details>
+
+<details><summary><strong>Checkpoint 2: The features have wildly different units and plain gradient descent barely moves. What are your options?</strong></summary>
+
+Standardise (the step 1/lambda_max grew from 2.4e-06 to 0.30 on the breast cancer data), or use an optimizer that rescales each coordinate. Adam with a learning rate of 0.01 reached a loss of 0.0808 on the raw features where gradient descent was at 0.3043 after 2,000 steps. Standardising is the better first move: it also helps everything that comes after the optimizer.
+
+</details>
+
+<details><summary><strong>Checkpoint 3: Adam is much faster than your tuned SGD at the start, and worse at the end. Is something wrong?</strong></summary>
+
+It can be normal. Adam's step is about the learning rate in every coordinate, so it moves fast early and then hovers; in the lab, Adam at a learning rate of 0.1 needed 82 steps on an aligned bowl and 334 when the same bowl was turned. Decay the learning rate, lower it, or switch to SGD with momentum for the last phase.
+
+</details>
+
+### Checkpoint Quiz
+
+1. Write the update of gradient descent with momentum and of Adam (with bias correction).
+2. Why is Adam's first step $\text{lr} \cdot \text{sign}(g)$ in each coordinate?
+3. What is the largest fixed step of gradient descent on a quadratic, and what does momentum with Polyak's tuning change about the number of steps?
+4. In Program 2, why does Adam end at the worst point while SGD and AMSGrad do not?
+5. What is the difference between an $L_2$ penalty and weight decay, and when does it matter?
+6. Mini-batches of 32 with a constant step of 0.3 left a spread of 0.0032 in the loss over the last 500 steps, against 0.000879 for full batch. What is that, and what are two ways to reduce it?
+
+<details><summary>Answers</summary>
+
+1. Momentum: $v \leftarrow \beta v + g$, $w \leftarrow w - \eta v$. Adam: $m \leftarrow \beta_1 m + (1 - \beta_1) g$, $v \leftarrow \beta_2 v + (1 - \beta_2) g^2$, $w \leftarrow w - \text{lr} \cdot \hat m/(\sqrt{\hat v} + \epsilon)$ with $\hat m = m/(1 - \beta_1^t)$ and $\hat v = v/(1 - \beta_2^t)$.
+2. At $t = 1$ the corrections make $\hat m = g$ and $\hat v = g^2$, so the step is $\text{lr} \cdot g/\lvert g \rvert$ (0.1000 in each coordinate in the Build It Up).
+3. $2/\lambda_{\max}$. Tuned momentum turns the dependence on $\kappa$ into one on $\sqrt{\kappa}$: 81 steps against 362 for the best fixed step on the four-tumour loss (condition number 200).
+4. Adam's second-moment average has a short memory ($\beta_2 = 1/(1 + C^2)$): the rare large gradient is scaled down by nearly its own size while the small ones are not, so the three steps sum in the wrong direction. AMSGrad keeps the maximum scale; SGD has no per-coordinate scaling.
+5. Weight decay shrinks the weights by a fixed fraction of themselves; an $L_2$ penalty adds $\lambda w$ to the gradient. They agree for SGD, but in Adam the penalty is divided by the gradient scale. In Program 3 the weight with the small gradient was at 0.258 at step 1,000 and the weight with the large gradient at 0.453, where AdamW left both at 0.366.
+6. The noise ball: with a constant step a mini-batch gradient keeps kicking the weights. Reduce it with a smaller or decaying step (0.3/sqrt(k) gave a spread of 0.0016, at the price of a higher loss, 0.0755) or with a larger batch.
+
+</details>
+
+---
+
+## 8. Interview Practice
+
+> [!interview]
+> You train with Adam and `weight_decay=0.01`. A colleague says that is not weight decay. Who is right?
+
+<details><summary>What a strong answer covers</summary>
+
+- Both: the argument is called `weight_decay`, but in Adam it adds $\lambda w$ to the gradient, which Adam then rescales; Loshchilov and Hutter's AdamW applies the decay to the weights directly.
+- In SGD the two are equivalent up to a rescaling of the learning rate; in Adam they are not (cite the abstract).
+- The measured mechanism: parameters with small gradients are decayed faster inside Adam (Program 3), so use AdamW and tune the decay and the learning rate separately.
+
+</details>
+
+> [!interview]
+> When would you prefer SGD with momentum to Adam, and when the reverse?
+
+<details><summary>What a strong answer covers</summary>
+
+- Adam: little tuning time, badly scaled or sparse features (it reached 0.0808 on raw features where gradient descent was at 0.3043), a loss with parameters of very different scales.
+- SGD with momentum: when you can afford to tune, and for a final phase; Adam's non-convergence example shows it can stop at a bad point, and Loshchilov and Hutter report that with decoupled decay Adam can compete with SGD with momentum on image classification.
+- Say what you would check: the validation metric, not the training loss, and a second optimizer as a control.
+
+</details>
+
+> [!interview]
+> Derive the largest learning rate for gradient descent on a quadratic and the effect of momentum.
+
+<details><summary>What a strong answer covers</summary>
+
+- Each eigen-direction contracts by $\lvert 1 - \eta \lambda_i \rvert$, so $\eta < 2/\lambda_{\max}$; the best fixed step is $2/(\lambda_{\max} + \lambda_{\min})$ with contraction $(\kappa - 1)/(\kappa + 1)$.
+- Heavy-ball momentum with tuned $\eta$ and $\beta$ contracts by about $(\sqrt\kappa - 1)/(\sqrt\kappa + 1)$ per step: 81 steps against 362 in the Build It Up.
+
+</details>
+
+---
+
+## Further Reading and Sources
+
+- [Reddi, Kale and Kumar, "On the Convergence of Adam and Beyond" (ICLR 2018)](https://arxiv.org/abs/1904.09237) — the counter-example of Program 2, and AMSGrad.
+- [Loshchilov and Hutter, "Decoupled Weight Decay Regularization" (ICLR 2019)](https://arxiv.org/abs/1711.05101) — the L2 versus weight decay argument and AdamW.
+- [Kingma and Ba, "Adam: A Method for Stochastic Optimization"](https://arxiv.org/abs/1412.6980) — the algorithm, its bias correction and default constants.
+- [Ruder, "An overview of gradient descent optimization algorithms"](https://www.ruder.io/optimizing-gradient-descent/) — a readable tour from SGD to AdamW, with the update rules side by side.
+- [Stanford CS231n: Neural Networks Part 3, "Parameter updates"](https://cs231n.github.io/neural-networks-3/) — momentum, Nesterov, Adagrad, RMSProp and Adam as they are taught for neural networks.
+- [PyTorch: `torch.optim.AdamW`](https://pytorch.org/docs/stable/generated/torch.optim.AdamW.html) — the framework's version, to compare with Program 3 and Section 2.6.
+- [scikit-learn: breast cancer dataset](https://scikit-learn.org/stable/datasets/toy_dataset.html#breast-cancer-dataset) and the [UCI page for Breast Cancer Wisconsin (Diagnostic)](https://archive.ics.uci.edu/dataset/17/breast+cancer+wisconsin+diagnostic) — the data of the Build It Up and Workflow 1.
+
+## Cheat Sheet
+
+> [!cheatsheet] Gradient descent, momentum and Adam
+> ### The moves
+> - Gradient descent: $w \leftarrow w - \eta g$. Momentum: $v \leftarrow \beta v + g$, $w \leftarrow w - \eta v$.
+> - Adam: $m \leftarrow 0.9m + 0.1g$, $v \leftarrow 0.999v + 0.001g^2$, step $\text{lr}\,\hat m/(\sqrt{\hat v} + \epsilon)$, with $\hat m = m/(1 - 0.9^t)$, $\hat v = v/(1 - 0.999^t)$.
+> - AdamW: the same, then `w -= lr * decay * w`, outside the adaptive scaling.
+> - `torch.optim.AdamW(params, lr=..., weight_decay=...)`; keep `eps` outside the square root.
+> - Mini-batch: a smaller or decaying step reduces the noise ball.
+>
+> ### Decide
+> - Largest safe fixed step: $2/\lambda_{\max}$. Standardise the features first.
+> - Ill-conditioned and tuned by hand: momentum (steps scale with $\sqrt\kappa$). Little time to tune, or raw units: Adam.
+> - Weight decay with Adam: AdamW, with decay and learning rate tuned separately.
+> - Adam looks converged: compare with a second optimizer on the validation metric.
+>
+> ### Numbers worth remembering
+> - Four tumours, condition number 200: gradient descent 362 steps, tuned momentum 81, Adam (lr 0.1) 373.
+> - Raw breast cancer features, 2,000 steps: gradient descent 0.3043, Adam (lr 0.01) 0.0808.
+> - Reddi counter-example, $C = 10$: Adam ends at +1.000, SGD at -0.999, AMSGrad at -1.000.
+> - Lab, condition number 100: Adam 82 steps aligned, 334 turned 30 degrees; gradient descent 346 and momentum 58 either way.
+> - Without bias correction Adam's first step is 3.16 times too large ($0.1/\sqrt{0.001}$).
+>
+> ### Traps
+> - A loss that stopped moving under Adam is not proof of convergence.
+> - `weight_decay` inside Adam is an $L_2$ penalty: the small-gradient weight decayed to 0.258 against 0.453.
+> - Adam's per-coordinate scaling depends on the axes: a turned bowl took 334 steps against 82.
+> - Constant mini-batch step: the loss keeps a noise ball (spread 0.0032 against 0.000879 for full batch).
+> - $\epsilon$ inside or outside the root are different algorithms; copy the reference one when you reproduce a result.
+>
+> ### Before you ship
+> - [ ] Standardise the inputs, then pick the step from $2/\lambda_{\max}$ or a short sweep.
+> - [ ] Use AdamW, not Adam with `weight_decay`, unless you want an $L_2$ penalty.
+> - [ ] Keep bias correction on and decay the learning rate for the last phase.
+> - [ ] Compare the validation metric with a second optimizer or seed.
+
+## Next
+
+Continue to **[Module 06: Probability Distributions and Bayes' Theorem](../06-probability-distributions-and-bayes-theorem/README.md)**, where the loss functions optimised here come from the probability model of the data.
