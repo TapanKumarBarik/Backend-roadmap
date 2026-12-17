@@ -1,25 +1,280 @@
 # Module 05: Multiclass Classification: Softmax and One-vs-Rest
 
 > **Prerequisites:** [Track 03, Module 04: Logistic Regression, Log-Loss, and Odds Ratios](../04-logistic-regression-and-odds-ratios/README.md)  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** Machine learning engineers, backend engineers scaling classification systems to $K > 2$ categories, and distributed systems architects designing intent-routing or payment-classification pipelines.
+> **Estimated Time:** 75-90 minutes with the lab and the programs  
+> **Target Audience:** Machine learning engineers and backend engineers who move from two classes to $K > 2$: intent routing, ticket triage, payment-rail or document classification.
 >
 > [!TIP]
-> **The Golden Rule of Multiclass Classification:** Choose Multinomial Softmax when categories are mutually exclusive, and One-vs-Rest when categories can co-occur or when wrapping legacy binary estimators—but in every Softmax implementation, always subtract the maximum logit before exponentiation to eliminate catastrophic IEEE 754 floating-point overflow. Failing to stabilize logits produces `NaN` probabilities that quietly poison gradient updates and take down downstream real-time inference services.
+> **The Golden Rule of Multiclass Classification:** Use softmax when each example belongs to exactly one class and you want one probability distribution; use one-vs-rest when classes can co-occur or when you must wrap a binary-only model; and in every softmax subtract the largest logit before exponentiating. Without that shift a logit above 709.78 makes `exp` overflow, and the result is `NaN` probabilities (Workflow 2 shows where it breaks).
 
 ---
 
 ## Why This Matters
 
-Binary classification handles binary questions: spam vs. not spam, fraud vs. legitimate, click vs. no-click. Production machine learning rarely stops at two states. Payment platforms route transactions across dozens of payment rails, automated ticket systems assign incidents across hundreds of engineering queues, and fraud detection engines categorize activity into distinct threat vectors (account takeover, card testing, identity fabrication, synthetic default).
+Production classifiers rarely stop at two classes. There are two ways to get from a binary model to $K$ classes, and they are not equivalent: either train $K$ binary models (**one-vs-rest**) or $\binom{K}{2}$ (**one-vs-one**) and combine their answers, or train one model whose $K$ scores are tied together by the **softmax** and a single loss.
 
-Extending linear models from 2 to $K$ classes introduces non-trivial architectural, mathematical, and numerical challenges. Two main paradigms exist:
-1. **Decomposition heuristics**: Wrapping multiple binary classifiers using **One-vs-Rest (OvR)** or **One-vs-One (OvO)**.
-2. **Native multi-output models**: Jointly optimizing a single categorical probability distribution over $K$ classes via **Multinomial Logistic Regression (Softmax Regression)**.
+**A published argument, and what happens when you measure it.** Rifkin and Klautau's "In Defense of One-Vs-All Classification" (JMLR, 2004) states its thesis in the abstract: "a simple 'one-vs-all' scheme is as accurate as any other approach, assuming that the underlying binary classifiers are well-tuned regularized classifiers such as support vector machines", and notes that this "disagrees with a large body of recent published work on multiclass classification". The condition matters, and it is easy to forget. This module runs the comparison on three real data sets with logistic regression as the binary model. After tuning the regularisation on the handwritten digits (1,797 images, 10 classes), one-vs-rest reaches 0.9644 cross-validated accuracy, softmax 0.9694 and one-vs-one 0.9822. On iris, one-vs-rest is the weakest of the three (0.9333 against 0.9600 for softmax). Rifkin and Klautau's claim is about well-tuned classifiers on their benchmarks; on these data the three methods are within three points of each other, and which is best depends on the data.
 
-The difference between these approaches impacts training runtime, memory footprint, gradient behavior, and probability calibration. An uncalibrated OvR ensemble produces scores that do not sum to 1, while a naive implementation of Softmax produces floating-point overflows (`inf` and `NaN`) whenever un-normalized logit activations exceed standard hardware register limits.
+**What differs is the output, not only the accuracy.** One-vs-rest scores come from $K$ separate models, so they need not add up to 1: on 540 test digits their sum runs from 0.056 to 2.059, 27 images have no score above 0.5 and 20 have two or more. Softmax outputs always add up to 1, and its loss has a gradient as simple as $p - y$.
 
-In this module, you will master the geometric, mathematical, and implementation mechanics of multiclass linear models. You will derive the Softmax gradient from first principles using the Kronecker delta, implement a numerically stable Softmax classifier with Mini-batch Gradient Descent in pure NumPy, and explore production-grade defensive patterns for high-throughput multiclass inference.
+**And softmax has a numerical trap.** The textbook formula $\exp(z_k)/\sum_j \exp(z_j)$ returns `NaN` as soon as one logit passes 709.78, the point where `exp` overflows in 64-bit floats. One logit vector of a real digit image breaks at a shift of 699.4 and gives ten `NaN`s at 1,000; subtracting the maximum first gives the same probabilities at every shift.
+
+In this module you build softmax from three numbers on a real flower, train it and one-vs-rest from scratch on the 150 iris flowers, derive the gradient $p - y$, and measure the three multiclass strategies on iris, wine and digits.
+
+---
+
+## Build It Up: From Three Scores to One Probability Distribution
+
+### By Hand: One Flower, Three Scores
+
+Real data: Fisher's iris flowers (UCI, available as `load_iris`), described by petal length and petal width in cm. A softmax regression fitted on all 150 flowers (Workflow 1 of Section 4 fits and prints it) has, rounded to two decimals, one weight row and one intercept per class:
+
+| class | weight on petal length | weight on petal width | intercept |
+| :--- | ---: | ---: | ---: |
+| setosa | -5.96 | -4.25 | 25.49 |
+| versicolor | 0.25 | -2.70 | 8.51 |
+| virginica | 5.71 | 6.94 | -34.01 |
+
+Take flower 106, a virginica with petals 4.5 cm long and 1.7 cm wide. Compute its three logits $z_k = w_k \cdot x + b_k$, subtract the largest, exponentiate, and divide by the total to get three probabilities. Then, since the true class is virginica, compute the loss $-\log p_{\text{virginica}}$ and the gradient $p - y$ with $y = (0, 0, 1)$.
+
+**Pause here.** Which class does the model pick, and what does the gradient tell the weights to do?
+
+<details><summary>Check your answer</summary>
+
+The logits are $(-8.555,\ 5.045,\ 3.483)$. Subtracting the largest, 5.045, gives $(-13.600,\ 0,\ -1.562)$, whose exponentials are $(0.0000,\ 1.0000,\ 0.2097)$; dividing by their sum gives $p = (0.0000,\ 0.8266,\ 0.1734)$. The model picks versicolor although the flower is a virginica, and the loss is $-\log 0.1734 = 1.7524$. The gradient is $p - y = (0.0000,\ +0.8266,\ -0.8266)$: it pushes the versicolor score down by 0.8266 and the virginica score up by the same amount, and its three entries add to zero. Program 1 below computes every step, and checks the gradient by nudging each logit. (Workflow 1 prints the logits from the unrounded weights, $(-8.563,\ 5.061,\ 3.502)$: the same story, to the rounding of the table.)
+
+</details>
+
+### The Slow Way: Three Separate Binary Models
+
+The first idea is to reuse what you have: train one binary logistic regression per class ("this class or not") and let the highest score win. It costs $K$ separate fits, and nothing ties the $K$ answers together. Program 2 trains both versions from scratch on the 150 flowers, 300 full-batch steps each.
+
+### One Change at a Time
+
+1. **Make the scores compete.** Replace the $K$ independent sigmoids by one softmax. The scores now add to one, and the loss gradient with respect to the logits becomes $p - y$ for all classes at once (derived in Section 2.3).
+2. **Subtract the largest logit before exponentiating.** The probabilities do not change (Section 2.4), and the largest exponent becomes 0. Program 1, part 3, shows the unshifted version failing on a flower whose measurements were entered in the wrong units.
+3. **Compute the loss by log-sum-exp**, never as `log(softmax(z))`: Workflow 2 shows the second form returning $-\infty$ where the first returns $-800$.
+4. **Pin down the redundant degree of freedom** with an $L_2$ penalty: adding the same vector to every class's weights changes nothing (Exercise 4), and with the penalty the fitted weights add up to zero over the classes.
+5. **Choose the strategy** by the cost of $K$ versus $\binom{K}{2}$ models and by whether you need probabilities (Section 5).
+
+Programs 1 and 2 use the standard library only, so you can run them here.
+
+```python
+"""Softmax by hand on one real flower. Data: Fisher's iris flowers (UCI, via scikit-learn): petal length and width in cm. The weights are those of a
+three-class softmax regression fitted on all 150 flowers (Workflow 1 shows the fit), rounded to two decimals. Standard library only."""
+import math
+
+CLASSES = ["setosa", "versicolor", "virginica"]
+W = [(-5.96, -4.25), (0.25, -2.70), (5.71, 6.94)]  # one row of weights per class: petal length, petal width
+B = [25.49, 8.51, -34.01]
+FLOWER = (4.5, 1.7)  # row 106 of the data set: a virginica with a small petal
+TRUE = 2
+
+
+def logits(x):
+    return [w[0] * x[0] + w[1] * x[1] + b for w, b in zip(W, B)]
+
+
+def naive_softmax(z):
+    e = [math.exp(v) for v in z]
+    s = sum(e)
+    return [v / s for v in e]
+
+
+def stable_softmax(z):
+    c = max(z)
+    e = [math.exp(v - c) for v in z]
+    s = sum(e)
+    return [v / s for v in e]
+
+
+# 1. One flower: three scores, then three probabilities that sum to one.
+z = logits(FLOWER)
+print("petal length and width (cm):", FLOWER, "  true class:", CLASSES[TRUE])
+print("logits z_k = w_k . x + b_k :", [round(v, 3) for v in z])
+c = max(z)
+print("subtract the largest, c =", round(c, 3), "->", [round(v - c, 3) for v in z])
+print("exponentials               :", [round(math.exp(v - c), 4) for v in z])
+p = stable_softmax(z)
+print("probabilities              :", [round(v, 4) for v in p], " sum =", round(sum(p), 6))
+print("predicted class            :", CLASSES[p.index(max(p))], "(the flower is a", CLASSES[TRUE] + ")")
+
+# 2. The gradient of the log-loss with respect to the logits is p - y (the lesson derives it); check it with a small nudge.
+y = [1.0 if k == TRUE else 0.0 for k in range(3)]
+print("\nloss = -log p_true =", round(-math.log(p[TRUE]), 4))
+print("gradient p - y             :", [round(p[k] - y[k], 4) for k in range(3)], " sum =", round(sum(p[k] - y[k] for k in range(3)), 6) + 0.0)
+h = 1e-6
+for k in range(3):
+    zp = list(z)
+    zp[k] += h
+    zm = list(z)
+    zm[k] -= h
+    num = (-math.log(stable_softmax(zp)[TRUE]) + math.log(stable_softmax(zm)[TRUE])) / (2 * h)
+    print("  nudge logit", k, "-> slope", round(num, 4))
+
+# 3. The same flower, measured in micrometres instead of centimetres (a unit slip: every feature is 10,000 times larger).
+big = logits((FLOWER[0] * 1e4, FLOWER[1] * 1e4))
+print("\nthe same flower in micrometres, logits:", [round(v) for v in big])
+try:
+    print("naive softmax :", naive_softmax(big))
+except OverflowError as err:
+    print("naive softmax : OverflowError:", err)
+print("stable softmax:", [round(v, 4) for v in stable_softmax(big)])
+print("largest argument math.exp accepts before it overflows:", round(math.log(1.7976931348623157e308), 3))
+```
+
+Output:
+
+```text
+petal length and width (cm): (4.5, 1.7)   true class: virginica
+logits z_k = w_k . x + b_k : [-8.555, 5.045, 3.483]
+subtract the largest, c = 5.045 -> [-13.6, 0.0, -1.562]
+exponentials               : [0.0, 1.0, 0.2097]
+probabilities              : [0.0, 0.8266, 0.1734]  sum = 1.0
+predicted class            : versicolor (the flower is a virginica)
+
+loss = -log p_true = 1.7524
+gradient p - y             : [0.0, 0.8266, -0.8266]  sum = 0.0
+  nudge logit 0 -> slope 0.0
+  nudge logit 1 -> slope 0.8266
+  nudge logit 2 -> slope -0.8266
+
+the same flower in micrometres, logits: [-340425, -34641, 374896]
+naive softmax : OverflowError: math range error
+stable softmax: [0.0, 0.0, 1.0]
+largest argument math.exp accepts before it overflows: 709.783
+```
+
+```python
+"""Softmax regression and one-vs-rest, both trained from scratch on the 150 flowers of Fisher's iris data (UCI, via scikit-learn): petal length and
+width in cm, listed below as length/width. Full-batch gradient descent on standardised features. Standard library only."""
+import math
+
+DATA = [
+    "1.4/0.2 1.4/0.2 1.3/0.2 1.5/0.2 1.4/0.2 1.7/0.4 1.4/0.3 1.5/0.2 1.4/0.2 1.5/0.1 1.5/0.2 1.6/0.2 1.4/0.1 1.1/0.1 1.2/0.2 1.5/0.4 1.3/0.4 1.4/0.3 1.7/0.3 1.5/0.3 1.7/0.2 1.5/0.4 1.0/0.2 1.7/0.5 1.9/0.2 1.6/0.2 1.6/0.4 1.5/0.2 1.4/0.2 1.6/0.2 1.6/0.2 1.5/0.4 1.5/0.1 1.4/0.2 1.5/0.2 1.2/0.2 1.3/0.2 1.4/0.1 1.3/0.2 1.5/0.2 1.3/0.3 1.3/0.3 1.3/0.2 1.6/0.6 1.9/0.4 1.4/0.3 1.6/0.2 1.4/0.2 1.5/0.2 1.4/0.2",
+    "4.7/1.4 4.5/1.5 4.9/1.5 4.0/1.3 4.6/1.5 4.5/1.3 4.7/1.6 3.3/1.0 4.6/1.3 3.9/1.4 3.5/1.0 4.2/1.5 4.0/1.0 4.7/1.4 3.6/1.3 4.4/1.4 4.5/1.5 4.1/1.0 4.5/1.5 3.9/1.1 4.8/1.8 4.0/1.3 4.9/1.5 4.7/1.2 4.3/1.3 4.4/1.4 4.8/1.4 5.0/1.7 4.5/1.5 3.5/1.0 3.8/1.1 3.7/1.0 3.9/1.2 5.1/1.6 4.5/1.5 4.5/1.6 4.7/1.5 4.4/1.3 4.1/1.3 4.0/1.3 4.4/1.2 4.6/1.4 4.0/1.2 3.3/1.0 4.2/1.3 4.2/1.2 4.2/1.3 4.3/1.3 3.0/1.1 4.1/1.3",
+    "6.0/2.5 5.1/1.9 5.9/2.1 5.6/1.8 5.8/2.2 6.6/2.1 4.5/1.7 6.3/1.8 5.8/1.8 6.1/2.5 5.1/2.0 5.3/1.9 5.5/2.1 5.0/2.0 5.1/2.4 5.3/2.3 5.5/1.8 6.7/2.2 6.9/2.3 5.0/1.5 5.7/2.3 4.9/2.0 6.7/2.0 4.9/1.8 5.7/2.1 6.0/1.8 4.8/1.8 4.9/1.8 5.6/2.1 5.8/1.6 6.1/1.9 6.4/2.0 5.6/2.2 5.1/1.5 5.6/1.4 6.1/2.3 5.6/2.4 5.5/1.8 4.8/1.8 5.4/2.1 5.6/2.4 5.1/2.3 5.1/1.9 5.9/2.3 5.7/2.5 5.2/2.3 5.0/1.9 5.2/2.0 5.4/2.3 5.1/1.8",
+]
+NAMES = ["setosa", "versicolor", "virginica"]
+rows, labels = [], []
+for k, text in enumerate(DATA):
+    for pair in text.split():
+        a, b = pair.split("/")
+        rows.append((float(a), float(b)))
+        labels.append(k)
+N, K = len(rows), 3
+mu = [sum(r[j] for r in rows) / N for j in range(2)]
+sd = [math.sqrt(sum((r[j] - mu[j]) ** 2 for r in rows) / N) for j in range(2)]
+X = [((r[0] - mu[0]) / sd[0], (r[1] - mu[1]) / sd[1]) for r in rows]
+
+
+def softmax(z):
+    c = max(z)
+    e = [math.exp(v - c) for v in z]
+    s = sum(e)
+    return [v / s for v in e]
+
+
+def sigmoid(t):
+    return 1 / (1 + math.exp(-t)) if t >= 0 else math.exp(t) / (1 + math.exp(t))
+
+
+STEPS, LR = 300, 0.5
+
+# softmax regression: one weight row per class, gradient (p - y) x averaged over the flowers
+W = [[0.0, 0.0] for _ in range(K)]
+B = [0.0] * K
+for _ in range(STEPS):
+    gW = [[0.0, 0.0] for _ in range(K)]
+    gB = [0.0] * K
+    for x, y in zip(X, labels):
+        p = softmax([W[k][0] * x[0] + W[k][1] * x[1] + B[k] for k in range(K)])
+        for k in range(K):
+            r = p[k] - (1.0 if k == y else 0.0)
+            gW[k][0] += r * x[0] / N
+            gW[k][1] += r * x[1] / N
+            gB[k] += r / N
+    for k in range(K):
+        W[k][0] -= LR * gW[k][0]
+        W[k][1] -= LR * gW[k][1]
+        B[k] -= LR * gB[k]
+
+# one-vs-rest: three separate logistic regressions, each told "this class or not"
+V = [[0.0, 0.0] for _ in range(K)]
+C = [0.0] * K
+for k in range(K):
+    for _ in range(STEPS):
+        g0 = g1 = gc = 0.0
+        for x, y in zip(X, labels):
+            r = sigmoid(V[k][0] * x[0] + V[k][1] * x[1] + C[k]) - (1.0 if y == k else 0.0)
+            g0 += r * x[0] / N
+            g1 += r * x[1] / N
+            gc += r / N
+        V[k][0] -= LR * g0
+        V[k][1] -= LR * g1
+        C[k] -= LR * gc
+
+
+def soft_probs(x):
+    return softmax([W[k][0] * x[0] + W[k][1] * x[1] + B[k] for k in range(K)])
+
+
+def ovr_scores(x):
+    return [sigmoid(V[k][0] * x[0] + V[k][1] * x[1] + C[k]) for k in range(K)]
+
+
+acc_soft = sum(soft_probs(x).index(max(soft_probs(x))) == y for x, y in zip(X, labels)) / N
+acc_ovr = sum(ovr_scores(x).index(max(ovr_scores(x))) == y for x, y in zip(X, labels)) / N
+loss_soft = -sum(math.log(soft_probs(x)[y]) for x, y in zip(X, labels)) / N
+norm_loss = 0.0
+sums = []
+none_claim = many_claim = 0
+for x, y in zip(X, labels):
+    s = ovr_scores(x)
+    sums.append(sum(s))
+    norm_loss -= math.log(s[y] / sum(s)) / N
+    yes = sum(v > 0.5 for v in s)
+    none_claim += yes == 0
+    many_claim += yes >= 2
+print(f"{N} flowers, {STEPS} full-batch steps of size {LR} on standardised petal length and width")
+print(f"softmax:        accuracy {acc_soft:.4f}   mean log-loss {loss_soft:.4f}")
+print(f"one-vs-rest:    accuracy {acc_ovr:.4f}   log-loss after dividing the three scores by their sum {norm_loss:.4f}")
+print(f"one-vs-rest scores add up to between {min(sums):.3f} and {max(sums):.3f} (mean {sum(sums) / N:.3f}); softmax always gives 1")
+print(f"flowers where no one-vs-rest score passes 0.5: {none_claim}; where two or more do: {many_claim}")
+i = 106
+x = X[i]
+print(f"\nflower {i} (a {NAMES[labels[i]]}, petals {rows[i][0]} by {rows[i][1]} cm):")
+print("  softmax probabilities     ", [round(v, 3) for v in soft_probs(x)])
+print("  one-vs-rest sigmoid scores", [round(v, 3) for v in ovr_scores(x)], " sum", round(sum(ovr_scores(x)), 3))
+```
+
+Output:
+
+```text
+150 flowers, 300 full-batch steps of size 0.5 on standardised petal length and width
+softmax:        accuracy 0.9533   mean log-loss 0.1174
+one-vs-rest:    accuracy 0.9400   log-loss after dividing the three scores by their sum 0.3163
+one-vs-rest scores add up to between 0.321 and 1.680 (mean 1.017); softmax always gives 1
+flowers where no one-vs-rest score passes 0.5: 47; where two or more do: 11
+
+flower 106 (a virginica, petals 4.5 by 1.7 cm):
+  softmax probabilities      [0.001, 0.561, 0.438]
+  one-vs-rest sigmoid scores [0.002, 0.279, 0.444]  sum 0.725
+```
+
+Read the output. One-vs-rest reaches 0.9400 and softmax 0.9533 on the flowers they were trained on, and the one-vs-rest scores add up to anything between 0.321 and 1.680. For 47 of the 150 flowers no one-vs-rest score passes 0.5, and for 11 two or more do: versicolor sits between the other two classes, so "versicolor against the rest" has no straight line that separates it, which is the classical weakness of one-vs-rest on a middle class. Flower 106 shows the difference on one example: softmax gives virginica 0.438 and versicolor 0.561, while the one-vs-rest scores are 0.444 and 0.279, so the two methods disagree on its class. (This model is fitted without a penalty on the standardised petal features, so its probabilities differ a little from the rounded weights of the table above.)
+
+### Try It: Move the Logits Yourself
+
+Set three scores, pick the true class, and drag the shift. Watch the softmax bars, the one-vs-rest bars read from the same numbers, the loss, the gradient $p - y$, and the textbook formula.
+
+<!-- play: m3-softmax-lab -->
+
+Things to try:
+
+1. Start from "the lesson flower" and move the shift from 0 to 1,000. Which bars never move, which bars all go to 1, and at what shift does the textbook formula first return `NaN`?
+2. Choose "all equal": the softmax probabilities are $1/3$ each and the gradient is $(1/3, 1/3, -2/3)$ for the true class. Now raise one logit: how large must the gap to the others be before the probability passes 0.99?
+3. Pick a true class that the model scores lowest. The loss grows linearly with the gap between that logit and the largest one, not exponentially: can you see why from the log-sum-exp form?
 
 ---
 
@@ -62,7 +317,7 @@ For classifier $k$, examples from class $k$ are treated as positive labels ($+1$
   $$\hat{y} = \arg\max_{k \in \{0, \dots, K-1\}} f_k(x)$$
 - **The Probability Dilemma**: Each binary classifier evaluates its own independent likelihood $\sigma(z_k) = \frac{1}{1 + e^{-z_k}}$. Because the models are trained in isolation on disparate negative distributions, these probabilities **do not sum to 1**:
   $$\sum_{k=1}^K \sigma(z_k) \neq 1$$
-  Normalizing them naively by dividing by $\sum_{j=1}^K \sigma(z_j)$ distorts the underlying posteriors and creates artificial overconfidence. Furthermore, each binary sub-problem suffers from severe artificial class imbalance: if classes are balanced across $K=10$ classes (10% each), each OvR binary classifier trains against a 90% negative vs. 10% positive ratio.
+  Normalizing them naively by dividing by $\sum_{j=1}^K \sigma(z_j)$ keeps the order of the classes but gives numbers that are not calibrated posteriors (Workflow 2). Furthermore, each binary sub-problem is artificially imbalanced: if classes are balanced across $K=10$ classes (10% each), each OvR binary classifier trains against a 90% negative vs. 10% positive ratio.
 
 #### 2. One-vs-One (OvO)
 In OvO, you train a distinct binary classifier for every unique unordered pair of classes:
@@ -86,9 +341,9 @@ Instead of decomposing the problem into isolated binary estimators, Softmax Regr
 | **Number of Models** | $K$ independent estimators | $\frac{K(K - 1)}{2}$ pairwise estimators | **1 unified model** ($W \in \mathbb{R}^{D \times K}$) |
 | **Training Complexity** | $O(K \cdot \text{Cost}(N, D))$ | $O\left(K^2 \cdot \text{Cost}\left(\frac{2N}{K}, D\right)\right)$ | $O(\text{Cost}(N, D \cdot K))$ |
 | **Inference Latency** | $K$ forward passes | $\frac{K(K-1)}{2}$ forward passes | **1 matrix multiplication** ($x^T W$) |
-| **Output Distribution** | Uncalibrated independent scores | Discrete vote counts | **Calibrated joint probability distribution** |
-| **Class Imbalance Impact** | High (each model sees $1$ vs $K-1$) | Low (each model sees balanced pairs) | Handled natively via Categorical Cross-Entropy |
-| **Best Used With** | Linear binary base estimators | Kernel SVMs on small $N$ | Deep learning, high-throughput linear classification |
+| **Output Distribution** | Independent scores that need not add to 1 | Discrete vote counts | **One joint distribution** (check its calibration on held-out data) |
+| **Class Imbalance Impact** | Each model sees $1$ against $K-1$, so each is imbalanced | Each pair is as balanced as its two classes | One loss over all classes; a rare class is still rare (Module 06) |
+| **Best Used With** | Binary-only base estimators, multi-label problems | Kernel SVMs on small $N$ | Linear and neural classifiers whose classes are mutually exclusive |
 
 ---
 
@@ -241,441 +496,494 @@ This fused formulation guarantees precision without ever evaluating a zero-argum
 
 ---
 
-## 3. Real-World Case Study / Production Failure
+## 3. Real Case Study: One-vs-All Defended, and Measured
 
-### The Outage: Foreign Exchange Routing Cascade (2021)
+Rifkin and Klautau (JMLR 5, 2004) reviewed the multiclass literature and ran carefully controlled experiments, and argued that one-vs-all, with well-tuned regularised binary classifiers such as support vector machines, is as accurate as the fancier schemes (error-correcting codes, all-pairs, single-machine formulations) that other papers had reported beating it. Two things in their argument are worth keeping. First, the base classifiers have to be well tuned: a one-vs-all scheme built on badly regularised binary models loses to a joint model more often than one built on tuned ones. Second, the comparison has to be controlled: each method must get its own tuning, not the other's.
 
-A multi-currency payment infrastructure company operating in 40 countries handled cross-border settlement through an automated linear Softmax routing engine. The system classified incoming settlement requests into one of 18 settlement corridors (e.g., SEPA-Instant, FedNow, Faster Payments, SWIFT-Priority, Local Clearing House) based on 45 continuous features including balances, clearing window deadlines, historical volatility, and interchange fees.
+The measurement below follows that discipline on a smaller scale (this is not a replication of their experiments): three real data sets, the same five stratified folds for every method, the scaler refitted inside each training fold, and for the digits a sweep of the regularisation strength $\alpha = 1/C$ for each method. Iris is Fisher's 150 flowers with four measurements; wine is the UCI wine data (178 wines from three cultivars, 13 chemical measurements); digits is the UCI optical recognition set bundled with scikit-learn (1,797 images of 8 by 8 pixels, 10 digits).
 
-```
-+------------------------------------+
-|  Upstream Balance Query Engine     |
-|  (Timeout after 500ms spike)       |
-+-----------------+------------------+
-                  |
-                  | Raw unscaled currency balances ($1,250,000.00)
-                  v
-+------------------------------------+
-|  Feature Normalizer Pipeline       |
-|  [FAIL-OPEN: Raw values passed!]   |
-+-----------------+------------------+
-                  |
-                  | Logits: z_k = w_k^T x = +1,420.5
-                  v
-+------------------------------------+
-|  Naive Softmax Layer (Unshifted)   |
-|  exp(1420.5) -> IEEE 754 Overflow  |
-|  p = [NaN, NaN, NaN, ...]          |
-+-----------------+------------------+
-                  |
-                  | Corrupted JSON: {"corridor": null, "confidence": NaN}
-                  v
-+------------------------------------+
-|  Settlement Execution Gateway      |
-|  Uncaught NullPointerException     |
-|  ==> 3.5-Hour Processing Outage    |
-+------------------------------------+
-```
+![Grouped bars of five-fold cross-validated accuracy on iris, wine and digits for softmax, one-vs-rest and one-vs-one logistic regression with default regularisation. Iris: softmax 0.960, one-vs-rest 0.933, one-vs-one 0.953. Wine: 0.983, 0.983 and 0.989. Digits: 0.969, 0.964 and 0.980. The number inside each bar is how many binary models were fitted per training fold: 1, 3 and 3 for the three-class sets, 1, 10 and 45 for digits.](images/multiclass-accuracy.svg)
 
-### The Root Cause Mechanism
+What the numbers say, and what they do not:
 
-The feature engineering pipeline incorporated a MinMax scaler to bound all transaction amounts into $[0, 1]$. During a high-volume market-opening event, an upstream Redis cache cluster failed over, introducing a 500ms network timeout. 
+- At the default regularisation the three methods are within 3 points of each other on every set. One-vs-one is the most accurate on wine and digits and one-vs-rest the least on iris and digits; the differences are a few images or flowers each (digits: 1,797 images, so 0.0050 is nine images), and no significance test was run on them.
+- On digits, tuning $\alpha$ helps each method a little and leaves the order unchanged (softmax 0.9694 at $\alpha = 1$, one-vs-rest 0.9644 at $\alpha = 1$, one-vs-one 0.9822 at $\alpha = 0.1$). The sweep picks the best $\alpha$ on the same folds that score it, which flatters all three equally; it is not an unbiased estimate of future accuracy.
+- Accuracy is not the whole comparison. At default regularisation the cross-validated log-loss is 0.1079 for softmax and 0.1558 for one-vs-rest on digits (0.1548 against 0.3046 on iris); one-vs-one has no probabilities at all in scikit-learn's implementation. If you use the probabilities, softmax is the better-behaved choice for this model family.
 
-To maintain low latency, the preprocessing service had been written with an unsafe "fail-open" default fallback: if the scaler failed to retrieve running min/max statistics within 50ms, it forwarded the raw transaction amount unchanged.
+![Two maps of petal length against petal width with the 150 iris flowers. Softmax regression splits the plane into three regions. One-vs-rest gives similar regions, but 40 percent of the plotted area is hatched, where either no class or two classes score above one half.](images/multiclass-regions.svg)
 
-A institutional client submitted a batch of FX settlements denominated in Japanese Yen ($¥150{,}000{,}000$) and US Dollars ($\$1{,}250{,}000$). When these unscaled raw values ($x_d > 10^6$) were multiplied by the trained weights $W \approx 10^{-3}$, the resulting logits reached:
-$$z_k = \sum_{d=1}^D W_{dk} x_d + b_k \approx +1{,}420.5$$
-
-The serving container executed an un-normalized Softmax implementation:
-```python
-# PRODUCTION VULNERABILITY (Naive Softmax)
-def predict_proba(logits):
-    exp_z = np.exp(logits)  # exp(1420.5) overflows float64 -> +inf
-    return exp_z / np.sum(exp_z)  # inf / inf -> NaN
-```
-
-Because `np.exp(1420.5)` exceeded `float64` limits ($709.78$), the vector became `[+inf, +inf, ...]`. Evaluating `+inf / (+inf + ...)` returned an array of `NaN`s.
-
-The inference service serialized this output into a JSON payload:
-```json
-{
-  "transaction_id": "tx_984120",
-  "recommended_corridor": null,
-  "confidence_scores": [null, null, null]
-}
-```
-
-The downstream Go settlement gateway attempted to unmarshal the corridor string into an enum. The unexpected null value triggered an unhandled exception inside a goroutine worker pool, deadlocking transaction queues across all 18 corridors. 
-
-Before engineering halted traffic and rerouted transactions to manual clearance desks, 42,000 international transfers were delayed, triggering contract breach clauses and totaling $\$380{,}000$ in SLA penalties.
-
-### Post-Mortem Remediation & Invariants
-
-The post-mortem instituted three non-negotiable architectural mandates:
-1. **Mandatory Logit Shift Invariant**: All Softmax calculations across every microservice must subtract the logit vector's maximum element prior to exponentiation.
-2. **Schema Invariant Assertions**: Downstream serialization boundaries must reject any payload containing `NaN` or `inf` with an immediate HTTP 500 alerting status rather than serializing invalid null states.
-3. **Fail-Closed Preprocessing**: If feature normalization fails or times out, the transaction is rejected at the ingress gateway with a `422 Unprocessable Entity` rather than falling back to unscaled raw features.
+The map above shows why one-vs-rest struggles with iris: versicolor is the middle class, so a single line cannot cut it off from setosa and virginica together, and the hatched bands are where the three binary models cannot agree.
 
 ---
 
-## 4. Hands-on Implementation from Scratch
+## 4. Practical Hands-On Verification Workflows (Python 3.13, NumPy 2.5.5, scikit-learn 1.10)
 
-The following complete, runnable Python script implements a production-grade, numerically stabilized Softmax Classifier using pure NumPy. It includes mini-batch gradient descent, $L_2$ regularization, the Log-Sum-Exp trick, and multiclass performance metrics.
+### Workflow 1: Three Strategies, Three Real Data Sets
 
 ```python
-"""
-Numerically Stable Multinomial Softmax Regression from Scratch.
-Implements Mini-batch Gradient Descent, L2 Regularization, and Log-Sum-Exp stability.
-"""
-
+"""Workflow 1: softmax, one-vs-rest and one-vs-one on three real data sets, five-fold stratified cross-validation (Python 3.13, scikit-learn 1.10).
+Iris (Fisher 1936, 150 flowers, 3 classes), wine (UCI, 178 wines, 3 cultivars) and digits (UCI optical recognition of handwritten digits, 1,797 images of
+8 by 8 pixels, 10 classes). Every model sits in a pipeline with a StandardScaler, so the scaler is refitted on each training fold."""
 import numpy as np
+from sklearn.datasets import load_digits, load_iris, load_wine
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import log_loss
+from sklearn.model_selection import StratifiedKFold
+from sklearn.multiclass import OneVsOneClassifier, OneVsRestClassifier
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 
+SETS = {"iris": load_iris(), "wine": load_wine(), "digits": load_digits()}
+MODELS = {
+    "softmax (multinomial)": lambda: LogisticRegression(max_iter=5000),
+    "one-vs-rest": lambda: OneVsRestClassifier(LogisticRegression(max_iter=5000)),
+    "one-vs-one": lambda: OneVsOneClassifier(LogisticRegression(max_iter=5000)),
+}
+folds = StratifiedKFold(n_splits=5, shuffle=True, random_state=0)
 
-class StableSoftmaxClassifier:
-    """Multinomial Logistic Regression with numerical stability guards."""
+print(f"{'data set':8} {'method':22} {'classes':>7} {'binary fits':>11} {'accuracy':>9} {'log-loss':>9}")
+for name, data in SETS.items():
+    X, y = data.data, data.target
+    k = len(np.unique(y))
+    for label, make in MODELS.items():
+        correct, losses, fits = 0, [], 0
+        for train, test in folds.split(X, y):
+            model = make_pipeline(StandardScaler(), make()).fit(X[train], y[train])
+            correct += (model.predict(X[test]) == y[test]).sum()
+            if hasattr(model, "predict_proba"):
+                losses.append(log_loss(y[test], model.predict_proba(X[test]), labels=np.arange(k)))
+            final = model[-1]
+            fits = len(getattr(final, "estimators_", [None]))
+        loss = f"{np.mean(losses):9.4f}" if losses else f"{'n/a':>9}"
+        print(f"{name:8} {label:22} {k:7d} {fits:11d} {correct / len(y):9.4f} {loss}")
 
-    def __init__(
-        self,
-        learning_rate: float = 0.05,
-        reg_lambda: float = 1e-3,
-        epochs: int = 150,
-        batch_size: int = 32,
-        random_state: int = 42,
-    ):
-        self.learning_rate = learning_rate
-        self.reg_lambda = reg_lambda
-        self.epochs = epochs
-        self.batch_size = batch_size
-        self.random_state = random_state
-        self.W = None  # Shape: (D, K)
-        self.b = None  # Shape: (1, K)
-        self.loss_history = []
+# Rifkin and Klautau's claim is about well-tuned base classifiers, so give each method its own best regularisation on the digits (alpha = 1 / C).
+print("\ndigits, accuracy by regularisation strength alpha (the same five folds):")
+print(f"{'alpha':>8} {'softmax':>9} {'one-vs-rest':>12} {'one-vs-one':>11}")
+X, y = SETS["digits"].data, SETS["digits"].target
+best = {m: (0.0, None) for m in MODELS}
+for alpha in [0.01, 0.1, 1.0, 10.0, 100.0]:
+    row = []
+    for label, wrap in [("softmax (multinomial)", lambda m: m), ("one-vs-rest", OneVsRestClassifier), ("one-vs-one", OneVsOneClassifier)]:
+        correct = 0
+        for train, test in folds.split(X, y):
+            model = make_pipeline(StandardScaler(), wrap(LogisticRegression(alpha=alpha, max_iter=5000))).fit(X[train], y[train])
+            correct += (model.predict(X[test]) == y[test]).sum()
+        acc = correct / len(y)
+        row.append(acc)
+        if acc > best[label][0]:
+            best[label] = (acc, alpha)
+    print(f"{alpha:8g} {row[0]:9.4f} {row[1]:12.4f} {row[2]:11.4f}")
+print("best:", {m: f"{a:.4f} at alpha {al:g}" for m, (a, al) in best.items()})
 
-    @staticmethod
-    def _softmax(Z: np.ndarray) -> np.ndarray:
-        """
-        Compute numerically stable Softmax probabilities.
-        Subtracts the maximum logit per row to prevent float64 overflow.
-        """
-        # Subtract row-wise maximum for shift invariance
-        Z_shifted = Z - np.max(Z, axis=1, keepdims=True)
-        exp_Z = np.exp(Z_shifted)
-        # Avoid division by zero by maintaining strictly positive denominator
-        sum_exp = np.sum(exp_Z, axis=1, keepdims=True)
-        return exp_Z / sum_exp
-
-    def _compute_loss(self, X: np.ndarray, Y_onehot: np.ndarray) -> float:
-        """
-        Compute Categorical Cross-Entropy loss via Log-Sum-Exp to prevent log(0).
-        """
-        N = X.shape[0]
-        Z = X @ self.W + self.b
-        
-        # Log-Sum-Exp formulation: log(p_k) = (z_k - c) - log(sum(exp(z_j - c)))
-        c = np.max(Z, axis=1, keepdims=True)
-        Z_shifted = Z - c
-        log_sum_exp = np.log(np.sum(np.exp(Z_shifted), axis=1, keepdims=True))
-        log_probs = Z_shifted - log_sum_exp
-        
-        # Cross-entropy term
-        cross_entropy = -np.sum(Y_onehot * log_probs) / N
-        # L2 Regularization penalty (Frobenius norm excluding bias)
-        l2_penalty = 0.5 * self.reg_lambda * np.sum(self.W ** 2)
-        
-        return float(cross_entropy + l2_penalty)
-
-    def fit(self, X: np.ndarray, y: np.ndarray):
-        """
-        Train the model parameters W and b via Mini-batch Gradient Descent.
-        """
-        rng = np.random.default_rng(self.random_state)
-        N, D = X.shape
-        K = len(np.unique(y))
-
-        # Convert 1D integer targets to one-hot encoded matrix Y
-        Y_onehot = np.zeros((N, K), dtype=np.float64)
-        Y_onehot[np.arange(N), y] = 1.0
-
-        # Xavier/Glorot Normal Initialization: Var(W) = 2.0 / (D + K)
-        init_scale = np.sqrt(2.0 / (D + K))
-        self.W = rng.normal(loc=0.0, scale=init_scale, size=(D, K))
-        self.b = np.zeros((1, K), dtype=np.float64)
-
-        self.loss_history = []
-
-        for epoch in range(self.epochs):
-            # Shuffle training samples at the start of each epoch
-            permutation = rng.permutation(N)
-            X_shuffled = X[permutation]
-            Y_shuffled = Y_onehot[permutation]
-
-            for start_idx in range(0, N, self.batch_size):
-                end_idx = min(start_idx + self.batch_size, N)
-                X_batch = X_shuffled[start_idx:end_idx]
-                Y_batch = Y_shuffled[start_idx:end_idx]
-                batch_len = X_batch.shape[0]
-
-                # 1. Forward Pass: compute logits and stable probabilities
-                Z_batch = X_batch @ self.W + self.b
-                P_batch = self._softmax(Z_batch)
-
-                # 2. Backward Pass: compute exact analytic gradients
-                # Residual error: E = P - Y
-                error = P_batch - Y_batch
-                grad_W = (X_batch.T @ error) / batch_len + self.reg_lambda * self.W
-                grad_b = np.sum(error, axis=0, keepdims=True) / batch_len
-
-                # 3. Parameter Update
-                self.W -= self.learning_rate * grad_W
-                self.b -= self.learning_rate * grad_b
-
-            # Track epoch loss
-            epoch_loss = self._compute_loss(X, Y_onehot)
-            self.loss_history.append(epoch_loss)
-
-        return self
-
-    def predict_proba(self, X: np.ndarray) -> np.ndarray:
-        """Generate normalized class probabilities for input X."""
-        Z = X @ self.W + self.b
-        return self._softmax(Z)
-
-    def predict(self, X: np.ndarray) -> np.ndarray:
-        """
-        Predict class labels.
-        Optimization: argmax on monotonic logits avoids redundant softmax calculation.
-        """
-        logits = X @ self.W + self.b
-        return np.argmax(logits, axis=1)
-
-
-# =====================================================================
-# Production Evaluation & Verification Pipeline
-# =====================================================================
-if __name__ == "__main__":
-    # 1. Generate 3-class synthetic transaction risk dataset
-    rng = np.random.default_rng(42)
-    N_per_cluster = 150
-
-    # Cluster 0: Low Risk (Negative balances, high transaction velocity)
-    c0 = rng.normal(loc=[-2.5, -2.5], scale=0.8, size=(N_per_cluster, 2))
-    # Cluster 1: Medium Risk (Positive balances, standard velocity)
-    c1 = rng.normal(loc=[2.5, -2.5], scale=0.8, size=(N_per_cluster, 2))
-    # Cluster 2: High Risk Fraud (Extreme anomaly in secondary metric)
-    c2 = rng.normal(loc=[0.0, 2.5], scale=0.8, size=(N_per_cluster, 2))
-
-    X = np.vstack([c0, c1, c2])
-    y = np.array([0] * N_per_cluster + [1] * N_per_cluster + [2] * N_per_cluster)
-
-    # Stratified Train/Test Split (80/20)
-    indices = rng.permutation(len(y))
-    split_boundary = int(0.8 * len(y))
-    train_idx, test_idx = indices[:split_boundary], indices[split_boundary:]
-
-    X_train, y_train = X[train_idx], y[train_idx]
-    X_test, y_test = X[test_idx], y[test_idx]
-
-    # 2. Train Model
-    classifier = StableSoftmaxClassifier(
-        learning_rate=0.1,
-        reg_lambda=0.01,
-        epochs=150,
-        batch_size=32,
-        random_state=42,
-    )
-    classifier.fit(X_train, y_train)
-
-    # 3. Evaluate Predictions
-    y_pred = classifier.predict(X_test)
-    test_accuracy = np.mean(y_pred == y_test)
-    test_probabilities = classifier.predict_proba(X_test[:5])
-
-    print("--- Softmax Training Verification ---")
-    print(f"Training Initial Loss: {classifier.loss_history[0]:.4f}")
-    print(f"Training Final Loss:   {classifier.loss_history[-1]:.4f}")
-    print(f"Test Accuracy:         {test_accuracy * 100:.2f}%")
-    print("\n--- Out-of-Sample Probability Distribution (First 5 Test Samples) ---")
-    for idx, probs in enumerate(test_probabilities):
-        true_cls = y_test[idx]
-        pred_cls = np.argmax(probs)
-        p_str = ", ".join([f"P(C{c})={probs[c]:.4f}" for c in range(3)])
-        print(f"Sample {idx} [True={true_cls}, Pred={pred_cls}]: {p_str}")
-
-    # 4. Numerical Stress Test: Extreme Logits Overflow Simulation
-    print("\n--- Numerical Stability Benchmark ---")
-    extreme_logits = np.array([[1000.0, 1005.0, 998.0], [-800.0, -802.0, -805.0]])
-    try:
-        stable_output = classifier._softmax(extreme_logits)
-        print("Shifted Softmax Result on Logits > 1000 (No Overflow):")
-        print(np.round(stable_output, 4))
-    except Exception as err:
-        print(f"FAILED with error: {err}")
+# The weights of the by-hand example: softmax regression on the two petal measurements of all 150 flowers, almost no penalty (alpha = 0.01).
+X, y = SETS["iris"].data[:, 2:4], SETS["iris"].target
+soft = LogisticRegression(alpha=0.01, max_iter=10000).fit(X, y)
+print("\niris, petal length and width, alpha 0.01: one row of weights and one intercept per class")
+for name, w, b in zip(SETS["iris"].target_names, soft.coef_, soft.intercept_):
+    print(f"  {name:11} weights {w[0]:7.2f} {w[1]:7.2f}   intercept {b:6.2f}")
+print("  flower 106, petals", X[106], "-> logits", (X[106] @ soft.coef_.T + soft.intercept_).round(3), " probabilities", soft.predict_proba(X[106:107]).round(4)[0])
+print("  training accuracy", round(soft.score(X, y), 4))
 ```
 
-### Execution Output
+Output:
 
 ```text
-# Output:
---- Softmax Training Verification ---
-Training Initial Loss: 0.9856
-Training Final Loss:   0.0503
-Test Accuracy:         98.89%
+data set method                 classes binary fits  accuracy  log-loss
+iris     softmax (multinomial)        3           1    0.9600    0.1548
+iris     one-vs-rest                  3           3    0.9333    0.3046
+iris     one-vs-one                   3           3    0.9533       n/a
+wine     softmax (multinomial)        3           1    0.9831    0.0627
+wine     one-vs-rest                  3           3    0.9831    0.0806
+wine     one-vs-one                   3           3    0.9888       n/a
+digits   softmax (multinomial)       10           1    0.9694    0.1079
+digits   one-vs-rest                 10          10    0.9644    0.1558
+digits   one-vs-one                  10          45    0.9800       n/a
 
---- Out-of-Sample Probability Distribution (First 5 Test Samples) ---
-Sample 0 [True=0, Pred=0]: P(C0)=0.9910, P(C1)=0.0019, P(C2)=0.0071
-Sample 1 [True=1, Pred=1]: P(C0)=0.0468, P(C1)=0.9514, P(C2)=0.0018
-Sample 2 [True=1, Pred=1]: P(C0)=0.0031, P(C1)=0.9943, P(C2)=0.0026
-Sample 3 [True=1, Pred=1]: P(C0)=0.0020, P(C1)=0.9970, P(C2)=0.0010
-Sample 4 [True=0, Pred=0]: P(C0)=0.9971, P(C1)=0.0009, P(C2)=0.0021
+digits, accuracy by regularisation strength alpha (the same five folds):
+   alpha   softmax  one-vs-rest  one-vs-one
+    0.01    0.9605       0.9505      0.9805
+     0.1    0.9638       0.9577      0.9822
+       1    0.9694       0.9644      0.9800
+      10    0.9666       0.9583      0.9727
+     100    0.9471       0.9393      0.9494
+best: {'softmax (multinomial)': '0.9694 at alpha 1', 'one-vs-rest': '0.9644 at alpha 1', 'one-vs-one': '0.9822 at alpha 0.1'}
 
---- Numerical Stability Benchmark ---
-Shifted Softmax Result on Logits > 1000 (No Overflow):
-[[0.0067 0.9926 0.0007]
- [0.8438 0.1142 0.042 ]]
+iris, petal length and width, alpha 0.01: one row of weights and one intercept per class
+  setosa      weights   -5.96   -4.25   intercept  25.49
+  versicolor  weights    0.25   -2.70   intercept   8.51
+  virginica   weights    5.71    6.94   intercept -34.01
+  flower 106, petals [4.5 1.7] -> logits [-8.563  5.061  3.502]  probabilities [0.     0.8261 0.1739]
+  training accuracy 0.96
 ```
+
+`OneVsOneClassifier` fits 45 models for 10 classes; with $K = 500$ it would fit 124,750 (Exercise 3). Both wrappers take any binary estimator, which is their purpose; `LogisticRegression` itself handles $K > 2$ jointly with the softmax. (scikit-learn 1.10 spells the regularisation strength `alpha`, equal to the older `1/C`.)
+
+### Workflow 2: Overflow, Score Sums and the Redundant Weights
+
+```python
+"""Workflow 2: the numerical and probability facts about softmax and one-vs-rest, measured on the handwritten digits (UCI, 1,797 images, 10 classes), with a
+70/30 stratified split (random_state 0). Python 3.13, NumPy 2.5, SciPy, scikit-learn 1.10."""
+import warnings
+
+import numpy as np
+from scipy.special import expit, log_softmax, softmax
+from sklearn.datasets import load_digits
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.multiclass import OneVsRestClassifier
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+X, y = load_digits(return_X_y=True)
+Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.3, stratify=y, random_state=0)
+model = make_pipeline(StandardScaler(), LogisticRegression(max_iter=5000)).fit(Xtr, ytr)
+scaler, lr = model[0], model[-1]
+Z = scaler.transform(Xte) @ lr.coef_.T + lr.intercept_  # the logits of the 540 test images
+
+print("A. one image, every logit shifted by the same amount c (the probabilities should not change)")
+z = Z[0]
+print(f"   logits of image 0: min {z.min():.2f}, max {z.max():.2f}; true digit {yte[0]}, predicted {z.argmax()}")
+print(f"   {'c':>6} {'naive exp(z)/sum':>20} {'subtract the max':>18} {'scipy softmax':>15}")
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    for c in [0, 100, 700, 710, 1000]:
+        e = np.exp(z + c)
+        naive = e / e.sum()
+        stable = np.exp(z + c - (z + c).max())
+        stable = stable / stable.sum()
+        n = "NaN x%d" % np.isnan(naive).sum() if np.isnan(naive).any() else "max %.6f" % naive.max()
+        print(f"   {c:6d} {n:>20} {'max %.6f' % stable.max():>18} {'max %.6f' % softmax(z + c).max():>15}")
+print(f"   exp overflows float64 above {np.log(np.finfo(np.float64).max):.3f}")
+
+print("\nB. the log of a tiny probability")
+z = np.array([0.0, -800.0, -900.0])
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    naive_log = np.log(softmax(z))
+print("   logits (0, -800, -900): log(softmax(z)) =", naive_log, "  log_softmax(z) =", log_softmax(z))
+
+print("\nC. one-vs-rest on the same split: do the 10 scores add up to 1?")
+ovr = make_pipeline(StandardScaler(), OneVsRestClassifier(LogisticRegression(max_iter=5000))).fit(Xtr, ytr)
+raw = np.column_stack([expit(est.decision_function(ovr[0].transform(Xte))) for est in ovr[-1].estimators_])
+sums = raw.sum(axis=1)
+print(f"   sum of the 10 sigmoid scores per image: min {sums.min():.3f}, mean {sums.mean():.3f}, max {sums.max():.3f}")
+print(f"   images where no score reaches 0.5: {(raw.max(axis=1) < 0.5).sum()} of {len(yte)}; where two or more do: {((raw > 0.5).sum(axis=1) >= 2).sum()}")
+print(f"   sklearn's predict_proba divides by the sum: its rows add to {ovr.predict_proba(Xte).sum(axis=1).min():.3f} to {ovr.predict_proba(Xte).sum(axis=1).max():.3f}")
+print(f"   argmax of the raw scores equals argmax of the divided ones on {(raw.argmax(1) == ovr.predict_proba(Xte).argmax(1)).mean():.1%} of images")
+print(f"   accuracy: softmax {model.score(Xte, yte):.4f}, one-vs-rest {ovr.score(Xte, yte):.4f}")
+
+print("\nD. the extra degree of freedom: with an L2 penalty the fitted class weights add up to zero")
+print(f"   largest |sum over the 10 classes| of any weight: {np.abs(lr.coef_.sum(axis=0)).max():.2e}; of the 10 intercepts: {abs(lr.intercept_.sum()):.2e}")
+print(f"   largest single weight: {np.abs(lr.coef_).max():.3f}")
+```
+
+Output:
+
+```text
+A. one image, every logit shifted by the same amount c (the probabilities should not change)
+   logits of image 0: min -8.75, max 10.36; true digit 1, predicted 1
+        c     naive exp(z)/sum   subtract the max   scipy softmax
+        0         max 0.952521       max 0.952521    max 0.952521
+      100         max 0.952521       max 0.952521    max 0.952521
+      700               NaN x1       max 0.952521    max 0.952521
+      710               NaN x5       max 0.952521    max 0.952521
+     1000              NaN x10       max 0.952521    max 0.952521
+   exp overflows float64 above 709.783
+
+B. the log of a tiny probability
+   logits (0, -800, -900): log(softmax(z)) = [  0. -inf -inf]   log_softmax(z) = [   0. -800. -900.]
+
+C. one-vs-rest on the same split: do the 10 scores add up to 1?
+   sum of the 10 sigmoid scores per image: min 0.056, mean 1.018, max 2.059
+   images where no score reaches 0.5: 27 of 540; where two or more do: 20
+   sklearn's predict_proba divides by the sum: its rows add to 1.000 to 1.000
+   argmax of the raw scores equals argmax of the divided ones on 100.0% of images
+   accuracy: softmax 0.9722, one-vs-rest 0.9685
+
+D. the extra degree of freedom: with an L2 penalty the fitted class weights add up to zero
+   largest |sum over the 10 classes| of any weight: 5.33e-15; of the 10 intercepts: 5.55e-17
+   largest single weight: 1.665
+```
+
+![Number of NaN probabilities out of ten against the shift c added to every logit of one digit image. The naive softmax starts returning NaN at c = 699.4, where the largest logit plus c passes 709.78, and all ten are NaN by c = 1000. The stable version has none at any shift.](images/softmax-overflow.svg)
+
+Four things to read in the output:
+
+- Part A: the naive formula and the shifted one agree until $c + z_{\max}$ passes 709.78. The first `NaN` is the entry that overflowed ($\infty / \infty$); once the shift is large enough, the rest underflow to 0 or overflow as well. SciPy's `softmax` is the shifted version, and gave the same answer at every shift.
+- Part B: `log(softmax(z))` is $-\infty$ for logits $-800$ and $-900$, though the true log-probabilities are $-800$ and $-900$; `log_softmax` keeps them. A loss computed from the first form is infinite on the examples the model is most wrong about.
+- Part C: on 540 held-out digits the ten one-vs-rest scores add up to 0.056 at the lowest and 2.059 at the highest (mean 1.018); 27 images have no score at or above 0.5 and 20 have two or more. scikit-learn's `predict_proba` divides by the sum, so its rows add to 1.000, and the argmax is unchanged (100.0% agreement), because dividing every score by the same positive number cannot reorder them. What the division changes is the probabilities themselves, so do not read them as calibrated posteriors. Accuracy was 0.9722 for softmax and 0.9685 for one-vs-rest, a difference of 2 images out of 540.
+- Part D: the fitted weights of the 10 classes add up to zero to within $5 \times 10^{-15}$ for every feature (and the intercepts to $5.6 \times 10^{-17}$). Softmax probabilities do not change if the same vector is added to every class's weights, and the $L_2$ penalty picks the representative with the smallest norm, which has this zero-sum property.
+
+![Histogram of the sum of the ten one-vs-rest sigmoid scores for 540 test digit images. The sums run from 0.06 to 2.06 with mean 1.018, scattered around 1. A vertical line at 1 marks what softmax always gives.](images/ovr-score-sums.svg)
 
 ---
 
-## 5. Common Pitfalls & Anti-Patterns
+## 5. Choosing a Strategy
 
-### Anti-Pattern 1: Naive Exponentiation without Subtract-Max
-
-```python
-# NAIVE / DANGEROUS
-def naive_softmax(z):
-    # If any logit > 709.78, exp(z) -> +inf
-    # Division inf / inf yields NaN
-    return np.exp(z) / np.sum(np.exp(z), axis=-1, keepdims=True)
-
-# ROBUST / PRODUCTION-GRADE
-def robust_softmax(z):
-    # Guaranteed that max(z_shifted) == 0 -> exp(0) == 1.0
-    # No finite input can ever overflow float64
-    z_shifted = z - np.max(z, axis=-1, keepdims=True)
-    exp_z = np.exp(z_shifted)
-    return exp_z / np.sum(exp_z, axis=-1, keepdims=True)
-```
-
-### Anti-Pattern 2: Normalizing OvR Probabilities Arbitrarily
-
-```python
-# NAIVE / DANGEROUS: Forcing OvR sigmoids to sum to 1
-# Problem: Classifiers were trained on unbalanced negative distributions.
-# Normalizing by division distorts calibrated probability estimates.
-ovr_sigmoids = np.array([0.85, 0.70, 0.15])  # Independent binary models
-distorted_probs = ovr_sigmoids / np.sum(ovr_sigmoids)
-# Result: [0.50, 0.41, 0.09] -> Completely alters the model's certainty!
-
-# ROBUST / PRODUCTION-GRADE: Use Softmax for mutually exclusive classes
-# If using OvR, retain raw probabilities or calibrate jointly using Platt scaling.
-# Do NOT arbitrarily divide uncalibrated sigmoids by their sum.
-```
-
-### Anti-Pattern 3: Calling Softmax Prior to `argmax` in Latency-Critical Paths
-
-```python
-# NAIVE / SLOW INFERENCE
-def predict_label_slow(x, W, b):
-    # Computes expensive row-wise exp, sums, and division across K classes
-    probs = robust_softmax(x @ W + b)
-    return np.argmax(probs, axis=-1)
-
-# ROBUST / LOW-LATENCY INFERENCE
-def predict_label_fast(x, W, b):
-    # The exponential function is strictly monotonically increasing:
-    # a > b <=> exp(a) > exp(b)
-    # Argmax on raw logits is mathematically identical to argmax on softmax!
-    logits = x @ W + b
-    return np.argmax(logits, axis=-1)
-```
-
-### Anti-Pattern 4: Unregularized Overparameterization (Gauge Freedom)
-
-In Softmax regression with $K$ classes, there are $K$ weight vectors $\{w_1, \dots, w_K\}$. Notice that if you add an arbitrary vector $\psi \in \mathbb{R}^D$ to every class weight vector:
-$$w_k' = w_k + \psi, \quad \forall k \in \{1, \dots, K\}$$
-
-The new predicted probabilities remain identical:
-$$\frac{\exp((w_k + \psi)^T x)}{\sum_j \exp((w_j + \psi)^T x)} = \frac{\exp(w_k^T x) \exp(\psi^T x)}{\sum_j \exp(w_j^T x) \exp(\psi^T x)} = \frac{\exp(w_k^T x)}{\sum_j \exp(w_j^T x)}$$
-
-The parameterization is redundant with an extra degree of freedom. 
-- In unregularized gradient descent, weights can drift toward infinity along the null direction without changing predictions.
-- **Fix**: Adding $L_2$ regularization ($\frac{\lambda}{2} \|W\|_F^2$) makes the objective strictly convex with a unique global minimum, penalizing excess parameter magnitude and anchoring the weights.
+| If | Use | Because |
+| :--- | :--- | :--- |
+| Each example has exactly one class and you want probabilities | Softmax (`LogisticRegression`, or a softmax output layer) | one model, scores add to 1, one coupled gradient $p - y$; best log-loss in Workflow 1 |
+| An example can have several labels at once (tags, topics) | One sigmoid per label (one-vs-rest style, trained and thresholded separately) | the scores are meant to be independent; softmax would force them to compete |
+| You must reuse a binary-only model (many SVM libraries) | One-vs-rest, or one-vs-one when $K$ is small | the wrapper costs $K$ or $K(K-1)/2$ fits |
+| $K$ is in the hundreds or more | Softmax or one-vs-rest | one-vs-one needs 124,750 models at $K = 500$ |
+| Classes overlap in the middle (an ordered middle class such as iris versicolor) | Softmax, or a model that can bend (Module 08) | one-vs-rest's "middle against the rest" has no straight separator |
 
 ---
 
-## 6. Self-Check & Exercises
+## 6. Exercises
 
-### Exercise 1: Manual Calculation of Softmax Gradient
-**Question:** Given a single sample with true label $y = 1$ in a 3-class classification problem ($K=3$), the ground truth vector is $y = [0, 1, 0]^T$. The model produces raw logits $z = [2.0, 3.0, 1.0]^T$.
-1. Compute the exact Softmax probabilities $p = [p_0, p_1, p_2]^T$ using the subtract-max trick.
-2. Compute the residual gradient vector $\frac{\partial \mathcal{L}}{\partial z} = p - y$.
+### Exercise 1: A Softmax Gradient by Hand
+
+For logits $z = (2, 3, 1)$ and true class 1 (the second), compute the probabilities with the subtract-max trick, the gradient $p - y$ and the loss.
 
 <details>
 <summary>Show Model Answer</summary>
 
-**Detailed Solution:**
-1. Subtract the maximum logit: $c = \max(2.0, 3.0, 1.0) = 3.0$.
-   $$z - c = [2.0 - 3.0, 3.0 - 3.0, 1.0 - 3.0] = [-1.0, 0.0, -2.0]$$
-2. Exponentiate:
-   $$\exp(-1.0) \approx 0.3679, \quad \exp(0.0) = 1.0000, \quad \exp(-2.0) \approx 0.1353$$
-3. Sum of exponentials:
-   $$S = 0.3679 + 1.0000 + 0.1353 = 1.5032$$
-4. Normalized probabilities:
-   $$p_0 = \frac{0.3679}{1.5032} \approx 0.2447, \quad p_1 = \frac{1.0000}{1.5032} \approx 0.6652, \quad p_2 = \frac{0.1353}{1.5032} \approx 0.0900$$
-5. Residual error gradient with $y = [0, 1, 0]^T$:
-   $$\frac{\partial \mathcal{L}}{\partial z} = p - y = \begin{bmatrix} 0.2447 - 0 \\ 0.6652 - 1 \\ 0.0900 - 0 \end{bmatrix} = \begin{bmatrix} +0.2447 \\ -0.3348 \\ +0.0900 \end{bmatrix}$$
-*Notice that the sum of the gradient components is exactly $0.2447 - 0.3348 + 0.0900 = 0.0000$, reflecting the simplex conservation constraint.*
+Subtracting 3 gives $(-1, 0, -2)$ with exponentials $(0.3679,\ 1,\ 0.1353)$ and sum 1.5032, so $p = (0.2447,\ 0.6652,\ 0.0900)$. The gradient is $p - y = (0.2447,\ -0.3348,\ 0.0900)$, which adds to zero, and the loss is $-\log 0.6652 = 0.4076$ (Drills program, exercise 1).
+
+</details>
+
+### Exercise 2: Softmax With Two Classes Is Logistic Regression
+
+Show that for $K = 2$ the probability of class 1 is $\sigma(z_1 - z_0)$, and check it for $z = (0.4, 1.3)$.
+
+<details>
+<summary>Show Model Answer</summary>
+
+Divide numerator and denominator of $e^{z_1}/(e^{z_0} + e^{z_1})$ by $e^{z_1}$ to get $1/(1 + e^{-(z_1 - z_0)}) = \sigma(z_1 - z_0)$, a logistic regression with weight $w_1 - w_0$ and intercept $b_1 - b_0$. For $(0.4, 1.3)$ both forms give 0.710950 (Drills program, exercise 2).
+
+</details>
+
+### Exercise 3: How Many Models, How Many Multiply-Adds
+
+An item has $D = 300$ features and there are $K = 500$ classes. How many models do one-vs-rest and one-vs-one train, and how many multiply-adds does scoring one item take with softmax and with one-vs-one?
+
+<details>
+<summary>Show Model Answer</summary>
+
+One-vs-rest trains 500 models and one-vs-one $500 \times 499 / 2 = 124{,}750$. Softmax scores one item with $300 \times 500 = 150{,}000$ multiply-adds and one-vs-one with $124{,}750 \times 300 = 37{,}425{,}000$, a ratio of 249.5 (Drills program, exercise 3). One-vs-rest scoring costs the same 150,000 as softmax.
+
+</details>
+
+### Exercise 4: The Redundant Direction
+
+For $x = (1.5, -0.7)$ and class weights $(0.3, -1.1)$, $(-0.4, 0.8)$, $(1.2, 0.1)$, add $(2.5, -1.5)$ to every class's weights. What happens to the probabilities?
+
+<details>
+<summary>Show Model Answer</summary>
+
+Nothing: both give $(0.362602,\ 0.033559,\ 0.603839)$ (Drills program, exercise 4). The added term $\psi \cdot x$ is the same for every class, so it cancels in the softmax, exactly like the shift of Section 2.4. That is why an $L_2$ penalty is needed to make the fitted weights unique.
+
+</details>
+
+```python
+"""The computed answers to the exercises. Standard library only."""
+import math
+
+
+def softmax(z):
+    c = max(z)
+    e = [math.exp(v - c) for v in z]
+    s = sum(e)
+    return [v / s for v in e]
+
+
+# Exercise 1: three logits, the true class is the second one.
+z = [2.0, 3.0, 1.0]
+p = softmax(z)
+y = [0, 1, 0]
+print("exercise 1  p =", [round(v, 4) for v in p], " p - y =", [round(a - b, 4) for a, b in zip(p, y)], " loss =", round(-math.log(p[1]), 4))
+
+# Exercise 2: with two classes, softmax is a sigmoid of the difference of the logits.
+z0, z1 = 0.4, 1.3
+two = softmax([z0, z1])[1]
+sig = 1 / (1 + math.exp(-(z1 - z0)))
+print("exercise 2  softmax of (0.4, 1.3) for class 1 =", round(two, 6), " sigmoid(1.3 - 0.4) =", round(sig, 6))
+
+# Exercise 3: how many models, and how many multiply-adds to score one item, for K = 500 classes and D = 300 features.
+K, D = 500, 300
+ovo = K * (K - 1) // 2
+print("exercise 3  one-vs-rest:", K, "models; one-vs-one:", f"{ovo:,}", "models")
+print("            multiply-adds per item: softmax", f"{K * D:,}", " one-vs-one", f"{ovo * D:,}", " ratio", round(ovo * D / (K * D), 1))
+
+# Exercise 4: add the same vector to every class's weights (gauge freedom): the probabilities do not move.
+x = (1.5, -0.7)
+W = [(0.3, -1.1), (-0.4, 0.8), (1.2, 0.1)]
+shift = (2.5, -1.5)
+a = softmax([w[0] * x[0] + w[1] * x[1] for w in W])
+b = softmax([(w[0] + shift[0]) * x[0] + (w[1] + shift[1]) * x[1] for w in W])
+print("exercise 4  before", [round(v, 6) for v in a], " after adding", shift, "to every class", [round(v, 6) for v in b])
+```
+
+Output:
+
+```text
+exercise 1  p = [0.2447, 0.6652, 0.09]  p - y = [0.2447, -0.3348, 0.09]  loss = 0.4076
+exercise 2  softmax of (0.4, 1.3) for class 1 = 0.71095  sigmoid(1.3 - 0.4) = 0.71095
+exercise 3  one-vs-rest: 500 models; one-vs-one: 124,750 models
+            multiply-adds per item: softmax 150,000  one-vs-one 37,425,000  ratio 249.5
+exercise 4  before [0.362602, 0.033559, 0.603839]  after adding (2.5, -1.5) to every class [0.362602, 0.033559, 0.603839]
+```
+
+### Independent Challenge
+
+Using Workflow 1's `digits` split, find the pair of digits that a one-vs-one model confuses most often, and say whether the confusion shows up in the softmax model as well. Report both confusion counts, and do not claim a difference you did not test on more than one split.
+
+---
+
+## 7. Common Mistakes and Troubleshooting
+
+### Anti-Pattern 1: Exponentiating the Raw Logits
+
+```python
+import numpy as np
+import scipy.special
+
+# WRONG: exp overflows above 709.78, and inf / inf is NaN
+probs = np.exp(z) / np.exp(z).sum(axis=-1, keepdims=True)
+
+# RIGHT: subtract the row maximum first, or call scipy.special.softmax / log_softmax
+probs = scipy.special.softmax(z, axis=-1)
+```
+
+Symptom: `NaN` probabilities on rows with large inputs, usually after a unit change or a missing scaler.
+
+### Anti-Pattern 2: Dividing One-vs-Rest Scores by Their Sum and Calling Them Probabilities
+
+The division keeps the order of the classes (100.0% argmax agreement in Workflow 2) but the numbers are not calibrated posteriors: they come from $K$ models trained on different 1-versus-rest problems. If you need probabilities, use softmax, or calibrate the scores on held-out data (Module 01.06).
+
+### Anti-Pattern 3: Calling Softmax Before `argmax` on a Latency Path
+
+`exp` is increasing, so `argmax(z)` equals `argmax(softmax(z))`. Skip the softmax when you only need the label, and keep it when you need the probability.
+
+### Anti-Pattern 4: Reading a One-vs-One Model's Votes as Probabilities
+
+`OneVsOneClassifier` has no `predict_proba` (Workflow 1 prints `n/a`). Its `decision_function` is a vote count plus a small confidence term; calibrate it before use.
+
+### Anti-Pattern 5: Comparing Methods With One Method's Tuning
+
+If you tune $\alpha$ for softmax and leave one-vs-rest at the default, you have run the experiment Rifkin and Klautau warn about. Give each method its own tuning on folds that are not the final test.
+
+---
+
+## 8. Checkpoints and Checkpoint Quiz
+
+<details><summary><strong>Checkpoint 1: Your service returns NaN probabilities for some requests only. Where do you look first?</strong></summary>
+
+At the logits of those requests. A logit above 709.78 makes a naive softmax overflow; the cause is usually an input in the wrong units or a scaler that was skipped (Program 1, part 3). Fix the pipeline, and also use a shifted softmax so the formula cannot fail by itself.
+
+</details>
+
+<details><summary><strong>Checkpoint 2: One-vs-rest gives scores that add up to 1.4 for one input and 0.3 for another. Is the model broken?</strong></summary>
+
+No: the scores come from separate binary models and nothing forces them to add up to 1 (sums from 0.056 to 2.059 on 540 digits). Treat them as scores. Use softmax if you want a distribution.
+
+</details>
+
+### Checkpoint Quiz
+
+1. Write the softmax and the gradient of the cross-entropy loss with respect to the logits.
+2. Why does subtracting the largest logit not change the probabilities, and what does it prevent?
+3. For $K = 10$ how many binary models do one-vs-rest and one-vs-one train?
+4. In Program 2, why do 47 of the 150 flowers get no one-vs-rest score above 0.5?
+5. What does scikit-learn's `OneVsRestClassifier.predict_proba` do to the scores, and does it change which class wins?
+6. Why does an $L_2$ penalty make a softmax regression's weights unique?
+
+<details><summary>Answers</summary>
+
+1. $p_k = e^{z_k} / \sum_j e^{z_j}$; $\partial \mathcal{L} / \partial z_j = p_j - y_j$.
+2. Multiplying numerator and denominator by $e^{-c}$ leaves each ratio unchanged; with $c = \max z$ no exponent is positive, so nothing overflows and the denominator is at least 1.
+3. 10 and 45 (Workflow 1, digits).
+4. Versicolor is the middle class; no straight line separates it from setosa and virginica together, and the other two models each claim only their own side, so for many flowers none of the three says yes (Program 2 and the hatched map).
+5. It divides the sigmoid scores by their sum so the rows add to 1; the order is unchanged (100.0% agreement), the values are not calibrated.
+6. Adding the same vector to every class's weights changes no probability, so without a penalty there is a whole line of equal solutions; the penalty selects the one of smallest norm, whose class weights add to zero (to $5 \times 10^{-15}$ in Workflow 2).
 
 </details>
 
 ---
 
-### Exercise 2: Equivalence of Softmax to Sigmoid for $K=2$
-**Question:** Prove algebraically that when $K=2$, Multinomial Softmax Regression reduces to standard binary Logistic Regression.
+## 9. Interview Practice
 
-<details>
-<summary>Show Model Answer</summary>
+> [!interview]
+> Your multiclass service occasionally returns `NaN` confidences. What are the likely causes and how do you fix it for good?
 
-**Detailed Solution:**
-For $K=2$, let the logits be $z_1 = w_1^T x + b_1$ and $z_0 = w_0^T x + b_0$.
-The Softmax probability for class 1 is:
-$$P(y = 1 \mid x) = \frac{\exp(z_1)}{\exp(z_0) + \exp(z_1)}$$
+<details><summary>What a strong answer covers</summary>
 
-Divide both numerator and denominator by $\exp(z_1)$:
-$$P(y = 1 \mid x) = \frac{1}{\frac{\exp(z_0)}{\exp(z_1)} + 1} = \frac{1}{1 + \exp(z_0 - z_1)} = \frac{1}{1 + \exp(-(z_1 - z_0))}$$
+- A logit above about 709.78 overflows `exp` in float64, giving $\infty/\infty$; common triggers are unscaled inputs or a skipped scaler, a unit change, or a corrupted feature.
+- Fix both layers: use a shifted softmax (subtract the row maximum) or `log_softmax` and a log-sum-exp loss, and reject non-finite inputs and outputs at the boundary rather than serialising them.
+- Measured here: one digit's logits broke at a shift of 699.4 and gave ten `NaN`s at 1,000, while the shifted formula and SciPy's `softmax` gave the same probabilities at every shift.
 
-Define an effective weight vector $w = w_1 - w_0$ and effective bias $b = b_1 - b_0$. Then:
-$$z_1 - z_0 = (w_1^T x + b_1) - (w_0^T x + b_0) = (w_1 - w_0)^T x + (b_1 - b_0) = w^T x + b$$
+</details>
 
-Substituting back:
-$$P(y = 1 \mid x) = \frac{1}{1 + \exp(-(w^T x + b))} = \sigma(w^T x + b)$$
+> [!interview]
+> One-vs-rest, one-vs-one or softmax: how do you choose, and what would you check before believing a benchmark that says one wins?
 
-This matches the standard binary Logistic Regression formulation.
+<details><summary>What a strong answer covers</summary>
+
+- Softmax for mutually exclusive classes with probabilities; one-vs-rest for multi-label or binary-only libraries; one-vs-one only when $K$ is small and each binary fit is expensive (45 fits at $K = 10$, 124,750 at $K = 500$).
+- Measured here: accuracies within 3 points of each other on iris, wine and digits, one-vs-one the best on digits (0.9822), softmax the best log-loss (0.1079 against 0.1558).
+- Whether each method was tuned separately on folds that were not the final test, and whether the differences are larger than the noise: Rifkin and Klautau's claim is about well-tuned base classifiers.
+
+</details>
+
+> [!interview]
+> Derive $\partial \mathcal{L}/\partial z_j = p_j - y_j$ for softmax cross-entropy.
+
+<details><summary>What a strong answer covers</summary>
+
+- $\partial p_k / \partial z_j = p_k(\delta_{kj} - p_j)$ from the quotient rule; multiply by $-y_k/p_k$ and sum over $k$: the $p_k$ cancel, leaving $-y_j + p_j \sum_k y_k = p_j - y_j$ because $y$ is one-hot.
+- State the consequences: the gradient adds to zero over the classes, and the loss is linear in the gap for a badly wrong example, which is why softmax cross-entropy trains stably.
 
 </details>
 
 ---
 
-### Exercise 3: Complexity Analysis for Large $K$
-**Question:** An e-commerce system must classify incoming products into $K=500$ distinct tax categories. The training dataset consists of $N = 200{,}000$ items with $D = 300$ dense embedding features.
-1. How many binary models must be trained under One-vs-Rest (OvR)?
-2. How many binary models must be trained under One-vs-One (OvO)?
-3. For a single inference query $x \in \mathbb{R}^{300}$, compare the number of floating-point operations (FLOPs) required by Softmax vs. OvO.
+## Further Reading and Sources
 
-<details>
-<summary>Show Model Answer</summary>
+- [Rifkin and Klautau, "In Defense of One-Vs-All Classification" (JMLR 5, 2004)](https://www.jmlr.org/papers/v5/rifkin04a.html) — the argument that one-vs-all with well-tuned classifiers matches the other schemes.
+- [scikit-learn: multiclass and multioutput algorithms](https://scikit-learn.org/stable/modules/multiclass.html) — `OneVsRestClassifier`, `OneVsOneClassifier` and which estimators are natively multiclass.
+- [scikit-learn: logistic regression, multinomial case](https://scikit-learn.org/stable/modules/linear_model.html#logistic-regression) — the softmax model of Workflow 1.
+- [SciPy: `scipy.special.softmax`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.special.softmax.html) and [`log_softmax`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.special.log_softmax.html) — the stable versions used in Workflow 2.
+- [UCI: Optical Recognition of Handwritten Digits](https://archive.ics.uci.edu/dataset/80/optical+recognition+of+handwritten+digits) — the 8 by 8 digits behind scikit-learn's `load_digits`.
+- [UCI: Iris](https://archive.ics.uci.edu/dataset/53/iris) — Fisher's flowers, the data of the Build It Up.
 
-**Detailed Solution:**
-1. **OvR Model Count**: $K = 500$ models.
-2. **OvO Model Count**: $\frac{K(K-1)}{2} = \frac{500 \times 499}{2} = 124{,}750$ models.
-3. **Inference FLOP Comparison**:
-   - **Softmax**: Forward pass evaluates $z = x^T W + b^T$. Multiplying $x \in \mathbb{R}^{1 \times 300}$ by $W \in \mathbb{R}^{300 \times 500}$ requires $300 \times 500 = 150{,}000$ multiply-adds ($\approx 300{,}000$ FLOPs).
-   - **OvO**: Evaluating $124{,}750$ independent models, each computing a dot product $w_{jk}^T x + b_{jk}$ ($300$ multiply-adds):
-     $$124{,}750 \times 300 = 37{,}425{,}000 \text{ multiply-adds } (\approx 74.85 \times 10^6 \text{ FLOPs})$$
-   - Softmax is $\approx \mathbf{250\times}$ faster and requires orders of magnitude less memory.
+## Cheat Sheet
 
-</details>
+> [!cheatsheet] Multiclass: softmax and one-vs-rest
+> ### The moves
+> - Softmax: $p_k = e^{z_k - c} / \sum_j e^{z_j - c}$ with $c = \max z$; loss gradient on the logits is $p - y$.
+> - `scipy.special.softmax(z, axis=-1)` and `log_softmax(z, axis=-1)`: shifted already.
+> - `LogisticRegression(max_iter=...)`: multinomial for $K > 2$; wrap in `OneVsRestClassifier(...)` or `OneVsOneClassifier(...)` for the other two.
+> - Label only: `np.argmax(z, axis=-1)` on the logits, no softmax needed.
+> - Pipeline: `make_pipeline(StandardScaler(), LogisticRegression(...))`, scaler fitted inside each fold.
+>
+> ### Decide
+> - One class per example, probabilities wanted: softmax.
+> - Several labels per example: one sigmoid per label, thresholded separately.
+> - Binary-only model: one-vs-rest; one-vs-one only for small $K$.
+> - Compare methods only after tuning each one's $\alpha$ on folds that are not the final test.
+>
+> ### Numbers worth remembering
+> - `exp` overflows above 709.783 in float64.
+> - A real digit's logits broke at a shift of 699.4: 1 NaN at 700, 5 at 710, 10 at 1,000.
+> - One-vs-one models: 3 for $K = 3$, 45 for $K = 10$, 124,750 for $K = 500$.
+> - Digits, 5-fold: softmax 0.9694, one-vs-rest 0.9644, one-vs-one 0.9800 (default alpha); log-loss 0.1079 against 0.1558.
+> - One-vs-rest scores on 540 digits add up to 0.056 to 2.059; 27 images have no score above 0.5.
+>
+> ### Traps
+> - Naive `exp(z)/sum`: NaN rows after a unit change or a missing scaler.
+> - `log(softmax(z))`: -inf for tiny probabilities; use `log_softmax`.
+> - One-vs-rest scores are not a distribution; dividing by the sum keeps the order, not the calibration.
+> - One-vs-one has no `predict_proba`.
+> - Softmax weights are only defined up to a shift; fit with an $L_2$ penalty.
+>
+> ### Before you ship
+> - [ ] Softmax is shifted, and the loss uses log-sum-exp.
+> - [ ] Non-finite inputs and outputs are rejected at the service boundary.
+> - [ ] Each strategy was tuned separately and compared on the same folds.
+> - [ ] Probabilities that matter were checked for calibration on held-out data.
 
----
+## Next
 
-[$\leftarrow$ Previous Module](../04-logistic-regression-and-odds-ratios/README.md) | [Track Overview](../README.md) | [Next Module $\rightarrow$](../06-handling-class-imbalance-weights-smote-thresholds/README.md)
+Continue to **[Module 06: Handling Class Imbalance: Weights, Resampling, and Threshold Tuning](../06-handling-class-imbalance-weights-smote-thresholds/README.md)**, where a class so rare that accuracy stops meaning anything breaks the habits of this module.
