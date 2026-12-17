@@ -851,23 +851,24 @@ function rankByListing(word) {
   const prefix = [];
   let place = 0;
   let found = 0;
-  function visit() {
+  // "same" says whether the prefix built so far is still the start of the word, so a finished permutation is checked in one step.
+  function visit(same) {
     if (found) return;
     if (prefix.length === letters.length) {
       place += 1;
-      if (prefix.join("") === word) found = place;
+      if (same) found = place;
       return;
     }
     for (let k = 0; k < letters.length; k++) {
       if (used[k]) continue;
       used[k] = true;
       prefix.push(letters[k]);
-      visit();
+      visit(same && letters[k] === word[prefix.length - 1]);
       prefix.pop();
       used[k] = false;
     }
   }
-  visit();
+  visit(true);
   return found;
 }
 
