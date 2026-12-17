@@ -1,7 +1,7 @@
 # Module 00: Vectors, Matrices, and Linear Transformations
 
 > **Prerequisites:** [Track 00, Module 02: NumPy Indexing, Boolean Masks, Broadcasting, and Vectorization](../../00-python-data-stack-and-eda/02-numpy-indexing-slicing-and-broadcasting/README.md) and [Module 03: NumPy Aggregations, Matrix Ops (@, linalg), and Generator RNG](../../00-python-data-stack-and-eda/03-numpy-linear-algebra-random-and-aggregations/README.md). School algebra is enough; no earlier linear algebra is assumed.  
-> **Estimated Reading Time:** 45 minutes  
+> **Estimated Time:** 100-120 minutes with the lab and the programs  
 > **Target Audience:** Engineers who use models built from matrix products (linear models, embeddings, neural network layers) and want to know what those products do, so that shapes, units and orders stop being guesswork
 
 > [!TIP]
@@ -14,6 +14,253 @@
 Almost every model in this curriculum is built from one operation: multiply a vector by a matrix. A linear regression is a matrix times a vector of coefficients; a neural network layer is a weight matrix applied to a batch; an embedding lookup, a PCA, an attention score and a feature-scaling step are all matrix products. When the shapes match, NumPy and PyTorch will compute any of them without complaint, so the mistakes that matter are not shape errors. They are a matrix applied in the wrong order, to data in the wrong units, or to a quantity that the transformation partly throws away.
 
 Section 3 is a documented loss of this kind. NASA's Mars Climate Orbiter was lost in 1999 because one program wrote thruster impulses in pound-force seconds and the next program read them as newton seconds: a missing scaling matrix. The navigators did not notice for months because their measurements saw mostly one direction of the spacecraft's motion, and the error lay in the direction they could not see: a projection, with a null space. Both are ideas from this module.
+
+---
+
+## Build It Up: From Three Flowers to a Whole Table
+
+### By Hand: Three Flowers Through One Matrix
+
+Real data: Fisher's iris measurements (1936), the 150 flowers of the UCI repository's iris data set as bundled with scikit-learn, 50 each of *Iris setosa*, *versicolor* and *virginica*. Keep two numbers per flower: the **petal length** and the **petal width**, in cm. Three flowers, the first of each species:
+
+| Flower | setosa | versicolor | virginica |
+| :--- | ---: | ---: | ---: |
+| (length, width) in cm | (1.4, 0.2) | (4.7, 1.4) | (6.0, 2.5) |
+
+A matrix is going to turn each (length, width) pair into a (size, difference) pair, **size** = length + width and **difference** = length − width:
+
+$$M = \begin{bmatrix} 1 & 1 \\ 1 & -1 \end{bmatrix}, \qquad M\begin{bmatrix} \text{length} \\ \text{width} \end{bmatrix} = \begin{bmatrix} \text{length} + \text{width} \\ \text{length} - \text{width} \end{bmatrix}$$
+
+1. Compute $M\mathbf{x}$ for the three flowers.
+2. Let $C = \begin{bmatrix} 10 & 0 \\ 0 & 1 \end{bmatrix}$ change the length from cm to mm. For the versicolor, compute $M(C\mathbf{x})$ (convert, then form size and difference) and $C(M\mathbf{x})$ (form size and difference, then convert). Are they the same?
+
+**Pause here.** On paper, before you open the answer.
+
+<details><summary>Check your answer</summary>
+
+1. Setosa: $(1.4 + 0.2,\; 1.4 - 0.2) = (1.6, 1.2)$. Versicolor: $(6.1, 3.3)$. Virginica: $(8.5, 3.5)$. The bigger the flower, the bigger the size, and the difference separates the species too: the three flowers have differences 1.2, 3.3 and 3.5.
+2. $C\mathbf{x} = (47.0, 1.4)$, so $M(C\mathbf{x}) = (48.4, 45.6)$. But $M\mathbf{x} = (6.1, 3.3)$, so $C(M\mathbf{x}) = (61.0, 3.3)$. They are **not** the same: the first adds a length in mm to a width in cm inside both outputs, the second gives a size in mm and a difference in cm. The two products are different matrices, $MC = \begin{bmatrix} 10 & 1 \\ 10 & -1 \end{bmatrix}$ and $CM = \begin{bmatrix} 10 & 10 \\ 1 & -1 \end{bmatrix}$, and which one you meant is part of the specification. Matrix products are read right to left, and the order is not free.
+
+</details>
+
+### The Slow Way: Apply Both Matrices to Every Flower
+
+For the whole table, the direct program takes each of the 150 flowers, applies $C$ and then $M$, and counts its multiplications: 4 for each matrix applied to a pair, so **8 per flower and 1,200 in all**. With a million rows the ratio is the same: two matrices applied one after the other cost twice what their product costs.
+
+### One Change at a Time: Multiply the Matrices First
+
+The one change: because $M(C\mathbf{x}) = (MC)\mathbf{x}$, multiply the two matrices once (8 multiplications) and apply the product to each flower (4 each): **608 multiplications** for the same 150 answers, with a largest difference of 0 between the two ways. A second reading of the same product comes with it: $M\mathbf{x}$ is $x_1$ times the first column of $M$ plus $x_2$ times the second, so the columns of a matrix are where the basis vectors go. The program uses the standard library only, so you can run it here.
+
+```python
+"""A matrix is a function, on real data. The 150 irises of Fisher (1936), as in the UCI repository and scikit-learn: for each flower the petal length and the petal
+width in cm, 50 flowers of each species. M turns (length, width) into (size, difference); C changes the length from cm to mm. Standard library only."""
+SETOSA = [
+    (1.4,0.2), (1.4,0.2), (1.3,0.2), (1.5,0.2), (1.4,0.2), (1.7,0.4), (1.4,0.3), (1.5,0.2), (1.4,0.2), (1.5,0.1), (1.5,0.2),
+    (1.6,0.2), (1.4,0.1), (1.1,0.1), (1.2,0.2), (1.5,0.4), (1.3,0.4), (1.4,0.3), (1.7,0.3), (1.5,0.3), (1.7,0.2), (1.5,0.4),
+    (1.0,0.2), (1.7,0.5), (1.9,0.2), (1.6,0.2), (1.6,0.4), (1.5,0.2), (1.4,0.2), (1.6,0.2), (1.6,0.2), (1.5,0.4), (1.5,0.1),
+    (1.4,0.2), (1.5,0.2), (1.2,0.2), (1.3,0.2), (1.4,0.1), (1.3,0.2), (1.5,0.2), (1.3,0.3), (1.3,0.3), (1.3,0.2), (1.6,0.6),
+    (1.9,0.4), (1.4,0.3), (1.6,0.2), (1.4,0.2), (1.5,0.2), (1.4,0.2)
+]
+VERSICOLOR = [
+    (4.7,1.4), (4.5,1.5), (4.9,1.5), (4.0,1.3), (4.6,1.5), (4.5,1.3), (4.7,1.6), (3.3,1.0), (4.6,1.3), (3.9,1.4), (3.5,1.0),
+    (4.2,1.5), (4.0,1.0), (4.7,1.4), (3.6,1.3), (4.4,1.4), (4.5,1.5), (4.1,1.0), (4.5,1.5), (3.9,1.1), (4.8,1.8), (4.0,1.3),
+    (4.9,1.5), (4.7,1.2), (4.3,1.3), (4.4,1.4), (4.8,1.4), (5.0,1.7), (4.5,1.5), (3.5,1.0), (3.8,1.1), (3.7,1.0), (3.9,1.2),
+    (5.1,1.6), (4.5,1.5), (4.5,1.6), (4.7,1.5), (4.4,1.3), (4.1,1.3), (4.0,1.3), (4.4,1.2), (4.6,1.4), (4.0,1.2), (3.3,1.0),
+    (4.2,1.3), (4.2,1.2), (4.2,1.3), (4.3,1.3), (3.0,1.1), (4.1,1.3)
+]
+VIRGINICA = [
+    (6.0,2.5), (5.1,1.9), (5.9,2.1), (5.6,1.8), (5.8,2.2), (6.6,2.1), (4.5,1.7), (6.3,1.8), (5.8,1.8), (6.1,2.5), (5.1,2.0),
+    (5.3,1.9), (5.5,2.1), (5.0,2.0), (5.1,2.4), (5.3,2.3), (5.5,1.8), (6.7,2.2), (6.9,2.3), (5.0,1.5), (5.7,2.3), (4.9,2.0),
+    (6.7,2.0), (4.9,1.8), (5.7,2.1), (6.0,1.8), (4.8,1.8), (4.9,1.8), (5.6,2.1), (5.8,1.6), (6.1,1.9), (6.4,2.0), (5.6,2.2),
+    (5.1,1.5), (5.6,1.4), (6.1,2.3), (5.6,2.4), (5.5,1.8), (4.8,1.8), (5.4,2.1), (5.6,2.4), (5.1,2.3), (5.1,1.9), (5.9,2.3),
+    (5.7,2.5), (5.2,2.3), (5.0,1.9), (5.2,2.0), (5.4,2.3), (5.1,1.8)
+]
+
+M = [[1, 1], [1, -1]]    # (length, width) -> (length + width, length - width)
+C = [[10, 0], [0, 1]]    # (length in cm, width in cm) -> (length in mm, width in cm)
+count = 0                # multiplications done so far
+
+
+def apply(A, x):
+    """A @ x for a 2 by 2 matrix and a pair: 4 multiplications."""
+    global count
+    count += 4
+    return [A[0][0] * x[0] + A[0][1] * x[1], A[1][0] * x[0] + A[1][1] * x[1]]
+
+
+def compose(A, B):
+    """A @ B: the one matrix that does B first and then A. 8 multiplications."""
+    global count
+    count += 8
+    return [[A[i][0] * B[0][j] + A[i][1] * B[1][j] for j in range(2)] for i in range(2)]
+
+
+def show(v):
+    return "(" + ", ".join(f"{t:.1f}" for t in v) + ")"
+
+
+print("== by hand: three flowers through M ==")
+for name, flower in (("setosa", SETOSA[0]), ("versicolor", VERSICOLOR[0]), ("virginica", VIRGINICA[0])):
+    print(f"  {name:<10} (length, width) = {show(flower)} -> (size, difference) = {show(apply(M, flower))}")
+
+print("== the order matters: the first versicolor, M after C, and C after M ==")
+x = VERSICOLOR[0]
+print(f"  C x = {show(apply(C, x))}   M (C x) = {show(apply(M, apply(C, x)))}")
+print(f"  M x = {show(apply(M, x))}   C (M x) = {show(apply(C, apply(M, x)))}")
+print(f"  M @ C = {compose(M, C)}   C @ M = {compose(C, M)}")
+
+print("== the slow way: apply C and then M to each of the 150 flowers ==")
+FLOWERS = SETOSA + VERSICOLOR + VIRGINICA
+count = 0
+slow = [apply(M, apply(C, f)) for f in FLOWERS]
+print(f"  {len(FLOWERS)} flowers, {count} multiplications ({count // len(FLOWERS)} per flower)")
+
+print("== one change: multiply the two matrices once, then apply the product ==")
+count = 0
+MC = compose(M, C)
+fast = [apply(MC, f) for f in FLOWERS]
+print(f"  M @ C = {MC}")
+print(f"  {len(FLOWERS)} flowers, {count} multiplications ({count // len(FLOWERS)} per flower, plus 8 once)")
+print(f"  largest difference between the two ways: {max(abs(a - b) for u, v in zip(slow, fast) for a, b in zip(u, v)):.1e}")
+
+print("== the columns are the function: M x = x1 * (column 1) + x2 * (column 2) ==")
+mean = [sum(f[k] for f in FLOWERS) / len(FLOWERS) for k in range(2)]
+col1, col2 = [M[0][0], M[1][0]], [M[0][1], M[1][1]]
+by_columns = [mean[0] * col1[k] + mean[1] * col2[k] for k in range(2)]
+print(f"  the mean flower {mean[0]:.3f}, {mean[1]:.3f}: M x = {show(apply(M, mean))} = {mean[0]:.3f} * {col1} + {mean[1]:.3f} * {col2} = {show(by_columns)}")
+
+print("== the three species in the new coordinates (cm) ==")
+for name, group in (("setosa", SETOSA), ("versicolor", VERSICOLOR), ("virginica", VIRGINICA)):
+    out = [apply(M, f) for f in group]
+    size = sum(o[0] for o in out) / len(out)
+    diff = sum(o[1] for o in out) / len(out)
+    print(f"  {name:<10} mean size {size:.2f}, mean difference {diff:.2f}")
+```
+
+Observed output:
+
+```text
+== by hand: three flowers through M ==
+  setosa     (length, width) = (1.4, 0.2) -> (size, difference) = (1.6, 1.2)
+  versicolor (length, width) = (4.7, 1.4) -> (size, difference) = (6.1, 3.3)
+  virginica  (length, width) = (6.0, 2.5) -> (size, difference) = (8.5, 3.5)
+== the order matters: the first versicolor, M after C, and C after M ==
+  C x = (47.0, 1.4)   M (C x) = (48.4, 45.6)
+  M x = (6.1, 3.3)   C (M x) = (61.0, 3.3)
+  M @ C = [[10, 1], [10, -1]]   C @ M = [[10, 10], [1, -1]]
+== the slow way: apply C and then M to each of the 150 flowers ==
+  150 flowers, 1200 multiplications (8 per flower)
+== one change: multiply the two matrices once, then apply the product ==
+  M @ C = [[10, 1], [10, -1]]
+  150 flowers, 608 multiplications (4 per flower, plus 8 once)
+  largest difference between the two ways: 0.0e+00
+== the columns are the function: M x = x1 * (column 1) + x2 * (column 2) ==
+  the mean flower 3.758, 1.199: M x = (5.0, 2.6) = 3.758 * [1, 1] + 1.199 * [1, -1] = (5.0, 2.6)
+== the three species in the new coordinates (cm) ==
+  setosa     mean size 1.71, mean difference 1.22
+  versicolor mean size 5.59, mean difference 2.93
+  virginica  mean size 7.58, mean difference 3.53
+```
+
+![Two scatter plots of the 150 iris petals. Left: petal length against petal width in cm for setosa, versicolor and virginica. Right: the same flowers after the matrix with rows (1, 1) and (1, -1), size against difference, with the species means ringed.](images/iris-petals-mapped.svg)
+
+*The same 150 flowers before and after $M$. The picture is a reflection combined with a stretch by $\sqrt{2}$: nothing is lost, and the species stay as separate as they were.*
+
+![The first versicolor, (4.7, 1.4), goes through C then M and gives (48.4, 45.6); through M then C it gives (61.0, 3.3).](images/composition-order.svg)
+
+*The order from the by-hand step, drawn from the program's output.*
+
+With NumPy the whole table goes through in one line, `X @ M.T`, and the library gives the facts the program could not: the determinant, the singular values, and the **rank** of a table with a redundant column. It was run locally with NumPy 2.5 and scikit-learn 1.10, so the lesson shows what it printed.
+
+```python
+"""The same matrices in NumPy, on the same irises, with what a matrix keeps and what it loses: the whole table at once (X @ M.T), the determinant and singular values
+of M, an inverse that undoes it, a projection onto one direction (what a measurement that sees one direction does), and the rank of the table when a column
+is only a unit change of another. Data: Fisher's iris, from scikit-learn."""
+import numpy as np
+from sklearn.datasets import load_iris
+
+iris = load_iris()
+X4 = iris.data                       # 150 flowers, 4 measurements in cm
+X = X4[:, 2:4]                       # petal length, petal width
+M = np.array([[1.0, 1.0], [1.0, -1.0]])
+C = np.diag([10.0, 1.0])
+
+print("== the whole table at once ==")
+Y = X @ M.T
+print(f"X {X.shape} @ M.T {M.T.shape} -> {Y.shape}; first flower {X[0]} -> {Y[0]}")
+print(f"same as M @ x for every flower: {all(np.allclose(M @ x, y) for x, y in zip(X, Y))}")
+A = M @ C                            # M after C: not symmetric, so X @ A and X @ A.T differ
+x = X[50]
+print(f"the first versicolor {x}: A @ x = {A @ x}; X @ A.T row = {(X @ A.T)[50]}; X @ A row = {(X @ A)[50]} (the wrong one, and no error was raised)")
+
+print("== what M keeps ==")
+print(f"det M = {np.linalg.det(M):.1f}; singular values {np.linalg.svd(M, compute_uv=False).round(4)}; rank {np.linalg.matrix_rank(M)}")
+print(f"inverse undoes it: {np.allclose(np.linalg.inv(M) @ Y.T, X.T)}")
+print(f"M @ C =\n{M @ C}\nC @ M =\n{C @ M}")
+
+print("== what a projection loses ==")
+u = np.array([1.0, 1.0]) / np.sqrt(2)
+P = np.outer(u, u)
+Xc = X - X.mean(axis=0)
+seen = (Xc @ u) ** 2
+total = (Xc ** 2).sum()
+print(f"P =\n{P.round(3)}\ndet P = {np.linalg.det(P):.1f}, rank {np.linalg.matrix_rank(P)}, P @ P == P: {np.allclose(P @ P, P)}")
+print(f"P sends (1, -1) to {P @ np.array([1.0, -1.0])}: that direction is invisible")
+print(f"share of the squared spread (about the mean) seen along (1, 1): {seen.sum() / total:.4f}; lost: {1 - seen.sum() / total:.4f}")
+
+print("== rank of the table ==")
+extra = np.column_stack([X4, X4[:, 2] * 10])
+print(f"4 measurements: shape {X4.shape}, rank {np.linalg.matrix_rank(X4)}")
+print(f"plus petal length in mm: shape {extra.shape}, rank {np.linalg.matrix_rank(extra)} (one column is 10 times another)")
+print(f"singular values of the 5-column table: {np.linalg.svd(extra, compute_uv=False).round(4)}")
+```
+
+Observed output:
+
+```text
+== the whole table at once ==
+X (150, 2) @ M.T (2, 2) -> (150, 2); first flower [1.4 0.2] -> [1.6 1.2]
+same as M @ x for every flower: True
+the first versicolor [4.7 1.4]: A @ x = [48.4 45.6]; X @ A.T row = [48.4 45.6]; X @ A row = [61.   3.3] (the wrong one, and no error was raised)
+== what M keeps ==
+det M = -2.0; singular values [1.4142 1.4142]; rank 2
+inverse undoes it: True
+M @ C =
+[[10.  1.]
+ [10. -1.]]
+C @ M =
+[[10. 10.]
+ [ 1. -1.]]
+== what a projection loses ==
+P =
+[[0.5 0.5]
+ [0.5 0.5]]
+det P = 0.0, rank 1, P @ P == P: True
+P sends (1, -1) to [0. 0.]: that direction is invisible
+share of the squared spread (about the mean) seen along (1, 1): 0.8504; lost: 0.1496
+== rank of the table ==
+4 measurements: shape (150, 4), rank 4
+plus petal length in mm: shape (150, 5), rank 4 (one column is 10 times another)
+singular values of the 5-column table: [516.6701  29.0811   3.4696   2.1433   0.    ]
+```
+
+What to notice: $\det M = -2$ and both singular values are $\sqrt{2} = 1.4142$, which is the stretch by $\sqrt{2}$ and the flip together; an inverse exists and undoes the map. The projection onto (1, 1) has determinant 0 and rank 1: the direction (1, −1) is sent to zero, and the flowers' spread along it, 0.1496 of the total, cannot be recovered from the projected numbers. And a column that is only a unit change of another (the length in mm) leaves the rank of the table at 4: the fifth singular value is 0.
+
+![Scatter of the 150 centred iris petals with each flower's projection onto the direction (1, 1) in amber and the dropped part drawn as red segments. A bar shows the share of squared spread kept, 0.8504, and lost, 0.1496.](images/projection-loses.svg)
+
+*What a projection keeps: the amber points are all that is left of the grey ones after $P = \mathbf{u}\mathbf{u}^\top$. Differences along the red segments are invisible in the output.*
+
+### Try It: Choose the Matrix and Watch the Plane
+
+Set the four entries yourself, or start from a preset. The lesson matrix $M$ is the first one after the identity.
+
+<!-- play: m2-matrix-map-lab -->
+
+Things to try:
+
+- Load the lesson matrix and read the two columns: where do $\mathbf{e}_1$ and $\mathbf{e}_2$ go? Check that setosa lands on (1.60, 1.20).
+- Choose the projection. The square collapses onto a line, the determinant reads 0 and the smaller singular value reads 0. Move one entry a little: when does the rank go back to 2?
+- Choose the shear. The determinant is 1 (areas are kept) but the singular values are not 1: keeping area is not the same as keeping lengths. Which preset has both singular values equal to 1?
 
 ---
 
@@ -1015,7 +1262,8 @@ accepted after converting: [9.215 3.661 6.653 6.952 9.219]
 2. **Shapes in a pipeline.** A data matrix $X$ has shape `(1000, 3)`. A matrix $M$ of shape `(2, 3)` maps 3 features to 2. Write the NumPy expression that applies $M$ to every sample, and give its shape.
 3. **Change the geometry.** In the program, make the thrust mostly **along** the line of sight: `impulse_lbf = 0.9 * los + 0.1 * across`. What share of the error's size does the Doppler data see now, and what would that have meant for the orbiter's navigators?
 4. **A projection's null space.** Write $P$ for the projection onto the line through (1, 1). Which vectors does it send to zero? What is $P$ applied to (3, 1)?
-5. **Units in a model.** A model's feature is a distance in metres with coefficient 0.002. The feature is changed to kilometres and the model refitted. What is the new coefficient, and what happens to the standardized coefficient?
+5. **Units in a model.** A model's feature is a distance in metres with coefficient 0.002. The feature is changed to kilometres and the model refitted. What is the new coefficient, and what happens to the standardized coefficient?6. **Undo a map.** The lesson matrix $M$ sent one flower to (size, difference) = (6.1, 3.3). Which (length, width) was it? Use the inverse of $M$.
+7. **How much does a direction see?** After centring the 150 petals, what share of the squared spread lies along length alone, along width alone, along (1, 1) and along (1, -1)? Which pairs add to 1, and why?
 
 <details><summary>Answers</summary>
 
@@ -1024,6 +1272,41 @@ accepted after converting: [9.215 3.661 6.653 6.952 9.219]
 3. The Doppler data would see 0.9939 of the error's size: 3.1034 N s along the line of sight per firing and only 0.3448 across. The residuals the navigators noted would have been about nine times larger, and a factor-of-4.45 error that large is hard to leave "informally reported". The report names the geometry ("limited observability", with the thrust "perpendicular to the line-of-sight") as one of two factors that influenced the investigation of the anomaly.
 4. With $\mathbf{u} = (1, 1)/\sqrt{2}$, $P = \mathbf{u}\mathbf{u}^\top = \begin{bmatrix} 0.5 & 0.5 \\ 0.5 & 0.5 \end{bmatrix}$. It sends every multiple of (1, -1) to zero. $P(3, 1) = (2, 2)$.
 5. One kilometre is 1000 metres, so the coefficient becomes $0.002 \times 1000 = 2$ per km: the units matrix is diagonal with $1/1000$ and the coefficient is multiplied by its inverse. Predictions are unchanged, and so is the standardized coefficient, because standardizing divides out the units.
+6. $M^2 = 2I$, so $M^{-1} = \tfrac{1}{2}M$ and $M^{-1}(6.1, 3.3) = (4.7, 1.4)$: the first versicolor, as the program printed (`[4.7 1.4]`).
+7. The program printed 0.8429 along length alone, 0.1571 along width alone, 0.8504 along (1, 1) and 0.1496 along (1, -1). The first two add to 1, and so do the last two: two perpendicular unit directions split the total squared spread between them (Pythagoras, summed over the flowers). Length varies much more than width, so it carries most of the spread, and (1, 1) sees slightly more than length alone because the two grow together.
+
+```python
+"""Answers to the new exercises, on the same irises: undo M, and how much of the spread each direction sees. Data: Fisher's iris, from scikit-learn."""
+import numpy as np
+from sklearn.datasets import load_iris
+
+X = load_iris().data[:, 2:4]
+M = np.array([[1.0, 1.0], [1.0, -1.0]])
+Xc = X - X.mean(axis=0)
+total = (Xc ** 2).sum()
+
+print("== exercise 6: which flower gave size 6.1 and difference 3.3? ==")
+print(f"inverse of M =\n{np.linalg.inv(M)}\nM^-1 @ (6.1, 3.3) = {np.linalg.inv(M) @ np.array([6.1, 3.3])}")
+
+print("== exercise 7: the share of the squared spread each direction sees ==")
+for name, u in (("(1, 0) length only", [1, 0]), ("(0, 1) width only", [0, 1]), ("(1, 1) size", [1, 1]), ("(1, -1) difference", [1, -1])):
+    u = np.array(u, dtype=float)
+    u /= np.linalg.norm(u)
+    print(f"  {name:<20} {((Xc @ u) ** 2).sum() / total:.4f}")
+```
+
+```text
+== exercise 6: which flower gave size 6.1 and difference 3.3? ==
+inverse of M =
+[[ 0.5  0.5]
+ [ 0.5 -0.5]]
+M^-1 @ (6.1, 3.3) = [4.7 1.4]
+== exercise 7: the share of the squared spread each direction sees ==
+  (1, 0) length only   0.8429
+  (0, 1) width only    0.1571
+  (1, 1) size          0.8504
+  (1, -1) difference   0.1496
+```
 
 </details>
 
@@ -1142,11 +1425,52 @@ The mean prediction is a projection of the predictions onto one direction (the a
 
 - [Mars Climate Orbiter Mishap Investigation Board, Phase I Report (NASA, 10 November 1999)](https://llis.nasa.gov/llis_lib/pdf/1009464main1_0641-mr.pdf) — the source of the case study and of every quotation in it.
 - [NIST Special Publication 811, Guide for the Use of the International System of Units](https://www.nist.gov/pml/special-publication-811) — Appendix B.9 gives 1 pound-force = 4.448 222 newtons, the factor the report rounds to 4.45.
+- [UCI Machine Learning Repository: Iris](https://archive.ics.uci.edu/dataset/53/iris) — the 150 flowers of the build-up (Fisher, 1936), with their documentation.
+- [scikit-learn: toy datasets](https://scikit-learn.org/stable/datasets/toy_dataset.html) — how `load_iris` ships the same table.
 - [Deisenroth, Faisal and Ong, *Mathematics for Machine Learning*](https://mml-book.github.io/) — chapter 2 covers vectors, matrices, linear maps, rank and bases, with ML in view; the PDF is free.
 - [Gilbert Strang, MIT 18.06 Linear Algebra (OpenCourseWare)](https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010/) — lectures on the column picture, the four fundamental subspaces and rank.
-- [3Blue1Brown, Essence of Linear Algebra](https://www.3blue1brown.com/topics/linear-algebra) — animations of matrices as transformations of the plane, the picture behind this module's figure.
+- [3Blue1Brown, Essence of Linear Algebra](https://www.3blue1brown.com/topics/linear-algebra) — animations of matrices as transformations of the plane, the picture behind this module's figures.
 - [NumPy: `numpy.matmul`](https://numpy.org/doc/stable/reference/generated/numpy.matmul.html) — the `@` operator's rules for 1-D arrays and stacks of matrices.
+- [NumPy: `numpy.linalg.matrix_rank`](https://numpy.org/doc/stable/reference/generated/numpy.linalg.matrix_rank.html) — rank from the singular values, with the tolerance the lesson relies on.
 - [PyTorch: `torch.nn.Linear`](https://docs.pytorch.org/docs/stable/generated/torch.nn.Linear.html) — a layer as $\mathbf{y} = \mathbf{x}A^\top + \mathbf{b}$ with weight shape `(out_features, in_features)`.
+
+## Cheat Sheet
+
+> [!cheatsheet] Vectors, matrices and linear maps
+> ### The moves
+> - `A @ x` applies `A` to one vector; `A @ B @ x` applies `B` first.
+> - `X @ A.T` applies `A` to every row of a table `X`.
+> - `np.outer(u, u)` with a unit `u` is the projection onto that line.
+> - `np.linalg.det(A)`, `np.linalg.matrix_rank(A)`: area factor and independent directions.
+> - `np.linalg.svd(A, compute_uv=False)`: the singular values, which show how much each direction is stretched.
+> - `np.linalg.solve(A, b)` to solve a system; `inv` only to show an inverse.
+>
+> ### Decide
+> - Samples are rows: write `X @ A.T`, then check one row against `A @ x`.
+> - Several matrices applied to many rows: multiply the matrices first (150 flowers: 608 multiplications instead of 1,200).
+> - Rank below the number of columns: drop or combine the redundant column, or regularize.
+> - A unit change is a diagonal matrix; the coefficients absorb its inverse and the predictions do not move.
+> - A measurement sees only some directions: ask what is in its null space before saying nothing changed.
+>
+> ### Numbers worth remembering
+> - 1 pound-force second = 4.4482 newton seconds; the orbiter's file was low by that factor (ratio 0.2248).
+> - $M$ = [[1, 1], [1, -1]]: determinant -2, both singular values 1.4142.
+> - The projection onto (1, 1) kept 0.8504 of the iris petals' squared spread and lost 0.1496.
+> - 4 iris measurements plus the length in mm: 5 columns, rank 4, fifth singular value 0.
+> - In the orbiter simulation the Doppler data saw 0.1104 of each error's size; the report: closest approach 226 km planned, 57 km estimated afterwards.
+>
+> ### Traps
+> - `X @ A` where `X @ A.T` was meant: no error, wrong numbers.
+> - Reading `A @ B` left to right: `M @ C` and `C @ M` gave (48.4, 45.6) and (61.0, 3.3).
+> - `*` is elementwise, not a matrix product.
+> - `inv` on a nearly singular matrix returns huge numbers instead of raising.
+> - Same shape, different meaning: two vectors of length 768 from different models live in different bases.
+>
+> ### Before you ship
+> - [ ] Units of every input written down and checked where data crosses a team or program.
+> - [ ] Orientation (rows or columns) checked on one example by hand.
+> - [ ] Rank or condition number looked at before inverting or fitting.
+> - [ ] A fixed set of inputs with known outputs runs on every deploy.
 
 ## Next
 
