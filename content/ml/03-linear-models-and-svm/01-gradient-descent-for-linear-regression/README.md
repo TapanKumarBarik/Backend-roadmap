@@ -1355,6 +1355,43 @@ How many features? The normal equations stream: $X^T X$ is a sum over chunks, so
 - [Polyak, "Some methods of speeding up the convergence of iteration methods", *USSR Computational Mathematics and Mathematical Physics* 4(5):1 to 17 (1964)](https://doi.org/10.1016/0041-5553(64)90137-5): the heavy-ball method of the challenge (Crossref-confirmed record).
 - [NIST Statistical Reference Datasets: Longley](https://www.itl.nist.gov/div898/strd/lls/data/Longley.shtml): the data and the certified coefficients of section 3.1. The [statsmodels documentation of the Engel dataset](https://www.statsmodels.org/stable/datasets/generated/engel.html) and the [scikit-learn toy datasets page](https://scikit-learn.org/stable/datasets/toy_dataset.html) describe the Engel and diabetes data (the diabetes data are loaded with `scaled=False` to keep the units they were recorded in).
 
+## Cheat Sheet
+
+> [!cheatsheet] Gradient descent for linear regression
+> ### The moves
+> - Gradient: $\nabla = \tfrac{2}{n}X^T(Xw - y)$; step $w \leftarrow w - \eta\,\nabla$.
+> - The curvature of the loss is constant: $H = \tfrac{2}{n}X^T X$, so one number $L = \lambda_{\max}(H)$ sets the speed limit.
+> - A fixed step is stable below $2/L$ (the largest stable step).
+> - Steps to cut the error a million-fold grow with $\kappa = \lambda_{\max}/\lambda_{\min}$.
+> - Mini-batch (SGD): a cheaper noisy gradient; a constant step leaves a noise ball around the minimum.
+>
+> ### Decide
+> - Subtract the mean and divide by the spread of each column before you walk.
+> - Many rows, memory-bound or streaming data: SGD or mini-batches with a decaying step.
+> - Small, well-conditioned problem: solve it directly (module 00) instead of walking.
+> - A loss that stalls: check $\kappa$ before you touch the step.
+> - Standardising does not remove collinearity: a small $\lambda_{\min}$ stays.
+>
+> ### Numbers worth remembering
+> - Standardised Longley: eigenvalues 0.00075 to 9.2, $\kappa = 12{,}220$, best step 0.2172.
+> - The formula says 84,413 steps for a million-fold cut; the run took 84,158.
+> - After that run the coefficients agree with NIST to 5.0 digits; the exact solution to 12.0.
+> - Raw Longley units: largest curvature $3.46 \times 10^{11}$, so the step must be under $5.8 \times 10^{-12}$.
+> - After 50,000 steps at the safe raw step the intercept is still 0.0 (NIST: $-3{,}482{,}258.6$).
+> - The fit's root mean square error then is 910.6, against 228.6 at the minimum.
+>
+> ### Traps
+> - A step that works on one scaling of the columns diverges on another.
+> - The loss can look finished while the coefficients are still far from the answer.
+> - A constant SGD step never settles on the exact minimum.
+> - "Converged" after a fixed number of steps says nothing about $\kappa$.
+>
+> ### Before you ship
+> - [ ] Standardise the features and keep the same scaling for new data.
+> - [ ] Compute $\lambda_{\max}$ and $\kappa$ and set the step from them.
+> - [ ] Stop on a tolerance on the gradient or the error, not a step count.
+> - [ ] Compare the weights with a direct solve on a sample.
+
 ## Next
 
 Continue to **[Module 02: Polynomial Features and Model Complexity](../02-polynomial-features-and-model-complexity/README.md)**, which gives the line more freedom by adding powers of $x$ as columns, and shows how the conditioning problem of this module returns with them: the columns $x$, $x^2$, $x^3$ are highly correlated, and degree-8 fits are where scaling stops being enough.
