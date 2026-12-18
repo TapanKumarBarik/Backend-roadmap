@@ -1,0 +1,47 @@
+{
+  "title": "Special Integer",
+  "topic": "binary-search-and-sorting",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/02-binary-search-2/README.md",
+  "description": "Find the longest window length K such that no K neighbours of a list of positive numbers add up to more than a limit B: a longer window always adds up to more, so binary search the length.",
+  "related": [
+    {
+      "slug": "binary-search",
+      "why": "The same halving, over the candidate lengths instead of the places of a list."
+    },
+    {
+      "slug": "minimum-size-subarray-sum",
+      "why": "The shortest window with a sum at least a target, also solved with the positive numbers."
+    },
+    {
+      "slug": "sorted-insert-position",
+      "why": "The loop that finds the first yes of a question that turns from no to yes."
+    }
+  ],
+  "statement": "Write `special_integer(nums, b)`. `nums` is a list of **positive** whole numbers. Return the biggest `K` such that **no** window of `K` neighbouring numbers adds up to **more than** `b`. If even a single number is more than `b`, return `0`.\n\n- `1 <= len(nums) <= 10**5`, each number is between `1` and `10**9`, and `b` is between `0` and `10**14`.\n- Do not change `nums`.\n- Trying every length takes up to `n * n / 2` windows. Aim for O(n log n).\n\n**Examples**\n\n```python\nspecial_integer([1, 2, 3, 4, 5], 10)   # 2\nspecial_integer([5, 6, 7], 4)          # 0\nspecial_integer([1, 1, 1], 100)        # 3\n```",
+  "starter": "def special_integer(nums, b):\n    \"\"\"The longest K with no window of K items over b.\"\"\"\n    ...\n",
+  "tests": [
+    "assert special_integer([1, 2, 3, 4, 5], 10) == 2",
+    "assert special_integer([5, 6, 7], 4) == 0, \"even one number is over the limit\"",
+    "assert special_integer([1, 1, 1], 100) == 3, \"every window is allowed\"",
+    "assert special_integer([7], 7) == 1",
+    "assert special_integer([7], 6) == 0",
+    "assert special_integer([1, 2, 3, 4, 5], 15) == 5, \"the whole list adds up to exactly 15\"",
+    "assert special_integer([1, 2, 3, 4, 5], 14) == 4",
+    "assert special_integer([4, 1, 1, 1, 4], 6) == 3, \"4 + 1 + 1 is 6, 1 + 1 + 4 is 6\"",
+    "assert special_integer([10**9] * 3, 3 * 10**9 - 1) == 2",
+    "assert special_integer([10**9] * 3, 3 * 10**9) == 3",
+    "def slow(nums, b):\n    best = 0\n    for k in range(1, len(nums) + 1):\n        if any(sum(nums[i:i + k]) > b for i in range(len(nums) - k + 1)):\n            break\n        best = k\n    return best\nseed = 9\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    values = []\n    for _ in range(1 + seed % 10):\n        seed = (seed * 75 + 74) % 65537\n        values.append(1 + seed % 9)\n    for b in range(0, 41):\n        assert special_integer(values, b) == slow(values, b), f\"{values}, {b}\"",
+    "assert special_integer([1] * 10000, 4321) == 4321, \"ones: K is the limit\"",
+    "assert special_integer([1] * 10000, 10000) == 10000",
+    "assert special_integer([1] * 10000, 9999) == 9999",
+    "n = 10000\ncount_up = list(range(1, n + 1))\nfor b in (5, 10**5, 10**6, 10**7, 6 * 10**7):\n    expected = 0\n    for k in range(1, n + 1):\n        if k * (2 * n - k + 1) // 2 > b:\n            break\n        expected = k\n    assert special_integer(count_up, b) == expected, f\"1 .. {n}, B = {b}\""
+  ],
+  "hints": [
+    "For `[1, 2, 3, 4, 5]` and the limit 10, try K = 1, 2, 3 by hand. What happens to the biggest window sum as K grows?",
+    "Positive numbers: if a window of K is over the limit, what do you know about a window of K + 1 that contains it? So what shape do the answers to \"is some window of K too big?\" have?",
+    "Binary search the length: `lo = 1`, `hi = n + 1`, `while lo < hi`, `hi = mid` when some window of `mid` numbers is over the limit (use prefix sums), otherwise `lo = mid + 1`. Return `lo - 1`."
+  ],
+  "solution": "def special_integer(nums, b):\n    n = len(nums)\n    prefix = [0]\n    for x in nums:\n        prefix.append(prefix[-1] + x)\n\n    def too_big(k):\n        return max(end - start for end, start in zip(prefix[k:], prefix)) > b\n\n    lo, hi = 1, n + 1\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if too_big(mid):\n            hi = mid\n        else:\n            lo = mid + 1\n    return lo - 1\n",
+  "explanation": "**The idea.** All the numbers are **positive**, so a window of `K + 1` numbers always adds up to more than the window of `K` numbers inside it. If some window of length `K` is over the limit, so is a window of every longer length. So the question \"does some window of `K` numbers add up to more than `b`?\" answers **no, no, ..., no, yes, yes, ..., yes** as `K` grows from 1, and the answer to the problem is the length **just before the first yes**.\n\n**The loop.** The candidates are the lengths `1 .. n + 1`, where `n + 1` stands for \"no length is too long\", a yes by definition, so that the answer is `n` in that case. `lo = 1`, `hi = n + 1`, `while lo < hi`: on a yes `hi = mid`, on a no `lo = mid + 1`. The answer is `lo - 1`, which is 0 when even a window of 1 is too big.\n\n**One question.** With prefix sums, `prefix[i]` is the sum of the first `i` numbers, so the window of `k` numbers that ends at place `end` adds up to `prefix[end] - prefix[end - k]`. One pass over the windows gives the biggest, and the question is whether it is over `b`.\n\n**Why positive?** With a negative number a longer window can add up to less, and the answers no longer turn once: the binary search would be wrong. The tests use positive numbers only.\n\n**Checking it.** The tests compare with a slow version that tries every length, for 300 random lists and every limit from 0 to 40, and use lists of 10,000 ones (the answer is the limit) and of the numbers 1 to 10,000, where the biggest window of `K` is the sum of the top `K` numbers.\n\n**Complexity.** About `log2(n)` passes of `n` windows: O(n log n) time and O(n) memory for the prefix sums. Mistakes to avoid: returning `lo` and not `lo - 1`, a `hi` of `n` (a list whose every window is allowed returns `n - 1`), `>=` in place of `>` for the limit, and negative numbers."
+}

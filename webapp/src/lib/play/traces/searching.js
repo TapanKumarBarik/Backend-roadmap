@@ -89,3 +89,78 @@ export function singlePairsRun(values) {
   }
   return { steps, looks, value: values[place], place, scan };
 }
+
+/**
+ * The smallest item of a rotated sorted list of different numbers, by halving (lecture 46): the question "is a[i] <= the last item?" answers no for the first run and yes from the
+ * smallest item on, so the first yes is the rotation point. Every step is the range before the look (`lo`, `hi`), the place looked at (`mid`), its item (`x`), the answer (`yes`)
+ * and the looks so far; the last step is kind 'done' with the place of the smallest item.
+ *
+ * @param {number[]} values
+ */
+export function rotatedRun(values) {
+  const last = values[values.length - 1];
+  const steps = [];
+  let lo = 0;
+  let hi = values.length - 1;
+  let looks = 0;
+  steps.push({ kind: 'start', lo, hi, looks, last });
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    looks++;
+    const x = values[mid];
+    const yes = x <= last;
+    const before = { lo, hi };
+    if (yes) hi = mid;
+    else lo = mid + 1;
+    steps.push({ kind: 'look', ...before, mid, x, yes, looks, last, nextLo: lo, nextHi: hi });
+  }
+  steps.push({ kind: 'done', lo, hi, looks, last, place: lo, value: values[lo] });
+  return { steps, looks, place: lo, value: values[lo] };
+}
+
+/** The questions the answer piece searches (lecture 46): the answer is a number, and the candidates are 0, 1, 2, ... or 1, 2, 3, ... up to a bound. */
+/** @type {Array<'sqrt' | 'magical'>} */
+export const ANSWER_KINDS = ['sqrt', 'magical'];
+
+const gcd = (p, q) => (q === 0 ? p : gcd(q, p % q));
+
+/**
+ * A binary search on the answer, step by step (lecture 46). Each candidate gets a yes/no question that only turns from no to yes as the candidate grows, and the first yes is
+ * found by halving, as in the first place not smaller than a target:
+ *   'sqrt'     params { n }: is x * x bigger than n? The root is the candidate before the first yes. Candidates 0 .. n + 1 (at most 16 are drawn, so n <= 224).
+ *   'magical'  params { a, b, c }: are there at least a numbers up to x divisible by b or c? The a-th such number is the first yes. Candidates 1 .. a * min(b, c).
+ * Every step is the candidates still possible (`lo`, `hi`), the candidate tried (`mid`), a `detail` number (x * x, or how many up to x), and the answer to the question.
+ *
+ * @param {'sqrt' | 'magical'} kind
+ * @param {{ n?: number, a?: number, b?: number, c?: number }} params
+ */
+export function answerRun(kind, params) {
+  const first = kind === 'sqrt' ? 0 : 1;
+  const bound = kind === 'sqrt' ? (params.n ?? 0) + 1 : (params.a ?? 1) * Math.min(params.b ?? 1, params.c ?? 1);
+  /** @param {number} x */
+  const detail = (x) => {
+    if (kind === 'sqrt') return x * x;
+    const b = params.b ?? 1;
+    const c = params.c ?? 1;
+    return Math.floor(x / b) + Math.floor(x / c) - Math.floor(x / ((b * c) / gcd(b, c)));
+  };
+  /** @param {number} x */
+  const yes = (x) => (kind === 'sqrt' ? detail(x) > (params.n ?? 0) : detail(x) >= (params.a ?? 1));
+  const steps = [];
+  let lo = first;
+  let hi = bound;
+  let looks = 0;
+  steps.push({ kind: 'start', lo, hi, looks });
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2); // not a shift: the candidates can pass 2^31
+    looks++;
+    const answer = yes(mid);
+    const before = { lo, hi };
+    if (answer) hi = mid;
+    else lo = mid + 1;
+    steps.push({ kind: 'look', ...before, mid, detail: detail(mid), yes: answer, looks, nextLo: lo, nextHi: hi });
+  }
+  const result = kind === 'sqrt' ? lo - 1 : lo;
+  steps.push({ kind: 'done', lo, hi, looks, result });
+  return { steps, looks, result, first, bound };
+}

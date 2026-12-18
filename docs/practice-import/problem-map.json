@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 549,
-    "exists": 211
+    "todo": 542,
+    "exists": 218
   },
   "problems": [
     {
@@ -1539,8 +1539,8 @@
       "companies": [],
       "description": "Find the Ath positive integer divisible by B or C (binary search with LCM), modulo 1e9+7.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "ath-magical-number",
+      "status": "exists"
     },
     {
       "slug": "b-closest-points-to-origin",
@@ -1622,8 +1622,8 @@
       "companies": [],
       "description": "Find the Kth smallest price without modifying the array (binary search on the answer).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "kthprice",
+      "status": "exists"
     },
     {
       "slug": "matrix-median",
@@ -1635,8 +1635,8 @@
       "companies": [],
       "description": "Find the median of a row-wise sorted matrix with an odd number of elements.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "matrix-median",
+      "status": "exists"
     },
     {
       "slug": "matrix-search",
@@ -1674,8 +1674,8 @@
       "companies": [],
       "description": "Search for a target in a rotated sorted array in O(log n).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "search-in-rotated-sorted-array",
+      "status": "exists"
     },
     {
       "slug": "search-for-a-range",
@@ -1700,8 +1700,8 @@
       "companies": [],
       "description": "Search for a target in a bitonic array (increasing then decreasing).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "search-in-bitonic-array",
+      "status": "exists"
     },
     {
       "slug": "single-element-in-sorted-array",
@@ -1739,8 +1739,8 @@
       "companies": [],
       "description": "Find the maximum window length K such that no subarray of length K has sum greater than B.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "special-integer",
+      "status": "exists"
     },
     {
       "slug": "square-root-of-integer",
@@ -1752,8 +1752,8 @@
       "companies": [],
       "description": "Compute the floor of the square root of an integer using binary search.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "integer-square-root",
+      "status": "exists"
     },
     {
       "slug": "find-sqrt",

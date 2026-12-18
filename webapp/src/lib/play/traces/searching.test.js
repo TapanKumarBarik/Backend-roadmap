@@ -83,3 +83,59 @@ test('the single element is found wherever it stands, for every list of up to 8 
     }
   }
 });
+
+test('the rotated list: the smallest item of [4, 5, 6, 7, 0, 1, 2] is found at place 4 in the looks the lecture prints', async () => {
+  const { rotatedRun } = await import('./searching.js');
+  const run = rotatedRun([4, 5, 6, 7, 0, 1, 2]);
+  assert.equal(run.place, 4);
+  assert.equal(run.value, 0);
+  assert.deepEqual(run.steps.filter((s) => s.kind === 'look').map((s) => [s.mid, s.yes]), [[3, false], [5, true], [4, true]]);
+  assert.equal(rotatedRun([1, 2, 3, 4]).place, 0, 'not rotated: the smallest is first');
+  assert.equal(rotatedRun([9]).place, 0);
+  const big = [];
+  for (let v = 70000; v < 100000; v++) big.push(v);
+  for (let v = 0; v < 70000; v++) big.push(v);
+  const long = rotatedRun(big);
+  assert.equal(long.place, 30000);
+  assert.equal(long.looks, 16);
+  let seed = 3;
+  const next = () => (seed = (seed * 75 + 74) % 65537);
+  for (let round = 0; round < 300; round++) {
+    const set = new Set();
+    const size = 1 + (next() % 9);
+    while (set.size < size) set.add(next() % 40);
+    const sorted = [...set].sort((x, y) => x - y);
+    const cut = next() % sorted.length;
+    const rotated = sorted.slice(cut).concat(sorted.slice(0, cut));
+    assert.equal(rotatedRun(rotated).value, sorted[0], `${rotated}`);
+  }
+});
+
+test('the answer search finds the square root of 50 as 7 and the 5th magical number for 2 and 3 as 8, as the lecture prints', async () => {
+  const { answerRun, ANSWER_KINDS } = await import('./searching.js');
+  assert.equal(ANSWER_KINDS.length, 2);
+  const root = answerRun('sqrt', { n: 50 });
+  assert.equal(root.result, 7);
+  assert.equal(root.looks, 6, 'the lecture: 6 looks for n = 50');
+  assert.equal(answerRun('sqrt', { n: 8 }).looks, 3);
+  assert.equal(answerRun('sqrt', { n: 0 }).looks, 1);
+  assert.equal(answerRun('sqrt', { n: 10 ** 9 }).result, 31622);
+  assert.equal(answerRun('sqrt', { n: 10 ** 9 }).looks, 30);
+  for (let n = 0; n < 3000; n++) assert.equal(answerRun('sqrt', { n }).result, Math.floor(Math.sqrt(n)), `n = ${n}`);
+  const magic = answerRun('magical', { a: 5, b: 2, c: 3 });
+  assert.equal(magic.result, 8);
+  assert.equal(magic.looks, 3);
+  assert.equal(answerRun('magical', { a: 100000, b: 4, c: 6 }).result, 300000);
+  assert.equal(answerRun('magical', { a: 100000, b: 4, c: 6 }).looks, 18);
+  assert.equal(answerRun('magical', { a: 10 ** 9, b: 40000, c: 39999 }).result, 20000000000000);
+  for (let a = 1; a <= 40; a++) {
+    for (let b = 1; b <= 8; b++) {
+      for (let c = 1; c <= 8; c++) {
+        let x = 0;
+        let tally = 0;
+        while (tally < a) { x++; if (x % b === 0 || x % c === 0) tally++; }
+        assert.equal(answerRun('magical', { a, b, c }).result, x, `${a} ${b} ${c}`);
+      }
+    }
+  }
+});

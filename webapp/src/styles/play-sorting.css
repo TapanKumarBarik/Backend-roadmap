@@ -36,3 +36,17 @@
 @media (max-width: 560px) {
   #content .lec-play .cm__row { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* the candidates for an answer, one small box each (lecture 46): a no, a yes, or not known yet */
+#content .lec-play .an__strip { display: flex; gap: 2px; margin: 0; }
+#content .lec-play .an__cell { flex: 1 1 0; min-width: 0; height: 34px; box-sizing: border-box; background: var(--bg-raised); border: 1px solid var(--border-strong); }
+#content .lec-play .an__cell.is-no { background: var(--bg-sunken); border-color: var(--border); opacity: .55; }
+#content .lec-play .an__cell.is-yes { background: var(--area); border-color: var(--area); }
+#content .lec-play .an__cell.is-unknown { background: var(--area-tint); border-color: var(--area); }
+#content .lec-play .an__cell.is-now { background: var(--area-tint); border: 2px solid var(--area); box-shadow: 0 0 0 2px var(--area); }
+#content .lec-play .an__ends { display: flex; justify-content: space-between; margin: 0; font: 600 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .an__swatch { display: inline-block; flex: none; box-sizing: border-box; width: 16px; height: 16px; background: var(--bg-raised); border: 1px solid var(--border-strong); }
+#content .lec-play .an__swatch.is-no { background: var(--bg-sunken); border-color: var(--border); opacity: .55; }
+#content .lec-play .an__swatch.is-yes { background: var(--area); border-color: var(--area); }
+#content .lec-play .an__swatch.is-unknown { background: var(--area-tint); border-color: var(--area); }
+#content .lec-play .an__swatch.is-now { background: var(--area-tint); border: 2px solid var(--area); box-shadow: 0 0 0 2px var(--area); }

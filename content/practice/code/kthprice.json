@@ -1,0 +1,47 @@
+{
+  "title": "KthPrice",
+  "topic": "binary-search-and-sorting",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/02-binary-search-2/README.md",
+  "description": "Find the K-th smallest price of a list that must not be changed, by binary search on the value: the first x such that at least K prices are at most x.",
+  "related": [
+    {
+      "slug": "kth-smallest-element",
+      "why": "The same K-th smallest, without the binary search on the value."
+    },
+    {
+      "slug": "matrix-median",
+      "why": "The same search over the values, with a faster count for a matrix whose rows are sorted."
+    },
+    {
+      "slug": "integer-square-root",
+      "why": "Another binary search on the answer: the candidates are values, not places."
+    }
+  ],
+  "statement": "Write `kth_price(prices, k)`. `prices` is a list of whole numbers, not sorted, that can repeat. Return the **K-th smallest** price (counting from 1, so `k = 1` is the smallest).\n\n- `1 <= k <= len(prices) <= 10**5`, and each price is between `0` and `10**9`.\n- **Do not change** `prices`, and do not copy it.\n- Sorting a copy takes about `n * log2(n)` comparisons and a second list. Aim for O(n log(range)) time with no extra list: search the **values**.\n\n**Examples**\n\n```python\nkth_price([7, 10, 4, 3, 20, 15], 3)   # 7\nkth_price([7, 10, 4, 3, 20, 15], 1)   # 3\nkth_price([7, 10, 4, 3, 20, 15], 6)   # 20\nkth_price([5, 5, 5], 2)               # 5\n```",
+  "starter": "def kth_price(prices, k):\n    \"\"\"The k-th smallest price, with prices unchanged.\"\"\"\n    ...\n",
+  "tests": [
+    "assert kth_price([7, 10, 4, 3, 20, 15], 3) == 7",
+    "assert kth_price([7, 10, 4, 3, 20, 15], 1) == 3",
+    "assert kth_price([7, 10, 4, 3, 20, 15], 6) == 20",
+    "assert kth_price([7, 10, 4, 3, 20, 15], 5) == 15",
+    "assert kth_price([5, 5, 5], 2) == 5",
+    "assert kth_price([9], 1) == 9",
+    "assert kth_price([2, 2, 1, 1, 3], 3) == 2, \"repeated values count each time\"",
+    "assert kth_price([2, 2, 1, 1, 3], 2) == 1",
+    "assert kth_price([0, 10**9, 0, 10**9], 3) == 10**9",
+    "assert kth_price([10**9, 0], 1) == 0",
+    "original = [7, 10, 4, 3, 20, 15, 4, 11]\nbefore = list(original)\nfor k in range(1, len(original) + 1):\n    assert kth_price(original, k) == sorted(before)[k - 1]",
+    "assert original == before, \"prices must not be changed (not sorted in place)\"",
+    "seed = 3\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    values = []\n    for _ in range(1 + seed % 10):\n        seed = (seed * 75 + 74) % 65537\n        values.append(seed % 12)\n    ordered = sorted(values)\n    for k in range(1, len(values) + 1):\n        assert kth_price(values, k) == ordered[k - 1], f\"{values}, {k}\"\nseed = 12345\nbig = []\nfor _ in range(5000):\n    seed = seed * 48271 % 2147483647\n    big.append(seed % 10**9)\nordered = sorted(big)\nfor k in (1, 2, 2500, 4999, 5000):\n    assert kth_price(big, k) == ordered[k - 1], f\"5,000 prices, k = {k}\"",
+    "assert kth_price([7] * 5000, 2345) == 7, \"all equal\"",
+    "assert kth_price(list(range(5000, 0, -1)), 777) == 777, \"a reversed list\""
+  ],
+  "hints": [
+    "For `[7, 10, 4, 3, 20, 15]` and `k = 3`, how many prices are at most 5? At most 7? At most 10? What is the smallest `x` with at least 3 prices at most `x`?",
+    "The count of prices at most `x` never falls as `x` grows. So the answers to \"are there at least `k` of them?\" run no, ..., yes. Where is the K-th smallest price in that run?",
+    "Binary search `x` from `min(prices)` to `max(prices)`: count the prices at most `mid` in one pass; `hi = mid` when the count is at least `k`, otherwise `lo = mid + 1`. Return `lo`."
+  ],
+  "solution": "def kth_price(prices, k):\n    lo, hi = min(prices), max(prices)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        count = 0\n        for p in prices:\n            if p <= mid:\n                count += 1\n        if count >= k:\n            hi = mid\n        else:\n            lo = mid + 1\n    return lo\n",
+  "explanation": "**The idea.** Search the **values**, not the places. How many prices are at most `x`? That count never falls as `x` grows, so \"are there **at least `k`** prices that are at most `x`?\" answers no, ..., no, yes, ..., yes, and the first yes is the K-th smallest price. (The smallest `x` with `k` prices at most `x` is itself a price, or the count could not have just reached `k`; with repeated prices it is still the right one, because the count rises by all the copies at once.)\n\n**The loop.** The candidates run from the smallest price to the biggest, and the biggest is always a yes (all `n >= k` prices are at most it). `lo = min(prices)`, `hi = max(prices)`, `while lo < hi`: count the prices at most `mid` in one pass; `hi = mid` when the count is at least `k`, otherwise `lo = mid + 1`.\n\n**Why not sort?** Sorting a copy is about `n * log2(n)` comparisons and a second list. The value search is about 30 passes over a list of prices up to `10**9`, which is **more** looks than sorting, but it needs no copy and never changes the list. It is the same search as the median of a matrix, where a faster count makes it win.\n\n**Checking it.** The tests compare with the sorted list for every `k`, check that the list is unchanged, try 300 random lists with repeats, and use lists of 5,000 prices (random, all equal, reversed).\n\n**Complexity.** O(n log(range)) time and O(1) extra memory. Mistakes to avoid: `count > k` (the answer is one value too late), a `hi` of `max(prices) - 1` (the biggest price as the answer is never reached), `p < mid` in the count, and sorting `prices` in place."
+}

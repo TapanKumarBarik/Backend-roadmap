@@ -1411,6 +1411,36 @@ test('lecture 45: 23 is found in three looks (places 4, 7 and 5), the first plac
   await context.close();
 });
 
+test('lecture 46: the square root of 50 is 7 after six looks (the first yes is 8), the 6th number divisible by 2 or 3 is 9, and the smallest item of [4, 5, 6, 7, 0, 1, 2] is at place 4', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const answer = await piece(page, 'answer-halving');
+  assert.match(await caption(answer), /52 candidates for the answer, 0 to 51\. For each one: is x × x bigger than 50\?/);
+  assert.equal(await answer.locator('.an__cell').count(), 52);
+  await next(answer);
+  assert.match(await caption(answer), /Try 25: 25 × 25 = 625\. That is bigger than 50 \(yes\), so the first yes is at 25 or before it\. hi moves to 25\./);
+  await next(answer);
+  await next(answer);
+  assert.match(await caption(answer), /Try 6: 6 × 6 = 36\. That is not bigger than 50 \(no\), so the first yes is after 6\. lo moves to 7\./);
+  assert.match(await finish(page, answer), /lo and hi meet at 8: the first candidate whose square is bigger than 50\. The square root, rounded down, is the candidate before it: 7\. 6 looks, where counting up from 0 takes 7 steps\./);
+  assert.equal(await answer.locator('.an__cell.is-yes').count(), 44, 'the candidates 8 to 51 are a known yes');
+  await answer.getByRole('button', { name: '6th number divisible by 2 or 3' }).click();
+  assert.equal(await answer.locator('.an__cell').count(), 12, 'the candidates 1 to 12');
+  assert.match(await finish(page, answer), /lo and hi meet at 9: the 6th number divisible by 2 or 3\. \d looks, where counting up from 1 takes 9 steps\./);
+
+  const rotated = await piece(page, 'rotated-halving');
+  assert.deepEqual(await rotated.locator('.ar__v').allInnerTexts(), ['4', '5', '6', '7', '0', '1', '2']);
+  assert.match(await caption(rotated), /The last item is 2\. Ask of each item: is it at most 2\?/);
+  await next(rotated);
+  assert.match(await caption(rotated), /Look at place 3: 7 is bigger than 2 \(no\), so it is in the first run and the smallest item is after it\. lo moves to 4\./);
+  assert.match(await finish(page, rotated), /lo and hi meet at place 4: the smallest item is 0\. 3 looks\. The sorted list starts there: its place k is the item at \(4 \+ k\) mod 7\./);
+  await rotated.getByRole('button', { name: 'Not rotated' }).click();
+  assert.match(await finish(page, rotated), /the smallest item is 1\./);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

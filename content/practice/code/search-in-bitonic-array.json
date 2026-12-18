@@ -1,0 +1,56 @@
+{
+  "title": "Search in Bitonic Array!",
+  "topic": "binary-search-and-sorting",
+  "difficulty": "beginner",
+  "module": "sde-program/05-advanced-dsa-2/02-binary-search-2/README.md",
+  "description": "Find a target in a list of different numbers that rises to one top and then falls, in O(log n): find the top, then binary search each side.",
+  "related": [
+    {
+      "slug": "find-a-peak-element",
+      "why": "The first step: the top of a bitonic list is its peak."
+    },
+    {
+      "slug": "search-in-rotated-sorted-array",
+      "why": "Another list that is sorted in two pieces, searched in O(log n)."
+    },
+    {
+      "slug": "binary-search",
+      "why": "The search used on each side."
+    }
+  ],
+  "statement": "A list of **different** numbers is **bitonic** if it rises to a top and then falls: there is a place `p` with `nums[0] < nums[1] < ... < nums[p] > nums[p + 1] > ... > nums[-1]`. A list that only rises, or only falls, is bitonic too. Write `search_in_bitonic(nums, target)`, which returns the place of `target`, or `-1` if it is not in the list.\n\n- `1 <= len(nums) <= 10**5` and each number is between `-10**9` and `10**9`. All the numbers are different.\n- Do not change `nums`.\n- Reading from the left takes up to 100,000 looks. Aim for O(log n).\n\n**Examples**\n\n```python\nsearch_in_bitonic([1, 3, 8, 12, 4, 2], 4)   # 4\nsearch_in_bitonic([1, 3, 8, 12, 4, 2], 8)   # 2\nsearch_in_bitonic([1, 3, 8, 12, 4, 2], 5)   # -1\n```",
+  "starter": "def search_in_bitonic(nums, target):\n    \"\"\"The place of target in the bitonic list, or -1.\"\"\"\n    ...\n",
+  "tests": [
+    "assert search_in_bitonic([1, 3, 8, 12, 4, 2], 4) == 4",
+    "assert search_in_bitonic([1, 3, 8, 12, 4, 2], 8) == 2",
+    "assert search_in_bitonic([1, 3, 8, 12, 4, 2], 5) == -1",
+    "assert search_in_bitonic([1, 3, 8, 12, 4, 2], 12) == 3, \"the top\"",
+    "assert search_in_bitonic([1, 3, 8, 12, 4, 2], 1) == 0, \"the first item\"",
+    "assert search_in_bitonic([1, 3, 8, 12, 4, 2], 2) == 5, \"the last item\"",
+    "assert search_in_bitonic([1, 2, 3, 4, 5], 4) == 3, \"only rising\"",
+    "assert search_in_bitonic([1, 2, 3, 4, 5], 9) == -1",
+    "assert search_in_bitonic([5, 4, 3, 2, 1], 2) == 3, \"only falling\"",
+    "assert search_in_bitonic([5, 4, 3, 2, 1], 0) == -1",
+    "assert search_in_bitonic([7], 7) == 0",
+    "assert search_in_bitonic([7], 8) == -1",
+    "assert search_in_bitonic([3, 9], 9) == 1",
+    "assert search_in_bitonic([9, 3], 3) == 1",
+    "assert search_in_bitonic([-10**9, 10**9, -5], -5) == 2",
+    "assert search_in_bitonic([-10**9, 10**9, -5], 10**9) == 1",
+    "seed = 7\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    values = []\n    while len(values) < 1 + seed % 9:\n        seed = (seed * 75 + 74) % 65537\n        if seed % 40 not in values:\n            values.append(seed % 40)\n    values.sort()\n    top = values.pop()\n    left, right = [], []\n    for v in values:\n        seed = (seed * 75 + 74) % 65537\n        (left if seed % 2 else right).append(v)\n    bitonic = left + [top] + right[::-1]\n    for target in range(-1, 41):\n        expected = bitonic.index(target) if target in bitonic else -1\n        assert search_in_bitonic(bitonic, target) == expected, f\"{bitonic}, {target}\"\nbig = list(range(0, 100000, 2)) + list(range(99999, 0, -2))",
+    "assert len(big) == 100000",
+    "for target in (0, 100, 99998, 99999, 99997, 1, 3, 50001, 100000, -1):\n    expected = big.index(target) if target in big else -1\n    assert search_in_bitonic(big, target) == expected, f\"target {target}\"\nrising = list(range(100000))",
+    "assert search_in_bitonic(rising, 77777) == 77777",
+    "assert search_in_bitonic(rising, 100000) == -1",
+    "falling = list(range(100000, 0, -1))",
+    "assert search_in_bitonic(falling, 3) == 99997",
+    "assert search_in_bitonic(falling, 0) == -1"
+  ],
+  "hints": [
+    "In `[1, 3, 8, 12, 4, 2]` which places are sorted rising, and which falling? Where is the top?",
+    "Find the top with the peak search: compare `nums[mid]` with `nums[mid + 1]`. Then each side is a sorted list. What changes in the binary search of the falling side?",
+    "Search `0 .. top` as a rising list and, if the target is not there, `top + 1 .. n - 1` with the comparison turned round (a middle item smaller than the target means go left). Return `-1` if neither finds it."
+  ],
+  "solution": "def search_in_bitonic(nums, target):\n    n = len(nums)\n    lo, hi = 0, n - 1\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if nums[mid] < nums[mid + 1]:\n            lo = mid + 1\n        else:\n            hi = mid\n    top = lo\n    for start, end, rising in ((0, top, True), (top + 1, n - 1, False)):\n        lo, hi = start, end\n        while lo <= hi:\n            mid = (lo + hi) // 2\n            if nums[mid] == target:\n                return mid\n            if (nums[mid] < target) == rising:\n                lo = mid + 1\n            else:\n                hi = mid - 1\n    return -1\n",
+  "explanation": "**The idea.** The list is two sorted pieces: the places up to the top rise, and the places after it fall. So find the top, then binary search each piece.\n\n**The top.** It is the peak search: compare `nums[mid]` with `nums[mid + 1]`. If the middle is smaller, the list is still rising there, so the top is to the right (`lo = mid + 1`); otherwise the top is at the middle or to its left (`hi = mid`). The numbers are different, so there is only one top, and the loop ends on it.\n\n**The two searches.** The rising piece is `0 .. top` and the falling piece is `top + 1 .. n - 1`. Both use the plain binary search; on the falling piece the comparison is **turned round**, because a middle item smaller than the target now means the target is to the **left**. The flag `rising` does it: `(nums[mid] < target) == rising` means go right. The falling search only runs if the target was not in the rising piece, and it is empty when the top is the last place.\n\n**Checking it.** The tests compare with `index` for 300 random bitonic lists (the top at the start, in the middle and at the end) and every target from -1 to 40, and use a list of 100,000 numbers (the even numbers up, then the odd numbers down), a list that only rises and one that only falls.\n\n**Complexity.** Three searches of O(log n): O(log n) time and O(1) memory, about 49 looks for 100,000 numbers against 100,000 for a scan. Mistakes to avoid: searching the falling piece as if it rose, leaving the top out of the rising piece (the target may be the top), and using `<=` where the numbers are different."
+}

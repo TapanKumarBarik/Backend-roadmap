@@ -1,5 +1,8 @@
 // The words of the pieces about sorting (lecture 17). Kept apart from the other groups so that the first piece a reader opens loads only the words of its own group.
 
+/** 1st, 2nd, 3rd, 4th, ... 11th, 12th, 13th, ... 21st: the number with the ending an English reader expects. */
+const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10 > 3 ? 0 : n % 10]}`;
+
 export const PLAY_SORTING = {
   // the three simple sorts, counted
   lab: {
@@ -235,5 +238,50 @@ export const PLAY_SORTING = {
       ? `Pair ${s.mid} is places ${2 * s.mid} and ${2 * s.mid + 1}: ${s.a} and ${s.b} match. Every pair up to here is in step, so the single item is after this pair. lo moves to ${s.mid + 1}.`
       : `Pair ${s.mid} is places ${2 * s.mid} and ${2 * s.mid + 1}: ${s.a} and ${s.b} differ. The pairs have slipped by one place, so the single item is in this pair or before it. hi moves to ${s.mid}.`),
     done: (s) => `lo and hi meet at pair ${s.lo}: its first item, ${s.value} at place ${s.place}, is the single one. ${s.looks} look${s.looks === 1 ? '' : 's'}; reading the pairs from the left takes ${s.scan}.`
+  },
+
+  // the smallest item of a rotated sorted list (lecture 46)
+  rotated: {
+    presets: [
+      { label: 'Cut at place 4', values: [4, 5, 6, 7, 0, 1, 2] },
+      { label: 'Cut at place 6', values: [3, 4, 5, 6, 7, 8, 1, 2] },
+      { label: 'Not rotated', values: [1, 2, 3, 4, 5, 6, 7] }
+    ],
+    chooseList: 'The rotated list',
+    unit: 'Look',
+    row: 'The rotated sorted list',
+    meters: { looks: 'looks', left: 'places in range' },
+    zones: { range: 'still possible', now: 'looked at', out: 'thrown away' },
+    start: (n, last) => `${n} items: a sorted list that was cut at some place, with the two parts swapped. The last item is ${last}. Ask of each item: is it at most ${last}? The answers run no, no, ..., yes, yes, ..., yes, and the first yes is the smallest item.`,
+    look: (s) => (s.yes
+      ? `Look at place ${s.mid}: ${s.x} is at most ${s.last} (yes), so the smallest item is at ${s.mid} or before it. hi moves to ${s.mid}.`
+      : `Look at place ${s.mid}: ${s.x} is bigger than ${s.last} (no), so it is in the first run and the smallest item is after it. lo moves to ${s.mid + 1}.`),
+    done: (s, n) => `lo and hi meet at place ${s.place}: the smallest item is ${s.value}. ${s.looks} look${s.looks === 1 ? '' : 's'}. The sorted list starts there: its place k is the item at (${s.place} + k) mod ${n}.`
+  },
+
+  // binary search on the answer (lecture 46)
+  answer: {
+    presets: [
+      { label: 'Square root of 50', kind: 'sqrt', params: { n: 50 } },
+      { label: 'Square root of 30', kind: 'sqrt', params: { n: 30 } },
+      { label: '6th number divisible by 2 or 3', kind: 'magical', params: { a: 6, b: 2, c: 3 } },
+      { label: '10th number divisible by 3 or 5', kind: 'magical', params: { a: 10, b: 3, c: 5 } }
+    ],
+    chooseProblem: 'The problem',
+    unit: 'Look',
+    row: 'The candidates for the answer',
+    meters: { looks: 'looks', left: 'candidates unknown' },
+    zones: { no: 'no (too small)', yes: 'yes', unknown: 'not known yet', now: 'tried now' },
+    question: (kind, p) => (kind === 'sqrt' ? `is x × x bigger than ${p.n}?` : `are there at least ${p.a} numbers up to x that ${p.b} or ${p.c} divides?`),
+    start: (s) => `${s.count} candidates for the answer, ${s.first} to ${s.bound}. For each one: ${s.question} The answers run no, ..., no, yes, ..., yes as the candidate grows, so the first yes is found by halving. The last candidate, ${s.bound}, is a yes.`,
+    look: (s) => {
+      if (s.problem === 'sqrt') {
+        return `Try ${s.mid}: ${s.mid} × ${s.mid} = ${s.detail}. ${s.yes ? `That is bigger than ${s.params.n} (yes), so the first yes is at ${s.mid} or before it. hi moves to ${s.mid}.` : `That is not bigger than ${s.params.n} (no), so the first yes is after ${s.mid}. lo moves to ${s.mid + 1}.`}`;
+      }
+      return `Try ${s.mid}: ${s.detail} number${s.detail === 1 ? '' : 's'} up to ${s.mid} ${s.detail === 1 ? 'is' : 'are'} divisible by ${s.params.b} or ${s.params.c}. ${s.yes ? `At least ${s.params.a} (yes), so the first yes is at ${s.mid} or before it. hi moves to ${s.mid}.` : `Fewer than ${s.params.a} (no), so the first yes is after ${s.mid}. lo moves to ${s.mid + 1}.`}`;
+    },
+    done: (s) => (s.problem === 'sqrt'
+      ? `lo and hi meet at ${s.lo}: the first candidate whose square is bigger than ${s.params.n}. The square root, rounded down, is the candidate before it: ${s.result}. ${s.looks} look${s.looks === 1 ? '' : 's'}, where counting up from 0 takes ${s.result} steps.`
+      : `lo and hi meet at ${s.lo}: the ${ordinal(s.params.a)} number divisible by ${s.params.b} or ${s.params.c}. ${s.looks} look${s.looks === 1 ? '' : 's'}, where counting up from 1 takes ${s.result} steps.`)
   }
 };

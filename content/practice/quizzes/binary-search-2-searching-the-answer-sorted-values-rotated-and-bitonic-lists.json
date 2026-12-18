@@ -1,0 +1,441 @@
+{
+  "title": "Binary Search 2: searching the answer, sorted values, rotated and bitonic lists",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/05-advanced-dsa-2/02-binary-search-2/README.md",
+  "description": "Binary search on the answer: a yes/no question that turns once, the first yes by halving, with hi starting at a candidate that is surely a yes; the integer square root; the A-th number divisible by B or C by inclusion and exclusion; the longest window under a limit for positive numbers; the K-th smallest value and the median of a matrix with sorted rows searched by value; and the rotated and bitonic lists.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which problem is a binary search on the answer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Find a value in a sorted list"
+        },
+        {
+          "id": "b",
+          "text": "Sort a list of numbers"
+        },
+        {
+          "id": "c",
+          "text": "The biggest K such that a test that gets harder as K grows still passes"
+        },
+        {
+          "id": "d",
+          "text": "Reverse a list"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The answer is a number, and a yes/no question about it (does the test pass for K?) turns once as K grows, so the first failure is found by halving over K."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many looks does the search for the square root of 10^9 take, with the candidates 0 to 10^9 + 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "31,622"
+        },
+        {
+          "id": "b",
+          "text": "30"
+        },
+        {
+          "id": "c",
+          "text": "1,000"
+        },
+        {
+          "id": "d",
+          "text": "500,000"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The range halves with every look: about log2(10^9) = 30 looks. Counting up from 0 takes 31,622 steps."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The square root search starts with hi = n + 1 and not hi = n. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The last candidate must be a yes: for n = 1 the candidate 1 is a no, and a search that cannot return it gives 0"
+        },
+        {
+          "id": "b",
+          "text": "It makes the loop faster"
+        },
+        {
+          "id": "c",
+          "text": "It avoids a division by zero"
+        },
+        {
+          "id": "d",
+          "text": "mid would otherwise be negative"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With n = 1 and hi = 1, mid = 0 is a no, lo becomes 1 and the answer lo - 1 = 0 is wrong. With hi = 2 the candidate 2 is a yes, and the search returns 1."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "The square root search asks \"is x * x bigger than n?\". What goes wrong if it asks \"is x * x at most n?\" instead?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing: it is the same loop"
+        },
+        {
+          "id": "b",
+          "text": "It cannot find a square root"
+        },
+        {
+          "id": "c",
+          "text": "It gives the square root rounded up"
+        },
+        {
+          "id": "d",
+          "text": "The answers run yes, ..., no, and the answer is the last yes: the loop needs a rounded-up middle and is easy to get wrong by one"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Both questions turn once, but a loop for the first yes is the one used for every other problem. Ask so that the answers run no, then yes."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How many numbers up to 30 are divisible by 4 or by 6?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10"
+        },
+        {
+          "id": "b",
+          "text": "12"
+        },
+        {
+          "id": "c",
+          "text": "7"
+        },
+        {
+          "id": "d",
+          "text": "5"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "30 // 4 = 7 multiples of 4 and 30 // 6 = 5 multiples of 6, minus the multiples of lcm(4, 6) = 12, which are 12 and 24: 7 + 5 - 2 = 10."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the count x // B + x // C - x // lcm(B, C), why is x // lcm subtracted?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The lcm is always 1"
+        },
+        {
+          "id": "b",
+          "text": "A number divisible by both is a multiple of the lcm, and it was counted once for B and once for C"
+        },
+        {
+          "id": "c",
+          "text": "To keep the count under A"
+        },
+        {
+          "id": "d",
+          "text": "It is the modulus"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The multiples of B plus the multiples of C count the multiples of both twice. This is inclusion and exclusion: |B or C| = |B| + |C| - |both|."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "The Ath Magical Number asks for the answer modulo 10^9 + 7. Where is the modulus taken?",
+      "options": [
+        {
+          "id": "a",
+          "text": "On every candidate inside the search"
+        },
+        {
+          "id": "b",
+          "text": "On A before the search"
+        },
+        {
+          "id": "c",
+          "text": "Only on the answer, after the search"
+        },
+        {
+          "id": "d",
+          "text": "On B and C before the search"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The search compares true values, up to about 4 * 10^13: a modulus inside would break the order of the candidates, and the question would stop turning once."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does Special Integer need the numbers to be positive?",
+      "options": [
+        {
+          "id": "a",
+          "text": "So that the prefix sums fit"
+        },
+        {
+          "id": "b",
+          "text": "So that a longer window never adds up to less, and \"does some window of K go over B?\" answers no, ..., yes"
+        },
+        {
+          "id": "c",
+          "text": "To avoid zero windows"
+        },
+        {
+          "id": "d",
+          "text": "It does not need it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With a negative number a longer window can add up to less than the window inside it, and the answers no longer turn once."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the answer of Special Integer for [1, 2, 3, 4, 5] and B = 10?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "5"
+        },
+        {
+          "id": "d",
+          "text": "2: the windows of 3 add up to 6, 9 and 12"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "K = 3 has the window 3 + 4 + 5 = 12 over 10; K = 2 has windows 3, 5, 7 and 9, none over 10."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "KthPrice by searching the values takes 30 passes for 50,000 prices below 10^9. What does it gain over sorting a copy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is much faster in time"
+        },
+        {
+          "id": "b",
+          "text": "It needs no copy and never changes the list; it is not fewer looks"
+        },
+        {
+          "id": "c",
+          "text": "It also sorts the list"
+        },
+        {
+          "id": "d",
+          "text": "It finds every price at once"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "30 passes of 50,000 prices are 1,500,000 looks, more than the 780,482 comparisons of a sort. The gain is O(1) extra memory and an untouched list."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the 5th smallest price in [7, 10, 4, 3, 20, 15]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "15"
+        },
+        {
+          "id": "b",
+          "text": "10"
+        },
+        {
+          "id": "c",
+          "text": "20"
+        },
+        {
+          "id": "d",
+          "text": "7"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Sorted: 3, 4, 7, 10, 15, 20."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In a matrix with sorted rows, how many numbers of the row [2, 6, 9] are at most 4, and how is that counted?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2: the places 0 and 1"
+        },
+        {
+          "id": "b",
+          "text": "0: no number is at most 4"
+        },
+        {
+          "id": "c",
+          "text": "3: the whole row"
+        },
+        {
+          "id": "d",
+          "text": "1: the first place bigger than 4 is place 1, found by a halving"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The place of the first number bigger than 4 is also the count of numbers at most 4. The row is never read in full."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Matrix Median uses that every row is sorted. What does it do with the columns?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It halves over them too"
+        },
+        {
+          "id": "b",
+          "text": "Nothing: they are not sorted, and the search does not need them"
+        },
+        {
+          "id": "c",
+          "text": "It sorts them first"
+        },
+        {
+          "id": "d",
+          "text": "It reads the middle column"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The count per row uses only the rows. The same search works if the columns are in any order."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the rotated list [3, 4, 5, 6, 7, 8, 1, 2], where does \"is it at most the last item?\" turn from no to yes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At place 0"
+        },
+        {
+          "id": "b",
+          "text": "At place 5"
+        },
+        {
+          "id": "c",
+          "text": "At place 6, the 1, the smallest item"
+        },
+        {
+          "id": "d",
+          "text": "At place 7"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The last item is 2: only 1 and 2 answer yes, so the answers are six noes and then two yeses."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why does the search of a rotated list need different numbers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Repeats make the list sorted"
+        },
+        {
+          "id": "b",
+          "text": "Repeats overflow the search"
+        },
+        {
+          "id": "c",
+          "text": "It does not need it"
+        },
+        {
+          "id": "d",
+          "text": "With repeats, as in [2, 2, 2, 0, 2], the last item no longer tells which run an item belongs to"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Every item of [2, 2, 2, 0, 2] is at most the last item, 2, so the question answers yes for the first runs too and cannot find the cut. The worst case becomes O(n)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In a bitonic list, how is the falling part searched?",
+      "options": [
+        {
+          "id": "a",
+          "text": "With the same binary search, with the comparison turned round: a middle item bigger than the target means go right"
+        },
+        {
+          "id": "b",
+          "text": "It is not searched"
+        },
+        {
+          "id": "c",
+          "text": "By a scan"
+        },
+        {
+          "id": "d",
+          "text": "With a binary search for a smaller target"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "On the falling part the items get smaller to the right, so a middle item bigger than the target means the target is to the right."
+    }
+  ]
+}

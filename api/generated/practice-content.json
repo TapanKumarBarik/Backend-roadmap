@@ -18290,6 +18290,447 @@
     }
    ]
   },
+  "binary-search-2-searching-the-answer-sorted-values-rotated-and-bitonic-lists": {
+   "title": "Binary Search 2: searching the answer, sorted values, rotated and bitonic lists",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/05-advanced-dsa-2/02-binary-search-2/README.md",
+   "description": "Binary search on the answer: a yes/no question that turns once, the first yes by halving, with hi starting at a candidate that is surely a yes; the integer square root; the A-th number divisible by B or C by inclusion and exclusion; the longest window under a limit for positive numbers; the K-th smallest value and the median of a matrix with sorted rows searched by value; and the rotated and bitonic lists.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Which problem is a binary search on the answer?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Find a value in a sorted list"
+      },
+      {
+       "id": "b",
+       "text": "Sort a list of numbers"
+      },
+      {
+       "id": "c",
+       "text": "The biggest K such that a test that gets harder as K grows still passes"
+      },
+      {
+       "id": "d",
+       "text": "Reverse a list"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The answer is a number, and a yes/no question about it (does the test pass for K?) turns once as K grows, so the first failure is found by halving over K."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "How many looks does the search for the square root of 10^9 take, with the candidates 0 to 10^9 + 1?",
+     "options": [
+      {
+       "id": "a",
+       "text": "31,622"
+      },
+      {
+       "id": "b",
+       "text": "30"
+      },
+      {
+       "id": "c",
+       "text": "1,000"
+      },
+      {
+       "id": "d",
+       "text": "500,000"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The range halves with every look: about log2(10^9) = 30 looks. Counting up from 0 takes 31,622 steps."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "The square root search starts with hi = n + 1 and not hi = n. Why?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The last candidate must be a yes: for n = 1 the candidate 1 is a no, and a search that cannot return it gives 0"
+      },
+      {
+       "id": "b",
+       "text": "It makes the loop faster"
+      },
+      {
+       "id": "c",
+       "text": "It avoids a division by zero"
+      },
+      {
+       "id": "d",
+       "text": "mid would otherwise be negative"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "With n = 1 and hi = 1, mid = 0 is a no, lo becomes 1 and the answer lo - 1 = 0 is wrong. With hi = 2 the candidate 2 is a yes, and the search returns 1."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "The square root search asks \"is x * x bigger than n?\". What goes wrong if it asks \"is x * x at most n?\" instead?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Nothing: it is the same loop"
+      },
+      {
+       "id": "b",
+       "text": "It cannot find a square root"
+      },
+      {
+       "id": "c",
+       "text": "It gives the square root rounded up"
+      },
+      {
+       "id": "d",
+       "text": "The answers run yes, ..., no, and the answer is the last yes: the loop needs a rounded-up middle and is easy to get wrong by one"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Both questions turn once, but a loop for the first yes is the one used for every other problem. Ask so that the answers run no, then yes."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "How many numbers up to 30 are divisible by 4 or by 6?",
+     "options": [
+      {
+       "id": "a",
+       "text": "10"
+      },
+      {
+       "id": "b",
+       "text": "12"
+      },
+      {
+       "id": "c",
+       "text": "7"
+      },
+      {
+       "id": "d",
+       "text": "5"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "30 // 4 = 7 multiples of 4 and 30 // 6 = 5 multiples of 6, minus the multiples of lcm(4, 6) = 12, which are 12 and 24: 7 + 5 - 2 = 10."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "In the count x // B + x // C - x // lcm(B, C), why is x // lcm subtracted?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The lcm is always 1"
+      },
+      {
+       "id": "b",
+       "text": "A number divisible by both is a multiple of the lcm, and it was counted once for B and once for C"
+      },
+      {
+       "id": "c",
+       "text": "To keep the count under A"
+      },
+      {
+       "id": "d",
+       "text": "It is the modulus"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The multiples of B plus the multiples of C count the multiples of both twice. This is inclusion and exclusion: |B or C| = |B| + |C| - |both|."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "The Ath Magical Number asks for the answer modulo 10^9 + 7. Where is the modulus taken?",
+     "options": [
+      {
+       "id": "a",
+       "text": "On every candidate inside the search"
+      },
+      {
+       "id": "b",
+       "text": "On A before the search"
+      },
+      {
+       "id": "c",
+       "text": "Only on the answer, after the search"
+      },
+      {
+       "id": "d",
+       "text": "On B and C before the search"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The search compares true values, up to about 4 * 10^13: a modulus inside would break the order of the candidates, and the question would stop turning once."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why does Special Integer need the numbers to be positive?",
+     "options": [
+      {
+       "id": "a",
+       "text": "So that the prefix sums fit"
+      },
+      {
+       "id": "b",
+       "text": "So that a longer window never adds up to less, and \"does some window of K go over B?\" answers no, ..., yes"
+      },
+      {
+       "id": "c",
+       "text": "To avoid zero windows"
+      },
+      {
+       "id": "d",
+       "text": "It does not need it"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "With a negative number a longer window can add up to less than the window inside it, and the answers no longer turn once."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is the answer of Special Integer for [1, 2, 3, 4, 5] and B = 10?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "5"
+      },
+      {
+       "id": "d",
+       "text": "2: the windows of 3 add up to 6, 9 and 12"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "K = 3 has the window 3 + 4 + 5 = 12 over 10; K = 2 has windows 3, 5, 7 and 9, none over 10."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "KthPrice by searching the values takes 30 passes for 50,000 prices below 10^9. What does it gain over sorting a copy?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is much faster in time"
+      },
+      {
+       "id": "b",
+       "text": "It needs no copy and never changes the list; it is not fewer looks"
+      },
+      {
+       "id": "c",
+       "text": "It also sorts the list"
+      },
+      {
+       "id": "d",
+       "text": "It finds every price at once"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "30 passes of 50,000 prices are 1,500,000 looks, more than the 780,482 comparisons of a sort. The gain is O(1) extra memory and an untouched list."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What is the 5th smallest price in [7, 10, 4, 3, 20, 15]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "15"
+      },
+      {
+       "id": "b",
+       "text": "10"
+      },
+      {
+       "id": "c",
+       "text": "20"
+      },
+      {
+       "id": "d",
+       "text": "7"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Sorted: 3, 4, 7, 10, 15, 20."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "In a matrix with sorted rows, how many numbers of the row [2, 6, 9] are at most 4, and how is that counted?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2: the places 0 and 1"
+      },
+      {
+       "id": "b",
+       "text": "0: no number is at most 4"
+      },
+      {
+       "id": "c",
+       "text": "3: the whole row"
+      },
+      {
+       "id": "d",
+       "text": "1: the first place bigger than 4 is place 1, found by a halving"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The place of the first number bigger than 4 is also the count of numbers at most 4. The row is never read in full."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Matrix Median uses that every row is sorted. What does it do with the columns?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It halves over them too"
+      },
+      {
+       "id": "b",
+       "text": "Nothing: they are not sorted, and the search does not need them"
+      },
+      {
+       "id": "c",
+       "text": "It sorts them first"
+      },
+      {
+       "id": "d",
+       "text": "It reads the middle column"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The count per row uses only the rows. The same search works if the columns are in any order."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "In the rotated list [3, 4, 5, 6, 7, 8, 1, 2], where does \"is it at most the last item?\" turn from no to yes?",
+     "options": [
+      {
+       "id": "a",
+       "text": "At place 0"
+      },
+      {
+       "id": "b",
+       "text": "At place 5"
+      },
+      {
+       "id": "c",
+       "text": "At place 6, the 1, the smallest item"
+      },
+      {
+       "id": "d",
+       "text": "At place 7"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The last item is 2: only 1 and 2 answer yes, so the answers are six noes and then two yeses."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Why does the search of a rotated list need different numbers?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Repeats make the list sorted"
+      },
+      {
+       "id": "b",
+       "text": "Repeats overflow the search"
+      },
+      {
+       "id": "c",
+       "text": "It does not need it"
+      },
+      {
+       "id": "d",
+       "text": "With repeats, as in [2, 2, 2, 0, 2], the last item no longer tells which run an item belongs to"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Every item of [2, 2, 2, 0, 2] is at most the last item, 2, so the question answers yes for the first runs too and cannot find the cut. The worst case becomes O(n)."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "In a bitonic list, how is the falling part searched?",
+     "options": [
+      {
+       "id": "a",
+       "text": "With the same binary search, with the comparison turned round: a middle item bigger than the target means go right"
+      },
+      {
+       "id": "b",
+       "text": "It is not searched"
+      },
+      {
+       "id": "c",
+       "text": "By a scan"
+      },
+      {
+       "id": "d",
+       "text": "With a binary search for a smaller target"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "On the falling part the items get smaller to the right, so a middle item bigger than the target means the target is to the right."
+    }
+   ]
+  },
   "bit-tricks-and-xor-problems": {
    "title": "Bit tricks and XOR problems",
    "topic": "algorithms",
@@ -173855,6 +174296,54 @@
    "solution": "def at_least_two_greater(nums):\n    first = second = float(\"-inf\")             # the largest and second largest so far\n    for x in nums:\n        if x > first:\n            first, second = x, first           # the old largest becomes the second largest\n        elif x > second:\n            second = x\n    return [x for x in nums if x != first and x != second]\n",
    "explanation": "**The idea.** Flip the question. Instead of counting greater values for every item (O(n²)), ask which items fail: only the largest value (nothing above it) and the second largest (one above it). Everything else has those two above it. Find both in one pass and keep everything else, in order.\n\n**Complexity.** Two passes: O(n) time. The answer list is the only extra space.\n\n**Other ways.** `top = sorted(nums)[-2:]` then filter: O(n log n), simple and fine at this size. `heapq.nlargest(2, nums)` is O(n) too.\n\n**Mistakes to avoid.** Updating `first` before saving it into `second` (the old largest is lost). Starting `first` and `second` at `0`, which breaks on a list of negative numbers. Returning the values sorted instead of in their original order."
   },
+  "ath-magical-number": {
+   "title": "Ath Magical Number",
+   "topic": "binary-search-and-sorting",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/02-binary-search-2/README.md",
+   "description": "Find the A-th positive number that B or C divides, modulo 10^9 + 7, by binary search on the answer: the count of such numbers up to x is x // B + x // C - x // lcm.",
+   "related": [
+    {
+     "slug": "integer-square-root",
+     "why": "Another binary search on the answer: candidates 0 to n and the question \"is x * x bigger than n?\"."
+    },
+    {
+     "slug": "count-multiples-in-range",
+     "why": "The count of multiples of a number up to a limit, the building block of the question here."
+    },
+    {
+     "slug": "enumerating-gcd",
+     "why": "Another problem that needs the gcd, which gives the least common multiple."
+    }
+   ],
+   "statement": "A number is **magical** if it is divisible by `b` or by `c`. Write `ath_magical_number(a, b, c)`, which returns the `a`-th magical number (counting from 1), **modulo `10**9 + 7`**.\n\n- `1 <= a <= 10**9` and `1 <= b, c <= 40000`. `b` and `c` can be equal.\n- Counting up one number at a time takes as many steps as the answer, which can be about `4 * 10**13`. Aim for O(log(a * min(b, c))).\n\n**Examples**\n\n```python\nath_magical_number(5, 2, 3)   # 8\nath_magical_number(1, 2, 3)   # 2\nath_magical_number(4, 2, 2)   # 8\n```\n\nThe magical numbers for `b = 2` and `c = 3` are 2, 3, 4, 6, 8, 9, 10, 12, ...",
+   "starter": "def ath_magical_number(a, b, c):\n    \"\"\"The a-th number divisible by b or c, modulo 10**9 + 7.\"\"\"\n    ...\n",
+   "tests": [
+    "MOD = 10**9 + 7",
+    "assert ath_magical_number(5, 2, 3) == 8",
+    "assert ath_magical_number(1, 2, 3) == 2",
+    "assert ath_magical_number(4, 2, 2) == 8, \"b equal to c\"",
+    "assert ath_magical_number(1, 1, 5) == 1, \"every number is divisible by 1\"",
+    "assert ath_magical_number(3, 1, 1) == 3",
+    "assert ath_magical_number(7, 1, 40000) == 7",
+    "assert ath_magical_number(6, 2, 3) == 9",
+    "assert ath_magical_number(8, 2, 3) == 12",
+    "def slow(a, b, c):\n    x = 0\n    tally = 0\n    while tally < a:\n        x += 1\n        if x % b == 0 or x % c == 0:\n            tally += 1\n    return x % MOD\nseed = 11\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    a = 1 + seed % 60\n    seed = (seed * 75 + 74) % 65537\n    b = 1 + seed % 12\n    seed = (seed * 75 + 74) % 65537\n    c = 1 + seed % 12\n    assert ath_magical_number(a, b, c) == slow(a, b, c), f\"{a}, {b}, {c}\"",
+    "assert ath_magical_number(100000, 4, 6) == 300000, \"one number in three is magical\"",
+    "assert ath_magical_number(10**9, 40000, 39999) == 20000000000000 % MOD, \"the answer is 2 * 10**13, before the modulus\"",
+    "assert ath_magical_number(10**9, 40000, 40000) == 40000 * 10**9 % MOD",
+    "assert ath_magical_number(10**9, 1, 1) == 10**9",
+    "assert ath_magical_number(10**9, 2, 3) == 1500000000 % MOD, \"four numbers in every six are magical, so 1.5 * 10**9\"",
+    "def count(x, b, c):\n    from math import gcd\n    return x // b + x // c - x // (b * c // gcd(b, c))\nfor a, b, c in ((10**9, 39999, 40000), (999999999, 40000, 39997), (123456789, 31337, 40000)):\n    answer = ath_magical_number(a, b, c)\n    assert 0 <= answer < MOD\n    low, high = 1, a * min(b, c)\n    while low < high:\n        mid = (low + high) // 2\n        if count(mid, b, c) >= a:\n            high = mid\n        else:\n            low = mid + 1\n    assert answer == low % MOD, f\"{a}, {b}, {c}\"\n    assert count(low, b, c) >= a and count(low - 1, b, c) < a"
+   ],
+   "hints": [
+    "For `b = 2` and `c = 3` how many magical numbers are there up to 12? Count the multiples of 2, then of 3, and think about the ones you counted twice.",
+    "`x // b + x // c - x // lcm` never falls as `x` grows. So \"are there at least `a` magical numbers up to `x`?\" answers no, ..., yes. Where is the answer in that sequence?",
+    "Binary search `x` from 1 to `a * min(b, c)`: `hi = mid` when the count up to `mid` is at least `a`, otherwise `lo = mid + 1`. Take the modulus only on the result. Use `math.gcd` for the `lcm`."
+   ],
+   "solution": "from math import gcd\n\n\ndef ath_magical_number(a, b, c):\n    lcm = b * c // gcd(b, c)\n    lo, hi = 1, a * min(b, c)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if mid // b + mid // c - mid // lcm >= a:\n            hi = mid\n        else:\n            lo = mid + 1\n    return lo % (10**9 + 7)\n",
+   "explanation": "**The idea.** The answer is a number, so search the candidates. How many magical numbers are there up to `x`? The multiples of `b`, plus the multiples of `c`, minus the numbers counted twice, the multiples of **both**, which are the multiples of `lcm(b, c)`: `x // b + x // c - x // lcm`. That count never falls as `x` grows, so \"are there **at least `a`** magical numbers up to `x`?\" answers no, ..., no, yes, ..., yes, and the first yes **is** the `a`-th magical number: the count reaches `a` exactly at a magical number.\n\n**The loop.** The candidates run from 1 to `a * min(b, c)`: the `a`-th multiple of the smaller number is always magical and has at least `a` magical numbers up to it, so it is a yes. `lo = 1`, `hi = a * min(b, c)`, `while lo < hi`, `hi = mid` on a yes and `lo = mid + 1` on a no.\n\n**The modulus.** The search needs the true value, up to about `4 * 10**13`; only the answer is taken modulo `10**9 + 7`. A modulus inside the search would break the order of the candidates.\n\n**Equal numbers.** When `b == c` the `lcm` is `b` and the count is `x // b + x // b - x // b = x // b`: no special case.\n\n**Checking it.** The tests compare with counting up for 300 random `(a, b, c)` with `b` and `c` up to 12, and use big cases whose answers are worked out another way: `a = 10**9` with `b = 40000` and `c = 39999` gives `2 * 10**13`, with `b = c` gives `a * b`, and with 2 and 3 gives `1.5 * 10**9`. Three more big cases are checked against their own count at the answer and one place before it.\n\n**Complexity.** O(log(a * min(b, c))): 45 looks for the biggest case, where counting up takes 20 trillion steps. Mistakes to avoid: forgetting the `- x // lcm` (the multiples of both are counted twice), `lcm = b * c` for numbers that share a factor, a modulus inside the search, and a `hi` smaller than the answer."
+  },
   "average-order-value-by-country": {
    "title": "Average Order Value by Country",
    "topic": "sql-joins-aggregates",
@@ -183046,6 +183535,53 @@
    "solution": "def kth_symbol(n, k):\n    if n == 1:\n        return 0\n    parent = kth_symbol(n - 1, (k + 1) // 2)\n    if k % 2 == 1:\n        return parent\n    return 1 - parent\n",
    "explanation": "**The idea.** Do not build the row. Place `k` of row `n` came from place `(k + 1) // 2` of row `n - 1`: an odd place is the first child, which has the parent's symbol (`0` became `01`, `1` became `10`), and an even place is the second child, which has the other symbol. Ask the parent, then keep or flip its answer.\n\n**Complexity.** `n` calls and O(n) memory for the frames, against 2^(n-1) symbols to build. With n up to 500 the recursion is at most 500 deep, under Python's default limit of 1,000.\n\n**A shortcut.** Going to the parent drops the last bit of `k - 1`, and the symbol flips when that bit is 1, so the answer is the parity of the number of 1 bits of `k - 1`: `bin(k - 1).count(\"1\") % 2`. This is the Thue-Morse sequence. The tests use it as the reference for big rows.\n\n**Where it is used.** A structure defined by a rule that grows it, where one place has to be read without growing the whole structure.\n\n**Mistakes to avoid.** Using `k // 2` for the parent, which is off by one for odd `k`. Flipping for the odd place and keeping for the even one. Asking the same row again (`n` instead of `n - 1`), which never reaches the base case. Building the rows, which is far too much memory for n = 60."
   },
+  "kthprice": {
+   "title": "KthPrice",
+   "topic": "binary-search-and-sorting",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/02-binary-search-2/README.md",
+   "description": "Find the K-th smallest price of a list that must not be changed, by binary search on the value: the first x such that at least K prices are at most x.",
+   "related": [
+    {
+     "slug": "kth-smallest-element",
+     "why": "The same K-th smallest, without the binary search on the value."
+    },
+    {
+     "slug": "matrix-median",
+     "why": "The same search over the values, with a faster count for a matrix whose rows are sorted."
+    },
+    {
+     "slug": "integer-square-root",
+     "why": "Another binary search on the answer: the candidates are values, not places."
+    }
+   ],
+   "statement": "Write `kth_price(prices, k)`. `prices` is a list of whole numbers, not sorted, that can repeat. Return the **K-th smallest** price (counting from 1, so `k = 1` is the smallest).\n\n- `1 <= k <= len(prices) <= 10**5`, and each price is between `0` and `10**9`.\n- **Do not change** `prices`, and do not copy it.\n- Sorting a copy takes about `n * log2(n)` comparisons and a second list. Aim for O(n log(range)) time with no extra list: search the **values**.\n\n**Examples**\n\n```python\nkth_price([7, 10, 4, 3, 20, 15], 3)   # 7\nkth_price([7, 10, 4, 3, 20, 15], 1)   # 3\nkth_price([7, 10, 4, 3, 20, 15], 6)   # 20\nkth_price([5, 5, 5], 2)               # 5\n```",
+   "starter": "def kth_price(prices, k):\n    \"\"\"The k-th smallest price, with prices unchanged.\"\"\"\n    ...\n",
+   "tests": [
+    "assert kth_price([7, 10, 4, 3, 20, 15], 3) == 7",
+    "assert kth_price([7, 10, 4, 3, 20, 15], 1) == 3",
+    "assert kth_price([7, 10, 4, 3, 20, 15], 6) == 20",
+    "assert kth_price([7, 10, 4, 3, 20, 15], 5) == 15",
+    "assert kth_price([5, 5, 5], 2) == 5",
+    "assert kth_price([9], 1) == 9",
+    "assert kth_price([2, 2, 1, 1, 3], 3) == 2, \"repeated values count each time\"",
+    "assert kth_price([2, 2, 1, 1, 3], 2) == 1",
+    "assert kth_price([0, 10**9, 0, 10**9], 3) == 10**9",
+    "assert kth_price([10**9, 0], 1) == 0",
+    "original = [7, 10, 4, 3, 20, 15, 4, 11]\nbefore = list(original)\nfor k in range(1, len(original) + 1):\n    assert kth_price(original, k) == sorted(before)[k - 1]",
+    "assert original == before, \"prices must not be changed (not sorted in place)\"",
+    "seed = 3\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    values = []\n    for _ in range(1 + seed % 10):\n        seed = (seed * 75 + 74) % 65537\n        values.append(seed % 12)\n    ordered = sorted(values)\n    for k in range(1, len(values) + 1):\n        assert kth_price(values, k) == ordered[k - 1], f\"{values}, {k}\"\nseed = 12345\nbig = []\nfor _ in range(5000):\n    seed = seed * 48271 % 2147483647\n    big.append(seed % 10**9)\nordered = sorted(big)\nfor k in (1, 2, 2500, 4999, 5000):\n    assert kth_price(big, k) == ordered[k - 1], f\"5,000 prices, k = {k}\"",
+    "assert kth_price([7] * 5000, 2345) == 7, \"all equal\"",
+    "assert kth_price(list(range(5000, 0, -1)), 777) == 777, \"a reversed list\""
+   ],
+   "hints": [
+    "For `[7, 10, 4, 3, 20, 15]` and `k = 3`, how many prices are at most 5? At most 7? At most 10? What is the smallest `x` with at least 3 prices at most `x`?",
+    "The count of prices at most `x` never falls as `x` grows. So the answers to \"are there at least `k` of them?\" run no, ..., yes. Where is the K-th smallest price in that run?",
+    "Binary search `x` from `min(prices)` to `max(prices)`: count the prices at most `mid` in one pass; `hi = mid` when the count is at least `k`, otherwise `lo = mid + 1`. Return `lo`."
+   ],
+   "solution": "def kth_price(prices, k):\n    lo, hi = min(prices), max(prices)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        count = 0\n        for p in prices:\n            if p <= mid:\n                count += 1\n        if count >= k:\n            hi = mid\n        else:\n            lo = mid + 1\n    return lo\n",
+   "explanation": "**The idea.** Search the **values**, not the places. How many prices are at most `x`? That count never falls as `x` grows, so \"are there **at least `k`** prices that are at most `x`?\" answers no, ..., no, yes, ..., yes, and the first yes is the K-th smallest price. (The smallest `x` with `k` prices at most `x` is itself a price, or the count could not have just reached `k`; with repeated prices it is still the right one, because the count rises by all the copies at once.)\n\n**The loop.** The candidates run from the smallest price to the biggest, and the biggest is always a yes (all `n >= k` prices are at most it). `lo = min(prices)`, `hi = max(prices)`, `while lo < hi`: count the prices at most `mid` in one pass; `hi = mid` when the count is at least `k`, otherwise `lo = mid + 1`.\n\n**Why not sort?** Sorting a copy is about `n * log2(n)` comparisons and a second list. The value search is about 30 passes over a list of prices up to `10**9`, which is **more** looks than sorting, but it needs no copy and never changes the list. It is the same search as the median of a matrix, where a faster count makes it win.\n\n**Checking it.** The tests compare with the sorted list for every `k`, check that the list is unchanged, try 300 random lists with repeats, and use lists of 5,000 prices (random, all equal, reversed).\n\n**Complexity.** O(n log(range)) time and O(1) extra memory. Mistakes to avoid: `count > k` (the answer is one value too late), a `hi` of `max(prices) - 1` (the biggest price as the answer is never reached), `p < mid` in the count, and sorting `prices` in place."
+  },
   "kv-cache-memory": {
    "title": "KV Cache Memory Math",
    "topic": "llm-and-genai",
@@ -190605,6 +191141,55 @@
    "solution": "def majority_element(nums):\n    candidate, votes = None, 0\n    for x in nums:\n        if votes == 0:\n            candidate = x                       # nobody is ahead right now, so the current value takes over\n        votes += 1 if x == candidate else -1    # a different value cancels one vote for the candidate\n    return candidate\n",
    "explanation": "**The idea (Boyer-Moore voting).** Keep one `candidate` and a `votes` counter. A value equal to the candidate adds a vote; a different value cancels one; when the counter is 0 the current value becomes the new candidate. Every cancellation pairs two *different* values, and the majority value appears more often than all the other values together, so it can never be cancelled completely: it is the candidate that is left at the end.\n\n**Complexity.** One pass: O(n) time and O(1) extra space.\n\n**Other ways that pass.** A dictionary of counts (`collections.Counter`) is O(n) time and O(n) space. Sorting and taking the middle item works too, because the majority value always covers the middle position: O(n log n). Counting each value with `nums.count(x)` is O(n²).\n\n**Note.** The voting trick relies on the guarantee that a majority exists. On a list without one it still returns some value, so check with a second counting pass if the guarantee is not yours to rely on.\n\n**Follow-up.** Find all values that appear more than a third of the time: the same idea with two candidates and two counters."
   },
+  "matrix-median": {
+   "title": "Matrix Median",
+   "topic": "binary-search-and-sorting",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/02-binary-search-2/README.md",
+   "description": "Find the median of a matrix whose rows are sorted and which has an odd number of cells, by binary search on the value, counting in each row with a halving.",
+   "related": [
+    {
+     "slug": "kthprice",
+     "why": "The same search over the values, with a pass over the list as the count."
+    },
+    {
+     "slug": "matrix-search",
+     "why": "Another matrix with sorted rows, searched for a target."
+    },
+    {
+     "slug": "kth-smallest-element",
+     "why": "The K-th smallest of a list: the median is the middle one."
+    }
+   ],
+   "statement": "Write `matrix_median(matrix)`. `matrix` has `n` rows of `m` whole numbers, and every row is sorted in **increasing** order. The columns are **not** sorted. `n * m` is **odd**. Return the **median**: the middle number of all the numbers sorted, the `(n * m + 1) // 2`-th smallest.\n\n- `1 <= n, m`, `n * m <= 10**6` and each number is between `1` and `10**9`. Numbers can repeat.\n- Do not change `matrix`.\n- Copying every number into one list and sorting it takes `n * m * log2(n * m)` comparisons and `n * m` extra places. Aim for O(n log(m) log(range)) with no extra list.\n\n**Examples**\n\n```python\ngrid = [[1, 3, 5],\n        [2, 6, 9],\n        [3, 6, 9]]\nmatrix_median(grid)   # 5\nmatrix_median([[1, 1, 3, 3, 3]])   # 3\n```",
+   "starter": "def matrix_median(matrix):\n    \"\"\"The median of a matrix with sorted rows.\"\"\"\n    ...\n",
+   "tests": [
+    "grid = [[1, 3, 5], [2, 6, 9], [3, 6, 9]]",
+    "assert matrix_median(grid) == 5",
+    "assert matrix_median([[1, 1, 3, 3, 3]]) == 3, \"a single row\"",
+    "assert matrix_median([[4]]) == 4, \"a single number\"",
+    "assert matrix_median([[1], [2], [3]]) == 2, \"a single column\"",
+    "assert matrix_median([[7, 7, 7], [7, 7, 7], [7, 7, 7]]) == 7, \"all equal\"",
+    "assert matrix_median([[1, 2, 3], [4, 5, 6], [7, 8, 9]]) == 5",
+    "assert matrix_median([[1, 100, 200], [2, 3, 4], [5, 6, 7]]) == 5",
+    "assert matrix_median([[10**9, 10**9, 10**9], [1, 1, 1], [1, 1, 10**9]]) == 1",
+    "before = [list(row) for row in grid]\nmatrix_median(grid)",
+    "assert grid == before, \"matrix must not be changed\"",
+    "def slow(matrix):\n    flat = sorted(x for row in matrix for x in row)\n    return flat[len(flat) // 2]\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    n, m = 1 + 2 * (seed % 3), 1 + 2 * (seed // 3 % 3)\n    rows = []\n    for _ in range(n):\n        row = []\n        for _ in range(m):\n            seed = (seed * 75 + 74) % 65537\n            row.append(1 + seed % 21)\n        rows.append(sorted(row))\n    assert matrix_median(rows) == slow(rows), f\"{rows}\"\nseed = 12345\nbig = []\nfor _ in range(301):\n    row = []\n    for _ in range(501):\n        seed = seed * 48271 % 2147483647\n        row.append(1 + seed % 10**9)\n    big.append(sorted(row))",
+    "assert matrix_median(big) == slow(big), \"301 rows of 501\"",
+    "tall = [[k] for k in range(1, 20002)]",
+    "assert matrix_median(tall) == 10001, \"20,001 rows of one number\"",
+    "wide = [list(range(1, 20002))]",
+    "assert matrix_median(wide) == 10001, \"one row of 20,001 numbers\""
+   ],
+   "hints": [
+    "Write the 9 numbers of `[[1, 3, 5], [2, 6, 9], [3, 6, 9]]` in order. Which place is the median? How many numbers are at most 4, and how many at most 5?",
+    "It is the K-th smallest with `k = (n * m + 1) // 2`. Search the value: \"are there at least `k` numbers at most `x`?\" turns from no to yes. How can you count the numbers at most `x` in a sorted row without reading it?",
+    "Binary search `x` from the smallest first number to the biggest last number. In each row, a halving finds the first place bigger than `x`: that place is the count for the row. Add them, and keep `hi = mid` when the total is at least `k`."
+   ],
+   "solution": "def matrix_median(matrix):\n    def at_most(x):\n        total = 0\n        for row in matrix:\n            lo, hi = 0, len(row)\n            while lo < hi:\n                mid = (lo + hi) // 2\n                if row[mid] > x:\n                    hi = mid\n                else:\n                    lo = mid + 1\n            total += lo\n        return total\n\n    want = (len(matrix) * len(matrix[0]) + 1) // 2\n    lo = min(row[0] for row in matrix)\n    hi = max(row[-1] for row in matrix)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if at_most(mid) >= want:\n            hi = mid\n        else:\n            lo = mid + 1\n    return lo\n",
+   "explanation": "**The idea.** The median is the `k`-th smallest number with `k = (n * m + 1) // 2`, so search the **values**, as KthPrice does: \"are there at least `k` numbers that are at most `x`?\" answers no, ..., no, yes, ..., yes as `x` grows, and the first yes is the median. What changes is the count.\n\n**The faster count.** Every row is sorted, so in each row the numbers at most `x` are the places **before the first place bigger than `x`**, found by a halving, and the row is never read in full: about `log2(m)` looks per row instead of `m`. The columns are not sorted and are not used.\n\n**The loop.** The candidates run from the smallest first number of a row to the biggest last number of a row; the biggest is a yes, since all the numbers are at most it. `hi = mid` when the count is at least `k`, otherwise `lo = mid + 1`.\n\n**Checking it.** The tests compare with the flattened, sorted matrix for 300 random matrices with repeated values (with an odd number of rows and of columns), for a matrix of 301 rows of 501 numbers, and for a single column and a single row of 20,001 numbers, where the median is known.\n\n**Complexity.** O(n log(m) log(range)) time and O(1) extra memory: for 101 rows of 201 numbers below `10**6` it takes 20 passes and 15,520 looks, against about 290,000 comparisons for the sort. Mistakes to avoid: a `k` of `n * m // 2` (one too small), counting the numbers **below** `x` (`>=` in place of `>`), taking the smallest and biggest from the first row only, and using the columns."
+  },
   "matrix-multiplication": {
    "title": "Matrix Multiplication",
    "topic": "arrays-and-hashing",
@@ -198081,6 +198666,62 @@
    "solution": "def search_for_a_range(nums, target):\n    def first_not_smaller(x):\n        lo, hi = 0, len(nums)\n        while lo < hi:\n            mid = (lo + hi) // 2\n            if nums[mid] >= x:\n                hi = mid\n            else:\n                lo = mid + 1\n        return lo\n\n    def first_bigger(x):\n        lo, hi = 0, len(nums)\n        while lo < hi:\n            mid = (lo + hi) // 2\n            if nums[mid] > x:\n                hi = mid\n            else:\n                lo = mid + 1\n        return lo\n\n    first = first_not_smaller(target)\n    if first == len(nums) or nums[first] != target:\n        return [-1, -1]\n    return [first, first_bigger(target) - 1]\n",
    "explanation": "**The idea.** The first place of the target is the first place whose item is **not smaller** than it (the insert position). The last place is just **before** the first place whose item is **bigger** than it. Both are the same binary search, asking a different yes/no question: \"is `nums[mid] >= x`?\" for the first and \"is `nums[mid] > x`?\" for the second. In each the answers run \"no, no, ..., yes, yes\" down the sorted list, and the search finds where they turn.\n\n**The two loops.** `lo = 0`, `hi = len(nums)` and `while lo < hi`: on a \"yes\" set `hi = mid`, on a \"no\" set `lo = mid + 1`, and the answer is `lo`. They differ in one character, `>=` against `>`. The second one does not use `target + 1`, which only works for whole numbers.\n\n**Is it there?** The first place not smaller can be the end of the list, or hold a bigger item, when the target is not in the list. So the answer is `[-1, -1]` when `first == len(nums)` or `nums[first] != target`.\n\n**Checking it.** The tests compare with a scan that collects every place, for 300 random lists with repeated values and every target from -1 to 8, and use a list of 100,000 items where each value repeats three times, and a list of 100,000 equal values.\n\n**Complexity.** Two searches, O(log n) time and O(1) memory: 34 looks for 100,000 items against 100,000 for a walk. Mistakes to avoid: returning `first` without checking `nums[first] == target`, a loop that stops at any place equal to the target (it finds some place of the range, not its ends), and `target + 1` for values that are not whole numbers."
   },
+  "search-in-bitonic-array": {
+   "title": "Search in Bitonic Array!",
+   "topic": "binary-search-and-sorting",
+   "difficulty": "beginner",
+   "module": "sde-program/05-advanced-dsa-2/02-binary-search-2/README.md",
+   "description": "Find a target in a list of different numbers that rises to one top and then falls, in O(log n): find the top, then binary search each side.",
+   "related": [
+    {
+     "slug": "find-a-peak-element",
+     "why": "The first step: the top of a bitonic list is its peak."
+    },
+    {
+     "slug": "search-in-rotated-sorted-array",
+     "why": "Another list that is sorted in two pieces, searched in O(log n)."
+    },
+    {
+     "slug": "binary-search",
+     "why": "The search used on each side."
+    }
+   ],
+   "statement": "A list of **different** numbers is **bitonic** if it rises to a top and then falls: there is a place `p` with `nums[0] < nums[1] < ... < nums[p] > nums[p + 1] > ... > nums[-1]`. A list that only rises, or only falls, is bitonic too. Write `search_in_bitonic(nums, target)`, which returns the place of `target`, or `-1` if it is not in the list.\n\n- `1 <= len(nums) <= 10**5` and each number is between `-10**9` and `10**9`. All the numbers are different.\n- Do not change `nums`.\n- Reading from the left takes up to 100,000 looks. Aim for O(log n).\n\n**Examples**\n\n```python\nsearch_in_bitonic([1, 3, 8, 12, 4, 2], 4)   # 4\nsearch_in_bitonic([1, 3, 8, 12, 4, 2], 8)   # 2\nsearch_in_bitonic([1, 3, 8, 12, 4, 2], 5)   # -1\n```",
+   "starter": "def search_in_bitonic(nums, target):\n    \"\"\"The place of target in the bitonic list, or -1.\"\"\"\n    ...\n",
+   "tests": [
+    "assert search_in_bitonic([1, 3, 8, 12, 4, 2], 4) == 4",
+    "assert search_in_bitonic([1, 3, 8, 12, 4, 2], 8) == 2",
+    "assert search_in_bitonic([1, 3, 8, 12, 4, 2], 5) == -1",
+    "assert search_in_bitonic([1, 3, 8, 12, 4, 2], 12) == 3, \"the top\"",
+    "assert search_in_bitonic([1, 3, 8, 12, 4, 2], 1) == 0, \"the first item\"",
+    "assert search_in_bitonic([1, 3, 8, 12, 4, 2], 2) == 5, \"the last item\"",
+    "assert search_in_bitonic([1, 2, 3, 4, 5], 4) == 3, \"only rising\"",
+    "assert search_in_bitonic([1, 2, 3, 4, 5], 9) == -1",
+    "assert search_in_bitonic([5, 4, 3, 2, 1], 2) == 3, \"only falling\"",
+    "assert search_in_bitonic([5, 4, 3, 2, 1], 0) == -1",
+    "assert search_in_bitonic([7], 7) == 0",
+    "assert search_in_bitonic([7], 8) == -1",
+    "assert search_in_bitonic([3, 9], 9) == 1",
+    "assert search_in_bitonic([9, 3], 3) == 1",
+    "assert search_in_bitonic([-10**9, 10**9, -5], -5) == 2",
+    "assert search_in_bitonic([-10**9, 10**9, -5], 10**9) == 1",
+    "seed = 7\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    values = []\n    while len(values) < 1 + seed % 9:\n        seed = (seed * 75 + 74) % 65537\n        if seed % 40 not in values:\n            values.append(seed % 40)\n    values.sort()\n    top = values.pop()\n    left, right = [], []\n    for v in values:\n        seed = (seed * 75 + 74) % 65537\n        (left if seed % 2 else right).append(v)\n    bitonic = left + [top] + right[::-1]\n    for target in range(-1, 41):\n        expected = bitonic.index(target) if target in bitonic else -1\n        assert search_in_bitonic(bitonic, target) == expected, f\"{bitonic}, {target}\"\nbig = list(range(0, 100000, 2)) + list(range(99999, 0, -2))",
+    "assert len(big) == 100000",
+    "for target in (0, 100, 99998, 99999, 99997, 1, 3, 50001, 100000, -1):\n    expected = big.index(target) if target in big else -1\n    assert search_in_bitonic(big, target) == expected, f\"target {target}\"\nrising = list(range(100000))",
+    "assert search_in_bitonic(rising, 77777) == 77777",
+    "assert search_in_bitonic(rising, 100000) == -1",
+    "falling = list(range(100000, 0, -1))",
+    "assert search_in_bitonic(falling, 3) == 99997",
+    "assert search_in_bitonic(falling, 0) == -1"
+   ],
+   "hints": [
+    "In `[1, 3, 8, 12, 4, 2]` which places are sorted rising, and which falling? Where is the top?",
+    "Find the top with the peak search: compare `nums[mid]` with `nums[mid + 1]`. Then each side is a sorted list. What changes in the binary search of the falling side?",
+    "Search `0 .. top` as a rising list and, if the target is not there, `top + 1 .. n - 1` with the comparison turned round (a middle item smaller than the target means go left). Return `-1` if neither finds it."
+   ],
+   "solution": "def search_in_bitonic(nums, target):\n    n = len(nums)\n    lo, hi = 0, n - 1\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if nums[mid] < nums[mid + 1]:\n            lo = mid + 1\n        else:\n            hi = mid\n    top = lo\n    for start, end, rising in ((0, top, True), (top + 1, n - 1, False)):\n        lo, hi = start, end\n        while lo <= hi:\n            mid = (lo + hi) // 2\n            if nums[mid] == target:\n                return mid\n            if (nums[mid] < target) == rising:\n                lo = mid + 1\n            else:\n                hi = mid - 1\n    return -1\n",
+   "explanation": "**The idea.** The list is two sorted pieces: the places up to the top rise, and the places after it fall. So find the top, then binary search each piece.\n\n**The top.** It is the peak search: compare `nums[mid]` with `nums[mid + 1]`. If the middle is smaller, the list is still rising there, so the top is to the right (`lo = mid + 1`); otherwise the top is at the middle or to its left (`hi = mid`). The numbers are different, so there is only one top, and the loop ends on it.\n\n**The two searches.** The rising piece is `0 .. top` and the falling piece is `top + 1 .. n - 1`. Both use the plain binary search; on the falling piece the comparison is **turned round**, because a middle item smaller than the target now means the target is to the **left**. The flag `rising` does it: `(nums[mid] < target) == rising` means go right. The falling search only runs if the target was not in the rising piece, and it is empty when the top is the last place.\n\n**Checking it.** The tests compare with `index` for 300 random bitonic lists (the top at the start, in the middle and at the end) and every target from -1 to 40, and use a list of 100,000 numbers (the even numbers up, then the odd numbers down), a list that only rises and one that only falls.\n\n**Complexity.** Three searches of O(log n): O(log n) time and O(1) memory, about 49 looks for 100,000 numbers against 100,000 for a scan. Mistakes to avoid: searching the falling piece as if it rose, leaving the top out of the rising piece (the target may be the top), and using `<=` where the numbers are different."
+  },
   "search-in-rotated-sorted-array": {
    "title": "Search in Rotated Sorted Array",
    "topic": "binary-search-and-sorting",
@@ -200852,6 +201493,53 @@
    ],
    "solution": "def count_special(nums):\n    n = len(nums)\n    even = [0] * (n + 1)          # even[i]: sum of nums[j], j < i, j even\n    odd = [0] * (n + 1)           # odd[i]: sum of nums[j], j < i, j odd\n    for i, x in enumerate(nums):\n        even[i + 1] = even[i] + (x if i % 2 == 0 else 0)\n        odd[i + 1] = odd[i] + (x if i % 2 == 1 else 0)\n    count = 0\n    for i in range(n):\n        # the values after i move left by one, so even and odd swap\n        new_even = even[i] + (odd[n] - odd[i + 1])\n        new_odd = odd[i] + (even[n] - even[i + 1])\n        if new_even == new_odd:\n            count += 1\n    return count\n",
    "explanation": "**The idea.** Removing `nums[i]` leaves the values before i where they were, and moves every value after i one position to the left, which swaps even and odd. So the new even sum is the even values before i plus the **odd** values after i, and the new odd sum is the odd values before i plus the **even** values after i. Two prefix arrays, one per parity, give each of those four parts in O(1): \"before i\" is `even[i]` or `odd[i]`, and \"after i\" is the total minus everything up to and including i, `odd[n] - odd[i + 1]` or `even[n] - even[i + 1]`.\n\n**Complexity.** One pass to build both arrays and one to test every index: O(n) time and O(n) space. Removing each value and adding up the rest is O(n²), about 10¹⁰ steps for the large tests. The space can be O(1) too: carry the four running sums instead of the arrays.\n\n**Where it is used.** Check digits (ISBN-13 and EAN-13 barcodes weight alternate positions by 1 and 3), alternating sums such as the divisibility test for 11, and any \"what if this item were missing\" question answered for every item at once.\n\n**Mistakes to avoid.** Forgetting that the values after i swap parity, which gives `even[i] + (even[n] - even[i + 1])`. Using `odd[n] - odd[i]` for \"after i\", which counts `nums[i]` itself when i is odd. Building one prefix array with a sign per position is fine too, but then the condition must still compare the shifted halves correctly."
+  },
+  "special-integer": {
+   "title": "Special Integer",
+   "topic": "binary-search-and-sorting",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/02-binary-search-2/README.md",
+   "description": "Find the longest window length K such that no K neighbours of a list of positive numbers add up to more than a limit B: a longer window always adds up to more, so binary search the length.",
+   "related": [
+    {
+     "slug": "binary-search",
+     "why": "The same halving, over the candidate lengths instead of the places of a list."
+    },
+    {
+     "slug": "minimum-size-subarray-sum",
+     "why": "The shortest window with a sum at least a target, also solved with the positive numbers."
+    },
+    {
+     "slug": "sorted-insert-position",
+     "why": "The loop that finds the first yes of a question that turns from no to yes."
+    }
+   ],
+   "statement": "Write `special_integer(nums, b)`. `nums` is a list of **positive** whole numbers. Return the biggest `K` such that **no** window of `K` neighbouring numbers adds up to **more than** `b`. If even a single number is more than `b`, return `0`.\n\n- `1 <= len(nums) <= 10**5`, each number is between `1` and `10**9`, and `b` is between `0` and `10**14`.\n- Do not change `nums`.\n- Trying every length takes up to `n * n / 2` windows. Aim for O(n log n).\n\n**Examples**\n\n```python\nspecial_integer([1, 2, 3, 4, 5], 10)   # 2\nspecial_integer([5, 6, 7], 4)          # 0\nspecial_integer([1, 1, 1], 100)        # 3\n```",
+   "starter": "def special_integer(nums, b):\n    \"\"\"The longest K with no window of K items over b.\"\"\"\n    ...\n",
+   "tests": [
+    "assert special_integer([1, 2, 3, 4, 5], 10) == 2",
+    "assert special_integer([5, 6, 7], 4) == 0, \"even one number is over the limit\"",
+    "assert special_integer([1, 1, 1], 100) == 3, \"every window is allowed\"",
+    "assert special_integer([7], 7) == 1",
+    "assert special_integer([7], 6) == 0",
+    "assert special_integer([1, 2, 3, 4, 5], 15) == 5, \"the whole list adds up to exactly 15\"",
+    "assert special_integer([1, 2, 3, 4, 5], 14) == 4",
+    "assert special_integer([4, 1, 1, 1, 4], 6) == 3, \"4 + 1 + 1 is 6, 1 + 1 + 4 is 6\"",
+    "assert special_integer([10**9] * 3, 3 * 10**9 - 1) == 2",
+    "assert special_integer([10**9] * 3, 3 * 10**9) == 3",
+    "def slow(nums, b):\n    best = 0\n    for k in range(1, len(nums) + 1):\n        if any(sum(nums[i:i + k]) > b for i in range(len(nums) - k + 1)):\n            break\n        best = k\n    return best\nseed = 9\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    values = []\n    for _ in range(1 + seed % 10):\n        seed = (seed * 75 + 74) % 65537\n        values.append(1 + seed % 9)\n    for b in range(0, 41):\n        assert special_integer(values, b) == slow(values, b), f\"{values}, {b}\"",
+    "assert special_integer([1] * 10000, 4321) == 4321, \"ones: K is the limit\"",
+    "assert special_integer([1] * 10000, 10000) == 10000",
+    "assert special_integer([1] * 10000, 9999) == 9999",
+    "n = 10000\ncount_up = list(range(1, n + 1))\nfor b in (5, 10**5, 10**6, 10**7, 6 * 10**7):\n    expected = 0\n    for k in range(1, n + 1):\n        if k * (2 * n - k + 1) // 2 > b:\n            break\n        expected = k\n    assert special_integer(count_up, b) == expected, f\"1 .. {n}, B = {b}\""
+   ],
+   "hints": [
+    "For `[1, 2, 3, 4, 5]` and the limit 10, try K = 1, 2, 3 by hand. What happens to the biggest window sum as K grows?",
+    "Positive numbers: if a window of K is over the limit, what do you know about a window of K + 1 that contains it? So what shape do the answers to \"is some window of K too big?\" have?",
+    "Binary search the length: `lo = 1`, `hi = n + 1`, `while lo < hi`, `hi = mid` when some window of `mid` numbers is over the limit (use prefix sums), otherwise `lo = mid + 1`. Return `lo - 1`."
+   ],
+   "solution": "def special_integer(nums, b):\n    n = len(nums)\n    prefix = [0]\n    for x in nums:\n        prefix.append(prefix[-1] + x)\n\n    def too_big(k):\n        return max(end - start for end, start in zip(prefix[k:], prefix)) > b\n\n    lo, hi = 1, n + 1\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if too_big(mid):\n            hi = mid\n        else:\n            lo = mid + 1\n    return lo - 1\n",
+   "explanation": "**The idea.** All the numbers are **positive**, so a window of `K + 1` numbers always adds up to more than the window of `K` numbers inside it. If some window of length `K` is over the limit, so is a window of every longer length. So the question \"does some window of `K` numbers add up to more than `b`?\" answers **no, no, ..., no, yes, yes, ..., yes** as `K` grows from 1, and the answer to the problem is the length **just before the first yes**.\n\n**The loop.** The candidates are the lengths `1 .. n + 1`, where `n + 1` stands for \"no length is too long\", a yes by definition, so that the answer is `n` in that case. `lo = 1`, `hi = n + 1`, `while lo < hi`: on a yes `hi = mid`, on a no `lo = mid + 1`. The answer is `lo - 1`, which is 0 when even a window of 1 is too big.\n\n**One question.** With prefix sums, `prefix[i]` is the sum of the first `i` numbers, so the window of `k` numbers that ends at place `end` adds up to `prefix[end] - prefix[end - k]`. One pass over the windows gives the biggest, and the question is whether it is over `b`.\n\n**Why positive?** With a negative number a longer window can add up to less, and the answers no longer turn once: the binary search would be wrong. The tests use positive numbers only.\n\n**Checking it.** The tests compare with a slow version that tries every length, for 300 random lists and every limit from 0 to 40, and use lists of 10,000 ones (the answer is the limit) and of the numbers 1 to 10,000, where the biggest window of `K` is the sum of the top `K` numbers.\n\n**Complexity.** About `log2(n)` passes of `n` windows: O(n log n) time and O(n) memory for the prefix sums. Mistakes to avoid: returning `lo` and not `lo - 1`, a `hi` of `n` (a list whose every window is allowed returns `n - 1`), `>=` in place of `>` for the limit, and negative numbers."
   },
   "special-subsequences-ag": {
    "title": "Special Subsequences \"AG\"",
