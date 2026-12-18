@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 531,
-    "exists": 229
+    "exists": 230,
+    "todo": 530
   },
   "problems": [
     {
@@ -1297,8 +1297,8 @@
       "companies": [],
       "description": "Sort array A so that elements follow the order in array B, with the remaining elements in ascending order at the end.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "sort-array-in-given-order",
+      "status": "exists"
     },
     {
       "slug": "special-index",

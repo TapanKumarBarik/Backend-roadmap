@@ -207,6 +207,10 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'Two pointers finding a sum'
   },
+  'order-tally': {
+    kind: 'Step through',
+    title: 'Sorting by a given order'
+  },
   'water-walls': {
     kind: 'Step through',
     title: 'The container with the most water'

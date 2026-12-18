@@ -327,6 +327,29 @@ export const PLAY_SORTING = {
     done: (s) => `L and R have met: ${s.pairs} pair${s.pairs === 1 ? '' : 's'} after ${s.looks} look${s.looks === 1 ? '' : 's'}. Looking at every pair takes ${s.slow}.`
   },
 
+  // sorting by a given order with a table of counts (lecture 49)
+  orderTally: {
+    presets: [
+      { label: 'The lecture list', a: [5, 3, 9, 3, 7, 5, 1, 9], b: [9, 3, 5] },
+      { label: 'A number b lacks', a: [4, 2, 2, 8, 6], b: [2, 3] },
+      { label: 'An empty order', a: [6, 1, 6, 3], b: [] }
+    ],
+    choose: 'The list and the order',
+    unit: 'Step',
+    inRow: 'The list to sort',
+    outRow: 'The sorted list, written so far',
+    meters: { looks: 'looks', slow: 'one pass over the list for each number of the order would take' },
+    zones: { now: 'the number being written', written: 'already written', waiting: 'not written yet' },
+    order: (b) => (b.length ? `The order: ${b.join(', ')}.` : 'The order is empty.'),
+    table: (items) => (items.length ? `Counted and not yet written: ${items.map((e) => `${e.value} × ${e.c}`).join(', ')}.` : 'Nothing is left in the table.'),
+    start: (s) => `${s.n} numbers are counted once: ${s.table.map((e) => `${e.value} × ${e.c}`).join(', ')}. The order of the list no longer matters, only which number it is.`,
+    walk: (s) => (s.c === 0
+      ? `${s.x} is next in the order, but the table does not have it: nothing is written.`
+      : `${s.x} is next in the order and was counted ${s.c} time${s.c === 1 ? '' : 's'}: write it ${s.c} time${s.c === 1 ? '' : 's'} and delete it from the table.`),
+    rest: (s) => `The order is used up. ${s.x} is not in it, and it is the smallest number left in the table: write it ${s.c} time${s.c === 1 ? '' : 's'}.`,
+    done: (s) => `All ${s.n} numbers are written after ${s.looks} look${s.looks === 1 ? '' : 's'}: one pass over the list, one over the order, and the numbers that are left. Picking the items out once for every number of the order takes ${s.slow}.`
+  },
+
   // the container with the most water (lecture 48)
   water: {
     presets: [

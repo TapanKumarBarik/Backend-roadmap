@@ -1,0 +1,49 @@
+{
+  "title": "Sort Array in given Order",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/05-advanced-dsa-2/05-hashing-1/README.md",
+  "description": "Sort a list so that its numbers come in the order of a second list, and the numbers that are not in the second list come last, smallest first: count each number once, then walk the order.",
+  "related": [
+    {
+      "slug": "group-anagrams",
+      "why": "Another table whose key says where an item goes: here the key is the place in the order, there the sorted letters."
+    },
+    {
+      "slug": "anagram-pairs",
+      "why": "Counting letters into a table is the same step that decides whether two words are alike."
+    },
+    {
+      "slug": "common-elements",
+      "why": "Two lists compared through a table of counts."
+    }
+  ],
+  "statement": "Write `sort_in_order(a, b)`. Return the numbers of `a` sorted by this rule:\n\n- The numbers that appear in `b` come first, **in the order of `b`**, and each is written as many times as it appears in `a`.\n- The numbers of `a` that are not in `b` come after them, **smallest first**, with their repeats.\n- `b` has **different** numbers, and may have numbers that are not in `a` (they give nothing). `a` can repeat numbers.\n- `0 <= len(a), len(b) <= 10**5` and `-10**9 <= value <= 10**9`. Do not change `a` or `b`.\n- Trying every number of `b` against all of `a` takes up to 10 billion looks. Aim for O(n log n) at most.\n\n**Examples**\n\n```python\nsort_in_order([5, 3, 9, 3, 7, 5, 1, 9], [9, 3, 5])\n# [9, 9, 3, 3, 5, 5, 1, 7]\nsort_in_order([4, 2, 2, 8], [2, 3])     # [2, 2, 4, 8]\nsort_in_order([6, 1, 6], [])            # [1, 6, 6]\n```",
+  "starter": "def sort_in_order(a, b):\n    \"\"\"The numbers of a: first those of b in b's order, then the rest, smallest first.\"\"\"\n    ...\n",
+  "tests": [
+    "assert sort_in_order([5, 3, 9, 3, 7, 5, 1, 9], [9, 3, 5]) == [9, 9, 3, 3, 5, 5, 1, 7]",
+    "assert sort_in_order([4, 2, 2, 8], [2, 3]) == [2, 2, 4, 8]",
+    "assert sort_in_order([6, 1, 6], []) == [1, 6, 6]",
+    "assert sort_in_order([], [1, 2]) == []",
+    "assert sort_in_order([], []) == []",
+    "assert sort_in_order([3, 1, 2], [3, 1, 2]) == [3, 1, 2]",
+    "assert sort_in_order([3, 1, 2], [2, 1, 3]) == [2, 1, 3]",
+    "assert sort_in_order([2, 2, 2], [2]) == [2, 2, 2]",
+    "assert sort_in_order([-1, 5, -3, 5], [5]) == [5, 5, -3, -1]",
+    "assert sort_in_order([10**9, -10**9, 0], [0]) == [0, -10**9, 10**9]",
+    "assert sort_in_order([7, 7, 1], [8, 9]) == [1, 7, 7], \"values of b that are not in a give nothing\"",
+    "a = [4, 1, 4]\nb = [4]\nsort_in_order(a, b)",
+    "assert a == [4, 1, 4] and b == [4], \"do not change the inputs\"",
+    "def slow(a, b):\n    out = []\n    left = list(a)\n    for x in b:\n        out += [y for y in left if y == x]\n        left = [y for y in left if y != x]\n    return out + sorted(left)\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    n = seed % 14\n    a = []\n    for _ in range(n):\n        seed = (seed * 75 + 74) % 65537\n        a.append(seed % 9 - 3)\n    b = []\n    for v in range(-4, 7):\n        seed = (seed * 75 + 74) % 65537\n        if seed % 3 == 0:\n            b.append(v)\n    seed = (seed * 75 + 74) % 65537\n    if seed % 2 == 0:\n        b.reverse()\n    assert sort_in_order(a, b) == slow(a, b), f\"{a}, {b}\"\nseed = 17\na = []\nfor _ in range(100000):\n    seed = (seed * 7919 + 13) % 1000003\n    a.append(seed % 5000)\nb = list(range(4995, -1, -5))\nrank = {v: i for i, v in enumerate(b)}",
+    "assert sort_in_order(a, b) == sorted(a, key=lambda v: (rank.get(v, len(b)), v))",
+    "assert sort_in_order(list(range(100000, 0, -1)), []) == list(range(1, 100001))",
+    "assert sort_in_order([7] * 100000, [7]) == [7] * 100000"
+  ],
+  "hints": [
+    "Does the place of a number in `a` matter, or only which number it is? What could you keep instead of the list?",
+    "Count each number of `a` in a dictionary. Then go through `b`: write each number as often as you counted it.",
+    "After the walk, delete each number you wrote from the dictionary. What is left is what is not in `b`: write those in sorted order."
+  ],
+  "solution": "def sort_in_order(a, b):\n    count = {}\n    for x in a:\n        count[x] = count.get(x, 0) + 1\n    out = []\n    for x in b:\n        if x in count:\n            out += [x] * count[x]\n            del count[x]\n    for x in sorted(count):\n        out += [x] * count[x]\n    return out\n",
+  "explanation": "**The idea.** Where a number goes depends only on **which number it is**, not on where it stood in `a`. So count each number once in a table (a dictionary from a number to how often it appears), and the order of `a` stops mattering.\n\n**Walking the order.** Go through `b`. For each number that is in the table, write it as many times as it was counted, then delete it from the table: what is left in the table afterwards is exactly the numbers of `a` that are not in `b`. Write those smallest first, again as often as they were counted.\n\n**Why delete.** Deleting is what separates \"in `b`\" from \"not in `b`\" without a second look-up, and it makes the last step free of any number already written.\n\n**Checking it.** The tests compare with picking the items of `a` out for each number of `b` (the slow way), on 300 random lists with repeats, negative numbers and values of `b` that are not in `a`, and with 100,000 numbers checked against one sort with the key (place in `b`, value).\n\n**Complexity.** O(n + m) for the counting and the walk, plus O(r log r) for the r different numbers that are not in `b`: at most O(n log n). Mistakes to avoid: writing a number of `b` once instead of as often as it was counted, forgetting to delete (the number is written again with the rest), and sorting the rest by the order it was first seen instead of by value."
+}

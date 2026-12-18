@@ -55,6 +55,7 @@ export const BLURBS = {
   'answer-halving': 'Search for a number instead of a place: a strip of candidates, each a no or a yes, and the halving that finds where the no turns into yes, for a square root and for the Ath number divisible by B or C.',
   'split-check': 'Split a row of books among students so that the one who reads the most reads as little as possible: for each limit on the pages, cut the row greedily and count the students, and halve on the limit.',
   'pair-target': "Find the pairs of a sorted list that add up to a target with one pointer at each end: a sum that is too small gives up the left number, a sum that is too big gives up the right one, and a hit moves both.",
+  'order-tally': "Sort a list by the order of a second list by counting it once: walk the order, write each counted number as often as it was counted and delete it from the table, then write what is left smallest first.",
   'water-walls': "Find the two walls that hold the most water with a pointer on each outer wall: the shorter wall can never do better with any wall that is left, so its pointer moves in, and every look gives up one wall.",
   'merge-count': 'Merge two sorted runs and count the pairs where a value of the first is bigger than a value of the second: when the front of B goes first, every value left in A makes a pair with it.',
   'pair-scan': 'Count the pairs of a sorted list whose sum is at most a limit with one pointer at each end: every look adds a whole block of pairs or drops the largest value, so the scan takes at most n - 1 looks.',

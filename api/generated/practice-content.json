@@ -65206,6 +65206,447 @@
     }
    ]
   },
+  "hashing-1-sorting-by-an-order-grouping-anagrams-and-equal-0s-and-1s": {
+   "title": "Hashing 1: sorting by an order, grouping anagrams and equal 0s and 1s",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/05-advanced-dsa-2/05-hashing-1/README.md",
+   "description": "Choosing the key of a hash table: a table of counts to sort a list by the order of another, the sorted letters or letter counts of a word to group anagrams (and the separator a count key needs), and writing 0 as -1 so that the longest run with equal 0s and 1s is a zero-sum run found with the first place of each running total.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "In Sort Array in given Order, why does the walk delete a number from the table after writing it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To save memory"
+      },
+      {
+       "id": "b",
+       "text": "So that what is left in the table is exactly the numbers that are not in the order"
+      },
+      {
+       "id": "c",
+       "text": "To keep the table sorted"
+      },
+      {
+       "id": "d",
+       "text": "It is not needed"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The numbers still in the table were never written, so they are the ones that are not in the order. Without the delete they would all be written again."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What does Sort Array in given Order return for a = [3, 3, 1] and b = [5, 3]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "[3, 3, 1]"
+      },
+      {
+       "id": "b",
+       "text": "[5, 3, 3, 1]"
+      },
+      {
+       "id": "c",
+       "text": "[1, 3, 3]"
+      },
+      {
+       "id": "d",
+       "text": "[3, 1, 3]"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The 5 is not in a, so it gives nothing; the 3s come next, as often as they are counted, and then the 1."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "For 100,000 numbers and an order of 1,000 values, up to how many looks does picking the items out of a once for every number of the order take?",
+     "options": [
+      {
+       "id": "a",
+       "text": "101,000"
+      },
+      {
+       "id": "b",
+       "text": "100,000"
+      },
+      {
+       "id": "c",
+       "text": "100,000,000"
+      },
+      {
+       "id": "d",
+       "text": "1,000,000,000"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Every number of the order goes through the whole list: 1,000 times 100,000. The table of counts needs 100,000 + 1,000 = 101,000."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What is the key in the table of counts for Sort Array in given Order?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The place of the number in the list"
+      },
+      {
+       "id": "b",
+       "text": "The number of items"
+      },
+      {
+       "id": "c",
+       "text": "The order b"
+      },
+      {
+       "id": "d",
+       "text": "The number itself"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Where a number goes depends only on which number it is, so the order of the items in the list stops mattering once they are counted."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "In the sort-key version, a number appears twice in b. Which place is kept?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The last place"
+      },
+      {
+       "id": "b",
+       "text": "The first place"
+      },
+      {
+       "id": "c",
+       "text": "Both places"
+      },
+      {
+       "id": "d",
+       "text": "Neither: the number is written at the end"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The table stores the first place of each number (setdefault), so the order of b decides by the first time a number is named."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What is a good key for grouping anagrams?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The length of the word"
+      },
+      {
+       "id": "b",
+       "text": "The first letter of the word"
+      },
+      {
+       "id": "c",
+       "text": "The sorted letters of the word"
+      },
+      {
+       "id": "d",
+       "text": "The word reversed"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Every anagram of a word has the same letters, so the same sorted letters, and no other word has them."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Why does a key made of the 26 letter counts need a separator?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Without one, 1 then 11 and 11 then 1 are the same characters, and two different words get one key"
+      },
+      {
+       "id": "b",
+       "text": "It makes the key shorter"
+      },
+      {
+       "id": "c",
+       "text": "The counts are letters"
+      },
+      {
+       "id": "d",
+       "text": "A table cannot hold numbers"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "'a' + 11 'b' and 11 'a' + 'b' are not anagrams, but without a separator both give 1, 11 and zeros, which is 111 and zeros."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How many comparisons does the slow grouping make when 6 words are all different?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6"
+      },
+      {
+       "id": "b",
+       "text": "21"
+      },
+      {
+       "id": "c",
+       "text": "36"
+      },
+      {
+       "id": "d",
+       "text": "15"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The word number k (from 0) is compared with k groups: 0 + 1 + 2 + 3 + 4 + 5 = 15."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "How long is the count key, with commas, of a word of 1,000 letters?",
+     "options": [
+      {
+       "id": "a",
+       "text": "54 characters: 26 numbers and 25 commas"
+      },
+      {
+       "id": "b",
+       "text": "1,000 characters"
+      },
+      {
+       "id": "c",
+       "text": "26 characters"
+      },
+      {
+       "id": "d",
+       "text": "27 characters"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The 1,000 is 4 characters, the other 25 counts are one character each, and there are 25 commas: 4 + 25 + 25 = 54."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What do you do first to find the longest run with as many 0s as 1s?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Sort the list"
+      },
+      {
+       "id": "b",
+       "text": "Count the 0s"
+      },
+      {
+       "id": "c",
+       "text": "Write every 0 as -1, so that the run adds up to 0"
+      },
+      {
+       "id": "d",
+       "text": "Remove the 1s"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "With 0 as -1 and 1 as +1, a run has as many of each exactly when its items add up to 0."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What does the table of running totals start with in the equal 0s and 1s problem?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Nothing"
+      },
+      {
+       "id": "b",
+       "text": "The total 0 at place -1"
+      },
+      {
+       "id": "c",
+       "text": "The total 1 at place 0"
+      },
+      {
+       "id": "d",
+       "text": "The count of 0s"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The empty beginning has the total 0, and a run that starts at the first item has to find it."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "For a total that appears again, which place does the table keep?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The last place"
+      },
+      {
+       "id": "b",
+       "text": "Every place"
+      },
+      {
+       "id": "c",
+       "text": "The middle place"
+      },
+      {
+       "id": "d",
+       "text": "The first place, and it is not overwritten"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The earlier the place, the longer the run between the two equal totals."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What is the longest run of [1, 1, 1, 0] with as many 0s as 1s?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "4"
+      },
+      {
+       "id": "c",
+       "text": "0"
+      },
+      {
+       "id": "d",
+       "text": "3"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Only [1, 0] at the end has one of each; a longer run has more 1s than 0s."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is the longest run of [0, 0, 1, 0, 1, 1, 1] with as many 0s as 1s?",
+     "options": [
+      {
+       "id": "a",
+       "text": "7"
+      },
+      {
+       "id": "b",
+       "text": "6"
+      },
+      {
+       "id": "c",
+       "text": "4"
+      },
+      {
+       "id": "d",
+       "text": "2"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The running totals with 0 as -1 are -1, -2, -1, -2, -1, 0, 1. The total 0 appears at the start and after place 5: the run is the first 6 items."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Which key and stored item find the smallest gap between two equal numbers?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The running total, and its first place"
+      },
+      {
+       "id": "b",
+       "text": "The sorted letters, and a list"
+      },
+      {
+       "id": "c",
+       "text": "The number, and its last place"
+      },
+      {
+       "id": "d",
+       "text": "The number, and its count"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Each number is compared with the last place of the same number; the gap is the difference, and the last place is then replaced."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "For 2,000 bits, how many looks does the slow way of the equal 0s and 1s problem take, from every start to the end?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2,000"
+      },
+      {
+       "id": "b",
+       "text": "4,000,000"
+      },
+      {
+       "id": "c",
+       "text": "1,000,000"
+      },
+      {
+       "id": "d",
+       "text": "2,001,000"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Every start looks at the items from there to the end: 2,000 + 1,999 + ... + 1 = 2,000 × 2,001 / 2."
+    }
+   ]
+  },
   "hashing-choosing-the-key": {
    "title": "Hashing: choosing the key",
    "topic": "algorithms",
@@ -191850,6 +192291,54 @@
    "solution": "def longest_consecutive(nums):\n    values = set(nums)\n    best = 0\n    for x in values:\n        if x - 1 not in values:              # x is the first number of a run\n            length = 1\n            while x + length in values:\n                length += 1\n            best = max(best, length)\n    return best\n",
    "explanation": "**The idea.** Sorting would find the runs in O(n log n). For O(n), put the numbers in a set so that \"is `x + 1` there?\" costs O(1), and count each run exactly once: start only from a number that begins a run (its predecessor `x - 1` is *not* in the set) and walk upwards while the next number is present.\n\n**Why it is O(n).** The inner `while` loop runs only for run starts, and runs never overlap, so over the whole loop every number is stepped over at most once. Without the `x - 1` check every number would start its own count, and one run of length L would be walked L times: O(n²) for a single long run, which is exactly what the large test uses.\n\n**Complexity.** O(n) time and O(n) space for the set. Looping over the set instead of `nums` also skips repeated numbers for free.\n\n**Follow-up.** What if numbers arrive one at a time and you must report the longest run after each one? Keep a dictionary from the end points of each run to its length and merge runs as a new number joins them."
   },
+  "longest-equal-zeros-and-ones": {
+   "title": "Longest run with equal 0s and 1s",
+   "topic": "arrays-and-hashing",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/05-hashing-1/README.md",
+   "description": "Find the longest run of a list of 0s and 1s that has as many 0s as 1s: change every 0 to -1 and the run is a zero-sum run, found with the first place of each running total.",
+   "related": [
+    {
+     "slug": "largest-continuous-sequence-zero-sum",
+     "why": "The same search once the 0s are written as -1: the longest run that adds up to 0."
+    },
+    {
+     "slug": "sub-array-with-0-sum",
+     "why": "The yes-or-no form of the same two equal running totals."
+    },
+    {
+     "slug": "longest-consecutive-sequence",
+     "why": "Another longest-run question answered with one table."
+    }
+   ],
+   "statement": "Write `longest_equal(bits)`. `bits` is a list of 0s and 1s. Return the **length** of the longest run of neighbouring items that has as many 0s as 1s. Return `0` if there is no such run.\n\n- `0 <= len(bits) <= 10**5`. A run has one or more items, and the whole list is a run.\n- A run with as many 0s as 1s has an even length.\n- Trying every start and end takes about 5 billion looks for the largest test. Aim for O(n).\n\n**Examples**\n\n```python\nlongest_equal([1, 1, 0, 1, 0, 0, 0, 1])   # 8\nlongest_equal([1, 1, 1, 0])                # 2\nlongest_equal([0, 0, 0])                   # 0\n```",
+   "starter": "def longest_equal(bits):\n    \"\"\"The length of the longest run with as many 0s as 1s, or 0.\"\"\"\n    ...\n",
+   "tests": [
+    "assert longest_equal([1, 1, 0, 1, 0, 0, 0, 1]) == 8",
+    "assert longest_equal([1, 1, 1, 0]) == 2",
+    "assert longest_equal([0, 0, 0]) == 0",
+    "assert longest_equal([]) == 0",
+    "assert longest_equal([1]) == 0",
+    "assert longest_equal([0, 1]) == 2",
+    "assert longest_equal([1, 0, 0]) == 2",
+    "assert longest_equal([0, 0, 1, 0, 1, 1, 1]) == 6",
+    "assert longest_equal([1, 1, 0, 0, 1, 1, 1, 1]) == 4",
+    "assert longest_equal([1, 0, 1, 1, 0, 0]) == 6",
+    "def slow(bits):\n    best = 0\n    for s in range(len(bits)):\n        zeros = ones = 0\n        for e in range(s, len(bits)):\n            if bits[e] == 0:\n                zeros += 1\n            else:\n                ones += 1\n            if zeros == ones:\n                best = max(best, e - s + 1)\n    return best\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    n = seed % 16\n    bits = []\n    for _ in range(n):\n        seed = (seed * 75 + 74) % 65537\n        bits.append(seed % 2)\n    assert longest_equal(bits) == slow(bits), f\"{bits}\"",
+    "assert longest_equal([0, 1] * 50000) == 100000",
+    "assert longest_equal([1] * 99999 + [0]) == 2",
+    "assert longest_equal([1] * 50000 + [0] * 50000) == 100000",
+    "assert longest_equal([1] * 100000) == 0",
+    "assert longest_equal([1] * 60000 + [0] * 40000) == 80000"
+   ],
+   "hints": [
+    "If every 0 counted as -1 and every 1 as +1, what would \"as many 0s as 1s\" mean for the sum of a run?",
+    "A run adds up to 0 when two running totals are equal. Remember the first place each total was seen, in a dictionary.",
+    "Start the dictionary with the total 0 at place -1, so that a run that starts at the first item counts. When a total repeats, the length is the difference of the places."
+   ],
+   "solution": "def longest_equal(bits):\n    first = {0: -1}\n    total = 0\n    best = 0\n    for i, b in enumerate(bits):\n        total += 1 if b == 1 else -1\n        if total in first:\n            best = max(best, i - first[total])\n        else:\n            first[total] = i\n    return best\n",
+   "explanation": "**The idea.** Write every 0 as -1. A run has as many 0s as 1s exactly when its items now add up to 0. The longest run that adds up to 0 is the problem of the last lecture on hashing: two **equal running totals** as far apart as possible.\n\n**Keeping the table.** Keep the running total, and a dictionary from each total to the **first** place it was seen. The total 0 is there before the first item, at place -1, so a run that starts at the very beginning is found. When the total has been seen before, the run between the two places adds up to 0: its length is the difference of the places. Do not overwrite the first place: the earlier the place, the longer the run.\n\n**Checking it.** The tests compare with counting 0s and 1s for every start and end, on 300 random lists, and use lists of 100,000 items whose answer is known: `[0, 1]` repeated gives the whole list; 60,000 ones then 40,000 zeros give 80,000 (the 40,000 zeros with the 40,000 ones next to them).\n\n**Complexity.** O(n) time and O(n) memory. Mistakes to avoid: starting with an empty table (a run from the first item is lost), writing a later place over an earlier one, and counting the 0s as 0 instead of -1."
+  },
   "longest-increasing-subarray": {
    "title": "Longest Increasing Subarray",
    "topic": "arrays-and-hashing",
@@ -202550,6 +203039,55 @@
    ],
    "solution": "import math\n\n\ndef softmax(logits, temperature=1.0):\n    if temperature <= 0:\n        raise ValueError(\"temperature must be positive\")\n    if not logits:\n        return []\n    scaled = [x / temperature for x in logits]\n    biggest = max(scaled)\n    exps = [math.exp(x - biggest) for x in scaled]   # the largest becomes exp(0) = 1, so nothing overflows\n    total = sum(exps)\n    return [e / total for e in exps]\n",
    "explanation": "**The idea.** `exp` grows so fast that `exp(1000)` is too large for a float. But softmax does not change if you subtract the same number from every logit (it cancels in the fraction), so subtract the largest one first: the biggest term becomes `exp(0) = 1`, and every other term is between 0 and 1. That is the \"log-sum-exp trick\", and every deep-learning library does it.\n\n**Temperature** is just a division before the softmax. Language models use it when they sample the next token: a temperature near 0 makes the model almost always pick its top choice (it approaches `argmax`), while a high temperature spreads the probability onto less likely tokens, which reads as \"more creative\" and \"more random\".\n\n**Complexity.** O(n) time and space.\n\n**Usual mistakes.** Subtracting the maximum of the *original* logits (it must be the maximum after dividing by the temperature if you subtract after; subtracting before dividing also works, but be consistent); computing `exp` of everything first and normalising after; forgetting the empty list.\n\n**Follow-up.** Cross-entropy loss is `-log(softmax(logits)[correct])`, and it can be computed directly as `logsumexp(logits) - logits[correct]` without ever forming the probabilities."
+  },
+  "sort-array-in-given-order": {
+   "title": "Sort Array in given Order",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/05-advanced-dsa-2/05-hashing-1/README.md",
+   "description": "Sort a list so that its numbers come in the order of a second list, and the numbers that are not in the second list come last, smallest first: count each number once, then walk the order.",
+   "related": [
+    {
+     "slug": "group-anagrams",
+     "why": "Another table whose key says where an item goes: here the key is the place in the order, there the sorted letters."
+    },
+    {
+     "slug": "anagram-pairs",
+     "why": "Counting letters into a table is the same step that decides whether two words are alike."
+    },
+    {
+     "slug": "common-elements",
+     "why": "Two lists compared through a table of counts."
+    }
+   ],
+   "statement": "Write `sort_in_order(a, b)`. Return the numbers of `a` sorted by this rule:\n\n- The numbers that appear in `b` come first, **in the order of `b`**, and each is written as many times as it appears in `a`.\n- The numbers of `a` that are not in `b` come after them, **smallest first**, with their repeats.\n- `b` has **different** numbers, and may have numbers that are not in `a` (they give nothing). `a` can repeat numbers.\n- `0 <= len(a), len(b) <= 10**5` and `-10**9 <= value <= 10**9`. Do not change `a` or `b`.\n- Trying every number of `b` against all of `a` takes up to 10 billion looks. Aim for O(n log n) at most.\n\n**Examples**\n\n```python\nsort_in_order([5, 3, 9, 3, 7, 5, 1, 9], [9, 3, 5])\n# [9, 9, 3, 3, 5, 5, 1, 7]\nsort_in_order([4, 2, 2, 8], [2, 3])     # [2, 2, 4, 8]\nsort_in_order([6, 1, 6], [])            # [1, 6, 6]\n```",
+   "starter": "def sort_in_order(a, b):\n    \"\"\"The numbers of a: first those of b in b's order, then the rest, smallest first.\"\"\"\n    ...\n",
+   "tests": [
+    "assert sort_in_order([5, 3, 9, 3, 7, 5, 1, 9], [9, 3, 5]) == [9, 9, 3, 3, 5, 5, 1, 7]",
+    "assert sort_in_order([4, 2, 2, 8], [2, 3]) == [2, 2, 4, 8]",
+    "assert sort_in_order([6, 1, 6], []) == [1, 6, 6]",
+    "assert sort_in_order([], [1, 2]) == []",
+    "assert sort_in_order([], []) == []",
+    "assert sort_in_order([3, 1, 2], [3, 1, 2]) == [3, 1, 2]",
+    "assert sort_in_order([3, 1, 2], [2, 1, 3]) == [2, 1, 3]",
+    "assert sort_in_order([2, 2, 2], [2]) == [2, 2, 2]",
+    "assert sort_in_order([-1, 5, -3, 5], [5]) == [5, 5, -3, -1]",
+    "assert sort_in_order([10**9, -10**9, 0], [0]) == [0, -10**9, 10**9]",
+    "assert sort_in_order([7, 7, 1], [8, 9]) == [1, 7, 7], \"values of b that are not in a give nothing\"",
+    "a = [4, 1, 4]\nb = [4]\nsort_in_order(a, b)",
+    "assert a == [4, 1, 4] and b == [4], \"do not change the inputs\"",
+    "def slow(a, b):\n    out = []\n    left = list(a)\n    for x in b:\n        out += [y for y in left if y == x]\n        left = [y for y in left if y != x]\n    return out + sorted(left)\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    n = seed % 14\n    a = []\n    for _ in range(n):\n        seed = (seed * 75 + 74) % 65537\n        a.append(seed % 9 - 3)\n    b = []\n    for v in range(-4, 7):\n        seed = (seed * 75 + 74) % 65537\n        if seed % 3 == 0:\n            b.append(v)\n    seed = (seed * 75 + 74) % 65537\n    if seed % 2 == 0:\n        b.reverse()\n    assert sort_in_order(a, b) == slow(a, b), f\"{a}, {b}\"\nseed = 17\na = []\nfor _ in range(100000):\n    seed = (seed * 7919 + 13) % 1000003\n    a.append(seed % 5000)\nb = list(range(4995, -1, -5))\nrank = {v: i for i, v in enumerate(b)}",
+    "assert sort_in_order(a, b) == sorted(a, key=lambda v: (rank.get(v, len(b)), v))",
+    "assert sort_in_order(list(range(100000, 0, -1)), []) == list(range(1, 100001))",
+    "assert sort_in_order([7] * 100000, [7]) == [7] * 100000"
+   ],
+   "hints": [
+    "Does the place of a number in `a` matter, or only which number it is? What could you keep instead of the list?",
+    "Count each number of `a` in a dictionary. Then go through `b`: write each number as often as you counted it.",
+    "After the walk, delete each number you wrote from the dictionary. What is left is what is not in `b`: write those in sorted order."
+   ],
+   "solution": "def sort_in_order(a, b):\n    count = {}\n    for x in a:\n        count[x] = count.get(x, 0) + 1\n    out = []\n    for x in b:\n        if x in count:\n            out += [x] * count[x]\n            del count[x]\n    for x in sorted(count):\n        out += [x] * count[x]\n    return out\n",
+   "explanation": "**The idea.** Where a number goes depends only on **which number it is**, not on where it stood in `a`. So count each number once in a table (a dictionary from a number to how often it appears), and the order of `a` stops mattering.\n\n**Walking the order.** Go through `b`. For each number that is in the table, write it as many times as it was counted, then delete it from the table: what is left in the table afterwards is exactly the numbers of `a` that are not in `b`. Write those smallest first, again as often as they were counted.\n\n**Why delete.** Deleting is what separates \"in `b`\" from \"not in `b`\" without a second look-up, and it makes the last step free of any number already written.\n\n**Checking it.** The tests compare with picking the items of `a` out for each number of `b` (the slow way), on 300 random lists with repeats, negative numbers and values of `b` that are not in `a`, and with 100,000 numbers checked against one sort with the key (place in `b`, value).\n\n**Complexity.** O(n + m) for the counting and the walk, plus O(r log r) for the r different numbers that are not in `b`: at most O(n log n). Mistakes to avoid: writing a number of `b` once instead of as often as it was counted, forgetting to delete (the number is written again with the rest), and sorting the rest by the order it was first seen instead of by value."
   },
   "sort-colors": {
    "title": "Sort Colors",

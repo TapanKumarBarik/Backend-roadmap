@@ -61,6 +61,7 @@ export const PIECES = {
   'answer-halving': () => import('./widgets/answerHalving.js'),
   'split-check': () => import('./widgets/splitCheck.js'),
   'pair-target': () => import('./widgets/pairTarget.js'),
+  'order-tally': () => import('./widgets/orderTally.js'),
   'water-walls': () => import('./widgets/waterWalls.js'),
   'pair-scan': () => import('./widgets/pairScan.js'),
   'median-lab': () => import('./widgets/medianLab.js'),

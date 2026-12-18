@@ -1,0 +1,441 @@
+{
+  "title": "Hashing 1: sorting by an order, grouping anagrams and equal 0s and 1s",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/05-advanced-dsa-2/05-hashing-1/README.md",
+  "description": "Choosing the key of a hash table: a table of counts to sort a list by the order of another, the sorted letters or letter counts of a word to group anagrams (and the separator a count key needs), and writing 0 as -1 so that the longest run with equal 0s and 1s is a zero-sum run found with the first place of each running total.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Sort Array in given Order, why does the walk delete a number from the table after writing it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To save memory"
+        },
+        {
+          "id": "b",
+          "text": "So that what is left in the table is exactly the numbers that are not in the order"
+        },
+        {
+          "id": "c",
+          "text": "To keep the table sorted"
+        },
+        {
+          "id": "d",
+          "text": "It is not needed"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The numbers still in the table were never written, so they are the ones that are not in the order. Without the delete they would all be written again."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does Sort Array in given Order return for a = [3, 3, 1] and b = [5, 3]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[3, 3, 1]"
+        },
+        {
+          "id": "b",
+          "text": "[5, 3, 3, 1]"
+        },
+        {
+          "id": "c",
+          "text": "[1, 3, 3]"
+        },
+        {
+          "id": "d",
+          "text": "[3, 1, 3]"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The 5 is not in a, so it gives nothing; the 3s come next, as often as they are counted, and then the 1."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "For 100,000 numbers and an order of 1,000 values, up to how many looks does picking the items out of a once for every number of the order take?",
+      "options": [
+        {
+          "id": "a",
+          "text": "101,000"
+        },
+        {
+          "id": "b",
+          "text": "100,000"
+        },
+        {
+          "id": "c",
+          "text": "100,000,000"
+        },
+        {
+          "id": "d",
+          "text": "1,000,000,000"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Every number of the order goes through the whole list: 1,000 times 100,000. The table of counts needs 100,000 + 1,000 = 101,000."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the key in the table of counts for Sort Array in given Order?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The place of the number in the list"
+        },
+        {
+          "id": "b",
+          "text": "The number of items"
+        },
+        {
+          "id": "c",
+          "text": "The order b"
+        },
+        {
+          "id": "d",
+          "text": "The number itself"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Where a number goes depends only on which number it is, so the order of the items in the list stops mattering once they are counted."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the sort-key version, a number appears twice in b. Which place is kept?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The last place"
+        },
+        {
+          "id": "b",
+          "text": "The first place"
+        },
+        {
+          "id": "c",
+          "text": "Both places"
+        },
+        {
+          "id": "d",
+          "text": "Neither: the number is written at the end"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The table stores the first place of each number (setdefault), so the order of b decides by the first time a number is named."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is a good key for grouping anagrams?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The length of the word"
+        },
+        {
+          "id": "b",
+          "text": "The first letter of the word"
+        },
+        {
+          "id": "c",
+          "text": "The sorted letters of the word"
+        },
+        {
+          "id": "d",
+          "text": "The word reversed"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Every anagram of a word has the same letters, so the same sorted letters, and no other word has them."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does a key made of the 26 letter counts need a separator?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Without one, 1 then 11 and 11 then 1 are the same characters, and two different words get one key"
+        },
+        {
+          "id": "b",
+          "text": "It makes the key shorter"
+        },
+        {
+          "id": "c",
+          "text": "The counts are letters"
+        },
+        {
+          "id": "d",
+          "text": "A table cannot hold numbers"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "'a' + 11 'b' and 11 'a' + 'b' are not anagrams, but without a separator both give 1, 11 and zeros, which is 111 and zeros."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How many comparisons does the slow grouping make when 6 words are all different?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6"
+        },
+        {
+          "id": "b",
+          "text": "21"
+        },
+        {
+          "id": "c",
+          "text": "36"
+        },
+        {
+          "id": "d",
+          "text": "15"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The word number k (from 0) is compared with k groups: 0 + 1 + 2 + 3 + 4 + 5 = 15."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How long is the count key, with commas, of a word of 1,000 letters?",
+      "options": [
+        {
+          "id": "a",
+          "text": "54 characters: 26 numbers and 25 commas"
+        },
+        {
+          "id": "b",
+          "text": "1,000 characters"
+        },
+        {
+          "id": "c",
+          "text": "26 characters"
+        },
+        {
+          "id": "d",
+          "text": "27 characters"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The 1,000 is 4 characters, the other 25 counts are one character each, and there are 25 commas: 4 + 25 + 25 = 54."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What do you do first to find the longest run with as many 0s as 1s?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sort the list"
+        },
+        {
+          "id": "b",
+          "text": "Count the 0s"
+        },
+        {
+          "id": "c",
+          "text": "Write every 0 as -1, so that the run adds up to 0"
+        },
+        {
+          "id": "d",
+          "text": "Remove the 1s"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With 0 as -1 and 1 as +1, a run has as many of each exactly when its items add up to 0."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the table of running totals start with in the equal 0s and 1s problem?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing"
+        },
+        {
+          "id": "b",
+          "text": "The total 0 at place -1"
+        },
+        {
+          "id": "c",
+          "text": "The total 1 at place 0"
+        },
+        {
+          "id": "d",
+          "text": "The count of 0s"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The empty beginning has the total 0, and a run that starts at the first item has to find it."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "For a total that appears again, which place does the table keep?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The last place"
+        },
+        {
+          "id": "b",
+          "text": "Every place"
+        },
+        {
+          "id": "c",
+          "text": "The middle place"
+        },
+        {
+          "id": "d",
+          "text": "The first place, and it is not overwritten"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The earlier the place, the longer the run between the two equal totals."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the longest run of [1, 1, 1, 0] with as many 0s as 1s?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        },
+        {
+          "id": "d",
+          "text": "3"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Only [1, 0] at the end has one of each; a longer run has more 1s than 0s."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the longest run of [0, 0, 1, 0, 1, 1, 1] with as many 0s as 1s?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7"
+        },
+        {
+          "id": "b",
+          "text": "6"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        },
+        {
+          "id": "d",
+          "text": "2"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The running totals with 0 as -1 are -1, -2, -1, -2, -1, 0, 1. The total 0 appears at the start and after place 5: the run is the first 6 items."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which key and stored item find the smallest gap between two equal numbers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The running total, and its first place"
+        },
+        {
+          "id": "b",
+          "text": "The sorted letters, and a list"
+        },
+        {
+          "id": "c",
+          "text": "The number, and its last place"
+        },
+        {
+          "id": "d",
+          "text": "The number, and its count"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each number is compared with the last place of the same number; the gap is the difference, and the last place is then replaced."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "For 2,000 bits, how many looks does the slow way of the equal 0s and 1s problem take, from every start to the end?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2,000"
+        },
+        {
+          "id": "b",
+          "text": "4,000,000"
+        },
+        {
+          "id": "c",
+          "text": "1,000,000"
+        },
+        {
+          "id": "d",
+          "text": "2,001,000"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Every start looks at the items from there to the end: 2,000 + 1,999 + ... + 1 = 2,000 × 2,001 / 2."
+    }
+  ]
+}

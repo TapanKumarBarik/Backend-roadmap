@@ -1,0 +1,48 @@
+{
+  "title": "Longest run with equal 0s and 1s",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/05-hashing-1/README.md",
+  "description": "Find the longest run of a list of 0s and 1s that has as many 0s as 1s: change every 0 to -1 and the run is a zero-sum run, found with the first place of each running total.",
+  "related": [
+    {
+      "slug": "largest-continuous-sequence-zero-sum",
+      "why": "The same search once the 0s are written as -1: the longest run that adds up to 0."
+    },
+    {
+      "slug": "sub-array-with-0-sum",
+      "why": "The yes-or-no form of the same two equal running totals."
+    },
+    {
+      "slug": "longest-consecutive-sequence",
+      "why": "Another longest-run question answered with one table."
+    }
+  ],
+  "statement": "Write `longest_equal(bits)`. `bits` is a list of 0s and 1s. Return the **length** of the longest run of neighbouring items that has as many 0s as 1s. Return `0` if there is no such run.\n\n- `0 <= len(bits) <= 10**5`. A run has one or more items, and the whole list is a run.\n- A run with as many 0s as 1s has an even length.\n- Trying every start and end takes about 5 billion looks for the largest test. Aim for O(n).\n\n**Examples**\n\n```python\nlongest_equal([1, 1, 0, 1, 0, 0, 0, 1])   # 8\nlongest_equal([1, 1, 1, 0])                # 2\nlongest_equal([0, 0, 0])                   # 0\n```",
+  "starter": "def longest_equal(bits):\n    \"\"\"The length of the longest run with as many 0s as 1s, or 0.\"\"\"\n    ...\n",
+  "tests": [
+    "assert longest_equal([1, 1, 0, 1, 0, 0, 0, 1]) == 8",
+    "assert longest_equal([1, 1, 1, 0]) == 2",
+    "assert longest_equal([0, 0, 0]) == 0",
+    "assert longest_equal([]) == 0",
+    "assert longest_equal([1]) == 0",
+    "assert longest_equal([0, 1]) == 2",
+    "assert longest_equal([1, 0, 0]) == 2",
+    "assert longest_equal([0, 0, 1, 0, 1, 1, 1]) == 6",
+    "assert longest_equal([1, 1, 0, 0, 1, 1, 1, 1]) == 4",
+    "assert longest_equal([1, 0, 1, 1, 0, 0]) == 6",
+    "def slow(bits):\n    best = 0\n    for s in range(len(bits)):\n        zeros = ones = 0\n        for e in range(s, len(bits)):\n            if bits[e] == 0:\n                zeros += 1\n            else:\n                ones += 1\n            if zeros == ones:\n                best = max(best, e - s + 1)\n    return best\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    n = seed % 16\n    bits = []\n    for _ in range(n):\n        seed = (seed * 75 + 74) % 65537\n        bits.append(seed % 2)\n    assert longest_equal(bits) == slow(bits), f\"{bits}\"",
+    "assert longest_equal([0, 1] * 50000) == 100000",
+    "assert longest_equal([1] * 99999 + [0]) == 2",
+    "assert longest_equal([1] * 50000 + [0] * 50000) == 100000",
+    "assert longest_equal([1] * 100000) == 0",
+    "assert longest_equal([1] * 60000 + [0] * 40000) == 80000"
+  ],
+  "hints": [
+    "If every 0 counted as -1 and every 1 as +1, what would \"as many 0s as 1s\" mean for the sum of a run?",
+    "A run adds up to 0 when two running totals are equal. Remember the first place each total was seen, in a dictionary.",
+    "Start the dictionary with the total 0 at place -1, so that a run that starts at the first item counts. When a total repeats, the length is the difference of the places."
+  ],
+  "solution": "def longest_equal(bits):\n    first = {0: -1}\n    total = 0\n    best = 0\n    for i, b in enumerate(bits):\n        total += 1 if b == 1 else -1\n        if total in first:\n            best = max(best, i - first[total])\n        else:\n            first[total] = i\n    return best\n",
+  "explanation": "**The idea.** Write every 0 as -1. A run has as many 0s as 1s exactly when its items now add up to 0. The longest run that adds up to 0 is the problem of the last lecture on hashing: two **equal running totals** as far apart as possible.\n\n**Keeping the table.** Keep the running total, and a dictionary from each total to the **first** place it was seen. The total 0 is there before the first item, at place -1, so a run that starts at the very beginning is found. When the total has been seen before, the run between the two places adds up to 0: its length is the difference of the places. Do not overwrite the first place: the earlier the place, the longer the run.\n\n**Checking it.** The tests compare with counting 0s and 1s for every start and end, on 300 random lists, and use lists of 100,000 items whose answer is known: `[0, 1]` repeated gives the whole list; 60,000 ones then 40,000 zeros give 80,000 (the 40,000 zeros with the 40,000 ones next to them).\n\n**Complexity.** O(n) time and O(n) memory. Mistakes to avoid: starting with an empty table (a run from the first item is lost), writing a later place over an earlier one, and counting the 0s as 0 instead of -1."
+}

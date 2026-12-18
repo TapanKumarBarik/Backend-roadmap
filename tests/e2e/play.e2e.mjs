@@ -1491,6 +1491,27 @@ test('lecture 48: the two ends find 3 pairs of [1, 2, 3, 4, 5, 6, 7] for 8 in 3 
   await context.close();
 });
 
+test('lecture 49: the table of counts writes 9 9 3 3 5 5 1 7 for the lecture list after 11 looks, and a number the list lacks writes nothing', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const tally = await piece(page, 'order-tally');
+  assert.deepEqual(await tally.locator('.ar__v').allInnerTexts().then((v) => v.slice(0, 8)), ['5', '3', '9', '3', '7', '5', '1', '9']);
+  assert.match(await caption(tally), /8 numbers are counted once: 5 × 2, 3 × 2, 9 × 2, 7 × 1, 1 × 1\./);
+  await next(tally);
+  assert.match(await caption(tally), /9 is next in the order and was counted 2 times: write it 2 times and delete it from the table\./);
+  assert.match(await tally.innerText(), /Counted and not yet written: 5 × 2, 3 × 2, 7 × 1, 1 × 1\./);
+  assert.match(await finish(page, tally), /All 8 numbers are written after 11 looks/);
+  assert.deepEqual((await tally.locator('.ar__v').allInnerTexts()).slice(8), ['9', '9', '3', '3', '5', '5', '1', '7']);
+  await tally.getByRole('button', { name: 'A number b lacks' }).click();
+  await next(tally);
+  await next(tally);
+  assert.match(await caption(tally), /3 is next in the order, but the table does not have it: nothing is written\./);
+  assert.match(await finish(page, tally), /All 5 numbers are written after 7 looks/);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');
