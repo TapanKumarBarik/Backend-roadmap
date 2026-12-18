@@ -63,6 +63,7 @@ export const PIECES = {
   'pair-target': () => import('./widgets/pairTarget.js'),
   'order-tally': () => import('./widgets/orderTally.js'),
   'line-directions': () => import('./widgets/lineDirections.js'),
+  'kmp-match': () => import('./widgets/kmpMatch.js'),
   'water-walls': () => import('./widgets/waterWalls.js'),
   'pair-scan': () => import('./widgets/pairScan.js'),
   'median-lab': () => import('./widgets/medianLab.js'),

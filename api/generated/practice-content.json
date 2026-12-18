@@ -166425,6 +166425,447 @@
     }
    ]
   },
+  "strings-pattern-matching-rabin-karp-kmp-the-lps-array-and-the-z-algorithm": {
+   "title": "Strings: Pattern Matching: Rabin-Karp, KMP, the lps array and the Z-algorithm",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/07-strings-pattern-matching/README.md",
+   "description": "Finding a pattern in a text in linear time: a rolling hash that is always checked (Rabin-Karp), the lps array and the fall back that never moves back in the text (KMP), the Z-array and its box, and what they also answer: the period of a string, the letters to add in front for a palindrome, and the turns of a string.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "A text has 2,000 letters a and the pattern is 99 letters a and one b. How many comparisons does trying every start place make, comparing from the first letter?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2,099"
+      },
+      {
+       "id": "b",
+       "text": "2,000"
+      },
+      {
+       "id": "c",
+       "text": "190,100"
+      },
+      {
+       "id": "d",
+       "text": "1,901"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "There are 1,901 start places, and each one compares 99 letters a and then the b fails: 100 comparisons each, 190,100 in all."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why must Rabin-Karp compare the letters when the hash of a window equals the hash of the pattern?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Two different windows can have the same hash"
+      },
+      {
+       "id": "b",
+       "text": "The hash is slower than a comparison"
+      },
+      {
+       "id": "c",
+       "text": "The window may be too long"
+      },
+      {
+       "id": "d",
+       "text": "The hash changes when the window slides"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A hash is a number of limited size, so different windows can share it. With the modulus 31, 91 windows of a random text had the number of the pattern and only 8 were real."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "When the window of a rolling hash slides one place, what happens to the number?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The whole window is hashed again"
+      },
+      {
+       "id": "b",
+       "text": "Only the next letter is added"
+      },
+      {
+       "id": "c",
+       "text": "The pattern's hash changes"
+      },
+      {
+       "id": "d",
+       "text": "The first letter's digit is taken off and the next letter is added, in a few steps"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "That is why the cost does not depend on the length of the pattern: one subtraction, one multiplication and one addition."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What is the worst case of Rabin-Karp?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is always O(n + m)"
+      },
+      {
+       "id": "b",
+       "text": "Many windows have the pattern's hash, for example a text and a pattern of all the same letter, so every window is checked: about n × m"
+      },
+      {
+       "id": "c",
+       "text": "A text with no match"
+      },
+      {
+       "id": "d",
+       "text": "A very short pattern"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The check is what costs: when every window is a real match, every one of its letters is compared."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What does lps[i] mean in the lps array of a pattern?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The number of times p[i] occurs"
+      },
+      {
+       "id": "b",
+       "text": "The place where the pattern first matches"
+      },
+      {
+       "id": "c",
+       "text": "The longest start of p[:i + 1] that is shorter than it and is also its end"
+      },
+      {
+       "id": "d",
+       "text": "The length of the pattern"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "It is the length of the longest border of the part of the pattern read so far."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What is the lps array of abacabab?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0 0 1 0 1 2 3 4"
+      },
+      {
+       "id": "b",
+       "text": "0 0 1 0 1 2 3 2"
+      },
+      {
+       "id": "c",
+       "text": "0 0 1 1 1 2 3 2"
+      },
+      {
+       "id": "d",
+       "text": "0 1 1 0 1 2 3 2"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "At abacaba the border is aba (3). The next letter b does not extend aba (c would), so it falls back to a (1), which b extends to ab (2)."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is the lps array of aabaaab?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0 1 0 1 2 3 3"
+      },
+      {
+       "id": "b",
+       "text": "0 1 0 1 2 3 4"
+      },
+      {
+       "id": "c",
+       "text": "0 1 0 1 2 2 2"
+      },
+      {
+       "id": "d",
+       "text": "0 1 0 1 2 2 3"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "After aabaa (2) the next a cannot extend aa (b would be next), so it falls back to a (1) and extends it to aa (2); then b extends aa to aab (3)."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "In the KMP search, a letter of the text does not match the pattern after k letters matched (k > 0). What happens?",
+     "options": [
+      {
+       "id": "a",
+       "text": "k falls back to lps[k - 1] and the same text letter is tried again; the place in the text stays"
+      },
+      {
+       "id": "b",
+       "text": "The place in the text goes back by k"
+      },
+      {
+       "id": "c",
+       "text": "The search starts again at the next start place"
+      },
+      {
+       "id": "d",
+       "text": "The text letter is skipped and k is kept"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The k matched letters end in a border of length lps[k - 1], which is still matched, so only the rest of the pattern is tried again."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "After the KMP search finds a full match, which value of k lets it find a match that overlaps the one just found?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0"
+      },
+      {
+       "id": "b",
+       "text": "lps[m - 1]"
+      },
+      {
+       "id": "c",
+       "text": "m"
+      },
+      {
+       "id": "d",
+       "text": "m - 1"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "With k = 0, the pattern aa in aaaa is found at 0 and 2 and misses 1. Falling back to lps[1] = 1 keeps the a that overlaps."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Why does the KMP search make at most about 2 × (n + m) comparisons?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The text is read twice"
+      },
+      {
+       "id": "b",
+       "text": "The pattern is hashed first"
+      },
+      {
+       "id": "c",
+       "text": "k rises by at most one per text letter and each fall back lowers it, so there cannot be more falls than rises"
+      },
+      {
+       "id": "d",
+       "text": "Each letter is compared at most twice because the text is sorted"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A potential argument: k is never negative, rises at most n times in all, and every fall back lowers it by at least one."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What is the Z-array of aabxaab?",
+     "options": [
+      {
+       "id": "a",
+       "text": "7 1 0 0 3 2 1"
+      },
+      {
+       "id": "b",
+       "text": "7 1 1 0 3 1 0"
+      },
+      {
+       "id": "c",
+       "text": "6 1 0 0 3 1 0"
+      },
+      {
+       "id": "d",
+       "text": "7 1 0 0 3 1 0"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "z[i] is how far the string and the string from place i agree: at place 4 the rest aab agrees for 3 letters; at place 5, ab agrees for 1 (a, then b against a)."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "The Z-algorithm keeps a box [l, r). What is in the box?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The furthest stretch that was found to be a copy of the start of the string"
+      },
+      {
+       "id": "b",
+       "text": "The letters already compared once"
+      },
+      {
+       "id": "c",
+       "text": "The longest palindrome so far"
+      },
+      {
+       "id": "d",
+       "text": "The letters that do not match"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A place inside the box is a copy of a place whose answer is known, so only the letters beyond the box need comparing."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why do 1,000 letters a take 999 comparisons with the box and 499,500 without it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The box makes the string shorter"
+      },
+      {
+       "id": "b",
+       "text": "With the box, a place inside it starts from the answer of its copy and only the one letter past the end is compared; without it every place compares to the end"
+      },
+      {
+       "id": "c",
+       "text": "The slow version also sorts the string"
+      },
+      {
+       "id": "d",
+       "text": "The box skips the letters a"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "1,000 × 999 / 2 = 499,500 comparisons without the box; with it the box moves forward only, so about one comparison per place."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What does the # do in the string pattern + # + text, when the Z-array is used to search?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is the answer"
+      },
+      {
+       "id": "b",
+       "text": "It makes the Z-array shorter"
+      },
+      {
+       "id": "c",
+       "text": "It is in neither string, so no match of the pattern can run on past it"
+      },
+      {
+       "id": "d",
+       "text": "It is removed before the search"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Without it, a z value could be longer than the pattern, because the match could go on into the text."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What is the period of abcab, the length of the shortest prefix that makes the string when written whole times?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3"
+      },
+      {
+       "id": "b",
+       "text": "5"
+      },
+      {
+       "id": "c",
+       "text": "2"
+      },
+      {
+       "id": "d",
+       "text": "1"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The longest border is ab (2), so the block is 5 - 2 = 3, but 3 does not divide 5. The string is not a whole number of blocks, so the period is the whole string."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "How many letters must be added at the front of abc to make it a palindrome?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "0"
+      },
+      {
+       "id": "d",
+       "text": "2"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The longest palindromic prefix is a, so the other 2 letters are written in reverse in front: cbabc. The lps of abc#cba ends in 1, and 3 - 1 = 2."
+    }
+   ]
+  },
   "structural-patterns-adapter-decorator-facade-proxy": {
    "title": "Structural patterns: Adapter, Bridge, Composite, Decorator, Facade, Proxy",
    "topic": "object-oriented-design",
@@ -177593,6 +178034,54 @@
    "solution": "def closest_pair(a, b, c):\n    i, j = 0, len(b) - 1\n    best = None\n    while i < len(a) and j >= 0:\n        total = a[i] + b[j]\n        key = (abs(total - c), a[i], b[j])\n        if best is None or key < best:\n            best = key\n        if total < c:\n            i += 1\n        elif total > c:\n            j -= 1\n        else:\n            break\n    return [best[1], best[2]]\n",
    "explanation": "**The idea.** The pair search of the problem with one list, with the two pointers on two **different** lists: `i` at the smallest number of `a` and `j` at the biggest number of `b`. If `a[i] + b[j]` is **below** the target, no number of `b` that is left can bring this `a[i]` closer (`b[j]` is the biggest of them), so this `a[i]` is done: `i` moves on. If it is **above** the target, this `b[j]` is too big for every number of `a` that is left (`a[i]` is the smallest of them): `j` moves in. If it is exact, nothing is closer: stop.\n\n**What is kept.** At every look the pair is compared by the key `(distance, x, y)`, which is exactly the order the problem asks for: the closest sum, then the smallest `x`, then the smallest `y`. The two pointers meet the target from both sides, so for an `x` both the number of `b` just below the target and the one just above it are looked at, and ties between them are not missed.\n\n**Checking it.** The tests compare with trying every pair, for 300 random pairs of lists with repeated values and many targets, and use two lists of 100,000 numbers whose answer is worked out: all the sums are `3m + 1`, so the sum 400,000 is 1 from 400,001, and the smallest `x` that reaches it is 100,002.\n\n**Complexity.** O(n + m) time and O(1) memory. Mistakes to avoid: starting both pointers at the small end, forgetting the tie rule (the key must end with `x` and `y`), stopping when one list is used up too early, and moving the wrong pointer."
   },
+  "closest-palindrome": {
+   "title": "Closest Palindrome",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/05-advanced-dsa-2/07-strings-pattern-matching/README.md",
+   "description": "Say whether a string can become a palindrome by changing exactly one letter: count the pairs of places, mirrored from the two ends, that differ.",
+   "related": [
+    {
+     "slug": "valid-palindrome",
+     "why": "The same walk from the two ends, stopping at the first pair that differs."
+    },
+    {
+     "slug": "check-palindrome-ii",
+     "why": "Another question about palindromes: one answered by counting letters."
+    },
+    {
+     "slug": "make-string-palindrome",
+     "why": "The palindrome made by adding letters instead of changing one."
+    }
+   ],
+   "statement": "Write `one_change_palindrome(s)`. Return `True` if you can make `s` a **palindrome** (reads the same forwards and backwards) by changing **exactly one** letter to a **different** letter, and `False` if not.\n\n- `1 <= len(s) <= 10**5`, and `s` has only lowercase letters.\n- A change that leaves a letter as it is does not count: you must really change one letter.\n- Trying every place and every other letter takes up to 2.6 * 10**6 palindrome checks of 10**5 letters. Aim for O(n).\n\n**Examples**\n\n```python\none_change_palindrome(\"abca\")   # True: change the last a to... or the c to b\none_change_palindrome(\"abba\")   # False: any change breaks it\none_change_palindrome(\"aba\")    # True: change the middle letter\n```",
+   "starter": "def one_change_palindrome(s):\n    \"\"\"True if changing exactly one letter can make s a palindrome.\"\"\"\n    ...\n",
+   "tests": [
+    "assert one_change_palindrome(\"abca\") is True",
+    "assert one_change_palindrome(\"abba\") is False",
+    "assert one_change_palindrome(\"aba\") is True",
+    "assert one_change_palindrome(\"a\") is True, \"one letter: change it to another letter\"",
+    "assert one_change_palindrome(\"ab\") is True",
+    "assert one_change_palindrome(\"aa\") is False",
+    "assert one_change_palindrome(\"abcd\") is False",
+    "assert one_change_palindrome(\"abcba\") is True, \"an odd palindrome: change the middle\"",
+    "assert one_change_palindrome(\"abccba\") is False, \"an even palindrome\"",
+    "assert one_change_palindrome(\"abcdba\") is True",
+    "def slow(s):\n    for i in range(len(s)):\n        for letter in \"abcdefghijklmnopqrstuvwxyz\":\n            if letter != s[i]:\n                t = s[:i] + letter + s[i + 1:]\n                if t == t[::-1]:\n                    return True\n    return False\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    size = 1 + seed % 8\n    word = \"\"\n    for _ in range(size):\n        seed = (seed * 75 + 74) % 65537\n        word += \"abc\"[seed % 3]\n    assert one_change_palindrome(word) is slow(word), word",
+    "assert one_change_palindrome(\"a\" * 100000) is False",
+    "assert one_change_palindrome(\"a\" * 99999) is True",
+    "assert one_change_palindrome(\"a\" * 49999 + \"b\" + \"a\" * 50000) is True",
+    "assert one_change_palindrome(\"a\" * 49999 + \"bc\" + \"a\" * 49999) is True",
+    "assert one_change_palindrome(\"ab\" * 50000) is False"
+   ],
+   "hints": [
+    "Look at the pairs of places that must be equal in a palindrome: the first and the last, the second and the one before the last. How many pairs differ?",
+    "One change mends at most one pair. What do you answer for 0 differing pairs, for 1, and for 2 or more?",
+    "For 0 differing pairs the string is a palindrome already: a change must really change a letter, so it only works when there is a middle letter (an odd length)."
+   ],
+   "solution": "def one_change_palindrome(s):\n    n = len(s)\n    differ = 0\n    for i in range(n // 2):\n        if s[i] != s[n - 1 - i]:\n            differ += 1\n    return differ == 1 or (differ == 0 and n % 2 == 1)\n",
+   "explanation": "**Pairs.** A palindrome has `s[i] == s[n - 1 - i]` for every place. Count the pairs of mirrored places `(i, n - 1 - i)` that **differ**. One change touches one letter, so it can mend at most one pair.\n\n**Three cases.** If exactly **one** pair differs, change either letter of that pair to the other: a palindrome. If **more** than one pair differs, one change cannot mend them. If **no** pair differs, the string is already a palindrome, and a change must really change a letter: for an **odd** length the middle letter is in no pair, so changing it keeps the string a palindrome; for an **even** length every letter is in a pair, and any change breaks it.\n\n**Checking it.** The tests compare with trying every place and every other letter (300 random words of up to 8 letters), and use words of 100,000 letters: all `a` is an even palindrome (False), 99,999 letters `a` is an odd one (True).\n\n**Complexity.** O(n) time, O(1) memory. Mistakes to avoid: forgetting the middle letter of an odd palindrome, answering True for an even palindrome, and counting each pair twice."
+  },
   "coin-change": {
    "title": "Coin Change",
    "topic": "dynamic-programming",
@@ -179199,6 +179688,50 @@
    "solution": "def count_total_set_bits(a):\n    total = 0\n    for b in range(31):\n        period = 2 << b\n        cycles, rest = divmod(a + 1, period)\n        total += cycles * (period >> 1) + max(0, rest - (period >> 1))\n    return total % (10**9 + 7)\n",
    "explanation": "**The idea.** Write the numbers `0, 1, 2, ...` in binary and read the **columns**. Bit 0 goes `0 1 0 1 ...`, bit 1 goes `0 0 1 1 0 0 1 1 ...`, bit 2 goes `0 0 0 0 1 1 1 1 ...`. Each column is a **cycle** that repeats: bit `b` is 0 for `2**b` numbers, then 1 for `2**b` numbers, with the period `2**(b + 1)`.\n\n**Count a column.** Among the numbers `0` to `a` (there are `a + 1` of them), a column has `(a + 1) // period` full cycles, each holding `2**b` ones. The last, **partial** cycle has `(a + 1) % period` numbers, and only the ones after the first `2**b` zeros count: `max(0, that - 2**b)`. Zero has no 1 bits, so starting at 0 or at 1 gives the same total. The answer is the sum of the columns, 31 of them for `a` up to 10⁹.\n\n**Checking it.** The tests compare with adding the bit counts of the numbers for every `a` up to 699 and for 60 random values up to 100,000, and use the closed forms for `2**k - 1` (which gives `k * 2**(k - 1)`: half of the `k` columns) and for `2**k` (one more), and the value for `a = 10**9`.\n\n**Complexity.** O(31) time and O(1) memory. Mistakes to avoid: counting `a` numbers instead of `a + 1`, adding the whole partial cycle instead of what is past the zeros, and a 32-bit total (the sum reaches 1.5 × 10¹⁰)."
   },
+  "counta": {
+   "title": "CountA",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/05-advanced-dsa-2/07-strings-pattern-matching/README.md",
+   "description": "Count the substrings of a string that start and end with the letter a: with k letters a, every pair of them, and every single a, gives one.",
+   "related": [
+    {
+     "slug": "smallest-prefix-string",
+     "why": "Another string question answered by looking at a few letters, not at every substring."
+    },
+    {
+     "slug": "substring-remainder-queries",
+     "why": "Another count over the substrings of a string."
+    },
+    {
+     "slug": "closest-palindrome",
+     "why": "A string question answered by counting what differs."
+    }
+   ],
+   "statement": "Write `count_a(s)`. Return how many **substrings** of `s` start with the letter `\"a\"` and end with the letter `\"a\"`.\n\n- A substring is a run of neighbouring letters, counted by its **place**: the same text at two places counts twice. A single `\"a\"` is a substring that starts and ends with `\"a\"`.\n- `0 <= len(s) <= 10**5`, and `s` has only lowercase letters.\n- Looking at every substring takes about 5 * 10**9 looks. Aim for O(n).\n\n**Examples**\n\n```python\ncount_a(\"abaca\")   # 6: a, a, a, aba, aca, abaca\ncount_a(\"bcd\")     # 0\ncount_a(\"aa\")      # 3: a, a, aa\n```",
+   "starter": "def count_a(s):\n    \"\"\"The number of substrings that start and end with a.\"\"\"\n    ...\n",
+   "tests": [
+    "assert count_a(\"abaca\") == 6",
+    "assert count_a(\"bcd\") == 0",
+    "assert count_a(\"aa\") == 3",
+    "assert count_a(\"\") == 0",
+    "assert count_a(\"a\") == 1",
+    "assert count_a(\"b\") == 0",
+    "assert count_a(\"aaa\") == 6",
+    "assert count_a(\"abababa\") == 10",
+    "def slow(s):\n    count = 0\n    for i in range(len(s)):\n        for j in range(i, len(s)):\n            if s[i] == \"a\" and s[j] == \"a\":\n                count += 1\n    return count\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    size = seed % 14\n    word = \"\"\n    for _ in range(size):\n        seed = (seed * 75 + 74) % 65537\n        word += \"abc\"[seed % 3]\n    assert count_a(word) == slow(word), word",
+    "assert count_a(\"a\" * 100000) == 5000050000",
+    "assert count_a(\"b\" * 100000) == 0",
+    "assert count_a(\"ab\" * 50000) == 50000 * 50001 // 2"
+   ],
+   "hints": [
+    "Which two letters decide a substring that starts and ends with a?",
+    "Count the letters `a`. How many substrings start and end at the same `a`? How many choose two different `a`s?",
+    "The answer is `k + k * (k - 1) / 2`, which is `k * (k + 1) / 2`."
+   ],
+   "solution": "def count_a(s):\n    k = s.count(\"a\")\n    return k * (k + 1) // 2\n",
+   "explanation": "**The idea.** A substring that starts and ends with `\"a\"` is fixed by the **place of its first `a`** and the **place of its last `a`**, with the first place not after the last. If `s` has `k` letters `a`, a substring starting and ending with `\"a\"` is either one `a` alone (`k` of them) or a pair of two different `a`s, one for each end (`k * (k - 1) / 2` of them).\n\n**The total.** `k + k * (k - 1) / 2 = k * (k + 1) / 2`. Only the number of `a`s matters, not where they are.\n\n**Checking it.** The tests compare with trying every start and end (300 random words), and use 100,000 letters `a`, which give `100000 * 100001 / 2 = 5,000,050,000` (more than 2³², which is fine in Python).\n\n**Complexity.** O(n) time. Mistakes to avoid: counting only the pairs (and forgetting the single `a`), and `k * k`, which counts each pair twice."
+  },
   "counting-bits": {
    "title": "Counting Bits",
    "topic": "math-and-bits",
@@ -179568,6 +180101,53 @@
    ],
    "solution": "SELECT name\nFROM customers\nWHERE email IS NULL\nORDER BY name;\n",
    "explanation": "**The idea.** `NULL` means \"no value\" or \"unknown\", and nothing is equal to it, not even another `NULL`: `email = NULL` is never true (it is `NULL`, which a `WHERE` treats as false). The test for a missing value is `IS NULL` (and `IS NOT NULL` for the opposite).\n\n**Usual mistakes.** `= NULL`, which returns no rows; `= ''`, which is a different thing (an empty text is a value); forgetting that `NULL` also matters in `ORDER BY`, `COUNT(column)` and `NOT IN`."
+  },
+  "cyclic-permutations": {
+   "title": "Cyclic Permutations",
+   "topic": "arrays-and-hashing",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/07-strings-pattern-matching/README.md",
+   "description": "Count how many of the turns of one binary string equal another: the turns of B are the windows of B written twice, found with the Z-array of A, a separator and B twice.",
+   "related": [
+    {
+     "slug": "period-of-a-string",
+     "why": "A string that repeats has turns that equal it: the period says how many."
+    },
+    {
+     "slug": "make-string-palindrome",
+     "why": "Another pattern-matching problem for a linear-time search."
+    },
+    {
+     "slug": "find-all-anagrams",
+     "why": "Another search for a pattern in a text, with letter counts."
+    }
+   ],
+   "statement": "Write `count_turns(a, b)`. `a` and `b` are binary strings (only `\"0\"` and `\"1\"`) of the **same length** `n`. A **turn** of `b` by `i` places (`0 <= i < n`) moves its first `i` letters to the end: `b[i:] + b[:i]`. Return how many turns `i` of `b` are equal to `a`.\n\n- `1 <= n <= 50000`.\n- Turns by different `i` are counted separately, even when they give the same string.\n- Writing all `n` turns takes about 2.5 * 10**9 letters. Aim for O(n).\n\n**Examples**\n\n```python\ncount_turns(\"1001\", \"0110\")   # 1: the turn by 2\ncount_turns(\"0101\", \"0101\")   # 2: the turns by 0 and 2\ncount_turns(\"10\", \"11\")       # 0\n```",
+   "starter": "def count_turns(a, b):\n    \"\"\"How many turns of b equal a.\"\"\"\n    ...\n",
+   "tests": [
+    "assert count_turns(\"1001\", \"0110\") == 1",
+    "assert count_turns(\"0101\", \"0101\") == 2",
+    "assert count_turns(\"10\", \"11\") == 0",
+    "assert count_turns(\"1\", \"1\") == 1",
+    "assert count_turns(\"1\", \"0\") == 0",
+    "assert count_turns(\"11\", \"11\") == 2",
+    "assert count_turns(\"1010\", \"0101\") == 2",
+    "assert count_turns(\"001\", \"100\") == 1",
+    "assert count_turns(\"0000\", \"0000\") == 4",
+    "def slow(a, b):\n    return sum(1 for i in range(len(b)) if b[i:] + b[:i] == a)\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    n = 1 + seed % 10\n    a = b = \"\"\n    for _ in range(n):\n        seed = (seed * 75 + 74) % 65537\n        a += \"01\"[seed % 2]\n        seed = (seed * 75 + 74) % 65537\n        b += \"01\"[seed % 2]\n    assert count_turns(a, b) == slow(a, b), f\"{a} {b}\"\nalt = \"01\" * 25000",
+    "assert count_turns(alt, alt) == 25000",
+    "assert count_turns(alt, \"10\" * 25000) == 25000",
+    "assert count_turns(\"0\" * 50000, \"0\" * 50000) == 50000",
+    "assert count_turns(\"0\" * 49999 + \"1\", \"1\" + \"0\" * 49999) == 1",
+    "assert count_turns(\"1\" + \"0\" * 49999, \"0\" * 50000) == 0"
+   ],
+   "hints": [
+    "Which string contains every turn of `b` as a window of length `n`?",
+    "In `b + b`, the window starting at `i` is the turn by `i` places. How can you find where `a` occurs in a text in O(n)?",
+    "Build the Z-array of `a + \"#\" + b + b`. Count the starts `i` from 0 to `n - 1` where the z value at place `n + 1 + i` is `n`."
+   ],
+   "solution": "def count_turns(a, b):\n    n = len(a)\n    s = a + \"#\" + b + b\n    z = [0] * len(s)\n    z[0] = len(s)\n    l = r = 0\n    for i in range(1, len(s)):\n        k = min(r - i, z[i - l]) if i < r else 0\n        while i + k < len(s) and s[k] == s[i + k]:\n            k += 1\n        z[i] = k\n        if i + k > r:\n            l, r = i, i + k\n    count = 0\n    for i in range(n):\n        if z[n + 1 + i] == n:\n            count += 1\n    return count\n",
+   "explanation": "**The turns as windows.** Write `b` twice: `b + b`. Its window of length `n` that starts at place `i` (for `0 <= i < n`) is exactly the turn `b[i:] + b[:i]`. So the question is how many starts `i` in the first `n` places of `b + b` have `a` written there.\n\n**The Z-array.** For the string `s = a + \"#\" + b + b`, `z[k]` is the length of the longest common start of `s` and `s[k:]`. The window starting at place `i` of `b + b` is at place `n + 1 + i` of `s`, and it equals `a` exactly when `z[n + 1 + i] == n`. The `#`, a letter that is not in `a` or `b`, stops any match from running on.\n\n**Building z in O(n).** Keep the box `[l, r)`, the furthest stretch found to be a copy of the start. A place inside the box is a copy of a place whose answer is known, so it starts at `min(r - i, z[i - l])` and only compares letters beyond the box.\n\n**Checking it.** The tests compare with writing every turn (300 random pairs of up to 10 letters), and use strings of 50,000 letters: `\"01\"` repeated against itself has 25,000 equal turns, and a single 1 moved to the front has exactly one.\n\n**Complexity.** O(n) time and memory for a string of 3n + 1 letters. Mistakes to avoid: counting the turn by `n` as well (`i` goes up to `n - 1`), no separator, and forgetting that a repeating string has several equal turns."
   },
   "cypher-authors-and-works": {
    "title": "Authors and Their Works",
@@ -193415,6 +193995,54 @@
    "solution": "def majority_element(nums):\n    candidate, votes = None, 0\n    for x in nums:\n        if votes == 0:\n            candidate = x                       # nobody is ahead right now, so the current value takes over\n        votes += 1 if x == candidate else -1    # a different value cancels one vote for the candidate\n    return candidate\n",
    "explanation": "**The idea (Boyer-Moore voting).** Keep one `candidate` and a `votes` counter. A value equal to the candidate adds a vote; a different value cancels one; when the counter is 0 the current value becomes the new candidate. Every cancellation pairs two *different* values, and the majority value appears more often than all the other values together, so it can never be cancelled completely: it is the candidate that is left at the end.\n\n**Complexity.** One pass: O(n) time and O(1) extra space.\n\n**Other ways that pass.** A dictionary of counts (`collections.Counter`) is O(n) time and O(n) space. Sorting and taking the middle item works too, because the majority value always covers the middle position: O(n log n). Counting each value with `nums.count(x)` is O(n²).\n\n**Note.** The voting trick relies on the guarantee that a majority exists. On a list without one it still returns some value, so check with a second counting pass if the guarantee is not yours to rely on.\n\n**Follow-up.** Find all values that appear more than a third of the time: the same idea with two candidates and two counters."
   },
+  "make-string-palindrome": {
+   "title": "Make String Palindrome",
+   "topic": "arrays-and-hashing",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/07-strings-pattern-matching/README.md",
+   "description": "Find the fewest letters to add in front of a string to make it a palindrome: the longest palindromic prefix is the last lps value of the string, a separator and its reverse.",
+   "related": [
+    {
+     "slug": "period-of-a-string",
+     "why": "The same lps array, used for the shortest block that repeats."
+    },
+    {
+     "slug": "cyclic-permutations",
+     "why": "Another pattern-matching problem for a linear-time search."
+    },
+    {
+     "slug": "longest-palindromic-substring",
+     "why": "The longest palindrome anywhere in the string, grown from the centres."
+    }
+   ],
+   "statement": "Write `letters_to_add(s)`. Return the **smallest number of letters** you must add **at the front** of `s` to make it a palindrome.\n\n- `1 <= len(s) <= 10**5`, and `s` has only lowercase letters.\n- The letters you add can be any letters. A string that is a palindrome already needs 0.\n- Trying every prefix and checking it takes up to 5 * 10**9 steps. Aim for O(n).\n\n**Examples**\n\n```python\nletters_to_add(\"abc\")        # 2: \"cbabc\"\nletters_to_add(\"aacecaaa\")   # 1: \"aaacecaaa\"\nletters_to_add(\"aba\")        # 0\n```",
+   "starter": "def letters_to_add(s):\n    \"\"\"The fewest letters to add at the front to make s a palindrome.\"\"\"\n    ...\n",
+   "tests": [
+    "assert letters_to_add(\"abc\") == 2",
+    "assert letters_to_add(\"aacecaaa\") == 1",
+    "assert letters_to_add(\"aba\") == 0",
+    "assert letters_to_add(\"a\") == 0",
+    "assert letters_to_add(\"ab\") == 1",
+    "assert letters_to_add(\"aa\") == 0",
+    "assert letters_to_add(\"abcd\") == 3",
+    "assert letters_to_add(\"aabaaab\") == 2, \"the longest palindromic prefix is aabaa\"",
+    "assert letters_to_add(\"abab\") == 1, \"the longest palindromic prefix is aba\"",
+    "assert letters_to_add(\"aaabaabaa\") == 6, \"the border must fall back more than once\"",
+    "def slow(s):\n    for size in range(len(s), 0, -1):\n        if s[:size] == s[:size][::-1]:\n            return len(s) - size\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    size = 1 + seed % 12\n    word = \"\"\n    for _ in range(size):\n        seed = (seed * 75 + 74) % 65537\n        word += \"ab\"[seed % 2]\n    assert letters_to_add(word) == slow(word), word",
+    "assert letters_to_add(\"a\" * 100000) == 0",
+    "assert letters_to_add(\"a\" * 99999 + \"b\") == 1",
+    "assert letters_to_add(\"ab\" * 49999 + \"c\") == 2",
+    "assert letters_to_add(\"b\" + \"a\" * 99999) == 99999",
+    "assert letters_to_add(\"abcde\" * 20000) == 99999, \"only the first letter is a palindrome\""
+   ],
+   "hints": [
+    "Which letters have to be added? If the longest palindrome that starts at the front has length `L`, what is added?",
+    "Reading `s + \"#\" + reverse(s)`, a prefix of `s` that is a palindrome is also a suffix of this string. Which array tells the longest prefix that is also a suffix?",
+    "Build the lps array of `s + \"#\" + reverse(s)`. The answer is `len(s)` minus its last value."
+   ],
+   "solution": "def letters_to_add(s):\n    t = s + \"#\" + s[::-1]\n    lps = [0] * len(t)\n    k = 0\n    for i in range(1, len(t)):\n        while k > 0 and t[i] != t[k]:\n            k = lps[k - 1]\n        if t[i] == t[k]:\n            k += 1\n        lps[i] = k\n    return len(s) - lps[-1]\n",
+   "explanation": "**The idea.** The letters added at the front are the reverse of the part of `s` that is **not** in the longest palindromic **prefix**. So the answer is `len(s)` minus the length of the longest prefix of `s` that is a palindrome.\n\n**Finding that prefix.** A prefix of `s` is a palindrome when it equals its own reverse. Write `t = s + \"#\" + reverse(s)`. The reverse of a prefix of `s` is a **suffix** of `reverse(s)`, and so a suffix of `t`. So the longest prefix of `s` that is also a suffix of `t`, which is what the last value of the **lps array** of `t` says, is the longest palindromic prefix. The `#` (a letter that is not in `s`) stops the border from being longer than `s`.\n\n**The lps array.** `lps[i]` is the length of the longest proper prefix of `t[:i + 1]` that is also its suffix. It is built in O(n): when the next letter does not extend the border of length `k`, fall back to the next shorter border, `lps[k - 1]`.\n\n**Checking it.** The tests compare with trying every prefix (300 random words of up to 12 letters), and use words of 100,000 letters with known answers: `\"ab\" * 49999 + \"c\"` has the palindromic prefix `\"ab\" * 49999 + \"a\"` minus its last letter, so 2.\n\n**Complexity.** O(n) time and memory. Mistakes to avoid: no separator (the border can run over the join), falling back only once instead of in a loop, and returning the border length instead of `len(s)` minus it."
+  },
   "matrix-median": {
    "title": "Matrix Median",
    "topic": "binary-search-and-sorting",
@@ -197741,6 +198369,53 @@
    ],
    "solution": "class TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef has_path_sum(root, target_sum):\n    if root is None:\n        return False\n    remaining = target_sum - root.val\n    if root.left is None and root.right is None:      # a leaf: the path ends here\n        return remaining == 0\n    return has_path_sum(root.left, remaining) or has_path_sum(root.right, remaining)\n",
    "explanation": "**The idea.** Walk down from the root and subtract each node's value from the target as you go. A path works when, at a leaf, nothing is left: the remaining target is exactly 0. Every node asks its children the same question with a smaller target, which makes a short recursion: the answer is `True` if the left subtree or the right subtree has such a path.\n\n**The traps.** (1) A leaf is a node with no children at all. A node with only one child is not a leaf, so a path that stops there does not count. (2) An empty tree has no path, even for target 0. If you return `remaining == 0` for `None`, a node with a single child wrongly counts as a leaf, because its missing child \"ends the path\". (3) Values can be negative, so a running sum that goes past the target can still come back; never give up on \"sum > target\".\n\n**Complexity.** O(n) time (each node is visited at most once) and O(h) space for the recursion, where h is the height of the tree. Follow-up: return the path itself, or all such paths. Keep the current path in a list and remove the last node when you go back up: that is backtracking."
+  },
+  "period-of-a-string": {
+   "title": "Period of a string",
+   "topic": "arrays-and-hashing",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/07-strings-pattern-matching/README.md",
+   "description": "Find the length of the shortest prefix that makes the whole string when written whole times: n minus the last lps value when it divides n, and n otherwise.",
+   "related": [
+    {
+     "slug": "make-string-palindrome",
+     "why": "The same lps array, used for the longest palindromic prefix."
+    },
+    {
+     "slug": "replicating-substring",
+     "why": "Letters that can be rearranged into copies of one block, counted by letter."
+    },
+    {
+     "slug": "cyclic-permutations",
+     "why": "A string with a period shorter than its length has several equal turns."
+    }
+   ],
+   "statement": "Write `smallest_period(s)`. The **period** of `s` is the length `p` of a prefix `s[:p]` such that `s` is that prefix written **a whole number of times** (`p` divides `len(s)`). Return the **smallest** such `p`.\n\n- `1 <= len(s) <= 10**5`, and `s` has only lowercase letters.\n- The whole string is always a block of itself (`p = len(s)`), so there is always an answer.\n- Trying every `p` and building the string again takes up to 10**10 steps. Aim for O(n).\n\n**Examples**\n\n```python\nsmallest_period(\"abcabcabc\")   # 3\nsmallest_period(\"abcab\")       # 5: abcab is not a whole number of blocks\nsmallest_period(\"aaaa\")        # 1\n```",
+   "starter": "def smallest_period(s):\n    \"\"\"The length of the shortest prefix that makes s when written whole times.\"\"\"\n    ...\n",
+   "tests": [
+    "assert smallest_period(\"abcabcabc\") == 3",
+    "assert smallest_period(\"abcab\") == 5",
+    "assert smallest_period(\"aaaa\") == 1",
+    "assert smallest_period(\"a\") == 1",
+    "assert smallest_period(\"ab\") == 2",
+    "assert smallest_period(\"abab\") == 2",
+    "assert smallest_period(\"ababab\") == 2",
+    "assert smallest_period(\"aabaab\") == 3",
+    "assert smallest_period(\"aabaa\") == 5, \"aabaa has the border aa but 3 does not divide 5\"",
+    "def slow(s):\n    for p in range(1, len(s) + 1):\n        if len(s) % p == 0 and s[:p] * (len(s) // p) == s:\n            return p\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    size = 1 + seed % 12\n    word = \"\"\n    for _ in range(size):\n        seed = (seed * 75 + 74) % 65537\n        word += \"ab\"[seed % 2]\n    assert smallest_period(word) == slow(word), word\n    block = word[:1 + seed % 4]\n    word = block * (1 + seed % 5)\n    assert smallest_period(word) == slow(word), word",
+    "assert smallest_period(\"a\" * 100000) == 1",
+    "assert smallest_period(\"ab\" * 50000) == 2",
+    "assert smallest_period(\"abcdefghij\" * 10000) == 10",
+    "assert smallest_period(\"a\" * 99999 + \"b\") == 100000",
+    "assert smallest_period(\"abc\" * 33333 + \"a\") == 100000"
+   ],
+   "hints": [
+    "If a prefix of `s` is also a suffix (a border of length `b`), how long is a block that `s` repeats?",
+    "Build the lps array. The longest border is its last value, so the shortest block is `n - lps[n - 1]`.",
+    "The block must fit a whole number of times: check that `n % p == 0`, otherwise the answer is `n`."
+   ],
+   "solution": "def smallest_period(s):\n    n = len(s)\n    lps = [0] * n\n    k = 0\n    for i in range(1, n):\n        while k > 0 and s[i] != s[k]:\n            k = lps[k - 1]\n        if s[i] == s[k]:\n            k += 1\n        lps[i] = k\n    p = n - lps[-1]\n    return p if n % p == 0 else n\n",
+   "explanation": "**The border.** A string `s` of length `n` with a **border** of length `b` (a prefix that is also a suffix) repeats with the block `n - b`: the letters of `s` are copies of the letters `n - b` places before. The **longest** border, which is the last value of the lps array, gives the **shortest** block `p = n - lps[n - 1]`.\n\n**Whole blocks.** The block `p` makes the whole string only if it fits a **whole** number of times: `n % p == 0`. If it does not (`\"aabaa\"` has the border `\"aa\"`, so `p = 3`, and 3 does not divide 5), no block works but the whole string. The reason: if a shorter block `q` that divides `n` made the whole string (`q < n`, so `q <= n / 2`), then `p <= q` and `p + q <= n`, and a known result (Fine and Wilf) says the string then also repeats with block `gcd(p, q)`. As `p` is the shortest, `gcd(p, q) = p`, so `p` divides `q` and so `n`. So if `p` does not divide `n`, no block shorter than `n` works and the answer is `n`.\n\n**The lps array.** `lps[i]` is the length of the longest proper prefix of `s[:i + 1]` that is also its suffix; it is built in O(n) by falling back to shorter borders when the next letter does not extend the current one.\n\n**Checking it.** The tests compare with trying every `p` and building the string again (300 random words, and words made by repeating a block), and use words of 100,000 letters with known answers: `\"abc\" * 33333 + \"a\"` has the border `\"abc\" * 33332 + \"a\"`, so `p = 3`, but 3 does not divide 100,000: the answer is the whole length, 100,000.\n\n**Complexity.** O(n) time and memory. Mistakes to avoid: not checking that `p` divides `n`, using the first border instead of the longest, and a loop that falls back once instead of until the letters match."
   },
   "permutations": {
    "title": "Permutations",
@@ -203484,6 +204159,52 @@
    ],
    "solution": "def closest_pairs(values):\n    ordered = sorted(values)                    # a copy: values is left alone\n    smallest = min(b - a for a, b in zip(ordered, ordered[1:]))\n    return [[a, b] for a, b in zip(ordered, ordered[1:]) if b - a == smallest]\n",
    "explanation": "**The idea.** If two values `a < b` are a closest pair, no third value can lie strictly between them: it would be closer to one of them. So in the sorted order they are **neighbours**, and only the `n - 1` neighbour gaps can be the smallest gap. Sort once, take the smallest gap between neighbours, and list every neighbour pair that has it. Comparing every pair would be about n² / 2 steps; here it is one sort and two passes.\n\n**The output.** Every neighbour pair with the smallest gap is returned. There can be many: if the values are 0, 3, 6, 9, ..., all `n - 1` pairs qualify. Equal gaps can also be apart from each other, as in `[1, 10, 11, 20, 21]`. Since the list is sorted, the pairs come out in increasing order of `a`, with no second sort.\n\n**Complexity.** O(n log n) for the sort, then two O(n) passes: O(n log n) time. O(n) extra memory for the sorted copy, and the answer itself.\n\n**Where it is used.** The closest pair in one dimension is the first thing to try in any \"nearest\" question: the nearest timestamps in a log, the two closest prices, the smallest gap between booked times. In an online assessment this is the \"sort, then compare neighbours\" pattern with one twist, the output of more than one pair.\n\n**Mistakes to avoid.** Comparing every pair. Returning only the first pair with the smallest gap. Sorting `values` in place when the statement says not to. Writing the pair as `[b, a]`. Finding the smallest gap in the same pass that collects the pairs and forgetting to clear what was collected when a smaller gap shows up (the two-pass version above avoids this)."
+  },
+  "smallest-prefix-string": {
+   "title": "Smallest Prefix String",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/05-advanced-dsa-2/07-strings-pattern-matching/README.md",
+   "description": "Build the smallest string made of a non-empty prefix of A followed by a non-empty prefix of B: one letter of B, and as many letters of A as are smaller than it.",
+   "related": [
+    {
+     "slug": "longest-common-prefix",
+     "why": "Another question about the starts of strings."
+    },
+    {
+     "slug": "closest-palindrome",
+     "why": "Another string problem solved by looking at the places that decide the answer."
+    },
+    {
+     "slug": "counta",
+     "why": "Another string question where the answer comes from counting, not from trying every substring."
+    }
+   ],
+   "statement": "Write `smallest_prefix_string(a, b)`. `a` and `b` are non-empty strings of lowercase letters. Return the **smallest** string (in dictionary order) of the form `a[:i] + b[:j]`, where `i` is at least 1 and at most `len(a)` and `j` is at least 1 and at most `len(b)`.\n\n- `1 <= len(a), len(b) <= 10**5`.\n- A shorter string is smaller than a longer one that starts with it: `\"ab\"` is smaller than `\"abc\"`.\n- Building every pair takes up to 10**10 pairs. Aim for O(n).\n\n**Examples**\n\n```python\nsmallest_prefix_string(\"abba\", \"cdc\")   # \"abbac\"\nsmallest_prefix_string(\"dba\", \"bcd\")    # \"db\"\nsmallest_prefix_string(\"abb\", \"abz\")    # \"aa\"\n```",
+   "starter": "def smallest_prefix_string(a, b):\n    \"\"\"The smallest a[:i] + b[:j], with i and j at least 1.\"\"\"\n    ...\n",
+   "tests": [
+    "assert smallest_prefix_string(\"abba\", \"cdc\") == \"abbac\"",
+    "assert smallest_prefix_string(\"dba\", \"bcd\") == \"db\"",
+    "assert smallest_prefix_string(\"abb\", \"abz\") == \"aa\"",
+    "assert smallest_prefix_string(\"a\", \"a\") == \"aa\"",
+    "assert smallest_prefix_string(\"z\", \"a\") == \"za\"",
+    "assert smallest_prefix_string(\"ab\", \"c\") == \"abc\", \"every letter of a is smaller\"",
+    "assert smallest_prefix_string(\"ba\", \"b\") == \"bab\", \"a is smaller than b: take it\"",
+    "assert smallest_prefix_string(\"bb\", \"b\") == \"bb\", \"an equal letter is not taken\"",
+    "assert smallest_prefix_string(\"aab\", \"a\") == \"aa\"",
+    "assert smallest_prefix_string(\"abcd\", \"bz\") == \"ab\"",
+    "def slow(a, b):\n    best = None\n    for i in range(1, len(a) + 1):\n        for j in range(1, len(b) + 1):\n            word = a[:i] + b[:j]\n            if best is None or word < best:\n                best = word\n    return best\nseed = 5\nfor _ in range(300):\n    words = []\n    for _ in range(2):\n        seed = (seed * 75 + 74) % 65537\n        size = 1 + seed % 7\n        word = \"\"\n        for _ in range(size):\n            seed = (seed * 75 + 74) % 65537\n            word += \"abc\"[seed % 3]\n        words.append(word)\n    assert smallest_prefix_string(*words) == slow(*words), f\"{words}\"",
+    "assert smallest_prefix_string(\"a\" * 100000, \"b\" * 100000) == \"a\" * 100000 + \"b\"",
+    "assert smallest_prefix_string(\"b\" * 100000, \"a\" * 100000) == \"ba\"",
+    "assert smallest_prefix_string(\"a\" * 50000 + \"c\" * 50000, \"b\" * 10) == \"a\" * 50000 + \"b\""
+   ],
+   "hints": [
+    "Does a longer prefix of `b` ever help? Compare `x + \"c\"` with `x + \"cd\"`.",
+    "Take the first letter of `a` (it must not be empty), and add `b[0]`. When does taking one more letter of `a` make the word smaller?",
+    "Compare `a[i]` with `b[0]` at the place where the two words first differ. Take the letter only when it is strictly smaller."
+   ],
+   "solution": "def smallest_prefix_string(a, b):\n    i = 1\n    while i < len(a) and a[i] < b[0]:\n        i += 1\n    return a[:i] + b[0]\n",
+   "explanation": "**From b.** Any prefix of `b` longer than one letter only adds letters to the end, and a shorter string is smaller than a longer string that starts with it. So the best prefix of `b` is its **first letter**.\n\n**From a.** Take the first letter of `a` (the prefix must not be empty). After that, taking the next letter `a[i]` makes the word start with `a[:i + 1]` instead of ending at `a[:i] + b[0]`. At place `i` the first word has `a[i]` and the second has `b[0]`. If `a[i] < b[0]` the first word is smaller, so take it and look at the next letter. If `a[i] > b[0]` it is bigger, so stop. If they are **equal**, the second word then ends one letter before the first would continue, and a shorter word that is a start of a longer one is smaller: stop. So the rule is `a[i] < b[0]`, strictly.\n\n**Checking it.** The tests compare with building every pair for 300 random words of up to 7 letters, and use big words whose answer is known: 100,000 letters `a` and 100,000 letters `b` give all of `a` and one `b`.\n\n**Complexity.** O(len(a)) time. Mistakes to avoid: `<=` instead of `<`, taking none of `a` (the prefix must be non-empty) and adding the whole of `b`."
   },
   "smallest-xor": {
    "title": "Smallest XOR",

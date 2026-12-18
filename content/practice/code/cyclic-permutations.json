@@ -1,0 +1,47 @@
+{
+  "title": "Cyclic Permutations",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/07-strings-pattern-matching/README.md",
+  "description": "Count how many of the turns of one binary string equal another: the turns of B are the windows of B written twice, found with the Z-array of A, a separator and B twice.",
+  "related": [
+    {
+      "slug": "period-of-a-string",
+      "why": "A string that repeats has turns that equal it: the period says how many."
+    },
+    {
+      "slug": "make-string-palindrome",
+      "why": "Another pattern-matching problem for a linear-time search."
+    },
+    {
+      "slug": "find-all-anagrams",
+      "why": "Another search for a pattern in a text, with letter counts."
+    }
+  ],
+  "statement": "Write `count_turns(a, b)`. `a` and `b` are binary strings (only `\"0\"` and `\"1\"`) of the **same length** `n`. A **turn** of `b` by `i` places (`0 <= i < n`) moves its first `i` letters to the end: `b[i:] + b[:i]`. Return how many turns `i` of `b` are equal to `a`.\n\n- `1 <= n <= 50000`.\n- Turns by different `i` are counted separately, even when they give the same string.\n- Writing all `n` turns takes about 2.5 * 10**9 letters. Aim for O(n).\n\n**Examples**\n\n```python\ncount_turns(\"1001\", \"0110\")   # 1: the turn by 2\ncount_turns(\"0101\", \"0101\")   # 2: the turns by 0 and 2\ncount_turns(\"10\", \"11\")       # 0\n```",
+  "starter": "def count_turns(a, b):\n    \"\"\"How many turns of b equal a.\"\"\"\n    ...\n",
+  "tests": [
+    "assert count_turns(\"1001\", \"0110\") == 1",
+    "assert count_turns(\"0101\", \"0101\") == 2",
+    "assert count_turns(\"10\", \"11\") == 0",
+    "assert count_turns(\"1\", \"1\") == 1",
+    "assert count_turns(\"1\", \"0\") == 0",
+    "assert count_turns(\"11\", \"11\") == 2",
+    "assert count_turns(\"1010\", \"0101\") == 2",
+    "assert count_turns(\"001\", \"100\") == 1",
+    "assert count_turns(\"0000\", \"0000\") == 4",
+    "def slow(a, b):\n    return sum(1 for i in range(len(b)) if b[i:] + b[:i] == a)\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    n = 1 + seed % 10\n    a = b = \"\"\n    for _ in range(n):\n        seed = (seed * 75 + 74) % 65537\n        a += \"01\"[seed % 2]\n        seed = (seed * 75 + 74) % 65537\n        b += \"01\"[seed % 2]\n    assert count_turns(a, b) == slow(a, b), f\"{a} {b}\"\nalt = \"01\" * 25000",
+    "assert count_turns(alt, alt) == 25000",
+    "assert count_turns(alt, \"10\" * 25000) == 25000",
+    "assert count_turns(\"0\" * 50000, \"0\" * 50000) == 50000",
+    "assert count_turns(\"0\" * 49999 + \"1\", \"1\" + \"0\" * 49999) == 1",
+    "assert count_turns(\"1\" + \"0\" * 49999, \"0\" * 50000) == 0"
+  ],
+  "hints": [
+    "Which string contains every turn of `b` as a window of length `n`?",
+    "In `b + b`, the window starting at `i` is the turn by `i` places. How can you find where `a` occurs in a text in O(n)?",
+    "Build the Z-array of `a + \"#\" + b + b`. Count the starts `i` from 0 to `n - 1` where the z value at place `n + 1 + i` is `n`."
+  ],
+  "solution": "def count_turns(a, b):\n    n = len(a)\n    s = a + \"#\" + b + b\n    z = [0] * len(s)\n    z[0] = len(s)\n    l = r = 0\n    for i in range(1, len(s)):\n        k = min(r - i, z[i - l]) if i < r else 0\n        while i + k < len(s) and s[k] == s[i + k]:\n            k += 1\n        z[i] = k\n        if i + k > r:\n            l, r = i, i + k\n    count = 0\n    for i in range(n):\n        if z[n + 1 + i] == n:\n            count += 1\n    return count\n",
+  "explanation": "**The turns as windows.** Write `b` twice: `b + b`. Its window of length `n` that starts at place `i` (for `0 <= i < n`) is exactly the turn `b[i:] + b[:i]`. So the question is how many starts `i` in the first `n` places of `b + b` have `a` written there.\n\n**The Z-array.** For the string `s = a + \"#\" + b + b`, `z[k]` is the length of the longest common start of `s` and `s[k:]`. The window starting at place `i` of `b + b` is at place `n + 1 + i` of `s`, and it equals `a` exactly when `z[n + 1 + i] == n`. The `#`, a letter that is not in `a` or `b`, stops any match from running on.\n\n**Building z in O(n).** Keep the box `[l, r)`, the furthest stretch found to be a copy of the start. A place inside the box is a copy of a place whose answer is known, so it starts at `min(r - i, z[i - l])` and only compares letters beyond the box.\n\n**Checking it.** The tests compare with writing every turn (300 random pairs of up to 10 letters), and use strings of 50,000 letters: `\"01\"` repeated against itself has 25,000 equal turns, and a single 1 moved to the front has exactly one.\n\n**Complexity.** O(n) time and memory for a string of 3n + 1 letters. Mistakes to avoid: counting the turn by `n` as well (`i` goes up to `n - 1`), no separator, and forgetting that a repeating string has several equal turns."
+}

@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "exists": 234,
-    "todo": 526
+    "exists": 240,
+    "todo": 520
   },
   "problems": [
     {
@@ -9595,8 +9595,8 @@
       "companies": [],
       "description": "Check whether the string can be made a palindrome by changing exactly one character.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "closest-palindrome",
+      "status": "exists"
     },
     {
       "slug": "count-occurrences",
@@ -9626,8 +9626,8 @@
       "companies": [],
       "description": "Count substrings that start and end with the character 'a'.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "counta",
+      "status": "exists"
     },
     {
       "slug": "cyclic-permutations",
@@ -9639,8 +9639,8 @@
       "companies": [],
       "description": "Count how many cyclic rotations of binary string B equal binary string A (pattern matching / Z-algorithm).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "cyclic-permutations",
+      "status": "exists"
     },
     {
       "slug": "isalnum",
@@ -9732,8 +9732,8 @@
       "companies": [],
       "description": "Find the minimum number of characters to insert at the beginning to make the string a palindrome (KMP / LPS).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "make-string-palindrome",
+      "status": "exists"
     },
     {
       "slug": "mod-string",
@@ -9758,8 +9758,8 @@
       "companies": [],
       "description": "Find the smallest period of a string (the shortest prefix that generates the string), using KMP or Z-function.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "period-of-a-string",
+      "status": "exists"
     },
     {
       "slug": "reverse-the-string",
@@ -9807,8 +9807,8 @@
       "companies": [],
       "description": "Build the lexicographically smallest string by concatenating a non-empty prefix of A with a non-empty prefix of B.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "smallest-prefix-string",
+      "status": "exists"
     },
     {
       "slug": "string-operations",

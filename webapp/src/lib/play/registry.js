@@ -215,6 +215,10 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'Points on one line'
   },
+  'kmp-match': {
+    kind: 'Step through',
+    title: 'Searching with the lps array'
+  },
   'water-walls': {
     kind: 'Step through',
     title: 'The container with the most water'

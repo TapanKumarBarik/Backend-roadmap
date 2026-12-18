@@ -1,0 +1,441 @@
+{
+  "title": "Strings: Pattern Matching: Rabin-Karp, KMP, the lps array and the Z-algorithm",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/07-strings-pattern-matching/README.md",
+  "description": "Finding a pattern in a text in linear time: a rolling hash that is always checked (Rabin-Karp), the lps array and the fall back that never moves back in the text (KMP), the Z-array and its box, and what they also answer: the period of a string, the letters to add in front for a palindrome, and the turns of a string.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A text has 2,000 letters a and the pattern is 99 letters a and one b. How many comparisons does trying every start place make, comparing from the first letter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2,099"
+        },
+        {
+          "id": "b",
+          "text": "2,000"
+        },
+        {
+          "id": "c",
+          "text": "190,100"
+        },
+        {
+          "id": "d",
+          "text": "1,901"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "There are 1,901 start places, and each one compares 99 letters a and then the b fails: 100 comparisons each, 190,100 in all."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why must Rabin-Karp compare the letters when the hash of a window equals the hash of the pattern?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two different windows can have the same hash"
+        },
+        {
+          "id": "b",
+          "text": "The hash is slower than a comparison"
+        },
+        {
+          "id": "c",
+          "text": "The window may be too long"
+        },
+        {
+          "id": "d",
+          "text": "The hash changes when the window slides"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A hash is a number of limited size, so different windows can share it. With the modulus 31, 91 windows of a random text had the number of the pattern and only 8 were real."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When the window of a rolling hash slides one place, what happens to the number?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The whole window is hashed again"
+        },
+        {
+          "id": "b",
+          "text": "Only the next letter is added"
+        },
+        {
+          "id": "c",
+          "text": "The pattern's hash changes"
+        },
+        {
+          "id": "d",
+          "text": "The first letter's digit is taken off and the next letter is added, in a few steps"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "That is why the cost does not depend on the length of the pattern: one subtraction, one multiplication and one addition."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the worst case of Rabin-Karp?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is always O(n + m)"
+        },
+        {
+          "id": "b",
+          "text": "Many windows have the pattern's hash, for example a text and a pattern of all the same letter, so every window is checked: about n × m"
+        },
+        {
+          "id": "c",
+          "text": "A text with no match"
+        },
+        {
+          "id": "d",
+          "text": "A very short pattern"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The check is what costs: when every window is a real match, every one of its letters is compared."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does lps[i] mean in the lps array of a pattern?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The number of times p[i] occurs"
+        },
+        {
+          "id": "b",
+          "text": "The place where the pattern first matches"
+        },
+        {
+          "id": "c",
+          "text": "The longest start of p[:i + 1] that is shorter than it and is also its end"
+        },
+        {
+          "id": "d",
+          "text": "The length of the pattern"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It is the length of the longest border of the part of the pattern read so far."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the lps array of abacabab?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0 0 1 0 1 2 3 4"
+        },
+        {
+          "id": "b",
+          "text": "0 0 1 0 1 2 3 2"
+        },
+        {
+          "id": "c",
+          "text": "0 0 1 1 1 2 3 2"
+        },
+        {
+          "id": "d",
+          "text": "0 1 1 0 1 2 3 2"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "At abacaba the border is aba (3). The next letter b does not extend aba (c would), so it falls back to a (1), which b extends to ab (2)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the lps array of aabaaab?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0 1 0 1 2 3 3"
+        },
+        {
+          "id": "b",
+          "text": "0 1 0 1 2 3 4"
+        },
+        {
+          "id": "c",
+          "text": "0 1 0 1 2 2 2"
+        },
+        {
+          "id": "d",
+          "text": "0 1 0 1 2 2 3"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "After aabaa (2) the next a cannot extend aa (b would be next), so it falls back to a (1) and extends it to aa (2); then b extends aa to aab (3)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the KMP search, a letter of the text does not match the pattern after k letters matched (k > 0). What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "k falls back to lps[k - 1] and the same text letter is tried again; the place in the text stays"
+        },
+        {
+          "id": "b",
+          "text": "The place in the text goes back by k"
+        },
+        {
+          "id": "c",
+          "text": "The search starts again at the next start place"
+        },
+        {
+          "id": "d",
+          "text": "The text letter is skipped and k is kept"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The k matched letters end in a border of length lps[k - 1], which is still matched, so only the rest of the pattern is tried again."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "After the KMP search finds a full match, which value of k lets it find a match that overlaps the one just found?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "lps[m - 1]"
+        },
+        {
+          "id": "c",
+          "text": "m"
+        },
+        {
+          "id": "d",
+          "text": "m - 1"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With k = 0, the pattern aa in aaaa is found at 0 and 2 and misses 1. Falling back to lps[1] = 1 keeps the a that overlaps."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does the KMP search make at most about 2 × (n + m) comparisons?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The text is read twice"
+        },
+        {
+          "id": "b",
+          "text": "The pattern is hashed first"
+        },
+        {
+          "id": "c",
+          "text": "k rises by at most one per text letter and each fall back lowers it, so there cannot be more falls than rises"
+        },
+        {
+          "id": "d",
+          "text": "Each letter is compared at most twice because the text is sorted"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A potential argument: k is never negative, rises at most n times in all, and every fall back lowers it by at least one."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the Z-array of aabxaab?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7 1 0 0 3 2 1"
+        },
+        {
+          "id": "b",
+          "text": "7 1 1 0 3 1 0"
+        },
+        {
+          "id": "c",
+          "text": "6 1 0 0 3 1 0"
+        },
+        {
+          "id": "d",
+          "text": "7 1 0 0 3 1 0"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "z[i] is how far the string and the string from place i agree: at place 4 the rest aab agrees for 3 letters; at place 5, ab agrees for 1 (a, then b against a)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The Z-algorithm keeps a box [l, r). What is in the box?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The furthest stretch that was found to be a copy of the start of the string"
+        },
+        {
+          "id": "b",
+          "text": "The letters already compared once"
+        },
+        {
+          "id": "c",
+          "text": "The longest palindrome so far"
+        },
+        {
+          "id": "d",
+          "text": "The letters that do not match"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A place inside the box is a copy of a place whose answer is known, so only the letters beyond the box need comparing."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why do 1,000 letters a take 999 comparisons with the box and 499,500 without it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The box makes the string shorter"
+        },
+        {
+          "id": "b",
+          "text": "With the box, a place inside it starts from the answer of its copy and only the one letter past the end is compared; without it every place compares to the end"
+        },
+        {
+          "id": "c",
+          "text": "The slow version also sorts the string"
+        },
+        {
+          "id": "d",
+          "text": "The box skips the letters a"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "1,000 × 999 / 2 = 499,500 comparisons without the box; with it the box moves forward only, so about one comparison per place."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does the # do in the string pattern + # + text, when the Z-array is used to search?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is the answer"
+        },
+        {
+          "id": "b",
+          "text": "It makes the Z-array shorter"
+        },
+        {
+          "id": "c",
+          "text": "It is in neither string, so no match of the pattern can run on past it"
+        },
+        {
+          "id": "d",
+          "text": "It is removed before the search"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Without it, a z value could be longer than the pattern, because the match could go on into the text."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the period of abcab, the length of the shortest prefix that makes the string when written whole times?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "2"
+        },
+        {
+          "id": "d",
+          "text": "1"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The longest border is ab (2), so the block is 5 - 2 = 3, but 3 does not divide 5. The string is not a whole number of blocks, so the period is the whole string."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How many letters must be added at the front of abc to make it a palindrome?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        },
+        {
+          "id": "d",
+          "text": "2"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The longest palindromic prefix is a, so the other 2 letters are written in reverse in front: cbabc. The lps of abc#cba ends in 1, and 3 - 1 = 2."
+    }
+  ]
+}

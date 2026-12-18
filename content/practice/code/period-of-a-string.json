@@ -1,0 +1,47 @@
+{
+  "title": "Period of a string",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/07-strings-pattern-matching/README.md",
+  "description": "Find the length of the shortest prefix that makes the whole string when written whole times: n minus the last lps value when it divides n, and n otherwise.",
+  "related": [
+    {
+      "slug": "make-string-palindrome",
+      "why": "The same lps array, used for the longest palindromic prefix."
+    },
+    {
+      "slug": "replicating-substring",
+      "why": "Letters that can be rearranged into copies of one block, counted by letter."
+    },
+    {
+      "slug": "cyclic-permutations",
+      "why": "A string with a period shorter than its length has several equal turns."
+    }
+  ],
+  "statement": "Write `smallest_period(s)`. The **period** of `s` is the length `p` of a prefix `s[:p]` such that `s` is that prefix written **a whole number of times** (`p` divides `len(s)`). Return the **smallest** such `p`.\n\n- `1 <= len(s) <= 10**5`, and `s` has only lowercase letters.\n- The whole string is always a block of itself (`p = len(s)`), so there is always an answer.\n- Trying every `p` and building the string again takes up to 10**10 steps. Aim for O(n).\n\n**Examples**\n\n```python\nsmallest_period(\"abcabcabc\")   # 3\nsmallest_period(\"abcab\")       # 5: abcab is not a whole number of blocks\nsmallest_period(\"aaaa\")        # 1\n```",
+  "starter": "def smallest_period(s):\n    \"\"\"The length of the shortest prefix that makes s when written whole times.\"\"\"\n    ...\n",
+  "tests": [
+    "assert smallest_period(\"abcabcabc\") == 3",
+    "assert smallest_period(\"abcab\") == 5",
+    "assert smallest_period(\"aaaa\") == 1",
+    "assert smallest_period(\"a\") == 1",
+    "assert smallest_period(\"ab\") == 2",
+    "assert smallest_period(\"abab\") == 2",
+    "assert smallest_period(\"ababab\") == 2",
+    "assert smallest_period(\"aabaab\") == 3",
+    "assert smallest_period(\"aabaa\") == 5, \"aabaa has the border aa but 3 does not divide 5\"",
+    "def slow(s):\n    for p in range(1, len(s) + 1):\n        if len(s) % p == 0 and s[:p] * (len(s) // p) == s:\n            return p\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    size = 1 + seed % 12\n    word = \"\"\n    for _ in range(size):\n        seed = (seed * 75 + 74) % 65537\n        word += \"ab\"[seed % 2]\n    assert smallest_period(word) == slow(word), word\n    block = word[:1 + seed % 4]\n    word = block * (1 + seed % 5)\n    assert smallest_period(word) == slow(word), word",
+    "assert smallest_period(\"a\" * 100000) == 1",
+    "assert smallest_period(\"ab\" * 50000) == 2",
+    "assert smallest_period(\"abcdefghij\" * 10000) == 10",
+    "assert smallest_period(\"a\" * 99999 + \"b\") == 100000",
+    "assert smallest_period(\"abc\" * 33333 + \"a\") == 100000"
+  ],
+  "hints": [
+    "If a prefix of `s` is also a suffix (a border of length `b`), how long is a block that `s` repeats?",
+    "Build the lps array. The longest border is its last value, so the shortest block is `n - lps[n - 1]`.",
+    "The block must fit a whole number of times: check that `n % p == 0`, otherwise the answer is `n`."
+  ],
+  "solution": "def smallest_period(s):\n    n = len(s)\n    lps = [0] * n\n    k = 0\n    for i in range(1, n):\n        while k > 0 and s[i] != s[k]:\n            k = lps[k - 1]\n        if s[i] == s[k]:\n            k += 1\n        lps[i] = k\n    p = n - lps[-1]\n    return p if n % p == 0 else n\n",
+  "explanation": "**The border.** A string `s` of length `n` with a **border** of length `b` (a prefix that is also a suffix) repeats with the block `n - b`: the letters of `s` are copies of the letters `n - b` places before. The **longest** border, which is the last value of the lps array, gives the **shortest** block `p = n - lps[n - 1]`.\n\n**Whole blocks.** The block `p` makes the whole string only if it fits a **whole** number of times: `n % p == 0`. If it does not (`\"aabaa\"` has the border `\"aa\"`, so `p = 3`, and 3 does not divide 5), no block works but the whole string. The reason: if a shorter block `q` that divides `n` made the whole string (`q < n`, so `q <= n / 2`), then `p <= q` and `p + q <= n`, and a known result (Fine and Wilf) says the string then also repeats with block `gcd(p, q)`. As `p` is the shortest, `gcd(p, q) = p`, so `p` divides `q` and so `n`. So if `p` does not divide `n`, no block shorter than `n` works and the answer is `n`.\n\n**The lps array.** `lps[i]` is the length of the longest proper prefix of `s[:i + 1]` that is also its suffix; it is built in O(n) by falling back to shorter borders when the next letter does not extend the current one.\n\n**Checking it.** The tests compare with trying every `p` and building the string again (300 random words, and words made by repeating a block), and use words of 100,000 letters with known answers: `\"abc\" * 33333 + \"a\"` has the border `\"abc\" * 33332 + \"a\"`, so `p = 3`, but 3 does not divide 100,000: the answer is the whole length, 100,000.\n\n**Complexity.** O(n) time and memory. Mistakes to avoid: not checking that `p` divides `n`, using the first border instead of the longest, and a loop that falls back once instead of until the letters match."
+}

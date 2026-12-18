@@ -1,0 +1,48 @@
+{
+  "title": "Closest Palindrome",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/05-advanced-dsa-2/07-strings-pattern-matching/README.md",
+  "description": "Say whether a string can become a palindrome by changing exactly one letter: count the pairs of places, mirrored from the two ends, that differ.",
+  "related": [
+    {
+      "slug": "valid-palindrome",
+      "why": "The same walk from the two ends, stopping at the first pair that differs."
+    },
+    {
+      "slug": "check-palindrome-ii",
+      "why": "Another question about palindromes: one answered by counting letters."
+    },
+    {
+      "slug": "make-string-palindrome",
+      "why": "The palindrome made by adding letters instead of changing one."
+    }
+  ],
+  "statement": "Write `one_change_palindrome(s)`. Return `True` if you can make `s` a **palindrome** (reads the same forwards and backwards) by changing **exactly one** letter to a **different** letter, and `False` if not.\n\n- `1 <= len(s) <= 10**5`, and `s` has only lowercase letters.\n- A change that leaves a letter as it is does not count: you must really change one letter.\n- Trying every place and every other letter takes up to 2.6 * 10**6 palindrome checks of 10**5 letters. Aim for O(n).\n\n**Examples**\n\n```python\none_change_palindrome(\"abca\")   # True: change the last a to... or the c to b\none_change_palindrome(\"abba\")   # False: any change breaks it\none_change_palindrome(\"aba\")    # True: change the middle letter\n```",
+  "starter": "def one_change_palindrome(s):\n    \"\"\"True if changing exactly one letter can make s a palindrome.\"\"\"\n    ...\n",
+  "tests": [
+    "assert one_change_palindrome(\"abca\") is True",
+    "assert one_change_palindrome(\"abba\") is False",
+    "assert one_change_palindrome(\"aba\") is True",
+    "assert one_change_palindrome(\"a\") is True, \"one letter: change it to another letter\"",
+    "assert one_change_palindrome(\"ab\") is True",
+    "assert one_change_palindrome(\"aa\") is False",
+    "assert one_change_palindrome(\"abcd\") is False",
+    "assert one_change_palindrome(\"abcba\") is True, \"an odd palindrome: change the middle\"",
+    "assert one_change_palindrome(\"abccba\") is False, \"an even palindrome\"",
+    "assert one_change_palindrome(\"abcdba\") is True",
+    "def slow(s):\n    for i in range(len(s)):\n        for letter in \"abcdefghijklmnopqrstuvwxyz\":\n            if letter != s[i]:\n                t = s[:i] + letter + s[i + 1:]\n                if t == t[::-1]:\n                    return True\n    return False\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    size = 1 + seed % 8\n    word = \"\"\n    for _ in range(size):\n        seed = (seed * 75 + 74) % 65537\n        word += \"abc\"[seed % 3]\n    assert one_change_palindrome(word) is slow(word), word",
+    "assert one_change_palindrome(\"a\" * 100000) is False",
+    "assert one_change_palindrome(\"a\" * 99999) is True",
+    "assert one_change_palindrome(\"a\" * 49999 + \"b\" + \"a\" * 50000) is True",
+    "assert one_change_palindrome(\"a\" * 49999 + \"bc\" + \"a\" * 49999) is True",
+    "assert one_change_palindrome(\"ab\" * 50000) is False"
+  ],
+  "hints": [
+    "Look at the pairs of places that must be equal in a palindrome: the first and the last, the second and the one before the last. How many pairs differ?",
+    "One change mends at most one pair. What do you answer for 0 differing pairs, for 1, and for 2 or more?",
+    "For 0 differing pairs the string is a palindrome already: a change must really change a letter, so it only works when there is a middle letter (an odd length)."
+  ],
+  "solution": "def one_change_palindrome(s):\n    n = len(s)\n    differ = 0\n    for i in range(n // 2):\n        if s[i] != s[n - 1 - i]:\n            differ += 1\n    return differ == 1 or (differ == 0 and n % 2 == 1)\n",
+  "explanation": "**Pairs.** A palindrome has `s[i] == s[n - 1 - i]` for every place. Count the pairs of mirrored places `(i, n - 1 - i)` that **differ**. One change touches one letter, so it can mend at most one pair.\n\n**Three cases.** If exactly **one** pair differs, change either letter of that pair to the other: a palindrome. If **more** than one pair differs, one change cannot mend them. If **no** pair differs, the string is already a palindrome, and a change must really change a letter: for an **odd** length the middle letter is in no pair, so changing it keeps the string a palindrome; for an **even** length every letter is in a pair, and any change breaks it.\n\n**Checking it.** The tests compare with trying every place and every other letter (300 random words of up to 8 letters), and use words of 100,000 letters: all `a` is an even palindrome (False), 99,999 letters `a` is an odd one (True).\n\n**Complexity.** O(n) time, O(1) memory. Mistakes to avoid: forgetting the middle letter of an odd palindrome, answering True for an even palindrome, and counting each pair twice."
+}

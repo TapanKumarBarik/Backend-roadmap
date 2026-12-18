@@ -1536,6 +1536,27 @@ test('lecture 50: the directions from (1, 1) are counted, the opposite side is t
   await context.close();
 });
 
+test('lecture 51: abra is found at 0 after four looks, the matched part falls back to the lps value, and the text is read in 10 looks', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const kmp = await piece(page, 'kmp-match');
+  assert.match(await caption(kmp), /The text has 9 letters and the pattern 4\. The lps array of the pattern is 0 0 0 1/);
+  await next(kmp);
+  assert.match(await caption(kmp), /Text place 0 is a and pattern place 0 is a: they are the same\. 1 letter is matched now/);
+  await next(kmp);
+  await next(kmp);
+  await next(kmp);
+  assert.match(await caption(kmp), /The pattern is found at place 0\. Fall back to lps\[3\] = 1, so that/);
+  await next(kmp);
+  assert.match(await caption(kmp), /Text place 4 is c and pattern place 1 is b: different\. 1 letter was matched\. No start of the pattern is also the end of what is matched\. Keep the text place, and go on from pattern place 0/);
+  assert.match(await finish(page, kmp), /after 10 looks: the pattern is at places 0, 5\. Trying every start place and comparing from the first letter takes 13\./);
+  await kmp.getByRole('button', { name: 'Almost matching' }).click();
+  assert.match(await finish(page, kmp), /after 14 looks: the pattern is at place 5\. Trying every start place and comparing from the first letter takes 24\./);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

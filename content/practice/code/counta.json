@@ -1,0 +1,44 @@
+{
+  "title": "CountA",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/05-advanced-dsa-2/07-strings-pattern-matching/README.md",
+  "description": "Count the substrings of a string that start and end with the letter a: with k letters a, every pair of them, and every single a, gives one.",
+  "related": [
+    {
+      "slug": "smallest-prefix-string",
+      "why": "Another string question answered by looking at a few letters, not at every substring."
+    },
+    {
+      "slug": "substring-remainder-queries",
+      "why": "Another count over the substrings of a string."
+    },
+    {
+      "slug": "closest-palindrome",
+      "why": "A string question answered by counting what differs."
+    }
+  ],
+  "statement": "Write `count_a(s)`. Return how many **substrings** of `s` start with the letter `\"a\"` and end with the letter `\"a\"`.\n\n- A substring is a run of neighbouring letters, counted by its **place**: the same text at two places counts twice. A single `\"a\"` is a substring that starts and ends with `\"a\"`.\n- `0 <= len(s) <= 10**5`, and `s` has only lowercase letters.\n- Looking at every substring takes about 5 * 10**9 looks. Aim for O(n).\n\n**Examples**\n\n```python\ncount_a(\"abaca\")   # 6: a, a, a, aba, aca, abaca\ncount_a(\"bcd\")     # 0\ncount_a(\"aa\")      # 3: a, a, aa\n```",
+  "starter": "def count_a(s):\n    \"\"\"The number of substrings that start and end with a.\"\"\"\n    ...\n",
+  "tests": [
+    "assert count_a(\"abaca\") == 6",
+    "assert count_a(\"bcd\") == 0",
+    "assert count_a(\"aa\") == 3",
+    "assert count_a(\"\") == 0",
+    "assert count_a(\"a\") == 1",
+    "assert count_a(\"b\") == 0",
+    "assert count_a(\"aaa\") == 6",
+    "assert count_a(\"abababa\") == 10",
+    "def slow(s):\n    count = 0\n    for i in range(len(s)):\n        for j in range(i, len(s)):\n            if s[i] == \"a\" and s[j] == \"a\":\n                count += 1\n    return count\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    size = seed % 14\n    word = \"\"\n    for _ in range(size):\n        seed = (seed * 75 + 74) % 65537\n        word += \"abc\"[seed % 3]\n    assert count_a(word) == slow(word), word",
+    "assert count_a(\"a\" * 100000) == 5000050000",
+    "assert count_a(\"b\" * 100000) == 0",
+    "assert count_a(\"ab\" * 50000) == 50000 * 50001 // 2"
+  ],
+  "hints": [
+    "Which two letters decide a substring that starts and ends with a?",
+    "Count the letters `a`. How many substrings start and end at the same `a`? How many choose two different `a`s?",
+    "The answer is `k + k * (k - 1) / 2`, which is `k * (k + 1) / 2`."
+  ],
+  "solution": "def count_a(s):\n    k = s.count(\"a\")\n    return k * (k + 1) // 2\n",
+  "explanation": "**The idea.** A substring that starts and ends with `\"a\"` is fixed by the **place of its first `a`** and the **place of its last `a`**, with the first place not after the last. If `s` has `k` letters `a`, a substring starting and ending with `\"a\"` is either one `a` alone (`k` of them) or a pair of two different `a`s, one for each end (`k * (k - 1) / 2` of them).\n\n**The total.** `k + k * (k - 1) / 2 = k * (k + 1) / 2`. Only the number of `a`s matters, not where they are.\n\n**Checking it.** The tests compare with trying every start and end (300 random words), and use 100,000 letters `a`, which give `100000 * 100001 / 2 = 5,000,050,000` (more than 2³², which is fine in Python).\n\n**Complexity.** O(n) time. Mistakes to avoid: counting only the pairs (and forgetting the single `a`), and `k * k`, which counts each pair twice."
+}

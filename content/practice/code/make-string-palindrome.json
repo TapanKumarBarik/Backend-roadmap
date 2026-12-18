@@ -1,0 +1,48 @@
+{
+  "title": "Make String Palindrome",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/07-strings-pattern-matching/README.md",
+  "description": "Find the fewest letters to add in front of a string to make it a palindrome: the longest palindromic prefix is the last lps value of the string, a separator and its reverse.",
+  "related": [
+    {
+      "slug": "period-of-a-string",
+      "why": "The same lps array, used for the shortest block that repeats."
+    },
+    {
+      "slug": "cyclic-permutations",
+      "why": "Another pattern-matching problem for a linear-time search."
+    },
+    {
+      "slug": "longest-palindromic-substring",
+      "why": "The longest palindrome anywhere in the string, grown from the centres."
+    }
+  ],
+  "statement": "Write `letters_to_add(s)`. Return the **smallest number of letters** you must add **at the front** of `s` to make it a palindrome.\n\n- `1 <= len(s) <= 10**5`, and `s` has only lowercase letters.\n- The letters you add can be any letters. A string that is a palindrome already needs 0.\n- Trying every prefix and checking it takes up to 5 * 10**9 steps. Aim for O(n).\n\n**Examples**\n\n```python\nletters_to_add(\"abc\")        # 2: \"cbabc\"\nletters_to_add(\"aacecaaa\")   # 1: \"aaacecaaa\"\nletters_to_add(\"aba\")        # 0\n```",
+  "starter": "def letters_to_add(s):\n    \"\"\"The fewest letters to add at the front to make s a palindrome.\"\"\"\n    ...\n",
+  "tests": [
+    "assert letters_to_add(\"abc\") == 2",
+    "assert letters_to_add(\"aacecaaa\") == 1",
+    "assert letters_to_add(\"aba\") == 0",
+    "assert letters_to_add(\"a\") == 0",
+    "assert letters_to_add(\"ab\") == 1",
+    "assert letters_to_add(\"aa\") == 0",
+    "assert letters_to_add(\"abcd\") == 3",
+    "assert letters_to_add(\"aabaaab\") == 2, \"the longest palindromic prefix is aabaa\"",
+    "assert letters_to_add(\"abab\") == 1, \"the longest palindromic prefix is aba\"",
+    "assert letters_to_add(\"aaabaabaa\") == 6, \"the border must fall back more than once\"",
+    "def slow(s):\n    for size in range(len(s), 0, -1):\n        if s[:size] == s[:size][::-1]:\n            return len(s) - size\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    size = 1 + seed % 12\n    word = \"\"\n    for _ in range(size):\n        seed = (seed * 75 + 74) % 65537\n        word += \"ab\"[seed % 2]\n    assert letters_to_add(word) == slow(word), word",
+    "assert letters_to_add(\"a\" * 100000) == 0",
+    "assert letters_to_add(\"a\" * 99999 + \"b\") == 1",
+    "assert letters_to_add(\"ab\" * 49999 + \"c\") == 2",
+    "assert letters_to_add(\"b\" + \"a\" * 99999) == 99999",
+    "assert letters_to_add(\"abcde\" * 20000) == 99999, \"only the first letter is a palindrome\""
+  ],
+  "hints": [
+    "Which letters have to be added? If the longest palindrome that starts at the front has length `L`, what is added?",
+    "Reading `s + \"#\" + reverse(s)`, a prefix of `s` that is a palindrome is also a suffix of this string. Which array tells the longest prefix that is also a suffix?",
+    "Build the lps array of `s + \"#\" + reverse(s)`. The answer is `len(s)` minus its last value."
+  ],
+  "solution": "def letters_to_add(s):\n    t = s + \"#\" + s[::-1]\n    lps = [0] * len(t)\n    k = 0\n    for i in range(1, len(t)):\n        while k > 0 and t[i] != t[k]:\n            k = lps[k - 1]\n        if t[i] == t[k]:\n            k += 1\n        lps[i] = k\n    return len(s) - lps[-1]\n",
+  "explanation": "**The idea.** The letters added at the front are the reverse of the part of `s` that is **not** in the longest palindromic **prefix**. So the answer is `len(s)` minus the length of the longest prefix of `s` that is a palindrome.\n\n**Finding that prefix.** A prefix of `s` is a palindrome when it equals its own reverse. Write `t = s + \"#\" + reverse(s)`. The reverse of a prefix of `s` is a **suffix** of `reverse(s)`, and so a suffix of `t`. So the longest prefix of `s` that is also a suffix of `t`, which is what the last value of the **lps array** of `t` says, is the longest palindromic prefix. The `#` (a letter that is not in `s`) stops the border from being longer than `s`.\n\n**The lps array.** `lps[i]` is the length of the longest proper prefix of `t[:i + 1]` that is also its suffix. It is built in O(n): when the next letter does not extend the border of length `k`, fall back to the next shorter border, `lps[k - 1]`.\n\n**Checking it.** The tests compare with trying every prefix (300 random words of up to 12 letters), and use words of 100,000 letters with known answers: `\"ab\" * 49999 + \"c\"` has the palindromic prefix `\"ab\" * 49999 + \"a\"` minus its last letter, so 2.\n\n**Complexity.** O(n) time and memory. Mistakes to avoid: no separator (the border can run over the join), falling back only once instead of in a loop, and returning the border length instead of `len(s)` minus it."
+}

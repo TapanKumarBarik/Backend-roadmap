@@ -368,6 +368,28 @@ export const PLAY_SORTING = {
     done: (s) => `The most points on one line is ${s.best}, after ${s.looks} look${s.looks === 1 ? '' : 's'}. Checking every pair of points against every point takes ${s.slow}.`
   },
 
+  // searching with the lps array (lecture 51)
+  kmpMatch: {
+    presets: [
+      { label: 'abra in abracabra', text: 'abracabra', pattern: 'abra' },
+      { label: 'A pattern with a long border', text: 'abababcab', pattern: 'ababcab' },
+      { label: 'Almost matching', text: 'aaaaaaaab', pattern: 'aaab' }
+    ],
+    choose: 'The text and the pattern',
+    unit: 'Look',
+    text: 'The text',
+    pattern: 'The pattern',
+    lps: 'The lps array of the pattern',
+    meters: { found: 'places found', looks: 'looks', slow: 'trying every start place would take' },
+    zones: { now: 'the two letters being compared', matched: 'matched so far', found: 'a place found', rest: 'letters that differ' },
+    start: (s) => `The text has ${s.n} letters and the pattern ${s.m}. The lps array of the pattern is ${s.lps.join(' ')}: how long a start of the pattern is also the end of what is matched. The place in the text only moves forward.`,
+    match: (s) => `Text place ${s.i} is ${s.a} and pattern place ${s.j} is ${s.b}: they are the same. ${s.j + 1} letter${s.j === 0 ? ' is' : 's are'} matched now; move to the next text place.`,
+    found: (s) => `Text place ${s.i} is ${s.a} and pattern place ${s.j} is ${s.b}: the same, and that is the last letter of the pattern. The pattern is found at place ${s.found}. Fall back to lps[${s.m - 1}] = ${s.next.j}, so that a match that overlaps this one is not missed.`,
+    fall: (s) => `Text place ${s.i} is ${s.a} and pattern place ${s.j} is ${s.b}: different. ${s.j} letter${s.j === 1 ? ' was' : 's were'} matched. ${s.lpsAt === 0 ? 'No start of the pattern is also the end of what is matched' : s.lpsAt === 1 ? 'The lps array says that the last letter of what is matched is also the start of the pattern' : `The lps array says that the last ${s.lpsAt} letters of what is matched are also the start of the pattern`}. Keep the text place, and go on from pattern place ${s.next.j}.`,
+    skip: (s) => `Text place ${s.i} is ${s.a} and pattern place 0 is ${s.b}: different, and nothing is matched. Move to the next text place.`,
+    done: (s) => `The text is read to the end after ${s.looks} look${s.looks === 1 ? '' : 's'}: ${s.found.length === 0 ? 'the pattern is not in it' : `the pattern is at ${s.found.length === 1 ? 'place' : 'places'} ${s.found.join(', ')}`}. Trying every start place and comparing from the first letter takes ${s.slow}.`
+  },
+
   // the container with the most water (lecture 48)
   water: {
     presets: [

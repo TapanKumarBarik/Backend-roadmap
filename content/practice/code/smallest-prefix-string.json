@@ -1,0 +1,46 @@
+{
+  "title": "Smallest Prefix String",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/05-advanced-dsa-2/07-strings-pattern-matching/README.md",
+  "description": "Build the smallest string made of a non-empty prefix of A followed by a non-empty prefix of B: one letter of B, and as many letters of A as are smaller than it.",
+  "related": [
+    {
+      "slug": "longest-common-prefix",
+      "why": "Another question about the starts of strings."
+    },
+    {
+      "slug": "closest-palindrome",
+      "why": "Another string problem solved by looking at the places that decide the answer."
+    },
+    {
+      "slug": "counta",
+      "why": "Another string question where the answer comes from counting, not from trying every substring."
+    }
+  ],
+  "statement": "Write `smallest_prefix_string(a, b)`. `a` and `b` are non-empty strings of lowercase letters. Return the **smallest** string (in dictionary order) of the form `a[:i] + b[:j]`, where `i` is at least 1 and at most `len(a)` and `j` is at least 1 and at most `len(b)`.\n\n- `1 <= len(a), len(b) <= 10**5`.\n- A shorter string is smaller than a longer one that starts with it: `\"ab\"` is smaller than `\"abc\"`.\n- Building every pair takes up to 10**10 pairs. Aim for O(n).\n\n**Examples**\n\n```python\nsmallest_prefix_string(\"abba\", \"cdc\")   # \"abbac\"\nsmallest_prefix_string(\"dba\", \"bcd\")    # \"db\"\nsmallest_prefix_string(\"abb\", \"abz\")    # \"aa\"\n```",
+  "starter": "def smallest_prefix_string(a, b):\n    \"\"\"The smallest a[:i] + b[:j], with i and j at least 1.\"\"\"\n    ...\n",
+  "tests": [
+    "assert smallest_prefix_string(\"abba\", \"cdc\") == \"abbac\"",
+    "assert smallest_prefix_string(\"dba\", \"bcd\") == \"db\"",
+    "assert smallest_prefix_string(\"abb\", \"abz\") == \"aa\"",
+    "assert smallest_prefix_string(\"a\", \"a\") == \"aa\"",
+    "assert smallest_prefix_string(\"z\", \"a\") == \"za\"",
+    "assert smallest_prefix_string(\"ab\", \"c\") == \"abc\", \"every letter of a is smaller\"",
+    "assert smallest_prefix_string(\"ba\", \"b\") == \"bab\", \"a is smaller than b: take it\"",
+    "assert smallest_prefix_string(\"bb\", \"b\") == \"bb\", \"an equal letter is not taken\"",
+    "assert smallest_prefix_string(\"aab\", \"a\") == \"aa\"",
+    "assert smallest_prefix_string(\"abcd\", \"bz\") == \"ab\"",
+    "def slow(a, b):\n    best = None\n    for i in range(1, len(a) + 1):\n        for j in range(1, len(b) + 1):\n            word = a[:i] + b[:j]\n            if best is None or word < best:\n                best = word\n    return best\nseed = 5\nfor _ in range(300):\n    words = []\n    for _ in range(2):\n        seed = (seed * 75 + 74) % 65537\n        size = 1 + seed % 7\n        word = \"\"\n        for _ in range(size):\n            seed = (seed * 75 + 74) % 65537\n            word += \"abc\"[seed % 3]\n        words.append(word)\n    assert smallest_prefix_string(*words) == slow(*words), f\"{words}\"",
+    "assert smallest_prefix_string(\"a\" * 100000, \"b\" * 100000) == \"a\" * 100000 + \"b\"",
+    "assert smallest_prefix_string(\"b\" * 100000, \"a\" * 100000) == \"ba\"",
+    "assert smallest_prefix_string(\"a\" * 50000 + \"c\" * 50000, \"b\" * 10) == \"a\" * 50000 + \"b\""
+  ],
+  "hints": [
+    "Does a longer prefix of `b` ever help? Compare `x + \"c\"` with `x + \"cd\"`.",
+    "Take the first letter of `a` (it must not be empty), and add `b[0]`. When does taking one more letter of `a` make the word smaller?",
+    "Compare `a[i]` with `b[0]` at the place where the two words first differ. Take the letter only when it is strictly smaller."
+  ],
+  "solution": "def smallest_prefix_string(a, b):\n    i = 1\n    while i < len(a) and a[i] < b[0]:\n        i += 1\n    return a[:i] + b[0]\n",
+  "explanation": "**From b.** Any prefix of `b` longer than one letter only adds letters to the end, and a shorter string is smaller than a longer string that starts with it. So the best prefix of `b` is its **first letter**.\n\n**From a.** Take the first letter of `a` (the prefix must not be empty). After that, taking the next letter `a[i]` makes the word start with `a[:i + 1]` instead of ending at `a[:i] + b[0]`. At place `i` the first word has `a[i]` and the second has `b[0]`. If `a[i] < b[0]` the first word is smaller, so take it and look at the next letter. If `a[i] > b[0]` it is bigger, so stop. If they are **equal**, the second word then ends one letter before the first would continue, and a shorter word that is a start of a longer one is smaller: stop. So the rule is `a[i] < b[0]`, strictly.\n\n**Checking it.** The tests compare with building every pair for 300 random words of up to 7 letters, and use big words whose answer is known: 100,000 letters `a` and 100,000 letters `b` give all of `a` and one `b`.\n\n**Complexity.** O(len(a)) time. Mistakes to avoid: `<=` instead of `<`, taking none of `a` (the prefix must be non-empty) and adding the whole of `b`."
+}
