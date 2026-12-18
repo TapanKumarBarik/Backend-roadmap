@@ -283,5 +283,22 @@ export const PLAY_SORTING = {
     done: (s) => (s.problem === 'sqrt'
       ? `lo and hi meet at ${s.lo}: the first candidate whose square is bigger than ${s.params.n}. The square root, rounded down, is the candidate before it: ${s.result}. ${s.looks} look${s.looks === 1 ? '' : 's'}, where counting up from 0 takes ${s.result} steps.`
       : `lo and hi meet at ${s.lo}: the ${ordinal(s.params.a)} number divisible by ${s.params.b} or ${s.params.c}. ${s.looks} look${s.looks === 1 ? '' : 's'}, where counting up from 1 takes ${s.result} steps.`)
+  },
+
+  // allocating books by halving on the limit (lecture 47)
+  split: {
+    presets: [
+      { label: 'Four books, 2 students', pages: [12, 34, 67, 90], students: 2 },
+      { label: 'Six books, 3 students', pages: [10, 20, 30, 40, 50, 60], students: 3 },
+      { label: 'One huge book, 3 students', pages: [5, 17, 100, 11, 8], students: 3 }
+    ],
+    chooseList: 'The books and the students',
+    unit: 'Question',
+    row: 'The books in a row, each student reading a block',
+    meters: { looks: 'questions', students: 'students needed', limit: 'limit tried' },
+    zones: { odd: 'students 1, 3, ...', even: 'students 2, 4, ...', left: 'no cut shown' },
+    start: (s) => `${s.n} books, ${s.students} students, each reading books next to each other. Try a limit x on the pages of one student: give a student books until the next one would go over x, then start the next student, and count the students. No limit below ${s.lo} (the biggest book) works, and ${s.hi} (all the pages) always does. The answers to "are ${s.students} students enough?" run no, ..., no, yes, ..., yes.`,
+    look: (s) => `Try the limit ${s.mid}: the students read ${s.loads.join(', ')} pages, so ${s.needed} student${s.needed === 1 ? '' : 's'} ${s.needed === 1 ? 'is' : 'are'} needed. ${s.ok ? `That is at most ${s.students} (yes), so ${s.mid} is enough and the answer is ${s.mid} or less. hi moves to ${s.mid}.` : `That is more than ${s.students} (no), so ${s.mid} is too small. lo moves to ${s.mid + 1}.`}`,
+    done: (s) => `lo and hi meet at ${s.limit}: the smallest limit that ${s.students} students can keep, which is the most pages any student has to read. ${s.looks} question${s.looks === 1 ? '' : 's'}, each one a single pass over the ${s.n} books.`
   }
 };

@@ -824,7 +824,7 @@ def rank_by_listing(word):
 
 for word in ("acb", "abc", "cba", "view", "dcba"):
     print(f"{word} -> {rank_by_listing(word)}")
-print("jihgfedcba ->", rank_by_listing("jihgfedcba"))
+print("ihgfedcba ->", rank_by_listing("ihgfedcba"))
 print("20 letters: up to 20! =", 2432902008176640000, "permutations")
 ```
 
@@ -834,7 +834,7 @@ abc -> 1
 cba -> 6
 view -> 15
 dcba -> 24
-jihgfedcba -> 3628800
+ihgfedcba -> 362880
 20 letters: up to 20! = 2432902008176640000 permutations
 ```
 
@@ -875,7 +875,7 @@ function rankByListing(word) {
 for (const word of ["acb", "abc", "cba", "view", "dcba"]) {
   console.log(`${word} -> ${rankByListing(word)}`);
 }
-console.log("jihgfedcba ->", rankByListing("jihgfedcba"));
+console.log("ihgfedcba ->", rankByListing("ihgfedcba"));
 console.log("20 letters: up to 20! =", "2432902008176640000",
   "permutations");
 ```
@@ -886,13 +886,13 @@ abc -> 1
 cba -> 6
 view -> 15
 dcba -> 24
-jihgfedcba -> 3628800
+ihgfedcba -> 362880
 20 letters: up to 20! = 2432902008176640000 permutations
 ```
 
 ````
 
-"view" is the 15th, and the last permutation of 10 letters is the 3,628,800th, which took 3.6 million permutations to reach. For 20 letters there are 2,432,902,008,176,640,000, and for 95 letters nobody will ever finish.
+"view" is the 15th, and the last permutation of 9 letters is the 362,880th, which took 362,880 permutations to reach. For 10 letters there are 3,628,800, for 20 letters 2,432,902,008,176,640,000, and for 95 letters nobody will ever finish.
 
 ### Step 2: count the ones that come before
 

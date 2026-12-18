@@ -53,6 +53,7 @@ export const BLURBS = {
   'single-pairs': 'Find the one item that stands alone in a sorted list where every other value stands twice: halve on the pair numbers, and a pair that matches means the single item is further right.',
   'rotated-halving': 'Find the smallest item of a sorted list that was cut and swapped by asking of each item whether it is at most the last one: the answers run no, then yes, and halving finds the first yes.',
   'answer-halving': 'Search for a number instead of a place: a strip of candidates, each a no or a yes, and the halving that finds where the no turns into yes, for a square root and for the Ath number divisible by B or C.',
+  'split-check': 'Split a row of books among students so that the one who reads the most reads as little as possible: for each limit on the pages, cut the row greedily and count the students, and halve on the limit.',
   'merge-count': 'Merge two sorted runs and count the pairs where a value of the first is bigger than a value of the second: when the front of B goes first, every value left in A makes a pair with it.',
   'pair-scan': 'Count the pairs of a sorted list whose sum is at most a limit with one pointer at each end: every look adds a whole block of pairs or drops the largest value, so the scan takes at most n - 1 looks.',
   'median-lab': 'Move a target height along the line and see the moves it takes to bring every height to it: the total bottoms out at the median, not at the average.',

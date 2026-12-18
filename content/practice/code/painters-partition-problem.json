@@ -1,0 +1,48 @@
+{
+  "title": "Painter's Partition Problem",
+  "topic": "binary-search-and-sorting",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/03-binary-search-3/README.md",
+  "description": "Split boards in a row among painters, each painting boards next to each other, to minimise the time of the busiest painter, times a time per unit, modulo 10000003: the books problem with painters who may paint nothing.",
+  "related": [
+    {
+      "slug": "allocate-books",
+      "why": "The same search, with students who must each read a book and no multiplier."
+    },
+    {
+      "slug": "aggressive-cows",
+      "why": "The other kind of search on the answer, which maximises a minimum."
+    },
+    {
+      "slug": "special-integer",
+      "why": "Another binary search on the answer where each candidate is checked in one pass."
+    }
+  ],
+  "statement": "Write `paint_time(painters, unit_time, boards)`. `boards[i]` is the length of the i-th board, and the boards stand in a row. Each painter paints a block of **boards next to each other** (a painter may paint **nothing**). Painting one unit of length takes `unit_time`. Everyone paints at the same time, so the time for all the boards is the time of the painter who has the most to paint. Return the smallest possible time, **modulo 10000003**.\n\n- `1 <= painters`, `1 <= unit_time <= 10**6`, `1 <= len(boards) <= 10**5` and each length is between `1` and `10**6`.\n- There can be **more painters than boards**.\n- Do not change `boards`.\n- Aim for O(n log(sum of the lengths)).\n\n**Examples**\n\n```python\npaint_time(2, 5, [1, 10])               # 50\npaint_time(10, 5, [1, 10])              # 50\npaint_time(1, 1000000, [10, 20, 30, 40])\n# 100 * 1000000 = 100000000, modulo 10000003\n```",
+  "starter": "def paint_time(painters, unit_time, boards):\n    \"\"\"The smallest time for all the boards, modulo 10000003.\"\"\"\n    ...\n",
+  "tests": [
+    "MOD = 10000003",
+    "assert paint_time(2, 5, [1, 10]) == 50",
+    "assert paint_time(10, 5, [1, 10]) == 50, \"more painters than boards\"",
+    "assert paint_time(2, 5, [10, 20, 30, 40]) == 300",
+    "assert paint_time(1, 3, [10, 20, 30, 40]) == 300, \"one painter paints it all\"",
+    "assert paint_time(3, 2, [10, 20, 30, 40]) == 80",
+    "assert paint_time(10, 1, [10, 20, 30, 40]) == 40, \"the longest board\"",
+    "assert paint_time(1, 1, [7]) == 7",
+    "assert paint_time(5, 1, [7]) == 7",
+    "assert paint_time(1, 10**6, [10, 20, 30, 40]) == 100 * 10**6 % MOD, \"the modulus\"",
+    "assert paint_time(2, 10**6, [10**6, 10**6, 10**6]) == 2 * 10**6 * 10**6 % MOD",
+    "def all_cuts(boards, parts):\n    n = len(boards)\n    best = None\n\n    def go(start, left, biggest):\n        nonlocal best\n        if left == 1:\n            worst = max(biggest, sum(boards[start:]))\n            best = worst if best is None else min(best, worst)\n            return\n        for end in range(start + 1, n - left + 2):\n            go(end, left - 1, max(biggest, sum(boards[start:end])))\n\n    go(0, parts, 0)\n    return best\nseed = 7\nfor _ in range(200):\n    seed = (seed * 75 + 74) % 65537\n    boards = []\n    for _ in range(1 + seed % 6):\n        seed = (seed * 75 + 74) % 65537\n        boards.append(1 + seed % 20)\n    for a in range(1, len(boards) + 3):\n        longest = min(all_cuts(boards, p) for p in range(1, min(a, len(boards)) + 1))\n        assert paint_time(a, 7, boards) == longest * 7 % MOD, f\"{boards}, {a} painters\"",
+    "assert paint_time(3, 1000000, [7] * 20000) == 7 * 6667 * 10**6 % MOD, \"equal boards: the longest block is 6,667 of them\"",
+    "assert paint_time(7, 1, [1] * 100000) == 14286, \"100,000 unit boards among 7 painters\"",
+    "assert paint_time(100, 3, [1] * 5000 + [10**6] + [1] * 5000) == 3 * 10**6 % MOD, \"one board that dominates\"",
+    "assert paint_time(20001, 5, [4] * 20000) == 20, \"more painters than boards\""
+  ],
+  "hints": [
+    "Paint `[1, 10]` with 2 painters by hand: what does each painter paint, and what is the time if `unit_time` is 5? What if there are 10 painters?",
+    "It is the books problem: search the limit on the length of a block, with a greedy cut as the test. What changes when there are more painters than boards?",
+    "Binary search the limit from `max(boards)` to `sum(boards)`: `hi = mid` when the painters needed are at most `painters`. Return `lo * unit_time % 10000003`."
+  ],
+  "solution": "def paint_time(painters, unit_time, boards):\n    lo, hi = max(boards), sum(boards)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        needed, load = 1, 0\n        for length in boards:\n            if load + length > mid:\n                needed += 1\n                load = length\n            else:\n                load += length\n        if needed <= painters:\n            hi = mid\n        else:\n            lo = mid + 1\n    return lo * unit_time % 10000003\n",
+  "explanation": "**The idea.** It is Allocate Books with the boards as the books and the painters as the students. The time of a painter is the **length** they paint times `unit_time`, so the busiest painter is the one with the longest block, and the time asked for is the smallest possible longest block, times `unit_time`. Search the **limit** `x` on the length of a block: a greedy cut (give a painter boards until the next one would go over `x`, then start the next painter with that board) says how many painters are needed, and \"do `painters` painters suffice for `x`?\" answers no, ..., no, yes, ..., yes as `x` grows.\n\n**The two differences.** A painter may paint nothing, so there can be more painters than boards: the check is \"at most `painters` painters\" and the answer is never `-1` (with enough painters the longest block is the longest board). And the answer is the longest block times `unit_time` taken modulo 10000003, **after** the search: the search needs the true length, and a modulus inside it would break the order of the candidates.\n\n**The loop.** `lo = max(boards)`, `hi = sum(boards)`, `while lo < hi`: on a yes `hi = mid`, on a no `lo = mid + 1`.\n\n**Checking it.** The tests compare with trying every way to cut the boards into at most `painters` blocks, for 200 random lists and every number of painters (more than there are boards among them), and use big cases with known answers: equal boards (the longest block is `ceil(n / painters)` boards), unit boards, one board that dominates, and more painters than boards.\n\n**Complexity.** About `log2(sum)` passes of `n` boards: O(n log(sum)) time and O(1) memory. Mistakes to avoid: returning `-1` for more painters than boards, a modulus or the product inside the search, forgetting `unit_time`, and a wrong modulus."
+}

@@ -1441,6 +1441,26 @@ test('lecture 46: the square root of 50 is 7 after six looks (the first yes is 8
   await context.close();
 });
 
+test('lecture 47: for [12, 34, 67, 90] and 2 students the limit 146 needs 2 students and 104 needs 3, and the search ends at 113 after 7 questions', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const split = await piece(page, 'split-check');
+  assert.deepEqual(await split.locator('.ar__v').allInnerTexts(), ['12', '34', '67', '90']);
+  assert.match(await caption(split), /4 books, 2 students, each reading books next to each other\. Try a limit x on the pages of one student/);
+  await next(split);
+  assert.match(await caption(split), /Try the limit 146: the students read 113, 90 pages, so 2 students are needed\. That is at most 2 \(yes\), so 146 is enough and the answer is 146 or less\. hi moves to 146\./);
+  assert.equal(await split.locator('.ar__cell.is-hit').count(), 3, 'the first student reads the first three books');
+  await next(split);
+  await next(split);
+  assert.match(await caption(split), /Try the limit 104: the students read 46, 67, 90 pages, so 3 students are needed\. That is more than 2 \(no\), so 104 is too small\. lo moves to 105\./);
+  assert.match(await finish(page, split), /lo and hi meet at 113: the smallest limit that 2 students can keep, which is the most pages any student has to read\. 7 questions, each one a single pass over the 4 books\./);
+  await split.getByRole('button', { name: 'One huge book, 3 students' }).click();
+  assert.match(await finish(page, split), /lo and hi meet at 100:/);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 542,
-    "exists": 218
+    "todo": 539,
+    "exists": 221
   },
   "problems": [
     {
@@ -1526,8 +1526,8 @@
       "companies": [],
       "description": "Allocate contiguous books to B students to minimise the maximum pages assigned to one student.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "allocate-books",
+      "status": "exists"
     },
     {
       "slug": "ath-magical-number",
@@ -1578,8 +1578,8 @@
       "companies": [],
       "description": "Distribute food packets so that the minimum packets per person across groups is maximised (binary search on the answer).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "food-packets-distribution",
+      "status": "exists"
     },
     {
       "slug": "implement-power-function",
@@ -1661,8 +1661,8 @@
       "companies": [],
       "description": "Split boards among A painters (contiguous sections) to minimise the time to paint them all.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "painters-partition-problem",
+      "status": "exists"
     },
     {
       "slug": "rotated-sorted-array-search",

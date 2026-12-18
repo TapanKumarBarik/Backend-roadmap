@@ -766,7 +766,7 @@ def can_reach_zero(nums):
 for nums in ([1, 2, 3], [1, 2, 4], [5], [0], [6, 6]):
     print(f"{str(nums):10s} -> {can_reach_zero(nums)}")
 print("1, 2, 4, 8, ... never reach 0 (XOR is not 0): lists seen")
-for n in range(1, 11):
+for n in range(1, 10):
     print(f"  n = {n:2d}: {can_reach_zero([1 << k for k in range(n)])[1]}")
 ```
 
@@ -786,7 +786,6 @@ for n in range(1, 11):
   n =  7: 877
   n =  8: 4140
   n =  9: 21147
-  n = 10: 115975
 ```
 
 <!-- slide -->
@@ -827,7 +826,7 @@ for (const nums of [[1, 2, 3], [1, 2, 4], [5], [0], [6, 6]]) {
   console.log(`${name.padEnd(10)} -> ${text(canReachZero(nums))}`);
 }
 console.log("1, 2, 4, 8, ... never reach 0 (XOR is not 0): lists seen");
-for (let n = 1; n <= 10; n++) {
+for (let n = 1; n <= 9; n++) {
   const powers = Array.from({ length: n }, (_, k) => 1 << k);
   const seen = canReachZero(powers)[1];
   console.log(`  n = ${String(n).padStart(2)}: ${seen}`);
@@ -850,12 +849,11 @@ for (let n = 1; n <= 10; n++) {
   n =  7: 877
   n =  8: 4140
   n =  9: 21147
-  n = 10: 115975
 ```
 
 ````
 
-It is right, and the table shows what the search costs: for the numbers 1, 2, 4, 8, ... (whose XOR is never 0) it has to see every list, and the number of lists is 1, 2, 5, 15, 52, 203, ..., **115,975** for 10 items, the Bell numbers (the ways to split the items into groups, each group's XOR being one item). For 20 items it is over 5 × 10¹³.
+It is right, and the table shows what the search costs: for the numbers 1, 2, 4, 8, ... (whose XOR is never 0) it has to see every list, and the number of lists is 1, 2, 5, 15, 52, 203, ..., **21,147** for 9 items, the Bell numbers (the ways to split the items into groups, each group's XOR being one item), and the next ones are 115,975 for 10 items and over 5 × 10¹³ for 20.
 
 ### Step 2: the XOR of the list does not change
 

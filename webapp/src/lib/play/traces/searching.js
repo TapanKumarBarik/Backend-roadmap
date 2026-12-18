@@ -164,3 +164,41 @@ export function answerRun(kind, params) {
   steps.push({ kind: 'done', lo, hi, looks, result });
   return { steps, looks, result, first, bound };
 }
+
+/**
+ * Allocate Books by halving on the limit (lecture 47). For a limit x on the pages of one student, the greedy cut reads the books in order and starts a new student when the next book would
+ * go over x; `needed` is how many students that takes. The question "do `students` students suffice for x?" answers no, ..., no, yes, ..., yes as x grows, and the first yes is the answer.
+ * Every look step is the range of limits before it (`lo`, `hi`), the limit tried (`mid`), the student each book went to (`group`, from 0), the pages each student reads (`loads`), the
+ * number of students needed, whether that is enough (`ok`) and the looks so far; the last step is kind 'done' with the smallest limit.
+ *
+ * @param {number[]} pages
+ * @param {number} students
+ */
+export function splitRun(pages, students) {
+  let lo = Math.max(...pages);
+  let hi = pages.reduce((sum, p) => sum + p, 0);
+  const steps = [];
+  let looks = 0;
+  steps.push({ kind: 'start', lo, hi, looks });
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    looks++;
+    /** @type {number[]} */
+    const group = [];
+    /** @type {number[]} */
+    const loads = [0];
+    for (const p of pages) {
+      if (loads[loads.length - 1] + p > mid) loads.push(0);
+      loads[loads.length - 1] += p;
+      group.push(loads.length - 1);
+    }
+    const needed = loads.length;
+    const ok = needed <= students;
+    const before = { lo, hi };
+    if (ok) hi = mid;
+    else lo = mid + 1;
+    steps.push({ kind: 'look', ...before, mid, group, loads, needed, ok, looks, nextLo: lo, nextHi: hi });
+  }
+  steps.push({ kind: 'done', lo, hi, looks, limit: lo });
+  return { steps, looks, limit: lo };
+}

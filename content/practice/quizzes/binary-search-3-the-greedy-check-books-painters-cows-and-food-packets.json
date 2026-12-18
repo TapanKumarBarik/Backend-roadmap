@@ -1,0 +1,441 @@
+{
+  "title": "Binary Search 3: the greedy check, books, painters, cows and food packets",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/05-advanced-dsa-2/03-binary-search-3/README.md",
+  "description": "Binary search on the limit with a greedy pass as the test: Allocate Books and Painter's Partition (minimise a maximum, first yes), Aggressive Cows and Food Packets Distribution (maximise a minimum, asked the impossible way), the greedy cut and the exchange argument, the candidates' ends, painters who may paint nothing, and the modulus taken after the search.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "\"Split the books among B students to minimise the pages of the one who reads the most\" is solved by",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sorting the books"
+        },
+        {
+          "id": "b",
+          "text": "A binary search on the limit, with a greedy cut as the test"
+        },
+        {
+          "id": "c",
+          "text": "Trying every way to cut: it is only 3 cuts"
+        },
+        {
+          "id": "d",
+          "text": "A count of the books"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The limit is a number, and \"are B students enough for the limit x?\" turns from no to yes once as x grows. A greedy pass answers it."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "The greedy cut for the limit x reaches a book that would take the student over x. What does it do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Starts the next student with that book"
+        },
+        {
+          "id": "b",
+          "text": "Skips the book"
+        },
+        {
+          "id": "c",
+          "text": "Gives the book to the first student"
+        },
+        {
+          "id": "d",
+          "text": "Stops and returns -1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The book's pages become the new student's load. A cut that sets the load to 0 loses the book."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How many students does the greedy cut need for [12, 34, 67, 90] and the limit 100?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "3: they read 46, 67 and 90 pages"
+        },
+        {
+          "id": "d",
+          "text": "1"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "12 + 34 = 46, and 67 would make 113: the second student starts with 67; 90 would make 157, so the third student reads 90."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does the search for Allocate Books start the candidates at the biggest book and not at 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The biggest book is read last"
+        },
+        {
+          "id": "b",
+          "text": "To make the loop shorter only"
+        },
+        {
+          "id": "c",
+          "text": "It is the average"
+        },
+        {
+          "id": "d",
+          "text": "No limit below the biggest book can be kept by whoever reads it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Those limits are impossible, not just too small. Starting at max(pages) leaves out only limits that no cut can keep."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which of these problems takes the FIRST yes of \"is x possible?\" as the answer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Allocate Books: the smallest limit that works"
+        },
+        {
+          "id": "b",
+          "text": "Food Packets Distribution"
+        },
+        {
+          "id": "c",
+          "text": "Aggressive Cows"
+        },
+        {
+          "id": "d",
+          "text": "Neither of them"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both Food Packets and Aggressive Cows maximise a minimum, so they take the candidate before the first yes of \"impossible?\"."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "For the stocks [10, 7, 3] and 5 people, what is the biggest d?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "3: it feeds 3 + 2 + 1 = 6 people, and d = 4 feeds only 3"
+        },
+        {
+          "id": "c",
+          "text": "5"
+        },
+        {
+          "id": "d",
+          "text": "2"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A bigger d feeds fewer people: 4 gives 2 + 1 + 0 = 3, fewer than 5."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does Food Packets Distribution ask \"is it impossible?\" and not \"is it possible?\"?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster"
+        },
+        {
+          "id": "b",
+          "text": "Because d is a fraction"
+        },
+        {
+          "id": "c",
+          "text": "So that the answers run no, ..., no, yes, ..., yes and the loop that finds the first yes can be used"
+        },
+        {
+          "id": "d",
+          "text": "Because the stocks are sorted"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "\"Possible\" answers yes, ..., no, and the answer would be the last yes. Asking the other way keeps one loop for every problem; the answer is the candidate before the first yes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "The stalls are at 1, 2, 4, 8 and 9. How many cows does the greedy place for the distance 4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2, at the stalls 1 and 8"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "1"
+        },
+        {
+          "id": "d",
+          "text": "5"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "1, then the first stall at least 4 beyond it, which is 8; the stall 9 is only 1 beyond 8. So the distance 4 fits only 2 cows, and with 3 cows the answer is 3."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why must the stalls be sorted for the greedy placement of the cows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To count the stalls"
+        },
+        {
+          "id": "b",
+          "text": "The greedy puts each cow in the first stall far enough beyond the last, which needs the stalls in order along the line"
+        },
+        {
+          "id": "c",
+          "text": "It is not needed"
+        },
+        {
+          "id": "d",
+          "text": "To find the biggest stall"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "On [5, 1, 9, 3] the order of the list is not the order on the line."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the cows check, why is it position - last >= d and not > d?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster"
+        },
+        {
+          "id": "b",
+          "text": "d is never reached"
+        },
+        {
+          "id": "c",
+          "text": "The positions are decimals"
+        },
+        {
+          "id": "d",
+          "text": "Two cows at a distance of exactly d are allowed, since the smallest distance is then d"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With > the greedy would skip a stall at exactly the distance d and place fewer cows than possible."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the time for the boards [1, 10] with 10 painters and 5 time per unit of length?",
+      "options": [
+        {
+          "id": "a",
+          "text": "50: a painter may paint nothing, so the longest block is the longest board, 10"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "55"
+        },
+        {
+          "id": "d",
+          "text": "-1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "There are more painters than boards, which Painter's Partition allows; Allocate Books would return -1 for more students than books."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does Allocate Books return for the books [5, 17] and 3 students?",
+      "options": [
+        {
+          "id": "a",
+          "text": "17"
+        },
+        {
+          "id": "b",
+          "text": "-1: every student must read at least one book"
+        },
+        {
+          "id": "c",
+          "text": "22"
+        },
+        {
+          "id": "d",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "There are 2 books for 3 students. Painter's Partition would return 17 for the same numbers, since a painter may paint nothing."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Painter's Partition returns the time modulo 10000003. For 1,575 as the longest block and 1,000,000 time per unit, where is the modulus taken?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Inside the search, on every limit"
+        },
+        {
+          "id": "b",
+          "text": "On the boards before the search"
+        },
+        {
+          "id": "c",
+          "text": "After the search, on 1,575 * 1,000,000: it gives 4,999,529"
+        },
+        {
+          "id": "d",
+          "text": "On the number of painters"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The search needs the true longest length; the product and the modulus go on the answer."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is the greedy cut right for Allocate Books?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The greedy always uses fewer pages"
+        },
+        {
+          "id": "b",
+          "text": "If a cut ends a block earlier than the greedy one, moving it right keeps every block within the limit, since the next block only gets shorter"
+        },
+        {
+          "id": "c",
+          "text": "It tries every cut"
+        },
+        {
+          "id": "d",
+          "text": "It sorts the books"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "This is an exchange argument: any valid cut can be turned into the greedy one without needing more students."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A greedy cut starts a new student with `load = 0` and does not add the book that did not fit. What goes wrong for [12, 34, 67, 90] and the limit 100?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing: the result is the same"
+        },
+        {
+          "id": "b",
+          "text": "It counts 4 students"
+        },
+        {
+          "id": "c",
+          "text": "It loops for ever"
+        },
+        {
+          "id": "d",
+          "text": "The 67 is never given to anyone, so it counts 2 students instead of 3"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "12 + 34 = 46; 67 would make 113, so a new student starts with load 0 and the 67 is dropped; 90 then fits. The right load is 67."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "About how many greedy passes does the search of Allocate Books need when the pages add up to about 10^9?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 30: the range halves every time"
+        },
+        {
+          "id": "b",
+          "text": "About 10^9"
+        },
+        {
+          "id": "c",
+          "text": "About 1,000"
+        },
+        {
+          "id": "d",
+          "text": "About 3"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "log2(10^9) is about 30. Trying every limit from the biggest book up would need up to 10^9 passes."
+    }
+  ]
+}

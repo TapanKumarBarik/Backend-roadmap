@@ -1,0 +1,44 @@
+{
+  "title": "Food Packets Distribution",
+  "topic": "binary-search-and-sorting",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/03-binary-search-3/README.md",
+  "description": "Find the biggest number of packets d that each of P people can get from a single stock, by binary search on d: the first d that feeds fewer than P people, minus one.",
+  "related": [
+    {
+      "slug": "aggressive-cows",
+      "why": "The same kind of search: maximise a minimum by asking whether it is impossible."
+    },
+    {
+      "slug": "allocate-books",
+      "why": "The other kind: minimise a maximum, where the first yes is the answer."
+    },
+    {
+      "slug": "ath-magical-number",
+      "why": "Another search on the answer where the test is a count of integer divisions."
+    }
+  ],
+  "statement": "Several stocks of food packets are given: `stocks[i]` is the number of packets in the i-th stock. `people` people must be fed, and **each** of them must get the **same** number `d` of packets, all taken from **one** stock (so a stock of `s` packets can feed `s // d` people). Write `food_packets(stocks, people)`, which returns the **biggest** `d` for which at least `people` people can be fed, or `0` if even `d = 1` cannot feed them.\n\n- `1 <= len(stocks) <= 10**5`, each stock is between `1` and `10**9`, and `1 <= people <= 10**9`.\n- Do not change `stocks`.\n- Trying `d = 1, 2, 3, ...` can take a billion tries. Aim for O(n log(biggest stock)).\n\n**Examples**\n\n```python\nfood_packets([10, 7, 3], 5)   # 3\nfood_packets([4, 4], 5)       # 1\nfood_packets([2, 1], 5)       # 0\n```",
+  "starter": "def food_packets(stocks, people):\n    \"\"\"The biggest d that feeds at least people people, or 0.\"\"\"\n    ...\n",
+  "tests": [
+    "assert food_packets([10, 7, 3], 5) == 3",
+    "assert food_packets([4, 4], 5) == 1",
+    "assert food_packets([2, 1], 5) == 0, \"even one packet each is not enough\"",
+    "assert food_packets([9], 1) == 9, \"one person takes a whole stock\"",
+    "assert food_packets([9], 2) == 4",
+    "assert food_packets([9], 9) == 1",
+    "assert food_packets([9], 10) == 0",
+    "assert food_packets([5, 5, 5], 3) == 5",
+    "assert food_packets([10**9, 10**9, 10**9], 3) == 10**9",
+    "assert food_packets([10**9], 10**9) == 1",
+    "assert food_packets([50000, 30000, 20000], 20) == 5000",
+    "def slow(stocks, people):\n    d = 0\n    while sum(s // (d + 1) for s in stocks) >= people:\n        d += 1\n    return d\nseed = 7\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    stocks = []\n    for _ in range(1 + seed % 5):\n        seed = (seed * 75 + 74) % 65537\n        stocks.append(1 + seed % 30)\n    for people in range(1, 41):\n        assert food_packets(stocks, people) == slow(stocks, people), f\"{stocks}, {people}\"\nseed = 12345\nbig = []\nfor _ in range(20000):\n    seed = seed * 48271 % 2147483647\n    big.append(1 + seed % 10**9)\nfor people in (1, 1000, 10**6, 10**9):\n    d = food_packets(big, people)\n    fed = lambda x: sum(s // x for s in big)\n    assert d == 0 or fed(d) >= people, f\"{people} people: d = {d} must feed them\"\n    assert fed(d + 1) < people, f\"{people} people: d + 1 must not\""
+  ],
+  "hints": [
+    "For stocks `[10, 7, 3]` and 5 people, how many people does `d = 3` feed? And `d = 4`? What happens to the number of people fed as `d` grows?",
+    "The number fed only falls as `d` grows, so \"can `people` people be fed?\" answers yes, ..., no. To use the loop that finds the first yes, ask \"is it impossible?\". What is the answer, then, in terms of the first yes?",
+    "Binary search `d` from 1 to `max(stocks) + 1`: `hi = mid` when `sum(s // mid)` is less than `people`, otherwise `lo = mid + 1`. Return `lo - 1`."
+  ],
+  "solution": "def food_packets(stocks, people):\n    lo, hi = 1, max(stocks) + 1\n    while lo < hi:\n        mid = (lo + hi) // 2\n        fed = 0\n        for s in stocks:\n            fed += s // mid\n        if fed < people:\n            hi = mid\n        else:\n            lo = mid + 1\n    return lo - 1\n",
+  "explanation": "**The idea.** The answer is a number `d`, so search the candidates. A bigger `d` feeds **fewer** people, so \"can `people` people be fed with `d` each?\" answers yes, ..., yes, no, ..., no, and the answer is the **last** yes. The loop of the other problems finds the **first** yes, so ask the question the other way: \"is it **impossible** to feed `people` people with `d` each?\" answers **no, ..., no, yes, ..., yes**. The first yes is the first `d` that fails, and the answer is the candidate **just before it** (0 if even `d = 1` fails).\n\n**The test.** For a `d` the stocks feed `sum(s // d)` people: each stock feeds as many people as it has whole groups of `d` packets. It is impossible when that sum is smaller than `people`.\n\n**The loop.** The candidates run from 1 to `max(stocks) + 1`. The last one feeds nobody (every `s // d` is 0), so it is a yes by construction, and the search always ends on a first yes. `lo = 1`, `hi = max(stocks) + 1`, `while lo < hi`: on a yes `hi = mid`, on a no `lo = mid + 1`. The answer is `lo - 1`.\n\n**Checking it.** The tests compare with trying `d = 1, 2, 3, ...` for 300 random lists and every number of people from 1 to 40, and for 20,000 stocks up to `10**9` they check that the answer feeds the people and that one more packet does not.\n\n**Complexity.** About `log2(max stock)` passes over the stocks: O(n log(max stock)) time and O(1) memory. Mistakes to avoid: returning `lo` (one too many), a `hi` of `max(stocks)` (a single stock and a single person cannot reach the answer), `<=` in place of `<` (feeding exactly the people is possible), and starting `lo` at 0 (a division by zero)."
+}

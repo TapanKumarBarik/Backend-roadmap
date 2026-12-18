@@ -139,3 +139,34 @@ test('the answer search finds the square root of 50 as 7 and the 5th magical num
     }
   }
 });
+
+test('the book split: [12, 34, 67, 90] for 2 students needs the limit 113, found in 7 questions, and the first limit tried, 146, needs 2', async () => {
+  const { splitRun } = await import('./searching.js');
+  const run = splitRun([12, 34, 67, 90], 2);
+  assert.equal(run.limit, 113);
+  assert.equal(run.looks, 7, 'the lecture: 7 questions');
+  const first = run.steps.find((s) => s.kind === 'look');
+  assert.equal(first.mid, 146, 'between 90 (the biggest book) and 203 (all the pages)');
+  assert.deepEqual(first.loads, [113, 90]);
+  assert.ok(first.ok);
+  assert.deepEqual(first.group, [0, 0, 0, 1]);
+  assert.equal(splitRun([5, 17, 100, 11], 4).limit, 100);
+  assert.equal(splitRun([5, 17, 100, 11], 9).limit, 100, 'more students than books: the biggest book');
+  // against trying every way to cut, for every list of up to 7 books
+  const best = (pages, parts) => {
+    const n = pages.length;
+    let result = Infinity;
+    const go = (start, left, biggest) => {
+      if (left === 1) { result = Math.min(result, Math.max(biggest, pages.slice(start).reduce((s, p) => s + p, 0))); return; }
+      for (let end = start + 1; end <= n - left + 1; end++) go(end, left - 1, Math.max(biggest, pages.slice(start, end).reduce((s, p) => s + p, 0)));
+    };
+    go(0, parts, 0);
+    return result;
+  };
+  let seed = 3;
+  const next = () => (seed = (seed * 75 + 74) % 65537);
+  for (let round = 0; round < 200; round++) {
+    const pages = Array.from({ length: 1 + (next() % 7) }, () => 1 + (next() % 20));
+    for (let b = 1; b <= pages.length; b++) assert.equal(splitRun(pages, b).limit, best(pages, b), `${pages} ${b}`);
+  }
+});

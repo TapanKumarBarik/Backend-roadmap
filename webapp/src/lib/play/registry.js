@@ -199,6 +199,10 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'Binary search on the answer'
   },
+  'split-check': {
+    kind: 'Step through',
+    title: 'Splitting books among students'
+  },
   'pair-scan': {
     kind: 'Step through',
     title: 'Counting pairs from both ends'

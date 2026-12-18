@@ -18731,6 +18731,447 @@
     }
    ]
   },
+  "binary-search-3-the-greedy-check-books-painters-cows-and-food-packets": {
+   "title": "Binary Search 3: the greedy check, books, painters, cows and food packets",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/05-advanced-dsa-2/03-binary-search-3/README.md",
+   "description": "Binary search on the limit with a greedy pass as the test: Allocate Books and Painter's Partition (minimise a maximum, first yes), Aggressive Cows and Food Packets Distribution (maximise a minimum, asked the impossible way), the greedy cut and the exchange argument, the candidates' ends, painters who may paint nothing, and the modulus taken after the search.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "\"Split the books among B students to minimise the pages of the one who reads the most\" is solved by",
+     "options": [
+      {
+       "id": "a",
+       "text": "Sorting the books"
+      },
+      {
+       "id": "b",
+       "text": "A binary search on the limit, with a greedy cut as the test"
+      },
+      {
+       "id": "c",
+       "text": "Trying every way to cut: it is only 3 cuts"
+      },
+      {
+       "id": "d",
+       "text": "A count of the books"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The limit is a number, and \"are B students enough for the limit x?\" turns from no to yes once as x grows. A greedy pass answers it."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "The greedy cut for the limit x reaches a book that would take the student over x. What does it do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Starts the next student with that book"
+      },
+      {
+       "id": "b",
+       "text": "Skips the book"
+      },
+      {
+       "id": "c",
+       "text": "Gives the book to the first student"
+      },
+      {
+       "id": "d",
+       "text": "Stops and returns -1"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The book's pages become the new student's load. A cut that sets the load to 0 loses the book."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "How many students does the greedy cut need for [12, 34, 67, 90] and the limit 100?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "4"
+      },
+      {
+       "id": "c",
+       "text": "3: they read 46, 67 and 90 pages"
+      },
+      {
+       "id": "d",
+       "text": "1"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "12 + 34 = 46, and 67 would make 113: the second student starts with 67; 90 would make 157, so the third student reads 90."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Why does the search for Allocate Books start the candidates at the biggest book and not at 0?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The biggest book is read last"
+      },
+      {
+       "id": "b",
+       "text": "To make the loop shorter only"
+      },
+      {
+       "id": "c",
+       "text": "It is the average"
+      },
+      {
+       "id": "d",
+       "text": "No limit below the biggest book can be kept by whoever reads it"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Those limits are impossible, not just too small. Starting at max(pages) leaves out only limits that no cut can keep."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Which of these problems takes the FIRST yes of \"is x possible?\" as the answer?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Allocate Books: the smallest limit that works"
+      },
+      {
+       "id": "b",
+       "text": "Food Packets Distribution"
+      },
+      {
+       "id": "c",
+       "text": "Aggressive Cows"
+      },
+      {
+       "id": "d",
+       "text": "Neither of them"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Both Food Packets and Aggressive Cows maximise a minimum, so they take the candidate before the first yes of \"impossible?\"."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "For the stocks [10, 7, 3] and 5 people, what is the biggest d?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4"
+      },
+      {
+       "id": "b",
+       "text": "3: it feeds 3 + 2 + 1 = 6 people, and d = 4 feeds only 3"
+      },
+      {
+       "id": "c",
+       "text": "5"
+      },
+      {
+       "id": "d",
+       "text": "2"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A bigger d feeds fewer people: 4 gives 2 + 1 + 0 = 3, fewer than 5."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Why does Food Packets Distribution ask \"is it impossible?\" and not \"is it possible?\"?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is faster"
+      },
+      {
+       "id": "b",
+       "text": "Because d is a fraction"
+      },
+      {
+       "id": "c",
+       "text": "So that the answers run no, ..., no, yes, ..., yes and the loop that finds the first yes can be used"
+      },
+      {
+       "id": "d",
+       "text": "Because the stocks are sorted"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "\"Possible\" answers yes, ..., no, and the answer would be the last yes. Asking the other way keeps one loop for every problem; the answer is the candidate before the first yes."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "The stalls are at 1, 2, 4, 8 and 9. How many cows does the greedy place for the distance 4?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2, at the stalls 1 and 8"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "1"
+      },
+      {
+       "id": "d",
+       "text": "5"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "1, then the first stall at least 4 beyond it, which is 8; the stall 9 is only 1 beyond 8. So the distance 4 fits only 2 cows, and with 3 cows the answer is 3."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Why must the stalls be sorted for the greedy placement of the cows?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To count the stalls"
+      },
+      {
+       "id": "b",
+       "text": "The greedy puts each cow in the first stall far enough beyond the last, which needs the stalls in order along the line"
+      },
+      {
+       "id": "c",
+       "text": "It is not needed"
+      },
+      {
+       "id": "d",
+       "text": "To find the biggest stall"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "On [5, 1, 9, 3] the order of the list is not the order on the line."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "In the cows check, why is it position - last >= d and not > d?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is faster"
+      },
+      {
+       "id": "b",
+       "text": "d is never reached"
+      },
+      {
+       "id": "c",
+       "text": "The positions are decimals"
+      },
+      {
+       "id": "d",
+       "text": "Two cows at a distance of exactly d are allowed, since the smallest distance is then d"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "With > the greedy would skip a stall at exactly the distance d and place fewer cows than possible."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What is the time for the boards [1, 10] with 10 painters and 5 time per unit of length?",
+     "options": [
+      {
+       "id": "a",
+       "text": "50: a painter may paint nothing, so the longest block is the longest board, 10"
+      },
+      {
+       "id": "b",
+       "text": "5"
+      },
+      {
+       "id": "c",
+       "text": "55"
+      },
+      {
+       "id": "d",
+       "text": "-1"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "There are more painters than boards, which Painter's Partition allows; Allocate Books would return -1 for more students than books."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does Allocate Books return for the books [5, 17] and 3 students?",
+     "options": [
+      {
+       "id": "a",
+       "text": "17"
+      },
+      {
+       "id": "b",
+       "text": "-1: every student must read at least one book"
+      },
+      {
+       "id": "c",
+       "text": "22"
+      },
+      {
+       "id": "d",
+       "text": "0"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "There are 2 books for 3 students. Painter's Partition would return 17 for the same numbers, since a painter may paint nothing."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Painter's Partition returns the time modulo 10000003. For 1,575 as the longest block and 1,000,000 time per unit, where is the modulus taken?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Inside the search, on every limit"
+      },
+      {
+       "id": "b",
+       "text": "On the boards before the search"
+      },
+      {
+       "id": "c",
+       "text": "After the search, on 1,575 * 1,000,000: it gives 4,999,529"
+      },
+      {
+       "id": "d",
+       "text": "On the number of painters"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The search needs the true longest length; the product and the modulus go on the answer."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Why is the greedy cut right for Allocate Books?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The greedy always uses fewer pages"
+      },
+      {
+       "id": "b",
+       "text": "If a cut ends a block earlier than the greedy one, moving it right keeps every block within the limit, since the next block only gets shorter"
+      },
+      {
+       "id": "c",
+       "text": "It tries every cut"
+      },
+      {
+       "id": "d",
+       "text": "It sorts the books"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "This is an exchange argument: any valid cut can be turned into the greedy one without needing more students."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "A greedy cut starts a new student with `load = 0` and does not add the book that did not fit. What goes wrong for [12, 34, 67, 90] and the limit 100?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Nothing: the result is the same"
+      },
+      {
+       "id": "b",
+       "text": "It counts 4 students"
+      },
+      {
+       "id": "c",
+       "text": "It loops for ever"
+      },
+      {
+       "id": "d",
+       "text": "The 67 is never given to anyone, so it counts 2 students instead of 3"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "12 + 34 = 46; 67 would make 113, so a new student starts with load 0 and the 67 is dropped; 90 then fits. The right load is 67."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "About how many greedy passes does the search of Allocate Books need when the pages add up to about 10^9?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 30: the range halves every time"
+      },
+      {
+       "id": "b",
+       "text": "About 10^9"
+      },
+      {
+       "id": "c",
+       "text": "About 1,000"
+      },
+      {
+       "id": "d",
+       "text": "About 3"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "log2(10^9) is about 30. Trying every limit from the biggest book up would need up to 10^9 passes."
+    }
+   ]
+  },
   "bit-tricks-and-xor-problems": {
    "title": "Bit tricks and XOR problems",
    "topic": "algorithms",
@@ -173773,6 +174214,53 @@
    "solution": "def run_agent(llm, tools, question, max_steps=5):\n    messages = [{\"role\": \"user\", \"content\": question}]\n    steps = 0\n    while steps < max_steps:\n        reply = llm(list(messages))                 # the model gets a copy, so it cannot change our record\n        steps += 1\n        if \"final\" in reply:\n            messages.append({\"role\": \"assistant\", \"content\": reply[\"final\"]})\n            return {\"answer\": reply[\"final\"], \"steps\": steps, \"messages\": messages}\n\n        name, args = reply[\"tool\"], reply.get(\"args\", {})\n        messages.append({\"role\": \"assistant\", \"tool\": name, \"args\": args})\n        if name not in tools:\n            content = f\"error: unknown tool {name}\"\n        else:\n            try:\n                content = str(tools[name](**args))\n            except Exception as error:               # tell the model what went wrong; it may be able to fix its call\n                content = f\"error: {type(error).__name__}: {error}\"\n        messages.append({\"role\": \"tool\", \"name\": name, \"content\": content})\n    return {\"answer\": None, \"steps\": steps, \"messages\": messages}\n",
    "explanation": "**The idea.** The agent is nothing more than a `while` loop around the model: ask, act, observe, repeat. Everything an \"agent framework\" adds (planning, memory, many tools) is built on this loop, so it is worth being able to write it from scratch.\n\n**Two things make it safe to run.** *A step limit*: models sometimes loop forever, calling the same tool over and over, and every step costs tokens and time; the cap guarantees the loop ends and that the caller finds out (`answer` is `None`). *Errors become observations*: a model that asks for a tool that does not exist, or passes bad arguments, should be told so in the conversation, because it can often correct itself on the next step. Raising an exception would crash the whole run instead.\n\n**What a real loop adds.** Validating the model's reply (it may return neither a tool nor an answer); a limit on total tokens or cost, not only steps; detecting repeated identical calls; timeouts on tools; permission checks before a tool with side effects runs; and logging every step, because the trace is how you debug an agent.\n\n**Complexity.** One model call per step: the loop's cost is `max_steps` times the model's.\n\n**Usual mistakes.** Passing the live message list to the model (it can see, and mutate, what the loop appends later); letting a tool exception escape; an off-by-one that allows `max_steps + 1` calls; not appending the assistant's tool request, so the conversation the model sees has results with no request."
   },
+  "aggressive-cows": {
+   "title": "Aggressive Cows",
+   "topic": "binary-search-and-sorting",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/03-binary-search-3/README.md",
+   "description": "Put C cows in stalls along a line so that the smallest distance between two cows is as big as possible: binary search the distance, with a greedy placement as the test.",
+   "related": [
+    {
+     "slug": "food-packets-distribution",
+     "why": "The same kind of search: maximise a minimum by asking whether it is impossible."
+    },
+    {
+     "slug": "allocate-books",
+     "why": "The other kind of search on the answer: minimise a maximum with a greedy cut."
+    },
+    {
+     "slug": "sorted-insert-position",
+     "why": "The loop that finds the first yes of a question that turns from no to yes."
+    }
+   ],
+   "statement": "Stalls stand along a line at the positions in `stalls` (all **different**, in any order). `cows` cows are put in `cows` **different** stalls. Cows that are close fight, so the **smallest** distance between two cows should be as **big** as possible. Write `aggressive_cows(stalls, cows)`, which returns that biggest smallest distance.\n\n- `2 <= cows <= len(stalls) <= 10**5` and each position is between `0` and `10**9`.\n- Do not change `stalls`.\n- Trying every choice of stalls is far too many. Aim for O(n log n + n log(range)).\n\n**Examples**\n\n```python\naggressive_cows([1, 2, 4, 8, 9], 3)   # 3\naggressive_cows([5, 1, 9, 3], 2)      # 8\naggressive_cows([10, 20, 30], 2)      # 20\n```",
+   "starter": "def aggressive_cows(stalls, cows):\n    \"\"\"The biggest possible smallest distance between two cows.\"\"\"\n    ...\n",
+   "tests": [
+    "assert aggressive_cows([1, 2, 4, 8, 9], 3) == 3",
+    "assert aggressive_cows([5, 1, 9, 3], 2) == 8, \"the stalls are not sorted\"",
+    "assert aggressive_cows([10, 20, 30], 2) == 20",
+    "assert aggressive_cows([1, 2, 8, 4, 9], 5) == 1, \"every stall is used\"",
+    "assert aggressive_cows([0, 10**9], 2) == 10**9",
+    "assert aggressive_cows([0, 5, 10], 3) == 5",
+    "assert aggressive_cows([0, 5, 10], 2) == 10",
+    "assert aggressive_cows([1, 2, 3, 4, 5, 6], 3) == 2, \"the stalls 1, 3, 5\"",
+    "assert aggressive_cows([1, 2, 3, 4, 5, 6, 7], 3) == 3, \"the stalls 1, 4, 7\"",
+    "def all_choices(stalls, cows):\n    ordered = sorted(stalls)\n    n = len(ordered)\n    best = 0\n\n    def go(start, chosen):\n        nonlocal best\n        if len(chosen) == cows:\n            best = max(best, min(chosen[i + 1] - chosen[i] for i in range(cows - 1)))\n            return\n        for i in range(start, n - (cows - len(chosen)) + 1):\n            go(i + 1, chosen + [ordered[i]])\n\n    go(0, [])\n    return best\nseed = 7\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    spots = set()\n    while len(spots) < 2 + seed % 6:\n        seed = (seed * 75 + 74) % 65537\n        spots.add(seed % 40)\n    spots = sorted(spots)\n    seed = (seed * 75 + 74) % 65537\n    if seed % 2:\n        spots = spots[::-1]\n    for c in range(2, len(spots) + 1):\n        assert aggressive_cows(spots, c) == all_choices(spots, c), f\"{spots}, {c}\"\nline = [3 * k for k in range(100000)]",
+    "assert aggressive_cows(line, 1000) == 300, \"every third place: 99,999 // 999 = 100 steps of 3\"",
+    "assert aggressive_cows(line, 2) == 299997",
+    "assert aggressive_cows(line, 100000) == 3",
+    "assert aggressive_cows(line[::-1], 50000) == 6, \"every other stall\"",
+    "seed = 12345\nspread = set()\nwhile len(spread) < 5000:\n    seed = seed * 48271 % 2147483647\n    spread.add(seed % 10**9)\nspread = list(spread)\ndef placed(distance):\n    ordered = sorted(spread)\n    count, last = 1, ordered[0]\n    for position in ordered[1:]:\n        if position - last >= distance:\n            count += 1\n            last = position\n    return count\nfor c in (2, 10, 500, 5000):\n    d = aggressive_cows(spread, c)\n    assert placed(d) >= c, f\"{c} cows: d = {d} must fit\"\n    assert placed(d + 1) < c, f\"{c} cows: d + 1 must not\""
+   ],
+   "hints": [
+    "For stalls 1, 2, 4, 8, 9 and 3 cows, which stalls would you choose? What is the smallest distance for your choice? Can you do better?",
+    "Turn it round: for a distance `d`, how can you check in one pass whether `cows` cows fit with every two at least `d` apart? Put each cow in the first stall that is far enough.",
+    "A bigger `d` never fits more cows, so ask \"does the greedy place fewer than `cows`?\" (no, ..., yes) and binary search `d` from 1 up. The answer is the candidate before the first yes. Sort the stalls first."
+   ],
+   "solution": "def aggressive_cows(stalls, cows):\n    stalls = sorted(stalls)\n    lo, hi = 1, (stalls[-1] - stalls[0]) // (cows - 1) + 1\n    while lo < hi:\n        mid = (lo + hi) // 2\n        placed, last = 1, stalls[0]\n        for position in stalls[1:]:\n            if position - last >= mid:\n                placed += 1\n                last = position\n        if placed < cows:\n            hi = mid\n        else:\n            lo = mid + 1\n    return lo - 1\n",
+   "explanation": "**The idea.** The answer is a distance `d`, so search the candidates, with a **greedy placement** as the test. Sort the stalls, put the first cow in the first stall, and put each next cow in the **first stall that is at least `d` beyond the last cow**. Leaving a stall earlier never helps (the next cow would only have less room), so this places the most cows possible for the distance `d`: if it places `cows` of them, the distance `d` is possible.\n\n**The turn.** A bigger `d` never places more cows, so \"do `cows` cows keep the distance `d`?\" answers yes, ..., yes, no, ..., no, and the answer is the **last** yes. Ask it the other way, \"is it **impossible**?\", so that the answers run no, then yes, and the answer is the candidate **just before the first yes**.\n\n**The loop.** The candidates run from 1 to `(last stall - first stall) // (cows - 1) + 1`: a distance of that size, taken `cows - 1` times, is longer than the whole line, so no cows can keep it and the last candidate is a yes. `lo = 1`, `hi = ...`, `while lo < hi`: when the greedy places fewer than `cows`, `hi = mid`, otherwise `lo = mid + 1`. The answer is `lo - 1`.\n\n**Checking it.** The tests compare with trying every choice of stalls, for 300 random sets (in sorted and in reversed order) and every number of cows, use a line of 100,000 stalls where the answer is worked out (every third place), and for 5,000 random positions up to `10**9` check that the answer fits and that one more does not.\n\n**Complexity.** O(n log n) for the sort and `log2(range)` passes of `n` stalls. Mistakes to avoid: stalls that are not sorted, `>` in place of `>=` (a distance of exactly `d` is allowed), returning `lo` (one too many), and a `hi` that is not a surely failing distance."
+  },
   "all-gcd-pair": {
    "title": "All GCD Pair",
    "topic": "math-and-bits",
@@ -173861,6 +174349,53 @@
    ],
    "solution": "def all_subarrays(nums):\n    n = len(nums)\n    out = []\n    for i in range(n):               # start\n        for j in range(i, n):        # end, from the start onwards\n            out.append(nums[i:j + 1])\n    return out\n",
    "explanation": "**The idea.** Every non-empty subarray is a pair (start i, end j) with i ≤ j. Two loops, the outer one over i and the inner one over j starting at i, produce the pairs in the required order, and a slice turns each pair into a new list.\n\n**Complexity.** There are n(n + 1) / 2 pairs, and copying the subarray for a pair costs its length, so building the whole answer is O(n³) time and O(n³) space: about n³ / 6 items. That is the size of the output, so no method can do better while returning every subarray. It is also why real problems never ask you to list them for large n: they ask for a total, a best or a count, which the contribution technique or Kadane's algorithm reaches without the list.\n\n**Where it is used.** Listing is the brute force you write first, to check a clever solution on small inputs: the slow, obviously correct version that a fast solution must agree with.\n\n**Mistakes to avoid.** Starting `j` at 0, which produces empty slices and repeats. Stopping `j` at n - 2, which misses every subarray that ends at the last item. Appending `nums` itself for the whole-list subarray, so that changing it changes the input."
+  },
+  "allocate-books": {
+   "title": "Allocate Books",
+   "topic": "binary-search-and-sorting",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/03-binary-search-3/README.md",
+   "description": "Split a row of books among students, each reading books next to each other, so that the student who reads the most reads as few pages as possible: binary search the limit, with a greedy cut as the test.",
+   "related": [
+    {
+     "slug": "painters-partition-problem",
+     "why": "The same search with painters who may paint nothing, a time per unit and a modulus."
+    },
+    {
+     "slug": "special-integer",
+     "why": "Another binary search on the answer where each candidate is checked in one pass."
+    },
+    {
+     "slug": "integer-square-root",
+     "why": "The first search on the answer: candidates 0 to n and the question \"is x * x bigger than n?\"."
+    }
+   ],
+   "statement": "Write `allocate_books(pages, students)`. `pages[i]` is the number of pages of the i-th book, and the books stand in a row. Every student reads a block of **books next to each other** (in the row's order), and every student gets **at least one** book. Return the smallest possible number of pages for the student who reads the **most**. If there are **fewer books than students**, return `-1`.\n\n- `1 <= len(pages) <= 10**5`, `1 <= students` and each number of pages is between `1` and `10**9`.\n- Do not change `pages`.\n- Trying every way to cut the row is far too many. Aim for O(n log(sum of the pages)).\n\n**Examples**\n\n```python\nallocate_books([12, 34, 67, 90], 2)    # 113\nallocate_books([5, 17, 100, 11], 4)    # 100\nallocate_books([5, 17], 3)             # -1\n```",
+   "starter": "def allocate_books(pages, students):\n    \"\"\"The smallest possible largest load, or -1.\"\"\"\n    ...\n",
+   "tests": [
+    "assert allocate_books([12, 34, 67, 90], 2) == 113",
+    "assert allocate_books([5, 17, 100, 11], 4) == 100, \"one book each: the biggest\"",
+    "assert allocate_books([10, 20, 30, 40], 2) == 60",
+    "assert allocate_books([5, 17], 3) == -1, \"fewer books than students\"",
+    "assert allocate_books([5, 17], 2) == 17, \"exactly one book each\"",
+    "assert allocate_books([7], 1) == 7",
+    "assert allocate_books([7], 2) == -1",
+    "assert allocate_books([10, 20, 30, 40], 1) == 100, \"one student reads everything\"",
+    "assert allocate_books([10**9] * 3, 3) == 10**9",
+    "assert allocate_books([10**9] * 4, 2) == 2 * 10**9",
+    "assert allocate_books([1, 1, 1, 1, 1, 1], 4) == 2",
+    "def all_cuts(pages, parts):\n    n = len(pages)\n    best = None\n\n    def go(start, left, biggest):\n        nonlocal best\n        if left == 1:\n            worst = max(biggest, sum(pages[start:]))\n            best = worst if best is None else min(best, worst)\n            return\n        for end in range(start + 1, n - left + 2):\n            go(end, left - 1, max(biggest, sum(pages[start:end])))\n\n    go(0, parts, 0)\n    return best\nseed = 3\nfor _ in range(200):\n    seed = (seed * 75 + 74) % 65537\n    pages = []\n    for _ in range(1 + seed % 7):\n        seed = (seed * 75 + 74) % 65537\n        pages.append(1 + seed % 20)\n    for b in range(1, len(pages) + 2):\n        expected = all_cuts(pages, b) if b <= len(pages) else -1\n        assert allocate_books(pages, b) == expected, f\"{pages}, {b}\"\ndef needed(pages, x):\n    students, load = 1, 0\n    for p in pages:\n        if load + p > x:\n            students += 1\n            load = p\n        else:\n            load += p\n    return students\nseed = 12345\nbig = []\nfor _ in range(20000):\n    seed = seed * 48271 % 2147483647\n    big.append(1 + seed % 1000)\nfor b in (1, 2, 50, 3000, 20000):\n    answer = allocate_books(big, b)\n    assert max(big) <= answer <= sum(big), f\"20,000 books, {b} students\"\n    assert needed(big, answer) <= b, \"the answer is enough\"\n    assert answer == max(big) or needed(big, answer - 1) > b, \"and one page less is not\"",
+    "assert allocate_books(big, 1) == sum(big)",
+    "assert allocate_books(big, 20000) == max(big)",
+    "assert allocate_books(big, 20001) == -1"
+   ],
+   "hints": [
+    "For `[12, 34, 67, 90]` and 2 students list the three ways to cut the row, and the pages of the busier student in each. Which cut is best?",
+    "Turn it round: for a limit `x` on one student's pages, how can you check in one pass whether `students` students are enough? Fill a student until the next book would go over the limit.",
+    "A bigger limit never needs more students, so binary search the limit from `max(pages)` to `sum(pages)`: `hi = mid` when the students needed are at most `students`, otherwise `lo = mid + 1`. Return `-1` first if there are fewer books than students."
+   ],
+   "solution": "def allocate_books(pages, students):\n    if students > len(pages):\n        return -1\n    lo, hi = max(pages), sum(pages)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        needed, load = 1, 0\n        for p in pages:\n            if load + p > mid:\n                needed += 1\n                load = p\n            else:\n                load += p\n        if needed <= students:\n            hi = mid\n        else:\n            lo = mid + 1\n    return lo\n",
+   "explanation": "**The idea.** Do not search the cuts; search the **limit**. Pick a limit `x` for the pages of one student and ask: \"are `students` students enough?\" A **greedy cut** answers it: read the books in order, give the current student the next book unless that would take them over `x`, and then start the next student with that book; count the students. This needs the fewest students for the limit `x`: if some cut ends a block earlier than the greedy one does, move the end to the right as far as the limit allows, and the next block only gets shorter, so it still fits (an exchange argument). A bigger limit never needs more students, so the answers to \"are `students` students enough?\" run **no, ..., no, yes, ..., yes** as `x` grows, and the answer is the first yes.\n\n**The loop.** The candidates run from `max(pages)`, because whoever gets the biggest book reads at least that much, to `sum(pages)`, where one student reads everything, which is always a yes. `lo = max(pages)`, `hi = sum(pages)`, `while lo < hi`: on a yes `hi = mid`, on a no `lo = mid + 1`.\n\n**Fewer books than students.** Every student needs a book, so the answer is `-1` (checked first).\n\n**Checking it.** The tests compare with trying every way to cut the row, for 200 random lists of up to 7 books and every number of students (including too many), and for 20,000 books they check the answer at the answer and one page before it, with a separate greedy pass.\n\n**Complexity.** About `log2(sum)` passes of `n` books: O(n log(sum)) time and O(1) memory. Mistakes to avoid: starting a new student with a load of 0 (the book that did not fit is lost: the load must become `pages[i]`), `>=` in place of `>` (a block of exactly `x` pages is allowed), a `hi` smaller than the sum, and returning a number when there are fewer books than students."
   },
   "amazing-subarrays": {
    "title": "Amazing Subarrays",
@@ -182073,6 +182608,50 @@
    ],
    "solution": "def flip(bits):\n    best = here = 1 if bits[0] == \"0\" else -1\n    lo = hi = start = 0\n    for i in range(1, len(bits)):\n        gain = 1 if bits[i] == \"0\" else -1\n        if here < 0:\n            here, start = gain, i\n        else:\n            here += gain\n        if here > best:\n            best, lo, hi = here, start, i\n    return [lo + 1, hi + 1] if best > 0 else []\n",
    "explanation": "**The idea.** Flipping a stretch changes the number of 1s by **(the 0s in it) minus (the 1s in it)**: each 0 becomes a 1, each 1 becomes a 0. So give every `'0'` the value `+1` and every `'1'` the value `-1`. The change from flipping a stretch is the **sum** of its values, and the best stretch to flip is the stretch with the **largest sum**: the maximum subarray problem, solved by Kadane's algorithm.\n\n**Whether to flip at all.** The largest sum is the number of 1s gained. If there is a `'0'` anywhere it is at least 1; if there is none, every value is `-1` and the largest sum is `-1`. So `best > 0` is exactly \"some flip helps\".\n\n**The tie-break.** Kadane's rule with a strict `>` keeps the first stretch found, and a stretch that starts again only when the running sum is negative: together that gives the smallest L, and then the smallest R, which the tests check against a slow version that tries every stretch on 300 random strings.\n\n**Checking it.** The tests cover the cases of the lecture (a tie, all zeros, all ones, alternating, a single 1 among zeros, a long run of 1s that is worth more than the zeros before it) and run 100,000 characters.\n\n**Complexity.** O(n) time, O(1) memory. Mistakes to avoid: giving a `'1'` the value `+1`, returning a stretch when nothing improves, taking the last of equal stretches, and answering with positions numbered from 0."
+  },
+  "food-packets-distribution": {
+   "title": "Food Packets Distribution",
+   "topic": "binary-search-and-sorting",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/03-binary-search-3/README.md",
+   "description": "Find the biggest number of packets d that each of P people can get from a single stock, by binary search on d: the first d that feeds fewer than P people, minus one.",
+   "related": [
+    {
+     "slug": "aggressive-cows",
+     "why": "The same kind of search: maximise a minimum by asking whether it is impossible."
+    },
+    {
+     "slug": "allocate-books",
+     "why": "The other kind: minimise a maximum, where the first yes is the answer."
+    },
+    {
+     "slug": "ath-magical-number",
+     "why": "Another search on the answer where the test is a count of integer divisions."
+    }
+   ],
+   "statement": "Several stocks of food packets are given: `stocks[i]` is the number of packets in the i-th stock. `people` people must be fed, and **each** of them must get the **same** number `d` of packets, all taken from **one** stock (so a stock of `s` packets can feed `s // d` people). Write `food_packets(stocks, people)`, which returns the **biggest** `d` for which at least `people` people can be fed, or `0` if even `d = 1` cannot feed them.\n\n- `1 <= len(stocks) <= 10**5`, each stock is between `1` and `10**9`, and `1 <= people <= 10**9`.\n- Do not change `stocks`.\n- Trying `d = 1, 2, 3, ...` can take a billion tries. Aim for O(n log(biggest stock)).\n\n**Examples**\n\n```python\nfood_packets([10, 7, 3], 5)   # 3\nfood_packets([4, 4], 5)       # 1\nfood_packets([2, 1], 5)       # 0\n```",
+   "starter": "def food_packets(stocks, people):\n    \"\"\"The biggest d that feeds at least people people, or 0.\"\"\"\n    ...\n",
+   "tests": [
+    "assert food_packets([10, 7, 3], 5) == 3",
+    "assert food_packets([4, 4], 5) == 1",
+    "assert food_packets([2, 1], 5) == 0, \"even one packet each is not enough\"",
+    "assert food_packets([9], 1) == 9, \"one person takes a whole stock\"",
+    "assert food_packets([9], 2) == 4",
+    "assert food_packets([9], 9) == 1",
+    "assert food_packets([9], 10) == 0",
+    "assert food_packets([5, 5, 5], 3) == 5",
+    "assert food_packets([10**9, 10**9, 10**9], 3) == 10**9",
+    "assert food_packets([10**9], 10**9) == 1",
+    "assert food_packets([50000, 30000, 20000], 20) == 5000",
+    "def slow(stocks, people):\n    d = 0\n    while sum(s // (d + 1) for s in stocks) >= people:\n        d += 1\n    return d\nseed = 7\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    stocks = []\n    for _ in range(1 + seed % 5):\n        seed = (seed * 75 + 74) % 65537\n        stocks.append(1 + seed % 30)\n    for people in range(1, 41):\n        assert food_packets(stocks, people) == slow(stocks, people), f\"{stocks}, {people}\"\nseed = 12345\nbig = []\nfor _ in range(20000):\n    seed = seed * 48271 % 2147483647\n    big.append(1 + seed % 10**9)\nfor people in (1, 1000, 10**6, 10**9):\n    d = food_packets(big, people)\n    fed = lambda x: sum(s // x for s in big)\n    assert d == 0 or fed(d) >= people, f\"{people} people: d = {d} must feed them\"\n    assert fed(d + 1) < people, f\"{people} people: d + 1 must not\""
+   ],
+   "hints": [
+    "For stocks `[10, 7, 3]` and 5 people, how many people does `d = 3` feed? And `d = 4`? What happens to the number of people fed as `d` grows?",
+    "The number fed only falls as `d` grows, so \"can `people` people be fed?\" answers yes, ..., no. To use the loop that finds the first yes, ask \"is it impossible?\". What is the answer, then, in terms of the first yes?",
+    "Binary search `d` from 1 to `max(stocks) + 1`: `hi = mid` when `sum(s // mid)` is less than `people`, otherwise `lo = mid + 1`. Return `lo - 1`."
+   ],
+   "solution": "def food_packets(stocks, people):\n    lo, hi = 1, max(stocks) + 1\n    while lo < hi:\n        mid = (lo + hi) // 2\n        fed = 0\n        for s in stocks:\n            fed += s // mid\n        if fed < people:\n            hi = mid\n        else:\n            lo = mid + 1\n    return lo - 1\n",
+   "explanation": "**The idea.** The answer is a number `d`, so search the candidates. A bigger `d` feeds **fewer** people, so \"can `people` people be fed with `d` each?\" answers yes, ..., yes, no, ..., no, and the answer is the **last** yes. The loop of the other problems finds the **first** yes, so ask the question the other way: \"is it **impossible** to feed `people` people with `d` each?\" answers **no, ..., no, yes, ..., yes**. The first yes is the first `d` that fails, and the answer is the candidate **just before it** (0 if even `d = 1` fails).\n\n**The test.** For a `d` the stocks feed `sum(s // d)` people: each stock feeds as many people as it has whole groups of `d` packets. It is impossible when that sum is smaller than `people`.\n\n**The loop.** The candidates run from 1 to `max(stocks) + 1`. The last one feeds nobody (every `s // d` is 0), so it is a yes by construction, and the search always ends on a first yes. `lo = 1`, `hi = max(stocks) + 1`, `while lo < hi`: on a yes `hi = mid`, on a no `lo = mid + 1`. The answer is `lo - 1`.\n\n**Checking it.** The tests compare with trying `d = 1, 2, 3, ...` for 300 random lists and every number of people from 1 to 40, and for 20,000 stocks up to `10**9` they check that the answer feeds the people and that one more packet does not.\n\n**Complexity.** About `log2(max stock)` passes over the stocks: O(n log(max stock)) time and O(1) memory. Mistakes to avoid: returning `lo` (one too many), a `hi` of `max(stocks)` (a single stock and a single person cannot reach the answer), `<=` in place of `<` (feeding exactly the people is possible), and starting `lo` at 0 (a division by zero)."
   },
   "g-counter-crdt": {
    "title": "G-Counter CRDT",
@@ -194812,6 +195391,54 @@
    ],
    "solution": "def page_window(total, page, per_page):\n    if per_page < 1:\n        raise ValueError(\"per_page must be at least 1\")\n    total_pages = max(1, (total + per_page - 1) // per_page)   # divide rounding up; an empty list still has page 1\n    page = min(max(page, 1), total_pages)                      # clamp into 1..total_pages\n    start = (page - 1) * per_page\n    return {\n        \"page\": page,\n        \"total_pages\": total_pages,\n        \"start\": start,\n        \"end\": min(start + per_page, total),                   # the last page may be short\n        \"has_prev\": page > 1,\n        \"has_next\": page < total_pages,\n    }\n",
    "explanation": "**The idea.** Three pieces of arithmetic. The number of pages is `total / per_page` **rounded up**; with integers that is `(total + per_page - 1) // per_page` (or `-(-total // per_page)`), and an empty list still gets one empty page so that the first page always exists. The page number is clamped into `1..total_pages` before anything else is computed, so every later number is valid. Page `p` starts at index `(p - 1) * per_page` and ends at `start + per_page`, cut at `total` for the last page.\n\n**Mapping to a database.** `start` is the `OFFSET` and `per_page` the `LIMIT`; the UI text is \"Showing `start + 1` to `end` of `total`\". `has_next` / `has_prev` drive the Next / Previous buttons.\n\n**Usual mistakes.** Rounding down (the last partial page disappears) or rounding up an exact multiple (100 items at 10 per page is 10 pages, not 11); starting page numbers at 0 in one place and 1 in another; forgetting that the last page is short.\n\n**Clamp or error?** Clamping, as here, never shows a broken page to a user with a stale link. An API might prefer a `404` or an empty page for a page past the end; whichever you pick, document it. A follow-up: counting `total` costs a full scan in many databases, and `OFFSET` gets slower the deeper you page; see cursor pagination."
+  },
+  "painters-partition-problem": {
+   "title": "Painter's Partition Problem",
+   "topic": "binary-search-and-sorting",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/03-binary-search-3/README.md",
+   "description": "Split boards in a row among painters, each painting boards next to each other, to minimise the time of the busiest painter, times a time per unit, modulo 10000003: the books problem with painters who may paint nothing.",
+   "related": [
+    {
+     "slug": "allocate-books",
+     "why": "The same search, with students who must each read a book and no multiplier."
+    },
+    {
+     "slug": "aggressive-cows",
+     "why": "The other kind of search on the answer, which maximises a minimum."
+    },
+    {
+     "slug": "special-integer",
+     "why": "Another binary search on the answer where each candidate is checked in one pass."
+    }
+   ],
+   "statement": "Write `paint_time(painters, unit_time, boards)`. `boards[i]` is the length of the i-th board, and the boards stand in a row. Each painter paints a block of **boards next to each other** (a painter may paint **nothing**). Painting one unit of length takes `unit_time`. Everyone paints at the same time, so the time for all the boards is the time of the painter who has the most to paint. Return the smallest possible time, **modulo 10000003**.\n\n- `1 <= painters`, `1 <= unit_time <= 10**6`, `1 <= len(boards) <= 10**5` and each length is between `1` and `10**6`.\n- There can be **more painters than boards**.\n- Do not change `boards`.\n- Aim for O(n log(sum of the lengths)).\n\n**Examples**\n\n```python\npaint_time(2, 5, [1, 10])               # 50\npaint_time(10, 5, [1, 10])              # 50\npaint_time(1, 1000000, [10, 20, 30, 40])\n# 100 * 1000000 = 100000000, modulo 10000003\n```",
+   "starter": "def paint_time(painters, unit_time, boards):\n    \"\"\"The smallest time for all the boards, modulo 10000003.\"\"\"\n    ...\n",
+   "tests": [
+    "MOD = 10000003",
+    "assert paint_time(2, 5, [1, 10]) == 50",
+    "assert paint_time(10, 5, [1, 10]) == 50, \"more painters than boards\"",
+    "assert paint_time(2, 5, [10, 20, 30, 40]) == 300",
+    "assert paint_time(1, 3, [10, 20, 30, 40]) == 300, \"one painter paints it all\"",
+    "assert paint_time(3, 2, [10, 20, 30, 40]) == 80",
+    "assert paint_time(10, 1, [10, 20, 30, 40]) == 40, \"the longest board\"",
+    "assert paint_time(1, 1, [7]) == 7",
+    "assert paint_time(5, 1, [7]) == 7",
+    "assert paint_time(1, 10**6, [10, 20, 30, 40]) == 100 * 10**6 % MOD, \"the modulus\"",
+    "assert paint_time(2, 10**6, [10**6, 10**6, 10**6]) == 2 * 10**6 * 10**6 % MOD",
+    "def all_cuts(boards, parts):\n    n = len(boards)\n    best = None\n\n    def go(start, left, biggest):\n        nonlocal best\n        if left == 1:\n            worst = max(biggest, sum(boards[start:]))\n            best = worst if best is None else min(best, worst)\n            return\n        for end in range(start + 1, n - left + 2):\n            go(end, left - 1, max(biggest, sum(boards[start:end])))\n\n    go(0, parts, 0)\n    return best\nseed = 7\nfor _ in range(200):\n    seed = (seed * 75 + 74) % 65537\n    boards = []\n    for _ in range(1 + seed % 6):\n        seed = (seed * 75 + 74) % 65537\n        boards.append(1 + seed % 20)\n    for a in range(1, len(boards) + 3):\n        longest = min(all_cuts(boards, p) for p in range(1, min(a, len(boards)) + 1))\n        assert paint_time(a, 7, boards) == longest * 7 % MOD, f\"{boards}, {a} painters\"",
+    "assert paint_time(3, 1000000, [7] * 20000) == 7 * 6667 * 10**6 % MOD, \"equal boards: the longest block is 6,667 of them\"",
+    "assert paint_time(7, 1, [1] * 100000) == 14286, \"100,000 unit boards among 7 painters\"",
+    "assert paint_time(100, 3, [1] * 5000 + [10**6] + [1] * 5000) == 3 * 10**6 % MOD, \"one board that dominates\"",
+    "assert paint_time(20001, 5, [4] * 20000) == 20, \"more painters than boards\""
+   ],
+   "hints": [
+    "Paint `[1, 10]` with 2 painters by hand: what does each painter paint, and what is the time if `unit_time` is 5? What if there are 10 painters?",
+    "It is the books problem: search the limit on the length of a block, with a greedy cut as the test. What changes when there are more painters than boards?",
+    "Binary search the limit from `max(boards)` to `sum(boards)`: `hi = mid` when the painters needed are at most `painters`. Return `lo * unit_time % 10000003`."
+   ],
+   "solution": "def paint_time(painters, unit_time, boards):\n    lo, hi = max(boards), sum(boards)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        needed, load = 1, 0\n        for length in boards:\n            if load + length > mid:\n                needed += 1\n                load = length\n            else:\n                load += length\n        if needed <= painters:\n            hi = mid\n        else:\n            lo = mid + 1\n    return lo * unit_time % 10000003\n",
+   "explanation": "**The idea.** It is Allocate Books with the boards as the books and the painters as the students. The time of a painter is the **length** they paint times `unit_time`, so the busiest painter is the one with the longest block, and the time asked for is the smallest possible longest block, times `unit_time`. Search the **limit** `x` on the length of a block: a greedy cut (give a painter boards until the next one would go over `x`, then start the next painter with that board) says how many painters are needed, and \"do `painters` painters suffice for `x`?\" answers no, ..., no, yes, ..., yes as `x` grows.\n\n**The two differences.** A painter may paint nothing, so there can be more painters than boards: the check is \"at most `painters` painters\" and the answer is never `-1` (with enough painters the longest block is the longest board). And the answer is the longest block times `unit_time` taken modulo 10000003, **after** the search: the search needs the true length, and a modulus inside it would break the order of the candidates.\n\n**The loop.** `lo = max(boards)`, `hi = sum(boards)`, `while lo < hi`: on a yes `hi = mid`, on a no `lo = mid + 1`.\n\n**Checking it.** The tests compare with trying every way to cut the boards into at most `painters` blocks, for 200 random lists and every number of painters (more than there are boards among them), and use big cases with known answers: equal boards (the longest block is `ceil(n / painters)` boards), unit boards, one board that dominates, and more painters than boards.\n\n**Complexity.** About `log2(sum)` passes of `n` boards: O(n log(sum)) time and O(1) memory. Mistakes to avoid: returning `-1` for more painters than boards, a modulus or the product inside the search, forgetting `unit_time`, and a wrong modulus."
   },
   "pair-sum-divisible-by-m": {
    "title": "Pair Sum divisible by M",

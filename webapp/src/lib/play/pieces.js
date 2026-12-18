@@ -59,6 +59,7 @@ export const PIECES = {
   'single-pairs': () => import('./widgets/singlePairs.js'),
   'rotated-halving': () => import('./widgets/rotatedHalving.js'),
   'answer-halving': () => import('./widgets/answerHalving.js'),
+  'split-check': () => import('./widgets/splitCheck.js'),
   'pair-scan': () => import('./widgets/pairScan.js'),
   'median-lab': () => import('./widgets/medianLab.js'),
   'subset-roles': () => import('./widgets/subsetRoles.js'),

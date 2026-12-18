@@ -1,0 +1,47 @@
+{
+  "title": "Allocate Books",
+  "topic": "binary-search-and-sorting",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/03-binary-search-3/README.md",
+  "description": "Split a row of books among students, each reading books next to each other, so that the student who reads the most reads as few pages as possible: binary search the limit, with a greedy cut as the test.",
+  "related": [
+    {
+      "slug": "painters-partition-problem",
+      "why": "The same search with painters who may paint nothing, a time per unit and a modulus."
+    },
+    {
+      "slug": "special-integer",
+      "why": "Another binary search on the answer where each candidate is checked in one pass."
+    },
+    {
+      "slug": "integer-square-root",
+      "why": "The first search on the answer: candidates 0 to n and the question \"is x * x bigger than n?\"."
+    }
+  ],
+  "statement": "Write `allocate_books(pages, students)`. `pages[i]` is the number of pages of the i-th book, and the books stand in a row. Every student reads a block of **books next to each other** (in the row's order), and every student gets **at least one** book. Return the smallest possible number of pages for the student who reads the **most**. If there are **fewer books than students**, return `-1`.\n\n- `1 <= len(pages) <= 10**5`, `1 <= students` and each number of pages is between `1` and `10**9`.\n- Do not change `pages`.\n- Trying every way to cut the row is far too many. Aim for O(n log(sum of the pages)).\n\n**Examples**\n\n```python\nallocate_books([12, 34, 67, 90], 2)    # 113\nallocate_books([5, 17, 100, 11], 4)    # 100\nallocate_books([5, 17], 3)             # -1\n```",
+  "starter": "def allocate_books(pages, students):\n    \"\"\"The smallest possible largest load, or -1.\"\"\"\n    ...\n",
+  "tests": [
+    "assert allocate_books([12, 34, 67, 90], 2) == 113",
+    "assert allocate_books([5, 17, 100, 11], 4) == 100, \"one book each: the biggest\"",
+    "assert allocate_books([10, 20, 30, 40], 2) == 60",
+    "assert allocate_books([5, 17], 3) == -1, \"fewer books than students\"",
+    "assert allocate_books([5, 17], 2) == 17, \"exactly one book each\"",
+    "assert allocate_books([7], 1) == 7",
+    "assert allocate_books([7], 2) == -1",
+    "assert allocate_books([10, 20, 30, 40], 1) == 100, \"one student reads everything\"",
+    "assert allocate_books([10**9] * 3, 3) == 10**9",
+    "assert allocate_books([10**9] * 4, 2) == 2 * 10**9",
+    "assert allocate_books([1, 1, 1, 1, 1, 1], 4) == 2",
+    "def all_cuts(pages, parts):\n    n = len(pages)\n    best = None\n\n    def go(start, left, biggest):\n        nonlocal best\n        if left == 1:\n            worst = max(biggest, sum(pages[start:]))\n            best = worst if best is None else min(best, worst)\n            return\n        for end in range(start + 1, n - left + 2):\n            go(end, left - 1, max(biggest, sum(pages[start:end])))\n\n    go(0, parts, 0)\n    return best\nseed = 3\nfor _ in range(200):\n    seed = (seed * 75 + 74) % 65537\n    pages = []\n    for _ in range(1 + seed % 7):\n        seed = (seed * 75 + 74) % 65537\n        pages.append(1 + seed % 20)\n    for b in range(1, len(pages) + 2):\n        expected = all_cuts(pages, b) if b <= len(pages) else -1\n        assert allocate_books(pages, b) == expected, f\"{pages}, {b}\"\ndef needed(pages, x):\n    students, load = 1, 0\n    for p in pages:\n        if load + p > x:\n            students += 1\n            load = p\n        else:\n            load += p\n    return students\nseed = 12345\nbig = []\nfor _ in range(20000):\n    seed = seed * 48271 % 2147483647\n    big.append(1 + seed % 1000)\nfor b in (1, 2, 50, 3000, 20000):\n    answer = allocate_books(big, b)\n    assert max(big) <= answer <= sum(big), f\"20,000 books, {b} students\"\n    assert needed(big, answer) <= b, \"the answer is enough\"\n    assert answer == max(big) or needed(big, answer - 1) > b, \"and one page less is not\"",
+    "assert allocate_books(big, 1) == sum(big)",
+    "assert allocate_books(big, 20000) == max(big)",
+    "assert allocate_books(big, 20001) == -1"
+  ],
+  "hints": [
+    "For `[12, 34, 67, 90]` and 2 students list the three ways to cut the row, and the pages of the busier student in each. Which cut is best?",
+    "Turn it round: for a limit `x` on one student's pages, how can you check in one pass whether `students` students are enough? Fill a student until the next book would go over the limit.",
+    "A bigger limit never needs more students, so binary search the limit from `max(pages)` to `sum(pages)`: `hi = mid` when the students needed are at most `students`, otherwise `lo = mid + 1`. Return `-1` first if there are fewer books than students."
+  ],
+  "solution": "def allocate_books(pages, students):\n    if students > len(pages):\n        return -1\n    lo, hi = max(pages), sum(pages)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        needed, load = 1, 0\n        for p in pages:\n            if load + p > mid:\n                needed += 1\n                load = p\n            else:\n                load += p\n        if needed <= students:\n            hi = mid\n        else:\n            lo = mid + 1\n    return lo\n",
+  "explanation": "**The idea.** Do not search the cuts; search the **limit**. Pick a limit `x` for the pages of one student and ask: \"are `students` students enough?\" A **greedy cut** answers it: read the books in order, give the current student the next book unless that would take them over `x`, and then start the next student with that book; count the students. This needs the fewest students for the limit `x`: if some cut ends a block earlier than the greedy one does, move the end to the right as far as the limit allows, and the next block only gets shorter, so it still fits (an exchange argument). A bigger limit never needs more students, so the answers to \"are `students` students enough?\" run **no, ..., no, yes, ..., yes** as `x` grows, and the answer is the first yes.\n\n**The loop.** The candidates run from `max(pages)`, because whoever gets the biggest book reads at least that much, to `sum(pages)`, where one student reads everything, which is always a yes. `lo = max(pages)`, `hi = sum(pages)`, `while lo < hi`: on a yes `hi = mid`, on a no `lo = mid + 1`.\n\n**Fewer books than students.** Every student needs a book, so the answer is `-1` (checked first).\n\n**Checking it.** The tests compare with trying every way to cut the row, for 200 random lists of up to 7 books and every number of students (including too many), and for 20,000 books they check the answer at the answer and one page before it, with a separate greedy pass.\n\n**Complexity.** About `log2(sum)` passes of `n` books: O(n log(sum)) time and O(1) memory. Mistakes to avoid: starting a new student with a load of 0 (the book that did not fit is lost: the load must become `pages[i]`), `>=` in place of `>` (a block of exactly `x` pages is allowed), a `hi` smaller than the sum, and returning a number when there are fewer books than students."
+}
