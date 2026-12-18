@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "exists": 240,
-    "todo": 520
+    "exists": 243,
+    "todo": 517
   },
   "problems": [
     {
@@ -589,8 +589,8 @@
       "companies": [],
       "description": "Find the length of the longest substring without repeating characters.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "longest-substring-without-repeating-characters",
+      "status": "exists"
     },
     {
       "slug": "lower-triangular-matrix",
@@ -1474,8 +1474,8 @@
       "companies": [],
       "description": "Find the minimum window in S that contains all characters of T.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "minimum-window-substring",
+      "status": "exists"
     },
     {
       "slug": "1-sampling",
@@ -9569,8 +9569,8 @@
       "companies": [],
       "description": "Rearrange the string so that no two adjacent characters are consecutive alphabet letters; return whether it is possible.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "boring-substring",
+      "status": "exists"
     },
     {
       "slug": "change-character",

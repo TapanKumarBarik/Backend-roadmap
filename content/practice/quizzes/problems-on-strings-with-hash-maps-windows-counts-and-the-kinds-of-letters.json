@@ -1,0 +1,441 @@
+{
+  "title": "Problems on Strings with Hash Maps: windows, counts and the kinds of letters",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/08-problems-on-strings-with-hash-maps/README.md",
+  "description": "A window over a string kept with a table of counts: the longest run with no repeat (a table of counts and the last place of each letter), the shortest window with every needed letter (a missing counter), the longest run with at most k different letters, and Boring substring, where the parity of the places of the letters splits them into two blocks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A window slides over a string. What does the table of the window hold?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The letters of the window in sorted order"
+        },
+        {
+          "id": "b",
+          "text": "How many of each letter the window holds, updated when a letter comes in and when one goes out"
+        },
+        {
+          "id": "c",
+          "text": "The places where each letter first occurs in the text"
+        },
+        {
+          "id": "d",
+          "text": "The number of letters in the text"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Every question about the window (a repeat, what is missing, how many different letters) is kept as a number that changes by one with those two updates."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the longest run of different letters in pwwkew?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        },
+        {
+          "id": "d",
+          "text": "5"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "wke (places 2 to 4) has three different letters. pwke is not a substring, because the second w sits between the first w and the k."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does the window pass over a string take O(n) although it has a loop inside a loop?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The left end only moves forward, so over the whole pass it moves at most n places"
+        },
+        {
+          "id": "b",
+          "text": "The inner loop is always one step"
+        },
+        {
+          "id": "c",
+          "text": "The text is read twice and cut in half"
+        },
+        {
+          "id": "d",
+          "text": "The table has at most 26 keys"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The right end moves n places and the left end at most n, so the inner loop has at most n steps in all, not n for each right end."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "About how many letters does trying every run read, for a text of 100,000 letters?",
+      "options": [
+        {
+          "id": "a",
+          "text": "200,000"
+        },
+        {
+          "id": "b",
+          "text": "5,000,050,000"
+        },
+        {
+          "id": "c",
+          "text": "10,000,000,000"
+        },
+        {
+          "id": "d",
+          "text": "166,671,666,700,000"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The runs have a total length of n × (n + 1) × (n + 2) / 6 letters; the number of runs alone is 5,000,050,000."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the last-seen version of the longest run with no repeat, what is the test last[c] >= left for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It finds the first letter of the window"
+        },
+        {
+          "id": "b",
+          "text": "A letter last seen before the window began must not move the left end"
+        },
+        {
+          "id": "c",
+          "text": "It makes the loop faster by one step"
+        },
+        {
+          "id": "d",
+          "text": "It stops the window from growing"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Without it, abba gives 3 instead of 2: at the last a the table says place 0, before the window, and the window would start at 1 and keep two b."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does the last-seen version give for abba, and what would it give without the test last[c] >= left?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2, and 3"
+        },
+        {
+          "id": "b",
+          "text": "2, and 2"
+        },
+        {
+          "id": "c",
+          "text": "3, and 2"
+        },
+        {
+          "id": "d",
+          "text": "4, and 3"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The window ends as ba (2). Without the test, left would move back to 1 at the last a, and the window bba would be counted as 3."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Window String, what is missing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The number of letters of the text that are not in the window"
+        },
+        {
+          "id": "b",
+          "text": "The number of different letters in the window"
+        },
+        {
+          "id": "c",
+          "text": "How many needed letters, repeats counted, the window has not got yet"
+        },
+        {
+          "id": "d",
+          "text": "The length of the shortest window so far"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It starts at the length of the needed string, goes down when a still-needed letter comes in, and goes up when a letter that was needed goes out."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the shortest window of adobecodebanc that holds a, b and c?",
+      "options": [
+        {
+          "id": "a",
+          "text": "adobec"
+        },
+        {
+          "id": "b",
+          "text": "banc"
+        },
+        {
+          "id": "c",
+          "text": "codeba"
+        },
+        {
+          "id": "d",
+          "text": "cebanc"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "banc has 4 letters; adobec and codeba have 6, and no window of 3 letters holds all three."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Two windows are equally short. Which one does the window pass keep?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The rightmost, because it is found last"
+        },
+        {
+          "id": "b",
+          "text": "The one with more different letters"
+        },
+        {
+          "id": "c",
+          "text": "Both are returned"
+        },
+        {
+          "id": "d",
+          "text": "The leftmost, because a window is noted only when it is strictly shorter"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Windows are found in the order of their right ends, so the first window of a size is the leftmost; xabyba with ab gives ab, not ba."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why can the count of a needed letter in the table go below 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It means the letter is not in the text"
+        },
+        {
+          "id": "b",
+          "text": "It is a bug that has to be fixed with a maximum"
+        },
+        {
+          "id": "c",
+          "text": "The window has more of that letter than needed, and letting one go makes nothing missing"
+        },
+        {
+          "id": "d",
+          "text": "It marks that the letter is done for ever"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The count is what is needed minus what the window holds; a negative count is an extra, and missing goes up only when the count goes above 0 again."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is kept to find the longest run with at most k different letters?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A table of counts and a number of letters whose count is above 0"
+        },
+        {
+          "id": "b",
+          "text": "A sorted copy of the window"
+        },
+        {
+          "id": "c",
+          "text": "The last place of each letter only"
+        },
+        {
+          "id": "d",
+          "text": "A set that is rebuilt at every step"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The number goes up when a count goes from 0 to 1 and down when it goes from 1 to 0, so it never has to be counted again."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the answer for aabbcc with k = 2, and with k = 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2, and 4"
+        },
+        {
+          "id": "b",
+          "text": "4, and 6"
+        },
+        {
+          "id": "c",
+          "text": "4, and 4"
+        },
+        {
+          "id": "d",
+          "text": "6, and 6"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "aabb (or bbcc) has two different letters and 4 letters; the whole string has three different letters and 6."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why are two letters whose numbers in the alphabet are both even never neighbours in the alphabet?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Even letters are all vowels"
+        },
+        {
+          "id": "b",
+          "text": "They are always more than 10 apart"
+        },
+        {
+          "id": "c",
+          "text": "They would be the same letter"
+        },
+        {
+          "id": "d",
+          "text": "Their numbers differ by an even number, and neighbours differ by 1"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "a and c are 0 and 2. Two even numbers differ by 0, 2, 4, ...; never by 1."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Boring substring, which part of an arrangement can clash if the even letters are written as one block and the odd letters as another?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every pair inside the even block"
+        },
+        {
+          "id": "b",
+          "text": "Only the join between the two blocks"
+        },
+        {
+          "id": "c",
+          "text": "Every pair inside the odd block"
+        },
+        {
+          "id": "d",
+          "text": "The first letter"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Inside a block the letters are equal or at least two apart. The join can be made safe when some even letter and some odd letter are not next to each other in the alphabet."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Can the letters of bdfa be rearranged so that no two neighbours are next to each other in the alphabet?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes: a and d are three apart, so for example bfda"
+        },
+        {
+          "id": "b",
+          "text": "No: b and a are neighbours"
+        },
+        {
+          "id": "c",
+          "text": "No: there are three odd letters"
+        },
+        {
+          "id": "d",
+          "text": "Only if the string is a palindrome"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "b, d, f are odd and a is even. The join can use a and d, and the odd block can be written in any order: bfda has no two neighbours next to each other in the alphabet."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How many different arrangements does a string of 8 different letters have, which the slow way of Boring substring would write?",
+      "options": [
+        {
+          "id": "a",
+          "text": "320"
+        },
+        {
+          "id": "b",
+          "text": "256"
+        },
+        {
+          "id": "c",
+          "text": "40,320"
+        },
+        {
+          "id": "d",
+          "text": "8,000"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "8 factorial: 8 × 7 × 6 × 5 × 4 × 3 × 2 × 1 = 40,320."
+    }
+  ]
+}

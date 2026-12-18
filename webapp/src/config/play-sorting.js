@@ -390,6 +390,29 @@ export const PLAY_SORTING = {
     done: (s) => `The text is read to the end after ${s.looks} look${s.looks === 1 ? '' : 's'}: ${s.found.length === 0 ? 'the pattern is not in it' : `the pattern is at ${s.found.length === 1 ? 'place' : 'places'} ${s.found.join(', ')}`}. Trying every start place and comparing from the first letter takes ${s.slow}.`
   },
 
+  // the shortest window that holds the needed letters (lecture 52)
+  windowShrink: {
+    presets: [
+      { label: 'abc in aabdec', text: 'aabdec', needed: 'abc' },
+      { label: 'ab in xabyba', text: 'xabyba', needed: 'ab' },
+      { label: 'abc in abaacbab', text: 'abaacbab', needed: 'abc' }
+    ],
+    choose: 'The text and the needed letters',
+    unit: 'Move',
+    text: 'The text',
+    meters: { missing: 'letters still missing', best: 'shortest window so far', moves: 'moves' },
+    zones: { window: 'the window', taken: 'the letter just taken in', best: 'the shortest window so far', given: 'the letter just let go' },
+    table: (items) => {
+      const left = items.filter((e) => e[1] > 0);
+      return left.length ? `Still needed: ${left.map((e) => `${e[0]} × ${e[1]}`).join(', ')}.` : 'Nothing is still needed.';
+    },
+    start: (s) => `The text has ${s.n} letters, and the window must hold ${s.needed.length} needed letter${s.needed.length === 1 ? '' : 's'}: ${s.needed.split('').join(', ')}. The window is empty, and all of them are missing.`,
+    take: (s) => `Take ${s.c} in on the right (place ${s.r}). ${s.useful ? 'It was still needed: one less is missing.' : 'It is not needed, or there is enough of it already: nothing is missing less.'} ${s.missing === 0 ? 'Nothing is missing now.' : `${s.missing} still missing.`}`,
+    note: (s) => `Nothing is missing: the window ${s.word} (places ${s.l} to ${s.r}) holds everything and is ${s.size} long. ${s.better ? 'It is the shortest so far: note it.' : 'It is not shorter than the one noted.'} Now try to let the first letter go.`,
+    give: (s) => `Let ${s.d} go on the left. ${s.lost ? 'It was needed, and something is missing again: take letters in on the right.' : 'The window still holds everything, so go on shrinking.'}`,
+    done: (s) => `The text is read to the end after ${s.moves} move${s.moves === 1 ? '' : 's'}. ${s.answer ? `The shortest window is ${s.answer}.` : 'No window holds every needed letter.'} Every letter came in once and went out at most once.`
+  },
+
   // the container with the most water (lecture 48)
   water: {
     presets: [

@@ -1,0 +1,50 @@
+{
+  "title": "Longest Substring With At Most K Different Letters",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/08-problems-on-strings-with-hash-maps/README.md",
+  "description": "Find the length of the longest run of a string that has at most k different letters, with a window, a count per letter and a count of the different letters.",
+  "related": [
+    {
+      "slug": "longest-substring-without-repeating-characters",
+      "why": "The same window with a count per letter, where every letter may be there once."
+    },
+    {
+      "slug": "minimum-window-substring",
+      "why": "The same window and table, grown until it holds what is needed and then shrunk."
+    },
+    {
+      "slug": "distinct-numbers-in-window",
+      "why": "Another table of counts that follows a window over a list."
+    }
+  ],
+  "statement": "Write `longest_k_different(s, k)`. Return the length of the **longest substring** of `s` that has **at most `k` different letters**.\n\n- A substring is a run of neighbouring letters. `\"aabb\"` has two different letters.\n- `0 <= len(s) <= 10**5`, `0 <= k <= 26`, and `s` has only lowercase letters. With `k = 0` the answer is 0.\n- Looking at every substring takes up to 5 * 10**9 substrings. Aim for O(n).\n\n**Examples**\n\n```python\nlongest_k_different(\"eceba\", 2)         # 3: \"ece\"\nlongest_k_different(\"aabacbebebe\", 3)   # 7: \"cbebebe\"\nlongest_k_different(\"abc\", 0)           # 0\n```",
+  "starter": "def longest_k_different(s, k):\n    \"\"\"The length of the longest substring of s with at most k different letters.\"\"\"\n    ...\n",
+  "tests": [
+    "assert longest_k_different(\"eceba\", 2) == 3",
+    "assert longest_k_different(\"aabacbebebe\", 3) == 7",
+    "assert longest_k_different(\"abc\", 0) == 0",
+    "assert longest_k_different(\"\", 3) == 0",
+    "assert longest_k_different(\"a\", 1) == 1",
+    "assert longest_k_different(\"aaaa\", 1) == 4",
+    "assert longest_k_different(\"abcd\", 1) == 1",
+    "assert longest_k_different(\"abcd\", 4) == 4",
+    "assert longest_k_different(\"abcd\", 26) == 4, \"k bigger than the letters there are\"",
+    "assert longest_k_different(\"abaccc\", 2) == 4, \"the run accc\"",
+    "assert longest_k_different(\"abcabc\", 2) == 2",
+    "def slow(s, k):\n    best = 0\n    for i in range(len(s)):\n        for j in range(i, len(s)):\n            if len(set(s[i:j + 1])) <= k:\n                best = max(best, j - i + 1)\n    return best\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    size = seed % 14\n    word = \"\"\n    for _ in range(size):\n        seed = (seed * 75 + 74) % 65537\n        word += \"abcde\"[seed % 5]\n    seed = (seed * 75 + 74) % 65537\n    k = seed % 6\n    assert longest_k_different(word, k) == slow(word, k), f\"{word} {k}\"",
+    "assert longest_k_different(\"a\" * 100000, 1) == 100000",
+    "assert longest_k_different(\"ab\" * 50000, 1) == 1",
+    "assert longest_k_different(\"ab\" * 50000, 2) == 100000",
+    "assert longest_k_different(\"abc\" * 33333, 2) == 2",
+    "assert longest_k_different(\"a\" * 50000 + \"b\" * 50000, 1) == 50000",
+    "assert longest_k_different(\"abcdefghij\" * 10000, 3) == 3"
+  ],
+  "hints": [
+    "For the strings that end at `right`, which one is the longest that has at most k different letters? Does it start earlier or later when `right` moves on?",
+    "Keep a window, a count for each letter in it, and the number of letters whose count is above 0. When there are more than k, let letters go on the left.",
+    "Update `different` when a count goes from 0 to 1 (up) and from 1 to 0 (down); do not count again."
+  ],
+  "solution": "def longest_k_different(s, k):\n    count = {}\n    different = 0\n    left = 0\n    best = 0\n    for right in range(len(s)):\n        c = s[right]\n        count[c] = count.get(c, 0) + 1\n        if count[c] == 1:\n            different += 1\n        while different > k:\n            d = s[left]\n            count[d] -= 1\n            if count[d] == 0:\n                different -= 1\n            left += 1\n        best = max(best, right - left + 1)\n    return best\n",
+  "explanation": "**The window.** Keep a window `s[left..right]` that has at most `k` different letters, and a table of how many of each letter it holds. The number of different letters is the number of letters with a count above 0; keep it as a number, `different`, so that it never has to be counted again.\n\n**One step.** Take in the letter at `right`: its count goes up, and if it was 0 before, `different` goes up. While `different > k`, let the letter at `left` go: its count goes down, and if it reaches 0, `different` goes down; then `left` moves on. After that the window has at most `k` different letters, and it is the **longest** one that ends at `right`, because it can not start earlier (a window that started earlier would hold the letters of this one and more). The best window of the string is one of them.\n\n**Why it is O(n).** `right` moves n times, and `left` moves at most n times in all, because it only moves forward.\n\n**Checking it.** The tests compare with trying every substring (300 random strings of up to 13 letters and every `k` up to 5), and use big strings with known answers: `\"ab\"` repeated 50,000 times has 100,000 letters with two different letters, and with `k = 1` the best is 1.\n\n**Complexity.** O(n) time, O(26) memory. Mistakes to avoid: counting the different letters again at every step, a window that never shrinks, and leaving `k = 0` out (the window is empty then: the answer is 0)."
+}

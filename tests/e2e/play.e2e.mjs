@@ -1557,6 +1557,24 @@ test('lecture 51: abra is found at 0 after four looks, the matched part falls ba
   await context.close();
 });
 
+test('lecture 52: the window takes letters in until nothing is missing, notes abdec, and the text is read in 8 moves', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const win = await piece(page, 'window-shrink');
+  assert.match(await caption(win), /The text has 6 letters, and the window must hold 3 needed letters: a, b, c\. The window is empty/);
+  assert.match(await win.innerText(), /Still needed: a × 1, b × 1, c × 1\./);
+  await next(win);
+  assert.match(await caption(win), /Take a in on the right \(place 0\)\. It was still needed: one less is missing\. 2 still missing\./);
+  await next(win);
+  assert.match(await caption(win), /Take a in on the right \(place 1\)\. It is not needed, or there is enough of it already/);
+  assert.match(await finish(page, win), /after 8 moves\. The shortest window is abdec\./);
+  await win.getByRole('button', { name: 'ab in xabyba' }).click();
+  assert.match(await finish(page, win), /after 11 moves\. The shortest window is ab\./);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

@@ -140436,6 +140436,447 @@
     }
    ]
   },
+  "problems-on-strings-with-hash-maps-windows-counts-and-the-kinds-of-letters": {
+   "title": "Problems on Strings with Hash Maps: windows, counts and the kinds of letters",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/08-problems-on-strings-with-hash-maps/README.md",
+   "description": "A window over a string kept with a table of counts: the longest run with no repeat (a table of counts and the last place of each letter), the shortest window with every needed letter (a missing counter), the longest run with at most k different letters, and Boring substring, where the parity of the places of the letters splits them into two blocks.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "A window slides over a string. What does the table of the window hold?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The letters of the window in sorted order"
+      },
+      {
+       "id": "b",
+       "text": "How many of each letter the window holds, updated when a letter comes in and when one goes out"
+      },
+      {
+       "id": "c",
+       "text": "The places where each letter first occurs in the text"
+      },
+      {
+       "id": "d",
+       "text": "The number of letters in the text"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Every question about the window (a repeat, what is missing, how many different letters) is kept as a number that changes by one with those two updates."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is the longest run of different letters in pwwkew?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "4"
+      },
+      {
+       "id": "c",
+       "text": "3"
+      },
+      {
+       "id": "d",
+       "text": "5"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "wke (places 2 to 4) has three different letters. pwke is not a substring, because the second w sits between the first w and the k."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why does the window pass over a string take O(n) although it has a loop inside a loop?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The left end only moves forward, so over the whole pass it moves at most n places"
+      },
+      {
+       "id": "b",
+       "text": "The inner loop is always one step"
+      },
+      {
+       "id": "c",
+       "text": "The text is read twice and cut in half"
+      },
+      {
+       "id": "d",
+       "text": "The table has at most 26 keys"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The right end moves n places and the left end at most n, so the inner loop has at most n steps in all, not n for each right end."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "About how many letters does trying every run read, for a text of 100,000 letters?",
+     "options": [
+      {
+       "id": "a",
+       "text": "200,000"
+      },
+      {
+       "id": "b",
+       "text": "5,000,050,000"
+      },
+      {
+       "id": "c",
+       "text": "10,000,000,000"
+      },
+      {
+       "id": "d",
+       "text": "166,671,666,700,000"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The runs have a total length of n × (n + 1) × (n + 2) / 6 letters; the number of runs alone is 5,000,050,000."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "In the last-seen version of the longest run with no repeat, what is the test last[c] >= left for?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It finds the first letter of the window"
+      },
+      {
+       "id": "b",
+       "text": "A letter last seen before the window began must not move the left end"
+      },
+      {
+       "id": "c",
+       "text": "It makes the loop faster by one step"
+      },
+      {
+       "id": "d",
+       "text": "It stops the window from growing"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Without it, abba gives 3 instead of 2: at the last a the table says place 0, before the window, and the window would start at 1 and keep two b."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What does the last-seen version give for abba, and what would it give without the test last[c] >= left?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2, and 3"
+      },
+      {
+       "id": "b",
+       "text": "2, and 2"
+      },
+      {
+       "id": "c",
+       "text": "3, and 2"
+      },
+      {
+       "id": "d",
+       "text": "4, and 3"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The window ends as ba (2). Without the test, left would move back to 1 at the last a, and the window bba would be counted as 3."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "In Window String, what is missing?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The number of letters of the text that are not in the window"
+      },
+      {
+       "id": "b",
+       "text": "The number of different letters in the window"
+      },
+      {
+       "id": "c",
+       "text": "How many needed letters, repeats counted, the window has not got yet"
+      },
+      {
+       "id": "d",
+       "text": "The length of the shortest window so far"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "It starts at the length of the needed string, goes down when a still-needed letter comes in, and goes up when a letter that was needed goes out."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What is the shortest window of adobecodebanc that holds a, b and c?",
+     "options": [
+      {
+       "id": "a",
+       "text": "adobec"
+      },
+      {
+       "id": "b",
+       "text": "banc"
+      },
+      {
+       "id": "c",
+       "text": "codeba"
+      },
+      {
+       "id": "d",
+       "text": "cebanc"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "banc has 4 letters; adobec and codeba have 6, and no window of 3 letters holds all three."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Two windows are equally short. Which one does the window pass keep?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The rightmost, because it is found last"
+      },
+      {
+       "id": "b",
+       "text": "The one with more different letters"
+      },
+      {
+       "id": "c",
+       "text": "Both are returned"
+      },
+      {
+       "id": "d",
+       "text": "The leftmost, because a window is noted only when it is strictly shorter"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Windows are found in the order of their right ends, so the first window of a size is the leftmost; xabyba with ab gives ab, not ba."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Why can the count of a needed letter in the table go below 0?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It means the letter is not in the text"
+      },
+      {
+       "id": "b",
+       "text": "It is a bug that has to be fixed with a maximum"
+      },
+      {
+       "id": "c",
+       "text": "The window has more of that letter than needed, and letting one go makes nothing missing"
+      },
+      {
+       "id": "d",
+       "text": "It marks that the letter is done for ever"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The count is what is needed minus what the window holds; a negative count is an extra, and missing goes up only when the count goes above 0 again."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What is kept to find the longest run with at most k different letters?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A table of counts and a number of letters whose count is above 0"
+      },
+      {
+       "id": "b",
+       "text": "A sorted copy of the window"
+      },
+      {
+       "id": "c",
+       "text": "The last place of each letter only"
+      },
+      {
+       "id": "d",
+       "text": "A set that is rebuilt at every step"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The number goes up when a count goes from 0 to 1 and down when it goes from 1 to 0, so it never has to be counted again."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What is the answer for aabbcc with k = 2, and with k = 3?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2, and 4"
+      },
+      {
+       "id": "b",
+       "text": "4, and 6"
+      },
+      {
+       "id": "c",
+       "text": "4, and 4"
+      },
+      {
+       "id": "d",
+       "text": "6, and 6"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "aabb (or bbcc) has two different letters and 4 letters; the whole string has three different letters and 6."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why are two letters whose numbers in the alphabet are both even never neighbours in the alphabet?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Even letters are all vowels"
+      },
+      {
+       "id": "b",
+       "text": "They are always more than 10 apart"
+      },
+      {
+       "id": "c",
+       "text": "They would be the same letter"
+      },
+      {
+       "id": "d",
+       "text": "Their numbers differ by an even number, and neighbours differ by 1"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "a and c are 0 and 2. Two even numbers differ by 0, 2, 4, ...; never by 1."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "In Boring substring, which part of an arrangement can clash if the even letters are written as one block and the odd letters as another?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Every pair inside the even block"
+      },
+      {
+       "id": "b",
+       "text": "Only the join between the two blocks"
+      },
+      {
+       "id": "c",
+       "text": "Every pair inside the odd block"
+      },
+      {
+       "id": "d",
+       "text": "The first letter"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Inside a block the letters are equal or at least two apart. The join can be made safe when some even letter and some odd letter are not next to each other in the alphabet."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Can the letters of bdfa be rearranged so that no two neighbours are next to each other in the alphabet?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Yes: a and d are three apart, so for example bfda"
+      },
+      {
+       "id": "b",
+       "text": "No: b and a are neighbours"
+      },
+      {
+       "id": "c",
+       "text": "No: there are three odd letters"
+      },
+      {
+       "id": "d",
+       "text": "Only if the string is a palindrome"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "b, d, f are odd and a is even. The join can use a and d, and the odd block can be written in any order: bfda has no two neighbours next to each other in the alphabet."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "How many different arrangements does a string of 8 different letters have, which the slow way of Boring substring would write?",
+     "options": [
+      {
+       "id": "a",
+       "text": "320"
+      },
+      {
+       "id": "b",
+       "text": "256"
+      },
+      {
+       "id": "c",
+       "text": "40,320"
+      },
+      {
+       "id": "d",
+       "text": "8,000"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "8 factorial: 8 × 7 × 6 × 5 × 4 × 3 × 2 × 1 = 40,320."
+    }
+   ]
+  },
   "production-devops-and-deployment": {
    "title": "Production DevOps, deployment strategies, and SRE",
    "topic": "devops",
@@ -177358,6 +177799,56 @@
    "solution": "import math\nimport re\nfrom collections import Counter\n\n\ndef _tokens(text):\n    return re.findall(r\"[a-z0-9]+\", text.lower())\n\n\ndef bm25_rank(query, docs, k1=1.5, b=0.75):\n    tokenised = [_tokens(doc) for doc in docs]\n    if not tokenised:\n        return []\n    avgdl = sum(len(doc) for doc in tokenised) / len(tokenised)\n    if avgdl == 0:\n        return []\n    terms = set(_tokens(query))\n    holders = {t: sum(1 for doc in tokenised if t in doc) for t in terms}   # n_t: documents containing the term\n    idf = {t: math.log(1 + (len(docs) - n + 0.5) / (n + 0.5)) for t, n in holders.items() if n}\n    ranked = []\n    for index, doc in enumerate(tokenised):\n        counts = Counter(doc)\n        norm = k1 * (1 - b + b * len(doc) / avgdl)\n        score = sum(weight * counts[t] * (k1 + 1) / (counts[t] + norm) for t, weight in idf.items())\n        if score > 0:\n            ranked.append((index, score))\n    ranked.sort(key=lambda pair: (-pair[1], pair[0]))\n    return ranked\n",
    "explanation": "**The idea.** Two intuitions in one formula. A term that is **rare** across the collection says more about a document than a common one (`idf`: \"the\" is in half the documents, \"gamma\" in one). And more occurrences help, but with **diminishing returns** and relative to length: the `tf` term saturates (`k1` controls how fast), and a long document needs more occurrences than a short one to score the same (`b` controls how much length matters). That is why the document that says \"cat\" three times scores well, but not three times as well.\n\n**Why it still matters.** BM25 is exact-word matching: it finds product codes, error messages, names and rare terms that an embedding model blurs. Vector search finds meaning but misses exact strings. Good RAG systems use both and merge the results (see the Reciprocal Rank Fusion problem).\n\n**Complexity.** O(total tokens + documents x query terms).\n\n**Usual mistakes.** Counting the query's repeated words repeatedly; forgetting to tokenise the query the same way as the documents; `idf` that goes negative (the `1 +` inside the logarithm is the variant that keeps it positive); dividing by zero when every document is empty; stemming or not stemming inconsistently."
   },
+  "boring-substring": {
+   "title": "Boring substring",
+   "topic": "strings-and-parsing",
+   "difficulty": "beginner",
+   "module": "sde-program/05-advanced-dsa-2/08-problems-on-strings-with-hash-maps/README.md",
+   "description": "Say whether the letters of a string can be rearranged so that no two neighbours are next to each other in the alphabet: even and odd places of the alphabet never clash inside a group.",
+   "related": [
+    {
+     "slug": "anagrams",
+     "why": "Another question about rearranging the letters of a string, answered from what letters there are."
+    },
+    {
+     "slug": "valid-anagram",
+     "why": "Another question that depends only on which letters a string has and how many."
+    },
+    {
+     "slug": "closest-palindrome",
+     "why": "Another string question answered by looking at the few places that decide."
+    }
+   ],
+   "statement": "Write `can_rearrange(s)`. Return `True` if the letters of `s` can be **rearranged** (written in any other order) so that no two **neighbouring** letters are next to each other in the alphabet, and `False` if not.\n\n- Two letters are next to each other in the alphabet when they are `\"a\"` and `\"b\"`, `\"b\"` and `\"c\"`, and so on up to `\"y\"` and `\"z\"`. The same letter twice (`\"aa\"`) is **not** next to each other.\n- `1 <= len(s) <= 10**5`, and `s` has only lowercase letters.\n- Writing every arrangement takes up to 10**5 factorial tries. Aim for O(n).\n\n**Examples**\n\n```python\ncan_rearrange(\"abd\")    # True: \"adb\"\ncan_rearrange(\"abc\")    # False\ncan_rearrange(\"aabb\")   # False\n```",
+   "starter": "def can_rearrange(s):\n    \"\"\"True if the letters of s can be rearranged with no two neighbours next to each other in the alphabet.\"\"\"\n    ...\n",
+   "tests": [
+    "assert can_rearrange(\"abd\") is True",
+    "assert can_rearrange(\"abc\") is False",
+    "assert can_rearrange(\"aabb\") is False",
+    "assert can_rearrange(\"a\") is True",
+    "assert can_rearrange(\"ab\") is False",
+    "assert can_rearrange(\"aa\") is True, \"the same letter is not a neighbour in the alphabet\"",
+    "assert can_rearrange(\"ac\") is True",
+    "assert can_rearrange(\"abcdefgh\") is True",
+    "assert can_rearrange(\"acegik\") is True, \"one kind of place only\"",
+    "assert can_rearrange(\"bdfh\") is True",
+    "assert can_rearrange(\"abz\") is True, \"a and z are far apart\"",
+    "assert can_rearrange(\"yz\") is False",
+    "def arrangements(count, size, word=\"\"):\n    if len(word) == size:\n        yield word\n        return\n    for c in sorted(count):\n        if count[c] > 0:\n            count[c] -= 1\n            yield from arrangements(count, size, word + c)\n            count[c] += 1\ndef slow(s):\n    count = {}\n    for c in s:\n        count[c] = count.get(c, 0) + 1\n    for word in arrangements(count, len(s)):\n        if all(abs(ord(word[i]) - ord(word[i + 1])) != 1 for i in range(len(word) - 1)):\n            return True\n    return False\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    size = 1 + seed % 7\n    word = \"\"\n    for _ in range(size):\n        seed = (seed * 75 + 74) % 65537\n        word += \"abcdefg\"[seed % 7]\n    assert can_rearrange(word) is slow(word), word",
+    "assert can_rearrange(\"a\" * 100000) is True",
+    "assert can_rearrange(\"ab\" * 50000) is False",
+    "assert can_rearrange(\"ab\" * 50000 + \"d\") is True",
+    "assert can_rearrange(\"abc\" * 33333) is False",
+    "assert can_rearrange(\"abcz\" * 25000) is True"
+   ],
+   "hints": [
+    "Which pairs of letters are never neighbours in the alphabet? Look at the numbers of the letters: 0, 1, 2, ...",
+    "Two letters with both numbers even (or both odd) are never next to each other. Write each kind in one block: where can it go wrong?",
+    "Only the join of the two blocks can go wrong. It is safe when some even letter and some odd letter are not neighbours in the alphabet, or when one block is empty."
+   ],
+   "solution": "def can_rearrange(s):\n    even = {c for c in s if (ord(c) - 97) % 2 == 0}\n    odd = {c for c in s if (ord(c) - 97) % 2 == 1}\n    if not even or not odd:\n        return True\n    for x in even:\n        for y in odd:\n            if abs(ord(x) - ord(y)) != 1:\n                return True\n    return False\n",
+   "explanation": "**The idea.** Number the letters `a = 0, b = 1, ...`. Two letters whose numbers are **both even** or **both odd** differ by an even number, so they are the same letter or at least two apart: never neighbours in the alphabet. So write all the even letters together and all the odd letters together, and only the **join** between the two groups can go wrong.\n\n**The join.** Inside a group the letters can be written in any order. The group of even letters can end with any of its letters `x`, and the group of odd letters can start with any of its letters `y`. So the join can be made safe exactly when some even letter `x` and some odd letter `y` are **not** next to each other in the alphabet (`|x - y| != 1`). If one group is empty there is no join, and the answer is `True`.\n\n**Why nothing else can work.** Suppose every even letter is next to every odd letter in the alphabet. In any arrangement with both kinds of letters, some even letter is the neighbour of some odd letter (go along the string from an even letter to an odd one), and that pair is next to each other in the alphabet. So no arrangement works: `False`.\n\n**Checking it.** The tests compare with writing every arrangement (300 random strings of up to 7 letters over `a` to `g`), and use strings of 100,000 letters: `\"ab\"` repeated is `False` (every even letter `a` is next to every odd letter `b`), and adding one `d` gives `True` (`a` and `d` are three apart).\n\n**Complexity.** O(n) to find the different letters, then at most 13 × 13 pairs. Mistakes to avoid: counting `\"aa\"` as a clash, forgetting that one group can be empty, and checking every pair of letters of the string instead of the different letters."
+  },
   "bounded-queue": {
    "title": "Bounded Queue",
    "topic": "backend-coding",
@@ -193605,6 +194096,56 @@
    ],
    "solution": "def longest_palindrome(text):\n    best_start, best_length = 0, 0\n\n    def expand(left, right):\n        # grow outwards while the two ends match; return the length of the palindrome found\n        while left >= 0 and right < len(text) and text[left] == text[right]:\n            left -= 1\n            right += 1\n        return right - left - 1\n\n    for centre in range(len(text)):\n        for length in (expand(centre, centre), expand(centre, centre + 1)):    # odd, then even\n            if length > best_length:                  # strictly longer, so the leftmost of equals is kept\n                best_start, best_length = centre - (length - 1) // 2, length\n    return text[best_start:best_start + best_length]\n",
    "explanation": "**The idea.** A palindrome mirrors around its centre, so grow it from the middle: put two ends on the centre and move them apart while the characters match. Every palindrome has exactly one centre, either a character (odd length) or the gap between two characters (even length), so trying all 2n - 1 centres finds them all.\n\n**Why it is O(n²).** One expansion costs at most O(n) and there are 2n - 1 centres. Testing every substring one by one is O(n³).\n\n**The tie rule.** Visit the centres from left to right and replace the best answer only when the new palindrome is strictly longer. Palindromes of the same length have the same parity, and the one with the smaller centre also starts first, so the first one found is the leftmost.\n\n**Usual mistakes.** Forgetting the even-length centres (`\"xabbay\"` would come out as a single letter), off-by-one errors when turning \"centre and length\" into a slice, and replacing the answer on a tie (that returns the rightmost one).\n\n**Follow-up.** Manacher's algorithm computes every palindrome radius in O(n) by reusing the mirror image of what is already known. A dynamic programming table `is_pal[i][j]` is another O(n²) route, but it costs O(n²) memory."
+  },
+  "longest-substring-at-most-k-different": {
+   "title": "Longest Substring With At Most K Different Letters",
+   "topic": "arrays-and-hashing",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/08-problems-on-strings-with-hash-maps/README.md",
+   "description": "Find the length of the longest run of a string that has at most k different letters, with a window, a count per letter and a count of the different letters.",
+   "related": [
+    {
+     "slug": "longest-substring-without-repeating-characters",
+     "why": "The same window with a count per letter, where every letter may be there once."
+    },
+    {
+     "slug": "minimum-window-substring",
+     "why": "The same window and table, grown until it holds what is needed and then shrunk."
+    },
+    {
+     "slug": "distinct-numbers-in-window",
+     "why": "Another table of counts that follows a window over a list."
+    }
+   ],
+   "statement": "Write `longest_k_different(s, k)`. Return the length of the **longest substring** of `s` that has **at most `k` different letters**.\n\n- A substring is a run of neighbouring letters. `\"aabb\"` has two different letters.\n- `0 <= len(s) <= 10**5`, `0 <= k <= 26`, and `s` has only lowercase letters. With `k = 0` the answer is 0.\n- Looking at every substring takes up to 5 * 10**9 substrings. Aim for O(n).\n\n**Examples**\n\n```python\nlongest_k_different(\"eceba\", 2)         # 3: \"ece\"\nlongest_k_different(\"aabacbebebe\", 3)   # 7: \"cbebebe\"\nlongest_k_different(\"abc\", 0)           # 0\n```",
+   "starter": "def longest_k_different(s, k):\n    \"\"\"The length of the longest substring of s with at most k different letters.\"\"\"\n    ...\n",
+   "tests": [
+    "assert longest_k_different(\"eceba\", 2) == 3",
+    "assert longest_k_different(\"aabacbebebe\", 3) == 7",
+    "assert longest_k_different(\"abc\", 0) == 0",
+    "assert longest_k_different(\"\", 3) == 0",
+    "assert longest_k_different(\"a\", 1) == 1",
+    "assert longest_k_different(\"aaaa\", 1) == 4",
+    "assert longest_k_different(\"abcd\", 1) == 1",
+    "assert longest_k_different(\"abcd\", 4) == 4",
+    "assert longest_k_different(\"abcd\", 26) == 4, \"k bigger than the letters there are\"",
+    "assert longest_k_different(\"abaccc\", 2) == 4, \"the run accc\"",
+    "assert longest_k_different(\"abcabc\", 2) == 2",
+    "def slow(s, k):\n    best = 0\n    for i in range(len(s)):\n        for j in range(i, len(s)):\n            if len(set(s[i:j + 1])) <= k:\n                best = max(best, j - i + 1)\n    return best\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    size = seed % 14\n    word = \"\"\n    for _ in range(size):\n        seed = (seed * 75 + 74) % 65537\n        word += \"abcde\"[seed % 5]\n    seed = (seed * 75 + 74) % 65537\n    k = seed % 6\n    assert longest_k_different(word, k) == slow(word, k), f\"{word} {k}\"",
+    "assert longest_k_different(\"a\" * 100000, 1) == 100000",
+    "assert longest_k_different(\"ab\" * 50000, 1) == 1",
+    "assert longest_k_different(\"ab\" * 50000, 2) == 100000",
+    "assert longest_k_different(\"abc\" * 33333, 2) == 2",
+    "assert longest_k_different(\"a\" * 50000 + \"b\" * 50000, 1) == 50000",
+    "assert longest_k_different(\"abcdefghij\" * 10000, 3) == 3"
+   ],
+   "hints": [
+    "For the strings that end at `right`, which one is the longest that has at most k different letters? Does it start earlier or later when `right` moves on?",
+    "Keep a window, a count for each letter in it, and the number of letters whose count is above 0. When there are more than k, let letters go on the left.",
+    "Update `different` when a count goes from 0 to 1 (up) and from 1 to 0 (down); do not count again."
+   ],
+   "solution": "def longest_k_different(s, k):\n    count = {}\n    different = 0\n    left = 0\n    best = 0\n    for right in range(len(s)):\n        c = s[right]\n        count[c] = count.get(c, 0) + 1\n        if count[c] == 1:\n            different += 1\n        while different > k:\n            d = s[left]\n            count[d] -= 1\n            if count[d] == 0:\n                different -= 1\n            left += 1\n        best = max(best, right - left + 1)\n    return best\n",
+   "explanation": "**The window.** Keep a window `s[left..right]` that has at most `k` different letters, and a table of how many of each letter it holds. The number of different letters is the number of letters with a count above 0; keep it as a number, `different`, so that it never has to be counted again.\n\n**One step.** Take in the letter at `right`: its count goes up, and if it was 0 before, `different` goes up. While `different > k`, let the letter at `left` go: its count goes down, and if it reaches 0, `different` goes down; then `left` moves on. After that the window has at most `k` different letters, and it is the **longest** one that ends at `right`, because it can not start earlier (a window that started earlier would hold the letters of this one and more). The best window of the string is one of them.\n\n**Why it is O(n).** `right` moves n times, and `left` moves at most n times in all, because it only moves forward.\n\n**Checking it.** The tests compare with trying every substring (300 random strings of up to 13 letters and every `k` up to 5), and use big strings with known answers: `\"ab\"` repeated 50,000 times has 100,000 letters with two different letters, and with `k = 1` the best is 1.\n\n**Complexity.** O(n) time, O(26) memory. Mistakes to avoid: counting the different letters again at every step, a window that never shrinks, and leaving `k = 0` out (the window is empty then: the answer is 0)."
   },
   "longest-substring-without-repeating-characters": {
    "title": "Longest Substring Without Repeating Characters",

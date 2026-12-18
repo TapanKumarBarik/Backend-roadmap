@@ -219,6 +219,10 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'Searching with the lps array'
   },
+  'window-shrink': {
+    kind: 'Step through',
+    title: 'The shortest window with the needed letters'
+  },
   'water-walls': {
     kind: 'Step through',
     title: 'The container with the most water'

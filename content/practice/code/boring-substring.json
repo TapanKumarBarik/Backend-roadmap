@@ -1,0 +1,50 @@
+{
+  "title": "Boring substring",
+  "topic": "strings-and-parsing",
+  "difficulty": "beginner",
+  "module": "sde-program/05-advanced-dsa-2/08-problems-on-strings-with-hash-maps/README.md",
+  "description": "Say whether the letters of a string can be rearranged so that no two neighbours are next to each other in the alphabet: even and odd places of the alphabet never clash inside a group.",
+  "related": [
+    {
+      "slug": "anagrams",
+      "why": "Another question about rearranging the letters of a string, answered from what letters there are."
+    },
+    {
+      "slug": "valid-anagram",
+      "why": "Another question that depends only on which letters a string has and how many."
+    },
+    {
+      "slug": "closest-palindrome",
+      "why": "Another string question answered by looking at the few places that decide."
+    }
+  ],
+  "statement": "Write `can_rearrange(s)`. Return `True` if the letters of `s` can be **rearranged** (written in any other order) so that no two **neighbouring** letters are next to each other in the alphabet, and `False` if not.\n\n- Two letters are next to each other in the alphabet when they are `\"a\"` and `\"b\"`, `\"b\"` and `\"c\"`, and so on up to `\"y\"` and `\"z\"`. The same letter twice (`\"aa\"`) is **not** next to each other.\n- `1 <= len(s) <= 10**5`, and `s` has only lowercase letters.\n- Writing every arrangement takes up to 10**5 factorial tries. Aim for O(n).\n\n**Examples**\n\n```python\ncan_rearrange(\"abd\")    # True: \"adb\"\ncan_rearrange(\"abc\")    # False\ncan_rearrange(\"aabb\")   # False\n```",
+  "starter": "def can_rearrange(s):\n    \"\"\"True if the letters of s can be rearranged with no two neighbours next to each other in the alphabet.\"\"\"\n    ...\n",
+  "tests": [
+    "assert can_rearrange(\"abd\") is True",
+    "assert can_rearrange(\"abc\") is False",
+    "assert can_rearrange(\"aabb\") is False",
+    "assert can_rearrange(\"a\") is True",
+    "assert can_rearrange(\"ab\") is False",
+    "assert can_rearrange(\"aa\") is True, \"the same letter is not a neighbour in the alphabet\"",
+    "assert can_rearrange(\"ac\") is True",
+    "assert can_rearrange(\"abcdefgh\") is True",
+    "assert can_rearrange(\"acegik\") is True, \"one kind of place only\"",
+    "assert can_rearrange(\"bdfh\") is True",
+    "assert can_rearrange(\"abz\") is True, \"a and z are far apart\"",
+    "assert can_rearrange(\"yz\") is False",
+    "def arrangements(count, size, word=\"\"):\n    if len(word) == size:\n        yield word\n        return\n    for c in sorted(count):\n        if count[c] > 0:\n            count[c] -= 1\n            yield from arrangements(count, size, word + c)\n            count[c] += 1\ndef slow(s):\n    count = {}\n    for c in s:\n        count[c] = count.get(c, 0) + 1\n    for word in arrangements(count, len(s)):\n        if all(abs(ord(word[i]) - ord(word[i + 1])) != 1 for i in range(len(word) - 1)):\n            return True\n    return False\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    size = 1 + seed % 7\n    word = \"\"\n    for _ in range(size):\n        seed = (seed * 75 + 74) % 65537\n        word += \"abcdefg\"[seed % 7]\n    assert can_rearrange(word) is slow(word), word",
+    "assert can_rearrange(\"a\" * 100000) is True",
+    "assert can_rearrange(\"ab\" * 50000) is False",
+    "assert can_rearrange(\"ab\" * 50000 + \"d\") is True",
+    "assert can_rearrange(\"abc\" * 33333) is False",
+    "assert can_rearrange(\"abcz\" * 25000) is True"
+  ],
+  "hints": [
+    "Which pairs of letters are never neighbours in the alphabet? Look at the numbers of the letters: 0, 1, 2, ...",
+    "Two letters with both numbers even (or both odd) are never next to each other. Write each kind in one block: where can it go wrong?",
+    "Only the join of the two blocks can go wrong. It is safe when some even letter and some odd letter are not neighbours in the alphabet, or when one block is empty."
+  ],
+  "solution": "def can_rearrange(s):\n    even = {c for c in s if (ord(c) - 97) % 2 == 0}\n    odd = {c for c in s if (ord(c) - 97) % 2 == 1}\n    if not even or not odd:\n        return True\n    for x in even:\n        for y in odd:\n            if abs(ord(x) - ord(y)) != 1:\n                return True\n    return False\n",
+  "explanation": "**The idea.** Number the letters `a = 0, b = 1, ...`. Two letters whose numbers are **both even** or **both odd** differ by an even number, so they are the same letter or at least two apart: never neighbours in the alphabet. So write all the even letters together and all the odd letters together, and only the **join** between the two groups can go wrong.\n\n**The join.** Inside a group the letters can be written in any order. The group of even letters can end with any of its letters `x`, and the group of odd letters can start with any of its letters `y`. So the join can be made safe exactly when some even letter `x` and some odd letter `y` are **not** next to each other in the alphabet (`|x - y| != 1`). If one group is empty there is no join, and the answer is `True`.\n\n**Why nothing else can work.** Suppose every even letter is next to every odd letter in the alphabet. In any arrangement with both kinds of letters, some even letter is the neighbour of some odd letter (go along the string from an even letter to an odd one), and that pair is next to each other in the alphabet. So no arrangement works: `False`.\n\n**Checking it.** The tests compare with writing every arrangement (300 random strings of up to 7 letters over `a` to `g`), and use strings of 100,000 letters: `\"ab\"` repeated is `False` (every even letter `a` is next to every odd letter `b`), and adding one `d` gives `True` (`a` and `d` are three apart).\n\n**Complexity.** O(n) to find the different letters, then at most 13 × 13 pairs. Mistakes to avoid: counting `\"aa\"` as a clash, forgetting that one group can be empty, and checking every pair of letters of the string instead of the different letters."
+}
