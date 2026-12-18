@@ -231,6 +231,10 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'Finding where a cycle begins'
   },
+  'lru-order': {
+    kind: 'Step through',
+    title: 'A cache that drops the oldest entry'
+  },
   'water-walls': {
     kind: 'Step through',
     title: 'The container with the most water'

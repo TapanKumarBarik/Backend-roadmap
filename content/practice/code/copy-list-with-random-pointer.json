@@ -1,0 +1,38 @@
+{
+  "title": "Copy List (with a random pointer)",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/11-linked-list-3/README.md",
+  "description": "Deep-copy a singly linked list whose nodes also have a random pointer to any node (or None): the copy has all new nodes and its random pointers point at the new nodes. Weave the copies into the list to need no dictionary.",
+  "related": [
+    {
+      "slug": "clone-graph",
+      "why": "The same problem for a graph: a copy of every node, found again through a dictionary from old to new."
+    },
+    {
+      "slug": "reverse-linked-list",
+      "why": "Another change of every next pointer of a list, one node at a time."
+    },
+    {
+      "slug": "delete-duplicates-sorted-list",
+      "why": "Another list problem done in one pass with a pointer to the node before."
+    }
+  ],
+  "statement": "Write `copy_random_list(head)`, which returns a **deep copy** of a singly linked list whose nodes have a `random` pointer as well as a `next`. `Node` is given: each node has a `val`, a `next` and a `random`; `random` points at any node of the same list (possibly itself) or is `None`.\n\n- The copy has **all new nodes**, with the same `val`. Its `next` pointers form a list of the same length, and each `random` points at the **copy** of the node that the old one pointed at, never at an old node.\n- The original list must look the same after your function returns: no `next` or `random` of an old node may change. The tests check this.\n- An empty list (`head` is `None`) returns `None`.\n- Try O(n) time and O(1) extra memory beyond the copy. A dictionary from each old node to its new node is a correct answer, but needs O(n) extra memory.\n\n**Examples**\n\n```python\n# 3 nodes with values 7, 13, 11. Node 0's random is node 2, node 1's random is node 0, node 2's random is None.\ncopy = copy_random_list(head)\n# copy has 3 new nodes with values 7, 13, 11. Its node 0's random is its node 2,\n# its node 1's random is its node 0, its node 2's random is None.\ncopy_random_list(None)    # None\n```",
+  "starter": "class Node:\n    def __init__(self, val=0, next=None, random=None):\n        self.val = val\n        self.next = next\n        self.random = random\n\n\ndef copy_random_list(head):\n    \"\"\"Return a deep copy of the list: new nodes, with random pointers to the new nodes.\"\"\"\n    ...\n",
+  "tests": [
+    "def make(values, picks):\n    \"\"\"Nodes holding `values`, linked in order; node i's random is node picks[i], or None.\"\"\"\n    nodes = [Node(value) for value in values]\n    for i, node in enumerate(nodes):\n        if i + 1 < len(nodes):\n            node.next = nodes[i + 1]\n        node.random = None if picks[i] is None else nodes[picks[i]]\n    return (nodes[0] if nodes else None), nodes\ndef chain(head):\n    out = []\n    while head is not None and len(out) < 10_000:\n        out.append(head)\n        head = head.next\n    return out\ndef shape(head):\n    nodes = chain(head)\n    index = {id(node): i for i, node in enumerate(nodes)}\n    return [(node.val, None if node.random is None else index.get(id(node.random), \"outside\")) for node in nodes]\ndef check(values, picks):\n    head, nodes = make(values, picks)\n    before = shape(head)\n    old = {id(node) for node in nodes}\n    copy = copy_random_list(head)\n    assert shape(copy) == before, (values, picks, \"the copy must have the same shape\")\n    assert shape(head) == before, (values, picks, \"the original must not change\")\n    assert [node.val for node in chain(head)] == values\n    new = chain(copy)\n    assert all(id(node) not in old for node in new), (values, picks, \"the copy must have new nodes\")\n    for node in new:\n        assert node.random is None or id(node.random) not in old, \"a random pointer points at an old node\"\n    assert chain(head) == nodes, \"the original must be the same nodes in the same order\"",
+    "assert copy_random_list(None) is None",
+    "head, nodes = make([7, 13, 11], [2, 0, None])\ncopy = copy_random_list(head)",
+    "assert copy is not head and shape(copy) == [(7, 2), (13, 0), (11, None)]",
+    "assert shape(head) == [(7, 2), (13, 0), (11, None)], \"the original must not change\"",
+    "check([7, 13, 11], [2, 0, None])\ncheck([1], [None])\ncheck([1], [0])\ncheck([1, 2], [1, 1])\ncheck([1, 2], [None, None])\ncheck([5, 5, 5], [2, 2, 2])\nx = 3\nfor size in range(0, 14):\n    for _ in range(30):\n        picks = []\n        for _ in range(size):\n            x = (x * 7919 + 13) % 1000003\n            pick = x % (size + 1)\n            picks.append(None if pick == size else pick)\n        check(list(range(size)), picks)\nbig = 3000\npicks = []\nfor _ in range(big):\n    x = (x * 7919 + 13) % 1000003\n    pick = x % (big + 1)\n    picks.append(None if pick == big else pick)\ncheck(list(range(big)), picks)"
+  ],
+  "hints": [
+    "How can you get from an old node to its copy? A dictionary works; can you find a place for the copy that makes the old node's `next` lead to it?",
+    "Put each copy right after its old node. Then the copy of `old.random` is `old.random.next`.",
+    "Pull the two lists apart at the end, and make sure the original list is the same as before."
+  ],
+  "solution": "class Node:\n    def __init__(self, val=0, next=None, random=None):\n        self.val = val\n        self.next = next\n        self.random = random\n\n\ndef copy_random_list(head):\n    if head is None:\n        return None\n    node = head\n    while node is not None:\n        copy = Node(node.val)\n        copy.next = node.next\n        node.next = copy\n        node = copy.next\n    node = head\n    while node is not None:\n        if node.random is not None:\n            node.next.random = node.random.next\n        node = node.next.next\n    new_head = head.next\n    node = head\n    while node is not None:\n        copy = node.next\n        after = copy.next\n        node.next = after\n        copy.next = after.next if after is not None else None\n        node = after\n    return new_head\n",
+  "explanation": "**The problem.** A copy of the `next` pointers is easy, but a `random` pointer of the copy must point at the **copy** of a node, and when you copy node 3 you may not have copied the node its `random` points at yet. You need a way to get from an old node to its copy.\n\n**A dictionary** from each old node to its copy does it in two passes (make all the copies, then wire `next` and `random` through the dictionary), with O(n) extra memory.\n\n**Weaving needs no dictionary.** (1) After every old node insert its copy: `a -> b -> c` becomes `a -> a' -> b -> b' -> c -> c'`. Now the copy of any old node is its `next`. (2) For each old node, its copy's `random` is `old.random.next`, the copy of the node that the old one points at (or `None`). (3) Pull the two lists apart: link each old node to the next old node and each copy to the next copy, which also **restores** the original list.\n\n**Order matters.** Step 2 must come before step 3 (the copies are found through the woven list), and the original's `random` pointers are never changed, so they still work while the list is woven.\n\n**Checking it.** The tests build lists of up to 13 nodes with random pointers (including `None`, itself and the head), and one of 3,000, and check that the copy has the same shape, all nodes new, no `random` into the old list, and the original unchanged.\n\n**Complexity.** O(n) time, three passes, O(1) extra memory beyond the copy. Mistakes to avoid: setting the copy's `random` to the old node's, and forgetting to restore the original."
+}

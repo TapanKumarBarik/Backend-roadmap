@@ -106467,6 +106467,447 @@
     }
    ]
   },
+  "linked-list-3-swapping-pairs-random-pointers-flattening-and-the-lru-cache": {
+   "title": "Linked List 3: swapping pairs, random pointers, flattening and the LRU cache",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/11-linked-list-3/README.md",
+   "description": "Swapping every two nodes with a dummy node and a pointer behind, copying a list with random pointers by a dictionary or by weaving the copies in, flattening sorted columns by merging in pairs, and an LRU cache from a dictionary and a doubly linked list.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "In Swap List Nodes in pairs, which node is `before` for the next pair?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`second`, the new first node of the pair"
+      },
+      {
+       "id": "b",
+       "text": "`first`, which is now the last node of the swapped pair"
+      },
+      {
+       "id": "c",
+       "text": "The dummy node"
+      },
+      {
+       "id": "d",
+       "text": "The head of the list"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The swap puts first behind second, so the next pair is linked after first."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What does Swap List Nodes in pairs make of 1 -> 2 -> 3 -> 4 -> 5?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2 -> 1 -> 4 -> 3 -> 5"
+      },
+      {
+       "id": "b",
+       "text": "2 -> 1 -> 3 -> 4 -> 5"
+      },
+      {
+       "id": "c",
+       "text": "1 -> 3 -> 2 -> 5 -> 4"
+      },
+      {
+       "id": "d",
+       "text": "5 -> 4 -> 3 -> 2 -> 1"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The pairs are (1, 2) and (3, 4); the 5 has no partner and stays."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why is swapping the values of each pair a weaker answer than relinking?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It gives the wrong order"
+      },
+      {
+       "id": "b",
+       "text": "It needs a dummy node"
+      },
+      {
+       "id": "c",
+       "text": "A node that something else refers to now holds a different value, and every node is written to"
+      },
+      {
+       "id": "d",
+       "text": "It is O(n²)"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "It is correct, but the problem asks for the nodes to change places: 100,000 values are written for 100,000 nodes."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Why does the swap start with a dummy node?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To count the pairs"
+      },
+      {
+       "id": "b",
+       "text": "The head changes, and the dummy node gives the first pair a node before it"
+      },
+      {
+       "id": "c",
+       "text": "To store the answer"
+      },
+      {
+       "id": "d",
+       "text": "It is not needed"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "With the dummy node the first pair is linked like every other one."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What is the difficulty of copying a list whose nodes have a `random` pointer?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`next` cannot be copied"
+      },
+      {
+       "id": "b",
+       "text": "The values cannot be copied"
+      },
+      {
+       "id": "c",
+       "text": "It is too slow to copy"
+      },
+      {
+       "id": "d",
+       "text": "The node a `random` points at may not have been copied yet, so the copy needs a way from an old node to its copy"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "A dictionary from old to new, or the weave, gives that way."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "In the weave, where is the copy of an old node `x`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "At `x.next`, just after the old node"
+      },
+      {
+       "id": "b",
+       "text": "At `x.random`"
+      },
+      {
+       "id": "c",
+       "text": "At the end of the list"
+      },
+      {
+       "id": "d",
+       "text": "In a dictionary"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The woven list is a -> a' -> b -> b' -> c -> c'."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "In the weave, what is the `random` of the copy of `x`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`x.random`"
+      },
+      {
+       "id": "b",
+       "text": "`x.next`"
+      },
+      {
+       "id": "c",
+       "text": "`x.random.next` (or nothing if `x.random` is nothing)"
+      },
+      {
+       "id": "d",
+       "text": "`x`"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "x.random is an old node, and the node after it in the woven list is its copy."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why does the weave end by pulling the two lists apart?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To sort the nodes"
+      },
+      {
+       "id": "b",
+       "text": "It gives the copy its own next pointers and restores the original list"
+      },
+      {
+       "id": "c",
+       "text": "To count the copies"
+      },
+      {
+       "id": "d",
+       "text": "To remove the random pointers"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Left woven, the original would have twice as many nodes and its next pointers would lead into the copy."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "A top row of nodes each starts a sorted column linked by `down`. What does flattening them come to?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Merging k sorted lists, linked by down"
+      },
+      {
+       "id": "b",
+       "text": "Sorting by values with a heap of nodes only"
+      },
+      {
+       "id": "c",
+       "text": "Reversing every column"
+      },
+      {
+       "id": "d",
+       "text": "Deleting the top row"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Each column is already sorted, so merging does it without sorting again."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "For 64 columns of 100 nodes, how many comparisons does merging the columns one after another take, and how many in pairs?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6,400 either way"
+      },
+      {
+       "id": "b",
+       "text": "38,266 one after another, and 205,480 in pairs"
+      },
+      {
+       "id": "c",
+       "text": "About 64 either way"
+      },
+      {
+       "id": "d",
+       "text": "205,480 one after another, and 38,266 in pairs"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "One after another walks the growing list again each time (about N · k / 2); in pairs there are 6 rounds that each touch every node once."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Why must the first node of every column be collected before any merge?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Merging needs the values in a list"
+      },
+      {
+       "id": "b",
+       "text": "Merging changes the down links, and the next of the top row is how the columns are found"
+      },
+      {
+       "id": "c",
+       "text": "To count the columns"
+      },
+      {
+       "id": "d",
+       "text": "It need not be"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "After a merge the top-row nodes are inside merged lists."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "A cache holds 2 entries. After put a, put b, get a, put c, which key was dropped, and what does get a give?",
+     "options": [
+      {
+       "id": "a",
+       "text": "b was dropped, and get a gives 1"
+      },
+      {
+       "id": "b",
+       "text": "a was dropped, and get a gives none"
+      },
+      {
+       "id": "c",
+       "text": "b was dropped, and get a gives none"
+      },
+      {
+       "id": "d",
+       "text": "Nothing was dropped"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "get a made a the most recent, so b was the oldest when c arrived."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "In an LRU cache with a doubly linked list, what does the dictionary hold for each key?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The key's position number"
+      },
+      {
+       "id": "b",
+       "text": "The time of the last use"
+      },
+      {
+       "id": "c",
+       "text": "The key's link in the list, so the link is found in O(1)"
+      },
+      {
+       "id": "d",
+       "text": "The oldest key"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The link knows its prev and its next, so it can be unlinked and moved without a search."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Why does the LRU list need a `prev` pointer in each link?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To count the links"
+      },
+      {
+       "id": "b",
+       "text": "To change the next of the link before it in O(1) when a link is taken out of the middle"
+      },
+      {
+       "id": "c",
+       "text": "To go to the head"
+      },
+      {
+       "id": "d",
+       "text": "To sort the keys"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "In a singly linked list you would walk from the start to find the link before it."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "For 10,000 operations on a cache of 300 entries, how do the list of keys and the doubly linked list compare in the lecture's programs?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Both take about 10,000 steps"
+      },
+      {
+       "id": "b",
+       "text": "The list of keys makes 16,216 changes, and the linked list looks at 725,474 keys"
+      },
+      {
+       "id": "c",
+       "text": "The list of keys looks at 300 keys"
+      },
+      {
+       "id": "d",
+       "text": "The list of keys looks at 725,474 keys, and the doubly linked list makes 16,216 link changes"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Every use of the list of keys scans for the key; the linked list makes a few pointer changes per operation, whatever the capacity."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "An LRU cache moves a key to the newest end on put but not on get. Which input shows the bug?",
+     "options": [
+      {
+       "id": "a",
+       "text": "put a, get a"
+      },
+      {
+       "id": "b",
+       "text": "put a, put b, get a, put c, get a: the cache drops a and gives none instead of 1"
+      },
+      {
+       "id": "c",
+       "text": "put a, put b"
+      },
+      {
+       "id": "d",
+       "text": "get a on an empty cache"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A hit counts as a use: after get a, b is the oldest and must be the one that is dropped."
+    }
+   ]
+  },
   "linked-lists-nodes-pointers-and-costs": {
    "title": "Linked lists: nodes, pointers and costs",
    "topic": "algorithms",
@@ -180191,6 +180632,44 @@
    "solution": "DIGITS = \"0123456789ABCDEF\"\n\n\ndef to_base(n, base):\n    if n == 0:\n        return \"0\"\n    sign = \"-\" if n < 0 else \"\"\n    n = abs(n)\n    out = []\n    while n > 0:\n        out.append(DIGITS[n % base])   # the lowest digit first\n        n //= base\n    return sign + \"\".join(reversed(out))\n",
    "explanation": "**The idea.** Repeated division. `n % base` is the lowest digit and `n // base` drops it, exactly as `n % 10` and `n // 10` peel off decimal digits. The digits come out lowest first, so reverse them.\n\n**Complexity.** One step per digit: O(log n) for base n. 10¹⁸ in base 2 is 60 steps.\n\n**Why the special cases.** The loop never runs for 0, so 0 needs its own answer. For a negative `n`, `while n > 0` never runs either, and `while n != 0` never stops: `//` rounds down, so `-1 // 2` is `-1` forever. Convert `abs(n)` and put the sign back.\n\n**The other direction** is Horner's method: start at 0 and, for each digit from the left, multiply by the base and add the digit. Python's `int(text, base)` does exactly that, which is how the tests check your answers.\n\n**Mistakes to avoid.** Not reversing. Returning `\"\"` for 0. Lowercase letters. A leading zero from a loop that runs one step too many."
   },
+  "copy-list-with-random-pointer": {
+   "title": "Copy List (with a random pointer)",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/11-linked-list-3/README.md",
+   "description": "Deep-copy a singly linked list whose nodes also have a random pointer to any node (or None): the copy has all new nodes and its random pointers point at the new nodes. Weave the copies into the list to need no dictionary.",
+   "related": [
+    {
+     "slug": "clone-graph",
+     "why": "The same problem for a graph: a copy of every node, found again through a dictionary from old to new."
+    },
+    {
+     "slug": "reverse-linked-list",
+     "why": "Another change of every next pointer of a list, one node at a time."
+    },
+    {
+     "slug": "delete-duplicates-sorted-list",
+     "why": "Another list problem done in one pass with a pointer to the node before."
+    }
+   ],
+   "statement": "Write `copy_random_list(head)`, which returns a **deep copy** of a singly linked list whose nodes have a `random` pointer as well as a `next`. `Node` is given: each node has a `val`, a `next` and a `random`; `random` points at any node of the same list (possibly itself) or is `None`.\n\n- The copy has **all new nodes**, with the same `val`. Its `next` pointers form a list of the same length, and each `random` points at the **copy** of the node that the old one pointed at, never at an old node.\n- The original list must look the same after your function returns: no `next` or `random` of an old node may change. The tests check this.\n- An empty list (`head` is `None`) returns `None`.\n- Try O(n) time and O(1) extra memory beyond the copy. A dictionary from each old node to its new node is a correct answer, but needs O(n) extra memory.\n\n**Examples**\n\n```python\n# 3 nodes with values 7, 13, 11. Node 0's random is node 2, node 1's random is node 0, node 2's random is None.\ncopy = copy_random_list(head)\n# copy has 3 new nodes with values 7, 13, 11. Its node 0's random is its node 2,\n# its node 1's random is its node 0, its node 2's random is None.\ncopy_random_list(None)    # None\n```",
+   "starter": "class Node:\n    def __init__(self, val=0, next=None, random=None):\n        self.val = val\n        self.next = next\n        self.random = random\n\n\ndef copy_random_list(head):\n    \"\"\"Return a deep copy of the list: new nodes, with random pointers to the new nodes.\"\"\"\n    ...\n",
+   "tests": [
+    "def make(values, picks):\n    \"\"\"Nodes holding `values`, linked in order; node i's random is node picks[i], or None.\"\"\"\n    nodes = [Node(value) for value in values]\n    for i, node in enumerate(nodes):\n        if i + 1 < len(nodes):\n            node.next = nodes[i + 1]\n        node.random = None if picks[i] is None else nodes[picks[i]]\n    return (nodes[0] if nodes else None), nodes\ndef chain(head):\n    out = []\n    while head is not None and len(out) < 10_000:\n        out.append(head)\n        head = head.next\n    return out\ndef shape(head):\n    nodes = chain(head)\n    index = {id(node): i for i, node in enumerate(nodes)}\n    return [(node.val, None if node.random is None else index.get(id(node.random), \"outside\")) for node in nodes]\ndef check(values, picks):\n    head, nodes = make(values, picks)\n    before = shape(head)\n    old = {id(node) for node in nodes}\n    copy = copy_random_list(head)\n    assert shape(copy) == before, (values, picks, \"the copy must have the same shape\")\n    assert shape(head) == before, (values, picks, \"the original must not change\")\n    assert [node.val for node in chain(head)] == values\n    new = chain(copy)\n    assert all(id(node) not in old for node in new), (values, picks, \"the copy must have new nodes\")\n    for node in new:\n        assert node.random is None or id(node.random) not in old, \"a random pointer points at an old node\"\n    assert chain(head) == nodes, \"the original must be the same nodes in the same order\"",
+    "assert copy_random_list(None) is None",
+    "head, nodes = make([7, 13, 11], [2, 0, None])\ncopy = copy_random_list(head)",
+    "assert copy is not head and shape(copy) == [(7, 2), (13, 0), (11, None)]",
+    "assert shape(head) == [(7, 2), (13, 0), (11, None)], \"the original must not change\"",
+    "check([7, 13, 11], [2, 0, None])\ncheck([1], [None])\ncheck([1], [0])\ncheck([1, 2], [1, 1])\ncheck([1, 2], [None, None])\ncheck([5, 5, 5], [2, 2, 2])\nx = 3\nfor size in range(0, 14):\n    for _ in range(30):\n        picks = []\n        for _ in range(size):\n            x = (x * 7919 + 13) % 1000003\n            pick = x % (size + 1)\n            picks.append(None if pick == size else pick)\n        check(list(range(size)), picks)\nbig = 3000\npicks = []\nfor _ in range(big):\n    x = (x * 7919 + 13) % 1000003\n    pick = x % (big + 1)\n    picks.append(None if pick == big else pick)\ncheck(list(range(big)), picks)"
+   ],
+   "hints": [
+    "How can you get from an old node to its copy? A dictionary works; can you find a place for the copy that makes the old node's `next` lead to it?",
+    "Put each copy right after its old node. Then the copy of `old.random` is `old.random.next`.",
+    "Pull the two lists apart at the end, and make sure the original list is the same as before."
+   ],
+   "solution": "class Node:\n    def __init__(self, val=0, next=None, random=None):\n        self.val = val\n        self.next = next\n        self.random = random\n\n\ndef copy_random_list(head):\n    if head is None:\n        return None\n    node = head\n    while node is not None:\n        copy = Node(node.val)\n        copy.next = node.next\n        node.next = copy\n        node = copy.next\n    node = head\n    while node is not None:\n        if node.random is not None:\n            node.next.random = node.random.next\n        node = node.next.next\n    new_head = head.next\n    node = head\n    while node is not None:\n        copy = node.next\n        after = copy.next\n        node.next = after\n        copy.next = after.next if after is not None else None\n        node = after\n    return new_head\n",
+   "explanation": "**The problem.** A copy of the `next` pointers is easy, but a `random` pointer of the copy must point at the **copy** of a node, and when you copy node 3 you may not have copied the node its `random` points at yet. You need a way to get from an old node to its copy.\n\n**A dictionary** from each old node to its copy does it in two passes (make all the copies, then wire `next` and `random` through the dictionary), with O(n) extra memory.\n\n**Weaving needs no dictionary.** (1) After every old node insert its copy: `a -> b -> c` becomes `a -> a' -> b -> b' -> c -> c'`. Now the copy of any old node is its `next`. (2) For each old node, its copy's `random` is `old.random.next`, the copy of the node that the old one points at (or `None`). (3) Pull the two lists apart: link each old node to the next old node and each copy to the next copy, which also **restores** the original list.\n\n**Order matters.** Step 2 must come before step 3 (the copies are found through the woven list), and the original's `random` pointers are never changed, so they still work while the list is woven.\n\n**Checking it.** The tests build lists of up to 13 nodes with random pointers (including `None`, itself and the head), and one of 3,000, and check that the copy has the same shape, all nodes new, no `random` into the old list, and the original unchanged.\n\n**Complexity.** O(n) time, three passes, O(1) extra memory beyond the copy. Mistakes to avoid: setting the copy's `random` to the old node's, and forgetting to restore the original."
+  },
   "copy-the-array": {
    "title": "Copy the Array",
    "topic": "arrays-and-hashing",
@@ -186107,6 +186586,43 @@
    ],
    "solution": "def fizzbuzz(n):\n    out = []\n    for i in range(1, n + 1):\n        if i % 15 == 0:                # both 3 and 5: check it first\n            out.append(\"FizzBuzz\")\n        elif i % 3 == 0:\n            out.append(\"Fizz\")\n        elif i % 5 == 0:\n            out.append(\"Buzz\")\n        else:\n            out.append(str(i))\n    return out\n",
    "explanation": "**The idea.** One pass over 1 to n, with the conditions in the right order: the most specific one, divisible by 15, first. A number divisible by both 3 and 5 is divisible by 15, because 3 and 5 share no factor.\n\n**Complexity.** O(n) time, and the n strings are the output. Building the list with `append` is O(1) amortised per item, as lecture 8 showed; `[None] * n` filled by index is the same O(n).\n\n**Where it is used.** FizzBuzz is famous as a screening question: it tests loops, the remainder operator and the order of conditions, the same ingredients as feature-flag rules and pricing rules where the most specific rule must win.\n\n**Mistakes to avoid.** Checking 3 before 15. Starting at 0 (0 is divisible by everything) or stopping at n - 1. Appending the number instead of its string. Writing `i % 3 == 0 and i % 5 == 0` correctly but after the single checks, where it can never be reached."
+  },
+  "flatten-a-linked-list": {
+   "title": "Flatten a linked list",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/11-linked-list-3/README.md",
+   "description": "Flatten a list of sorted columns (each node has a next to the next column and a down to the next node of its own column) into one sorted list linked by down, by merging the columns in pairs.",
+   "related": [
+    {
+     "slug": "merge-two-sorted-lists",
+     "why": "The merge of two sorted lists that this problem repeats, linked by down instead of next."
+    },
+    {
+     "slug": "merge-k-sorted-lists",
+     "why": "Merging k sorted lists: the same job, with the lists in an array instead of a row of nodes."
+    },
+    {
+     "slug": "sort-list",
+     "why": "Merge sort of a list, which merges in pairs the same way."
+    }
+   ],
+   "statement": "Write `flatten(head)`, which flattens a list of sorted columns into **one sorted list linked by `down`**, and returns its head. `Node` is given: each node has a `val`, a `next` and a `down`.\n\n- The top row is a list linked by `next`; each of its nodes is also the **first node of a column**, a list linked by `down` whose values are sorted in ascending order. Only the top row uses `next`.\n- The answer is one list in ascending order linked by `down`, with the `next` of **every node set to `None`**.\n- **Reuse the nodes**: do not create nodes and do not change any `val`. The tests check that the answer holds exactly the same node objects.\n- An empty list (`head` is `None`) returns `None`. Columns may hold equal values, and a column may have a single node.\n- Aim for fewer than O(N · k) steps for N nodes in k columns: the last test has 1,000 columns, and merging them one after another is too slow.\n\n**Examples**\n\n```\n5 -> 10 -> 19 -> 28      (the top row, linked by next)\n|    |     |     |\n7    20    22    35      (each column linked by down)\n|          |     |\n8          50    40\n|                |\n30               45\n\nflatten(head)    # 5 -> 7 -> 8 -> 10 -> 19 -> 20 -> 22 -> 28 -> 30 -> 35 -> 40 -> 45 -> 50, linked by down\n```",
+   "starter": "class Node:\n    def __init__(self, val=0, next=None, down=None):\n        self.val = val\n        self.next = next\n        self.down = down\n\n\ndef flatten(head):\n    \"\"\"Merge the sorted columns into one sorted list linked by down; every next becomes None.\"\"\"\n    ...\n",
+   "tests": [
+    "def build_columns(columns):\n    \"\"\"One column per list of values (each sorted); each column's top node is linked to the next one by next.\"\"\"\n    tops = []\n    for values in columns:\n        top = None\n        for value in reversed(values):\n            top = Node(value, None, top)\n        tops.append(top)\n    for i in range(len(tops) - 1):\n        tops[i].next = tops[i + 1]\n    return (tops[0] if tops else None), tops\ndef down_nodes(head):\n    out = []\n    while head is not None and len(out) < 10_000:\n        out.append(head)\n        head = head.down\n    return out\ndef all_nodes(tops):\n    out = []\n    for top in tops:\n        out.extend(down_nodes(top))\n    return out\ndef check(columns):\n    head, tops = build_columns(columns)\n    nodes = all_nodes(tops)\n    got = flatten(head)\n    after = down_nodes(got)\n    assert [node.val for node in after] == sorted(v for column in columns for v in column), columns\n    assert sorted(map(id, after)) == sorted(map(id, nodes)), (columns, \"the answer must hold the same nodes\")\n    assert all(node.next is None for node in after), (columns, \"every next must be None\")",
+    "assert flatten(None) is None",
+    "check([[5, 7, 8, 30], [10, 20], [19, 22, 50], [28, 35, 40, 45]])\ncheck([[1]])\ncheck([[1, 2, 3]])\ncheck([[1], [1], [1]])\ncheck([[3], [1], [2]])\ncheck([[1, 1, 2], [1, 2, 2], [2]])\nx = 9\nfor k in range(1, 12):\n    for m in range(1, 6):\n        columns = []\n        for _ in range(k):\n            values = []\n            for _ in range(m):\n                x = (x * 7919 + 13) % 1000003\n                values.append(x % 30)\n            columns.append(sorted(values))\n        check(columns)\ncolumns = []\nfor _ in range(1000):\n    values = []\n    for _ in range(4):\n        x = (x * 7919 + 13) % 1000003\n        values.append(x % 100000)\n    columns.append(sorted(values))\ncheck(columns)\nclass Counted(Node):\n    looks = 0\n\n    @property\n    def val(self):\n        Counted.looks += 1\n        return self._val\n\n    @val.setter\n    def val(self, value):\n        self._val = value\ntops = []\nfor c in range(1000):\n    top = None\n    for value in (c * 10 + 3, c * 10 + 2, c * 10 + 1):\n        top = Counted(value, None, top)\n    tops.append(top)\nfor i in range(999):\n    tops[i].next = tops[i + 1]\nwant = sorted(node.val for top in tops for node in down_nodes(top))\nCounted.looks = 0\ngot = flatten(tops[0])",
+    "assert Counted.looks < 150_000, Counted.looks",
+    "assert [node.val for node in down_nodes(got)] == want"
+   ],
+   "hints": [
+    "Each column is a sorted list. Which earlier problem merges two sorted lists? What changes if the nodes are linked by `down`?",
+    "Collect the first node of every column before you merge anything, because merging changes the `down` links.",
+    "Merging the columns one after another walks the growing list again each time. What if you merge them in pairs?"
+   ],
+   "solution": "class Node:\n    def __init__(self, val=0, next=None, down=None):\n        self.val = val\n        self.next = next\n        self.down = down\n\n\ndef merge_down(a, b):\n    dummy = Node(0)\n    tail = dummy\n    while a is not None and b is not None:\n        if b.val < a.val:\n            tail.down = b\n            b = b.down\n        else:\n            tail.down = a\n            a = a.down\n        tail = tail.down\n    tail.down = a if a is not None else b\n    return dummy.down\n\n\ndef flatten(head):\n    lists = []\n    top = head\n    while top is not None:\n        lists.append(top)\n        top = top.next\n    if not lists:\n        return None\n    while len(lists) > 1:\n        merged = []\n        for i in range(0, len(lists) - 1, 2):\n            merged.append(merge_down(lists[i], lists[i + 1]))\n        if len(lists) % 2 == 1:\n            merged.append(lists[-1])\n        lists = merged\n    node = lists[0]\n    while node is not None:\n        node.next = None\n        node = node.down\n    return lists[0]\n",
+   "explanation": "**The picture.** Each column is a sorted list, so the problem is to merge `k` sorted lists, with the `down` pointers playing the part of `next`. The top row only tells you where the columns start.\n\n**Collect the columns first.** Walk the top row and keep every column's first node in a list, **before** any link is changed: merging changes `down` pointers, and the `next` of the top nodes is still needed to find the columns.\n\n**Merge in pairs.** The merge of two sorted lists is the one of the last lecture (a dummy node and a tail, linked by `down`). Merging the columns **one after another** gives a growing list that is walked again for every new column: O(N · k) steps. Merging them **in pairs**, then the results in pairs, makes about `log2(k)` rounds and each round touches every node once: O(N log k). The test of 1,000 columns counts the values read and fails the slow way.\n\n**Clear `next`.** After the merge the top-row nodes still have `next` pointers from the start, so walk the answer and set every `next` to `None`.\n\n**Checking it.** The tests compare the values with a sorted list of all the values, check that the answer holds exactly the same node objects and every `next` is `None`, use random columns with many equal values, and one with 1,000 columns.\n\n**Complexity.** O(N log k) time for N nodes in k columns, and O(k) memory for the list of lists. Mistakes to avoid: merging the columns one at a time, forgetting to clear `next`, and losing the columns by merging before collecting them."
   },
   "flatten-json": {
    "title": "Flatten and Unflatten JSON",
@@ -207398,6 +207914,46 @@
    ],
    "solution": "MOD = 10**9 + 7\n\n\ndef sum_of_differences(nums):\n    b = sorted(nums)\n    n = len(b)\n    power = [1] * n                     # power[i] = 2**i mod MOD\n    for i in range(1, n):\n        power[i] = power[i - 1] * 2 % MOD\n    total = 0\n    for i, v in enumerate(b):\n        # largest in 2**i subsets, smallest in 2**(n - 1 - i) subsets\n        total += v * (power[i] - power[n - 1 - i])\n    return total % MOD\n",
    "explanation": "**The idea.** The slow way lists the 2ⁿ - 1 subsets and, for each, takes the largest minus the smallest: fine for 12 values (4,095 subsets), impossible for 100,000. But it builds each subset only to keep two of its values. So ask directly how many subsets each value is the largest of, and how many it is the smallest of.\n\n**The count.** Sort the list, and tell equal values apart by position. The value at position `i` is the largest of a subset exactly when `i` is the highest position in it, and the other members are any choice from the `i` positions before it: **2ⁱ** subsets (including the subset of that value alone). It is the smallest exactly when `i` is the lowest position, and the rest is any choice from the `n - 1 - i` positions after it: **2ⁿ⁻¹⁻ⁱ** subsets. Every subset has exactly one highest and one lowest position, so each is counted once on each side, and the total is the sum of `b[i] * (2^i - 2^(n-1-i))`.\n\n**Check on [1, 2, 3].** The terms are `1 * (1 - 4) = -3`, `2 * (2 - 2) = 0` and `3 * (4 - 1) = 9`: 6, the same as listing the seven subsets.\n\n**The modulus.** The powers of two are built in a loop, `power[i] = power[i - 1] * 2 % MOD`, so each is below 10⁹ + 7. A term is a value up to 10⁹ times a number below 10⁹ + 7, about 10¹⁸: that fits a signed 64-bit integer. The terms for small `i` are negative, so take the remainder at the end in a way that is never negative (Python's `%` already is; in C++, Java or JavaScript add the modulus back).\n\n**Complexity.** O(n log n) for the sort, O(n) for the powers and the sum: O(n log n) time, O(n) extra memory.\n\n**Where it is used.** Counting each element's contribution to a total over all subsets, instead of listing the subsets, is the standard way to handle \"sum over all subsets or subarrays\" questions: the same idea gives the sum of the minimums of all subarrays and the total number of times each item is used.\n\n**Mistakes to avoid.** Listing the subsets. Forgetting to sort. Using `2^i` for both sides. Printing a negative remainder. A running power without a modulus, which grows to about 30,000 digits."
+  },
+  "swap-list-nodes-in-pairs": {
+   "title": "Swap List Nodes in pairs",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "beginner",
+   "module": "sde-program/05-advanced-dsa-2/11-linked-list-3/README.md",
+   "description": "Swap every two adjacent nodes of a singly linked list by relinking them, with a dummy node in front and a pointer to the node before each pair; the nodes change places and no value is copied.",
+   "related": [
+    {
+     "slug": "k-reverse-linked-list",
+     "why": "The same relinking of a group with a node before it, for groups of k nodes instead of 2."
+    },
+    {
+     "slug": "reverse-linked-list",
+     "why": "The same turning round of next pointers, for the whole list."
+    },
+    {
+     "slug": "delete-middle-node",
+     "why": "Another change of a few links, with a pointer kept behind the node to change."
+    }
+   ],
+   "statement": "Write `swap_pairs(head)`, which swaps every two **adjacent** nodes of a singly linked list and returns the new head. `ListNode` is given: each node has a `val` and a `next` (`None` at the end).\n\n- The first and second nodes swap, then the third and fourth, and so on. If the number of nodes is odd, the last node stays where it is.\n- **Change the links, not the values.** The tests check that the nodes are the same objects, in the new order, and that no node was given a new `val`.\n- An empty list returns `None`, and a list of one node is returned as it is.\n- The large tests have 3,000 nodes, more than Python's recursion limit allows, so do not use recursion.\n\n**Examples**\n\n```\n1 -> 2 -> 3 -> 4         becomes    2 -> 1 -> 4 -> 3\n1 -> 2 -> 3 -> 4 -> 5    becomes    2 -> 1 -> 4 -> 3 -> 5\n```",
+   "starter": "class ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\n\ndef swap_pairs(head):\n    \"\"\"Swap every two adjacent nodes by relinking them; return the new head.\"\"\"\n    ...\n",
+   "tests": [
+    "def build(values):\n    head = None\n    for value in reversed(values):\n        head = ListNode(value, head)\n    return head\ndef to_list(node):\n    out = []\n    while node is not None and len(out) < 10_000:\n        out.append(node.val)\n        node = node.next\n    return out\ndef nodes_of(head):\n    out = []\n    while head is not None and len(out) < 10_000:\n        out.append(head)\n        head = head.next\n    return out\ndef expected(nodes):\n    out = nodes[:]\n    for i in range(0, len(out) - 1, 2):\n        out[i], out[i + 1] = out[i + 1], out[i]\n    return out",
+    "assert swap_pairs(None) is None",
+    "assert to_list(swap_pairs(build([1, 2, 3, 4]))) == [2, 1, 4, 3]",
+    "assert to_list(swap_pairs(build([1, 2, 3, 4, 5]))) == [2, 1, 4, 3, 5]",
+    "assert to_list(swap_pairs(build([7]))) == [7]",
+    "assert to_list(swap_pairs(build([1, 2]))) == [2, 1]",
+    "assert to_list(swap_pairs(build([1, 2, 3]))) == [2, 1, 3]",
+    "for size in range(1, 40):\n    head = build(list(range(size)))\n    nodes = nodes_of(head)\n    after = nodes_of(swap_pairs(head))\n    assert after == expected(nodes), size\n    assert after[-1].next is None, size\n    assert [node.val for node in nodes] == list(range(size)), \"no node may get a new value\"\nfor size in (2999, 3000):\n    head = build(list(range(size)))\n    nodes = nodes_of(head)\n    after = nodes_of(swap_pairs(head))\n    assert after == expected(nodes), size\n    assert after[-1].next is None, size"
+   ],
+   "hints": [
+    "The head changes when the first pair is swapped. What can you put in front of the head so that every pair has a node before it?",
+    "For a pair `first -> second`, three links change: the node before the pair, `second`, and `first`. Write them on paper and see which one reads a link that another changes.",
+    "After the swap, which node of the pair is the node before the next pair?"
+   ],
+   "solution": "class ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\n\ndef swap_pairs(head):\n    dummy = ListNode(0, head)\n    before = dummy\n    while before.next is not None and before.next.next is not None:\n        first = before.next\n        second = first.next\n        first.next = second.next\n        second.next = first\n        before.next = second\n        before = first\n    return dummy.next\n",
+   "explanation": "**The dummy node.** The head changes (the second node becomes the first), so a dummy node in front gives the first pair a node before it, like every other pair. `before` is the node before the pair that is being swapped.\n\n**The three links.** For a pair `first -> second`: `first.next = second.next` links `first` to whatever comes after the pair, `second.next = first` puts `second` in front, and `before.next = second` links the node before the pair to the new first node. The order matters: the first line reads `second.next`, which the second line changes, and `before.next` is read first to get `first`.\n\n**The next pair.** After the swap `first` is the **last** node of the pair, so it is the node before the next pair: `before = first`. The loop stops when there are fewer than two nodes after `before`, which leaves an odd node last where it is.\n\n**Checking it.** The tests compare with swapping the neighbours in a list of the nodes for every length from 1 to 39, check that the nodes are the same objects and the list ends in `None`, and use lists of 2,999 and 3,000 nodes.\n\n**Complexity.** O(n) time, one pass, O(1) memory. Mistakes to avoid: no dummy node, `before = second` (it is the first of the pair), and swapping the values instead of the links."
   },
   "swim-gossip": {
    "title": "SWIM Gossip Protocol and Failure Detector",

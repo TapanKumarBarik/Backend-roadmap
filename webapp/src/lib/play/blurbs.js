@@ -61,6 +61,7 @@ export const BLURBS = {
   'window-shrink': "Find the shortest part of a text that holds every needed letter: take letters in on the right until nothing is missing, then let letters go on the left while the window still holds everything.",
   'reverse-range': "Reverse part of a linked list by turning each next link round, one node at a time, and then joining the reversed part to what is before and after it.",
   'floyd-meet': "Find where a cycle begins in a linked list: a slow and a fast pointer meet inside the cycle, then one pointer starts again at the head and both walk to the start.",
+  'lru-order': "Run gets and puts on a cache that drops the entry used least recently, and watch each key move to the most recent end.",
   'water-walls': "Find the two walls that hold the most water with a pointer on each outer wall: the shorter wall can never do better with any wall that is left, so its pointer moves in, and every look gives up one wall.",
   'merge-count': 'Merge two sorted runs and count the pairs where a value of the first is bigger than a value of the second: when the front of B goes first, every value left in A makes a pair with it.',
   'pair-scan': 'Count the pairs of a sorted list whose sum is at most a limit with one pointer at each end: every look adds a whole block of pairs or drops the largest value, so the scan takes at most n - 1 looks.',

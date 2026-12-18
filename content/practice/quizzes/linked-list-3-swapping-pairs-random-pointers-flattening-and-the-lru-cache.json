@@ -1,0 +1,441 @@
+{
+  "title": "Linked List 3: swapping pairs, random pointers, flattening and the LRU cache",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/11-linked-list-3/README.md",
+  "description": "Swapping every two nodes with a dummy node and a pointer behind, copying a list with random pointers by a dictionary or by weaving the copies in, flattening sorted columns by merging in pairs, and an LRU cache from a dictionary and a doubly linked list.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Swap List Nodes in pairs, which node is `before` for the next pair?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`second`, the new first node of the pair"
+        },
+        {
+          "id": "b",
+          "text": "`first`, which is now the last node of the swapped pair"
+        },
+        {
+          "id": "c",
+          "text": "The dummy node"
+        },
+        {
+          "id": "d",
+          "text": "The head of the list"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The swap puts first behind second, so the next pair is linked after first."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does Swap List Nodes in pairs make of 1 -> 2 -> 3 -> 4 -> 5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2 -> 1 -> 4 -> 3 -> 5"
+        },
+        {
+          "id": "b",
+          "text": "2 -> 1 -> 3 -> 4 -> 5"
+        },
+        {
+          "id": "c",
+          "text": "1 -> 3 -> 2 -> 5 -> 4"
+        },
+        {
+          "id": "d",
+          "text": "5 -> 4 -> 3 -> 2 -> 1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The pairs are (1, 2) and (3, 4); the 5 has no partner and stays."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is swapping the values of each pair a weaker answer than relinking?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It gives the wrong order"
+        },
+        {
+          "id": "b",
+          "text": "It needs a dummy node"
+        },
+        {
+          "id": "c",
+          "text": "A node that something else refers to now holds a different value, and every node is written to"
+        },
+        {
+          "id": "d",
+          "text": "It is O(n²)"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It is correct, but the problem asks for the nodes to change places: 100,000 values are written for 100,000 nodes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does the swap start with a dummy node?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To count the pairs"
+        },
+        {
+          "id": "b",
+          "text": "The head changes, and the dummy node gives the first pair a node before it"
+        },
+        {
+          "id": "c",
+          "text": "To store the answer"
+        },
+        {
+          "id": "d",
+          "text": "It is not needed"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With the dummy node the first pair is linked like every other one."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the difficulty of copying a list whose nodes have a `random` pointer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`next` cannot be copied"
+        },
+        {
+          "id": "b",
+          "text": "The values cannot be copied"
+        },
+        {
+          "id": "c",
+          "text": "It is too slow to copy"
+        },
+        {
+          "id": "d",
+          "text": "The node a `random` points at may not have been copied yet, so the copy needs a way from an old node to its copy"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A dictionary from old to new, or the weave, gives that way."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the weave, where is the copy of an old node `x`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At `x.next`, just after the old node"
+        },
+        {
+          "id": "b",
+          "text": "At `x.random`"
+        },
+        {
+          "id": "c",
+          "text": "At the end of the list"
+        },
+        {
+          "id": "d",
+          "text": "In a dictionary"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The woven list is a -> a' -> b -> b' -> c -> c'."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the weave, what is the `random` of the copy of `x`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`x.random`"
+        },
+        {
+          "id": "b",
+          "text": "`x.next`"
+        },
+        {
+          "id": "c",
+          "text": "`x.random.next` (or nothing if `x.random` is nothing)"
+        },
+        {
+          "id": "d",
+          "text": "`x`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "x.random is an old node, and the node after it in the woven list is its copy."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does the weave end by pulling the two lists apart?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To sort the nodes"
+        },
+        {
+          "id": "b",
+          "text": "It gives the copy its own next pointers and restores the original list"
+        },
+        {
+          "id": "c",
+          "text": "To count the copies"
+        },
+        {
+          "id": "d",
+          "text": "To remove the random pointers"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Left woven, the original would have twice as many nodes and its next pointers would lead into the copy."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A top row of nodes each starts a sorted column linked by `down`. What does flattening them come to?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Merging k sorted lists, linked by down"
+        },
+        {
+          "id": "b",
+          "text": "Sorting by values with a heap of nodes only"
+        },
+        {
+          "id": "c",
+          "text": "Reversing every column"
+        },
+        {
+          "id": "d",
+          "text": "Deleting the top row"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each column is already sorted, so merging does it without sorting again."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "For 64 columns of 100 nodes, how many comparisons does merging the columns one after another take, and how many in pairs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6,400 either way"
+        },
+        {
+          "id": "b",
+          "text": "38,266 one after another, and 205,480 in pairs"
+        },
+        {
+          "id": "c",
+          "text": "About 64 either way"
+        },
+        {
+          "id": "d",
+          "text": "205,480 one after another, and 38,266 in pairs"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "One after another walks the growing list again each time (about N · k / 2); in pairs there are 6 rounds that each touch every node once."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why must the first node of every column be collected before any merge?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Merging needs the values in a list"
+        },
+        {
+          "id": "b",
+          "text": "Merging changes the down links, and the next of the top row is how the columns are found"
+        },
+        {
+          "id": "c",
+          "text": "To count the columns"
+        },
+        {
+          "id": "d",
+          "text": "It need not be"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "After a merge the top-row nodes are inside merged lists."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A cache holds 2 entries. After put a, put b, get a, put c, which key was dropped, and what does get a give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "b was dropped, and get a gives 1"
+        },
+        {
+          "id": "b",
+          "text": "a was dropped, and get a gives none"
+        },
+        {
+          "id": "c",
+          "text": "b was dropped, and get a gives none"
+        },
+        {
+          "id": "d",
+          "text": "Nothing was dropped"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "get a made a the most recent, so b was the oldest when c arrived."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In an LRU cache with a doubly linked list, what does the dictionary hold for each key?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The key's position number"
+        },
+        {
+          "id": "b",
+          "text": "The time of the last use"
+        },
+        {
+          "id": "c",
+          "text": "The key's link in the list, so the link is found in O(1)"
+        },
+        {
+          "id": "d",
+          "text": "The oldest key"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The link knows its prev and its next, so it can be unlinked and moved without a search."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why does the LRU list need a `prev` pointer in each link?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To count the links"
+        },
+        {
+          "id": "b",
+          "text": "To change the next of the link before it in O(1) when a link is taken out of the middle"
+        },
+        {
+          "id": "c",
+          "text": "To go to the head"
+        },
+        {
+          "id": "d",
+          "text": "To sort the keys"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In a singly linked list you would walk from the start to find the link before it."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "For 10,000 operations on a cache of 300 entries, how do the list of keys and the doubly linked list compare in the lecture's programs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both take about 10,000 steps"
+        },
+        {
+          "id": "b",
+          "text": "The list of keys makes 16,216 changes, and the linked list looks at 725,474 keys"
+        },
+        {
+          "id": "c",
+          "text": "The list of keys looks at 300 keys"
+        },
+        {
+          "id": "d",
+          "text": "The list of keys looks at 725,474 keys, and the doubly linked list makes 16,216 link changes"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Every use of the list of keys scans for the key; the linked list makes a few pointer changes per operation, whatever the capacity."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "An LRU cache moves a key to the newest end on put but not on get. Which input shows the bug?",
+      "options": [
+        {
+          "id": "a",
+          "text": "put a, get a"
+        },
+        {
+          "id": "b",
+          "text": "put a, put b, get a, put c, get a: the cache drops a and gives none instead of 1"
+        },
+        {
+          "id": "c",
+          "text": "put a, put b"
+        },
+        {
+          "id": "d",
+          "text": "get a on an empty cache"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A hit counts as a use: after get a, b is the oldest and must be the one that is dropped."
+    }
+  ]
+}

@@ -1610,6 +1610,21 @@ test('lecture 54: the pointers meet on node 5, the walk ends on node 3, and a li
   await context.close();
 });
 
+test('lecture 55: c drops b, get b misses, and the cache ends with c, a; a second list of operations shows three drops', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const lru = await piece(page, 'lru-order');
+  assert.match(await caption(lru), /The cache holds at most 2 entries and is empty\./);
+  await next(lru);
+  assert.match(await caption(lru), /Put a = 1: it is a new key\. There is room\./);
+  assert.match(await finish(page, lru), /The keys, oldest first: c, a\. 2 hits, 1 miss, 1 eviction\./);
+  await lru.getByRole('button', { name: 'Room for three' }).click();
+  assert.match(await finish(page, lru), /The keys, oldest first: d, b, e\. 1 hit, 1 miss, 3 evictions\./);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

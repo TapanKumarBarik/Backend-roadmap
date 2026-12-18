@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "exists": 252,
-    "todo": 508
+    "exists": 258,
+    "todo": 502
   },
   "problems": [
     {
@@ -258,8 +258,8 @@
       "companies": [],
       "description": "Deep-copy a linked list where each node has an extra random pointer.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "copy-list-with-random-pointer",
+      "status": "exists"
     },
     {
       "slug": "copy-the-array",
@@ -5704,8 +5704,8 @@
       "companies": [],
       "description": "Add two numbers stored as reversed linked lists of digits.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "add-two-numbers",
+      "status": "exists"
     },
     {
       "slug": "auto-complete",
@@ -5834,8 +5834,8 @@
       "companies": [],
       "description": "Clone a linked list whose nodes have next and random pointers.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "copy-list-with-random-pointer",
+      "status": "exists"
     },
     {
       "slug": "common-nodes-in-two-bst",
@@ -5964,8 +5964,8 @@
       "companies": [],
       "description": "Flatten a list of sorted sub-lists linked by down pointers into one sorted list.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "flatten-a-linked-list",
+      "status": "exists"
     },
     {
       "slug": "flatten-nested-list-iterator",
@@ -6341,8 +6341,8 @@
       "companies": [],
       "description": "Check whether a linked list is a palindrome.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "palindrome-linked-list",
+      "status": "exists"
     },
     {
       "slug": "path-and-special-node",
@@ -6731,8 +6731,8 @@
       "companies": [],
       "description": "Swap every two adjacent nodes of a linked list.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "swap-list-nodes-in-pairs",
+      "status": "exists"
     },
     {
       "slug": "sweet-cherry",

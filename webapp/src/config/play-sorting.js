@@ -457,6 +457,37 @@ export const PLAY_SORTING = {
     found: (s) => `After ${s.walks} walk${s.walks === 1 ? '' : 's'} both are on node ${s.start}: the cycle begins at node ${s.start}.`
   },
 
+  // a cache that drops the entry used least recently (lecture 55)
+  lruOrder: {
+    presets: [
+      {
+        label: 'Room for two',
+        capacity: 2,
+        ops: [{ kind: 'put', key: 'a', value: 1 }, { kind: 'put', key: 'b', value: 2 }, { kind: 'get', key: 'a' }, { kind: 'put', key: 'c', value: 3 }, { kind: 'get', key: 'b' }, { kind: 'get', key: 'a' }]
+      },
+      {
+        label: 'Room for three',
+        capacity: 3,
+        ops: [{ kind: 'put', key: 'a', value: 1 }, { kind: 'put', key: 'b', value: 2 }, { kind: 'put', key: 'c', value: 3 }, { kind: 'get', key: 'a' }, { kind: 'put', key: 'd', value: 4 }, { kind: 'put', key: 'b', value: 9 }, { kind: 'put', key: 'e', value: 5 }, { kind: 'get', key: 'c' }]
+      }
+    ],
+    choose: 'The operations',
+    unit: 'Operation',
+    slots: 'The keys, from the least recently used to the most recent',
+    empty: '·',
+    oldest: 'oldest',
+    newest: 'newest',
+    meters: { hits: 'hits', misses: 'misses', evictions: 'evictions' },
+    zones: { touched: 'the key just used' },
+    ops: (list) => `The operations: ${list.join(', ')}.`,
+    start: (s) => `The cache holds at most ${s.capacity} entries and is empty. The left end is the entry used longest ago, and the right end the one used last.`,
+    'put-new': (s) => `Put ${s.key} = ${s.value}: it is a new key. ${s.evicted ? `The cache is full, so the oldest entry, ${s.evicted}, is dropped to make room.` : 'There is room.'} ${s.key} goes in at the most recent end.`,
+    'put-old': (s) => `Put ${s.key} = ${s.value}: ${s.key} is already there, so its value is replaced and nothing is dropped. It counts as a use, so it moves to the most recent end.`,
+    'get-hit': (s) => `Get ${s.key}: found, ${s.result}. A hit counts as a use, so ${s.key} moves to the most recent end.`,
+    'get-miss': (s) => `Get ${s.key}: not in the cache, so the answer is none and nothing moves.`,
+    done: (s) => `The keys, oldest first: ${s.order.join(', ')}. ${s.hits} hit${s.hits === 1 ? '' : 's'}, ${s.misses} miss${s.misses === 1 ? '' : 'es'}, ${s.evictions} eviction${s.evictions === 1 ? '' : 's'}.`
+  },
+
   // the container with the most water (lecture 48)
   water: {
     presets: [

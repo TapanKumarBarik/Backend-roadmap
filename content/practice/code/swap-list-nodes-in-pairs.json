@@ -1,0 +1,40 @@
+{
+  "title": "Swap List Nodes in pairs",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "beginner",
+  "module": "sde-program/05-advanced-dsa-2/11-linked-list-3/README.md",
+  "description": "Swap every two adjacent nodes of a singly linked list by relinking them, with a dummy node in front and a pointer to the node before each pair; the nodes change places and no value is copied.",
+  "related": [
+    {
+      "slug": "k-reverse-linked-list",
+      "why": "The same relinking of a group with a node before it, for groups of k nodes instead of 2."
+    },
+    {
+      "slug": "reverse-linked-list",
+      "why": "The same turning round of next pointers, for the whole list."
+    },
+    {
+      "slug": "delete-middle-node",
+      "why": "Another change of a few links, with a pointer kept behind the node to change."
+    }
+  ],
+  "statement": "Write `swap_pairs(head)`, which swaps every two **adjacent** nodes of a singly linked list and returns the new head. `ListNode` is given: each node has a `val` and a `next` (`None` at the end).\n\n- The first and second nodes swap, then the third and fourth, and so on. If the number of nodes is odd, the last node stays where it is.\n- **Change the links, not the values.** The tests check that the nodes are the same objects, in the new order, and that no node was given a new `val`.\n- An empty list returns `None`, and a list of one node is returned as it is.\n- The large tests have 3,000 nodes, more than Python's recursion limit allows, so do not use recursion.\n\n**Examples**\n\n```\n1 -> 2 -> 3 -> 4         becomes    2 -> 1 -> 4 -> 3\n1 -> 2 -> 3 -> 4 -> 5    becomes    2 -> 1 -> 4 -> 3 -> 5\n```",
+  "starter": "class ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\n\ndef swap_pairs(head):\n    \"\"\"Swap every two adjacent nodes by relinking them; return the new head.\"\"\"\n    ...\n",
+  "tests": [
+    "def build(values):\n    head = None\n    for value in reversed(values):\n        head = ListNode(value, head)\n    return head\ndef to_list(node):\n    out = []\n    while node is not None and len(out) < 10_000:\n        out.append(node.val)\n        node = node.next\n    return out\ndef nodes_of(head):\n    out = []\n    while head is not None and len(out) < 10_000:\n        out.append(head)\n        head = head.next\n    return out\ndef expected(nodes):\n    out = nodes[:]\n    for i in range(0, len(out) - 1, 2):\n        out[i], out[i + 1] = out[i + 1], out[i]\n    return out",
+    "assert swap_pairs(None) is None",
+    "assert to_list(swap_pairs(build([1, 2, 3, 4]))) == [2, 1, 4, 3]",
+    "assert to_list(swap_pairs(build([1, 2, 3, 4, 5]))) == [2, 1, 4, 3, 5]",
+    "assert to_list(swap_pairs(build([7]))) == [7]",
+    "assert to_list(swap_pairs(build([1, 2]))) == [2, 1]",
+    "assert to_list(swap_pairs(build([1, 2, 3]))) == [2, 1, 3]",
+    "for size in range(1, 40):\n    head = build(list(range(size)))\n    nodes = nodes_of(head)\n    after = nodes_of(swap_pairs(head))\n    assert after == expected(nodes), size\n    assert after[-1].next is None, size\n    assert [node.val for node in nodes] == list(range(size)), \"no node may get a new value\"\nfor size in (2999, 3000):\n    head = build(list(range(size)))\n    nodes = nodes_of(head)\n    after = nodes_of(swap_pairs(head))\n    assert after == expected(nodes), size\n    assert after[-1].next is None, size"
+  ],
+  "hints": [
+    "The head changes when the first pair is swapped. What can you put in front of the head so that every pair has a node before it?",
+    "For a pair `first -> second`, three links change: the node before the pair, `second`, and `first`. Write them on paper and see which one reads a link that another changes.",
+    "After the swap, which node of the pair is the node before the next pair?"
+  ],
+  "solution": "class ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\n\ndef swap_pairs(head):\n    dummy = ListNode(0, head)\n    before = dummy\n    while before.next is not None and before.next.next is not None:\n        first = before.next\n        second = first.next\n        first.next = second.next\n        second.next = first\n        before.next = second\n        before = first\n    return dummy.next\n",
+  "explanation": "**The dummy node.** The head changes (the second node becomes the first), so a dummy node in front gives the first pair a node before it, like every other pair. `before` is the node before the pair that is being swapped.\n\n**The three links.** For a pair `first -> second`: `first.next = second.next` links `first` to whatever comes after the pair, `second.next = first` puts `second` in front, and `before.next = second` links the node before the pair to the new first node. The order matters: the first line reads `second.next`, which the second line changes, and `before.next` is read first to get `first`.\n\n**The next pair.** After the swap `first` is the **last** node of the pair, so it is the node before the next pair: `before = first`. The loop stops when there are fewer than two nodes after `before`, which leaves an odd node last where it is.\n\n**Checking it.** The tests compare with swapping the neighbours in a list of the nodes for every length from 1 to 39, check that the nodes are the same objects and the list ends in `None`, and use lists of 2,999 and 3,000 nodes.\n\n**Complexity.** O(n) time, one pass, O(1) memory. Mistakes to avoid: no dummy node, `before = second` (it is the first of the pair), and swapping the values instead of the links."
+}

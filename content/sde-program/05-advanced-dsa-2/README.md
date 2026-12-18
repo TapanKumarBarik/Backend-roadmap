@@ -2,7 +2,7 @@
 
 Binary search, two pointers, advanced hashing, string pattern matching, linked lists, stacks and the first look at trees.
 
-Track 05 of the [SDE Program: DSA, LLD, HLD and Data](../README.md). 10 of the 15 lectures below are written (**Ready**); the others are being added one lecture at a time and are marked *Soon* until then.
+Track 05 of the [SDE Program: DSA, LLD, HLD and Data](../README.md). 11 of the 15 lectures below are written (**Ready**); the others are being added one lecture at a time and are marked *Soon* until then.
 
 ## Lectures
 
@@ -18,7 +18,7 @@ Track 05 of the [SDE Program: DSA, LLD, HLD and Data](../README.md). 10 of the 1
 | 08 | [Problems on Strings with Hash Maps](08-problems-on-strings-with-hash-maps/README.md) | 4 | **Ready** |
 | 09 | [Linked List 1](09-linked-list-1/README.md) | 8 | **Ready** |
 | 10 | [Linked List 2](10-linked-list-2/README.md) | 5 | **Ready** |
-| 11 | [Linked List 3](11-linked-list-3/README.md) | 8 | *Soon* |
+| 11 | [Linked List 3](11-linked-list-3/README.md) | 8 | **Ready** |
 | 12 | [Stacks 1](12-stacks-1/README.md) | 7 | *Soon* |
 | 13 | [Stacks 2](13-stacks-2/README.md) | 8 | *Soon* |
 | 14 | [Trees 1](14-trees-1/README.md) | 7 | *Soon* |

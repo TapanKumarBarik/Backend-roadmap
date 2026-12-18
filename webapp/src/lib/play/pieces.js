@@ -67,6 +67,7 @@ export const PIECES = {
   'window-shrink': () => import('./widgets/windowShrink.js'),
   'reverse-range': () => import('./widgets/reverseRange.js'),
   'floyd-meet': () => import('./widgets/floydMeet.js'),
+  'lru-order': () => import('./widgets/lruOrder.js'),
   'water-walls': () => import('./widgets/waterWalls.js'),
   'pair-scan': () => import('./widgets/pairScan.js'),
   'median-lab': () => import('./widgets/medianLab.js'),
