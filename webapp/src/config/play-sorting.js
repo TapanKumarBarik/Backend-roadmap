@@ -178,5 +178,62 @@ export const PLAY_SORTING = {
       }
       return ` ${left} value${left === 1 ? '' : 's'} on the left and ${right} on the right: each side is a smaller list to sort the same way. The closer the split is to half and half, the fewer levels there are.`;
     }
+  },
+
+  // halving a sorted list (lecture 45)
+  halving: {
+    presets: [
+      { label: 'Distinct values', values: [2, 5, 8, 12, 16, 23, 38, 56, 72, 91], target: 23 },
+      { label: 'Repeated values', values: [5, 7, 7, 8, 8, 8, 10, 12], target: 8 }
+    ],
+    targets: [5, 8, 23, 24, 91],
+    chooseList: 'The sorted list',
+    chooseMode: 'The question',
+    targetLabel: 'Target',
+    tryLabel: 'Try',
+    modes: { find: 'Is it here?', first: 'First place not smaller', bigger: 'First place bigger' },
+    unit: 'Look',
+    row: 'The sorted list being searched',
+    meters: { looks: 'looks', left: 'places in range', scan: 'reading from the left' },
+    zones: { range: 'still possible', now: 'the middle: looked at', out: 'thrown away' },
+    start: (s) => (s.mode === 'find'
+      ? `${s.n} items, sorted. Is ${s.target} in the list? lo and hi are the first and last place that are still possible: places 0 to ${s.n - 1}.`
+      : `${s.n} items, sorted. Find the first place whose item is ${s.mode === 'first' ? 'not smaller than' : 'bigger than'} ${s.target}. lo is 0 and hi is ${s.n}: one past the end, because every item may be ${s.mode === 'first' ? 'smaller' : 'not bigger'}, and then the answer is the end of the list.`),
+    look: (s) => {
+      if (s.mode === 'find') {
+        if (s.outcome === 'found') return `Look at the middle, place ${s.mid}: ${s.x}. That is the target ${s.target}: found, after ${s.looks} look${s.looks === 1 ? '' : 's'}.`;
+        if (s.outcome === 'smaller') return `Look at the middle, place ${s.mid}: ${s.x} is smaller than ${s.target}, so everything up to place ${s.mid} is too small. lo moves to ${s.mid + 1}.`;
+        return `Look at the middle, place ${s.mid}: ${s.x} is bigger than ${s.target}, so everything from place ${s.mid} on is too big. hi moves to ${s.mid - 1}.`;
+      }
+      const word = s.mode === 'first' ? 'not smaller than' : 'bigger than';
+      return s.outcome === 'yes'
+        ? `Look at the middle, place ${s.mid}: ${s.x} is ${word} ${s.target} (yes), so the answer is at ${s.mid} or before. hi moves to ${s.mid}.`
+        : `Look at the middle, place ${s.mid}: ${s.x} is not ${word} ${s.target} (no), so the answer is after it. lo moves to ${s.mid + 1}.`;
+    },
+    done: (s) => {
+      const base = `${s.looks} look${s.looks === 1 ? '' : 's'}; reading from the left takes ${s.scan}.`;
+      if (s.mode === 'find') return s.result === -1 ? `lo has passed hi: nothing is left, so ${s.target} is not in the list. ${base}` : `${s.target} is at place ${s.result}. ${base}`;
+      const word = s.mode === 'first' ? 'not smaller than' : 'bigger than';
+      return `lo and hi meet at ${s.result}: that is the first place whose item is ${word} ${s.target}${s.result === s.n ? ' (the end: every item is smaller)' : ''}. ${base}`;
+    }
+  },
+
+  // the single element of sorted pairs (lecture 45)
+  singlePairs: {
+    presets: [
+      { label: 'Single in the middle', values: [1, 1, 2, 3, 3, 4, 4, 8, 8] },
+      { label: 'Single at the start', values: [2, 3, 3, 5, 5, 9, 9, 12, 12] },
+      { label: 'Single at the end', values: [1, 1, 3, 3, 6, 6, 7, 7, 10] }
+    ],
+    chooseList: 'The sorted list',
+    unit: 'Look',
+    row: 'The sorted list with one single item',
+    meters: { looks: 'looks', left: 'pairs in range', scan: 'reading the pairs from the left' },
+    zones: { range: 'pairs still possible', now: 'the pair looked at', out: 'thrown away' },
+    start: (n, hi) => `${n} items. Pair k is the places 2k and 2k + 1, so the pairs 0 to ${hi} are still possible (the last one is the last place on its own).`,
+    look: (s) => (s.same
+      ? `Pair ${s.mid} is places ${2 * s.mid} and ${2 * s.mid + 1}: ${s.a} and ${s.b} match. Every pair up to here is in step, so the single item is after this pair. lo moves to ${s.mid + 1}.`
+      : `Pair ${s.mid} is places ${2 * s.mid} and ${2 * s.mid + 1}: ${s.a} and ${s.b} differ. The pairs have slipped by one place, so the single item is in this pair or before it. hi moves to ${s.mid}.`),
+    done: (s) => `lo and hi meet at pair ${s.lo}: its first item, ${s.value} at place ${s.place}, is the single one. ${s.looks} look${s.looks === 1 ? '' : 's'}; reading the pairs from the left takes ${s.scan}.`
   }
 };

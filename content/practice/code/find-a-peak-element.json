@@ -1,0 +1,38 @@
+{
+  "title": "Find a peak element",
+  "topic": "binary-search-and-sorting",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/01-binary-search-1/README.md",
+  "description": "Find any place of a list whose item is not smaller than its neighbours, in O(log n): compare the middle item with the next one and keep the half that must hold a peak.",
+  "related": [
+    {
+      "slug": "binary-search",
+      "why": "Another halving, here without a sorted list: the comparison decides which half holds the answer."
+    },
+    {
+      "slug": "find-minimum-in-rotated-sorted-array",
+      "why": "Another search for a turning point in a list that is not sorted from end to end."
+    },
+    {
+      "slug": "trapping-rain-water",
+      "why": "Another problem about the peaks and valleys of a list."
+    }
+  ],
+  "statement": "Write `find_a_peak(nums)`. A **peak** is an item that is **not smaller** than the item on each side of it (the first item has only a right neighbour and the last only a left one). Return the place of **any** peak, counted from 0. `nums` is not sorted. Every list has a peak, for example its biggest item.\n\n- `1 <= len(nums) <= 10**5` and each value is between `-10**9` and `10**9`. Neighbours can be equal.\n- Do not change `nums`.\n- Checking every place takes up to 100,000 looks. Aim for O(log n).\n- The tests accept **any** peak: a list can have several.\n\n**Examples**\n\n```python\nfind_a_peak([1, 3, 20, 4, 1, 0])\n# 2\nfind_a_peak([1, 2, 3, 4, 5])\n# 4\nfind_a_peak([5, 4, 3])\n# 0\n```",
+  "starter": "def find_a_peak(nums):\n    \"\"\"The place of any item not smaller than its neighbours.\"\"\"\n    ...\n",
+  "tests": [
+    "def is_peak(nums, i):\n    left = i == 0 or nums[i - 1] <= nums[i]\n    right = i == len(nums) - 1 or nums[i + 1] <= nums[i]\n    return left and right\ndef ok(nums):\n    i = find_a_peak(nums)\n    assert isinstance(i, int) and 0 <= i < len(nums), f\"{nums}: place {i} is not in the list\"\n    assert is_peak(nums, i), f\"{nums}: place {i} is not a peak\"",
+    "assert find_a_peak([1, 3, 20, 4, 1, 0]) == 2, \"the only peak\"",
+    "assert find_a_peak([1, 2, 3, 4, 5]) == 4, \"the only peak is the last place\"",
+    "assert find_a_peak([5, 4, 3]) == 0, \"the only peak is the first place\"",
+    "assert find_a_peak([7]) == 0",
+    "ok([2, 6, 3, 8, 1])\nok([2, 2, 2])\nok([1, 1, 2, 2, 1, 1])\nok([3, 1])\nok([1, 3])\nok([1, 2, 1, 2, 1, 2, 1])\nok([5, 5, 5, 5, 5, 5, 6])\nok([-10**9, 10**9, -10**9])\nfor length in range(1, 9):\n    for code in range(3**length):\n        values = []\n        for _ in range(length):\n            values.append(code % 3)\n            code //= 3\n        ok(values)\nseed = 13\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    values = []\n    for _ in range(1 + seed % 30):\n        seed = (seed * 75 + 74) % 65537\n        values.append(seed % 6)\n    ok(values)\nn = 100000\nok(list(range(n)))\nok(list(range(n, 0, -1)))\nok([min(k, n - k) for k in range(n)])\nok([abs(k - 70000) for k in range(n)])\nok([7] * n)\nok([(k * 7919) % 10007 for k in range(n)])"
+  ],
+  "hints": [
+    "Which items of `[2, 6, 3, 8, 1]` are peaks? If the list is not sorted, what does a comparison between two neighbours tell you about where a peak must be?",
+    "If `nums[mid] < nums[mid + 1]`, the list climbs there. Follow it to the right: where can it end? What if `nums[mid] >= nums[mid + 1]`?",
+    "Use `lo = 0`, `hi = len(nums) - 1` and `while lo < hi`. When `nums[mid] < nums[mid + 1]` set `lo = mid + 1`, otherwise `hi = mid`. Return `lo`."
+  ],
+  "solution": "def find_a_peak(nums):\n    lo, hi = 0, len(nums) - 1\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if nums[mid] < nums[mid + 1]:\n            lo = mid + 1\n        else:\n            hi = mid\n    return lo\n",
+  "explanation": "**The idea.** Look at the middle item and the one **after** it. If the middle is **smaller**, the list is climbing there. Walk to the right: it either keeps climbing to the end of the list (the last item is a peak) or stops climbing somewhere (that place is a peak). So a peak is to the right, and `lo = mid + 1`. If the middle is **not smaller** than the next, the middle is not below its right side, so a peak is at the middle or to its left, and `hi = mid`.\n\n**Why it is right.** Keep the range so that the item just before `lo` is smaller than `nums[lo]` (or `lo` is 0) and the item just after `hi` is not bigger than `nums[hi]` (or `hi` is the last place). Then the biggest item of `[lo, hi]` is a peak of the whole list, so the range always holds one. Both updates keep this true. The loop ends with `lo == hi`, one place, which therefore is a peak. The list does not have to be sorted: halving needs a comparison that tells which half **must** hold an answer.\n\n**Checking it.** The tests check that the returned place is a peak, not that it is a particular one: they try every list of up to 8 values from 0 to 2 (9,840 lists in all), 300 random lists with repeated values, and lists of 100,000 values that climb, fall, rise and fall, form a valley or a plateau.\n\n**Complexity.** O(log n) time and O(1) memory: 16 looks for 100,000 items, against 100,000 for a walk that ends at the last place. Mistakes to avoid: comparing with `nums[mid - 1]` and `nums[mid + 1]` in one test (`mid + 1` can be past the end), `hi = mid - 1` (the middle can be the peak), and expecting the same peak as a scan."
+}

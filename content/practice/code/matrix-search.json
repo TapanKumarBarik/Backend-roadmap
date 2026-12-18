@@ -1,0 +1,58 @@
+{
+  "title": "Matrix Search",
+  "topic": "binary-search-and-sorting",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/01-binary-search-1/README.md",
+  "description": "Say whether a target is in a matrix whose rows are sorted and each row starts after the last number of the row before: read row by row it is one sorted list, so one binary search over n * m places does it.",
+  "related": [
+    {
+      "slug": "search-row-and-column-sorted-matrix",
+      "why": "The matrix whose rows and columns are sorted but which is not one sorted list: a different search."
+    },
+    {
+      "slug": "binary-search",
+      "why": "The same halving, with the place k read as a row and a column."
+    },
+    {
+      "slug": "matrix-transpose",
+      "why": "Another problem about turning places of a matrix into rows and columns."
+    }
+  ],
+  "statement": "Write `matrix_search(matrix, target)`. `matrix` has `n` rows of `m` numbers each. Every row is sorted in **increasing** order, and the first number of each row is **bigger** than the last number of the row before it. Return `True` if `target` is in the matrix and `False` if not.\n\n- `1 <= n, m` and `n * m <= 10**6`. Each number, and `target`, is between `-10**9` and `10**9`.\n- Do not change `matrix`.\n- Looking at every cell takes up to 1,000,000 looks. Aim for O(log(n * m)).\n\n**Examples**\n\n```python\ngrid = [[1, 3, 5, 7],\n        [10, 11, 16, 20],\n        [23, 30, 34, 60]]\nmatrix_search(grid, 3)    # True\nmatrix_search(grid, 13)   # False\n```",
+  "starter": "def matrix_search(matrix, target):\n    \"\"\"True if target is in the matrix.\"\"\"\n    ...\n",
+  "tests": [
+    "grid = [[1, 3, 5, 7], [10, 11, 16, 20], [23, 30, 34, 60]]",
+    "assert matrix_search(grid, 3)",
+    "assert not matrix_search(grid, 13)",
+    "assert matrix_search(grid, 60), \"the last cell\"",
+    "assert matrix_search(grid, 1), \"the first cell\"",
+    "assert not matrix_search(grid, 0), \"below everything\"",
+    "assert not matrix_search(grid, 61), \"above everything\"",
+    "assert matrix_search(grid, 10), \"the first cell of a row\"",
+    "assert matrix_search(grid, 20), \"the last cell of a row\"",
+    "assert not matrix_search(grid, 8), \"between two rows\"",
+    "assert matrix_search([[5]], 5)",
+    "assert not matrix_search([[5]], 4)",
+    "assert matrix_search([[1, 2, 3, 4, 5]], 4), \"a single row\"",
+    "assert not matrix_search([[1, 2, 3, 4, 5]], 6)",
+    "assert matrix_search([[1], [3], [5], [7]], 5), \"a single column\"",
+    "assert not matrix_search([[1], [3], [5], [7]], 4)",
+    "assert matrix_search([[-10**9, 0], [1, 10**9]], 10**9)",
+    "def slow(matrix, target):\n    return any(x == target for row in matrix for x in row)\nseed = 15\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    n, m = 1 + seed % 4, 1 + seed // 7 % 5\n    flat = []\n    while len(flat) < n * m:\n        seed = (seed * 75 + 74) % 65537\n        if seed % 60 not in flat:\n            flat.append(seed % 60)\n    flat.sort()\n    rows = [flat[r * m:(r + 1) * m] for r in range(n)]\n    for target in range(-1, 61):\n        assert bool(matrix_search(rows, target)) == slow(rows, target), f\"{rows}, {target}\"\nwide = [[3 * (r * 400 + c) for c in range(400)] for r in range(300)]",
+    "assert matrix_search(wide, 0)",
+    "assert matrix_search(wide, 3 * 299 * 400 + 3 * 399), \"the last cell of 120,000\"",
+    "assert matrix_search(wide, 3 * (150 * 400 + 200))",
+    "assert not matrix_search(wide, 1)",
+    "assert not matrix_search(wide, 3 * (150 * 400 + 200) + 1)",
+    "tall = [[2 * (r * 3 + c) for c in range(3)] for r in range(40000)]",
+    "assert matrix_search(tall, 2 * (39999 * 3 + 2))",
+    "assert not matrix_search(tall, 2 * (20000 * 3 + 1) + 1)"
+  ],
+  "hints": [
+    "Write the numbers of `[[1, 3, 5, 7], [10, 11, 16, 20], [23, 30, 34, 60]]` on one line, row after row. What do you see?",
+    "It is one sorted list of `n * m` numbers. If you number its places 0, 1, 2, ..., which row and which column is the place `k`? (Use `m`, the number of columns.)",
+    "Do the plain binary search with `lo = 0`, `hi = n * m - 1`, and read `matrix[mid // m][mid % m]` for the middle place."
+  ],
+  "solution": "def matrix_search(matrix, target):\n    n, m = len(matrix), len(matrix[0])\n    lo, hi = 0, n * m - 1\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        x = matrix[mid // m][mid % m]\n        if x == target:\n            return True\n        if x < target:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return False\n",
+  "explanation": "**The idea.** The condition of the problem says that each row starts after the last number of the row before. So read row after row, the `n * m` numbers form **one sorted list**. Search that list by halving, without building it: the place `k` of the list is row `k // m` and column `k % m`, where `m` is the number of columns.\n\n**The loop.** `lo = 0`, `hi = n * m - 1` and `while lo <= hi`, the plain binary search of the lecture. Look at the cell of place `mid`: equal to the target means found, smaller means the target is after it (`lo = mid + 1`), bigger means before it (`hi = mid - 1`).\n\n**Another way.** Halve over the rows by their first number to find the only row that can hold the target, then halve inside it: log2(n) + log2(m) looks, the same as log2(n * m). The single search is shorter to write and has one loop to get right.\n\n**When it does not apply.** If only the rows and the columns are sorted (a row does not have to start after the row before), the matrix is **not** one sorted list, and this search is wrong. That matrix is the one of \"Search in a Row-wise and Column-wise Sorted Matrix\", searched from a corner in O(n + m).\n\n**Checking it.** The tests compare with a scan of every cell for 300 random matrices of up to 4 by 5 and every number from -1 to 60, and use a matrix of 300 rows by 400 columns and one of 40,000 rows by 3 columns.\n\n**Complexity.** O(log(n * m)) time and O(1) memory: 20 looks for a matrix of a million cells. Mistakes to avoid: using the number of rows for `m`, swapping the row and the column, stopping at `lo < hi` (a matrix of one cell is never looked at), and copying the matrix into one list (that costs `n * m`)."
+}

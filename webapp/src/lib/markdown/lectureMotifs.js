@@ -20,7 +20,8 @@ export const HERO_TOPICS = {
   strings: { label: 'Strings', hue: 'maths' },
   recursion: { label: 'Recursion', hue: 'matrices' },
   subsequence: { label: 'Subsequences', hue: 'complexity' },
-  linkedlist: { label: 'Linked lists', hue: 'hld' }
+  linkedlist: { label: 'Linked lists', hue: 'hld' },
+  search: { label: 'Binary search', hue: 'arrays' }
 };
 
 const W = 240;
@@ -300,7 +301,28 @@ function linkedlist() {
   'A linked list of four nodes, 10, 20, 30 and 40: the head points at the first, each node points at the next, and the last points at nothing');
 }
 
-const MOTIFS = { bits, complexity, arrays, prefix, matrices, maths, method, program, hld, lld, sorting, hashing, strings, recursion, subsequence, linkedlist };
+/** Ten sorted items, the middle one looked at: the five before it are thrown away, and the target 23 is found in three looks. */
+function search() {
+  const value = [2, 5, 8, 12, 16, 23, 38, 56, 72, 91];
+  const w = 20;
+  const gap = 2;
+  const x0 = (W - (value.length * (w + gap) - gap)) / 2;
+  const y = 48;
+  const cells = value.map((v, i) => {
+    const x = f(x0 + i * (w + gap));
+    const cls = i === 4 ? 'm-fill' : i < 4 ? 'm-soft-fill' : 'm-box';
+    const ink = i === 4 ? 'm-ink' : i < 4 ? 'm-soft' : 'm-text';
+    return `<rect x="${x}" y="${y}" width="${w}" height="28" class="${cls}"/><text x="${f(x + w / 2)}" y="${y + 18}" text-anchor="middle" class="${ink} m-mono">${v}</text>`;
+  }).join('');
+  const mid = x0 + 4 * (w + gap) + w / 2;
+  return svg(cells
+    + `<text x="${f(mid)}" y="34" text-anchor="middle" class="m-ink2 m-mono">look here</text>`
+    + `<path d="M${f(mid)} 38 V${y - 2}" class="m-line" fill="none"/>`
+    + `<text x="${W / 2}" y="104" text-anchor="middle" class="m-soft m-mono">half is thrown away with every look</text>`,
+  'Ten sorted numbers, the middle one marked as the place to look and the five before it faded, because a look at the middle throws half of the list away');
+}
+
+const MOTIFS = { bits, complexity, arrays, prefix, matrices, maths, method, program, hld, lld, sorting, hashing, strings, recursion, subsequence, linkedlist, search };
 
 /** The drawing for a topic of HERO_TOPICS, as an SVG string. */
 export function motifSvg(topic) {

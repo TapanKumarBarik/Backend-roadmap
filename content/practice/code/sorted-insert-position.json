@@ -1,0 +1,50 @@
+{
+  "title": "Sorted Insert Position",
+  "topic": "binary-search-and-sorting",
+  "difficulty": "beginner",
+  "module": "sde-program/05-advanced-dsa-2/01-binary-search-1/README.md",
+  "description": "Find the place where a target is, or where it would be inserted to keep a sorted list sorted: the first place whose item is not smaller than the target, by binary search.",
+  "related": [
+    {
+      "slug": "binary-search",
+      "why": "The same halving, asking \"is it here?\" instead of \"where does it go?\"."
+    },
+    {
+      "slug": "fix-insert-position",
+      "why": "A binary search for an insert position with two off-by-one slips: the same loop, broken."
+    },
+    {
+      "slug": "kth-smallest-element",
+      "why": "Another question about the place of a value in the sorted order."
+    }
+  ],
+  "statement": "Write `sorted_insert_position(nums, target)`. `nums` is sorted in **increasing** order. Return the place where `target` is, or the place where it would be inserted to keep the list sorted. If `target` occurs more than once, return the **first** of its places. If every value is smaller than `target`, the place is `len(nums)`.\n\n- `1 <= len(nums) <= 10**5` and each value, and `target`, is between `-10**9` and `10**9`. Values can repeat.\n- Do not change `nums`.\n- Reading from the left to the first item that is not smaller takes up to 100,000 looks. Aim for O(log n).\n\n**Examples**\n\n```python\nsorted_insert_position([1, 3, 5, 6], 5)   # 2\nsorted_insert_position([1, 3, 5, 6], 2)   # 1\nsorted_insert_position([1, 3, 5, 6], 7)   # 4\nsorted_insert_position([1, 3, 5, 6], 0)   # 0\n```",
+  "starter": "def sorted_insert_position(nums, target):\n    \"\"\"The place of target, or where it would be inserted.\"\"\"\n    ...\n",
+  "tests": [
+    "assert sorted_insert_position([1, 3, 5, 6], 5) == 2",
+    "assert sorted_insert_position([1, 3, 5, 6], 2) == 1",
+    "assert sorted_insert_position([1, 3, 5, 6], 7) == 4",
+    "assert sorted_insert_position([1, 3, 5, 6], 0) == 0",
+    "assert sorted_insert_position([4], 4) == 0",
+    "assert sorted_insert_position([4], 3) == 0",
+    "assert sorted_insert_position([4], 5) == 1, \"after the only item\"",
+    "assert sorted_insert_position([2, 2, 2, 2], 2) == 0, \"the first of equal values\"",
+    "assert sorted_insert_position([1, 2, 2, 2, 3], 2) == 1",
+    "assert sorted_insert_position([1, 2, 2, 2, 3], 3) == 4",
+    "assert sorted_insert_position([-10**9, 0, 10**9], 10**9) == 2",
+    "assert sorted_insert_position([-10**9, 0, 10**9], -10**9) == 0",
+    "def slow(nums, target):\n    for i in range(len(nums)):\n        if nums[i] >= target:\n            return i\n    return len(nums)\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    values = []\n    for _ in range(1 + seed % 14):\n        seed = (seed * 75 + 74) % 65537\n        values.append(seed % 12)\n    values.sort()\n    for target in range(-1, 13):\n        assert sorted_insert_position(values, target) == slow(values, target), f\"{values}, {target}\"\nbig = list(range(0, 200000, 2))",
+    "assert sorted_insert_position(big, 0) == 0",
+    "assert sorted_insert_position(big, 99999) == 50000, \"between two items\"",
+    "assert sorted_insert_position(big, 100000) == 50000",
+    "assert sorted_insert_position(big, 199998) == 99999",
+    "assert sorted_insert_position(big, 199999) == 100000, \"after every item\""
+  ],
+  "hints": [
+    "For `[1, 3, 5, 6]` and the target 5, write \"no\" or \"yes\" under each item for \"is it not smaller than 5?\". What do the answers look like, and where is the place you want?",
+    "The answers are some \"no\" and then some \"yes\". Look at the middle item: if its answer is \"yes\", where can the first \"yes\" be, and if \"no\"?",
+    "Start with `lo = 0` and `hi = len(nums)`, and loop `while lo < hi`. When the middle item is not smaller than the target set `hi = mid`, otherwise `lo = mid + 1`. Return `lo`."
+  ],
+  "solution": "def sorted_insert_position(nums, target):\n    lo, hi = 0, len(nums)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if nums[mid] >= target:\n            hi = mid\n        else:\n            lo = mid + 1\n    return lo\n",
+  "explanation": "**The idea.** Write next to each item the answer to \"is it **not smaller** than the target?\". In a sorted list the answers are some \"no\" items followed by some \"yes\" items, so the place asked for is where the answers **turn** from no to yes, and halving finds a turning point. The place is also the place of the first item that is not smaller than the target, or `len(nums)` if there is none.\n\n**The loop.** `lo` and `hi` are the first and the last place the answer can be, and `hi` starts at `len(nums)`, one past the last item, because \"every item is smaller\" puts the turn at the end. Look at the middle item. If it is not smaller than the target the answer is at the middle or before it, so `hi = mid`; if it is smaller the answer is after it, so `lo = mid + 1`. The loop is `while lo < hi`, and it ends with `lo == hi`, the answer. Every look halves the range: at most 17 looks for 100,000 items.\n\n**Repeated values.** An item equal to the target counts as \"not smaller\", so the answer is the **first** of the equal items. A test with `[2, 2, 2, 2]` and `[1, 2, 2, 2, 3]` checks it.\n\n**Checking it.** The tests compare with a scan for 300 random lists with repeated values and every target from -1 to 12, and use lists of 100,000 items with targets below everything, between two items and above everything.\n\n**Complexity.** O(log n) time and O(1) memory. Mistakes to avoid: `hi = len(nums) - 1` (the answer can never be the end), `hi = mid - 1` after a \"yes\" (it throws away a place that may be the answer), and `>` in place of `>=` (a target that is there is passed)."
+}

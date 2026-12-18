@@ -183,6 +183,14 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'Partitioning around a pivot'
   },
+  'binary-halving': {
+    kind: 'Step through',
+    title: 'Halving a sorted list'
+  },
+  'single-pairs': {
+    kind: 'Step through',
+    title: 'The single item of sorted pairs'
+  },
   'pair-scan': {
     kind: 'Step through',
     title: 'Counting pairs from both ends'

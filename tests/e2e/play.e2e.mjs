@@ -1376,6 +1376,41 @@ test('lecture 44: partitioning [5, 2, 8, 1, 9, 3, 7, 4] around 4 puts 3 values b
   await context.close();
 });
 
+test('lecture 45: 23 is found in three looks (places 4, 7 and 5), the first place not smaller and the first place bigger are found by the same halving, and the single item of sorted pairs in three looks', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+  const cells = (figure) => figure.locator('.ar__v').allInnerTexts();
+
+  const half = await piece(page, 'binary-halving');
+  assert.match(await caption(half), /10 items, sorted\. Is 23 in the list\?/);
+  assert.deepEqual(await cells(half), ['2', '5', '8', '12', '16', '23', '38', '56', '72', '91']);
+  await next(half);
+  assert.match(await caption(half), /Look at the middle, place 4: 16 is smaller than 23, so everything up to place 4 is too small\. lo moves to 5\./);
+  await next(half);
+  assert.match(await caption(half), /Look at the middle, place 7: 56 is bigger than 23, so everything from place 7 on is too big\. hi moves to 6\./);
+  assert.match(await finish(page, half), /23 is at place 5\. 3 looks; reading from the left takes 6\./);
+  await half.getByRole('button', { name: 'First place not smaller' }).click();
+  assert.match(await finish(page, half), /lo and hi meet at 5: that is the first place whose item is not smaller than 23\./);
+  await half.getByRole('button', { name: 'Repeated values' }).click();
+  assert.equal(await half.locator('.lec-input').inputValue(), '8', 'the target of the list is put in the box');
+  assert.match(await finish(page, half), /lo and hi meet at 3: that is the first place whose item is not smaller than 8\./);
+  await half.getByRole('button', { name: 'First place bigger' }).click();
+  assert.match(await finish(page, half), /lo and hi meet at 6: that is the first place whose item is bigger than 8\./, 'the range of 8 is the places 3 to 5');
+  await half.getByRole('button', { name: 'First place not smaller' }).click();
+  await half.locator('.lec-input').fill('99');
+  assert.match(await finish(page, half), /lo and hi meet at 8: that is the first place whose item is not smaller than 99 \(the end: every item is smaller\)\./);
+
+  const pairs = await piece(page, 'single-pairs');
+  assert.match(await caption(pairs), /9 items\. Pair k is the places 2k and 2k \+ 1, so the pairs 0 to 4 are still possible/);
+  await next(pairs);
+  assert.match(await caption(pairs), /Pair 2 is places 4 and 5: 3 and 4 differ\./);
+  assert.match(await finish(page, pairs), /its first item, 2 at place 2, is the single one\. 3 looks; reading the pairs from the left takes 2\./);
+  await pairs.getByRole('button', { name: 'Single at the end' }).click();
+  assert.match(await finish(page, pairs), /its first item, 10 at place 8, is the single one\./);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

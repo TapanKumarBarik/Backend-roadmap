@@ -1,0 +1,51 @@
+{
+  "title": "Search for a Range",
+  "topic": "binary-search-and-sorting",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/01-binary-search-1/README.md",
+  "description": "Find the first and the last place of a target in a sorted list that may repeat it, in O(log n): the first place not smaller than the target, and the first place bigger.",
+  "related": [
+    {
+      "slug": "sorted-insert-position",
+      "why": "The first place not smaller than the target: the first half of this problem."
+    },
+    {
+      "slug": "binary-search",
+      "why": "Finds some place of the target; here you need its first and its last."
+    },
+    {
+      "slug": "count-multiples-in-range",
+      "why": "Another count that is the difference of two boundaries."
+    }
+  ],
+  "statement": "Write `search_for_a_range(nums, target)`. `nums` is sorted in **increasing** order and can repeat a value. Return `[first, last]`, the first and the last place where `target` stands (places counted from 0). If `target` is not in the list, return `[-1, -1]`.\n\n- `1 <= len(nums) <= 10**5` and each value, and `target`, is between `-10**9` and `10**9`.\n- Do not change `nums`.\n- Walking the whole list takes 100,000 looks. Aim for O(log n): two binary searches.\n\n**Examples**\n\n```python\nsearch_for_a_range([5, 7, 7, 8, 8, 10], 8)\n# [3, 4]\nsearch_for_a_range([5, 7, 7, 8, 8, 10], 6)\n# [-1, -1]\nsearch_for_a_range([5, 7, 7, 8, 8, 10], 5)\n# [0, 0]\n```",
+  "starter": "def search_for_a_range(nums, target):\n    \"\"\"[first, last] place of target, or [-1, -1].\"\"\"\n    ...\n",
+  "tests": [
+    "assert search_for_a_range([5, 7, 7, 8, 8, 10], 8) == [3, 4]",
+    "assert search_for_a_range([5, 7, 7, 8, 8, 10], 6) == [-1, -1]",
+    "assert search_for_a_range([5, 7, 7, 8, 8, 10], 5) == [0, 0]",
+    "assert search_for_a_range([5, 7, 7, 8, 8, 10], 10) == [5, 5]",
+    "assert search_for_a_range([5, 7, 7, 8, 8, 10], 4) == [-1, -1], \"below every item\"",
+    "assert search_for_a_range([5, 7, 7, 8, 8, 10], 11) == [-1, -1], \"above every item\"",
+    "assert search_for_a_range([3], 3) == [0, 0]",
+    "assert search_for_a_range([3], 4) == [-1, -1]",
+    "assert search_for_a_range([2, 2, 2, 2, 2], 2) == [0, 4], \"all equal\"",
+    "assert search_for_a_range([1, 1, 2, 3, 3, 3], 3) == [3, 5], \"a run at the end\"",
+    "assert search_for_a_range([1, 1, 2, 3, 3, 3], 1) == [0, 1], \"a run at the start\"",
+    "assert search_for_a_range([-10**9, 0, 10**9], 0) == [1, 1]",
+    "def slow(nums, target):\n    places = [i for i in range(len(nums)) if nums[i] == target]\n    return [places[0], places[-1]] if places else [-1, -1]\nseed = 7\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    values = []\n    for _ in range(1 + seed % 14):\n        seed = (seed * 75 + 74) % 65537\n        values.append(seed % 8)\n    values.sort()\n    for target in range(-1, 9):\n        assert search_for_a_range(values, target) == slow(values, target), f\"{values}, {target}\"\nbig = [k // 3 for k in range(100000)]",
+    "assert search_for_a_range(big, 500) == [1500, 1502]",
+    "assert search_for_a_range(big, 0) == [0, 2]",
+    "assert search_for_a_range(big, 33333) == [99999, 99999], \"the last value stands once\"",
+    "assert search_for_a_range(big, 33334) == [-1, -1]",
+    "assert search_for_a_range([7] * 100000, 7) == [0, 99999]",
+    "assert search_for_a_range([7] * 100000, 8) == [-1, -1]"
+  ],
+  "hints": [
+    "For `[5, 7, 7, 8, 8, 10]` and the target 8, which item is the first one that is not smaller than 8? Which is the first one that is bigger than 8? What is the answer from those two places?",
+    "Both questions have answers that run \"no, no, ..., yes, yes\" down the list, so each is a binary search for a turning point, like an insert position. How do the two loops differ?",
+    "Write a helper with `lo = 0`, `hi = len(nums)`, `while lo < hi`, and `hi = mid` when the middle answers yes. Use `>=` for the first place and `>` for the second. Return `[-1, -1]` if the first place is the end or does not hold the target."
+  ],
+  "solution": "def search_for_a_range(nums, target):\n    def first_not_smaller(x):\n        lo, hi = 0, len(nums)\n        while lo < hi:\n            mid = (lo + hi) // 2\n            if nums[mid] >= x:\n                hi = mid\n            else:\n                lo = mid + 1\n        return lo\n\n    def first_bigger(x):\n        lo, hi = 0, len(nums)\n        while lo < hi:\n            mid = (lo + hi) // 2\n            if nums[mid] > x:\n                hi = mid\n            else:\n                lo = mid + 1\n        return lo\n\n    first = first_not_smaller(target)\n    if first == len(nums) or nums[first] != target:\n        return [-1, -1]\n    return [first, first_bigger(target) - 1]\n",
+  "explanation": "**The idea.** The first place of the target is the first place whose item is **not smaller** than it (the insert position). The last place is just **before** the first place whose item is **bigger** than it. Both are the same binary search, asking a different yes/no question: \"is `nums[mid] >= x`?\" for the first and \"is `nums[mid] > x`?\" for the second. In each the answers run \"no, no, ..., yes, yes\" down the sorted list, and the search finds where they turn.\n\n**The two loops.** `lo = 0`, `hi = len(nums)` and `while lo < hi`: on a \"yes\" set `hi = mid`, on a \"no\" set `lo = mid + 1`, and the answer is `lo`. They differ in one character, `>=` against `>`. The second one does not use `target + 1`, which only works for whole numbers.\n\n**Is it there?** The first place not smaller can be the end of the list, or hold a bigger item, when the target is not in the list. So the answer is `[-1, -1]` when `first == len(nums)` or `nums[first] != target`.\n\n**Checking it.** The tests compare with a scan that collects every place, for 300 random lists with repeated values and every target from -1 to 8, and use a list of 100,000 items where each value repeats three times, and a list of 100,000 equal values.\n\n**Complexity.** Two searches, O(log n) time and O(1) memory: 34 looks for 100,000 items against 100,000 for a walk. Mistakes to avoid: returning `first` without checking `nums[first] == target`, a loop that stops at any place equal to the target (it finds some place of the range, not its ends), and `target + 1` for values that are not whole numbers."
+}

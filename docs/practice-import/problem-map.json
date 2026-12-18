@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 554,
-    "exists": 206
+    "todo": 549,
+    "exists": 211
   },
   "problems": [
     {
@@ -1565,8 +1565,8 @@
       "companies": [],
       "description": "Find any element not smaller than its neighbours in O(log n).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "find-a-peak-element",
+      "status": "exists"
     },
     {
       "slug": "food-packets-distribution",
@@ -1648,8 +1648,8 @@
       "companies": [],
       "description": "Search for a value in a matrix whose rows are sorted and each row starts after the previous one ends.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "matrix-search",
+      "status": "exists"
     },
     {
       "slug": "painter-s-partition-problem",
@@ -1687,8 +1687,8 @@
       "companies": [],
       "description": "Find the first and last positions of a target in a sorted array.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "search-for-a-range",
+      "status": "exists"
     },
     {
       "slug": "search-in-bitonic-array",
@@ -1713,8 +1713,8 @@
       "companies": [],
       "description": "In a sorted array where every element appears twice except one, find the single element in O(log n).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "single-element-in-sorted-array",
+      "status": "exists"
     },
     {
       "slug": "sorted-insert-position",
@@ -1726,8 +1726,8 @@
       "companies": [],
       "description": "Find the index where a target is, or should be inserted, in a sorted array (binary search).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "sorted-insert-position",
+      "status": "exists"
     },
     {
       "slug": "special-integer",

@@ -1,0 +1,441 @@
+{
+  "title": "Binary Search 1: halving, the first place not smaller, pairs, peaks and matrices",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/05-advanced-dsa-2/01-binary-search-1/README.md",
+  "description": "Binary search of a sorted list in at most floor(log2(n)) + 1 looks; the first place not smaller than a target (the insert position) with hi starting at n; the first and the last place of a value from the first place not smaller and the first place bigger; the single item of a sorted list of pairs by halving on the pair numbers; a peak by comparing the middle with the next item; and a sorted matrix searched as one list of n * m places.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the most looks a binary search of 1,000 sorted items can take?",
+      "options": [
+        {
+          "id": "a",
+          "text": "100"
+        },
+        {
+          "id": "b",
+          "text": "500"
+        },
+        {
+          "id": "c",
+          "text": "10"
+        },
+        {
+          "id": "d",
+          "text": "1,000"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each look halves the range, so the number of looks is floor(log2(1,000)) + 1 = 10. For 100,000 items it is 17, and for a billion 30."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A binary search looks for 56 in [2, 5, 8, 12, 16, 23, 38, 56, 72, 91]. Which places does it look at?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Place 4 (16), then place 7 (56)"
+        },
+        {
+          "id": "b",
+          "text": "Place 0, then place 9"
+        },
+        {
+          "id": "c",
+          "text": "Place 5 (23), then place 7"
+        },
+        {
+          "id": "d",
+          "text": "Places 4, 7 and 9"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "lo = 0, hi = 9, mid = 4: 16 is smaller, so lo = 5. Then mid = 7: 56 is the target. Two looks."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does a binary search need the list to be sorted?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It needs to know the length"
+        },
+        {
+          "id": "b",
+          "text": "It throws away the half it did not look at, which is only right if everything on one side of the middle is at least as big"
+        },
+        {
+          "id": "c",
+          "text": "It compares neighbours"
+        },
+        {
+          "id": "d",
+          "text": "It cannot read an unsorted list"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "On [5, 1, 4, 2, 3] a search for 3 looks at 4, throws away everything to its right, and loses the 3."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What goes wrong if the search sets lo = mid instead of lo = mid + 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The answer is one place too early"
+        },
+        {
+          "id": "b",
+          "text": "The search is faster"
+        },
+        {
+          "id": "c",
+          "text": "Nothing: mid was already ruled out"
+        },
+        {
+          "id": "d",
+          "text": "The range may not shrink, and the loop can never end"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With lo = 0 and hi = 1, mid is 0, so lo = mid leaves lo at 0 and the same range comes round again for ever."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Where would 4 be inserted in [1, 3, 5, 6] to keep it sorted?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Place 1"
+        },
+        {
+          "id": "b",
+          "text": "Place 2"
+        },
+        {
+          "id": "c",
+          "text": "Place 3"
+        },
+        {
+          "id": "d",
+          "text": "Place 4"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The first item not smaller than 4 is the 5, at place 2."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "The search for an insert position starts with hi = len(nums). Why not len(nums) - 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It makes the loop shorter"
+        },
+        {
+          "id": "b",
+          "text": "The last item is already known"
+        },
+        {
+          "id": "c",
+          "text": "The target can belong after every item, so the answer can be the end of the list"
+        },
+        {
+          "id": "d",
+          "text": "mid would be too big"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "For the target 7 in [1, 3, 5, 6] the answer is 4, one past the last place; a search with hi = 3 can only return 3."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the insert position of 2 in [2, 2, 2, 2]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Place 4"
+        },
+        {
+          "id": "b",
+          "text": "Place 2"
+        },
+        {
+          "id": "c",
+          "text": "Place 3"
+        },
+        {
+          "id": "d",
+          "text": "Place 0, the first of the equal items"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "An item equal to the target counts as not smaller, so the answer is the first place whose item is not smaller: place 0."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How many times does 8 occur in [5, 7, 7, 8, 8, 8, 10], by the first place not smaller and the first place bigger?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3: the places are 3 to 5"
+        },
+        {
+          "id": "b",
+          "text": "2: places 3 to 4"
+        },
+        {
+          "id": "c",
+          "text": "4: places 3 to 6"
+        },
+        {
+          "id": "d",
+          "text": "1: place 3"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The first place not smaller than 8 is 3 and the first place bigger than 8 is 6, so the range is places 3 to 5 and the count is 6 - 3 = 3."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How is the last place of a value found?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is the first place not smaller than the value plus one"
+        },
+        {
+          "id": "b",
+          "text": "It is just before the first place whose item is bigger than the value"
+        },
+        {
+          "id": "c",
+          "text": "It is the place the plain search finds"
+        },
+        {
+          "id": "d",
+          "text": "It is the last place of the list"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Everything from the first bigger item on is bigger, so the item before it is the last one that is not bigger: the last place of the value, if the value is there."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does the lecture not use target + 1 for the end of the range?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is slower"
+        },
+        {
+          "id": "b",
+          "text": "It can be negative"
+        },
+        {
+          "id": "c",
+          "text": "It only works for whole numbers: the next value after 1.5 or after \"bee\" is not x + 1"
+        },
+        {
+          "id": "d",
+          "text": "It changes the list"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The same loop with > in place of >= asks the question directly and works for anything that can be compared."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do the two halvings of Search for a Range differ?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One character: >= for the first place, > for the second"
+        },
+        {
+          "id": "b",
+          "text": "The first goes left and the second goes right"
+        },
+        {
+          "id": "c",
+          "text": "The second uses a sorted copy"
+        },
+        {
+          "id": "d",
+          "text": "They start from different ends"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both have lo = 0, hi = n and while lo < hi, with hi = mid on a yes; only the test differs."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In [1, 1, 2, 3, 3, 4, 4, 8, 8] the search for the single item looks at pair 2, the places 4 and 5, which hold 3 and 4. What does that tell it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They differ, so the single item is after this pair"
+        },
+        {
+          "id": "b",
+          "text": "They match, so the single item is before"
+        },
+        {
+          "id": "c",
+          "text": "They differ, so the single item is in this pair or before it"
+        },
+        {
+          "id": "d",
+          "text": "The 3 is the single item"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Before the single item the pairs start on even places and match; at or after it they are shifted by one and do not. So hi = 2."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why do the pairs of a sorted list stop matching after the single item?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The values get bigger"
+        },
+        {
+          "id": "b",
+          "text": "Everything after it is shifted by one place, so a pair that starts on an even place holds the end of one value and the start of the next"
+        },
+        {
+          "id": "c",
+          "text": "The list is no longer sorted"
+        },
+        {
+          "id": "d",
+          "text": "The single item is counted twice"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In [1, 1, 2, 3, 3, ...] the places 2 and 3 hold 2 and 3, and the places 4 and 5 hold 3 and 4: no pair matches any more."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the peak search, a[mid] is smaller than a[mid + 1]. Where is a peak?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At mid"
+        },
+        {
+          "id": "b",
+          "text": "To the left of mid"
+        },
+        {
+          "id": "c",
+          "text": "There may be none"
+        },
+        {
+          "id": "d",
+          "text": "To the right of mid: the list climbs there, so it keeps climbing to the end or stops at a peak"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "So lo = mid + 1. If a[mid] is not smaller than the next item, a peak is at mid or to its left, and hi = mid."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A sorted matrix has 4 rows of 5 numbers, and each row starts after the last number of the row before. Which cell is the place 13 of its one-line list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Row 3, column 2"
+        },
+        {
+          "id": "b",
+          "text": "Row 2, column 3"
+        },
+        {
+          "id": "c",
+          "text": "Row 2, column 2"
+        },
+        {
+          "id": "d",
+          "text": "Row 13, column 0"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "m = 5 columns, so row 13 // 5 = 2 and column 13 % 5 = 3."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When is a matrix with sorted rows NOT one sorted list, so the search over n * m places is wrong?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When it is a square"
+        },
+        {
+          "id": "b",
+          "text": "When it has one row"
+        },
+        {
+          "id": "c",
+          "text": "When a row does not have to start after the last number of the row before, as in a matrix sorted along its rows and its columns"
+        },
+        {
+          "id": "d",
+          "text": "When the numbers are negative"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "In [[1, 5], [2, 6]] the rows and the columns are sorted but the one-line list 1, 5, 2, 6 is not: that matrix is searched from a corner in O(n + m)."
+    }
+  ]
+}

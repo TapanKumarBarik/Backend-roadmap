@@ -1,0 +1,46 @@
+{
+  "title": "Single Element in Sorted Array",
+  "topic": "binary-search-and-sorting",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/01-binary-search-1/README.md",
+  "description": "Find the one value that stands once in a sorted list where every other value stands twice, in O(log n), by halving on the pairs: they match before the single item and are shifted by one after it.",
+  "related": [
+    {
+      "slug": "single-number",
+      "why": "The same task for a list that is not sorted, solved with XOR in O(n)."
+    },
+    {
+      "slug": "binary-search",
+      "why": "The same halving, on a yes/no question about a pair instead of a comparison with a target."
+    },
+    {
+      "slug": "find-minimum-in-rotated-sorted-array",
+      "why": "Another sorted list with a hidden turning point that halving finds."
+    }
+  ],
+  "statement": "Write `single_element(nums)`. `nums` is sorted in **increasing** order and every value occurs **twice**, except one value that occurs **once**. Return that value.\n\n- `1 <= len(nums) <= 10**5`, and `len(nums)` is odd. Each value is between `-10**9` and `10**9`.\n- Do not change `nums`.\n- XOR-ing every item or walking the pairs takes up to 50,000 steps. Aim for O(log n), using that the list is sorted.\n\n**Examples**\n\n```python\nsingle_element([1, 1, 2, 3, 3, 4, 4, 8, 8])\n# 2\nsingle_element([3, 3, 7, 7, 10, 11, 11])\n# 10\nsingle_element([5])\n# 5\n```",
+  "starter": "def single_element(nums):\n    \"\"\"The value that occurs once.\"\"\"\n    ...\n",
+  "tests": [
+    "assert single_element([1, 1, 2, 3, 3, 4, 4, 8, 8]) == 2",
+    "assert single_element([3, 3, 7, 7, 10, 11, 11]) == 10",
+    "assert single_element([5]) == 5",
+    "assert single_element([1, 2, 2]) == 1, \"the single item first\"",
+    "assert single_element([1, 1, 2]) == 2, \"the single item last\"",
+    "assert single_element([1, 1, 2, 2, 3]) == 3",
+    "assert single_element([4, 5, 5, 6, 6]) == 4",
+    "assert single_element([-9, -9, -3, 0, 0]) == -3, \"negative values\"",
+    "assert single_element([-10**9, 10**9, 10**9]) == -10**9",
+    "def slow(nums):\n    for v in set(nums):\n        if nums.count(v) == 1:\n            return v\nfor count in range(1, 9):\n    for at in range(count):\n        values = []\n        for k in range(count):\n            values += [10 * k - 25] if k == at else [10 * k - 25, 10 * k - 25]\n        assert single_element(values) == 10 * at - 25, f\"{values}\"\nseed = 11\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    count = 1 + seed % 8\n    distinct = []\n    while len(distinct) < count:\n        seed = (seed * 75 + 74) % 65537\n        if seed % 40 not in distinct:\n            distinct.append(seed % 40)\n    distinct.sort()\n    seed = (seed * 75 + 74) % 65537\n    at = seed % count\n    values = []\n    for k, v in enumerate(distinct):\n        values += [v] if k == at else [v, v]\n    assert single_element(values) == slow(values), f\"{values}\"\nbig = []\nfor v in range(50000):\n    big += [v] if v == 35000 else [v, v]",
+    "assert len(big) == 99999",
+    "assert single_element(big) == 35000",
+    "assert single_element([v for v in range(1, 50000) for _ in (0, 1)] + [50000]) == 50000, \"last of 99,999\"",
+    "assert single_element([0] + [v for v in range(1, 50000) for _ in (0, 1)]) == 0, \"first of 99,999\""
+  ],
+  "hints": [
+    "In `[1, 1, 2, 3, 3, 4, 4, 8, 8]` look at the pairs of places (0, 1), (2, 3), (4, 5), ... Which pairs hold two equal values? What changes after the 2?",
+    "Before the single item, the pair that starts at an even place matches. After it, the pairs that start at an even place do not. So \"does the pair match?\" is a yes/no question that turns once. Which half do you keep after a match?",
+    "Halve on the pair numbers `lo = 0` to `hi = (len(nums) - 1) // 2`. If `nums[2 * mid] == nums[2 * mid + 1]` set `lo = mid + 1`, otherwise `hi = mid`. Return `nums[2 * lo]`."
+  ],
+  "solution": "def single_element(nums):\n    lo, hi = 0, (len(nums) - 1) // 2\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if nums[2 * mid] == nums[2 * mid + 1]:\n            lo = mid + 1\n        else:\n            hi = mid\n    return nums[2 * lo]\n",
+  "explanation": "**The idea.** Look at the **pairs** of places: pair `k` is the places `2k` and `2k + 1`. **Before** the single item every pair starts on an even place and holds two equal values. **At or after** the single item everything is shifted by one place, so the pair at `2k, 2k + 1` holds the second item of one value and the first item of the next, which differ (the list is sorted and the values are different). So \"does pair `k` match?\" answers yes, yes, ..., no, no, ..., and the single item is where the answers turn. The last pair is the last place on its own, and it counts as \"no\".\n\n**The loop.** `lo = 0` and `hi = (len(nums) - 1) // 2`, the number of the last pair, and `while lo < hi`. Look at pair `mid`: if it matches the single item is **after** it, so `lo = mid + 1`; if it does not, the single item is in this pair or before it, so `hi = mid`. The answer is `nums[2 * lo]`. Since `mid < hi`, the place `2 * mid + 1` is always a real place.\n\n**Why not halve on places?** A search on the place `mid` has to look at its partner, which is `mid + 1` or `mid - 1` depending on the parity of `mid`: that is where the mistakes are. Halving on the pair number removes the parity.\n\n**Checking it.** The tests try every position of the single item in lists of 1 to 8 values, compare with a count for 300 random lists, and use lists of 99,999 items with the single item in the middle, at the start and at the end.\n\n**Complexity.** O(log n) time and O(1) memory: 16 looks for 99,999 items, against 35,001 for walking the pairs to the single item at place 70,000. Mistakes to avoid: comparing with the wrong partner, returning the second item of the pair, and a `hi` that cannot reach the last pair (then a single item at the end is never found)."
+}

@@ -17849,6 +17849,447 @@
     }
    ]
   },
+  "binary-search-1-halving-the-first-place-not-smaller-pairs-peaks-and-matrices": {
+   "title": "Binary Search 1: halving, the first place not smaller, pairs, peaks and matrices",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/05-advanced-dsa-2/01-binary-search-1/README.md",
+   "description": "Binary search of a sorted list in at most floor(log2(n)) + 1 looks; the first place not smaller than a target (the insert position) with hi starting at n; the first and the last place of a value from the first place not smaller and the first place bigger; the single item of a sorted list of pairs by halving on the pair numbers; a peak by comparing the middle with the next item; and a sorted matrix searched as one list of n * m places.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is the most looks a binary search of 1,000 sorted items can take?",
+     "options": [
+      {
+       "id": "a",
+       "text": "100"
+      },
+      {
+       "id": "b",
+       "text": "500"
+      },
+      {
+       "id": "c",
+       "text": "10"
+      },
+      {
+       "id": "d",
+       "text": "1,000"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Each look halves the range, so the number of looks is floor(log2(1,000)) + 1 = 10. For 100,000 items it is 17, and for a billion 30."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "A binary search looks for 56 in [2, 5, 8, 12, 16, 23, 38, 56, 72, 91]. Which places does it look at?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Place 4 (16), then place 7 (56)"
+      },
+      {
+       "id": "b",
+       "text": "Place 0, then place 9"
+      },
+      {
+       "id": "c",
+       "text": "Place 5 (23), then place 7"
+      },
+      {
+       "id": "d",
+       "text": "Places 4, 7 and 9"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "lo = 0, hi = 9, mid = 4: 16 is smaller, so lo = 5. Then mid = 7: 56 is the target. Two looks."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why does a binary search need the list to be sorted?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It needs to know the length"
+      },
+      {
+       "id": "b",
+       "text": "It throws away the half it did not look at, which is only right if everything on one side of the middle is at least as big"
+      },
+      {
+       "id": "c",
+       "text": "It compares neighbours"
+      },
+      {
+       "id": "d",
+       "text": "It cannot read an unsorted list"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "On [5, 1, 4, 2, 3] a search for 3 looks at 4, throws away everything to its right, and loses the 3."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What goes wrong if the search sets lo = mid instead of lo = mid + 1?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The answer is one place too early"
+      },
+      {
+       "id": "b",
+       "text": "The search is faster"
+      },
+      {
+       "id": "c",
+       "text": "Nothing: mid was already ruled out"
+      },
+      {
+       "id": "d",
+       "text": "The range may not shrink, and the loop can never end"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "With lo = 0 and hi = 1, mid is 0, so lo = mid leaves lo at 0 and the same range comes round again for ever."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Where would 4 be inserted in [1, 3, 5, 6] to keep it sorted?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Place 1"
+      },
+      {
+       "id": "b",
+       "text": "Place 2"
+      },
+      {
+       "id": "c",
+       "text": "Place 3"
+      },
+      {
+       "id": "d",
+       "text": "Place 4"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The first item not smaller than 4 is the 5, at place 2."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "The search for an insert position starts with hi = len(nums). Why not len(nums) - 1?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It makes the loop shorter"
+      },
+      {
+       "id": "b",
+       "text": "The last item is already known"
+      },
+      {
+       "id": "c",
+       "text": "The target can belong after every item, so the answer can be the end of the list"
+      },
+      {
+       "id": "d",
+       "text": "mid would be too big"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "For the target 7 in [1, 3, 5, 6] the answer is 4, one past the last place; a search with hi = 3 can only return 3."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is the insert position of 2 in [2, 2, 2, 2]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Place 4"
+      },
+      {
+       "id": "b",
+       "text": "Place 2"
+      },
+      {
+       "id": "c",
+       "text": "Place 3"
+      },
+      {
+       "id": "d",
+       "text": "Place 0, the first of the equal items"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "An item equal to the target counts as not smaller, so the answer is the first place whose item is not smaller: place 0."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How many times does 8 occur in [5, 7, 7, 8, 8, 8, 10], by the first place not smaller and the first place bigger?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3: the places are 3 to 5"
+      },
+      {
+       "id": "b",
+       "text": "2: places 3 to 4"
+      },
+      {
+       "id": "c",
+       "text": "4: places 3 to 6"
+      },
+      {
+       "id": "d",
+       "text": "1: place 3"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The first place not smaller than 8 is 3 and the first place bigger than 8 is 6, so the range is places 3 to 5 and the count is 6 - 3 = 3."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "How is the last place of a value found?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is the first place not smaller than the value plus one"
+      },
+      {
+       "id": "b",
+       "text": "It is just before the first place whose item is bigger than the value"
+      },
+      {
+       "id": "c",
+       "text": "It is the place the plain search finds"
+      },
+      {
+       "id": "d",
+       "text": "It is the last place of the list"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Everything from the first bigger item on is bigger, so the item before it is the last one that is not bigger: the last place of the value, if the value is there."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Why does the lecture not use target + 1 for the end of the range?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is slower"
+      },
+      {
+       "id": "b",
+       "text": "It can be negative"
+      },
+      {
+       "id": "c",
+       "text": "It only works for whole numbers: the next value after 1.5 or after \"bee\" is not x + 1"
+      },
+      {
+       "id": "d",
+       "text": "It changes the list"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The same loop with > in place of >= asks the question directly and works for anything that can be compared."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "How do the two halvings of Search for a Range differ?",
+     "options": [
+      {
+       "id": "a",
+       "text": "One character: >= for the first place, > for the second"
+      },
+      {
+       "id": "b",
+       "text": "The first goes left and the second goes right"
+      },
+      {
+       "id": "c",
+       "text": "The second uses a sorted copy"
+      },
+      {
+       "id": "d",
+       "text": "They start from different ends"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Both have lo = 0, hi = n and while lo < hi, with hi = mid on a yes; only the test differs."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "In [1, 1, 2, 3, 3, 4, 4, 8, 8] the search for the single item looks at pair 2, the places 4 and 5, which hold 3 and 4. What does that tell it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They differ, so the single item is after this pair"
+      },
+      {
+       "id": "b",
+       "text": "They match, so the single item is before"
+      },
+      {
+       "id": "c",
+       "text": "They differ, so the single item is in this pair or before it"
+      },
+      {
+       "id": "d",
+       "text": "The 3 is the single item"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Before the single item the pairs start on even places and match; at or after it they are shifted by one and do not. So hi = 2."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why do the pairs of a sorted list stop matching after the single item?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The values get bigger"
+      },
+      {
+       "id": "b",
+       "text": "Everything after it is shifted by one place, so a pair that starts on an even place holds the end of one value and the start of the next"
+      },
+      {
+       "id": "c",
+       "text": "The list is no longer sorted"
+      },
+      {
+       "id": "d",
+       "text": "The single item is counted twice"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "In [1, 1, 2, 3, 3, ...] the places 2 and 3 hold 2 and 3, and the places 4 and 5 hold 3 and 4: no pair matches any more."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "In the peak search, a[mid] is smaller than a[mid + 1]. Where is a peak?",
+     "options": [
+      {
+       "id": "a",
+       "text": "At mid"
+      },
+      {
+       "id": "b",
+       "text": "To the left of mid"
+      },
+      {
+       "id": "c",
+       "text": "There may be none"
+      },
+      {
+       "id": "d",
+       "text": "To the right of mid: the list climbs there, so it keeps climbing to the end or stops at a peak"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "So lo = mid + 1. If a[mid] is not smaller than the next item, a peak is at mid or to its left, and hi = mid."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "A sorted matrix has 4 rows of 5 numbers, and each row starts after the last number of the row before. Which cell is the place 13 of its one-line list?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Row 3, column 2"
+      },
+      {
+       "id": "b",
+       "text": "Row 2, column 3"
+      },
+      {
+       "id": "c",
+       "text": "Row 2, column 2"
+      },
+      {
+       "id": "d",
+       "text": "Row 13, column 0"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "m = 5 columns, so row 13 // 5 = 2 and column 13 % 5 = 3."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "When is a matrix with sorted rows NOT one sorted list, so the search over n * m places is wrong?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When it is a square"
+      },
+      {
+       "id": "b",
+       "text": "When it has one row"
+      },
+      {
+       "id": "c",
+       "text": "When a row does not have to start after the last number of the row before, as in a matrix sorted along its rows and its columns"
+      },
+      {
+       "id": "d",
+       "text": "When the numbers are negative"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "In [[1, 5], [2, 6]] the rows and the columns are sorted but the one-line list 1, 5, 2, 6 is not: that matrix is searched from a corner in O(n + m)."
+    }
+   ]
+  },
   "bit-tricks-and-xor-problems": {
    "title": "Bit tricks and XOR problems",
    "topic": "algorithms",
@@ -179590,6 +180031,44 @@
    "solution": "def fast_power(x, n):\n    if n < 0:\n        x, n = 1 / x, -n               # x ** -n is (1 / x) ** n\n    result = 1\n    while n:\n        if n & 1:                      # this bit of the exponent is 1: multiply in the matching power of x\n            result *= x\n        x *= x                         # x, x**2, x**4, x**8, ...\n        n >>= 1\n    return result\n",
    "explanation": "**The idea.** Squaring doubles an exponent in a single multiplication: from `x` you get `x²`, then `x⁴`, then `x⁸`. Any exponent is a sum of powers of two (its binary digits), so `x¹³ = x⁸ · x⁴ · x¹` (13 is `1101` in binary). Walk the bits of `n` from the lowest: keep squaring `x`, and whenever the current bit is 1, multiply the current square into the result. That is about `log₂ n` squarings and at most as many extra multiplications, so `n = 2**31` needs around 60 multiplications instead of two billion.\n\n**Negative exponents.** `x ** -n` is `1 / x ** n`, so switch to `1 / x` and `-n` first (or divide at the end). `n == 0` skips the loop and gives 1 for every `x`, as it should.\n\n**Why the tests use a tolerance.** Every floating-point multiplication rounds, and squaring doubles whatever relative error `x` already has, so after 31 squarings the last digits of the result no longer match what `x ** n` gives. The error is tiny, but exact `==` would be wrong. Integers do not have this problem: `fast_power(3, 40)` is exact.\n\n**Recursive form.** `half = fast_power(x, n // 2)`, then `half * half`, times `x` if `n` is odd. Its depth is only `log₂ n`, but negative `n` needs care: `-5 // 2` is `-3` in Python, so handle the sign before recursing.\n\n**Follow-up.** Modular exponentiation: the same loop with `% m` after every multiplication computes `x**n % m` without huge numbers; it is the heart of RSA and of many hash functions. (Python's own `pow(x, n, m)` does it.)"
   },
+  "find-a-peak-element": {
+   "title": "Find a peak element",
+   "topic": "binary-search-and-sorting",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/01-binary-search-1/README.md",
+   "description": "Find any place of a list whose item is not smaller than its neighbours, in O(log n): compare the middle item with the next one and keep the half that must hold a peak.",
+   "related": [
+    {
+     "slug": "binary-search",
+     "why": "Another halving, here without a sorted list: the comparison decides which half holds the answer."
+    },
+    {
+     "slug": "find-minimum-in-rotated-sorted-array",
+     "why": "Another search for a turning point in a list that is not sorted from end to end."
+    },
+    {
+     "slug": "trapping-rain-water",
+     "why": "Another problem about the peaks and valleys of a list."
+    }
+   ],
+   "statement": "Write `find_a_peak(nums)`. A **peak** is an item that is **not smaller** than the item on each side of it (the first item has only a right neighbour and the last only a left one). Return the place of **any** peak, counted from 0. `nums` is not sorted. Every list has a peak, for example its biggest item.\n\n- `1 <= len(nums) <= 10**5` and each value is between `-10**9` and `10**9`. Neighbours can be equal.\n- Do not change `nums`.\n- Checking every place takes up to 100,000 looks. Aim for O(log n).\n- The tests accept **any** peak: a list can have several.\n\n**Examples**\n\n```python\nfind_a_peak([1, 3, 20, 4, 1, 0])\n# 2\nfind_a_peak([1, 2, 3, 4, 5])\n# 4\nfind_a_peak([5, 4, 3])\n# 0\n```",
+   "starter": "def find_a_peak(nums):\n    \"\"\"The place of any item not smaller than its neighbours.\"\"\"\n    ...\n",
+   "tests": [
+    "def is_peak(nums, i):\n    left = i == 0 or nums[i - 1] <= nums[i]\n    right = i == len(nums) - 1 or nums[i + 1] <= nums[i]\n    return left and right\ndef ok(nums):\n    i = find_a_peak(nums)\n    assert isinstance(i, int) and 0 <= i < len(nums), f\"{nums}: place {i} is not in the list\"\n    assert is_peak(nums, i), f\"{nums}: place {i} is not a peak\"",
+    "assert find_a_peak([1, 3, 20, 4, 1, 0]) == 2, \"the only peak\"",
+    "assert find_a_peak([1, 2, 3, 4, 5]) == 4, \"the only peak is the last place\"",
+    "assert find_a_peak([5, 4, 3]) == 0, \"the only peak is the first place\"",
+    "assert find_a_peak([7]) == 0",
+    "ok([2, 6, 3, 8, 1])\nok([2, 2, 2])\nok([1, 1, 2, 2, 1, 1])\nok([3, 1])\nok([1, 3])\nok([1, 2, 1, 2, 1, 2, 1])\nok([5, 5, 5, 5, 5, 5, 6])\nok([-10**9, 10**9, -10**9])\nfor length in range(1, 9):\n    for code in range(3**length):\n        values = []\n        for _ in range(length):\n            values.append(code % 3)\n            code //= 3\n        ok(values)\nseed = 13\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    values = []\n    for _ in range(1 + seed % 30):\n        seed = (seed * 75 + 74) % 65537\n        values.append(seed % 6)\n    ok(values)\nn = 100000\nok(list(range(n)))\nok(list(range(n, 0, -1)))\nok([min(k, n - k) for k in range(n)])\nok([abs(k - 70000) for k in range(n)])\nok([7] * n)\nok([(k * 7919) % 10007 for k in range(n)])"
+   ],
+   "hints": [
+    "Which items of `[2, 6, 3, 8, 1]` are peaks? If the list is not sorted, what does a comparison between two neighbours tell you about where a peak must be?",
+    "If `nums[mid] < nums[mid + 1]`, the list climbs there. Follow it to the right: where can it end? What if `nums[mid] >= nums[mid + 1]`?",
+    "Use `lo = 0`, `hi = len(nums) - 1` and `while lo < hi`. When `nums[mid] < nums[mid + 1]` set `lo = mid + 1`, otherwise `hi = mid`. Return `lo`."
+   ],
+   "solution": "def find_a_peak(nums):\n    lo, hi = 0, len(nums) - 1\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if nums[mid] < nums[mid + 1]:\n            lo = mid + 1\n        else:\n            hi = mid\n    return lo\n",
+   "explanation": "**The idea.** Look at the middle item and the one **after** it. If the middle is **smaller**, the list is climbing there. Walk to the right: it either keeps climbing to the end of the list (the last item is a peak) or stops climbing somewhere (that place is a peak). So a peak is to the right, and `lo = mid + 1`. If the middle is **not smaller** than the next, the middle is not below its right side, so a peak is at the middle or to its left, and `hi = mid`.\n\n**Why it is right.** Keep the range so that the item just before `lo` is smaller than `nums[lo]` (or `lo` is 0) and the item just after `hi` is not bigger than `nums[hi]` (or `hi` is the last place). Then the biggest item of `[lo, hi]` is a peak of the whole list, so the range always holds one. Both updates keep this true. The loop ends with `lo == hi`, one place, which therefore is a peak. The list does not have to be sorted: halving needs a comparison that tells which half **must** hold an answer.\n\n**Checking it.** The tests check that the returned place is a peak, not that it is a particular one: they try every list of up to 8 values from 0 to 2 (9,840 lists in all), 300 random lists with repeated values, and lists of 100,000 values that climb, fall, rise and fall, form a valley or a plateau.\n\n**Complexity.** O(log n) time and O(1) memory: 16 looks for 100,000 items, against 100,000 for a walk that ends at the last place. Mistakes to avoid: comparing with `nums[mid - 1]` and `nums[mid + 1]` in one test (`mid + 1` can be past the end), `hi = mid - 1` (the middle can be the peak), and expecting the same peak as a scan."
+  },
   "find-all-anagrams": {
    "title": "Find All Anagrams in a String",
    "topic": "strings-and-parsing",
@@ -190222,6 +190701,64 @@
    "solution": "def scale_matrix(M, k):\n    return [[k * x for x in row] for row in M]   # new rows, M untouched\n",
    "explanation": "**The idea.** Multiplying a matrix by a number (a **scalar**) multiplies every cell by it. Walk the rows and, for each, build a new row of scaled values; the shape stays the same.\n\n**Complexity.** O(n × m) time and space.\n\n**Where it is used.** Changing units (prices in cents to prices in rupees, metres to centimetres), adjusting the brightness of an image, and the learning-rate step of training a model, which scales a whole matrix of gradients by one small number.\n\n**Mistakes to avoid.** Scaling `M` in place, which changes data the caller may still need. Returning `M` itself, or rows of `M`, instead of new lists. Building the answer with `[[0] * m] * n`."
   },
+  "matrix-search": {
+   "title": "Matrix Search",
+   "topic": "binary-search-and-sorting",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/01-binary-search-1/README.md",
+   "description": "Say whether a target is in a matrix whose rows are sorted and each row starts after the last number of the row before: read row by row it is one sorted list, so one binary search over n * m places does it.",
+   "related": [
+    {
+     "slug": "search-row-and-column-sorted-matrix",
+     "why": "The matrix whose rows and columns are sorted but which is not one sorted list: a different search."
+    },
+    {
+     "slug": "binary-search",
+     "why": "The same halving, with the place k read as a row and a column."
+    },
+    {
+     "slug": "matrix-transpose",
+     "why": "Another problem about turning places of a matrix into rows and columns."
+    }
+   ],
+   "statement": "Write `matrix_search(matrix, target)`. `matrix` has `n` rows of `m` numbers each. Every row is sorted in **increasing** order, and the first number of each row is **bigger** than the last number of the row before it. Return `True` if `target` is in the matrix and `False` if not.\n\n- `1 <= n, m` and `n * m <= 10**6`. Each number, and `target`, is between `-10**9` and `10**9`.\n- Do not change `matrix`.\n- Looking at every cell takes up to 1,000,000 looks. Aim for O(log(n * m)).\n\n**Examples**\n\n```python\ngrid = [[1, 3, 5, 7],\n        [10, 11, 16, 20],\n        [23, 30, 34, 60]]\nmatrix_search(grid, 3)    # True\nmatrix_search(grid, 13)   # False\n```",
+   "starter": "def matrix_search(matrix, target):\n    \"\"\"True if target is in the matrix.\"\"\"\n    ...\n",
+   "tests": [
+    "grid = [[1, 3, 5, 7], [10, 11, 16, 20], [23, 30, 34, 60]]",
+    "assert matrix_search(grid, 3)",
+    "assert not matrix_search(grid, 13)",
+    "assert matrix_search(grid, 60), \"the last cell\"",
+    "assert matrix_search(grid, 1), \"the first cell\"",
+    "assert not matrix_search(grid, 0), \"below everything\"",
+    "assert not matrix_search(grid, 61), \"above everything\"",
+    "assert matrix_search(grid, 10), \"the first cell of a row\"",
+    "assert matrix_search(grid, 20), \"the last cell of a row\"",
+    "assert not matrix_search(grid, 8), \"between two rows\"",
+    "assert matrix_search([[5]], 5)",
+    "assert not matrix_search([[5]], 4)",
+    "assert matrix_search([[1, 2, 3, 4, 5]], 4), \"a single row\"",
+    "assert not matrix_search([[1, 2, 3, 4, 5]], 6)",
+    "assert matrix_search([[1], [3], [5], [7]], 5), \"a single column\"",
+    "assert not matrix_search([[1], [3], [5], [7]], 4)",
+    "assert matrix_search([[-10**9, 0], [1, 10**9]], 10**9)",
+    "def slow(matrix, target):\n    return any(x == target for row in matrix for x in row)\nseed = 15\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    n, m = 1 + seed % 4, 1 + seed // 7 % 5\n    flat = []\n    while len(flat) < n * m:\n        seed = (seed * 75 + 74) % 65537\n        if seed % 60 not in flat:\n            flat.append(seed % 60)\n    flat.sort()\n    rows = [flat[r * m:(r + 1) * m] for r in range(n)]\n    for target in range(-1, 61):\n        assert bool(matrix_search(rows, target)) == slow(rows, target), f\"{rows}, {target}\"\nwide = [[3 * (r * 400 + c) for c in range(400)] for r in range(300)]",
+    "assert matrix_search(wide, 0)",
+    "assert matrix_search(wide, 3 * 299 * 400 + 3 * 399), \"the last cell of 120,000\"",
+    "assert matrix_search(wide, 3 * (150 * 400 + 200))",
+    "assert not matrix_search(wide, 1)",
+    "assert not matrix_search(wide, 3 * (150 * 400 + 200) + 1)",
+    "tall = [[2 * (r * 3 + c) for c in range(3)] for r in range(40000)]",
+    "assert matrix_search(tall, 2 * (39999 * 3 + 2))",
+    "assert not matrix_search(tall, 2 * (20000 * 3 + 1) + 1)"
+   ],
+   "hints": [
+    "Write the numbers of `[[1, 3, 5, 7], [10, 11, 16, 20], [23, 30, 34, 60]]` on one line, row after row. What do you see?",
+    "It is one sorted list of `n * m` numbers. If you number its places 0, 1, 2, ..., which row and which column is the place `k`? (Use `m`, the number of columns.)",
+    "Do the plain binary search with `lo = 0`, `hi = n * m - 1`, and read `matrix[mid // m][mid % m]` for the middle place."
+   ],
+   "solution": "def matrix_search(matrix, target):\n    n, m = len(matrix), len(matrix[0])\n    lo, hi = 0, n * m - 1\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        x = matrix[mid // m][mid % m]\n        if x == target:\n            return True\n        if x < target:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return False\n",
+   "explanation": "**The idea.** The condition of the problem says that each row starts after the last number of the row before. So read row after row, the `n * m` numbers form **one sorted list**. Search that list by halving, without building it: the place `k` of the list is row `k // m` and column `k % m`, where `m` is the number of columns.\n\n**The loop.** `lo = 0`, `hi = n * m - 1` and `while lo <= hi`, the plain binary search of the lecture. Look at the cell of place `mid`: equal to the target means found, smaller means the target is after it (`lo = mid + 1`), bigger means before it (`hi = mid - 1`).\n\n**Another way.** Halve over the rows by their first number to find the only row that can hold the target, then halve inside it: log2(n) + log2(m) looks, the same as log2(n * m). The single search is shorter to write and has one loop to get right.\n\n**When it does not apply.** If only the rows and the columns are sorted (a row does not have to start after the row before), the matrix is **not** one sorted list, and this search is wrong. That matrix is the one of \"Search in a Row-wise and Column-wise Sorted Matrix\", searched from a corner in O(n + m).\n\n**Checking it.** The tests compare with a scan of every cell for 300 random matrices of up to 4 by 5 and every number from -1 to 60, and use a matrix of 300 rows by 400 columns and one of 40,000 rows by 3 columns.\n\n**Complexity.** O(log(n * m)) time and O(1) memory: 20 looks for a matrix of a million cells. Mistakes to avoid: using the number of rows for `m`, swapping the row and the column, stopping at `lo < hi` (a matrix of one cell is never looked at), and copying the matrix into one list (that costs `n * m`)."
+  },
   "matrix-subtraction": {
    "title": "Matrix Subtraction",
    "topic": "arrays-and-hashing",
@@ -197493,6 +198030,57 @@
    "solution": "import math\n\n\ndef _softmax(scores):\n    biggest = max(scores)\n    exps = [math.exp(s - biggest) for s in scores]\n    total = sum(exps)\n    return [e / total for e in exps]\n\n\ndef attention(Q, K, V, causal=False):\n    if causal and len(Q) != len(K):\n        raise ValueError(\"a causal mask needs as many queries as keys\")\n    scale = math.sqrt(len(Q[0]))\n    output, weights = [], []\n    for i, query in enumerate(Q):\n        scores = [sum(q * k for q, k in zip(query, key)) / scale for key in K]\n        limit = i + 1 if causal else len(K)          # a causal query only sees keys 0..i\n        row = _softmax(scores[:limit]) + [0.0] * (len(K) - limit)\n        weights.append(row)\n        output.append([sum(row[j] * V[j][c] for j in range(len(V))) for c in range(len(V[0]))])\n    return output, weights\n",
    "explanation": "**The idea.** A query asks \"what am I looking for?\", each key says \"what do I contain?\", and the dot product is the match score. Softmax turns the scores into weights that sum to 1, and the output is the weighted average of the values. That is the whole mechanism behind a transformer head: `softmax(Q K^T / sqrt(d)) V`.\n\n**Why divide by `sqrt(d)`.** A dot product of two random vectors of length `d` has a spread that grows like `sqrt(d)`. Without the division, long vectors produce huge scores, the softmax saturates (one weight near 1, the rest near 0), and its gradients vanish. The test with `d = 4` and scores of 30 shows the scale at work.\n\n**The causal mask.** When a model is trained to predict the next token, position `i` must not read tokens after it, or it could just copy the answer. Masking is done *before* the softmax (the future keys are excluded, as if their scores were minus infinity) so the visible weights still sum to 1. Setting weights to zero *after* the softmax would leave rows that no longer sum to 1.\n\n**Complexity.** O(n x m x d) for the scores: the cost that makes long contexts expensive.\n\n**Usual mistakes.** Forgetting the scale; masking after the softmax; subtracting no maximum, so large scores overflow `exp`; making the output as wide as `K` instead of `V`."
   },
+  "search-for-a-range": {
+   "title": "Search for a Range",
+   "topic": "binary-search-and-sorting",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/01-binary-search-1/README.md",
+   "description": "Find the first and the last place of a target in a sorted list that may repeat it, in O(log n): the first place not smaller than the target, and the first place bigger.",
+   "related": [
+    {
+     "slug": "sorted-insert-position",
+     "why": "The first place not smaller than the target: the first half of this problem."
+    },
+    {
+     "slug": "binary-search",
+     "why": "Finds some place of the target; here you need its first and its last."
+    },
+    {
+     "slug": "count-multiples-in-range",
+     "why": "Another count that is the difference of two boundaries."
+    }
+   ],
+   "statement": "Write `search_for_a_range(nums, target)`. `nums` is sorted in **increasing** order and can repeat a value. Return `[first, last]`, the first and the last place where `target` stands (places counted from 0). If `target` is not in the list, return `[-1, -1]`.\n\n- `1 <= len(nums) <= 10**5` and each value, and `target`, is between `-10**9` and `10**9`.\n- Do not change `nums`.\n- Walking the whole list takes 100,000 looks. Aim for O(log n): two binary searches.\n\n**Examples**\n\n```python\nsearch_for_a_range([5, 7, 7, 8, 8, 10], 8)\n# [3, 4]\nsearch_for_a_range([5, 7, 7, 8, 8, 10], 6)\n# [-1, -1]\nsearch_for_a_range([5, 7, 7, 8, 8, 10], 5)\n# [0, 0]\n```",
+   "starter": "def search_for_a_range(nums, target):\n    \"\"\"[first, last] place of target, or [-1, -1].\"\"\"\n    ...\n",
+   "tests": [
+    "assert search_for_a_range([5, 7, 7, 8, 8, 10], 8) == [3, 4]",
+    "assert search_for_a_range([5, 7, 7, 8, 8, 10], 6) == [-1, -1]",
+    "assert search_for_a_range([5, 7, 7, 8, 8, 10], 5) == [0, 0]",
+    "assert search_for_a_range([5, 7, 7, 8, 8, 10], 10) == [5, 5]",
+    "assert search_for_a_range([5, 7, 7, 8, 8, 10], 4) == [-1, -1], \"below every item\"",
+    "assert search_for_a_range([5, 7, 7, 8, 8, 10], 11) == [-1, -1], \"above every item\"",
+    "assert search_for_a_range([3], 3) == [0, 0]",
+    "assert search_for_a_range([3], 4) == [-1, -1]",
+    "assert search_for_a_range([2, 2, 2, 2, 2], 2) == [0, 4], \"all equal\"",
+    "assert search_for_a_range([1, 1, 2, 3, 3, 3], 3) == [3, 5], \"a run at the end\"",
+    "assert search_for_a_range([1, 1, 2, 3, 3, 3], 1) == [0, 1], \"a run at the start\"",
+    "assert search_for_a_range([-10**9, 0, 10**9], 0) == [1, 1]",
+    "def slow(nums, target):\n    places = [i for i in range(len(nums)) if nums[i] == target]\n    return [places[0], places[-1]] if places else [-1, -1]\nseed = 7\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    values = []\n    for _ in range(1 + seed % 14):\n        seed = (seed * 75 + 74) % 65537\n        values.append(seed % 8)\n    values.sort()\n    for target in range(-1, 9):\n        assert search_for_a_range(values, target) == slow(values, target), f\"{values}, {target}\"\nbig = [k // 3 for k in range(100000)]",
+    "assert search_for_a_range(big, 500) == [1500, 1502]",
+    "assert search_for_a_range(big, 0) == [0, 2]",
+    "assert search_for_a_range(big, 33333) == [99999, 99999], \"the last value stands once\"",
+    "assert search_for_a_range(big, 33334) == [-1, -1]",
+    "assert search_for_a_range([7] * 100000, 7) == [0, 99999]",
+    "assert search_for_a_range([7] * 100000, 8) == [-1, -1]"
+   ],
+   "hints": [
+    "For `[5, 7, 7, 8, 8, 10]` and the target 8, which item is the first one that is not smaller than 8? Which is the first one that is bigger than 8? What is the answer from those two places?",
+    "Both questions have answers that run \"no, no, ..., yes, yes\" down the list, so each is a binary search for a turning point, like an insert position. How do the two loops differ?",
+    "Write a helper with `lo = 0`, `hi = len(nums)`, `while lo < hi`, and `hi = mid` when the middle answers yes. Use `>=` for the first place and `>` for the second. Return `[-1, -1]` if the first place is the end or does not hold the target."
+   ],
+   "solution": "def search_for_a_range(nums, target):\n    def first_not_smaller(x):\n        lo, hi = 0, len(nums)\n        while lo < hi:\n            mid = (lo + hi) // 2\n            if nums[mid] >= x:\n                hi = mid\n            else:\n                lo = mid + 1\n        return lo\n\n    def first_bigger(x):\n        lo, hi = 0, len(nums)\n        while lo < hi:\n            mid = (lo + hi) // 2\n            if nums[mid] > x:\n                hi = mid\n            else:\n                lo = mid + 1\n        return lo\n\n    first = first_not_smaller(target)\n    if first == len(nums) or nums[first] != target:\n        return [-1, -1]\n    return [first, first_bigger(target) - 1]\n",
+   "explanation": "**The idea.** The first place of the target is the first place whose item is **not smaller** than it (the insert position). The last place is just **before** the first place whose item is **bigger** than it. Both are the same binary search, asking a different yes/no question: \"is `nums[mid] >= x`?\" for the first and \"is `nums[mid] > x`?\" for the second. In each the answers run \"no, no, ..., yes, yes\" down the sorted list, and the search finds where they turn.\n\n**The two loops.** `lo = 0`, `hi = len(nums)` and `while lo < hi`: on a \"yes\" set `hi = mid`, on a \"no\" set `lo = mid + 1`, and the answer is `lo`. They differ in one character, `>=` against `>`. The second one does not use `target + 1`, which only works for whole numbers.\n\n**Is it there?** The first place not smaller can be the end of the list, or hold a bigger item, when the target is not in the list. So the answer is `[-1, -1]` when `first == len(nums)` or `nums[first] != target`.\n\n**Checking it.** The tests compare with a scan that collects every place, for 300 random lists with repeated values and every target from -1 to 8, and use a list of 100,000 items where each value repeats three times, and a list of 100,000 equal values.\n\n**Complexity.** Two searches, O(log n) time and O(1) memory: 34 looks for 100,000 items against 100,000 for a walk. Mistakes to avoid: returning `first` without checking `nums[first] == target`, a loop that stops at any place equal to the target (it finds some place of the range, not its ends), and `target + 1` for values that are not whole numbers."
+  },
   "search-in-rotated-sorted-array": {
    "title": "Search in Rotated Sorted Array",
    "topic": "binary-search-and-sorting",
@@ -199405,6 +199993,52 @@
    "solution": "def reverse_text(text):\n    chars = list(text)\n    left, right = 0, len(chars) - 1\n    while left < right:\n        chars[left], chars[right] = chars[right], chars[left]\n        left += 1\n        right -= 1\n    return \"\".join(chars)\n",
    "explanation": "**The idea.** The first character belongs where the last one is, the second where the second to last is, and so on. Swap the two ends, move both pointers inward, and stop when they meet: n div 2 swaps.\n\n**Why a list.** A Python string cannot be changed, so a swap needs a list of the characters, and `join` turns the list back into a string at the end. Building the answer with `result = c + result` instead would make a new string at every step, each as long as the answer so far: 1 + 2 + … + n characters copied, which for a million characters is about 5 × 10¹¹.\n\n**Complexity.** O(n) time and O(n) extra memory (the list). A language with mutable character arrays does the same loop in place in O(1) extra memory. `text[::-1]` is also O(n) and is the shortest way when a copy is fine.\n\n**Where it is used.** The same swap loop reverses an array, rotates part of a list, and reverses the words of a sentence after reversing the whole of it.\n\n**Mistakes to avoid.** Looping until `left > right`, which swaps the pairs back. Starting `right` at `len(chars)` instead of `len(chars) - 1`. Building the answer one character at a time at the front of a string. Reversing `text` itself: a string cannot be changed."
   },
+  "single-element-in-sorted-array": {
+   "title": "Single Element in Sorted Array",
+   "topic": "binary-search-and-sorting",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/01-binary-search-1/README.md",
+   "description": "Find the one value that stands once in a sorted list where every other value stands twice, in O(log n), by halving on the pairs: they match before the single item and are shifted by one after it.",
+   "related": [
+    {
+     "slug": "single-number",
+     "why": "The same task for a list that is not sorted, solved with XOR in O(n)."
+    },
+    {
+     "slug": "binary-search",
+     "why": "The same halving, on a yes/no question about a pair instead of a comparison with a target."
+    },
+    {
+     "slug": "find-minimum-in-rotated-sorted-array",
+     "why": "Another sorted list with a hidden turning point that halving finds."
+    }
+   ],
+   "statement": "Write `single_element(nums)`. `nums` is sorted in **increasing** order and every value occurs **twice**, except one value that occurs **once**. Return that value.\n\n- `1 <= len(nums) <= 10**5`, and `len(nums)` is odd. Each value is between `-10**9` and `10**9`.\n- Do not change `nums`.\n- XOR-ing every item or walking the pairs takes up to 50,000 steps. Aim for O(log n), using that the list is sorted.\n\n**Examples**\n\n```python\nsingle_element([1, 1, 2, 3, 3, 4, 4, 8, 8])\n# 2\nsingle_element([3, 3, 7, 7, 10, 11, 11])\n# 10\nsingle_element([5])\n# 5\n```",
+   "starter": "def single_element(nums):\n    \"\"\"The value that occurs once.\"\"\"\n    ...\n",
+   "tests": [
+    "assert single_element([1, 1, 2, 3, 3, 4, 4, 8, 8]) == 2",
+    "assert single_element([3, 3, 7, 7, 10, 11, 11]) == 10",
+    "assert single_element([5]) == 5",
+    "assert single_element([1, 2, 2]) == 1, \"the single item first\"",
+    "assert single_element([1, 1, 2]) == 2, \"the single item last\"",
+    "assert single_element([1, 1, 2, 2, 3]) == 3",
+    "assert single_element([4, 5, 5, 6, 6]) == 4",
+    "assert single_element([-9, -9, -3, 0, 0]) == -3, \"negative values\"",
+    "assert single_element([-10**9, 10**9, 10**9]) == -10**9",
+    "def slow(nums):\n    for v in set(nums):\n        if nums.count(v) == 1:\n            return v\nfor count in range(1, 9):\n    for at in range(count):\n        values = []\n        for k in range(count):\n            values += [10 * k - 25] if k == at else [10 * k - 25, 10 * k - 25]\n        assert single_element(values) == 10 * at - 25, f\"{values}\"\nseed = 11\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    count = 1 + seed % 8\n    distinct = []\n    while len(distinct) < count:\n        seed = (seed * 75 + 74) % 65537\n        if seed % 40 not in distinct:\n            distinct.append(seed % 40)\n    distinct.sort()\n    seed = (seed * 75 + 74) % 65537\n    at = seed % count\n    values = []\n    for k, v in enumerate(distinct):\n        values += [v] if k == at else [v, v]\n    assert single_element(values) == slow(values), f\"{values}\"\nbig = []\nfor v in range(50000):\n    big += [v] if v == 35000 else [v, v]",
+    "assert len(big) == 99999",
+    "assert single_element(big) == 35000",
+    "assert single_element([v for v in range(1, 50000) for _ in (0, 1)] + [50000]) == 50000, \"last of 99,999\"",
+    "assert single_element([0] + [v for v in range(1, 50000) for _ in (0, 1)]) == 0, \"first of 99,999\""
+   ],
+   "hints": [
+    "In `[1, 1, 2, 3, 3, 4, 4, 8, 8]` look at the pairs of places (0, 1), (2, 3), (4, 5), ... Which pairs hold two equal values? What changes after the 2?",
+    "Before the single item, the pair that starts at an even place matches. After it, the pairs that start at an even place do not. So \"does the pair match?\" is a yes/no question that turns once. Which half do you keep after a match?",
+    "Halve on the pair numbers `lo = 0` to `hi = (len(nums) - 1) // 2`. If `nums[2 * mid] == nums[2 * mid + 1]` set `lo = mid + 1`, otherwise `hi = mid`. Return `nums[2 * lo]`."
+   ],
+   "solution": "def single_element(nums):\n    lo, hi = 0, (len(nums) - 1) // 2\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if nums[2 * mid] == nums[2 * mid + 1]:\n            lo = mid + 1\n        else:\n            hi = mid\n    return nums[2 * lo]\n",
+   "explanation": "**The idea.** Look at the **pairs** of places: pair `k` is the places `2k` and `2k + 1`. **Before** the single item every pair starts on an even place and holds two equal values. **At or after** the single item everything is shifted by one place, so the pair at `2k, 2k + 1` holds the second item of one value and the first item of the next, which differ (the list is sorted and the values are different). So \"does pair `k` match?\" answers yes, yes, ..., no, no, ..., and the single item is where the answers turn. The last pair is the last place on its own, and it counts as \"no\".\n\n**The loop.** `lo = 0` and `hi = (len(nums) - 1) // 2`, the number of the last pair, and `while lo < hi`. Look at pair `mid`: if it matches the single item is **after** it, so `lo = mid + 1`; if it does not, the single item is in this pair or before it, so `hi = mid`. The answer is `nums[2 * lo]`. Since `mid < hi`, the place `2 * mid + 1` is always a real place.\n\n**Why not halve on places?** A search on the place `mid` has to look at its partner, which is `mid + 1` or `mid - 1` depending on the parity of `mid`: that is where the mistakes are. Halving on the pair number removes the parity.\n\n**Checking it.** The tests try every position of the single item in lists of 1 to 8 values, compare with a count for 300 random lists, and use lists of 99,999 items with the single item in the middle, at the start and at the end.\n\n**Complexity.** O(log n) time and O(1) memory: 16 looks for 99,999 items, against 35,001 for walking the pairs to the single item at place 70,000. Mistakes to avoid: comparing with the wrong partner, returning the second item of the pair, and a `hi` that cannot reach the last pair (then a single item at the end is never found)."
+  },
   "single-number": {
    "title": "Single Number",
    "topic": "math-and-bits",
@@ -199971,6 +200605,56 @@
    ],
    "solution": "def sort_colors(nums):\n    # nums[:low] are 0s, nums[low:i] are 1s, nums[i:high + 1] have not been looked at, nums[high + 1:] are 2s\n    low, i, high = 0, 0, len(nums) - 1\n    while i <= high:\n        if nums[i] == 0:\n            nums[low], nums[i] = nums[i], nums[low]\n            low += 1\n            i += 1\n        elif nums[i] == 2:\n            nums[i], nums[high] = nums[high], nums[i]\n            high -= 1                          # the value swapped in from the right is still unchecked, so i stays\n        else:\n            i += 1\n",
    "explanation": "**The idea (the Dutch national flag).** Split the list into four regions and keep shrinking the unknown one: `nums[:low]` is all 0s, `nums[low:i]` is all 1s, `nums[i:high + 1]` has not been looked at yet, and `nums[high + 1:]` is all 2s. Look at `nums[i]`:\n\n- a `0` belongs at the front: swap it with `nums[low]`, then move `low` and `i` on;\n- a `2` belongs at the back: swap it with `nums[high]` and move `high` down;\n- a `1` is already where it should be: move `i` on.\n\n**The detail that matters.** After a `2` is swapped to the back, the value that arrives at `i` has not been checked, so `i` stays put. After a `0` is swapped forward, the value that arrives at `i` came from the 1s region, so it is safe to move on.\n\n**Complexity.** O(n) time in a single pass and O(1) space. Counting how many of each there are and then overwriting the list is also O(n), but takes two passes.\n\n**Follow-up.** This three-way partition is the heart of quicksort on data with many equal keys."
+  },
+  "sorted-insert-position": {
+   "title": "Sorted Insert Position",
+   "topic": "binary-search-and-sorting",
+   "difficulty": "beginner",
+   "module": "sde-program/05-advanced-dsa-2/01-binary-search-1/README.md",
+   "description": "Find the place where a target is, or where it would be inserted to keep a sorted list sorted: the first place whose item is not smaller than the target, by binary search.",
+   "related": [
+    {
+     "slug": "binary-search",
+     "why": "The same halving, asking \"is it here?\" instead of \"where does it go?\"."
+    },
+    {
+     "slug": "fix-insert-position",
+     "why": "A binary search for an insert position with two off-by-one slips: the same loop, broken."
+    },
+    {
+     "slug": "kth-smallest-element",
+     "why": "Another question about the place of a value in the sorted order."
+    }
+   ],
+   "statement": "Write `sorted_insert_position(nums, target)`. `nums` is sorted in **increasing** order. Return the place where `target` is, or the place where it would be inserted to keep the list sorted. If `target` occurs more than once, return the **first** of its places. If every value is smaller than `target`, the place is `len(nums)`.\n\n- `1 <= len(nums) <= 10**5` and each value, and `target`, is between `-10**9` and `10**9`. Values can repeat.\n- Do not change `nums`.\n- Reading from the left to the first item that is not smaller takes up to 100,000 looks. Aim for O(log n).\n\n**Examples**\n\n```python\nsorted_insert_position([1, 3, 5, 6], 5)   # 2\nsorted_insert_position([1, 3, 5, 6], 2)   # 1\nsorted_insert_position([1, 3, 5, 6], 7)   # 4\nsorted_insert_position([1, 3, 5, 6], 0)   # 0\n```",
+   "starter": "def sorted_insert_position(nums, target):\n    \"\"\"The place of target, or where it would be inserted.\"\"\"\n    ...\n",
+   "tests": [
+    "assert sorted_insert_position([1, 3, 5, 6], 5) == 2",
+    "assert sorted_insert_position([1, 3, 5, 6], 2) == 1",
+    "assert sorted_insert_position([1, 3, 5, 6], 7) == 4",
+    "assert sorted_insert_position([1, 3, 5, 6], 0) == 0",
+    "assert sorted_insert_position([4], 4) == 0",
+    "assert sorted_insert_position([4], 3) == 0",
+    "assert sorted_insert_position([4], 5) == 1, \"after the only item\"",
+    "assert sorted_insert_position([2, 2, 2, 2], 2) == 0, \"the first of equal values\"",
+    "assert sorted_insert_position([1, 2, 2, 2, 3], 2) == 1",
+    "assert sorted_insert_position([1, 2, 2, 2, 3], 3) == 4",
+    "assert sorted_insert_position([-10**9, 0, 10**9], 10**9) == 2",
+    "assert sorted_insert_position([-10**9, 0, 10**9], -10**9) == 0",
+    "def slow(nums, target):\n    for i in range(len(nums)):\n        if nums[i] >= target:\n            return i\n    return len(nums)\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    values = []\n    for _ in range(1 + seed % 14):\n        seed = (seed * 75 + 74) % 65537\n        values.append(seed % 12)\n    values.sort()\n    for target in range(-1, 13):\n        assert sorted_insert_position(values, target) == slow(values, target), f\"{values}, {target}\"\nbig = list(range(0, 200000, 2))",
+    "assert sorted_insert_position(big, 0) == 0",
+    "assert sorted_insert_position(big, 99999) == 50000, \"between two items\"",
+    "assert sorted_insert_position(big, 100000) == 50000",
+    "assert sorted_insert_position(big, 199998) == 99999",
+    "assert sorted_insert_position(big, 199999) == 100000, \"after every item\""
+   ],
+   "hints": [
+    "For `[1, 3, 5, 6]` and the target 5, write \"no\" or \"yes\" under each item for \"is it not smaller than 5?\". What do the answers look like, and where is the place you want?",
+    "The answers are some \"no\" and then some \"yes\". Look at the middle item: if its answer is \"yes\", where can the first \"yes\" be, and if \"no\"?",
+    "Start with `lo = 0` and `hi = len(nums)`, and loop `while lo < hi`. When the middle item is not smaller than the target set `hi = mid`, otherwise `lo = mid + 1`. Return `lo`."
+   ],
+   "solution": "def sorted_insert_position(nums, target):\n    lo, hi = 0, len(nums)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if nums[mid] >= target:\n            hi = mid\n        else:\n            lo = mid + 1\n    return lo\n",
+   "explanation": "**The idea.** Write next to each item the answer to \"is it **not smaller** than the target?\". In a sorted list the answers are some \"no\" items followed by some \"yes\" items, so the place asked for is where the answers **turn** from no to yes, and halving finds a turning point. The place is also the place of the first item that is not smaller than the target, or `len(nums)` if there is none.\n\n**The loop.** `lo` and `hi` are the first and the last place the answer can be, and `hi` starts at `len(nums)`, one past the last item, because \"every item is smaller\" puts the turn at the end. Look at the middle item. If it is not smaller than the target the answer is at the middle or before it, so `hi = mid`; if it is smaller the answer is after it, so `lo = mid + 1`. The loop is `while lo < hi`, and it ends with `lo == hi`, the answer. Every look halves the range: at most 17 looks for 100,000 items.\n\n**Repeated values.** An item equal to the target counts as \"not smaller\", so the answer is the **first** of the equal items. A test with `[2, 2, 2, 2]` and `[1, 2, 2, 2, 3]` checks it.\n\n**Checking it.** The tests compare with a scan for 300 random lists with repeated values and every target from -1 to 12, and use lists of 100,000 items with targets below everything, between two items and above everything.\n\n**Complexity.** O(log n) time and O(1) memory. Mistakes to avoid: `hi = len(nums) - 1` (the answer can never be the end), `hi = mid - 1` after a \"yes\" (it throws away a place that may be the answer), and `>` in place of `>=` (a target that is there is passed)."
   },
   "sorted-permutation-rank": {
    "title": "Sorted Permutation Rank",
