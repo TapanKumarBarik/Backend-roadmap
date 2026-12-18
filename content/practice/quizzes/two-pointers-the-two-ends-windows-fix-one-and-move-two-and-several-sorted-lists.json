@@ -1,0 +1,441 @@
+{
+  "title": "Two Pointers: the two ends, windows, fix one and move two, and several sorted lists",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/05-advanced-dsa-2/04-two-pointers/README.md",
+  "description": "Two pointers from the two ends of a sorted list for pairs with a sum, with runs of repeated values; both pointers forward for a difference; a window over positive numbers; the shorter wall of a container; fixing one number and moving two pointers for 3 Sum and 3Sum Closest; one pointer in each of two or three sorted lists; and the end of a prefix that only moves down for the rectangles.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the two-ends search for a pair sum, the two numbers add up to less than the target. What does the search do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Moves the right pointer in"
+        },
+        {
+          "id": "b",
+          "text": "Moves the left pointer on: the left number cannot pair with any number that is left"
+        },
+        {
+          "id": "c",
+          "text": "Moves both pointers"
+        },
+        {
+          "id": "d",
+          "text": "Counts a pair"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The right number is the biggest of the numbers left and the sum is still too small, so the left number can pair with nothing. It is given up."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A pair with different values adds up to the target. How do the two pointers move?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both move: the numbers are different, so neither can be in another pair"
+        },
+        {
+          "id": "b",
+          "text": "Only the left one"
+        },
+        {
+          "id": "c",
+          "text": "Only the right one"
+        },
+        {
+          "id": "d",
+          "text": "Neither of them"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With different numbers a number can be in at most one pair with a given partner, and the next look would be wrong for the old number."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How many pairs of [1, 3, 5, 7, 9] add up to 12?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "2: 3 + 9 and 5 + 7"
+        },
+        {
+          "id": "d",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "1 + 9 = 10 is too little; 3 + 9 = 12 and 5 + 7 = 12 are pairs. The slow way looks at 10 pairs, the pointers at 3."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How many pairs of [1, 5, 5, 5, 9] add up to 10?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "4: 1 + 9 once, and every two of the three 5s (3 pairs)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "1 + 9 is one pair; three 5s make 3 * 2 / 2 = 3 pairs."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How many pairs of places of [2, 2, 2, 2] add up to 4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6: every two of the four"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "8"
+        },
+        {
+          "id": "d",
+          "text": "16"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "m * (m - 1) / 2 = 4 * 3 / 2 = 6."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does Pairs with given sum II count the runs and not one pair at a time?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is easier to write"
+        },
+        {
+          "id": "b",
+          "text": "A list of 50,000 ones and 50,000 twos has 2,500,000,000 pairs for the target 3: one look can count a whole block"
+        },
+        {
+          "id": "c",
+          "text": "The numbers are different"
+        },
+        {
+          "id": "d",
+          "text": "The list is not sorted"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Counting one pair at a time would take as many steps as the count. Run lengths multiply: 50,000 * 50,000 in one look."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does the window for \"subarray with given sum\" need positive numbers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Zero is not allowed"
+        },
+        {
+          "id": "b",
+          "text": "The list must be sorted"
+        },
+        {
+          "id": "c",
+          "text": "It does not need them"
+        },
+        {
+          "id": "d",
+          "text": "Adding a number only raises the sum and dropping the first only lowers it, so \"too big\" is final for the window's start"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With a negative number, dropping the first number can make the sum bigger, and the window would give up a start that could still work."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which run of [1, 2, 3, 7, 5] adds up to 12?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[2, 3, 7]"
+        },
+        {
+          "id": "b",
+          "text": "[1, 2, 3, 7]"
+        },
+        {
+          "id": "c",
+          "text": "[3, 7, 5]"
+        },
+        {
+          "id": "d",
+          "text": "[7, 5]"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "1 + 2 + 3 + 7 = 13 is too big, so the 1 is dropped: 2 + 3 + 7 = 12."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Container With Most Water, why does the search move the pointer of the shorter wall?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The shorter wall is always the left one"
+        },
+        {
+          "id": "b",
+          "text": "The taller wall has already been counted"
+        },
+        {
+          "id": "c",
+          "text": "The shorter wall cannot do better with any wall that is left: the width only shrinks and the height stays at most its own"
+        },
+        {
+          "id": "d",
+          "text": "To make the water level rise"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Moving the taller wall in can only shrink the width without raising the limit set by the shorter wall."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the most water the walls [1, 8, 6, 2, 5, 4, 8, 3, 7] can hold?",
+      "options": [
+        {
+          "id": "a",
+          "text": "56"
+        },
+        {
+          "id": "b",
+          "text": "49, between the walls 8 and 7"
+        },
+        {
+          "id": "c",
+          "text": "36"
+        },
+        {
+          "id": "d",
+          "text": "64"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "min(8, 7) * 7 = 49. Every other pair holds less."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does 3 Sum skip a number that equals the one before it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To make the loop faster only"
+        },
+        {
+          "id": "b",
+          "text": "Because the list is not sorted"
+        },
+        {
+          "id": "c",
+          "text": "To avoid negative numbers"
+        },
+        {
+          "id": "d",
+          "text": "So that the same triple of values is not reported again"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "After sorting, equal numbers stand next to each other: starting a triple at the second of them would find the same triples."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "For [10, 20, 30, 40] and the target 75, which sum of three numbers does 3Sum Closest return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "70: 70 and 80 are both 5 away, and the smaller wins"
+        },
+        {
+          "id": "b",
+          "text": "80"
+        },
+        {
+          "id": "c",
+          "text": "75"
+        },
+        {
+          "id": "d",
+          "text": "90"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The sums are 60, 70, 80 and 90. 70 and 80 tie at distance 5; the problem asks for the smaller sum."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How many different pairs of values of [1, 1, 1, 1] have the difference 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6"
+        },
+        {
+          "id": "b",
+          "text": "1: the pair (1, 1)"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        },
+        {
+          "id": "d",
+          "text": "4"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A pair counts once, whichever places its values come from. For k = 0 it is each value that occurs at least twice."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the closest pair of two sorted lists A and B, where do the pointers start?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At the smallest numbers of both"
+        },
+        {
+          "id": "b",
+          "text": "At the biggest numbers of both"
+        },
+        {
+          "id": "c",
+          "text": "At the smallest number of A and the biggest number of B"
+        },
+        {
+          "id": "d",
+          "text": "In the middle of both"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A sum that is too small can only be improved with a bigger a, and one that is too big with a smaller b."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "For [1, 4, 10], [2, 15, 20] and [10, 12], which pointer does Array 3 Pointers advance at each look?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The one at the smallest of the three numbers"
+        },
+        {
+          "id": "b",
+          "text": "The one at the biggest"
+        },
+        {
+          "id": "c",
+          "text": "All three"
+        },
+        {
+          "id": "d",
+          "text": "The one in the longest list"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Only a bigger minimum can shrink the spread. The best spread is 5, with 10, 15 and 10."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Another Count Rectangles, what does the pointer j do as the length A[i] grows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It moves up"
+        },
+        {
+          "id": "b",
+          "text": "It only moves down, because a longer length fits fewer widths"
+        },
+        {
+          "id": "c",
+          "text": "It goes back to the start"
+        },
+        {
+          "id": "d",
+          "text": "It stays at the last place"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "For [1, 2, 3, 4, 5] and the limit 12 the widths that fit are 5, 5, 3, 2 and 2: the prefix only gets shorter."
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 
 Binary search, two pointers, advanced hashing, string pattern matching, linked lists, stacks and the first look at trees.
 
-Track 05 of the [SDE Program: DSA, LLD, HLD and Data](../README.md). 3 of the 15 lectures below are written (**Ready**); the others are being added one lecture at a time and are marked *Soon* until then.
+Track 05 of the [SDE Program: DSA, LLD, HLD and Data](../README.md). 4 of the 15 lectures below are written (**Ready**); the others are being added one lecture at a time and are marked *Soon* until then.
 
 ## Lectures
 
@@ -11,7 +11,7 @@ Track 05 of the [SDE Program: DSA, LLD, HLD and Data](../README.md). 3 of the 15
 | 01 | [Binary Search 1](01-binary-search-1/README.md) | 5 | **Ready** |
 | 02 | [Binary Search 2](02-binary-search-2/README.md) | 7 | **Ready** |
 | 03 | [Binary Search 3](03-binary-search-3/README.md) | 3 | **Ready** |
-| 04 | [Two Pointers](04-two-pointers/README.md) | 12 | *Soon* |
+| 04 | [Two Pointers](04-two-pointers/README.md) | 12 | **Ready** |
 | 05 | [Hashing 1](05-hashing-1/README.md) | 8 | *Soon* |
 | 06 | [Hashing 2](06-hashing-2/README.md) | 6 | *Soon* |
 | 07 | [Strings: Pattern Matching](07-strings-pattern-matching/README.md) | 6 | *Soon* |

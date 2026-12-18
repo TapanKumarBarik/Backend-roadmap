@@ -1461,6 +1461,36 @@ test('lecture 47: for [12, 34, 67, 90] and 2 students the limit 146 needs 2 stud
   await context.close();
 });
 
+test('lecture 48: the two ends find 3 pairs of [1, 2, 3, 4, 5, 6, 7] for 8 in 3 looks, and the walls 1 and 7 hold 8, then 49 is the most after 8 looks', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const pairs = await piece(page, 'pair-target');
+  assert.deepEqual(await pairs.locator('.ar__v').allInnerTexts(), ['1', '2', '3', '4', '5', '6', '7']);
+  assert.match(await caption(pairs), /7 different numbers, sorted\. Find the pairs that add up to 8\. L is at the smallest number and R at the biggest\./);
+  await next(pairs);
+  assert.match(await caption(pairs), /1 \+ 7 = 8, which is the target: a pair\. Count it\./);
+  assert.equal(await pairs.locator('.ar__cell.is-hit').count(), 2, 'the places of the pair are marked');
+  assert.match(await finish(page, pairs), /L and R have met: 3 pairs after 3 looks\. Looking at every pair takes 21\./);
+  await pairs.getByRole('button', { name: 'Five odd numbers' }).click();
+  assert.equal(await pairs.locator('.lec-input').inputValue(), '12', 'the target of the list is put in the box');
+  await next(pairs);
+  assert.match(await caption(pairs), /1 \+ 9 = 10, below 12\. 1 needs a bigger partner than 9, and 9 is the biggest number left: 1 can pair with nothing\. L moves on\./);
+  assert.match(await finish(page, pairs), /2 pairs after 3 looks\. Looking at every pair takes 10\./);
+  await pairs.locator('.lec-input').fill('4');
+  assert.match(await finish(page, pairs), /1 pair after /, 'the target can be changed');
+
+  const walls = await piece(page, 'water-walls');
+  assert.deepEqual(await walls.locator('.ar__v').allInnerTexts(), ['1', '8', '6', '2', '5', '4', '8', '3', '7']);
+  await next(walls);
+  assert.match(await caption(walls), /Walls 1 and 7, 8 apart: 1 × 8 = 8 of water\. The best so far is 8\. The shorter wall \(1\) cannot do better with any wall that is left/);
+  assert.match(await finish(page, walls), /The pointers have met\. The most water is 49, after 8 looks; trying every pair takes 36\./);
+  await walls.getByRole('button', { name: 'Tall walls at the ends' }).click();
+  assert.match(await finish(page, walls), /The most water is 16, after 4 looks; trying every pair takes 10\./);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

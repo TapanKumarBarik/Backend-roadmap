@@ -1,0 +1,48 @@
+{
+  "title": "Pairs with given sum II",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/04-two-pointers/README.md",
+  "description": "Count the pairs of a sorted list with repeated values that add up to a target, modulo 10^9 + 7: two pointers from the ends, counting the runs of equal numbers at the pointers.",
+  "related": [
+    {
+      "slug": "count-of-pairs-with-the-given-sum",
+      "why": "The same search for different numbers, where a hit moves both pointers by one."
+    },
+    {
+      "slug": "pairs-under-a-limit",
+      "why": "Another count of pairs from the two ends of a sorted list."
+    },
+    {
+      "slug": "three-sum",
+      "why": "Another two-pointer problem that has to deal with repeated values."
+    }
+  ],
+  "statement": "Write `count_pairs_ii(nums, target)`. `nums` is sorted in **increasing** order and its values can **repeat**. Return the number of pairs of **places** `i < j` whose numbers add up to `target`, **modulo `10**9 + 7`**.\n\n- `1 <= len(nums) <= 10**5`, each number is between `-10**9` and `10**9`, and `target` is between `-2 * 10**9` and `2 * 10**9`.\n- Do not change `nums`.\n- The count can be about `5 * 10**9`, and looking at every pair is that many looks. Aim for O(n).\n\n**Examples**\n\n```python\ncount_pairs_ii([1, 1, 2, 2, 3, 3, 4, 4], 5)   # 8\ncount_pairs_ii([2, 2, 2, 2], 4)               # 6\ncount_pairs_ii([1, 5, 5, 5, 9], 10)           # 4\n```",
+  "starter": "def count_pairs_ii(nums, target):\n    \"\"\"The number of pairs of places that add up to target, modulo 10**9 + 7.\"\"\"\n    ...\n",
+  "tests": [
+    "MOD = 10**9 + 7",
+    "assert count_pairs_ii([1, 1, 2, 2, 3, 3, 4, 4], 5) == 8",
+    "assert count_pairs_ii([2, 2, 2, 2], 4) == 6",
+    "assert count_pairs_ii([1, 5, 5, 5, 9], 10) == 4",
+    "assert count_pairs_ii([3], 6) == 0",
+    "assert count_pairs_ii([3, 3], 6) == 1",
+    "assert count_pairs_ii([1, 2, 3], 100) == 0",
+    "assert count_pairs_ii([-2, -2, 0, 2, 2], 0) == 4, \"-2 with 2, two by two\"",
+    "assert count_pairs_ii([0, 0, 0], 0) == 3",
+    "assert count_pairs_ii([-10**9, -10**9, 10**9, 10**9], 0) == 4",
+    "def slow(nums, target):\n    return sum(1 for i in range(len(nums)) for j in range(i + 1, len(nums)) if nums[i] + nums[j] == target) % MOD\nseed = 7\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    nums = []\n    for _ in range(seed % 14):\n        seed = (seed * 75 + 74) % 65537\n        nums.append(seed % 8 - 2)\n    nums.sort()\n    if not nums:\n        nums = [0]\n    for target in range(-6, 14):\n        assert count_pairs_ii(nums, target) == slow(nums, target), f\"{nums}, {target}\"",
+    "assert count_pairs_ii([1] * 50000 + [2] * 50000, 3) == 50000 * 50000 % MOD, \"every 1 with every 2\"",
+    "assert count_pairs_ii([7] * 100000, 14) == 100000 * 99999 // 2 % MOD, \"every two of the sevens\"",
+    "assert count_pairs_ii([7] * 100000, 15) == 0",
+    "assert count_pairs_ii([0] * 40000 + [5] * 30000 + [9] * 30000, 14) == 30000 * 30000 % MOD",
+    "assert count_pairs_ii(list(range(100000)), 99999) == 50000"
+  ],
+  "hints": [
+    "In `[1, 1, 2, 2, 3, 3, 4, 4]` how many pairs add up to 5? How many numbers of each kind take part?",
+    "Use the two pointers of the last problem. When the sum is right, how many numbers equal to `nums[left]` are there, and how many equal to `nums[right]`? How many pairs do they make? What if the two values are the same?",
+    "On a hit with different values, count the length of the run at `left` times the length of the run at `right`, and move both pointers past their runs. On a hit with the same value, count `m * (m - 1) // 2` for the `m` numbers between them and stop."
+  ],
+  "solution": "def count_pairs_ii(nums, target):\n    left, right = 0, len(nums) - 1\n    count = 0\n    while left < right:\n        total = nums[left] + nums[right]\n        if total < target:\n            left += 1\n        elif total > target:\n            right -= 1\n        elif nums[left] == nums[right]:\n            m = right - left + 1\n            count += m * (m - 1) // 2\n            break\n        else:\n            a, b = nums[left], nums[right]\n            run_a = run_b = 0\n            while nums[left] == a:\n                left += 1\n                run_a += 1\n            while nums[right] == b:\n                right -= 1\n                run_b += 1\n            count += run_a * run_b\n    return count % (10**9 + 7)\n",
+  "explanation": "**The idea.** The same two pointers as for different numbers, but when the sum is right there may be a **run** of equal numbers at each pointer, and a pair is made of one number of each run, so counting pairs one at a time could take billions of looks.\n\n**On different values.** If `nums[left]` and `nums[right]` are different and add up to the target, every number of the left run (all equal to `nums[left]`) pairs with every number of the right run: `run_a * run_b` pairs. Count them and jump both pointers past their runs.\n\n**On the same value.** If `nums[left] == nums[right]`, every number between the pointers has that value, so every two of the `m = right - left + 1` numbers make a pair: `m * (m - 1) // 2`, and the search is over.\n\n**The rest is as before:** a sum that is too small moves `left` on, and one that is too big moves `right` in. Each number is passed once.\n\n**The modulus.** The count is taken modulo `10**9 + 7` at the end; Python integers do not overflow, so it can be done once.\n\n**Checking it.** The tests compare with trying every pair, for 300 random lists with many repeated values and negative numbers and every target from -6 to 13, and use lists of 100,000 numbers whose counts are known: 50,000 ones and 50,000 twos with the target 3 give `50000 * 50000` pairs.\n\n**Complexity.** O(n) time and O(1) memory. Mistakes to avoid: counting one pair at a time, using `run_a + run_b`, `m * m // 2` for `m * (m - 1) // 2`, forgetting to jump past the runs, and forgetting the modulus."
+}

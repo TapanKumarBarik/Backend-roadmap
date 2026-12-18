@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 539,
-    "exists": 221
+    "todo": 531,
+    "exists": 229
   },
   "problems": [
     {
@@ -1007,8 +1007,8 @@
       "companies": [],
       "description": "Count unique pairs with absolute difference equal to B.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "pairs-with-given-difference",
+      "status": "exists"
     },
     {
       "slug": "pairs-with-given-xor",
@@ -9877,8 +9877,8 @@
       "companies": [],
       "description": "Find all unique triplets that sum to zero.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "three-sum",
+      "status": "exists"
     },
     {
       "slug": "3sum",
@@ -9890,7 +9890,7 @@
       "companies": [],
       "description": "Find three integers whose sum is closest to a target.",
       "needs_more_info": false,
-      "existing_slug": "three-sum",
+      "existing_slug": "three-sum-closest",
       "status": "exists"
     },
     {
@@ -9903,8 +9903,8 @@
       "companies": [],
       "description": "Count ordered pairs of side lengths from the array that form a rectangle with area less than B.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "another-count-rectangles",
+      "status": "exists"
     },
     {
       "slug": "array-3-pointers",
@@ -9916,8 +9916,8 @@
       "companies": [],
       "description": "Minimise max(|A[i]-B[j]|, |B[j]-C[k]|, |C[k]-A[i]|) over three sorted arrays.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "array-3-pointers",
+      "status": "exists"
     },
     {
       "slug": "closest-pair-from-sorted-arrays",
@@ -9929,8 +9929,8 @@
       "companies": [],
       "description": "Find a pair, one from each sorted array, whose sum is closest to C.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "closest-pair-from-sorted-arrays",
+      "status": "exists"
     },
     {
       "slug": "container-with-most-water",
@@ -9955,8 +9955,8 @@
       "companies": [],
       "description": "Count pairs of distinct elements in a sorted array that sum to B.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "count-of-pairs-with-the-given-sum",
+      "status": "exists"
     },
     {
       "slug": "merge-two-sorted-arrays",
@@ -9981,8 +9981,8 @@
       "companies": [],
       "description": "Choose one element from each of three sorted arrays to minimise |max - min|.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "array-3-pointers",
+      "status": "exists"
     },
     {
       "slug": "pairs-with-given-sum-ii",
@@ -9994,8 +9994,8 @@
       "companies": [],
       "description": "Count pairs in a sorted array (with duplicates) that sum to B.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "pairs-with-given-sum-ii",
+      "status": "exists"
     },
     {
       "slug": "sort-by-color",

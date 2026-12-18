@@ -300,5 +300,47 @@ export const PLAY_SORTING = {
     start: (s) => `${s.n} books, ${s.students} students, each reading books next to each other. Try a limit x on the pages of one student: give a student books until the next one would go over x, then start the next student, and count the students. No limit below ${s.lo} (the biggest book) works, and ${s.hi} (all the pages) always does. The answers to "are ${s.students} students enough?" run no, ..., no, yes, ..., yes.`,
     look: (s) => `Try the limit ${s.mid}: the students read ${s.loads.join(', ')} pages, so ${s.needed} student${s.needed === 1 ? '' : 's'} ${s.needed === 1 ? 'is' : 'are'} needed. ${s.ok ? `That is at most ${s.students} (yes), so ${s.mid} is enough and the answer is ${s.mid} or less. hi moves to ${s.mid}.` : `That is more than ${s.students} (no), so ${s.mid} is too small. lo moves to ${s.mid + 1}.`}`,
     done: (s) => `lo and hi meet at ${s.limit}: the smallest limit that ${s.students} students can keep, which is the most pages any student has to read. ${s.looks} question${s.looks === 1 ? '' : 's'}, each one a single pass over the ${s.n} books.`
+  },
+
+  // two pointers from the two ends of a sorted list (lecture 48)
+  pairTarget: {
+    presets: [
+      { label: 'Seven numbers', values: [1, 2, 3, 4, 5, 6, 7], target: 8 },
+      { label: 'Four even numbers', values: [2, 4, 6, 8], target: 7 },
+      { label: 'Five odd numbers', values: [1, 3, 5, 7, 9], target: 12 }
+    ],
+    targets: [7, 8, 10, 12],
+    chooseList: 'The sorted list',
+    targetLabel: 'Target sum',
+    tryLabel: 'Try',
+    unit: 'Look',
+    row: 'The sorted list with a pointer at each end',
+    meters: { pairs: 'pairs found', looks: 'looks', slow: 'every pair would take' },
+    zones: { range: 'still to look at', now: 'the two being added', pair: 'a pair that was found', out: 'given up' },
+    start: (s) => `${s.n} different numbers, sorted. Find the pairs that add up to ${s.target}. L is at the smallest number and R at the biggest.`,
+    look: (s) => {
+      const base = `${s.a} + ${s.b} = ${s.sum}`;
+      if (s.outcome === 'low') return `${base}, below ${s.target}. ${s.a} needs a bigger partner than ${s.b}, and ${s.b} is the biggest number left: ${s.a} can pair with nothing. L moves on.`;
+      if (s.outcome === 'high') return `${base}, above ${s.target}. ${s.b} is too big for every number left (${s.a} is the smallest of them): ${s.b} can pair with nothing. R moves in.`;
+      return `${base}, which is the target: a pair. Count it. The numbers are different, so neither can pair again: both pointers move.`;
+    },
+    done: (s) => `L and R have met: ${s.pairs} pair${s.pairs === 1 ? '' : 's'} after ${s.looks} look${s.looks === 1 ? '' : 's'}. Looking at every pair takes ${s.slow}.`
+  },
+
+  // the container with the most water (lecture 48)
+  water: {
+    presets: [
+      { label: 'The classic nine walls', heights: [1, 8, 6, 2, 5, 4, 8, 3, 7] },
+      { label: 'Tall walls at the ends', heights: [4, 3, 2, 1, 4] },
+      { label: 'Tall wall in the middle', heights: [2, 3, 10, 5, 7, 8, 9] }
+    ],
+    chooseList: 'The walls',
+    unit: 'Look',
+    row: 'The heights of the walls',
+    meters: { area: 'water here', best: 'best so far', looks: 'looks' },
+    zones: { range: 'walls still in play', now: 'the two walls', out: 'given up' },
+    start: (s) => `${s.n} walls. Two walls and the ground hold min(height, height) × (distance) of water. Start with the two outer walls: the widest container.`,
+    look: (s) => `Walls ${s.a} and ${s.b}, ${s.width} apart: ${s.low} × ${s.width} = ${s.area} of water. The best so far is ${s.best}. The shorter wall (${s.low}) cannot do better with any wall that is left, because the width only shrinks and the height stays at most ${s.low}: give it up, ${s.moves} moves in.`,
+    done: (s) => `The pointers have met. The most water is ${s.best}, after ${s.looks} look${s.looks === 1 ? '' : 's'}; trying every pair takes ${s.slow}.`
   }
 };

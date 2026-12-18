@@ -203,6 +203,14 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'Splitting books among students'
   },
+  'pair-target': {
+    kind: 'Step through',
+    title: 'Two pointers finding a sum'
+  },
+  'water-walls': {
+    kind: 'Step through',
+    title: 'The container with the most water'
+  },
   'pair-scan': {
     kind: 'Step through',
     title: 'Counting pairs from both ends'

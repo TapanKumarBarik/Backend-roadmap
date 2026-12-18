@@ -1,0 +1,48 @@
+{
+  "title": "3Sum",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/04-two-pointers/README.md",
+  "description": "Find the sum of three numbers of a list that is closest to a target: sort, fix one number and run two pointers on the rest, keeping the closest sum.",
+  "related": [
+    {
+      "slug": "three-sum",
+      "why": "The version that lists every triple that adds up to zero: the same loop."
+    },
+    {
+      "slug": "count-of-pairs-with-the-given-sum",
+      "why": "The pair search that runs inside this loop."
+    },
+    {
+      "slug": "closest-pair-from-sorted-arrays",
+      "why": "The same walk, for one number from each of two lists."
+    }
+  ],
+  "statement": "Write `three_sum_closest(nums, target)`. Choose three numbers of `nums` from three **different places**, and return their **sum** that is **closest** to `target`. If two sums are equally close, return the **smaller** one.\n\n- `3 <= len(nums) <= 3000` and each number is between `-10**6` and `10**6`.\n- Do not change `nums`.\n- Trying every three places takes billions of looks for 3,000 numbers. Aim for O(n²).\n\n**Examples**\n\n```python\nthree_sum_closest([-1, 2, 1, -4], 1)       # 2\nthree_sum_closest([0, 0, 0], 1)            # 0\nthree_sum_closest([1, 2, 4, 8, 16, 32], 82)  # 56\n```",
+  "starter": "def three_sum_closest(nums, target):\n    \"\"\"The sum of three numbers that is closest to target.\"\"\"\n    ...\n",
+  "tests": [
+    "assert three_sum_closest([-1, 2, 1, -4], 1) == 2",
+    "assert three_sum_closest([0, 0, 0], 1) == 0",
+    "assert three_sum_closest([1, 2, 4, 8, 16, 32], 82) == 56",
+    "assert three_sum_closest([1, 1, 1, 0], -100) == 2, \"the smallest sum\"",
+    "assert three_sum_closest([1, 1, 1, 0], 100) == 3, \"the biggest sum\"",
+    "assert three_sum_closest([1, 2, 3], 6) == 6",
+    "assert three_sum_closest([1, 2, 3], 0) == 6",
+    "assert three_sum_closest([-5, -4, -3], 0) == -12",
+    "assert three_sum_closest([10, 20, 30, 40], 70) == 70, \"an exact sum\"",
+    "assert three_sum_closest([10, 20, 30, 40], 75) == 70, \"75 is 5 from 70 and 5 from 80: the smaller\"",
+    "assert three_sum_closest([10, 20, 30, 40], 85) == 80, \"85 is 5 from 80 and 5 from 90: the smaller\"",
+    "def slow(nums, target):\n    n = len(nums)\n    sums = [nums[i] + nums[j] + nums[k] for i in range(n) for j in range(i + 1, n) for k in range(j + 1, n)]\n    return min(sums, key=lambda s: (abs(s - target), s))\nseed = 7\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    nums = []\n    for _ in range(3 + seed % 8):\n        seed = (seed * 75 + 74) % 65537\n        nums.append(seed % 21 - 10)\n    for target in range(-30, 31, 5):\n        assert three_sum_closest(nums, target) == slow(nums, target), f\"{nums}, {target}\"\ntens = [10 * k for k in range(1, 601)]",
+    "assert three_sum_closest(tens, 12345) == 12340, \"sums are multiples of 10: 12,340 and 12,350 tie, the smaller wins\"",
+    "assert three_sum_closest(tens, 12346) == 12350",
+    "assert three_sum_closest(tens, 6) == 60, \"the smallest sum is 10 + 20 + 30\"",
+    "assert three_sum_closest(tens, 10**9) == 5980 + 5990 + 6000, \"the biggest sum\""
+  ],
+  "hints": [
+    "For `[-1, 2, 1, -4]` and the target 1, list the four sums of three numbers. Which is closest?",
+    "Sort, fix one number, and put two pointers on the rest, as in 3 Sum. At each look keep the closest sum so far. Which pointer should move when the sum is below the target?",
+    "Below the target: `left += 1`; above: `right -= 1`; equal: return it. Replace the best when the new sum is closer, or equally close and smaller."
+  ],
+  "solution": "def three_sum_closest(nums, target):\n    nums = sorted(nums)\n    best = nums[0] + nums[1] + nums[2]\n    for i in range(len(nums) - 2):\n        left, right = i + 1, len(nums) - 1\n        while left < right:\n            total = nums[i] + nums[left] + nums[right]\n            gap, best_gap = abs(total - target), abs(best - target)\n            if gap < best_gap or (gap == best_gap and total < best):\n                best = total\n            if total < target:\n                left += 1\n            elif total > target:\n                right -= 1\n            else:\n                return total\n    return best\n",
+  "explanation": "**The idea.** The loop of 3 Sum, with a different question. Sort. Fix the first number `nums[i]` and put two pointers on the numbers after it, `left` at the smallest and `right` at the biggest. At every look compare the sum of the three with the best sum so far, by its **distance to the target** (the smaller sum on a tie), and then move the pointer that brings the sum nearer the target: a sum **below** the target needs a bigger number, so `left` moves on; a sum **above** it needs a smaller one, so `right` moves in. An exact hit cannot be beaten, so the search ends.\n\n**Why the pointers may move.** For a fixed `nums[i]` and a sum below the target, the number at `left` cannot do better with any number that is left at `right` or below (the sum would be even smaller, and even further below the target). So it is given up. The same holds for `right` when the sum is above.\n\n**The tie rule.** When two sums are equally close the problem asks for the smaller, so the best is replaced on `gap == best_gap` and `total < best`. A tie is only possible between a sum below and a sum above the target, and both are looked at, one on each side of it.\n\n**Checking it.** The tests compare with trying every triple, for 300 random lists with repeats and negative numbers and many targets, and use 600 multiples of 10, where every sum is a multiple of 10, so 12,345 is 5 from 12,340 and from 12,350: the tie.\n\n**Complexity.** O(n²) time after an O(n log n) sort, O(1) extra memory. Mistakes to avoid: starting the best at 0, `range(len(nums) - 3)` (the last triple is missed), the larger sum on a tie, and moving the wrong pointer."
+}

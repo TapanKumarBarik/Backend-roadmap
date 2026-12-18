@@ -1,0 +1,44 @@
+{
+  "title": "Array 3 Pointers",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/04-two-pointers/README.md",
+  "description": "Choose one number from each of three sorted lists so that the biggest of the three differences between them is as small as possible: advance the pointer of the smallest number.",
+  "related": [
+    {
+      "slug": "closest-pair-from-sorted-arrays",
+      "why": "The same walk with one pointer in each of two lists."
+    },
+    {
+      "slug": "maximum-absolute-difference",
+      "why": "Another problem about the biggest difference between numbers of a list."
+    },
+    {
+      "slug": "pairs-with-given-difference",
+      "why": "Another pointer walk where the pointers only move forward."
+    }
+  ],
+  "statement": "Three sorted lists `a`, `b` and `c` (in **increasing** order, with repeated values allowed) are given. Choose one number from each, `x`, `y` and `z`, so that the **biggest** of the three differences `|x - y|`, `|y - z|` and `|z - x|` is as small as possible, and return that smallest value. (It is the biggest of the three numbers minus the smallest.)\n\n- `1 <= len(a), len(b), len(c) <= 10**5` and each number is between `-10**9` and `10**9`.\n- Do not change the lists.\n- Trying every triple takes up to 10**15 looks. Aim for O(n + m + k).\n\n**Examples**\n\n```python\narray_3_pointers([1, 4, 10], [2, 15, 20], [10, 12])\n# 5\narray_3_pointers([5], [5], [5])\n# 0\n```",
+  "starter": "def array_3_pointers(a, b, c):\n    \"\"\"The smallest possible biggest difference of one number from each list.\"\"\"\n    ...\n",
+  "tests": [
+    "assert array_3_pointers([1, 4, 10], [2, 15, 20], [10, 12]) == 5",
+    "assert array_3_pointers([20, 24, 100], [2, 19, 22, 79, 800], [10, 12, 23, 24, 119]) == 2",
+    "assert array_3_pointers([5], [5], [5]) == 0",
+    "assert array_3_pointers([1], [4], [10]) == 9",
+    "assert array_3_pointers([1, 2, 3], [1, 2, 3], [1, 2, 3]) == 0",
+    "assert array_3_pointers([-5, 0], [-4, 7], [-6, 9]) == 2, \"-5, -4, -6\"",
+    "assert array_3_pointers([10**9], [-10**9], [0]) == 2 * 10**9",
+    "def slow(a, b, c):\n    return min(max(x, y, z) - min(x, y, z) for x in a for y in b for z in c)\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    lists = []\n    for _ in range(3):\n        values = []\n        for _ in range(1 + seed % 6):\n            seed = (seed * 75 + 74) % 65537\n            values.append(seed % 50)\n        lists.append(sorted(values))\n    assert array_3_pointers(*lists) == slow(*lists), f\"{lists}\"\nbig = [list(range(k, 300000, 3)) for k in range(3)]",
+    "assert array_3_pointers(*big) == 2, \"consecutive numbers: spread 2\"",
+    "assert array_3_pointers(list(range(100000)), [10**9], [10**9 + 7]) == 10**9 + 7 - 99999",
+    "assert array_3_pointers([0] * 100000, [0] * 100000, [0] * 100000) == 0",
+    "assert array_3_pointers(list(range(0, 100000, 2)), list(range(1, 100000, 2)), [50000]) == 1"
+  ],
+  "hints": [
+    "For `[1, 4, 10]`, `[2, 15, 20]` and `[10, 12]` find the best triple by hand. Why is the biggest of the three differences the same as the biggest number minus the smallest?",
+    "Put a pointer at the start of each list. To make the spread smaller, which of the three numbers has to change, and in which direction?",
+    "Advance the pointer of the smallest number, and keep the smallest spread seen. Stop when any pointer runs off the end of its list."
+  ],
+  "solution": "def array_3_pointers(a, b, c):\n    lists = [a, b, c]\n    at = [0, 0, 0]\n    best = None\n    while all(at[k] < len(lists[k]) for k in range(3)):\n        items = [lists[k][at[k]] for k in range(3)]\n        spread = max(items) - min(items)\n        if best is None or spread < best:\n            best = spread\n        at[items.index(min(items))] += 1\n    return best\n",
+  "explanation": "**The idea.** The biggest of the three differences is `max(x, y, z) - min(x, y, z)`, the **spread** of the three numbers. Put one pointer in each list, at the start. To make the spread **smaller** the **minimum** has to go up: the maximum cannot come down, since pointers only move on and the lists are sorted. So move the pointer whose number is the smallest, to the next number of its list. The number it leaves is the smallest of the three, and with the other two lists' current numbers (the best partners it can have, since later numbers are bigger and earlier ones are used) it cannot give a smaller spread than the best seen.\n\n**When to stop.** When a pointer runs off the end of its list, that list has nothing bigger to offer, and every further move could only raise the minimum above numbers that no longer exist; the search is over.\n\n**Two problems in one.** The problem map also lists \"Minimize the absolute difference\" (choose one number from each of three sorted lists to minimise `|max - min|`), which is the same number, so this one problem serves both.\n\n**Checking it.** The tests compare with trying every triple, for 300 random triples of lists with repeats, and use big lists whose answer is known: the lists `0, 3, 6, ...`, `1, 4, 7, ...` and `2, 5, 8, ...` have spread 2, and `0 .. 99,999` with `10**9` and `10**9 + 7` has the spread `10**9 + 7 - 99,999`.\n\n**Complexity.** Every look moves one pointer: O(n + m + k) time and O(1) memory. Mistakes to avoid: advancing the pointer of the biggest number (the spread only grows), updating the best only once, and stopping when only the first list runs out (any list can)."
+}

@@ -169745,6 +169745,447 @@
     }
    ]
   },
+  "two-pointers-the-two-ends-windows-fix-one-and-move-two-and-several-sorted-lists": {
+   "title": "Two Pointers: the two ends, windows, fix one and move two, and several sorted lists",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/05-advanced-dsa-2/04-two-pointers/README.md",
+   "description": "Two pointers from the two ends of a sorted list for pairs with a sum, with runs of repeated values; both pointers forward for a difference; a window over positive numbers; the shorter wall of a container; fixing one number and moving two pointers for 3 Sum and 3Sum Closest; one pointer in each of two or three sorted lists; and the end of a prefix that only moves down for the rectangles.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "In the two-ends search for a pair sum, the two numbers add up to less than the target. What does the search do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Moves the right pointer in"
+      },
+      {
+       "id": "b",
+       "text": "Moves the left pointer on: the left number cannot pair with any number that is left"
+      },
+      {
+       "id": "c",
+       "text": "Moves both pointers"
+      },
+      {
+       "id": "d",
+       "text": "Counts a pair"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The right number is the biggest of the numbers left and the sum is still too small, so the left number can pair with nothing. It is given up."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "A pair with different values adds up to the target. How do the two pointers move?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Both move: the numbers are different, so neither can be in another pair"
+      },
+      {
+       "id": "b",
+       "text": "Only the left one"
+      },
+      {
+       "id": "c",
+       "text": "Only the right one"
+      },
+      {
+       "id": "d",
+       "text": "Neither of them"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "With different numbers a number can be in at most one pair with a given partner, and the next look would be wrong for the old number."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "How many pairs of [1, 3, 5, 7, 9] add up to 12?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "2: 3 + 9 and 5 + 7"
+      },
+      {
+       "id": "d",
+       "text": "0"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "1 + 9 = 10 is too little; 3 + 9 = 12 and 5 + 7 = 12 are pairs. The slow way looks at 10 pairs, the pointers at 3."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "How many pairs of [1, 5, 5, 5, 9] add up to 10?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "6"
+      },
+      {
+       "id": "d",
+       "text": "4: 1 + 9 once, and every two of the three 5s (3 pairs)"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "1 + 9 is one pair; three 5s make 3 * 2 / 2 = 3 pairs."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "How many pairs of places of [2, 2, 2, 2] add up to 4?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6: every two of the four"
+      },
+      {
+       "id": "b",
+       "text": "4"
+      },
+      {
+       "id": "c",
+       "text": "8"
+      },
+      {
+       "id": "d",
+       "text": "16"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "m * (m - 1) / 2 = 4 * 3 / 2 = 6."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Why does Pairs with given sum II count the runs and not one pair at a time?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is easier to write"
+      },
+      {
+       "id": "b",
+       "text": "A list of 50,000 ones and 50,000 twos has 2,500,000,000 pairs for the target 3: one look can count a whole block"
+      },
+      {
+       "id": "c",
+       "text": "The numbers are different"
+      },
+      {
+       "id": "d",
+       "text": "The list is not sorted"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Counting one pair at a time would take as many steps as the count. Run lengths multiply: 50,000 * 50,000 in one look."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Why does the window for \"subarray with given sum\" need positive numbers?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Zero is not allowed"
+      },
+      {
+       "id": "b",
+       "text": "The list must be sorted"
+      },
+      {
+       "id": "c",
+       "text": "It does not need them"
+      },
+      {
+       "id": "d",
+       "text": "Adding a number only raises the sum and dropping the first only lowers it, so \"too big\" is final for the window's start"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "With a negative number, dropping the first number can make the sum bigger, and the window would give up a start that could still work."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Which run of [1, 2, 3, 7, 5] adds up to 12?",
+     "options": [
+      {
+       "id": "a",
+       "text": "[2, 3, 7]"
+      },
+      {
+       "id": "b",
+       "text": "[1, 2, 3, 7]"
+      },
+      {
+       "id": "c",
+       "text": "[3, 7, 5]"
+      },
+      {
+       "id": "d",
+       "text": "[7, 5]"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "1 + 2 + 3 + 7 = 13 is too big, so the 1 is dropped: 2 + 3 + 7 = 12."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "In Container With Most Water, why does the search move the pointer of the shorter wall?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The shorter wall is always the left one"
+      },
+      {
+       "id": "b",
+       "text": "The taller wall has already been counted"
+      },
+      {
+       "id": "c",
+       "text": "The shorter wall cannot do better with any wall that is left: the width only shrinks and the height stays at most its own"
+      },
+      {
+       "id": "d",
+       "text": "To make the water level rise"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Moving the taller wall in can only shrink the width without raising the limit set by the shorter wall."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What is the most water the walls [1, 8, 6, 2, 5, 4, 8, 3, 7] can hold?",
+     "options": [
+      {
+       "id": "a",
+       "text": "56"
+      },
+      {
+       "id": "b",
+       "text": "49, between the walls 8 and 7"
+      },
+      {
+       "id": "c",
+       "text": "36"
+      },
+      {
+       "id": "d",
+       "text": "64"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "min(8, 7) * 7 = 49. Every other pair holds less."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Why does 3 Sum skip a number that equals the one before it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To make the loop faster only"
+      },
+      {
+       "id": "b",
+       "text": "Because the list is not sorted"
+      },
+      {
+       "id": "c",
+       "text": "To avoid negative numbers"
+      },
+      {
+       "id": "d",
+       "text": "So that the same triple of values is not reported again"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "After sorting, equal numbers stand next to each other: starting a triple at the second of them would find the same triples."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "For [10, 20, 30, 40] and the target 75, which sum of three numbers does 3Sum Closest return?",
+     "options": [
+      {
+       "id": "a",
+       "text": "70: 70 and 80 are both 5 away, and the smaller wins"
+      },
+      {
+       "id": "b",
+       "text": "80"
+      },
+      {
+       "id": "c",
+       "text": "75"
+      },
+      {
+       "id": "d",
+       "text": "90"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The sums are 60, 70, 80 and 90. 70 and 80 tie at distance 5; the problem asks for the smaller sum."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "How many different pairs of values of [1, 1, 1, 1] have the difference 0?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6"
+      },
+      {
+       "id": "b",
+       "text": "1: the pair (1, 1)"
+      },
+      {
+       "id": "c",
+       "text": "0"
+      },
+      {
+       "id": "d",
+       "text": "4"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A pair counts once, whichever places its values come from. For k = 0 it is each value that occurs at least twice."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "In the closest pair of two sorted lists A and B, where do the pointers start?",
+     "options": [
+      {
+       "id": "a",
+       "text": "At the smallest numbers of both"
+      },
+      {
+       "id": "b",
+       "text": "At the biggest numbers of both"
+      },
+      {
+       "id": "c",
+       "text": "At the smallest number of A and the biggest number of B"
+      },
+      {
+       "id": "d",
+       "text": "In the middle of both"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A sum that is too small can only be improved with a bigger a, and one that is too big with a smaller b."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "For [1, 4, 10], [2, 15, 20] and [10, 12], which pointer does Array 3 Pointers advance at each look?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The one at the smallest of the three numbers"
+      },
+      {
+       "id": "b",
+       "text": "The one at the biggest"
+      },
+      {
+       "id": "c",
+       "text": "All three"
+      },
+      {
+       "id": "d",
+       "text": "The one in the longest list"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Only a bigger minimum can shrink the spread. The best spread is 5, with 10, 15 and 10."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "In Another Count Rectangles, what does the pointer j do as the length A[i] grows?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It moves up"
+      },
+      {
+       "id": "b",
+       "text": "It only moves down, because a longer length fits fewer widths"
+      },
+      {
+       "id": "c",
+       "text": "It goes back to the start"
+      },
+      {
+       "id": "d",
+       "text": "It stays at the last place"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "For [1, 2, 3, 4, 5] and the limit 12 the widths that fit are 5, 5, 3, 2 and 2: the prefix only gets shorter."
+    }
+   ]
+  },
   "vertical-scaling-limits": {
    "title": "Vertical Scaling & Limits",
    "topic": "system-design",
@@ -174546,6 +174987,54 @@
    "solution": "def group_anagram_indices(words):\n    groups = {}\n    for i, word in enumerate(words):\n        signature = \"\".join(sorted(word))\n        groups.setdefault(signature, []).append(i)\n    return list(groups.values())\n",
    "explanation": "**The idea.** Two words are anagrams exactly when they have the same letters with the same counts, so if every word is given a **signature** that depends only on those counts, anagrams are the words with equal signatures. The letters of the word in sorted order are such a signature: `\"listen\"` and `\"silent\"` both become `\"eilnst\"`.\n\n**Grouping.** A dict from signature to a list of positions does the rest. Visiting the words in order puts the positions of a group in increasing order, and a Python dict remembers the order in which its keys first appeared, so the groups come out ordered by their smallest position without any sorting.\n\n**Why not compare pairs.** Asking about every pair of words is `n * (n - 1) / 2` comparisons, about 1.25 billion for 50,000 words. The signatures make it one pass.\n\n**Checking it.** The tests compare the answer with the pair-by-pair method on 200 small lists, and with a different signature (the 26 letter counts) on 20,000 words.\n\n**Complexity.** O(total letters x log of the word length) for sorting each word, or O(total letters) with counts as the signature; O(n) extra memory. Mistakes to avoid: a signature that forgets the counts (a set of the letters, so `\"ab\"` and `\"abb\"` meet), and returning the groups ordered by their letters and not their first position."
   },
+  "another-count-rectangles": {
+   "title": "Another Count Rectangles",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/05-advanced-dsa-2/04-two-pointers/README.md",
+   "description": "Count the ordered pairs of sides of a sorted list whose product is less than a limit, modulo 10^9 + 7: as the first side grows, the end of the prefix of sides that fit only moves down.",
+   "related": [
+    {
+     "slug": "count-of-pairs-with-the-given-sum",
+     "why": "Another count of pairs of a sorted list, with a pointer at each end."
+    },
+    {
+     "slug": "pairs-under-a-limit",
+     "why": "The pairs whose sum is under a limit: the same two pointers."
+    },
+    {
+     "slug": "find-if-two-rectangles-overlap",
+     "why": "Another problem about rectangles."
+    }
+   ],
+   "statement": "`sides` is a list of positive whole numbers sorted in **increasing** order (a number can repeat). A rectangle takes a **length** at place `i` and a **width** at place `j`; the two places may be the same (a square), and the pair `(i, j)` is not the pair `(j, i)`. Write `count_rectangles(sides, limit)`, which returns the number of pairs of places `(i, j)` whose **area** `sides[i] * sides[j]` is **less than `limit`**, **modulo `10**9 + 7`**.\n\n- `1 <= len(sides) <= 10**5`, each side is between `1` and `10**9`, and `1 <= limit <= 10**18`.\n- Do not change `sides`.\n- Looking at every pair takes up to 10 billion looks. Aim for O(n).\n\n**Examples**\n\n```python\ncount_rectangles([1, 2, 3, 4, 5], 12)   # 17\ncount_rectangles([1, 1, 1], 1)          # 0\ncount_rectangles([2, 3], 100)           # 4\n```",
+   "starter": "def count_rectangles(sides, limit):\n    \"\"\"The number of ordered pairs with area under limit, modulo 10**9 + 7.\"\"\"\n    ...\n",
+   "tests": [
+    "MOD = 10**9 + 7",
+    "assert count_rectangles([1, 2, 3, 4, 5], 12) == 17",
+    "assert count_rectangles([1, 1, 1], 1) == 0, \"an area of 1 is not less than 1\"",
+    "assert count_rectangles([2, 3], 100) == 4, \"every ordered pair, squares included\"",
+    "assert count_rectangles([1, 1, 1], 2) == 9",
+    "assert count_rectangles([5], 25) == 0",
+    "assert count_rectangles([5], 26) == 1, \"the square 5 by 5\"",
+    "assert count_rectangles([1, 2], 3) == 3, \"(1, 1), (1, 2) and (2, 1)\"",
+    "assert count_rectangles([10**9, 10**9], 10**18) == 0",
+    "assert count_rectangles([10**9, 10**9], 10**18 + 1) == 4",
+    "def slow(sides, limit):\n    return sum(1 for a in sides for b in sides if a * b < limit) % MOD\nseed = 3\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    sides = []\n    for _ in range(seed % 12):\n        seed = (seed * 75 + 74) % 65537\n        sides.append(1 + seed % 10)\n    sides.sort()\n    if not sides:\n        sides = [1]\n    for limit in range(1, 60, 4):\n        assert count_rectangles(sides, limit) == slow(sides, limit), f\"{sides}, {limit}\"\nn = 100000\noracle = sum(min(n, (10**9 - 1) // i) for i in range(1, n + 1)) % MOD",
+    "assert count_rectangles(list(range(1, n + 1)), 10**9) == oracle, \"1 .. 100,000, limit 10**9, counted by division\"",
+    "assert count_rectangles([1] * n, 2) == n * n % MOD, \"every pair of ones\"",
+    "assert count_rectangles([1] * n, 1) == 0",
+    "assert count_rectangles([2] * n, 4) == 0",
+    "assert count_rectangles([2] * n, 5) == n * n % MOD"
+   ],
+   "hints": [
+    "For `[1, 2, 3, 4, 5]` and the limit 12 count the widths that fit each length: length 1, 2, 3, 4 and 5. What do you notice as the length grows?",
+    "For a length, the widths that fit are the first few places of the sorted list. When the length grows, can that group of places grow?",
+    "Start `j` at the last place. For each `i`, move `j` down while `sides[i] * sides[j] >= limit`, and add `j + 1`. Take the modulus at the end."
+   ],
+   "solution": "def count_rectangles(sides, limit):\n    j = len(sides) - 1\n    count = 0\n    for i in range(len(sides)):\n        while j >= 0 and sides[i] * sides[j] >= limit:\n            j -= 1\n        count += j + 1\n    return count % (10**9 + 7)\n",
+   "explanation": "**The idea.** The list is sorted, so for a length `sides[i]` the widths that fit (`sides[i] * sides[j] < limit`) are a **prefix** of the list: the places `0 .. j` for some `j`. The longer the length, the shorter that prefix, so as `i` goes up the end of the prefix, `j`, only moves **down**. Start `j` at the last place; for each `i` move `j` down while the product is too big; all the places `0 .. j` fit, which is `j + 1` rectangles for this length.\n\n**Why it counts every pair.** The pair `(i, j)` is counted for the length `i` exactly when `j` is at most the end of the prefix for `i`. The pointer `j` is never moved past a place that fits a later (longer) length, because a longer length fits fewer widths, so the end of the prefix for the next length is at or below the end for this one.\n\n**The modulus.** The count can be 10 billion; it is taken modulo `10**9 + 7` at the end.\n\n**Checking it.** The tests compare with trying every ordered pair, for 300 random lists with repeats and many limits, and for the sides 1 to 100,000 with the limit `10**9` they compare with a count by division: for each length `i` there are `min(n, (limit - 1) // i)` widths that fit.\n\n**Complexity.** `i` goes up and `j` goes down, never back: at most `2 * n` looks, O(1) extra memory. Mistakes to avoid: `>` in place of `>=` (an area equal to the limit is not allowed), counting `j` and not `j + 1` places, forgetting that `(i, j)` and `(j, i)` are different, and forgetting the modulus."
+  },
   "another-sequence-problem": {
    "title": "Another sequence problem",
    "topic": "graphs-and-backtracking",
@@ -174739,6 +175228,50 @@
    ],
    "solution": "def can_make_progression(nums):\n    s = sorted(nums)                 # a new list: nums stays as it is\n    if len(s) < 3:\n        return True\n    step = s[1] - s[0]\n    for i in range(2, len(s)):\n        if s[i] - s[i - 1] != step:\n            return False\n    return True\n",
    "explanation": "**The idea.** An arithmetic progression is always sorted (increasing for a positive step, decreasing for a negative one, constant for 0). So if any order works, the sorted order works, and then the step is fixed by the first two values. Sort a copy and check that every neighbouring difference equals that step: these are the adjacent differences of the sorted list, which must all be equal.\n\n**Complexity.** O(n log n) for the sort and O(n) for the check, with O(n) extra space for the sorted copy. An O(n) method also exists: the step must be (max - min) / (n - 1), and then every value min + k × step must appear exactly once, which a set can check.\n\n**Where it is used.** Checking that timestamps, IDs or sample points are evenly spaced, for example before treating a series of measurements as regular.\n\n**Mistakes to avoid.** Checking the differences without sorting first. Sorting `nums` in place, which changes the caller's list. Stopping the check one pair early."
+  },
+  "array-3-pointers": {
+   "title": "Array 3 Pointers",
+   "topic": "arrays-and-hashing",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/04-two-pointers/README.md",
+   "description": "Choose one number from each of three sorted lists so that the biggest of the three differences between them is as small as possible: advance the pointer of the smallest number.",
+   "related": [
+    {
+     "slug": "closest-pair-from-sorted-arrays",
+     "why": "The same walk with one pointer in each of two lists."
+    },
+    {
+     "slug": "maximum-absolute-difference",
+     "why": "Another problem about the biggest difference between numbers of a list."
+    },
+    {
+     "slug": "pairs-with-given-difference",
+     "why": "Another pointer walk where the pointers only move forward."
+    }
+   ],
+   "statement": "Three sorted lists `a`, `b` and `c` (in **increasing** order, with repeated values allowed) are given. Choose one number from each, `x`, `y` and `z`, so that the **biggest** of the three differences `|x - y|`, `|y - z|` and `|z - x|` is as small as possible, and return that smallest value. (It is the biggest of the three numbers minus the smallest.)\n\n- `1 <= len(a), len(b), len(c) <= 10**5` and each number is between `-10**9` and `10**9`.\n- Do not change the lists.\n- Trying every triple takes up to 10**15 looks. Aim for O(n + m + k).\n\n**Examples**\n\n```python\narray_3_pointers([1, 4, 10], [2, 15, 20], [10, 12])\n# 5\narray_3_pointers([5], [5], [5])\n# 0\n```",
+   "starter": "def array_3_pointers(a, b, c):\n    \"\"\"The smallest possible biggest difference of one number from each list.\"\"\"\n    ...\n",
+   "tests": [
+    "assert array_3_pointers([1, 4, 10], [2, 15, 20], [10, 12]) == 5",
+    "assert array_3_pointers([20, 24, 100], [2, 19, 22, 79, 800], [10, 12, 23, 24, 119]) == 2",
+    "assert array_3_pointers([5], [5], [5]) == 0",
+    "assert array_3_pointers([1], [4], [10]) == 9",
+    "assert array_3_pointers([1, 2, 3], [1, 2, 3], [1, 2, 3]) == 0",
+    "assert array_3_pointers([-5, 0], [-4, 7], [-6, 9]) == 2, \"-5, -4, -6\"",
+    "assert array_3_pointers([10**9], [-10**9], [0]) == 2 * 10**9",
+    "def slow(a, b, c):\n    return min(max(x, y, z) - min(x, y, z) for x in a for y in b for z in c)\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    lists = []\n    for _ in range(3):\n        values = []\n        for _ in range(1 + seed % 6):\n            seed = (seed * 75 + 74) % 65537\n            values.append(seed % 50)\n        lists.append(sorted(values))\n    assert array_3_pointers(*lists) == slow(*lists), f\"{lists}\"\nbig = [list(range(k, 300000, 3)) for k in range(3)]",
+    "assert array_3_pointers(*big) == 2, \"consecutive numbers: spread 2\"",
+    "assert array_3_pointers(list(range(100000)), [10**9], [10**9 + 7]) == 10**9 + 7 - 99999",
+    "assert array_3_pointers([0] * 100000, [0] * 100000, [0] * 100000) == 0",
+    "assert array_3_pointers(list(range(0, 100000, 2)), list(range(1, 100000, 2)), [50000]) == 1"
+   ],
+   "hints": [
+    "For `[1, 4, 10]`, `[2, 15, 20]` and `[10, 12]` find the best triple by hand. Why is the biggest of the three differences the same as the biggest number minus the smallest?",
+    "Put a pointer at the start of each list. To make the spread smaller, which of the three numbers has to change, and in which direction?",
+    "Advance the pointer of the smallest number, and keep the smallest spread seen. Stop when any pointer runs off the end of its list."
+   ],
+   "solution": "def array_3_pointers(a, b, c):\n    lists = [a, b, c]\n    at = [0, 0, 0]\n    best = None\n    while all(at[k] < len(lists[k]) for k in range(3)):\n        items = [lists[k][at[k]] for k in range(3)]\n        spread = max(items) - min(items)\n        if best is None or spread < best:\n            best = spread\n        at[items.index(min(items))] += 1\n    return best\n",
+   "explanation": "**The idea.** The biggest of the three differences is `max(x, y, z) - min(x, y, z)`, the **spread** of the three numbers. Put one pointer in each list, at the start. To make the spread **smaller** the **minimum** has to go up: the maximum cannot come down, since pointers only move on and the lists are sorted. So move the pointer whose number is the smallest, to the next number of its list. The number it leaves is the smallest of the three, and with the other two lists' current numbers (the best partners it can have, since later numbers are bigger and earlier ones are used) it cannot give a smaller spread than the best seen.\n\n**When to stop.** When a pointer runs off the end of its list, that list has nothing bigger to offer, and every further move could only raise the minimum above numbers that no longer exist; the search is over.\n\n**Two problems in one.** The problem map also lists \"Minimize the absolute difference\" (choose one number from each of three sorted lists to minimise `|max - min|`), which is the same number, so this one problem serves both.\n\n**Checking it.** The tests compare with trying every triple, for 300 random triples of lists with repeats, and use big lists whose answer is known: the lists `0, 3, 6, ...`, `1, 4, 7, ...` and `2, 5, 8, ...` have spread 2, and `0 .. 99,999` with `10**9` and `10**9 + 7` has the spread `10**9 + 7 - 99,999`.\n\n**Complexity.** Every look moves one pointer: O(n + m + k) time and O(1) memory. Mistakes to avoid: advancing the pointer of the biggest number (the spread only grows), updating the best only once, and stopping when only the first list runs out (any list can)."
   },
   "array-with-consecutive-elements": {
    "title": "Array with Consecutive Elements",
@@ -176132,6 +176665,52 @@
    "solution": "def closest_min_max(nums):\n    lo, hi = min(nums), max(nums)\n    last_lo = last_hi = -1           # where each was seen most recently\n    best = len(nums)\n    for i, x in enumerate(nums):\n        if x == lo:\n            last_lo = i\n        if x == hi:                  # not elif: lo == hi is possible\n            last_hi = i\n        if last_lo != -1 and last_hi != -1:\n            best = min(best, abs(last_lo - last_hi) + 1)\n    return best\n",
    "explanation": "**The idea.** The best subarray starts at one extreme and ends at the other, so the answer is the smallest distance between a minimum and a maximum, plus 1. Walking from the left, the best partner for the current position is the **most recent** copy of the other extreme: an older copy is further away. So carry the last index of each and check a candidate at every step. That is the carry-forward technique: what you need to know about the past fits in two numbers.\n\n**Complexity.** One pass for the minimum and maximum, one for the walk: O(n) time, O(1) extra space. Pairing every minimum with every maximum is O(n²) when both appear many times: 10¹⁰ pairs for the large tests.\n\n**Where it is used.** \"Shortest window containing both\" questions: the closest pair of two event types in a log, the shortest stretch of a route that passes both the lowest and the highest point, the nearest pair of two words in a document.\n\n**Mistakes to avoid.** `elif` for the maximum check, which never records the maximum when every value is equal. Forgetting the `+ 1` (a length, not a distance). Checking a candidate only when the minimum is found, which misses a maximum that comes after the last minimum. Dropping `abs`, so a maximum seen before the minimum gives a negative length."
   },
+  "closest-pair-from-sorted-arrays": {
+   "title": "Closest pair from sorted arrays",
+   "topic": "arrays-and-hashing",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/04-two-pointers/README.md",
+   "description": "Choose one number from each of two sorted lists so that their sum is closest to a target, with one pointer at the small end of the first list and one at the big end of the second.",
+   "related": [
+    {
+     "slug": "count-of-pairs-with-the-given-sum",
+     "why": "The same walk with both pointers in one list, for an exact sum."
+    },
+    {
+     "slug": "three-sum-closest",
+     "why": "The sum of three numbers closest to a target, with the same pointer moves."
+    },
+    {
+     "slug": "array-3-pointers",
+     "why": "The same idea with one pointer in each of three sorted lists."
+    }
+   ],
+   "statement": "Two sorted lists `a` and `b` (in **increasing** order, with repeated values allowed) and a number `c` are given. Write `closest_pair(a, b, c)`, which chooses **one number from `a` and one from `b`** so that their sum `x + y` is as **close** to `c` as possible, and returns `[x, y]`. If several choices are equally close, return the one with the **smallest `x`**, and among those the smallest `y`.\n\n- `1 <= len(a), len(b) <= 10**5` and each number, and `c`, is between `-10**9` and `10**9`.\n- Do not change `a` or `b`.\n- Trying every pair takes up to 10 billion looks. Aim for O(n + m).\n\n**Examples**\n\n```python\nclosest_pair([1, 4, 5, 8, 10], [2, 3, 6, 9, 12], 15)\n# [4, 12]\nclosest_pair([1, 2, 3], [4, 5, 6], 7)\n# [1, 6]\n```",
+   "starter": "def closest_pair(a, b, c):\n    \"\"\"[x, y] with x from a and y from b, x + y closest to c.\"\"\"\n    ...\n",
+   "tests": [
+    "assert closest_pair([1, 4, 5, 8, 10], [2, 3, 6, 9, 12], 15) == [4, 12], \"four sums are 1 away: the smallest x\"",
+    "assert closest_pair([1, 2, 3], [4, 5, 6], 7) == [1, 6]",
+    "assert closest_pair([1, 3, 5], [2, 4, 6], 100) == [5, 6]",
+    "assert closest_pair([1, 3, 5], [2, 4, 6], -100) == [1, 2]",
+    "assert closest_pair([5], [5], 10) == [5, 5]",
+    "assert closest_pair([5], [5], 0) == [5, 5]",
+    "assert closest_pair([1, 2, 3], [1, 2, 3], 4) == [1, 3], \"x = 1, 2, 3 all reach 4: the smallest\"",
+    "assert closest_pair([1, 1, 2], [3, 3, 4], 5) == [1, 4]",
+    "assert closest_pair([-5, 0, 5], [-5, 0, 5], 0) == [-5, 5]",
+    "assert closest_pair([10**9], [10**9], -10**9) == [10**9, 10**9]",
+    "def slow(a, b, c):\n    best = min((abs(x + y - c), x, y) for x in a for y in b)\n    return [best[1], best[2]]\nseed = 3\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    lists = []\n    for _ in range(2):\n        values = []\n        for _ in range(1 + seed % 8):\n            seed = (seed * 75 + 74) % 65537\n            values.append(seed % 30)\n        lists.append(sorted(values))\n    for c in range(0, 64, 3):\n        assert closest_pair(lists[0], lists[1], c) == slow(lists[0], lists[1], c), f\"{lists}, {c}\"\nbig_a = list(range(0, 300000, 3))\nbig_b = list(range(1, 300000, 3))",
+    "assert closest_pair(big_a, big_b, 400001) == [100002, 299998], \"sums are 3m + 1: 400,000 is 1 away, smallest x with y at most 299,998\"",
+    "assert closest_pair(big_a, big_b, 0) == [0, 1]",
+    "assert closest_pair(big_a, big_b, 10**9) == [299997, 299998]"
+   ],
+   "hints": [
+    "For `a = [1, 4, 5, 8, 10]`, `b = [2, 3, 6, 9, 12]` and the target 15 list a few good pairs by hand. Which pairs tie?",
+    "Put one pointer at the smallest number of `a` and one at the biggest of `b`. If the sum is below the target, which number can never be part of a closer pair?",
+    "Below the target: `i += 1`; above: `j -= 1`; equal: stop. At every look keep the pair with the smallest key `(abs(sum - c), x, y)`."
+   ],
+   "solution": "def closest_pair(a, b, c):\n    i, j = 0, len(b) - 1\n    best = None\n    while i < len(a) and j >= 0:\n        total = a[i] + b[j]\n        key = (abs(total - c), a[i], b[j])\n        if best is None or key < best:\n            best = key\n        if total < c:\n            i += 1\n        elif total > c:\n            j -= 1\n        else:\n            break\n    return [best[1], best[2]]\n",
+   "explanation": "**The idea.** The pair search of the problem with one list, with the two pointers on two **different** lists: `i` at the smallest number of `a` and `j` at the biggest number of `b`. If `a[i] + b[j]` is **below** the target, no number of `b` that is left can bring this `a[i]` closer (`b[j]` is the biggest of them), so this `a[i]` is done: `i` moves on. If it is **above** the target, this `b[j]` is too big for every number of `a` that is left (`a[i]` is the smallest of them): `j` moves in. If it is exact, nothing is closer: stop.\n\n**What is kept.** At every look the pair is compared by the key `(distance, x, y)`, which is exactly the order the problem asks for: the closest sum, then the smallest `x`, then the smallest `y`. The two pointers meet the target from both sides, so for an `x` both the number of `b` just below the target and the one just above it are looked at, and ties between them are not missed.\n\n**Checking it.** The tests compare with trying every pair, for 300 random pairs of lists with repeated values and many targets, and use two lists of 100,000 numbers whose answer is worked out: all the sums are `3m + 1`, so the sum 400,000 is 1 from 400,001, and the smallest `x` that reaches it is 100,002.\n\n**Complexity.** O(n + m) time and O(1) memory. Mistakes to avoid: starting both pointers at the small end, forgetting the tie rule (the key must end with `x` and `y`), stopping when one list is used up too early, and moving the wrong pointer."
+  },
   "coin-change": {
    "title": "Coin Change",
    "topic": "dynamic-programming",
@@ -177386,6 +177965,55 @@
    ],
    "solution": "from math import isqrt\n\ndef count_divisors(numbers):\n    top = max(numbers)\n    spf = list(range(top + 1))\n    root = isqrt(top)\n    small = [True] * (root + 1)\n    primes = []\n    for p in range(2, root + 1):\n        if small[p]:\n            primes.append(p)\n            for m in range(p * p, root + 1, p):\n                small[m] = False\n    for p in reversed(primes):\n        spf[p * p::p] = [p] * len(range(p * p, top + 1, p))\n    answers = []\n    for x in numbers:\n        count = 1\n        while x > 1:\n            p = spf[x]\n            e = 0\n            while x % p == 0:\n                x //= p\n                e += 1\n            count *= e + 1\n        answers.append(count)\n    return answers\n",
    "explanation": "**The idea.** Write a number as a product of primes, `n = p1**a1 * p2**a2 * ...`. A divisor takes between 0 and `a` copies of each prime, so the number of divisors is the product of `(a + 1)`: for 360 = 2³ × 3² × 5 it is 4 × 3 × 2 = 24.\n\n**Many numbers: a table.** Dividing each number by 2, 3, 4, ... up to its square root costs about 1,000 steps for a number near 10⁶, so 10⁸ for a list of 100,000 numbers. Instead, build once the table `spf[x]` of the **smallest prime factor** of every number up to the biggest one: the sieve of Eratosthenes writes into `spf[m]` the first prime that reaches m. Here it is done by assigning a slice for each prime up to the square root, **from the biggest prime to the smallest**, so that the smallest prime writes last and wins. A prime is never written, and keeps `spf[p] = p`.\n\n**Factorize by reading.** Read `spf[x]`, divide that prime out as many times as it divides, multiply the count by `(exponent + 1)`, and continue with what is left, until 1. There is one step for each prime factor, at most about 20.\n\n**Checking it.** The tests compare with counting divisors in pairs up to the square root for every number up to 2,000 and for 500 random numbers up to 10⁶, with a table built another way (every `d` adds 1 to its multiples) for all of 1 to 30,000, and with the numbers with known counts: primes, squares of primes, 720,720 and 10⁵.\n\n**Complexity.** O(M log log M) for the table and O(log x) for each number. Mistakes to avoid: counting 1 as having no divisors, an `spf` of 0 or 1 for a prime, and building the table for every number."
+  },
+  "count-of-pairs-with-the-given-sum": {
+   "title": "Count of pairs with the given sum",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/05-advanced-dsa-2/04-two-pointers/README.md",
+   "description": "Count the pairs of a sorted list of different numbers that add up to a target, with a pointer at each end: a sum that is too small gives up the left number, one that is too big the right number.",
+   "related": [
+    {
+     "slug": "pairs-with-given-sum-ii",
+     "why": "The same search for a list that repeats values: the pairs are counted in runs."
+    },
+    {
+     "slug": "pairs-under-a-limit",
+     "why": "The same two ends, counting the pairs whose sum is under a limit."
+    },
+    {
+     "slug": "three-sum",
+     "why": "Fix one number and run this pair search on the rest."
+    }
+   ],
+   "statement": "Write `count_pairs(nums, target)`. `nums` is sorted in **increasing** order and all its numbers are **different**. Return the number of pairs of numbers, at two different places, that add up to `target`.\n\n- `1 <= len(nums) <= 10**5`, each number is between `-10**9` and `10**9`, and `target` is between `-2 * 10**9` and `2 * 10**9`.\n- Do not change `nums`.\n- Looking at every pair takes up to 5 billion looks. Aim for O(n).\n\n**Examples**\n\n```python\ncount_pairs([1, 2, 3, 4, 5, 6, 7], 8)   # 3\ncount_pairs([2, 4, 6, 8], 7)            # 0\ncount_pairs([1, 3, 5, 7, 9], 12)        # 2\n```",
+   "starter": "def count_pairs(nums, target):\n    \"\"\"The number of pairs that add up to target.\"\"\"\n    ...\n",
+   "tests": [
+    "assert count_pairs([1, 2, 3, 4, 5, 6, 7], 8) == 3",
+    "assert count_pairs([2, 4, 6, 8], 7) == 0",
+    "assert count_pairs([1, 3, 5, 7, 9], 12) == 2",
+    "assert count_pairs([4], 8) == 0, \"a number does not pair with itself\"",
+    "assert count_pairs([3, 5], 8) == 1",
+    "assert count_pairs([3, 5], 9) == 0",
+    "assert count_pairs([-5, -3, 0, 3, 5], 0) == 2",
+    "assert count_pairs([-10**9, 10**9], 0) == 1",
+    "assert count_pairs([-10**9, 0, 10**9], 2 * 10**9) == 0",
+    "assert count_pairs([0, 10**9], 10**9) == 1",
+    "assert count_pairs([1, 2, 3, 4], 100) == 0",
+    "def slow(nums, target):\n    return sum(1 for i in range(len(nums)) for j in range(i + 1, len(nums)) if nums[i] + nums[j] == target)\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    values = set()\n    while len(values) < seed % 12:\n        seed = (seed * 75 + 74) % 65537\n        values.add(seed % 40)\n    nums = sorted(values)\n    for target in range(0, 80, 3):\n        assert count_pairs(nums, target) == slow(nums, target), f\"{nums}, {target}\"\nbig = list(range(0, 200000, 2))",
+    "assert count_pairs(big, 100000) == 25000, \"a + b = 100,000 with a < b\"",
+    "assert count_pairs(big, 1) == 0, \"odd target, even numbers\"",
+    "assert count_pairs(list(range(100000)), 99999) == 50000",
+    "assert count_pairs(list(range(100000)), 199997) == 1",
+    "assert count_pairs(list(range(100000)), 3) == 2, \"0 + 3 and 1 + 2\""
+   ],
+   "hints": [
+    "For `[1, 2, 3, 4, 5, 6, 7]` and the target 8 list the pairs by hand. What do you notice about where their numbers stand in the list?",
+    "Put one pointer at the smallest number and one at the biggest. If their sum is below the target, what can you say about the smaller number and every other number that is left?",
+    "Too little: `left += 1`. Too much: `right -= 1`. A match: count it and move both, because the numbers are different. Stop when the pointers meet."
+   ],
+   "solution": "def count_pairs(nums, target):\n    left, right = 0, len(nums) - 1\n    count = 0\n    while left < right:\n        total = nums[left] + nums[right]\n        if total < target:\n            left += 1\n        elif total > target:\n            right -= 1\n        else:\n            count += 1\n            left += 1\n            right -= 1\n    return count\n",
+   "explanation": "**The idea.** The list is sorted, so put one pointer at each end. If the two numbers add up to **too little**, the left number cannot make the target with **any** number that is left: the right number is the biggest of them and is still too small. So the left number is given up and `left` moves on. If they add up to **too much**, the right number is too big for every number that is left, because the left one is the smallest of them, so `right` moves in. If they match, count the pair and move **both** pointers: the numbers are different, so neither can be in another pair.\n\n**Why it finds every pair.** Each move gives up a number that cannot be in a pair with any number that is left; so no pair is lost, and every pair is met when its two numbers are the pointers. Each look moves a pointer, so there are at most `n - 1` looks.\n\n**Checking it.** The tests compare with trying every pair, for 300 random sorted lists of different numbers and many targets, and use lists of 100,000 numbers whose number of pairs is known: the even numbers with the target 100,000 give 25,000 pairs.\n\n**Complexity.** O(n) time and O(1) memory. Mistakes to avoid: moving both pointers after every look (pairs are missed), `left <= right` (a number would pair with itself), starting `right` one place too early, and not counting a hit."
   },
   "count-primes": {
    "title": "Count Primes",
@@ -195551,6 +196179,102 @@
    "solution": "def count_pairs_under(nums, limit):\n    b = sorted(nums)\n    lo, hi, count = 0, len(b) - 1, 0\n    while lo < hi:\n        if b[lo] + b[hi] <= limit:\n            count += hi - lo        # b[lo] fits with b[lo + 1 .. hi]\n            lo += 1\n        else:\n            hi -= 1                 # b[hi] is too big for everyone left\n    return count\n",
    "explanation": "**The idea.** Comparing every pair is about n² / 2 sums, 5 × 10⁹ for 100,000 values. The repeated work is that for each value it adds the same value again and again, when in sorted order the partners that fit are a block. Sort a copy and put a pointer at each end.\n\n**The scan.** Look at `b[lo] + b[hi]`. If it is within the limit, every value from `lo + 1` up to `hi` is at most `b[hi]`, so each of them also fits with `b[lo]`: that is `hi - lo` pairs, counted at once. `b[lo]` is finished (values to the right of `hi` were thrown out earlier, and were too big for a value no larger than `b[lo]`), so `lo` moves right. If the sum is over the limit, `b[hi]` is too big even for the smallest value in play, so it fits with nobody left, and `hi` moves left. Each step finishes one value, so the scan makes at most `n - 1` steps.\n\n**Positions, not values.** The answer counts pairs of positions, so equal values are fine: four 5s with limit 10 make 3 + 2 + 1 = 6 pairs. And the count itself can reach n(n - 1) / 2, about 5 × 10⁹, which is more than 32 bits.\n\n**Complexity.** O(n log n) for the sort, then an O(n) scan: O(n log n) time, O(n) extra memory for the sorted copy. If the values were small (say at most 100) a counting array with running totals would do it in O(n + V).\n\n**Where it is used.** Counting the pairs within a budget, a time window or a tolerance is the standard use of two pointers on a sorted list: the pairs of prices under a budget, the pairs of readings close enough to merge.\n\n**Mistakes to avoid.** Comparing every pair. Using `<` where `<=` belongs, which loses every pair whose sum equals the limit. Adding 1 for each fitting pair instead of `hi - lo`. Moving the wrong pointer. A 32-bit counter. Sorting `nums` in place when the statement says not to."
   },
+  "pairs-with-given-difference": {
+   "title": "Pairs with Given Difference",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/05-advanced-dsa-2/04-two-pointers/README.md",
+   "description": "Count the different pairs of values of an unsorted list whose difference is k: sort the different values and walk two pointers forward, a gap that is too small moving the far pointer and one that is too big the near one.",
+   "related": [
+    {
+     "slug": "diffk-ii",
+     "why": "Another problem about two numbers that differ by k."
+    },
+    {
+     "slug": "count-of-pairs-with-the-given-sum",
+     "why": "The pair search with a pointer at each end, for a sum instead of a difference."
+    },
+    {
+     "slug": "subarray-with-given-sum",
+     "why": "Another two-pointer problem where both pointers only move forward."
+    }
+   ],
+   "statement": "Write `count_pairs_difference(nums, k)`. `nums` is **not** sorted and can repeat values. Return the number of **different** pairs of **values** `(a, b)` that occur in `nums` with `|a - b| == k`. A pair counts once, whichever places its two values come from and however many times they occur. For `k = 0` a pair is a value that occurs **at least twice**.\n\n- `1 <= len(nums) <= 10**5`, each number is between `-10**9` and `10**9`, and `0 <= k <= 2 * 10**9`.\n- Do not change `nums`.\n- Looking at every pair takes up to 5 billion looks. Aim for O(n log n).\n\n**Examples**\n\n```python\ncount_pairs_difference([1, 5, 3, 4, 2], 3)         # 2\ncount_pairs_difference([1, 1, 1, 1], 0)            # 1\ncount_pairs_difference([3, 1, 4, 1, 5, 9, 2, 6], 2)  # 4\n```",
+   "starter": "def count_pairs_difference(nums, k):\n    \"\"\"The number of different value pairs with difference k.\"\"\"\n    ...\n",
+   "tests": [
+    "assert count_pairs_difference([1, 5, 3, 4, 2], 3) == 2, \"1 and 4, 2 and 5\"",
+    "assert count_pairs_difference([1, 1, 1, 1], 0) == 1, \"the pair (1, 1)\"",
+    "assert count_pairs_difference([3, 1, 4, 1, 5, 9, 2, 6], 2) == 4",
+    "assert count_pairs_difference([1, 2], 5) == 0",
+    "assert count_pairs_difference([7], 0) == 0, \"one 7 is not a pair\"",
+    "assert count_pairs_difference([7, 7], 0) == 1",
+    "assert count_pairs_difference([1, 1, 2, 2], 1) == 1, \"the pair (1, 2) counts once\"",
+    "assert count_pairs_difference([5, 1], 4) == 1, \"the order does not matter\"",
+    "assert count_pairs_difference([-3, 0, 3], 3) == 2",
+    "assert count_pairs_difference([-10**9, 10**9], 2 * 10**9) == 1",
+    "assert count_pairs_difference([1, 2, 3, 3, 3], 0) == 1",
+    "def slow(nums, k):\n    return len({(min(a, b), max(a, b)) for i, a in enumerate(nums) for b in nums[i + 1:] if abs(a - b) == k})\nseed = 9\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    nums = []\n    for _ in range(seed % 14):\n        seed = (seed * 75 + 74) % 65537\n        nums.append(seed % 12)\n    if not nums:\n        nums = [0]\n    for k in range(0, 14):\n        assert count_pairs_difference(nums, k) == slow(nums, k), f\"{nums}, {k}\"\nbig = list(range(50000))[::-1] * 2",
+    "assert count_pairs_difference(big, 7) == 49993, \"a pair (a, a + 7) for a from 0 to 49,992\"",
+    "assert count_pairs_difference(big, 0) == 50000, \"every value occurs twice\"",
+    "assert count_pairs_difference(big, 50000) == 0",
+    "assert count_pairs_difference(list(range(100000)), 99999) == 1"
+   ],
+   "hints": [
+    "For `[1, 5, 3, 4, 2]` and `k = 3` find the pairs by hand. What would help you find the partner of a value quickly if the list were sorted?",
+    "Sort and remove the repeated values. Then keep two pointers that move forward: if the gap between them is too small, which one has to move? If it is too big?",
+    "Gap too small: `j += 1`. Gap too big: `i += 1` (and keep `j` ahead of `i`). Exact: count and move both. Handle `k == 0` separately: the values that occur at least twice."
+   ],
+   "solution": "def count_pairs_difference(nums, k):\n    if k == 0:\n        seen = {}\n        for x in nums:\n            seen[x] = seen.get(x, 0) + 1\n        return sum(1 for c in seen.values() if c >= 2)\n    values = sorted(set(nums))\n    i, j = 0, 1\n    count = 0\n    while j < len(values):\n        gap = values[j] - values[i]\n        if gap < k:\n            j += 1\n        elif gap > k:\n            i += 1\n            if i == j:\n                j += 1\n        else:\n            count += 1\n            i += 1\n            j += 1\n    return count\n",
+   "explanation": "**The idea.** Sort the list and keep each value **once**, so that a different pair of values is simply a pair of places. Now both pointers walk **forward**: `i` is the smaller value and `j` the bigger one. If `values[j] - values[i]` is **too small**, `i` needs a bigger partner: `j` moves on. If it is **too big**, this `values[i]` has no partner among the values that are left (every later one is even bigger): `i` moves on, and `j` is kept ahead of it. If it is exact, count the pair and move both. Neither pointer ever goes back: at most `2 * m` looks for `m` different values.\n\n**Why `k = 0` is separate.** A value is not a pair with itself, so for `k = 0` the pairs are the values that occur at least twice, which a count of each value gives. (The walk above would pair a value with itself when `i == j`.)\n\n**Checking it.** The tests compare with trying every pair of places and keeping the value pairs in a set, for 300 random lists with repeated values and every `k` from 0 to 13, and use a list of 100,000 numbers where each of 0 to 49,999 occurs twice, whose counts are known.\n\n**Complexity.** O(n log n) for the sort and O(n) for the walk, O(n) memory. Mistakes to avoid: counting a pair once for every copy of its values (the values must be made different first), treating `k = 0` like the others, moving the wrong pointer on a gap that is too big, and letting `i` reach `j`."
+  },
+  "pairs-with-given-sum-ii": {
+   "title": "Pairs with given sum II",
+   "topic": "arrays-and-hashing",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/04-two-pointers/README.md",
+   "description": "Count the pairs of a sorted list with repeated values that add up to a target, modulo 10^9 + 7: two pointers from the ends, counting the runs of equal numbers at the pointers.",
+   "related": [
+    {
+     "slug": "count-of-pairs-with-the-given-sum",
+     "why": "The same search for different numbers, where a hit moves both pointers by one."
+    },
+    {
+     "slug": "pairs-under-a-limit",
+     "why": "Another count of pairs from the two ends of a sorted list."
+    },
+    {
+     "slug": "three-sum",
+     "why": "Another two-pointer problem that has to deal with repeated values."
+    }
+   ],
+   "statement": "Write `count_pairs_ii(nums, target)`. `nums` is sorted in **increasing** order and its values can **repeat**. Return the number of pairs of **places** `i < j` whose numbers add up to `target`, **modulo `10**9 + 7`**.\n\n- `1 <= len(nums) <= 10**5`, each number is between `-10**9` and `10**9`, and `target` is between `-2 * 10**9` and `2 * 10**9`.\n- Do not change `nums`.\n- The count can be about `5 * 10**9`, and looking at every pair is that many looks. Aim for O(n).\n\n**Examples**\n\n```python\ncount_pairs_ii([1, 1, 2, 2, 3, 3, 4, 4], 5)   # 8\ncount_pairs_ii([2, 2, 2, 2], 4)               # 6\ncount_pairs_ii([1, 5, 5, 5, 9], 10)           # 4\n```",
+   "starter": "def count_pairs_ii(nums, target):\n    \"\"\"The number of pairs of places that add up to target, modulo 10**9 + 7.\"\"\"\n    ...\n",
+   "tests": [
+    "MOD = 10**9 + 7",
+    "assert count_pairs_ii([1, 1, 2, 2, 3, 3, 4, 4], 5) == 8",
+    "assert count_pairs_ii([2, 2, 2, 2], 4) == 6",
+    "assert count_pairs_ii([1, 5, 5, 5, 9], 10) == 4",
+    "assert count_pairs_ii([3], 6) == 0",
+    "assert count_pairs_ii([3, 3], 6) == 1",
+    "assert count_pairs_ii([1, 2, 3], 100) == 0",
+    "assert count_pairs_ii([-2, -2, 0, 2, 2], 0) == 4, \"-2 with 2, two by two\"",
+    "assert count_pairs_ii([0, 0, 0], 0) == 3",
+    "assert count_pairs_ii([-10**9, -10**9, 10**9, 10**9], 0) == 4",
+    "def slow(nums, target):\n    return sum(1 for i in range(len(nums)) for j in range(i + 1, len(nums)) if nums[i] + nums[j] == target) % MOD\nseed = 7\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    nums = []\n    for _ in range(seed % 14):\n        seed = (seed * 75 + 74) % 65537\n        nums.append(seed % 8 - 2)\n    nums.sort()\n    if not nums:\n        nums = [0]\n    for target in range(-6, 14):\n        assert count_pairs_ii(nums, target) == slow(nums, target), f\"{nums}, {target}\"",
+    "assert count_pairs_ii([1] * 50000 + [2] * 50000, 3) == 50000 * 50000 % MOD, \"every 1 with every 2\"",
+    "assert count_pairs_ii([7] * 100000, 14) == 100000 * 99999 // 2 % MOD, \"every two of the sevens\"",
+    "assert count_pairs_ii([7] * 100000, 15) == 0",
+    "assert count_pairs_ii([0] * 40000 + [5] * 30000 + [9] * 30000, 14) == 30000 * 30000 % MOD",
+    "assert count_pairs_ii(list(range(100000)), 99999) == 50000"
+   ],
+   "hints": [
+    "In `[1, 1, 2, 2, 3, 3, 4, 4]` how many pairs add up to 5? How many numbers of each kind take part?",
+    "Use the two pointers of the last problem. When the sum is right, how many numbers equal to `nums[left]` are there, and how many equal to `nums[right]`? How many pairs do they make? What if the two values are the same?",
+    "On a hit with different values, count the length of the run at `left` times the length of the run at `right`, and move both pointers past their runs. On a hit with the same value, count `m * (m - 1) // 2` for the `m` numbers between them and stop."
+   ],
+   "solution": "def count_pairs_ii(nums, target):\n    left, right = 0, len(nums) - 1\n    count = 0\n    while left < right:\n        total = nums[left] + nums[right]\n        if total < target:\n            left += 1\n        elif total > target:\n            right -= 1\n        elif nums[left] == nums[right]:\n            m = right - left + 1\n            count += m * (m - 1) // 2\n            break\n        else:\n            a, b = nums[left], nums[right]\n            run_a = run_b = 0\n            while nums[left] == a:\n                left += 1\n                run_a += 1\n            while nums[right] == b:\n                right -= 1\n                run_b += 1\n            count += run_a * run_b\n    return count % (10**9 + 7)\n",
+   "explanation": "**The idea.** The same two pointers as for different numbers, but when the sum is right there may be a **run** of equal numbers at each pointer, and a pair is made of one number of each run, so counting pairs one at a time could take billions of looks.\n\n**On different values.** If `nums[left]` and `nums[right]` are different and add up to the target, every number of the left run (all equal to `nums[left]`) pairs with every number of the right run: `run_a * run_b` pairs. Count them and jump both pointers past their runs.\n\n**On the same value.** If `nums[left] == nums[right]`, every number between the pointers has that value, so every two of the `m = right - left + 1` numbers make a pair: `m * (m - 1) // 2`, and the search is over.\n\n**The rest is as before:** a sum that is too small moves `left` on, and one that is too big moves `right` in. Each number is passed once.\n\n**The modulus.** The count is taken modulo `10**9 + 7` at the end; Python integers do not overflow, so it can be done once.\n\n**Checking it.** The tests compare with trying every pair, for 300 random lists with many repeated values and negative numbers and every target from -6 to 13, and use lists of 100,000 numbers whose counts are known: 50,000 ones and 50,000 twos with the target 3 give `50000 * 50000` pairs.\n\n**Complexity.** O(n) time and O(1) memory. Mistakes to avoid: counting one pair at a time, using `run_a + run_b`, `m * m // 2` for `m * (m - 1) // 2`, forgetting to jump past the runs, and forgetting the modulus."
+  },
   "pairs-with-given-xor": {
    "title": "Pairs With Given Xor",
    "topic": "arrays-and-hashing",
@@ -203179,6 +203903,54 @@
    ],
    "solution": "def three_sum(nums):\n    nums = sorted(nums)                        # sorted: two pointers work, and equal numbers sit side by side\n    triplets = []\n    for i, a in enumerate(nums):\n        if a > 0:\n            break                              # the smallest of the three is positive, so the sum cannot be 0\n        if i and a == nums[i - 1]:\n            continue                           # same first number as the last round: same triplets again\n        low, high = i + 1, len(nums) - 1\n        while low < high:\n            total = a + nums[low] + nums[high]\n            if total < 0:\n                low += 1\n            elif total > 0:\n                high -= 1\n            else:\n                triplets.append([a, nums[low], nums[high]])\n                low += 1\n                while low < high and nums[low] == nums[low - 1]:\n                    low += 1                   # skip repeats of the second number\n    return triplets\n",
    "explanation": "**The idea.** Checking every triplet is O(n³). Instead, sort the list and fix the first number `a`. What is left is a two-number problem, \"find a pair that adds up to `-a`\", which a sorted list solves with two pointers. Start one pointer just after `a` and one at the end: if the sum is too small move the left pointer up, if it is too big move the right pointer down, and when it is zero record the triplet.\n\n**Uniqueness comes from the sort.** Equal numbers sit next to each other, so they are easy to skip: skip a first number equal to the previous one, and after recording a triplet skip over repeats of the second number. Each triplet is then produced exactly once and no set is needed. This is where most wrong answers go wrong.\n\n**Complexity.** O(n²) time (the sort is O(n log n); the loop over `a` with a two-pointer scan inside dominates) and O(1) extra space apart from the output. Once `a` is positive no triplet can sum to zero, so the loop can stop there.\n\n**Follow-up.** 4Sum: fix two numbers and run the same two-pointer scan inside, for O(n³)."
+  },
+  "three-sum-closest": {
+   "title": "3Sum",
+   "topic": "arrays-and-hashing",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/04-two-pointers/README.md",
+   "description": "Find the sum of three numbers of a list that is closest to a target: sort, fix one number and run two pointers on the rest, keeping the closest sum.",
+   "related": [
+    {
+     "slug": "three-sum",
+     "why": "The version that lists every triple that adds up to zero: the same loop."
+    },
+    {
+     "slug": "count-of-pairs-with-the-given-sum",
+     "why": "The pair search that runs inside this loop."
+    },
+    {
+     "slug": "closest-pair-from-sorted-arrays",
+     "why": "The same walk, for one number from each of two lists."
+    }
+   ],
+   "statement": "Write `three_sum_closest(nums, target)`. Choose three numbers of `nums` from three **different places**, and return their **sum** that is **closest** to `target`. If two sums are equally close, return the **smaller** one.\n\n- `3 <= len(nums) <= 3000` and each number is between `-10**6` and `10**6`.\n- Do not change `nums`.\n- Trying every three places takes billions of looks for 3,000 numbers. Aim for O(n²).\n\n**Examples**\n\n```python\nthree_sum_closest([-1, 2, 1, -4], 1)       # 2\nthree_sum_closest([0, 0, 0], 1)            # 0\nthree_sum_closest([1, 2, 4, 8, 16, 32], 82)  # 56\n```",
+   "starter": "def three_sum_closest(nums, target):\n    \"\"\"The sum of three numbers that is closest to target.\"\"\"\n    ...\n",
+   "tests": [
+    "assert three_sum_closest([-1, 2, 1, -4], 1) == 2",
+    "assert three_sum_closest([0, 0, 0], 1) == 0",
+    "assert three_sum_closest([1, 2, 4, 8, 16, 32], 82) == 56",
+    "assert three_sum_closest([1, 1, 1, 0], -100) == 2, \"the smallest sum\"",
+    "assert three_sum_closest([1, 1, 1, 0], 100) == 3, \"the biggest sum\"",
+    "assert three_sum_closest([1, 2, 3], 6) == 6",
+    "assert three_sum_closest([1, 2, 3], 0) == 6",
+    "assert three_sum_closest([-5, -4, -3], 0) == -12",
+    "assert three_sum_closest([10, 20, 30, 40], 70) == 70, \"an exact sum\"",
+    "assert three_sum_closest([10, 20, 30, 40], 75) == 70, \"75 is 5 from 70 and 5 from 80: the smaller\"",
+    "assert three_sum_closest([10, 20, 30, 40], 85) == 80, \"85 is 5 from 80 and 5 from 90: the smaller\"",
+    "def slow(nums, target):\n    n = len(nums)\n    sums = [nums[i] + nums[j] + nums[k] for i in range(n) for j in range(i + 1, n) for k in range(j + 1, n)]\n    return min(sums, key=lambda s: (abs(s - target), s))\nseed = 7\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    nums = []\n    for _ in range(3 + seed % 8):\n        seed = (seed * 75 + 74) % 65537\n        nums.append(seed % 21 - 10)\n    for target in range(-30, 31, 5):\n        assert three_sum_closest(nums, target) == slow(nums, target), f\"{nums}, {target}\"\ntens = [10 * k for k in range(1, 601)]",
+    "assert three_sum_closest(tens, 12345) == 12340, \"sums are multiples of 10: 12,340 and 12,350 tie, the smaller wins\"",
+    "assert three_sum_closest(tens, 12346) == 12350",
+    "assert three_sum_closest(tens, 6) == 60, \"the smallest sum is 10 + 20 + 30\"",
+    "assert three_sum_closest(tens, 10**9) == 5980 + 5990 + 6000, \"the biggest sum\""
+   ],
+   "hints": [
+    "For `[-1, 2, 1, -4]` and the target 1, list the four sums of three numbers. Which is closest?",
+    "Sort, fix one number, and put two pointers on the rest, as in 3 Sum. At each look keep the closest sum so far. Which pointer should move when the sum is below the target?",
+    "Below the target: `left += 1`; above: `right -= 1`; equal: return it. Replace the best when the new sum is closer, or equally close and smaller."
+   ],
+   "solution": "def three_sum_closest(nums, target):\n    nums = sorted(nums)\n    best = nums[0] + nums[1] + nums[2]\n    for i in range(len(nums) - 2):\n        left, right = i + 1, len(nums) - 1\n        while left < right:\n            total = nums[i] + nums[left] + nums[right]\n            gap, best_gap = abs(total - target), abs(best - target)\n            if gap < best_gap or (gap == best_gap and total < best):\n                best = total\n            if total < target:\n                left += 1\n            elif total > target:\n                right -= 1\n            else:\n                return total\n    return best\n",
+   "explanation": "**The idea.** The loop of 3 Sum, with a different question. Sort. Fix the first number `nums[i]` and put two pointers on the numbers after it, `left` at the smallest and `right` at the biggest. At every look compare the sum of the three with the best sum so far, by its **distance to the target** (the smaller sum on a tie), and then move the pointer that brings the sum nearer the target: a sum **below** the target needs a bigger number, so `left` moves on; a sum **above** it needs a smaller one, so `right` moves in. An exact hit cannot be beaten, so the search ends.\n\n**Why the pointers may move.** For a fixed `nums[i]` and a sum below the target, the number at `left` cannot do better with any number that is left at `right` or below (the sum would be even smaller, and even further below the target). So it is given up. The same holds for `right` when the sum is above.\n\n**The tie rule.** When two sums are equally close the problem asks for the smaller, so the best is replaced on `gap == best_gap` and `total < best`. A tie is only possible between a sum below and a sum above the target, and both are looked at, one on each side of it.\n\n**Checking it.** The tests compare with trying every triple, for 300 random lists with repeats and negative numbers and many targets, and use 600 multiples of 10, where every sum is a multiple of 10, so 12,345 is 5 from 12,340 and from 12,350: the tie.\n\n**Complexity.** O(n²) time after an O(n log n) sort, O(1) extra memory. Mistakes to avoid: starting the best at 0, `range(len(nums) - 3)` (the last triple is missed), the larger sum on a tie, and moving the wrong pointer."
   },
   "thumbs-down-rate-by-feature": {
    "title": "Thumbs-Down Rate by Feature",

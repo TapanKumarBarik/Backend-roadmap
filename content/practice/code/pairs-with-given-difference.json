@@ -1,0 +1,48 @@
+{
+  "title": "Pairs with Given Difference",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/05-advanced-dsa-2/04-two-pointers/README.md",
+  "description": "Count the different pairs of values of an unsorted list whose difference is k: sort the different values and walk two pointers forward, a gap that is too small moving the far pointer and one that is too big the near one.",
+  "related": [
+    {
+      "slug": "diffk-ii",
+      "why": "Another problem about two numbers that differ by k."
+    },
+    {
+      "slug": "count-of-pairs-with-the-given-sum",
+      "why": "The pair search with a pointer at each end, for a sum instead of a difference."
+    },
+    {
+      "slug": "subarray-with-given-sum",
+      "why": "Another two-pointer problem where both pointers only move forward."
+    }
+  ],
+  "statement": "Write `count_pairs_difference(nums, k)`. `nums` is **not** sorted and can repeat values. Return the number of **different** pairs of **values** `(a, b)` that occur in `nums` with `|a - b| == k`. A pair counts once, whichever places its two values come from and however many times they occur. For `k = 0` a pair is a value that occurs **at least twice**.\n\n- `1 <= len(nums) <= 10**5`, each number is between `-10**9` and `10**9`, and `0 <= k <= 2 * 10**9`.\n- Do not change `nums`.\n- Looking at every pair takes up to 5 billion looks. Aim for O(n log n).\n\n**Examples**\n\n```python\ncount_pairs_difference([1, 5, 3, 4, 2], 3)         # 2\ncount_pairs_difference([1, 1, 1, 1], 0)            # 1\ncount_pairs_difference([3, 1, 4, 1, 5, 9, 2, 6], 2)  # 4\n```",
+  "starter": "def count_pairs_difference(nums, k):\n    \"\"\"The number of different value pairs with difference k.\"\"\"\n    ...\n",
+  "tests": [
+    "assert count_pairs_difference([1, 5, 3, 4, 2], 3) == 2, \"1 and 4, 2 and 5\"",
+    "assert count_pairs_difference([1, 1, 1, 1], 0) == 1, \"the pair (1, 1)\"",
+    "assert count_pairs_difference([3, 1, 4, 1, 5, 9, 2, 6], 2) == 4",
+    "assert count_pairs_difference([1, 2], 5) == 0",
+    "assert count_pairs_difference([7], 0) == 0, \"one 7 is not a pair\"",
+    "assert count_pairs_difference([7, 7], 0) == 1",
+    "assert count_pairs_difference([1, 1, 2, 2], 1) == 1, \"the pair (1, 2) counts once\"",
+    "assert count_pairs_difference([5, 1], 4) == 1, \"the order does not matter\"",
+    "assert count_pairs_difference([-3, 0, 3], 3) == 2",
+    "assert count_pairs_difference([-10**9, 10**9], 2 * 10**9) == 1",
+    "assert count_pairs_difference([1, 2, 3, 3, 3], 0) == 1",
+    "def slow(nums, k):\n    return len({(min(a, b), max(a, b)) for i, a in enumerate(nums) for b in nums[i + 1:] if abs(a - b) == k})\nseed = 9\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    nums = []\n    for _ in range(seed % 14):\n        seed = (seed * 75 + 74) % 65537\n        nums.append(seed % 12)\n    if not nums:\n        nums = [0]\n    for k in range(0, 14):\n        assert count_pairs_difference(nums, k) == slow(nums, k), f\"{nums}, {k}\"\nbig = list(range(50000))[::-1] * 2",
+    "assert count_pairs_difference(big, 7) == 49993, \"a pair (a, a + 7) for a from 0 to 49,992\"",
+    "assert count_pairs_difference(big, 0) == 50000, \"every value occurs twice\"",
+    "assert count_pairs_difference(big, 50000) == 0",
+    "assert count_pairs_difference(list(range(100000)), 99999) == 1"
+  ],
+  "hints": [
+    "For `[1, 5, 3, 4, 2]` and `k = 3` find the pairs by hand. What would help you find the partner of a value quickly if the list were sorted?",
+    "Sort and remove the repeated values. Then keep two pointers that move forward: if the gap between them is too small, which one has to move? If it is too big?",
+    "Gap too small: `j += 1`. Gap too big: `i += 1` (and keep `j` ahead of `i`). Exact: count and move both. Handle `k == 0` separately: the values that occur at least twice."
+  ],
+  "solution": "def count_pairs_difference(nums, k):\n    if k == 0:\n        seen = {}\n        for x in nums:\n            seen[x] = seen.get(x, 0) + 1\n        return sum(1 for c in seen.values() if c >= 2)\n    values = sorted(set(nums))\n    i, j = 0, 1\n    count = 0\n    while j < len(values):\n        gap = values[j] - values[i]\n        if gap < k:\n            j += 1\n        elif gap > k:\n            i += 1\n            if i == j:\n                j += 1\n        else:\n            count += 1\n            i += 1\n            j += 1\n    return count\n",
+  "explanation": "**The idea.** Sort the list and keep each value **once**, so that a different pair of values is simply a pair of places. Now both pointers walk **forward**: `i` is the smaller value and `j` the bigger one. If `values[j] - values[i]` is **too small**, `i` needs a bigger partner: `j` moves on. If it is **too big**, this `values[i]` has no partner among the values that are left (every later one is even bigger): `i` moves on, and `j` is kept ahead of it. If it is exact, count the pair and move both. Neither pointer ever goes back: at most `2 * m` looks for `m` different values.\n\n**Why `k = 0` is separate.** A value is not a pair with itself, so for `k = 0` the pairs are the values that occur at least twice, which a count of each value gives. (The walk above would pair a value with itself when `i == j`.)\n\n**Checking it.** The tests compare with trying every pair of places and keeping the value pairs in a set, for 300 random lists with repeated values and every `k` from 0 to 13, and use a list of 100,000 numbers where each of 0 to 49,999 occurs twice, whose counts are known.\n\n**Complexity.** O(n log n) for the sort and O(n) for the walk, O(n) memory. Mistakes to avoid: counting a pair once for every copy of its values (the values must be made different first), treating `k = 0` like the others, moving the wrong pointer on a gap that is too big, and letting `i` reach `j`."
+}

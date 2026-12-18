@@ -1,0 +1,49 @@
+{
+  "title": "Count of pairs with the given sum",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/05-advanced-dsa-2/04-two-pointers/README.md",
+  "description": "Count the pairs of a sorted list of different numbers that add up to a target, with a pointer at each end: a sum that is too small gives up the left number, one that is too big the right number.",
+  "related": [
+    {
+      "slug": "pairs-with-given-sum-ii",
+      "why": "The same search for a list that repeats values: the pairs are counted in runs."
+    },
+    {
+      "slug": "pairs-under-a-limit",
+      "why": "The same two ends, counting the pairs whose sum is under a limit."
+    },
+    {
+      "slug": "three-sum",
+      "why": "Fix one number and run this pair search on the rest."
+    }
+  ],
+  "statement": "Write `count_pairs(nums, target)`. `nums` is sorted in **increasing** order and all its numbers are **different**. Return the number of pairs of numbers, at two different places, that add up to `target`.\n\n- `1 <= len(nums) <= 10**5`, each number is between `-10**9` and `10**9`, and `target` is between `-2 * 10**9` and `2 * 10**9`.\n- Do not change `nums`.\n- Looking at every pair takes up to 5 billion looks. Aim for O(n).\n\n**Examples**\n\n```python\ncount_pairs([1, 2, 3, 4, 5, 6, 7], 8)   # 3\ncount_pairs([2, 4, 6, 8], 7)            # 0\ncount_pairs([1, 3, 5, 7, 9], 12)        # 2\n```",
+  "starter": "def count_pairs(nums, target):\n    \"\"\"The number of pairs that add up to target.\"\"\"\n    ...\n",
+  "tests": [
+    "assert count_pairs([1, 2, 3, 4, 5, 6, 7], 8) == 3",
+    "assert count_pairs([2, 4, 6, 8], 7) == 0",
+    "assert count_pairs([1, 3, 5, 7, 9], 12) == 2",
+    "assert count_pairs([4], 8) == 0, \"a number does not pair with itself\"",
+    "assert count_pairs([3, 5], 8) == 1",
+    "assert count_pairs([3, 5], 9) == 0",
+    "assert count_pairs([-5, -3, 0, 3, 5], 0) == 2",
+    "assert count_pairs([-10**9, 10**9], 0) == 1",
+    "assert count_pairs([-10**9, 0, 10**9], 2 * 10**9) == 0",
+    "assert count_pairs([0, 10**9], 10**9) == 1",
+    "assert count_pairs([1, 2, 3, 4], 100) == 0",
+    "def slow(nums, target):\n    return sum(1 for i in range(len(nums)) for j in range(i + 1, len(nums)) if nums[i] + nums[j] == target)\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    values = set()\n    while len(values) < seed % 12:\n        seed = (seed * 75 + 74) % 65537\n        values.add(seed % 40)\n    nums = sorted(values)\n    for target in range(0, 80, 3):\n        assert count_pairs(nums, target) == slow(nums, target), f\"{nums}, {target}\"\nbig = list(range(0, 200000, 2))",
+    "assert count_pairs(big, 100000) == 25000, \"a + b = 100,000 with a < b\"",
+    "assert count_pairs(big, 1) == 0, \"odd target, even numbers\"",
+    "assert count_pairs(list(range(100000)), 99999) == 50000",
+    "assert count_pairs(list(range(100000)), 199997) == 1",
+    "assert count_pairs(list(range(100000)), 3) == 2, \"0 + 3 and 1 + 2\""
+  ],
+  "hints": [
+    "For `[1, 2, 3, 4, 5, 6, 7]` and the target 8 list the pairs by hand. What do you notice about where their numbers stand in the list?",
+    "Put one pointer at the smallest number and one at the biggest. If their sum is below the target, what can you say about the smaller number and every other number that is left?",
+    "Too little: `left += 1`. Too much: `right -= 1`. A match: count it and move both, because the numbers are different. Stop when the pointers meet."
+  ],
+  "solution": "def count_pairs(nums, target):\n    left, right = 0, len(nums) - 1\n    count = 0\n    while left < right:\n        total = nums[left] + nums[right]\n        if total < target:\n            left += 1\n        elif total > target:\n            right -= 1\n        else:\n            count += 1\n            left += 1\n            right -= 1\n    return count\n",
+  "explanation": "**The idea.** The list is sorted, so put one pointer at each end. If the two numbers add up to **too little**, the left number cannot make the target with **any** number that is left: the right number is the biggest of them and is still too small. So the left number is given up and `left` moves on. If they add up to **too much**, the right number is too big for every number that is left, because the left one is the smallest of them, so `right` moves in. If they match, count the pair and move **both** pointers: the numbers are different, so neither can be in another pair.\n\n**Why it finds every pair.** Each move gives up a number that cannot be in a pair with any number that is left; so no pair is lost, and every pair is met when its two numbers are the pointers. Each look moves a pointer, so there are at most `n - 1` looks.\n\n**Checking it.** The tests compare with trying every pair, for 300 random sorted lists of different numbers and many targets, and use lists of 100,000 numbers whose number of pairs is known: the even numbers with the target 100,000 give 25,000 pairs.\n\n**Complexity.** O(n) time and O(1) memory. Mistakes to avoid: moving both pointers after every look (pairs are missed), `left <= right` (a number would pair with itself), starting `right` one place too early, and not counting a hit."
+}
