@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "exists": 248,
-    "todo": 512
+    "exists": 252,
+    "todo": 508
   },
   "problems": [
     {
@@ -6146,8 +6146,8 @@
       "companies": [],
       "description": "Return the node where a cycle in a linked list begins (Floyd's algorithm).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "linked-list-cycle-start",
+      "status": "exists"
     },
     {
       "slug": "love-for-fibonacci",
@@ -6497,8 +6497,8 @@
       "companies": [],
       "description": "Detect and remove a loop from a linked list.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "remove-loop-from-linked-list",
+      "status": "exists"
     },
     {
       "slug": "remove-nth-node-from-list-end",
@@ -6523,8 +6523,8 @@
       "companies": [],
       "description": "Reorder L0 -> Ln -> L1 -> Ln-1 -> ... in place.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "reorder-list",
+      "status": "exists"
     },
     {
       "slug": "reverse-level-order",
@@ -6640,8 +6640,8 @@
       "companies": [],
       "description": "Sort a linked list in O(n log n) (merge sort).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "sort-list",
+      "status": "exists"
     },
     {
       "slug": "sorted-array-to-balanced-bst",

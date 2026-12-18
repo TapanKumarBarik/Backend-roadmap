@@ -1594,6 +1594,22 @@ test('lecture 53: four links are turned round, the two joins mend the list, and 
   await context.close();
 });
 
+test('lecture 54: the pointers meet on node 5, the walk ends on node 3, and a list that ends has no cycle', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const cyc = await piece(page, 'floyd-meet');
+  assert.match(await caption(cyc), /Both pointers start at the head\./);
+  assert.match(await cyc.innerText(), /The last node, 7, points back at node 3/);
+  await next(cyc);
+  assert.match(await caption(cyc), /Round 1: the slow pointer is on node 1, the fast one on node 2\./);
+  assert.match(await finish(page, cyc), /After 3 walks both are on node 3: the cycle begins at node 3\./);
+  await cyc.getByRole('button', { name: 'No cycle' }).click();
+  assert.match(await finish(page, cyc), /The fast pointer reached the end of the list after 3 rounds: there is no cycle\./);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

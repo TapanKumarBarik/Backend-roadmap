@@ -106026,6 +106026,447 @@
     }
    ]
   },
+  "linked-list-2-cycles-merging-sorting-and-reordering": {
+   "title": "Linked List 2: cycles, merging, sorting and reordering",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/10-linked-list-2/README.md",
+   "description": "A slow and a fast pointer that meet inside a cycle and a walk to its start, cutting the loop, merging two sorted lists by relinking with a dummy node and a tail, merge sort on the nodes, and reordering a list with a reversed second half.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "When do a slow pointer (one node a round) and a fast pointer (two nodes a round) meet?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Always, in every list"
+      },
+      {
+       "id": "b",
+       "text": "Only if the number of nodes is even"
+      },
+      {
+       "id": "c",
+       "text": "Only if the list has a cycle"
+      },
+      {
+       "id": "d",
+       "text": "Only at the head"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "If the list ends, the fast pointer reaches the end first; inside a cycle it gains one node a round and comes up behind the slow one."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "The list is 1 -> 2 -> 3 -> 4 -> 5 -> 6 and the 6 points back at the 3. Where do the two pointers meet?",
+     "options": [
+      {
+       "id": "a",
+       "text": "On the 5, after 4 rounds"
+      },
+      {
+       "id": "b",
+       "text": "On the 3, after 2 rounds"
+      },
+      {
+       "id": "c",
+       "text": "On the 6, after 3 rounds"
+      },
+      {
+       "id": "d",
+       "text": "On the 4, after 4 rounds"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Round 1: slow 2, fast 3. Round 2: 3 and 5. Round 3: 4 and 3. Round 4: 5 and 5."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Which statement about the meeting node is true?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is always the start of the cycle"
+      },
+      {
+       "id": "b",
+       "text": "It is always the head"
+      },
+      {
+       "id": "c",
+       "text": "It is always the last node"
+      },
+      {
+       "id": "d",
+       "text": "It is inside the cycle, and it may be a different node from the start of the cycle"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "In the example it is the 5, and the cycle begins at the 3."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "After the pointers meet, how is the start of the cycle found?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The fast pointer moves three nodes at a time"
+      },
+      {
+       "id": "b",
+       "text": "A pointer goes back to the head and both move one node at a time until they are on the same node"
+      },
+      {
+       "id": "c",
+       "text": "The list is reversed"
+      },
+      {
+       "id": "d",
+       "text": "The nodes are counted"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The nodes before the cycle plus the steps into it make a whole number of laps, so the two walks end at the start."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "In the example, how many moves does the walk to the start take?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2 moves, and they end on the 3"
+      },
+      {
+       "id": "b",
+       "text": "4 moves"
+      },
+      {
+       "id": "c",
+       "text": "1 move"
+      },
+      {
+       "id": "d",
+       "text": "3 moves, and they end on the 5"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "From the head the walker goes 2, 3; from the meeting node the other goes 6, 3."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "To remove the loop, which link is changed?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The next of the head"
+      },
+      {
+       "id": "b",
+       "text": "The next of the meeting node"
+      },
+      {
+       "id": "c",
+       "text": "The next of the last node of the cycle, which points at the start"
+      },
+      {
+       "id": "d",
+       "text": "The next of the start of the cycle"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Setting it to None ends the list there, and every node stays."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "A list has 100,000 nodes. What do a set of the nodes seen and the two pointers hold?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Both hold 100,000 nodes"
+      },
+      {
+       "id": "b",
+       "text": "The set can hold 100,000 nodes, and the two pointers hold 2"
+      },
+      {
+       "id": "c",
+       "text": "The set holds 2 and the pointers hold 100,000"
+      },
+      {
+       "id": "d",
+       "text": "Both hold 2 nodes"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The pointers need O(1) memory; the set grows with the list."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How many comparisons does the merge of 1 -> 2 -> 4 and 1 -> 3 -> 4 make?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6"
+      },
+      {
+       "id": "b",
+       "text": "4"
+      },
+      {
+       "id": "c",
+       "text": "3"
+      },
+      {
+       "id": "d",
+       "text": "5"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "1 and 1, 2 and 1, 2 and 3, 4 and 3, 4 and 4; then the 4 left over is linked on whole."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "When the two front values are equal, which node does the merge take first, and why?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The one from the first list, which keeps equal values in the order they had"
+      },
+      {
+       "id": "b",
+       "text": "The one from the second list, because it is faster"
+      },
+      {
+       "id": "c",
+       "text": "Either, and one of them is removed"
+      },
+      {
+       "id": "d",
+       "text": "The one from the first list, so that the tail is found"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The first list's node was earlier, so taking it first makes the merge stable."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Two sorted lists of 100,000 nodes each, with the even numbers in one and the odd numbers in the other, are merged. How many comparisons are made?",
+     "options": [
+      {
+       "id": "a",
+       "text": "100,000"
+      },
+      {
+       "id": "b",
+       "text": "400,000"
+      },
+      {
+       "id": "c",
+       "text": "199,999"
+      },
+      {
+       "id": "d",
+       "text": "10,000"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Each comparison puts one node in place, and the last node is linked on without one: 200,000 - 1."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Why does the merge sort of a list set `before.next = None`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To find the middle"
+      },
+      {
+       "id": "b",
+       "text": "To cut the list in two: otherwise the first half still reaches the second and the recursion never ends"
+      },
+      {
+       "id": "c",
+       "text": "To count the nodes"
+      },
+      {
+       "id": "d",
+       "text": "To remove the first node"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The slow pointer's node starts the second half, and the node before it must end the first."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "How many levels deep does the splitting of merge sort go for 4 -> 2 -> 1 -> 3, counting the level of single nodes?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2 levels"
+      },
+      {
+       "id": "b",
+       "text": "3 levels (4 nodes, 2 nodes, 1 node)"
+      },
+      {
+       "id": "c",
+       "text": "4 levels"
+      },
+      {
+       "id": "d",
+       "text": "1 level"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The list of 4 splits into 2 and 2, and each of those into 1 and 1."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "About how many rounds of merging does merge sort make for 100,000 nodes?",
+     "options": [
+      {
+       "id": "a",
+       "text": "100,000"
+      },
+      {
+       "id": "b",
+       "text": "50,000"
+      },
+      {
+       "id": "c",
+       "text": "5"
+      },
+      {
+       "id": "d",
+       "text": "17"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The sizes halve: 100,000, 50,000, ... down to 1 is 18 levels, and 17 rounds of merging."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Why is copying the values to an array, sorting and writing them back a weaker answer for Sort List?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It needs an array of n values, and it moves values between nodes and not the nodes"
+      },
+      {
+       "id": "b",
+       "text": "It is slower than O(n log n)"
+      },
+      {
+       "id": "c",
+       "text": "It gives the wrong order"
+      },
+      {
+       "id": "d",
+       "text": "It cannot sort equal values"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "It is correct and O(n log n), but another reference to a node now sees a different value, and the memory is O(n)."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What does Reorder List make of 1 -> 2 -> 3 -> 4 -> 5?",
+     "options": [
+      {
+       "id": "a",
+       "text": "5 -> 1 -> 4 -> 2 -> 3"
+      },
+      {
+       "id": "b",
+       "text": "1 -> 5 -> 4 -> 2 -> 3"
+      },
+      {
+       "id": "c",
+       "text": "1 -> 5 -> 2 -> 4 -> 3"
+      },
+      {
+       "id": "d",
+       "text": "1 -> 2 -> 5 -> 4 -> 3"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Front, back, front, back, and the middle node last."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "In which order are the three steps of Reorder List done?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Weave, then cut, then reverse"
+      },
+      {
+       "id": "b",
+       "text": "Find the middle and cut, reverse the second half, weave"
+      },
+      {
+       "id": "c",
+       "text": "Reverse the whole list, then weave"
+      },
+      {
+       "id": "d",
+       "text": "Sort the list, then weave"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The halves must be cut before the second is reversed, and woven last."
+    }
+   ]
+  },
   "linked-lists-nodes-pointers-and-costs": {
    "title": "Linked lists: nodes, pointers and costs",
    "topic": "algorithms",
@@ -201455,6 +201896,43 @@
    "solution": "class ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\n\ndef remove_elements(head, val):\n    dummy = ListNode(0, head)\n    node = dummy\n    while node.next is not None:\n        if node.next.val == val:\n            node.next = node.next.next\n        else:\n            node = node.next\n    return dummy.next\n",
    "explanation": "**The idea.** To take a node out of a singly linked list you change the `next` of the node **before** it, so that it skips the one being removed. Every node but the head has a node before it. A **dummy node** put in front of the head gives the head one too, and the code has no special case: the answer is `dummy.next`, which is the head whether or not the old head was removed.\n\n**Do not step on after a removal.** `node` is the node before the one being looked at. After `node.next = node.next.next`, a new node is in the place that `node.next` had, and it has not been looked at. If you moved `node` on, you would skip it, and two removable nodes in a row would leave one behind. So move on only when nothing was removed.\n\n**Checking it.** The tests compare the answer with a list comprehension for 200 random lists, check that the nodes that stay are the same objects in the same order, and run 2,000 nodes (more than a recursion can take in Python).\n\n**Complexity.** O(n) time, O(1) memory. Mistakes to avoid: returning `head` and not `dummy.next` (wrong when the head is removed), moving `node` on after a removal, comparing `node.val` and not `node.next.val`, and forgetting that all the nodes can go."
   },
+  "remove-loop-from-linked-list": {
+   "title": "Remove Loop from Linked List",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/10-linked-list-2/README.md",
+   "description": "Break the cycle of a singly linked list, if it has one, by setting to None the next of the last node of the cycle: find the meeting node with a slow and a fast pointer, walk to the start of the cycle, then round it.",
+   "related": [
+    {
+     "slug": "linked-list-cycle-start",
+     "why": "The same two pointers: this problem finds the start of the cycle and then cuts it."
+    },
+    {
+     "slug": "middle-of-linked-list",
+     "why": "The same slow and fast pointers, used to find a place in the list."
+    },
+    {
+     "slug": "delete-middle-node",
+     "why": "Another change of one link, with a pointer that must stay behind another."
+    }
+   ],
+   "statement": "Write `remove_loop(head)`, which removes the **cycle** of a singly linked list, if there is one, and returns the head. `ListNode` is given: each node has a `val` and a `next`.\n\n- A cycle means that some node's `next` points back at a node that came earlier in the list (possibly at itself), so following `next` never reaches `None`.\n- To remove it, set the `next` of the **last node of the cycle** to `None`. The list then keeps **all its nodes, in the same order**, and ends at that node.\n- If the list has no cycle, leave it as it is. An empty list (`head` is `None`) returns `None`.\n- Change no `val`, and create no node. The tests check that the nodes are the same objects in the same order.\n- Try O(n) time and O(1) memory (a set of the nodes seen is a correct answer, but the tests also count how often nodes are compared with `==`, which an O(n²) solution does far too often).\n\n**Examples**\n\n```python\n# 1 -> 2 -> 3 -> 4 -> 5, and the 5 points back at the 3\nremove_loop(head)    # the list is now 1 -> 2 -> 3 -> 4 -> 5 -> None\n# 1 -> 2 -> 3, which ends in None\nremove_loop(head)    # unchanged\n# a single node that points at itself\nremove_loop(head)    # the node now points at None\n```",
+   "starter": "class ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\n\ndef remove_loop(head):\n    \"\"\"Cut the cycle, if there is one, and return the head. Keep every node.\"\"\"\n    ...\n",
+   "tests": [
+    "def build(values):\n    head = None\n    for value in reversed(values):\n        head = ListNode(value, head)\n    return head\ndef to_list(node):\n    out = []\n    while node is not None and len(out) < 10_000:\n        out.append(node.val)\n        node = node.next\n    return out\ndef nodes_of(head):\n    out = []\n    while head is not None and len(out) < 10_000:\n        out.append(head)\n        head = head.next\n    return out\ndef make_cycle(values, pos):\n    head = build(values)\n    nodes = nodes_of(head)\n    if pos is not None:\n        nodes[-1].next = nodes[pos]\n    return head, nodes\ndef check(values, pos):\n    head, nodes = make_cycle(values, pos)\n    got = remove_loop(head)\n    assert got is head or not values, (values, pos)\n    after = nodes_of(got)\n    assert after == nodes, (values, pos, \"every node must stay, in the same order\")\n    assert nodes[-1].next is None, (values, pos, \"the list must end\")",
+    "assert remove_loop(None) is None",
+    "check([1, 2, 3, 4, 5], 2)\ncheck([1, 2, 3], None)\ncheck([7], 0)\ncheck([7], None)\ncheck([1, 2], 0)\ncheck([1, 2], 1)\ncheck([1, 2, 3, 4], 3)\ncheck([1, 2, 3, 4], 0)\nfor size in range(1, 31):\n    values = list(range(size))\n    check(values, None)\n    for pos in range(size):\n        check(values, pos)\ncheck(list(range(3000)), 1500)\ncheck(list(range(3000)), 0)\ncheck(list(range(3000)), None)\ncheck(list(range(3000)), 2999)\nclass Counted(ListNode):\n    looks = 0\n\n    def __eq__(self, other):\n        Counted.looks += 1\n        return self is other\n\n    __hash__ = object.__hash__\nhead = None\nfor value in reversed(range(1500)):\n    head = Counted(value, head)\nnodes = nodes_of(head)\nnodes[-1].next = nodes[700]\nCounted.looks = 0\nremove_loop(head)",
+    "assert nodes_of(head) == nodes and nodes[-1].next is None",
+    "assert Counted.looks < 20_000, Counted.looks"
+   ],
+   "hints": [
+    "Move one pointer by one node and another by two nodes. What happens to them if the list has a cycle, and if it has none?",
+    "After they meet, start a second pointer at the head and move both by one node. Where do they meet?",
+    "Once you have the start of the cycle, walk round it until the node whose `next` is the start. That `next` is the link to cut."
+   ],
+   "solution": "class ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\n\ndef remove_loop(head):\n    slow = head\n    fast = head\n    while fast is not None and fast.next is not None:\n        slow = slow.next\n        fast = fast.next.next\n        if slow is fast:\n            start = head\n            while start is not slow:\n                start = start.next\n                slow = slow.next\n            last = start\n            while last.next is not start:\n                last = last.next\n            last.next = None\n            break\n    return head\n",
+   "explanation": "**Two pointers meet.** The slow pointer moves one node and the fast one two. If there is a cycle, the fast pointer comes up behind the slow one inside it and they meet; if there is none, the fast one reaches the end and the list is returned as it is.\n\n**The start of the cycle.** Let `a` be the number of nodes before the cycle. When they meet, the slow pointer has moved `a + b` nodes (`b` is how far into the cycle it is) and the fast one twice as many, so `a + b` is a whole number of laps of the cycle, and walking `a` more nodes from the meeting node reaches the start. So one pointer walks from the head and the other from the meeting node, one node each, and they are on the same node at the start of the cycle.\n\n**The last node of the cycle.** Walk once round the cycle from its start until the node whose `next` is the start; that is the last node of the cycle. Setting its `next` to `None` cuts the list there, and every node is still in it.\n\n**The cases.** A node that points at itself is its own start and its own last node. A cycle that starts at the head has `a = 0`. A cycle that is the whole list is cut after the last node.\n\n**Checking it.** The tests try every list of up to 30 nodes with every place the last node can point back at, and one with none, check that all nodes stay in order, and count comparisons on a list of 1,500 nodes.\n\n**Complexity.** O(n) time and O(1) memory. Mistakes to avoid: cutting at the meeting node, and not testing `fast.next` before `fast.next.next`."
+  },
   "remove-nth-node-from-end": {
    "title": "Remove Nth Node From End",
    "topic": "linked-lists-and-trees",
@@ -201485,6 +201963,46 @@
    ],
    "solution": "class ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\n\ndef remove_nth_from_end(head, n):\n    dummy = ListNode(0, head)              # gives the head a predecessor, so removing the head is not a special case\n    lead = trail = dummy\n    for _ in range(n):                     # open a gap of n nodes between the two pointers\n        lead = lead.next\n    while lead.next is not None:           # move both until lead is on the last node\n        lead = lead.next\n        trail = trail.next\n    trail.next = trail.next.next           # trail is just before the node to remove: skip it\n    return dummy.next\n",
    "explanation": "**The idea.** A list only goes forward, so the end is far from the node you want. Keep two pointers `n` nodes apart. When the front one reaches the last node, the back one stands just before the node to remove, wherever that is. Pointing it past that node (`trail.next = trail.next.next`) removes it.\n\n**The dummy node.** If the node to remove is the head, nothing comes before it to relink. A dummy node in front of the head gives every node a predecessor, so there is no special case; return `dummy.next` as the new head.\n\n**Off by one.** The gap is `n` nodes, and `lead` stops *on* the last node (`lead.next is None`), not past it. Stopping one step late removes the wrong node.\n\n**Complexity.** O(L) time for a list of L nodes and O(1) space. Counting the length first and then walking `L - n` steps is also O(L); it just needs two passes.\n\n**Follow-up.** What should happen if `n` can be larger than the list? Check while moving `lead` ahead, and return the list unchanged if it runs out."
+  },
+  "reorder-list": {
+   "title": "Reorder List",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/10-linked-list-2/README.md",
+   "description": "Reorder a singly linked list L0 L1 ... Ln into L0 Ln L1 Ln-1 L2 ... by relinking: find the middle, reverse the second half, then weave the two halves one node at a time.",
+   "related": [
+    {
+     "slug": "palindrome-linked-list",
+     "why": "The same first two steps: find the middle and reverse the second half."
+    },
+    {
+     "slug": "reverse-linked-list-between",
+     "why": "The reversal of a part of the list that the second half needs."
+    },
+    {
+     "slug": "middle-of-linked-list",
+     "why": "The slow and fast pointers that find the place to cut."
+    }
+   ],
+   "statement": "Write `reorder_list(head)`, which reorders a singly linked list `L0 -> L1 -> ... -> Ln` into `L0 -> Ln -> L1 -> Ln-1 -> L2 -> Ln-2 -> ...` and returns the head. `ListNode` is given: each node has a `val` and a `next`.\n\n- Take one node from the front, then one from the back, then the next from the front, and so on, until every node is used. With an odd number of nodes the middle node is last.\n- **Relink the nodes**: do not change any `val`. The tests check that the nodes are the same objects, in the new order, and that the list ends in `None`.\n- An empty list returns `None`, and a list of one or two nodes does not change.\n- The large tests have 3,000 nodes, more than Python's recursion limit allows, so do not use recursion. Try O(n) time and O(1) extra memory (an array of the nodes is a correct answer).\n\n**Examples**\n\n```\n1 -> 2 -> 3 -> 4            becomes    1 -> 4 -> 2 -> 3\n1 -> 2 -> 3 -> 4 -> 5       becomes    1 -> 5 -> 2 -> 4 -> 3\n```",
+   "starter": "class ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\n\ndef reorder_list(head):\n    \"\"\"Reorder to L0 Ln L1 Ln-1 ... by relinking the nodes, and return the head.\"\"\"\n    ...\n",
+   "tests": [
+    "def build(values):\n    head = None\n    for value in reversed(values):\n        head = ListNode(value, head)\n    return head\ndef to_list(node):\n    out = []\n    while node is not None and len(out) < 10_000:\n        out.append(node.val)\n        node = node.next\n    return out\ndef nodes_of(head):\n    out = []\n    while head is not None and len(out) < 10_000:\n        out.append(head)\n        head = head.next\n    return out\ndef expected(nodes):\n    out = []\n    i = 0\n    j = len(nodes) - 1\n    while i <= j:\n        out.append(nodes[i])\n        if i != j:\n            out.append(nodes[j])\n        i += 1\n        j -= 1\n    return out",
+    "assert reorder_list(None) is None",
+    "assert to_list(reorder_list(build([1, 2, 3, 4]))) == [1, 4, 2, 3]",
+    "assert to_list(reorder_list(build([1, 2, 3, 4, 5]))) == [1, 5, 2, 4, 3]",
+    "assert to_list(reorder_list(build([1]))) == [1]",
+    "assert to_list(reorder_list(build([1, 2]))) == [1, 2]",
+    "assert to_list(reorder_list(build([1, 2, 3]))) == [1, 3, 2]",
+    "for size in range(1, 40):\n    head = build(list(range(size)))\n    nodes = nodes_of(head)\n    got = reorder_list(head)\n    after = nodes_of(got)\n    assert after == expected(nodes), size\n    assert after[-1].next is None, size\nfor size in (2999, 3000):\n    head = build(list(range(size)))\n    nodes = nodes_of(head)\n    after = nodes_of(reorder_list(head))\n    assert after == expected(nodes), size\n    assert after[-1].next is None, size"
+   ],
+   "hints": [
+    "Look at the order you want: front, back, front, back. The back half is read from its end. How can you read a singly linked list backwards?",
+    "Cut the list after its first half (the first half may be the longer one), reverse the second half, then take one node from each half in turn.",
+    "Save the next of both nodes before you change either link, or the rest of that half is lost."
+   ],
+   "solution": "class ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\n\ndef reorder_list(head):\n    if head is None or head.next is None:\n        return head\n    slow = head\n    fast = head\n    while fast.next is not None and fast.next.next is not None:\n        slow = slow.next\n        fast = fast.next.next\n    back = slow.next\n    slow.next = None\n    prev = None\n    while back is not None:\n        after = back.next\n        back.next = prev\n        prev = back\n        back = after\n    front = head\n    back = prev\n    while back is not None:\n        front_next = front.next\n        back_next = back.next\n        front.next = back\n        back.next = front_next\n        front = front_next\n        back = back_next\n    return head\n",
+   "explanation": "**Three small steps.** (1) Find the end of the first half with a slow and a fast pointer, and cut the list after it. The loop stops when `fast.next` or `fast.next.next` is `None`, so for an odd number of nodes the first half has the extra node (the middle one), and for an even number both halves are the same size. (2) Reverse the second half with three variables, so that its last node comes first. (3) Weave: link a node of the front half to a node of the reversed back half, and that node to the next node of the front half, and so on until the back half is used up.\n\n**Why the weave is safe.** Both next pointers are saved (`front_next`, `back_next`) before any link is changed, because `front.next = back` loses the rest of the front half and `back.next = front_next` loses the rest of the back half. The front half is never shorter than the back half, so `front` is not `None` while `back` is not.\n\n**The cases.** A list of one or two nodes is already in the right order, and returns at once. For three nodes the halves are `1 2` and `3`, and the weave gives `1 3 2`.\n\n**Checking it.** The tests compare with the order `L0 Ln L1 Ln-1 ...` built from a list of the nodes for every length from 1 to 39, check that the nodes are the same objects and the list ends in `None`, and use lists of 2,999 and 3,000 nodes (no recursion).\n\n**Complexity.** O(n) time and O(1) memory: each node is visited a constant number of times. Mistakes to avoid: not cutting the first half (the list then loops), losing the rest of a half in the weave, and stopping the middle search one node too early or late."
   },
   "repeat-and-missing-number-array": {
    "title": "Repeat and Missing Number Array",
@@ -205597,6 +206115,47 @@
    ],
    "solution": "def sort_colors(nums):\n    # nums[:low] are 0s, nums[low:i] are 1s, nums[i:high + 1] have not been looked at, nums[high + 1:] are 2s\n    low, i, high = 0, 0, len(nums) - 1\n    while i <= high:\n        if nums[i] == 0:\n            nums[low], nums[i] = nums[i], nums[low]\n            low += 1\n            i += 1\n        elif nums[i] == 2:\n            nums[i], nums[high] = nums[high], nums[i]\n            high -= 1                          # the value swapped in from the right is still unchecked, so i stays\n        else:\n            i += 1\n",
    "explanation": "**The idea (the Dutch national flag).** Split the list into four regions and keep shrinking the unknown one: `nums[:low]` is all 0s, `nums[low:i]` is all 1s, `nums[i:high + 1]` has not been looked at yet, and `nums[high + 1:]` is all 2s. Look at `nums[i]`:\n\n- a `0` belongs at the front: swap it with `nums[low]`, then move `low` and `i` on;\n- a `2` belongs at the back: swap it with `nums[high]` and move `high` down;\n- a `1` is already where it should be: move `i` on.\n\n**The detail that matters.** After a `2` is swapped to the back, the value that arrives at `i` has not been checked, so `i` stays put. After a `0` is swapped forward, the value that arrives at `i` came from the 1s region, so it is safe to move on.\n\n**Complexity.** O(n) time in a single pass and O(1) space. Counting how many of each there are and then overwriting the list is also O(n), but takes two passes.\n\n**Follow-up.** This three-way partition is the heart of quicksort on data with many equal keys."
+  },
+  "sort-list": {
+   "title": "Sort List",
+   "topic": "linked-lists-and-trees",
+   "difficulty": "intermediate",
+   "module": "sde-program/05-advanced-dsa-2/10-linked-list-2/README.md",
+   "description": "Sort a singly linked list in O(n log n) time by merge sort on the nodes: cut the list at its middle with a slow and a fast pointer, sort each half, and merge them by relinking. Equal values keep their order.",
+   "related": [
+    {
+     "slug": "merge-two-sorted-lists",
+     "why": "The merge step of the merge sort: two sorted lists into one, by relinking."
+    },
+    {
+     "slug": "merge-k-sorted-lists",
+     "why": "Merging more than two sorted lists, which is what a merge sort does on every level."
+    },
+    {
+     "slug": "delete-middle-node",
+     "why": "The slow and fast pointers that find the middle, with a node kept behind the slow one."
+    }
+   ],
+   "statement": "Write `sort_list(head)`, which sorts a singly linked list in **ascending** order and returns the head of the sorted list. `ListNode` is given: each node has a `val` and a `next`.\n\n- **Relink the nodes**: do not create nodes and do not change any `val`. The tests check that the nodes are the same objects in the new order.\n- The sort must be **stable**: nodes with equal values stay in the order they had in the original list. The tests check this with equal values.\n- An empty list returns `None`, and a list of one node is returned as it is. The values are integers and may repeat.\n- Aim for O(n log n) time. The tests include lists of 3,000 nodes that are sorted, reversed, all equal and random.\n\n**Examples**\n\n```\n4 -> 2 -> 1 -> 3                  becomes    1 -> 2 -> 3 -> 4\n5 -> 1 -> 4 -> 2 -> 3 -> 0 -> 9   becomes    0 -> 1 -> 2 -> 3 -> 4 -> 5 -> 9\n```",
+   "starter": "class ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\n\ndef sort_list(head):\n    \"\"\"Sort the list in ascending order by relinking its nodes (stable); return the head.\"\"\"\n    ...\n",
+   "tests": [
+    "def build(values):\n    head = None\n    for value in reversed(values):\n        head = ListNode(value, head)\n    return head\ndef to_list(node):\n    out = []\n    while node is not None and len(out) < 10_000:\n        out.append(node.val)\n        node = node.next\n    return out\ndef nodes_of(head):\n    out = []\n    while head is not None and len(out) < 10_000:\n        out.append(head)\n        head = head.next\n    return out\nimport itertools",
+    "assert sort_list(None) is None",
+    "assert to_list(sort_list(build([4, 2, 1, 3]))) == [1, 2, 3, 4]",
+    "assert to_list(sort_list(build([5, 1, 4, 2, 3, 0, 9]))) == [0, 1, 2, 3, 4, 5, 9]",
+    "assert to_list(sort_list(build([1]))) == [1]",
+    "assert to_list(sort_list(build([2, 1]))) == [1, 2]",
+    "assert to_list(sort_list(build([3, 3, 3]))) == [3, 3, 3]",
+    "assert to_list(sort_list(build([-1, 5, -3, 0]))) == [-3, -1, 0, 5]",
+    "def check(values):\n    head = build(values)\n    nodes = nodes_of(head)\n    got = sort_list(head)\n    after = nodes_of(got)\n    want = sorted(nodes, key=lambda node: node.val)\n    assert after == want, (values, \"the nodes must be the same objects, in a stable order\")\n    assert not after or after[-1].next is None, values\nfor size in range(0, 8):\n    for values in itertools.product(range(3), repeat=size):\n        check(list(values))\nfor values in itertools.permutations(range(6)):\n    check(list(values))\nx = 11\nfor size in (1000, 3000):\n    values = []\n    for _ in range(size):\n        x = (x * 7919 + 13) % 1000003\n        values.append(x % 50)\n    check(values)\ncheck(list(range(3000)))\ncheck(list(range(3000, 0, -1)))\ncheck([5] * 3000)"
+   ],
+   "hints": [
+    "Merge sort needs two things: split a list into two halves, and merge two sorted lists. Which tools from earlier problems give you those?",
+    "Find the middle with a slow and a fast pointer, and keep a pointer behind the slow one so that you can cut the list there.",
+    "When the front values are equal, take the node from the first half first. That keeps the sort stable."
+   ],
+   "solution": "class ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\n\ndef merge_sorted(first, second):\n    dummy = ListNode(0)\n    tail = dummy\n    while first is not None and second is not None:\n        if second.val < first.val:\n            tail.next = second\n            second = second.next\n        else:\n            tail.next = first\n            first = first.next\n        tail = tail.next\n    tail.next = first if first is not None else second\n    return dummy.next\n\n\ndef sort_list(head):\n    if head is None or head.next is None:\n        return head\n    before = None\n    slow = head\n    fast = head\n    while fast is not None and fast.next is not None:\n        before = slow\n        slow = slow.next\n        fast = fast.next.next\n    before.next = None\n    return merge_sorted(sort_list(head), sort_list(slow))\n",
+   "explanation": "**Merge sort fits a linked list.** A list cannot be indexed, so quicksort and heap sort are awkward, but merge sort needs only two things a list does well: cutting it in two, and merging two sorted lists by relinking.\n\n**The split.** A slow and a fast pointer find the middle, and `before`, one step behind the slow one, is the node where the list is cut: `before.next = None` ends the first half, and `slow` is the head of the second. For two nodes the halves are one node each; a list of one node (or none) is already sorted and is the base case. Without the cut the first half would still be linked to the second, and the recursion would never end.\n\n**The merge.** A dummy node starts the answer, and `tail` is its last node. Each round the smaller front node is linked after the tail. When the two values are equal the node from the **first** half goes first, which makes the sort stable: the first half holds the nodes that were earlier in the list. Writing `<=` on the other side would put the later node first. When one half is used up, the other is linked on whole.\n\n**The depth.** Each level halves the lists, so the recursion is about `log2(n)` deep (18 for 100,000 nodes), far under Python's limit, and each level merges `n` nodes in total: O(n log n) time. The extra memory is only the recursion, O(log n), and no value is copied.\n\n**Checking it.** The tests compare with a stable sort of the list of the nodes, for every list of up to 7 nodes with three possible values, every permutation of six values, random lists of 1,000 and 3,000 nodes, and a sorted, a reversed and an all-equal list.\n\n**Complexity.** O(n log n) time. Mistakes to avoid: not cutting the first half, an unstable merge, and copying the values into an array and back (it is correct, but it moves the values and not the nodes, and it takes O(n) memory)."
   },
   "sorted-insert-position": {
    "title": "Sorted Insert Position",

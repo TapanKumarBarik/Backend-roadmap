@@ -435,6 +435,28 @@ export const PLAY_SORTING = {
     done: (s) => `The list reads ${s.order.join(' → ')} after ${s.flips} link${s.flips === 1 ? '' : 's'} turned round, and no value was copied.`
   },
 
+  // finding where a cycle begins in a linked list (lecture 54)
+  floydMeet: {
+    presets: [
+      { label: 'Eight nodes, back to 3', n: 8, pos: 3 },
+      { label: 'No cycle', n: 6, pos: -1 },
+      { label: 'Back to the head', n: 5, pos: 0 }
+    ],
+    choose: 'The list',
+    unit: 'Move',
+    nodes: 'The nodes in order (the number is the node)',
+    meters: { rounds: 'rounds of the first loop', walks: 'steps of the walk' },
+    zones: { slow: 'the slow pointer', fast: 'the fast pointer (or the walker, after the meeting)', start: 'the start of the cycle' },
+    shape: (n, pos) => (pos === -1 ? `The last node, ${n - 1}, points at nothing: the list has no cycle.` : `The last node, ${n - 1}, points back at node ${pos}: the cycle is the nodes ${pos} to ${n - 1}${pos === 0 ? ', and no node comes before it.' : `, and the ${pos} node${pos === 1 ? '' : 's'} before it ${pos === 1 ? 'is' : 'are'} the tail.`}`),
+    start: () => `Both pointers start at the head. The slow one will move one node and the fast one two nodes each round, for as long as the fast one has somewhere to go.`,
+    move: (s) => (s.fast === -1 ? `Round ${s.rounds}: the slow pointer is on node ${s.slow}, and the fast one has run off the end of the list.` : `Round ${s.rounds}: the slow pointer is on node ${s.slow}, the fast one on node ${s.fast}. They are on different nodes, so go on.`),
+    meet: (s) => `Round ${s.rounds}: both are on node ${s.slow}. The fast pointer has come up behind the slow one inside the cycle, so there is a cycle. This is not yet where it begins.`,
+    end: (s) => `The fast pointer reached the end of the list after ${s.rounds} round${s.rounds === 1 ? '' : 's'}: there is no cycle.`,
+    phase2: (s) => `Now put a walker back at the head (node 0) and leave the slow pointer at the meeting node, ${s.slow}. Both will move one node at a time. They are on the same node only at the start of the cycle.`,
+    walk: (s) => `Walk ${s.walks}: the walker is on node ${s.walker} and the other pointer is on node ${s.slow}. Not the same node, so go on.`,
+    found: (s) => `After ${s.walks} walk${s.walks === 1 ? '' : 's'} both are on node ${s.start}: the cycle begins at node ${s.start}.`
+  },
+
   // the container with the most water (lecture 48)
   water: {
     presets: [

@@ -227,6 +227,10 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'Reversing part of a linked list'
   },
+  'floyd-meet': {
+    kind: 'Step through',
+    title: 'Finding where a cycle begins'
+  },
   'water-walls': {
     kind: 'Step through',
     title: 'The container with the most water'

@@ -1,0 +1,37 @@
+{
+  "title": "Remove Loop from Linked List",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/10-linked-list-2/README.md",
+  "description": "Break the cycle of a singly linked list, if it has one, by setting to None the next of the last node of the cycle: find the meeting node with a slow and a fast pointer, walk to the start of the cycle, then round it.",
+  "related": [
+    {
+      "slug": "linked-list-cycle-start",
+      "why": "The same two pointers: this problem finds the start of the cycle and then cuts it."
+    },
+    {
+      "slug": "middle-of-linked-list",
+      "why": "The same slow and fast pointers, used to find a place in the list."
+    },
+    {
+      "slug": "delete-middle-node",
+      "why": "Another change of one link, with a pointer that must stay behind another."
+    }
+  ],
+  "statement": "Write `remove_loop(head)`, which removes the **cycle** of a singly linked list, if there is one, and returns the head. `ListNode` is given: each node has a `val` and a `next`.\n\n- A cycle means that some node's `next` points back at a node that came earlier in the list (possibly at itself), so following `next` never reaches `None`.\n- To remove it, set the `next` of the **last node of the cycle** to `None`. The list then keeps **all its nodes, in the same order**, and ends at that node.\n- If the list has no cycle, leave it as it is. An empty list (`head` is `None`) returns `None`.\n- Change no `val`, and create no node. The tests check that the nodes are the same objects in the same order.\n- Try O(n) time and O(1) memory (a set of the nodes seen is a correct answer, but the tests also count how often nodes are compared with `==`, which an O(n²) solution does far too often).\n\n**Examples**\n\n```python\n# 1 -> 2 -> 3 -> 4 -> 5, and the 5 points back at the 3\nremove_loop(head)    # the list is now 1 -> 2 -> 3 -> 4 -> 5 -> None\n# 1 -> 2 -> 3, which ends in None\nremove_loop(head)    # unchanged\n# a single node that points at itself\nremove_loop(head)    # the node now points at None\n```",
+  "starter": "class ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\n\ndef remove_loop(head):\n    \"\"\"Cut the cycle, if there is one, and return the head. Keep every node.\"\"\"\n    ...\n",
+  "tests": [
+    "def build(values):\n    head = None\n    for value in reversed(values):\n        head = ListNode(value, head)\n    return head\ndef to_list(node):\n    out = []\n    while node is not None and len(out) < 10_000:\n        out.append(node.val)\n        node = node.next\n    return out\ndef nodes_of(head):\n    out = []\n    while head is not None and len(out) < 10_000:\n        out.append(head)\n        head = head.next\n    return out\ndef make_cycle(values, pos):\n    head = build(values)\n    nodes = nodes_of(head)\n    if pos is not None:\n        nodes[-1].next = nodes[pos]\n    return head, nodes\ndef check(values, pos):\n    head, nodes = make_cycle(values, pos)\n    got = remove_loop(head)\n    assert got is head or not values, (values, pos)\n    after = nodes_of(got)\n    assert after == nodes, (values, pos, \"every node must stay, in the same order\")\n    assert nodes[-1].next is None, (values, pos, \"the list must end\")",
+    "assert remove_loop(None) is None",
+    "check([1, 2, 3, 4, 5], 2)\ncheck([1, 2, 3], None)\ncheck([7], 0)\ncheck([7], None)\ncheck([1, 2], 0)\ncheck([1, 2], 1)\ncheck([1, 2, 3, 4], 3)\ncheck([1, 2, 3, 4], 0)\nfor size in range(1, 31):\n    values = list(range(size))\n    check(values, None)\n    for pos in range(size):\n        check(values, pos)\ncheck(list(range(3000)), 1500)\ncheck(list(range(3000)), 0)\ncheck(list(range(3000)), None)\ncheck(list(range(3000)), 2999)\nclass Counted(ListNode):\n    looks = 0\n\n    def __eq__(self, other):\n        Counted.looks += 1\n        return self is other\n\n    __hash__ = object.__hash__\nhead = None\nfor value in reversed(range(1500)):\n    head = Counted(value, head)\nnodes = nodes_of(head)\nnodes[-1].next = nodes[700]\nCounted.looks = 0\nremove_loop(head)",
+    "assert nodes_of(head) == nodes and nodes[-1].next is None",
+    "assert Counted.looks < 20_000, Counted.looks"
+  ],
+  "hints": [
+    "Move one pointer by one node and another by two nodes. What happens to them if the list has a cycle, and if it has none?",
+    "After they meet, start a second pointer at the head and move both by one node. Where do they meet?",
+    "Once you have the start of the cycle, walk round it until the node whose `next` is the start. That `next` is the link to cut."
+  ],
+  "solution": "class ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\n\ndef remove_loop(head):\n    slow = head\n    fast = head\n    while fast is not None and fast.next is not None:\n        slow = slow.next\n        fast = fast.next.next\n        if slow is fast:\n            start = head\n            while start is not slow:\n                start = start.next\n                slow = slow.next\n            last = start\n            while last.next is not start:\n                last = last.next\n            last.next = None\n            break\n    return head\n",
+  "explanation": "**Two pointers meet.** The slow pointer moves one node and the fast one two. If there is a cycle, the fast pointer comes up behind the slow one inside it and they meet; if there is none, the fast one reaches the end and the list is returned as it is.\n\n**The start of the cycle.** Let `a` be the number of nodes before the cycle. When they meet, the slow pointer has moved `a + b` nodes (`b` is how far into the cycle it is) and the fast one twice as many, so `a + b` is a whole number of laps of the cycle, and walking `a` more nodes from the meeting node reaches the start. So one pointer walks from the head and the other from the meeting node, one node each, and they are on the same node at the start of the cycle.\n\n**The last node of the cycle.** Walk once round the cycle from its start until the node whose `next` is the start; that is the last node of the cycle. Setting its `next` to `None` cuts the list there, and every node is still in it.\n\n**The cases.** A node that points at itself is its own start and its own last node. A cycle that starts at the head has `a = 0`. A cycle that is the whole list is cut after the last node.\n\n**Checking it.** The tests try every list of up to 30 nodes with every place the last node can point back at, and one with none, check that all nodes stay in order, and count comparisons on a list of 1,500 nodes.\n\n**Complexity.** O(n) time and O(1) memory. Mistakes to avoid: cutting at the meeting node, and not testing `fast.next` before `fast.next.next`."
+}
