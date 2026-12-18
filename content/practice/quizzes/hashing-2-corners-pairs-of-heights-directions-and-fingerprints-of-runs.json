@@ -1,0 +1,441 @@
+{
+  "title": "Hashing 2: corners, pairs of heights, directions and fingerprints of runs",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/06-hashing-2/README.md",
+  "description": "Keys that are less obvious than a number: the row and column of a point to count right triangles, a pair of heights shared by two columns to count rectangles, a direction written in lowest terms to find the most points on a line (and why a decimal slope fails), and random weights with prefix sums to tell whether two runs have the same numbers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Count Right Triangles, how many triangles has a point as its corner?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The number of points in its row plus the number in its column"
+        },
+        {
+          "id": "b",
+          "text": "(points in its row - 1) × (points in its column - 1)"
+        },
+        {
+          "id": "c",
+          "text": "The number of points"
+        },
+        {
+          "id": "d",
+          "text": "Points in its row × points in its column"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The corner is in its own row and column, so it is taken out of both counts; the other two points are chosen independently, which makes a product."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is no right triangle (legs parallel to the axes) counted twice by the row-and-column count?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The points are sorted"
+        },
+        {
+          "id": "b",
+          "text": "The product removes repeats"
+        },
+        {
+          "id": "c",
+          "text": "It has exactly one corner, and the count is made at the corner"
+        },
+        {
+          "id": "d",
+          "text": "It is counted twice and then divided by 2"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The corner is where the two perpendicular legs meet; the other two points are not the corner of that triangle."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How many right triangles (legs parallel to the axes) do (1, 1), (1, 4), (5, 1), (5, 4) and (3, 3) make?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "5"
+        },
+        {
+          "id": "d",
+          "text": "10"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each corner of the rectangle has one point in its row and one in its column: 4 triangles. The point (3, 3) has nobody in its row or its column."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "k columns have the same pair of heights. How many rectangles do they make?",
+      "options": [
+        {
+          "id": "a",
+          "text": "k"
+        },
+        {
+          "id": "b",
+          "text": "k × k"
+        },
+        {
+          "id": "c",
+          "text": "2 × k"
+        },
+        {
+          "id": "d",
+          "text": "k × (k - 1) / 2"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Every two of the k columns make one rectangle with that pair of heights."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How many rectangles do the nine points of a 3 × 3 grid make?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3"
+        },
+        {
+          "id": "b",
+          "text": "9"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "12"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Two of the 3 columns (3 ways) times two of the 3 heights (3 ways) is 9."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does the diagonal version of Count Rectangles divide its count by 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every rectangle has two diagonals, so it is found twice"
+        },
+        {
+          "id": "b",
+          "text": "The points are counted twice"
+        },
+        {
+          "id": "c",
+          "text": "The set holds two copies of each point"
+        },
+        {
+          "id": "d",
+          "text": "It does not divide by 2"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both diagonals of a rectangle ask 'are the other two corners there?', and both get a yes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does the pair of heights of a column have to be sorted before it is a key?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To make the key shorter"
+        },
+        {
+          "id": "b",
+          "text": "A table cannot hold an unsorted pair"
+        },
+        {
+          "id": "c",
+          "text": "So that (1, 3) and (3, 1) are one key"
+        },
+        {
+          "id": "d",
+          "text": "To count the column twice"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Two columns with the same two heights listed in different orders would otherwise get two keys, and their rectangle would be missed."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is dy / dx a risky key for the slope of points with big coordinates?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is slow"
+        },
+        {
+          "id": "b",
+          "text": "Two different slopes can round to the same decimal, and dx = 0 divides by zero"
+        },
+        {
+          "id": "c",
+          "text": "It is always negative"
+        },
+        {
+          "id": "d",
+          "text": "A table cannot hold decimals"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "94911150 / 94911151 and 94911151 / 94911152 are different fractions and the same decimal."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What key does the step (-6, -9) get in Points on same line?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(-2, -3)"
+        },
+        {
+          "id": "b",
+          "text": "(6, 9)"
+        },
+        {
+          "id": "c",
+          "text": "(-3, -2)"
+        },
+        {
+          "id": "d",
+          "text": "(2, 3)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The gcd is 3, which gives (-2, -3); the direction is turned round so that dx is positive: (2, 3)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What key does the step (0, -4) get?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(0, 1)"
+        },
+        {
+          "id": "b",
+          "text": "(0, -1)"
+        },
+        {
+          "id": "c",
+          "text": "(0, 4)"
+        },
+        {
+          "id": "d",
+          "text": "(1, 0)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The gcd is 4, which gives (0, -1); dx is 0 and dy is negative, so the direction is turned round: (0, 1)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Points on same line, a direction has been seen 3 times from the fixed point. How many points are on that line?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3"
+        },
+        {
+          "id": "b",
+          "text": "4, the fixed point included"
+        },
+        {
+          "id": "c",
+          "text": "5"
+        },
+        {
+          "id": "d",
+          "text": "6"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The best line through the fixed point has one more point than the biggest count."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why do [1, 4] and [2, 3] fool the comparison of two runs by their sums?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They have different lengths"
+        },
+        {
+          "id": "b",
+          "text": "They are not sorted"
+        },
+        {
+          "id": "c",
+          "text": "The sums are both 5 and the runs are different"
+        },
+        {
+          "id": "d",
+          "text": "Their products are equal"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A sum is a straight line through the numbers, so many different runs share it."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does the same value need the same random weight every time it appears?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To keep the weights small"
+        },
+        {
+          "id": "b",
+          "text": "To save memory only"
+        },
+        {
+          "id": "c",
+          "text": "It does not need to"
+        },
+        {
+          "id": "d",
+          "text": "So that two runs with the same numbers add up the same weights"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A value that got a new weight at every place would make two equal runs add up different totals."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What can go wrong with the random-weight comparison of two runs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two different runs can, very rarely, have the same total"
+        },
+        {
+          "id": "b",
+          "text": "Two equal runs can have different totals"
+        },
+        {
+          "id": "c",
+          "text": "It cannot compare runs of different lengths"
+        },
+        {
+          "id": "d",
+          "text": "It needs the runs to be sorted"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Equal runs always have equal totals; different runs clash only if the random weights happen to agree, with a tiny probability."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "For the queries of a list of 100,000 numbers, what does one query cost after the prefix sums of the weights are made?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sorting both runs"
+        },
+        {
+          "id": "b",
+          "text": "One subtraction for each run: O(1)"
+        },
+        {
+          "id": "c",
+          "text": "A pass over both runs"
+        },
+        {
+          "id": "d",
+          "text": "A look at every value"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The total of a run is prefix[r + 1] - prefix[l]."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Three columns have the same pair of heights. Counting as you add, what are the three additions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1, 1 and 1"
+        },
+        {
+          "id": "b",
+          "text": "0, 1 and 3"
+        },
+        {
+          "id": "c",
+          "text": "0, 1 and 2, a total of 3"
+        },
+        {
+          "id": "d",
+          "text": "1, 2 and 3"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each column adds the number of columns that already had the pair before it: 0 + 1 + 2 = 3 = 3 × 2 / 2."
+    }
+  ]
+}

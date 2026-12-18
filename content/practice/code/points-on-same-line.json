@@ -1,0 +1,47 @@
+{
+  "title": "Points on same line",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/06-hashing-2/README.md",
+  "description": "Find the most points that lie on one straight line: fix a point, and the direction to every other point, written as a fraction in lowest terms, is the key of a table of counts.",
+  "related": [
+    {
+      "slug": "count-rectangles",
+      "why": "Another question about points answered with a table of keys."
+    },
+    {
+      "slug": "longest-equal-zeros-and-ones",
+      "why": "Another table that stores a count for a key made of the part that matters."
+    },
+    {
+      "slug": "greatest-common-divisor",
+      "why": "The gcd is what writes a direction in lowest terms."
+    }
+  ],
+  "statement": "Write `max_points_on_line(points)`. `points` is a list of **different** points `(x, y)`. Return the largest number of points that lie on one straight line.\n\n- `0 <= len(points) <= 500` and `-10**9 <= x, y <= 10**9`. All the points are different.\n- With one or two points the answer is the number of points. Lines can be vertical.\n- Trying every pair of points against every point takes about 6 * 10**7 looks for the largest test; the aim is O(n²).\n- The coordinates are big: a slope divided as a decimal number can round two different slopes to one number.\n\n**Examples**\n\n```python\nmax_points_on_line([(1, 1), (2, 2), (3, 3)])                  # 3\nmax_points_on_line([(1, 1), (2, 2), (3, 3), (4, 1), (2, 3)])  # 3\nmax_points_on_line([(0, 0), (0, 5), (0, 9), (1, 1)])          # 3\n```",
+  "starter": "def max_points_on_line(points):\n    \"\"\"The most points of points on one straight line.\"\"\"\n    ...\n",
+  "tests": [
+    "assert max_points_on_line([(1, 1), (2, 2), (3, 3)]) == 3",
+    "assert max_points_on_line([(1, 1), (2, 2), (3, 3), (4, 1), (2, 3)]) == 3",
+    "assert max_points_on_line([(0, 0), (0, 5), (0, 9), (1, 1)]) == 3, \"a vertical line\"",
+    "assert max_points_on_line([]) == 0",
+    "assert max_points_on_line([(4, 4)]) == 1",
+    "assert max_points_on_line([(4, 4), (9, -2)]) == 2",
+    "assert max_points_on_line([(0, 0), (1, 5), (2, 1)]) == 2",
+    "assert max_points_on_line([(0, 0), (2, 4), (1, 2), (-1, -2)]) == 4, \"directions (1, 2) and (2, 4) are the same, and so are the opposite ones\"",
+    "assert max_points_on_line([(0, 0), (94911151, 94911150), (94911152, 94911151)]) == 2, \"three points that are not on a line\"",
+    "assert max_points_on_line([(-10**9, -10**9), (0, 0), (10**9, 10**9)]) == 3",
+    "assert max_points_on_line([(0, 0), (3, 0), (-3, 0), (0, 7)]) == 3, \"a horizontal line, the first point in the middle\"",
+    "def slow(points):\n    n = len(points)\n    if n < 3:\n        return n\n    best = 2\n    for i in range(n):\n        for j in range(i + 1, n):\n            dx = points[j][0] - points[i][0]\n            dy = points[j][1] - points[i][1]\n            on = 0\n            for k in range(n):\n                ex = points[k][0] - points[i][0]\n                ey = points[k][1] - points[i][1]\n                if dx * ey == dy * ex:\n                    on += 1\n            best = max(best, on)\n    return best\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    want = seed % 15\n    seen = set()\n    points = []\n    while len(points) < want:\n        seed = (seed * 75 + 74) % 65537\n        p = (seed % 7 - 3, (seed // 7) % 7 - 3)\n        if p not in seen:\n            seen.add(p)\n            points.append(p)\n    assert max_points_on_line(points) == slow(points), f\"{points}\"",
+    "assert max_points_on_line([(i, 3 * i - 7) for i in range(500)]) == 500",
+    "assert max_points_on_line([(i, j) for i in range(22) for j in range(22)]) == 22, \"the most in a 22 x 22 grid is a row\"",
+    "assert max_points_on_line([(5, j) for j in range(500)]) == 500"
+  ],
+  "hints": [
+    "Fix one point. What do all the other points on a line through it have in common?",
+    "Their direction from the fixed point is the same. Write the direction as `(dx, dy)` and count each direction in a dictionary.",
+    "Divide `dx` and `dy` by `gcd(|dx|, |dy|)` and make the sign one way, so that equal directions give equal keys with whole numbers only. The line has `count + 1` points."
+  ],
+  "solution": "from math import gcd\n\n\ndef max_points_on_line(points):\n    n = len(points)\n    if n < 3:\n        return n\n    best = 2\n    for i in range(n):\n        count = {}\n        for j in range(i + 1, n):\n            dx = points[j][0] - points[i][0]\n            dy = points[j][1] - points[i][1]\n            g = gcd(abs(dx), abs(dy))\n            dx //= g\n            dy //= g\n            if dx < 0 or (dx == 0 and dy < 0):\n                dx, dy = -dx, -dy\n            key = (dx, dy)\n            count[key] = count.get(key, 0) + 1\n            if count[key] + 1 > best:\n                best = count[key] + 1\n    return best\n",
+  "explanation": "**The idea.** Fix a point `i`. Every other point that is on a line through `i` has the **same direction** from `i`. So the direction is the key, and a table counts how many points have each: the best line through `i` has `count + 1` points (the `+ 1` is `i` itself). Fixing every point in turn, but only looking at the points **after** it, finds every line, because a line is found from its first point.\n\n**The key.** A decimal slope `dy / dx` can round two different slopes to the same number when the coordinates are big (`94911150 / 94911151` and `94911151 / 94911152` are equal as decimals, and they are different slopes). So the key is made of whole numbers only: divide `dx` and `dy` by their greatest common divisor, and make the direction one way (`dx > 0`, or `dx = 0` and `dy > 0`) so that `(1, 2)` and `(-1, -2)` are one key. A vertical line has `dx = 0` and needs no special case.\n\n**Checking it.** The tests compare with the cross product of every pair against every point (300 random sets of up to 14 points), include the three far points whose slopes round to one number, and use 500 points on one line and a 22 x 22 grid, whose most crowded lines are its rows.\n\n**Complexity.** O(n²) look-ups and gcds, O(n) memory for one table. Mistakes to avoid: decimal slopes, not making the sign the same (one line becomes two keys), a division by zero for a vertical line, and starting at 1 for the points that are on the line (the point `i` itself is not in the counts)."
+}

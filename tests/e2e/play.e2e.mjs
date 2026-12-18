@@ -1512,6 +1512,30 @@ test('lecture 49: the table of counts writes 9 9 3 3 5 5 1 7 for the lecture lis
   await context.close();
 });
 
+test('lecture 50: the directions from (1, 1) are counted, the opposite side is turned round, and the answer is 4 after 15 looks', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const lines = await piece(page, 'line-directions');
+  assert.match(await caption(lines), /6 points\. Fix each point in turn/);
+  await next(lines);
+  assert.match(await caption(lines), /A new fixed point, with an empty table\. From \(1, 1\) to \(2, 2\) the step is \(1, 1\)\. The gcd is 1\./);
+  assert.match(await caption(lines), /The direction \(1, 1\) has been seen 1 time, so 2 points are on that line, the fixed one included\./);
+  await next(lines);
+  assert.match(await caption(lines), /From \(1, 1\) to \(3, 3\) the step is \(2, 2\)\. Divide by the gcd 2: \(1, 1\)\./);
+  assert.match(await lines.innerText(), /Directions from the fixed point: \(1, 1\) × 2\./);
+  assert.match(await finish(page, lines), /The most points on one line is 4, after 15 looks\. Checking every pair of points against every point takes 90\./);
+  await lines.getByRole('button', { name: 'The anchor in the middle' }).click();
+  await next(lines);
+  assert.match(await caption(lines), /From \(2, 2\) to \(0, 0\) the step is \(-2, -2\)\. Divide by the gcd 2: \(-1, -1\)\. Turn it round, so that opposite sides give one key: \(1, 1\)\./);
+  await lines.getByRole('button', { name: 'A vertical line' }).click();
+  await next(lines);
+  assert.match(await caption(lines), /From \(2, 0\) to \(2, 2\) the step is \(0, 2\)\. Divide by the gcd 2: \(0, 1\)\./);
+  assert.match(await finish(page, lines), /The most points on one line is 3,/);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

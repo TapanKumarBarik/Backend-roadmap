@@ -1,0 +1,44 @@
+{
+  "title": "Compare Sorted Subarrays",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/06-hashing-2/README.md",
+  "description": "Answer queries that ask whether two runs of a list are equal once sorted: give every value a random weight, and two runs with the same numbers have the same total weight.",
+  "related": [
+    {
+      "slug": "anagram-pairs",
+      "why": "Two words are alike when their letters are, the same question for runs of numbers."
+    },
+    {
+      "slug": "permutations-of-a-in-b",
+      "why": "A run of a list that has the same numbers as another is a permutation of it."
+    },
+    {
+      "slug": "valid-anagram",
+      "why": "The question for two words, asked once: here it is asked for many runs."
+    }
+  ],
+  "statement": "Write `compare_sorted(nums, queries)`. Each query is `(l1, r1, l2, r2)` and asks: if the run `nums[l1..r1]` and the run `nums[l2..r2]` (both ends included) are **sorted**, are they equal? In other words, do the two runs contain the **same numbers**, as often each?\n\n- Return a list with `1` for every query where they are equal and `0` where they are not.\n- `1 <= len(nums) <= 10**5`, `0 <= len(queries) <= 10**5`, `-10**9 <= nums[i] <= 10**9`, and `0 <= l <= r < len(nums)` in every query. The two runs of a query can have different lengths.\n- Sorting both runs for every query takes up to 2 * 10**10 steps. Aim for O(n + q).\n- A guess that is wrong with a chance of less than 1 in 10**15 for each query is fine.\n\n**Examples**\n\n```python\ncompare_sorted([3, 1, 2, 2, 1, 3], [(0, 2, 3, 5)])   # [1]\ncompare_sorted([1, 4, 2, 3], [(0, 1, 2, 3)])         # [0]\ncompare_sorted([5, 5, 7], [(0, 0, 1, 1), (0, 1, 1, 2)])  # [1, 0]\n```",
+  "starter": "def compare_sorted(nums, queries):\n    \"\"\"1 for each query whose two runs contain the same numbers, else 0.\"\"\"\n    ...\n",
+  "tests": [
+    "assert compare_sorted([3, 1, 2, 2, 1, 3], [(0, 2, 3, 5)]) == [1]",
+    "assert compare_sorted([1, 4, 2, 3], [(0, 1, 2, 3)]) == [0], \"the same sum is not the same numbers\"",
+    "assert compare_sorted([5, 5, 7], [(0, 0, 1, 1), (0, 1, 1, 2)]) == [1, 0]",
+    "assert compare_sorted([9], [(0, 0, 0, 0)]) == [1]",
+    "assert compare_sorted([9], []) == []",
+    "assert compare_sorted([1, 2, 3, 4], [(0, 1, 2, 2)]) == [0], \"runs of different lengths\"",
+    "assert compare_sorted([1, 1, 2, 2], [(0, 1, 2, 3)]) == [0]",
+    "assert compare_sorted([1, 2, 2, 1], [(0, 1, 2, 3), (0, 3, 0, 3), (1, 2, 1, 2), (0, 1, 1, 2)]) == [1, 1, 1, 0]",
+    "assert compare_sorted([-10**9, 10**9, 10**9, -10**9], [(0, 1, 2, 3)]) == [1]",
+    "assert compare_sorted([0, 0, 0, 1], [(0, 2, 1, 3)]) == [0]",
+    "def slow(nums, queries):\n    out = []\n    for l1, r1, l2, r2 in queries:\n        out.append(1 if sorted(nums[l1:r1 + 1]) == sorted(nums[l2:r2 + 1]) else 0)\n    return out\nseed = 5\nfor _ in range(300):\n    nums = []\n    for _ in range(12):\n        seed = (seed * 75 + 74) % 65537\n        nums.append(seed % 5)\n    queries = []\n    for _ in range(12):\n        seed = (seed * 75 + 74) % 65537\n        size1 = 1 + seed % 5\n        seed = (seed * 75 + 74) % 65537\n        size2 = size1 if seed % 4 else 1 + seed % 5\n        seed = (seed * 75 + 74) % 65537\n        l1 = seed % (13 - size1)\n        seed = (seed * 75 + 74) % 65537\n        l2 = seed % (13 - size2)\n        queries.append((l1, l1 + size1 - 1, l2, l2 + size2 - 1))\n    assert compare_sorted(nums, queries) == slow(nums, queries), f\"{nums} {queries}\"\nseed = 17\nnums = []\nfor _ in range(2000):\n    block = list(range(10))\n    for i in range(9, 0, -1):\n        seed = (seed * 7919 + 13) % 1000003\n        j = seed % (i + 1)\n        block[i], block[j] = block[j], block[i]\n    nums += block\nprefix = [[0] * 10]\nfor v in nums:\n    row = prefix[-1][:]\n    row[v] += 1\n    prefix.append(row)\nqueries = []\nfor _ in range(10000):\n    seed = (seed * 7919 + 13) % 1000003\n    a = seed % 1500\n    seed = (seed * 7919 + 13) % 1000003\n    b = seed % 1500\n    seed = (seed * 7919 + 13) % 1000003\n    c = 1 + seed % 400\n    seed = (seed * 7919 + 13) % 1000003\n    shift = 3 * (seed % 2)\n    first = 10 * a + shift\n    queries.append((first, first + 10 * c - 1, 10 * b, 10 * b + 10 * c - 1))\nwant = []\nfor l1, r1, l2, r2 in queries:\n    same = all(prefix[r1 + 1][d] - prefix[l1][d] == prefix[r2 + 1][d] - prefix[l2][d] for d in range(10))\n    want.append(1 if same else 0)",
+    "assert compare_sorted(nums, queries) == want"
+  ],
+  "hints": [
+    "Two runs have the same sorted order exactly when they have the same numbers. Is the sum of the numbers enough to say that?",
+    "No: `[1, 4]` and `[2, 3]` have the same sum. Give every value its own random weight instead, and compare the sums of the weights.",
+    "Use one dictionary from value to weight, so that the same value always has the same weight, and prefix sums of the weights, so that any run's total is one subtraction."
+  ],
+  "solution": "import random\n\n\ndef compare_sorted(nums, queries):\n    rng = random.Random(20241218)\n    weight = {}\n    prefix = [0]\n    for v in nums:\n        if v not in weight:\n            weight[v] = rng.getrandbits(61)\n        prefix.append(prefix[-1] + weight[v])\n    answers = []\n    for l1, r1, l2, r2 in queries:\n        if r1 - l1 != r2 - l2:\n            answers.append(0)\n        elif prefix[r1 + 1] - prefix[l1] == prefix[r2 + 1] - prefix[l2]:\n            answers.append(1)\n        else:\n            answers.append(0)\n    return answers\n",
+  "explanation": "**The idea.** Two runs are equal when sorted exactly when they have the same numbers, as often each. Give **every value a random weight** (a big random whole number, the same every time that value is met) and add up the weights of a run. Two runs with the same numbers have the same total, because they add the same weights. Two runs with different numbers almost never do, because the weights are random and big.\n\n**Prefix sums.** The total of a run is then one subtraction of prefix sums, `prefix[r + 1] - prefix[l]`, so each query takes O(1) after one pass over the list.\n\n**Why not the plain sum.** `[1, 4]` and `[2, 3]` have the same length and the same sum, and are different. A sum of the values is a straight line through the numbers, so many different runs share it. Random weights break that: there is no pattern for two different runs to agree on. A run of different length is answered 0 at once.\n\n**A hash can be wrong.** The weights are 61 bits, so two different runs have equal totals only with a chance of about 1 in 2 * 10**18 for a query; with a fixed seed the answers are always the same, and the tests check them against exact counts. For a harder guarantee, use two independent tables of weights.\n\n**Checking it.** The tests compare with sorting both runs (300 random lists with queries of equal and different lengths) and, for 20,000 numbers made of shuffled blocks and 10,000 queries, with the exact count of every value.\n\n**Complexity.** O(n + q) time and O(n) memory. Mistakes to avoid: using the values as weights, giving the same value a new random weight each time it is met, and an off-by-one in the prefix sums."
+}

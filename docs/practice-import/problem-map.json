@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "exists": 230,
-    "todo": 530
+    "exists": 234,
+    "todo": 526
   },
   "problems": [
     {
@@ -219,8 +219,8 @@
       "companies": [],
       "description": "For each query, check whether two subarrays are equal when sorted (hashing).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "compare-sorted-subarrays",
+      "status": "exists"
     },
     {
       "slug": "consistent-hashing",
@@ -297,8 +297,8 @@
       "companies": [],
       "description": "Count axis-parallel rectangles that can be formed from the given set of points.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "count-rectangles",
+      "status": "exists"
     },
     {
       "slug": "count-right-triangles",
@@ -310,8 +310,8 @@
       "companies": [],
       "description": "Count right triangles with sides parallel to the axes formed from the given points.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "count-right-triangles",
+      "status": "exists"
     },
     {
       "slug": "delete-one",
@@ -1090,8 +1090,8 @@
       "companies": [],
       "description": "Find the maximum number of points that lie on the same straight line.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "points-on-same-line",
+      "status": "exists"
     },
     {
       "slug": "quicksort",

@@ -211,6 +211,10 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'Sorting by a given order'
   },
+  'line-directions': {
+    kind: 'Step through',
+    title: 'Points on one line'
+  },
   'water-walls': {
     kind: 'Step through',
     title: 'The container with the most water'

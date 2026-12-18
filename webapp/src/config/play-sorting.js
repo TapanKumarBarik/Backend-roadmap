@@ -350,6 +350,24 @@ export const PLAY_SORTING = {
     done: (s) => `All ${s.n} numbers are written after ${s.looks} look${s.looks === 1 ? '' : 's'}: one pass over the list, one over the order, and the numbers that are left. Picking the items out once for every number of the order takes ${s.slow}.`
   },
 
+  // the most points on one line, by directions (lecture 50)
+  lineDirections: {
+    presets: [
+      { label: 'The lecture points', points: [[1, 1], [2, 2], [3, 3], [4, 1], [2, 3], [5, 5]] },
+      { label: 'A vertical line', points: [[2, 0], [2, 2], [2, 4], [0, 1], [4, 3], [5, 5]] },
+      { label: 'The anchor in the middle', points: [[2, 2], [0, 0], [1, 1], [3, 3], [5, 5], [0, 4]] }
+    ],
+    choose: 'The points',
+    unit: 'Look',
+    grid: 'The points on a grid, y growing upwards',
+    meters: { best: 'most on one line', looks: 'looks', slow: 'every pair against every point would take' },
+    zones: { anchor: 'the point being fixed', other: 'the point being looked at', same: 'seen in the same direction', rest: 'other points' },
+    table: (items) => `Directions from the fixed point: ${items.map((e) => `(${e.key[0]}, ${e.key[1]}) × ${e.c}`).join(', ')}.`,
+    start: (s) => `${s.n} points. Fix each point in turn, and look at the points after it. Every point on one line through the fixed point lies in the same direction from it.`,
+    look: (s) => `${s.first ? 'A new fixed point, with an empty table. ' : ''}From (${s.a[0]}, ${s.a[1]}) to (${s.b[0]}, ${s.b[1]}) the step is (${s.dx}, ${s.dy}). ${s.g > 1 ? `Divide by the gcd ${s.g}: (${s.flipped ? -s.ndx : s.ndx}, ${s.flipped ? -s.ndy : s.ndy}).` : 'The gcd is 1.'}${s.flipped ? ` Turn it round, so that opposite sides give one key: (${s.ndx}, ${s.ndy}).` : ''} The direction (${s.ndx}, ${s.ndy}) has been seen ${s.count} time${s.count === 1 ? '' : 's'}, so ${s.count + 1} points are on that line, the fixed one included.`,
+    done: (s) => `The most points on one line is ${s.best}, after ${s.looks} look${s.looks === 1 ? '' : 's'}. Checking every pair of points against every point takes ${s.slow}.`
+  },
+
   // the container with the most water (lecture 48)
   water: {
     presets: [
