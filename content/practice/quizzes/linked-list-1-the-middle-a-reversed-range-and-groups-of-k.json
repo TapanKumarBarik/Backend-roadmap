@@ -1,0 +1,441 @@
+{
+  "title": "Linked List 1: the middle, a reversed range and groups of k",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/09-linked-list-1/README.md",
+  "description": "A slow and a fast pointer for the middle of a list and for deleting it, a dummy node and three variables to reverse the nodes from place left to place right with two joins, and reversing a list in groups of k by counting first.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When the slow pointer has moved d nodes, how far has the fast pointer moved?",
+      "options": [
+        {
+          "id": "a",
+          "text": "d nodes"
+        },
+        {
+          "id": "b",
+          "text": "2d nodes"
+        },
+        {
+          "id": "c",
+          "text": "d / 2 nodes"
+        },
+        {
+          "id": "d",
+          "text": "n nodes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The fast pointer moves two nodes for each node of the slow one, so it reaches the end when the slow one is halfway."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A list has 6 nodes. Which node does the slow and fast pointer loop stop on?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The third"
+        },
+        {
+          "id": "b",
+          "text": "The first"
+        },
+        {
+          "id": "c",
+          "text": "The fourth, at place 3 counting from 0: the second of the two middles"
+        },
+        {
+          "id": "d",
+          "text": "The fifth"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "6 // 2 = 3, and place 3 is the fourth node."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the condition of the loop of the fast and slow pointers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "fast is not None and fast.next is not None"
+        },
+        {
+          "id": "b",
+          "text": "fast.next is not None and fast is not None"
+        },
+        {
+          "id": "c",
+          "text": "slow is not None"
+        },
+        {
+          "id": "d",
+          "text": "fast is not slow"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "fast must be tested first: fast.next on None is an error."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "About how many steps does counting the nodes and then walking to the middle take for 100,000 nodes, and how many rounds does the fast and slow loop take?",
+      "options": [
+        {
+          "id": "a",
+          "text": "100,000 steps, and 100,000 rounds"
+        },
+        {
+          "id": "b",
+          "text": "200,000 steps, and 100,000 rounds"
+        },
+        {
+          "id": "c",
+          "text": "50,000 steps, and 25,000 rounds"
+        },
+        {
+          "id": "d",
+          "text": "150,000 steps, and 50,000 rounds"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Counting is 100,000 steps and the walk 50,000; the loop runs 100,000 // 2 = 50,000 rounds in one pass."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does deleting the middle node need a pointer one step behind the slow pointer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To remove a node, the next of the node before it must be changed"
+        },
+        {
+          "id": "b",
+          "text": "To count the nodes"
+        },
+        {
+          "id": "c",
+          "text": "To move twice as fast"
+        },
+        {
+          "id": "d",
+          "text": "To keep the head"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A singly linked list has no pointer back, so the node before the middle must be kept while walking."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does deleting the middle of 10 -> 20 -> 30 -> 40 give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10 -> 30 -> 40"
+        },
+        {
+          "id": "b",
+          "text": "10 -> 20 -> 30"
+        },
+        {
+          "id": "c",
+          "text": "10 -> 20 -> 40"
+        },
+        {
+          "id": "d",
+          "text": "20 -> 30 -> 40"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The list has 4 nodes, the middle is at place 4 // 2 = 2, which holds 30."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does Reverse Link List II put a dummy node in front of the head?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To store the answer"
+        },
+        {
+          "id": "b",
+          "text": "To count the nodes"
+        },
+        {
+          "id": "c",
+          "text": "To flip the links faster"
+        },
+        {
+          "id": "d",
+          "text": "So that the node before the range exists even when the range starts at the head"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With the dummy node, left = 1 is the same as any other range: no special case."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the flip, why is nxt = cur.next saved before cur.next = prev?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To count the nodes"
+        },
+        {
+          "id": "b",
+          "text": "Changing the link would lose the rest of the list"
+        },
+        {
+          "id": "c",
+          "text": "To make the loop shorter"
+        },
+        {
+          "id": "d",
+          "text": "It is saved after"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The link of cur is the only reference to the rest of the list."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "The nodes from place 2 to place 5 of 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 are reversed. How many links are flipped, and what is the list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4 links, and 1 -> 5 -> 4 -> 3 -> 2 -> 6 -> 7"
+        },
+        {
+          "id": "b",
+          "text": "5 links, and 1 -> 5 -> 4 -> 3 -> 2 -> 6 -> 7"
+        },
+        {
+          "id": "c",
+          "text": "4 links, and 1 -> 2 -> 5 -> 4 -> 3 -> 6 -> 7"
+        },
+        {
+          "id": "d",
+          "text": "7 links, and 7 -> 6 -> 5 -> 4 -> 3 -> 2 -> 1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The range has 5 - 2 + 1 = 4 nodes, and only they are flipped."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "After the flip loop of the reversal of a range, which node is prev?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The old node at place left"
+        },
+        {
+          "id": "b",
+          "text": "The node after the range"
+        },
+        {
+          "id": "c",
+          "text": "The old node at place right, now the first of the range"
+        },
+        {
+          "id": "d",
+          "text": "The dummy node"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "prev is the last node that was flipped, and cur is the node after the range."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the two joins of the reversal of a range, which one must be done first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "before.next = prev, because it is shorter"
+        },
+        {
+          "id": "b",
+          "text": "Either: they are the same"
+        },
+        {
+          "id": "c",
+          "text": "Neither is needed"
+        },
+        {
+          "id": "d",
+          "text": "before.next.next = cur, because before.next is still the old first node of the range"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The first join reads before.next, which the second join changes."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does a copy of the values into a Python list and back not solve Reverse Link List II as asked?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is too fast"
+        },
+        {
+          "id": "b",
+          "text": "It moves the values and not the nodes, and visits every node twice"
+        },
+        {
+          "id": "c",
+          "text": "It needs a dummy node"
+        },
+        {
+          "id": "d",
+          "text": "It does not give the right values"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A node that another reference holds now has a different value, and 100,000 nodes are visited 200,000 times for a range of 4."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does K reverse do to 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8 with k = 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3 -> 2 -> 1 -> 6 -> 5 -> 4 -> 8 -> 7"
+        },
+        {
+          "id": "b",
+          "text": "3 -> 2 -> 1 -> 4 -> 5 -> 6 -> 7 -> 8"
+        },
+        {
+          "id": "c",
+          "text": "3 -> 2 -> 1 -> 6 -> 5 -> 4 -> 7 -> 8"
+        },
+        {
+          "id": "d",
+          "text": "8 -> 7 -> 6 -> 5 -> 4 -> 3 -> 2 -> 1"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Two whole groups are reversed; the short group 7 -> 8 stays."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why does K reverse count the nodes first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To know how many whole groups there are, so that a short last group is never reversed"
+        },
+        {
+          "id": "b",
+          "text": "To find the middle"
+        },
+        {
+          "id": "c",
+          "text": "To find the head"
+        },
+        {
+          "id": "d",
+          "text": "To reverse the count"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "There are n // k whole groups; the last n % k nodes stay."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In K reverse, what is the node before the next group?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The new first node of the group"
+        },
+        {
+          "id": "b",
+          "text": "The old first node of the group, which is now its last"
+        },
+        {
+          "id": "c",
+          "text": "The dummy node"
+        },
+        {
+          "id": "d",
+          "text": "The head of the list"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "After the flip, the old first node ends the reversed group, and the next group is joined after it."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How many nodes does K reverse flip for 100,000 nodes with k = 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "100,000"
+        },
+        {
+          "id": "b",
+          "text": "33,333"
+        },
+        {
+          "id": "c",
+          "text": "66,666"
+        },
+        {
+          "id": "d",
+          "text": "99,999"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "There are 33,333 whole groups of 3 nodes; one node is in the short last group."
+    }
+  ]
+}

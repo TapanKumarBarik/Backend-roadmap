@@ -223,6 +223,10 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'The shortest window with the needed letters'
   },
+  'reverse-range': {
+    kind: 'Step through',
+    title: 'Reversing part of a linked list'
+  },
   'water-walls': {
     kind: 'Step through',
     title: 'The container with the most water'

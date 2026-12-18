@@ -1,0 +1,45 @@
+{
+  "title": "K reverse linked list",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/09-linked-list-1/README.md",
+  "description": "Reverse a singly linked list in groups of k nodes, leaving a last group of fewer than k nodes as it is: count the nodes, then flip each whole group and join it to the part before it.",
+  "related": [
+    {
+      "slug": "reverse-linked-list-between",
+      "why": "The same reversal of a part of the list, done once."
+    },
+    {
+      "slug": "reverse-linked-list",
+      "why": "The same flipping of the next pointers, for the whole list."
+    },
+    {
+      "slug": "remove-linked-list-elements",
+      "why": "Another problem that relinks nodes in one pass with a node before the change."
+    }
+  ],
+  "statement": "Write `k_reverse(head, k)`, which reverses a singly linked list **in groups of `k` nodes** and returns the head. `ListNode` is given: each node has a `val` and a `next` (`None` at the end).\n\n- The first `k` nodes are reversed, then the next `k`, and so on. A last group that has **fewer than `k`** nodes stays as it is.\n- `k >= 1`. With `k = 1`, or a `k` bigger than the list, nothing changes. The list may be empty (`head` is `None`).\n- Change the `next` pointers: the tests check that the nodes are the same objects, and no node gets a new `val`.\n- The large tests have 1,200 nodes, more than Python's recursion limit, so do not use recursion.\n\n**Examples**\n\n```\n1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8    k = 3    becomes    3 -> 2 -> 1 -> 6 -> 5 -> 4 -> 7 -> 8\n1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8    k = 4    becomes    4 -> 3 -> 2 -> 1 -> 8 -> 7 -> 6 -> 5\n1 -> 2 -> 3                             k = 5    becomes    1 -> 2 -> 3\n```",
+  "starter": "class ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\n\ndef k_reverse(head, k):\n    \"\"\"Reverse the list in groups of k nodes; a last group of fewer than k stays as it is.\"\"\"\n    ...\n",
+  "tests": [
+    "def build(values):\n    head = None\n    for value in reversed(values):\n        head = ListNode(value, head)\n    return head\ndef to_list(node):\n    out = []\n    while node is not None and len(out) < 10_000:\n        out.append(node.val)\n        node = node.next\n    return out\ndef nodes_of(head):\n    out = []\n    while head is not None and len(out) < 10_000:\n        out.append(head)\n        head = head.next\n    return out",
+    "assert to_list(k_reverse(build([1, 2, 3, 4, 5, 6, 7, 8]), 3)) == [3, 2, 1, 6, 5, 4, 7, 8]",
+    "assert to_list(k_reverse(build([1, 2, 3, 4, 5, 6, 7, 8]), 4)) == [4, 3, 2, 1, 8, 7, 6, 5]",
+    "assert to_list(k_reverse(build([1, 2, 3]), 5)) == [1, 2, 3], \"k bigger than the list\"",
+    "assert to_list(k_reverse(build([1, 2, 3]), 1)) == [1, 2, 3]",
+    "assert k_reverse(None, 3) is None",
+    "assert to_list(k_reverse(build([1, 2]), 2)) == [2, 1]",
+    "assert to_list(k_reverse(build([1, 2, 3, 4, 5]), 2)) == [2, 1, 4, 3, 5]",
+    "def slow(values, k):\n    whole = len(values) - len(values) % k\n    out = []\n    for start in range(0, whole, k):\n        out += values[start:start + k][::-1]\n    return out + values[whole:]\nfor size in range(0, 14):\n    for k in range(1, 8):\n        values = list(range(size))\n        assert to_list(k_reverse(build(values), k)) == slow(values, k), (size, k)\nhead = build([1, 2, 3, 4, 5, 6, 7])\nbefore = nodes_of(head)\nafter = nodes_of(k_reverse(head, 3))\nwant = [before[2], before[1], before[0], before[5], before[4], before[3], before[6]]",
+    "assert after == want, \"the nodes must be the same objects, relinked\"",
+    "assert [node.val for node in before] == [1, 2, 3, 4, 5, 6, 7], \"no node may get a new value\"",
+    "assert to_list(k_reverse(build(list(range(1200))), 7)) == slow(list(range(1200)), 7)",
+    "assert to_list(k_reverse(build(list(range(1200))), 1200)) == list(range(1199, -1, -1))"
+  ],
+  "hints": [
+    "How many whole groups of k nodes are there in a list of n nodes? Count the nodes first.",
+    "Reversing one group is the reversal of a range: flip the `next` of k nodes, then join the group to what is before and after it.",
+    "After a group is reversed, its old first node is now its last, and it is the node before the next group."
+  ],
+  "solution": "class ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\n\ndef k_reverse(head, k):\n    n = 0\n    node = head\n    while node is not None:\n        n += 1\n        node = node.next\n    dummy = ListNode(0, head)\n    before = dummy\n    for _ in range(n // k):\n        first = before.next\n        prev = None\n        cur = first\n        for _ in range(k):\n            nxt = cur.next\n            cur.next = prev\n            prev = cur\n            cur = nxt\n        first.next = cur\n        before.next = prev\n        before = first\n    return dummy.next\n",
+  "explanation": "**Whole groups only.** Count the nodes: there are `n // k` whole groups, and the last `n % k` nodes stay as they are. Counting first means that a group is never reversed and then found to be too short.\n\n**One group.** It is the reversal of a range, as in Reverse Link List II. `before` is the last node of the part that is done (a dummy node at the start). `first = before.next` is the first node of the group, which will be its **last** node. Flip the `next` of `k` nodes with `prev`, `cur` and `nxt`. After the loop, `prev` is the old last node of the group, which is now first, and `cur` is the first node of the next group.\n\n**The joins.** `first.next = cur` joins the end of the reversed group to the rest. `before.next = prev` joins the part that is done to the reversed group. Then `first`, the last node of the group, becomes the new `before` for the next group.\n\n**Checking it.** The tests compare with reversing slices of a Python list for every size up to 13 and every `k` up to 7, check that the nodes are the same objects, and use lists of 1,200 nodes.\n\n**Complexity.** O(n) time, two passes, O(1) memory. Mistakes to avoid: reversing a short last group, losing `before` for the next group, and forgetting `first.next = cur`, which cuts the list."
+}

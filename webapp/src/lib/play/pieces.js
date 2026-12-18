@@ -65,6 +65,7 @@ export const PIECES = {
   'line-directions': () => import('./widgets/lineDirections.js'),
   'kmp-match': () => import('./widgets/kmpMatch.js'),
   'window-shrink': () => import('./widgets/windowShrink.js'),
+  'reverse-range': () => import('./widgets/reverseRange.js'),
   'water-walls': () => import('./widgets/waterWalls.js'),
   'pair-scan': () => import('./widgets/pairScan.js'),
   'median-lab': () => import('./widgets/medianLab.js'),

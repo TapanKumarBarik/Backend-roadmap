@@ -1575,6 +1575,25 @@ test('lecture 52: the window takes letters in until nothing is missing, notes ab
   await context.close();
 });
 
+test('lecture 53: four links are turned round, the two joins mend the list, and it reads 1, 5, 4, 3, 2, 6, 7', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const rev = await piece(page, 'reverse-range');
+  assert.match(await caption(rev), /Reverse places 2 to 5, 4 nodes\. The node before the range holds 1\./);
+  assert.match(await rev.innerText(), /Reading the list from the head: 1 → 2 → 3 → 4 → 5 → 6 → 7 → ∅/);
+  await next(rev);
+  assert.match(await caption(rev), /Flip the node 2: its next link, which pointed at 3, is turned to point at nothing\./);
+  assert.match(await rev.innerText(), /Reading the list from the head: 1 → 2 → ∅/);
+  await next(rev);
+  assert.match(await caption(rev), /Flip the node 3: its next link, which pointed at 4, is turned to point at 2\./);
+  assert.match(await finish(page, rev), /The list reads 1 → 5 → 4 → 3 → 2 → 6 → 7 after 4 links turned round, and no value was copied\./);
+  await rev.getByRole('button', { name: 'The whole list' }).click();
+  assert.match(await finish(page, rev), /The list reads 5 → 4 → 3 → 2 → 1 after 5 links/);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

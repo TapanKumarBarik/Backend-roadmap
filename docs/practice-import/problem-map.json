@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "exists": 243,
-    "todo": 517
+    "exists": 248,
+    "todo": 512
   },
   "problems": [
     {
@@ -5899,8 +5899,8 @@
       "companies": [],
       "description": "Delete the middle node of a linked list.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "delete-middle-node",
+      "status": "exists"
     },
     {
       "slug": "deserialize-binary-tree",
@@ -6055,8 +6055,8 @@
       "companies": [],
       "description": "Reverse a linked list in groups of K nodes.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "k-reverse-linked-list",
+      "status": "exists"
     },
     {
       "slug": "k-th-smallest-in-a-range",
@@ -6237,8 +6237,8 @@
       "companies": [],
       "description": "Return the middle element of a linked list.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "middle-of-linked-list",
+      "status": "exists"
     },
     {
       "slug": "modified-search",
@@ -6484,8 +6484,8 @@
       "companies": [],
       "description": "Delete duplicates from a sorted linked list so each value appears once.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "delete-duplicates-sorted-list",
+      "status": "exists"
     },
     {
       "slug": "remove-loop-from-linked-list",
@@ -6549,8 +6549,8 @@
       "companies": [],
       "description": "Reverse the part of a linked list between positions m and n.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "reverse-linked-list-between",
+      "status": "exists"
     },
     {
       "slug": "reverse-linked-list",

@@ -413,6 +413,28 @@ export const PLAY_SORTING = {
     done: (s) => `The text is read to the end after ${s.moves} move${s.moves === 1 ? '' : 's'}. ${s.answer ? `The shortest window is ${s.answer}.` : 'No window holds every needed letter.'} Every letter came in once and went out at most once.`
   },
 
+  // reversing the nodes from place m to place n of a linked list (lecture 53)
+  reverseRange: {
+    presets: [
+      { label: 'Places 2 to 5 of 7', values: [1, 2, 3, 4, 5, 6, 7], m: 2, n: 5 },
+      { label: 'The whole list', values: [1, 2, 3, 4, 5], m: 1, n: 5 },
+      { label: 'The end of the list', values: [1, 2, 3, 4, 5, 6], m: 4, n: 6 }
+    ],
+    choose: 'The list and the range',
+    unit: 'Step',
+    nodes: 'The nodes, in the order they were made',
+    links: 'Where the next link of each node points',
+    none: '∅',
+    meters: { flips: 'links turned round' },
+    zones: { cur: 'the node being flipped', prev: 'the node it will point at', range: 'the range to reverse' },
+    read: (values) => (values.length ? `Reading the list from the head: ${values.join(' → ')} → ∅` : 'Reading the list from the head: nothing.'),
+    start: (s) => `Reverse places ${s.m} to ${s.n}, ${s.count} node${s.count === 1 ? '' : 's'}. ${s.front === null ? 'The range starts at the head, so a dummy node in front of it plays the node before.' : `The node before the range holds ${s.front}.`} Each flip turns one next link round to point at the node before it in the range; the first one points at nothing for now.`,
+    flip: (s) => `Flip the node ${s.flipped}: its next link, which pointed at ${s.after === null ? 'nothing' : s.after}, is turned to point at ${s.to === null ? 'nothing' : s.to}. The rest of the list was kept in a pointer first, so it is not lost.`,
+    'join-end': (s) => `The old first node of the range, ${s.first}, is now the last of it: link it to the node after the range${s.after === null ? ' (there is none: it points at nothing)' : `, ${s.after}`}.`,
+    'join-front': (s) => `${s.front === null ? 'The head is now the old last node of the range' : `Link the node before the range, ${s.front}, to the old last node of the range`}, ${s.last}. The list is whole again.`,
+    done: (s) => `The list reads ${s.order.join(' → ')} after ${s.flips} link${s.flips === 1 ? '' : 's'} turned round, and no value was copied.`
+  },
+
   // the container with the most water (lecture 48)
   water: {
     presets: [

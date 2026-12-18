@@ -1,0 +1,44 @@
+{
+  "title": "Delete middle node of a Linked List",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "beginner",
+  "module": "sde-program/05-advanced-dsa-2/09-linked-list-1/README.md",
+  "description": "Delete the middle node of a singly linked list (the node at place n // 2 counting from 0) in one pass, with a slow pointer and a fast pointer that moves two nodes for each of its.",
+  "related": [
+    {
+      "slug": "middle-of-linked-list",
+      "why": "The same slow and fast pointers, returning the middle node instead of removing it."
+    },
+    {
+      "slug": "remove-nth-node-from-end",
+      "why": "Another removal where you need the node before the one to remove."
+    },
+    {
+      "slug": "delete-duplicates-sorted-list",
+      "why": "Another removal done by linking past a node."
+    }
+  ],
+  "statement": "Write `delete_middle(head)`, which removes the **middle node** of a singly linked list and returns the head. `ListNode` is given: each node has a `val` and a `next` (`None` at the end).\n\n- The middle node is the one at place `n // 2`, counting from `0`, where `n` is the number of nodes. With an even number of nodes there are two middles, and the **second** one is removed.\n- A list of one node becomes empty: return `None`. The list has at least one node.\n- Relink the nodes that remain; do not rebuild the list. The tests check that the other nodes are the same objects.\n- Try to do it in a single pass, without counting the nodes first. The tests only check the result.\n\n**Examples**\n\n```\n10 -> 20 -> 30 -> 40 -> 50    becomes    10 -> 20 -> 40 -> 50\n10 -> 20 -> 30 -> 40          becomes    10 -> 20 -> 40\n10                            becomes    None\n```",
+  "starter": "class ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\n\ndef delete_middle(head):\n    \"\"\"Remove the node at place n // 2 and return the head (None if the list becomes empty).\"\"\"\n    ...\n",
+  "tests": [
+    "def build(values):\n    head = None\n    for value in reversed(values):\n        head = ListNode(value, head)\n    return head\ndef to_list(node):\n    out = []\n    while node is not None and len(out) < 10_000:\n        out.append(node.val)\n        node = node.next\n    return out\ndef nodes_of(head):\n    out = []\n    while head is not None and len(out) < 10_000:\n        out.append(head)\n        head = head.next\n    return out",
+    "assert to_list(delete_middle(build([10, 20, 30, 40, 50]))) == [10, 20, 40, 50]",
+    "assert to_list(delete_middle(build([10, 20, 30, 40]))) == [10, 20, 40]",
+    "assert delete_middle(build([7])) is None",
+    "assert to_list(delete_middle(build([1, 2]))) == [1]",
+    "assert to_list(delete_middle(build([1, 2, 3]))) == [1, 3]",
+    "for size in range(1, 40):\n    values = list(range(size))\n    want = values[:size // 2] + values[size // 2 + 1:]\n    assert to_list(delete_middle(build(values))) == want, size\nhead = build([1, 2, 3, 4, 5])\nbefore = nodes_of(head)\nafter = nodes_of(delete_middle(head))",
+    "assert after == [before[0], before[1], before[3], before[4]], \"the other nodes must be the same objects\"",
+    "head = build([1, 2, 3, 4])\nbefore = nodes_of(head)\nafter = nodes_of(delete_middle(head))",
+    "assert after == [before[0], before[1], before[3]]",
+    "assert to_list(delete_middle(build(list(range(1500))))) == list(range(750)) + list(range(751, 1500))",
+    "assert to_list(delete_middle(build(list(range(1501))))) == list(range(750)) + list(range(751, 1501))"
+  ],
+  "hints": [
+    "Where is a pointer that moves one node at a time when another pointer that moves two nodes at a time reaches the end?",
+    "To remove a node you must change the `next` of the node before it. Keep a pointer `before` one step behind the slow one.",
+    "A list of one node has no node before its middle. Handle it first and return `None`."
+  ],
+  "solution": "class ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\n\ndef delete_middle(head):\n    if head.next is None:\n        return None\n    before = None\n    slow = head\n    fast = head\n    while fast is not None and fast.next is not None:\n        before = slow\n        slow = slow.next\n        fast = fast.next.next\n    before.next = slow.next\n    return head\n",
+  "explanation": "**The idea.** The fast pointer moves two nodes for each node of the slow one, so when the fast one has run off the end the slow one is at the middle: place `n // 2`. To remove a node you need the node **before** it, so a third pointer, `before`, stays one step behind the slow one.\n\n**The cases.** A list of one node has no node before the middle: the answer is `None`. For two nodes the middle (the second one) is removed and the head stays. For every other length `before` is set at least once, because the loop runs at least once.\n\n**Checking it.** The tests compare with removing place `n // 2` from a Python list for every length from 1 to 39, check that the other nodes are the same objects, and use lists of 1,500 and 1,501 nodes.\n\n**Complexity.** O(n) time, one pass, O(1) memory. Mistakes to avoid: forgetting the one-node list, removing the first middle of two, and stopping the loop when `fast.next` is `None` without testing `fast` itself first."
+}
