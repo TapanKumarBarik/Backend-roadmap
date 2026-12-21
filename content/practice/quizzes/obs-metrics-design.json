@@ -1,0 +1,213 @@
+{
+  "title": "Metrics Design: Counters, Gauges, Histograms, RED/USE & Cardinality",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/14-observability-and-delivery/03-metrics-design/README.md",
+  "description": "Choosing Counters, Gauges, and Histograms, applying RED and USE frameworks, computing fleet-wide p99 from histogram buckets, and bounding label cardinality.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "truefalse",
+      "text": "Averaging pre-computed `p99` Summary quantiles across 20 pods yields the true fleet-wide `p99` latency.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Quantiles are non-additive; averaging pod-level `p99` ignores traffic weights and distribution shapes. Use Histograms and `sum by (le)` before `histogram_quantile()`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which metric type should you use to track total HTTP requests served since process start?",
+      "options": [
+        { "id": "a", "text": "Counter" },
+        { "id": "b", "text": "Gauge" },
+        { "id": "c", "text": "Histogram" },
+        { "id": "d", "text": "Summary" }
+      ],
+      "answer": ["a"],
+      "explanation": "Counters are monotonically increasing cumulative values that only reset on process restart and are queried with `rate()` or `increase()`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which metric type is best for tracking current active database connections or Kafka consumer queue depth?",
+      "options": [
+        { "id": "a", "text": "Gauge" },
+        { "id": "b", "text": "Counter" },
+        { "id": "c", "text": "Summary" },
+        { "id": "d", "text": "Exemplar" }
+      ],
+      "answer": ["a"],
+      "explanation": "Gauges represent point-in-time snapshots that can go both up and down."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What do the letters in the RED method stand for?",
+      "options": [
+        { "id": "a", "text": "Rate, Errors, Duration" },
+        { "id": "b", "text": "Retries, Exceptions, Disk" },
+        { "id": "c", "text": "Reads, Evictions, Durability" },
+        { "id": "d", "text": "Routing, Encryption, DNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tom Wilkie's RED method instruments request-driven services using Rate (req/s), Errors (failed req/s), and Duration (latency distribution)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What do the letters in Brendan Gregg's USE method stand for?",
+      "options": [
+        { "id": "a", "text": "Utilization, Saturation, Errors" },
+        { "id": "b", "text": "Users, Sessions, Endpoints" },
+        { "id": "c", "text": "Uptime, Speed, Efficiency" },
+        { "id": "d", "text": "Uploads, Storage, Egress" }
+      ],
+      "answer": ["a"],
+      "explanation": "The USE method diagnoses infrastructure/resource bottlenecks via Utilization (% busy), Saturation (queued work), and Errors."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How many time series does a Prometheus Histogram with 12 explicit `le` buckets create per unique label combination?",
+      "options": [
+        { "id": "a", "text": "15 series (12 buckets + `+Inf` + `_sum` + `_count`)" },
+        { "id": "b", "text": "12 series" },
+        { "id": "c", "text": "1 series" },
+        { "id": "d", "text": "24 series" }
+      ],
+      "answer": ["a"],
+      "explanation": "A classic Prometheus Histogram creates `B + 3` series per label combination: B explicit `le` buckets, `le=\"+Inf\"`, `_sum`, and `_count`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should you never record per-request latency as a Gauge?",
+      "options": [
+        { "id": "a", "text": "A Gauge only reflects the last sample at scrape time, missing spikes between scrapes and preventing percentile calculation" },
+        { "id": "b", "text": "Gauges cannot store floating-point numbers" },
+        { "id": "c", "text": "Gauges reset to zero on every scrape" },
+        { "id": "d", "text": "Gauges multiply cardinality by 18x" }
+      ],
+      "answer": ["a"],
+      "explanation": "Between 15-second scrapes, thousands of requests execute; a Gauge overwrites all of them except the final one."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Across 10 pods, 10,000 requests are observed: 8,500 in `le=0.1` and 9,600 in `le=0.25`. What is the interpolated `p95` (rank 9,500)?",
+      "options": [
+        { "id": "a", "text": "~0.236 s (236 ms)" },
+        { "id": "b", "text": "0.100 s (100 ms)" },
+        { "id": "c", "text": "0.500 s (500 ms)" },
+        { "id": "d", "text": "0.150 s (150 ms)" }
+      ],
+      "answer": ["a"],
+      "explanation": "0.1 + (0.25 - 0.1) × (9,500 - 8,500) / (9,600 - 8,500) = 0.1 + 0.15 × (1000/1100) ≈ 0.236 s."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the minimum recommended range window for Prometheus `rate()`?",
+      "options": [
+        { "id": "a", "text": "At least 4× the scrape interval" },
+        { "id": "b", "text": "Equal to 0.5× the scrape interval" },
+        { "id": "c", "text": "Always 1 second" },
+        { "id": "d", "text": "Exactly 1× the scrape interval" }
+      ],
+      "answer": ["a"],
+      "explanation": "`rate()` needs at least two samples in the window; using >= 4× `scrape_interval` protects against a single missed or delayed scrape."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does Prometheus `rate()` handle a Counter resetting to zero when a pod restarts?",
+      "options": [
+        { "id": "a", "text": "It detects when a sample is smaller than the previous sample and adjusts for the counter reset automatically" },
+        { "id": "b", "text": "It returns a negative rate" },
+        { "id": "c", "text": "It crashes the TSDB" },
+        { "id": "d", "text": "It deletes all historical data for that pod" }
+      ],
+      "answer": ["a"],
+      "explanation": "PromQL `rate()` and `increase()` are counter-reset-aware and treat drops as restarts from zero."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Prometheus metric naming convention follows best practices?",
+      "options": [
+        { "id": "a", "text": "`http_request_duration_seconds` (SI base units) and `http_requests_total` (`_total` for counters)" },
+        { "id": "b", "text": "`http_latency_ms` and `req_count`" },
+        { "id": "c", "text": "`myService.http.latency.millis`" },
+        { "id": "d", "text": "`duration_minutes_avg`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prometheus conventions specify SI base units (`_seconds`, `_bytes`) and `_total` suffix on counters."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why should histogram `le` buckets be clustered near your service's latency SLO?",
+      "options": [
+        { "id": "a", "text": "Smaller bucket widths near the SLO reduce linear-interpolation error in `histogram_quantile()`" },
+        { "id": "b", "text": "It eliminates the need for `_sum` and `_count`" },
+        { "id": "c", "text": "It allows averaging `Summary` metrics" },
+        { "id": "d", "text": "It prevents counter resets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Linear interpolation assumes uniform distribution within a bucket; tighter buckets around your SLO (e.g., 200 ms, 250 ms, 300 ms) yield accurate threshold alerts."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "A Prometheus `Summary` allows you to compute fleet-wide `p99` across 50 pods using `avg(http_latency_summary{quantile=\"0.99\"})`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Summary quantiles are computed client-side per instance and are mathematically non-aggregatable across pods."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the key benefit of Native (Exponential) Histograms over classic fixed-bucket Histograms?",
+      "options": [
+        { "id": "a", "text": "Zero manual bucket tuning, bounded relative error across wide ranges, and single-series storage" },
+        { "id": "b", "text": "They store raw `user_id` labels for free" },
+        { "id": "c", "text": "They replace distributed tracing" },
+        { "id": "d", "text": "They only work for Gauges" }
+      ],
+      "answer": ["a"],
+      "explanation": "Native exponential histograms dynamically scale buckets with bounded relative error without exploding series count."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "You have a 15-bucket histogram with 4 labels totaling 2,000 label combinations. How many active time series does this single metric produce?",
+      "options": [
+        { "id": "a", "text": "36,000 series" },
+        { "id": "b", "text": "2,000 series" },
+        { "id": "c", "text": "30,000 series" },
+        { "id": "d", "text": "15,000 series" }
+      ],
+      "answer": ["a"],
+      "explanation": "(15 + 3) × 2,000 = 18 × 2,000 = 36,000 active time series."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the USE method, which metric measures `Saturation` for a database connection pool?",
+      "options": [
+        { "id": "a", "text": "Number of goroutines/threads waiting for a free connection (`db_pool_wait_queue`)" },
+        { "id": "b", "text": "Total SQL bytes read per day" },
+        { "id": "c", "text": "Number of database tables" },
+        { "id": "d", "text": "PostgreSQL version string" }
+      ],
+      "answer": ["a"],
+      "explanation": "Saturation measures queued work waiting for a saturated resource; active/max measures Utilization."
+    }
+  ]
+}

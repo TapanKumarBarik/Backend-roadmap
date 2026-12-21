@@ -1,0 +1,211 @@
+{
+  "title": "OAuth 2.0: Authorization Code + PKCE, Scopes & Client Credentials",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/13-security/04-oauth-2-0/README.md",
+  "description": "Delegated authorization, Authorization Code + PKCE (S256), Login CSRF via state, exact redirect_uri matching, BFF for SPAs, and Client Credentials caching.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "truefalse",
+      "text": "OAuth 2.0 is a standardized user authentication protocol that defines how a client learns who logged in.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "OAuth 2.0 is a delegated authorization framework (granting scoped API access). User authentication is provided by OpenID Connect (OIDC) on top of OAuth 2.0."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which OAuth 2.1 grant type is required for all user-facing web, SPA, and native mobile applications?",
+      "options": [
+        { "id": "a", "text": "Authorization Code + PKCE (`S256`)" },
+        { "id": "b", "text": "Implicit (`response_type=token`)" },
+        { "id": "c", "text": "Resource Owner Password Credentials (ROPC)" },
+        { "id": "d", "text": "Client Credentials" }
+      ],
+      "answer": ["a"],
+      "explanation": "OAuth 2.1 mandates Authorization Code + PKCE (`S256`) for all user-facing clients and removes Implicit and ROPC."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does PKCE (`S256`) prevent an attacker who intercepts an authorization `code` from exchanging it for tokens?",
+      "options": [
+        { "id": "a", "text": "The `/oauth/token` endpoint requires the original `code_verifier`, which only the originating client holds and cannot be inverted from `SHA-256(code_verifier)`" },
+        { "id": "b", "text": "PKCE encrypts the entire browser redirect URL with TLS client certs" },
+        { "id": "c", "text": "PKCE embeds the user's password in the `state` parameter" },
+        { "id": "d", "text": "PKCE disables `/oauth/token` for mobile apps" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only `code_challenge = BASE64URL(SHA256(code_verifier))` travels on `/authorize`; without `code_verifier`, an intercepted `code` is useless."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What attack does the OAuth `state` parameter defend against?",
+      "options": [
+        { "id": "a", "text": "Login CSRF, where an attacker tricks a victim into completing `/callback` with the attacker's authorization `code`" },
+        { "id": "b", "text": "SQL Injection on the Resource Server" },
+        { "id": "c", "text": "Algorithm confusion on RS256 JWTs" },
+        { "id": "d", "text": "Subdomain cookie tossing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Binding an unpredictable `state` token to the victim's pre-login `HttpOnly` session cookie ensures `/callback` rejects any foreign authorization `code`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does OAuth 2.1 forbid wildcard `redirect_uri` matching (such as `https://app.com/*`)?",
+      "options": [
+        { "id": "a", "text": "Combining a wildcard `redirect_uri` with an open redirector leaks the authorization `code` to an attacker's domain" },
+        { "id": "b", "text": "Wildcards break HTTPS certificate validation" },
+        { "id": "c", "text": "URLs cannot contain `*` characters in HTTP/2" },
+        { "id": "d", "text": "Wildcards disable `client_credentials` grants" }
+      ],
+      "answer": ["a"],
+      "explanation": "An open redirect at `app.com/out?next=evil.com` passes a wildcard check and forwards the `code` in query params/Referer to `evil.com`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the recommended maximum TTL and usage rule for an OAuth authorization `code`?",
+      "options": [
+        { "id": "a", "text": "<= 60 seconds and strictly single-use (replay must revoke all derived tokens)" },
+        { "id": "b", "text": "24 hours and reusable up to 5 times" },
+        { "id": "c", "text": "14 days and stored in `localStorage`" },
+        { "id": "d", "text": "Unlimited TTL until the user logs out" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per RFC 6749 Section 4.1.2, authorization codes are short-lived and single-use; replaying a code triggers automatic revocation of all tokens issued from it."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which OAuth grant is designed for backend-to-backend (M2M) or cron job calls where no human user is involved?",
+      "options": [
+        { "id": "a", "text": "Client Credentials (`grant_type=client_credentials`)" },
+        { "id": "b", "text": "Authorization Code + PKCE" },
+        { "id": "c", "text": "Implicit Grant" },
+        { "id": "d", "text": "Device Authorization Grant" }
+      ],
+      "answer": ["a"],
+      "explanation": "Client Credentials authenticates the service itself (via `client_secret`, `private_key_jwt`, or mTLS) to obtain an M2M access token."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How should microservices using `client_credentials` avoid DDoS-ing `/oauth/token` at 10,000 req/s?",
+      "options": [
+        { "id": "a", "text": "Cache the M2M access token in memory and refresh proactively around ~80% of TTL (with jitter)" },
+        { "id": "b", "text": "Fetch a fresh token on every outgoing RPC" },
+        { "id": "c", "text": "Disable token expiration completely" },
+        { "id": "d", "text": "Switch to `code_challenge_method=plain`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Caching a 1-hour M2M token and refreshing at ~80% TTL with jitter reduces `/oauth/token` QPS by orders of magnitude without thundering herds."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is a Backend-for-Frontend (BFF) recommended for browser SPAs using OAuth 2.0?",
+      "options": [
+        { "id": "a", "text": "It keeps `access_token` and `refresh_token` off the browser (out of XSS reach) and uses an `HttpOnly; SameSite=Lax` cookie" },
+        { "id": "b", "text": "Because browsers cannot make HTTPS requests to `/oauth/token`" },
+        { "id": "c", "text": "Because SPAs cannot generate SHA-256 hashes" },
+        { "id": "d", "text": "To let the SPA store the `client_secret` in `localStorage`" }
+      ],
+      "answer": ["a"],
+      "explanation": "A BFF holds OAuth tokens server-side and interacts with the browser solely via hardened `HttpOnly` cookies, neutralizing XSS token theft."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "If an OAuth Access Token contains `scope=write:orders`, the Resource Server can safely skip checking whether the user owns the target order.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Scopes represent delegated app capability (`write:orders`), not per-object ownership. The Resource Server must still enforce `order.owner_id == sub`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does RFC 8252 forbid embedded WebViews (`WKWebView` / Android `WebView`) for mobile OAuth?",
+      "options": [
+        { "id": "a", "text": "The host app can sniff keystrokes/cookies in a WebView, and WebViews cannot share OS browser SSO sessions" },
+        { "id": "b", "text": "WebViews do not support HTTP redirects" },
+        { "id": "c", "text": "System browsers strip the `state` parameter" },
+        { "id": "d", "text": "WebViews only support SAML 2.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "System browsers (`ASWebAuthenticationSession` / Chrome Custom Tabs) isolate IdP credentials from the mobile app and preserve SSO."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is `private_key_jwt` in OAuth 2.0 Client Credentials?",
+      "options": [
+        { "id": "a", "text": "The client signs a short-lived JWT assertion with its own private key instead of sending a static `client_secret` over the wire" },
+        { "id": "b", "text": "Embedding the client's private key inside the `/authorize` URL" },
+        { "id": "c", "text": "Using `HS256` with the user's password" },
+        { "id": "d", "text": "Encrypting the `code_verifier` with RSA" }
+      ],
+      "answer": ["a"],
+      "explanation": "With `private_key_jwt`, the AS verifies the client's signed assertion against a pre-registered public key, eliminating shared secrets."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why shouldn't a Client App parse an OAuth Access Token to read the user's profile?",
+      "options": [
+        { "id": "a", "text": "The Access Token's `aud` is the Resource Server, not the Client, and its format may be opaque" },
+        { "id": "b", "text": "Access tokens are always encrypted with the Resource Server's private key" },
+        { "id": "c", "text": "Access tokens never contain an `exp` claim" },
+        { "id": "d", "text": "Parsing an Access Token invalidates it at the AS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clients should treat Access Tokens as opaque strings for API calls and use OIDC ID Tokens (`aud = client_id`) for user identity."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Accepting `code_challenge_method=plain` in production provides the same protection as `S256`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "In `plain` mode, `code_challenge == code_verifier`, so any attacker observing `/authorize` already has the verifier."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How can an authorization `code` leak to third-party analytics vendors on the `/callback` page?",
+      "options": [
+        { "id": "a", "text": "Via the `Referer` header when `/callback?code=...` loads third-party scripts or images before stripping the query string" },
+        { "id": "b", "text": "Through `HttpOnly` cookies" },
+        { "id": "c", "text": "Through `private_key_jwt` assertions" },
+        { "id": "d", "text": "Via `Cache-Control: no-store` headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Avoid loading third-party assets on `/callback`, set `Referrer-Policy: no-referrer`, and exchange/redirect immediately."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why did OAuth 2.1 deprecate the Resource Owner Password Credentials (ROPC) grant?",
+      "options": [
+        { "id": "a", "text": "It forces the third-party client to handle the user's raw password directly and breaks MFA/SSO flows" },
+        { "id": "b", "text": "It requires `S256` PKCE" },
+        { "id": "c", "text": "It only works with `ES256` tokens" },
+        { "id": "d", "text": "It sends tokens in `HttpOnly` cookies" }
+      ],
+      "answer": ["a"],
+      "explanation": "ROPC defeats the entire purpose of delegated authorization by exposing raw user credentials to client apps."
+    }
+  ]
+}

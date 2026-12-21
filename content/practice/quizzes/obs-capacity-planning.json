@@ -1,0 +1,215 @@
+{
+  "title": "Capacity Planning: Saturation, Quotas, Forecasting & Headroom",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/14-observability-and-delivery/13-capacity-planning/README.md",
+  "description": "Fleet sizing with N+1 survivability, M/M/1 queueing knee, Little's Law concurrency, hidden cloud quotas, and retry-storm protection.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What should you size fleet capacity around?",
+      "options": [
+        { "id": "a", "text": "Peak traffic + failure-domain loss (N+1/N+2) + utilization headroom" },
+        { "id": "b", "text": "24-hour average CPU at average traffic" },
+        { "id": "c", "text": "100% CPU utilization on every node" },
+        { "id": "d", "text": "Only the stateless app tier without checking DB or IP quotas" }
+      ],
+      "answer": ["a"],
+      "explanation": "Average CPU hides diurnal peaks and leaves zero margin when an AZ fails or a traffic spike arrives."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In an M/M/1 queue where W = S / (1 - rho), how does average response time W compare to uncontended service time S at 80% vs 95% utilization?",
+      "options": [
+        { "id": "a", "text": "5S at 80% utilization and 20S at 95% utilization" },
+        { "id": "b", "text": "1.8S at 80% and 1.95S at 95%" },
+        { "id": "c", "text": "2S at 80% and 4S at 95%" },
+        { "id": "d", "text": "0.8S at 80% and 0.95S at 95%" }
+      ],
+      "answer": ["a"],
+      "explanation": "1/(1-0.80) = 5, and 1/(1-0.95) = 20—tail latency explodes exponentially past the ~70% saturation knee."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Using N_total = ceil((R_peak / (C_node * h)) * (Z / (Z - 1))), how many nodes are needed for R_peak=12,000 RPS, C_node=500 RPS, h=0.70, across Z=3 AZs?",
+      "options": [
+        { "id": "a", "text": "52 nodes (54 evenly across 3 AZs, 18 per AZ)" },
+        { "id": "b", "text": "24 nodes (8 per AZ)" },
+        { "id": "c", "text": "35 nodes" },
+        { "id": "d", "text": "120 nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "ceil((12000 / 350) * 1.5) = ceil(51.43) = 52 nodes; rounding to 18 per AZ gives 54 nodes so losing 1 AZ leaves 36 nodes at 66.7% load."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "According to Little's Law (L = lambda * W), if 12,000 RPS normally takes 40 ms (0.04 s) and p99 degrades to 500 ms (0.5 s), how does concurrency L change?",
+      "options": [
+        { "id": "a", "text": "It jumps from 480 to 6,000 concurrent in-flight requests" },
+        { "id": "b", "text": "It stays constant at 480 requests" },
+        { "id": "c", "text": "It drops from 480 to 48 requests" },
+        { "id": "d", "text": "It doubles to 960 requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "12,000 * 0.04 = 480; 12,000 * 0.5 = 6,000—explaining why slow downstreams exhaust thread and DB connection pools."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why did an HPA scaling pods from 60 to 150 leave 40 pods stuck in Pending with FailedCreatePodSandBox during a launch?",
+      "options": [
+        { "id": "a", "text": "Pod-per-IP VPC CNI exhausted the /24 subnet IP addresses" },
+        { "id": "b", "text": "Kubernetes HPA cannot scale past 100 pods" },
+        { "id": "c", "text": "The container image was deleted from Docker Hub" },
+        { "id": "d", "text": "CPU utilization was too low" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each /24 AWS subnet only has 251 usable IPs; pod-per-IP networking exhausts small subnets unless secondary CIDRs are provisioned."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Horizontal Pod Autoscaling (HPA) reacts fast enough (under 5 seconds) to absorb sudden flash-sale or push-notification traffic spikes without pre-warming.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Autoscalers take 60-180 seconds to scale metrics, schedule pods, and warm caches; known spikes require pre-warming and headroom."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the recommended peak CPU utilization target to preserve headroom for GC, bursts, and N+1 failover?",
+      "options": [
+        { "id": "a", "text": "60% to 70%" },
+        { "id": "b", "text": "90% to 95%" },
+        { "id": "c", "text": "10% to 15%" },
+        { "id": "d", "text": "100%" }
+      ],
+      "answer": ["a"],
+      "explanation": "60%-70% peak utilization balances compute efficiency with safe distance from the queueing knee and AZ-loss headroom."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How many usable IP addresses are available in an AWS /24 subnet (256 total IPs)?",
+      "options": [
+        { "id": "a", "text": "251 usable IPs (5 reserved by AWS)" },
+        { "id": "b", "text": "256 usable IPs" },
+        { "id": "c", "text": "254 usable IPs" },
+        { "id": "d", "text": "128 usable IPs" }
+      ],
+      "answer": ["a"],
+      "explanation": "AWS reserves 5 IPs per subnet, leaving 251 usable IPs in a /24."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "120 scaled-out pods each open 10 DB connections (1,200 total), exceeding RDS max_connections=800. What is the clean fix?",
+      "options": [
+        { "id": "a", "text": "Deploy PgBouncer / RDS Proxy transaction pooling to multiplex 1,200 client connections onto ~150 server connections" },
+        { "id": "b", "text": "Set max_connections=50,000 on Postgres" },
+        { "id": "c", "text": "Remove all health checks from the pods" },
+        { "id": "d", "text": "Disable autoscaling permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "Transaction pooling decouples app-tier pod count from Postgres backend process count."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens when a 3-AZ cluster provisioned at 80% utilization (with no N+1 headroom) loses 1 AZ?",
+      "options": [
+        { "id": "a", "text": "Per-node load jumps to 120% (rho > 1.0), queues overflow, retries amplify load to 360%, and the remaining 2 AZs collapse" },
+        { "id": "b", "text": "The remaining 2 AZs run at 80% utilization" },
+        { "id": "c", "text": "Latency drops by 50%" },
+        { "id": "d", "text": "Only 1% of requests fail" }
+      ],
+      "answer": ["a"],
+      "explanation": "Losing 1/3 of nodes pushes 80% load to 120%, crossing rho = 1.0 into unbounded queueing and retry-storm collapse."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you measure safe single-node capacity C_node?",
+      "options": [
+        { "id": "a", "text": "Run a step-load test on isolated prod-like nodes until p99 breaches SLO, then take 70%-80% of that RPS" },
+        { "id": "b", "text": "Guess based on vCPU count alone" },
+        { "id": "c", "text": "Run a 1-second burst at 100% CPU" },
+        { "id": "d", "text": "Use the vendor's maximum theoretical NIC bandwidth" }
+      ],
+      "answer": ["a"],
+      "explanation": "Empirical step-load testing captures real bottlenecks (GC, serialization, locks, I/O) at your actual SLO threshold."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why should you alert when 'days to exhaustion' on a quota or stateful DB limit drops below 30 days?",
+      "options": [
+        { "id": "a", "text": "Cloud quota increases take 1-7 business days and database resharding or CIDR expansion takes weeks" },
+        { "id": "b", "text": "Prometheus deletes metrics after 30 days" },
+        { "id": "c", "text": "Kubernetes refuses to schedule pods after 30 days" },
+        { "id": "d", "text": "It is required by HTTP/1.1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lead times for stateful scaling and quota approvals require weeks of advance warning."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does a retry storm interact with capacity planning?",
+      "options": [
+        { "id": "a", "text": "Unbounded retries on a 90%-loaded service multiply load past 100%, triggering metastable collapse unless paired with backoff, jitter, retry budgets, and load shedding" },
+        { "id": "b", "text": "Retries reduce load on the backend" },
+        { "id": "c", "text": "Retries only affect client-side CSS rendering" },
+        { "id": "d", "text": "N+1 headroom eliminates the need for retry budgets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Headroom alone cannot survive 3x-5x retry amplification; pair headroom with jittered backoff, retry budgets, and load shedding."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the 'irony of high utilization' in multi-tenant clouds?",
+      "options": [
+        { "id": "a", "text": "Chasing 90% utilization to save compute costs eliminates headroom for noisy neighbors, deploys, and AZ failovers, causing expensive SEV-1 outages" },
+        { "id": "b", "text": "Higher utilization makes CPUs run cooler" },
+        { "id": "c", "text": "Clouds charge extra if CPU is below 90%" },
+        { "id": "d", "text": "90% utilization guarantees 99.999% availability" }
+      ],
+      "answer": ["a"],
+      "explanation": "Running near the knee turns routine deploy surges or AZ blips into cascading outages."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the USE method for capacity planning, what does a memory utilization above 85% risk during traffic bursts?",
+      "options": [
+        { "id": "a", "text": "GC thrashing and OOMKill (Exit 137) pod restart storms" },
+        { "id": "b", "text": "Lower network latency" },
+        { "id": "c", "text": "Automatic SQL index creation" },
+        { "id": "d", "text": "Faster container image pulls" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping memory utilization <= 75%-80% prevents sudden OOMKills during bursty allocations."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does PostgreSQL perform poorly with 1,000+ direct active connections compared to 2-4x CPU cores?",
+      "options": [
+        { "id": "a", "text": "Context switching, lock contention, and per-backend process memory thrash the database" },
+        { "id": "b", "text": "PostgreSQL limits tables to 1,000 rows" },
+        { "id": "c", "text": "TCP only supports 256 ports" },
+        { "id": "d", "text": "SQL queries run faster with more idle connections" }
+      ],
+      "answer": ["a"],
+      "explanation": "PostgreSQL uses a process-per-connection model; PgBouncer keeps active server connections near 2-4x CPU cores."
+    }
+  ]
+}

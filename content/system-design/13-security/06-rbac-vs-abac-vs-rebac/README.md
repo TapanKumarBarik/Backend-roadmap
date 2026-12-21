@@ -1,12 +1,30 @@
 # RBAC vs ABAC vs ReBAC: Permissions at Scale (Google Zanzibar)
 
-> **Prerequisites:** [Lesson 05: OpenID Connect & SSO](../05-openid-connect-sso/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and platform engineers designing multi-tenant authorization, and candidates asked "how would you design permissions for Google Drive, GitHub, or Slack?"  
-> **Free PDF Notes:** [Download SD-M-006.pdf](https://backendroadmap.com/notes/system-design/SD-M-006.pdf)
+<!-- hero: hld -->
+**Track 13: Security · Lesson 6 of 20** · Prerequisites: [OpenID Connect & SSO](../05-openid-connect-sso/README.md) · 24–28 min read
 
-> [!NOTE]
-> **In one line:** **RBAC** grants permissions via static roles (`admin`, `editor`), **ABAC** evaluates dynamic rules over attributes (`user.dept == doc.dept && time < 18:00`), and **ReBAC** models authorization as a graph of relationships (`doc:123#viewer@user:alice`). Modern multi-tenant platforms combine RBAC/ABAC for coarse-grained org policies with **ReBAC (Google Zanzibar)** for fine-grained resource sharing at scale.
+> [!sixty]
+> 1. **Match the AuthZ model to your sharing granularity.** Use **RBAC** for coarse org roles (`billing_admin`), **ABAC** (OPA/Cedar) for contextual rules (IP, region, time), and **ReBAC** (Zanzibar) for per-document sharing and nested folder inheritance.
+> 2. **Never model per-object sharing as RBAC roles or JWT claims.** Creating `doc_9921_editor` causes role explosion ($O(k|O|\cdot|P|)$), and stuffing ACLs into JWTs blows past the 8 KB header limit and blocks instant revocation.
+> 3. **Solve the New Enemy Problem with Zookies.** Attaching a commit-timestamp **Zookie** to resource metadata forces `Check(..., zookie)` to evaluate at `snapshot >= z_t`, preventing stale caches from leaking newly written secrets to recently revoked users.
+> 4. **Scale graph traversal to 10M+ QPS with Leopard + quantization.** Naive nested-group traversal is $O(b^L)$; Zanzibar flattens groups with **Leopard** ($O(1)$ sorted ID intersection) and buckets read timestamps (1–5 s) for `> 90%` cache hit rates.
+> 5. **Guard against cycles and fail closed.** Enforce a per-request `visited` set, a max recursion depth (`20–25` hops), request hedging, and fail-closed `Deny`/`503` on errors.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-M-006.pdf](/notes/system-design/SD-M-006.pdf)
+
+## Roadmap
+
+Every multi-tenant SaaS eventually outgrows `if user.isAdmin` and needs sub-10 ms, auditable, globally consistent permission checks.
+
+After this lecture you will be able to:
+- Choose between RBAC, ABAC, and ReBAC (and combine them) without triggering role explosion or JWT claim bloat.
+- Model nested folders, teams, and shared documents as Zanzibar relation tuples (`object#relation@subject`) and userset rewrites.
+- Prevent the New Enemy Problem using Zookie snapshot tokens while keeping `> 90%` cache hit rates via timestamp quantization.
+- Bound graph traversal cost using Leopard group flattening, cycle detection (`visited` set), and max-depth limits.
+
+> [!key]
+> **RBAC** handles coarse org roles, **ABAC** evaluates contextual attributes (OPA/Cedar), and **ReBAC (Google Zanzibar)** models fine-grained sharing as `object#relation@subject` tuples—using **Zookies** to defeat the New Enemy Problem and **Leopard** + quantized caches to serve `10M+ QPS` in `< 10 ms`.
 
 > [!TIP]
 > **The Golden Rule:** Use **RBAC** when permissions are coarse and map cleanly to job titles; add **ABAC** for contextual constraints (IP, time, region); adopt **ReBAC** the moment users can share individual resources with other users, groups, or nested folders. Never try to model per-document sharing by creating one RBAC role per document.
@@ -72,6 +90,12 @@ In **ReBAC**, every access fact is stored as a tuple (`doc:42#viewer@user:alice`
 
 > [!WARNING]
 > **The #1 Trap: Putting mutable fine-grained permissions inside JWTs.** A JWT is a stateless snapshot valid until `exp`. If you embed `permissions: ["doc:1:edit", "doc:2:view"]` in a 1-hour JWT, revoking Bob's access takes up to 60 minutes, and sharing 500 documents overflows HTTP header limits. Keep JWTs for **identity** (`sub`, `tenant_id`) and query an AuthZ service for **permissions**.
+
+> [!model]
+> **Think of RBAC as a job badge, ABAC as a security checkpoint rule ("badges only work 9-to-5 from inside the building"), and ReBAC as an org-chart + file-folder tree.** You can combine all three: RBAC/ABAC at the org gate, ReBAC on the document graph.
+
+> [!pitfall]
+> **The "New Enemy" Stale-Cache Leak:** Alice revokes Bob from `doc:secret` at `t=10` and writes M&A secrets at `t=11`. If Bob's `Check` hits a 5-second-stale cache at `t=8`, Bob still reads the `t=11` secret! Always pass the document's `zookie` (`t >= 11`) so AuthZ refuses snapshots older than the write.
 
 ---
 
@@ -625,25 +649,81 @@ Always **fail-closed** (return Deny / 503) because failing open creates an immed
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **When do you choose RBAC, ABAC, or ReBAC (Zanzibar), and can they be combined?**  
+> Use **RBAC** for coarse org-level roles (`billing_admin`), **ABAC** (OPA/Cedar) for contextual or compliance rules (`req.country == "DE" && time < 18:00`), and **ReBAC** when users share individual objects, nested folders, or teams (`doc:42#viewer@group:sre#member`). Production systems commonly combine RBAC/ABAC for org policies with ReBAC for resource graphs.
+
+> [!interview]
+> **What is the "New Enemy Problem" in authorization caching, and how do Google Zanzibar Zookies solve it?**  
+> If Alice revokes Bob's access to `doc:secret` (`t=10`) and then writes new confidential content (`t=11`), a stale AuthZ cache (`t=8`) could still see Bob as authorized and serve him the `t=11` content. Storing a **Zookie** (commit timestamp) on the resource and passing it to `Check(..., zookie)` forces the evaluator to use a snapshot `>= zookie` while older reads still hit quantized caches.
+
+> [!interview]
+> **How does Zanzibar evaluate deeply nested group memberships at 10M+ QPS in under 10 ms?**  
+> Naive recursive graph traversal is $O(b^L)$, which explodes on deep hierarchies. Zanzibar uses **Leopard** to flatten group-to-group memberships into sorted integer sets ($O(1)$ intersection), **timestamp quantization** (1–5s buckets) for `> 90%` cache hits, **singleflight** deduplication, hedged reads, and cycle/depth limits (`20–25` hops).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question RBAC vs ABAC vs ReBAC Quiz](/practice/quizzes/sec-rbac-vs-abac-vs-rebac/).
+
+<details>
+<summary><strong>1. Why does modeling per-document permissions in pure RBAC fail in a multi-tenant SaaS?</strong></summary>
+
+Creating separate roles per document (`doc_9921_editor`) causes role explosion ($O(k|O|\cdot|P|)$), producing billions of roles across millions of documents.
+</details>
+
+<details>
+<summary><strong>2. What does a Zanzibar tuple `doc:roadmap#editor@group:platform#member` mean?</strong></summary>
+
+All members of `group:platform` are granted the `editor` relation on `doc:roadmap`.
+</details>
+
+<details>
+<summary><strong>3. What is the key weakness of pure ABAC compared to ReBAC for compliance audits?</strong></summary>
+
+ABAC has no static permission graph, making reverse-index questions like *"list every user who can read `doc:42`"* very hard without evaluating policies across all user-resource pairs.
+</details>
+
+<details>
+<summary><strong>4. How does Zanzibar's Leopard index speed up nested group checks?</strong></summary>
+
+It flattens transitive group-to-group memberships offline/incrementally into sorted integer ID sets so group reachability becomes an $O(1)$ set intersection instead of an $O(b^L)$ traversal.
+</details>
+
+<details>
+<summary><strong>5. What two guards prevent a recursive ReBAC evaluator from crashing on cyclic group tuples (`A -> B -> A`)?</strong></summary>
+
+A per-request `visited` set of `(object, relation)` pairs to prune cycles immediately, plus a hard maximum recursion depth (e.g., `20–25` hops).
+</details>
+
+<details>
+<summary><strong>6. How does timestamp quantization prevent a hot-object thundering herd?</strong></summary>
+
+It rounds read snapshot timestamps into 1–5 second buckets so 50,000 concurrent `Check`s on an all-hands doc share the same quantized cache entry (unless a newer Zookie forces a fresher floor).
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    RBAC vs ABAC vs ReBAC (ZANZIBAR) — MASTER CHEAT SHEET                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 1. RBAC: User -> Role -> Permission. Great for coarse org roles; breaks on per-object sharing.          |
-| 2. ABAC: Policy(Subject, Resource, Env). Great for IP/time/compliance; hard to audit "who has access?"  |
-| 3. ReBAC: object#relation@subject tuples. Native per-object sharing, nested folders, and Expand/List.   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. NEVER put per-resource ACLs in JWTs (8 KB limit + cannot revoke until exp).                          |
-+---------------------------------------------------------------------------------------------------------+
-| 5. NEW ENEMY PROBLEM: Revoke ACL (t=10) -> Write secret (t=11) -> Stale cache (t=8) leaks secret!       |
-|    FIX: Store Zookie (t=10) on resource; Check(sub, rel, obj, zookie) enforces snapshot >= t=10.        |
-+---------------------------------------------------------------------------------------------------------+
-| 6. SCALE AT 10M QPS: Quantized caches (1-5s buckets) + Singleflight + Leopard (flattened groups) +      |
-|    Hedged reads + Cycle detection + Max depth (25) + Fail-Closed.                                       |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] RBAC vs ABAC vs ReBAC (Zanzibar) — Master Cheat Sheet
+> ### 1. Model Selection
+> - **RBAC:** `User -> Role -> Permission`. Best for coarse org roles; breaks on per-object sharing.
+> - **ABAC:** `Policy(Subject, Resource, Env)` (OPA/Cedar). Best for IP/time/geo rules; hard to audit "who can access X?".
+> - **ReBAC (Zanzibar):** `object#relation@subject` tuples + userset rewrites. Native per-object sharing, nested folders, and `Expand`/`ListObjects`.
+>
+> ### 2. Zanzibar Consistency & Scale
+> - **New Enemy Problem:** Revoke ACL (`t=10`) -> write secret (`t=11`) -> stale cache (`t=8`) leaks secret. **Fix:** store `Zookie` on resource; `Check` enforces `snapshot >= zookie`.
+> - **10M QPS Toolkit:** Timestamp quantization (1–5 s buckets) + Singleflight + **Leopard** (flattened groups) + hedged reads.
+>
+> ### 3. Production Checklist
+> - [ ] Never embed mutable per-resource ACLs inside JWTs (8 KB limit + slow revocation)
+> - [ ] Enforce cycle detection (`visited` set) and max traversal depth (`20–25` hops)
+> - [ ] Fail-closed (`Deny` / `503`) on AuthZ outages; protect availability with multi-region replicas & L1 caches
+> - [ ] Pass resource `zookie` on `Check` after ACL or content mutations
 
 ---
 
@@ -658,7 +738,7 @@ Always **fail-closed** (return Deny / 503) because failing open creates an immed
 
 ## Free PDF Notes
 
-[SD-M-006.pdf](https://backendroadmap.com/notes/system-design/SD-M-006.pdf)
+[SD-M-006.pdf](/notes/system-design/SD-M-006.pdf)
 
 ---
 

@@ -1,12 +1,31 @@
 # OAuth 2.0: Authorization Code + PKCE, Scopes & Client Credentials
 
-> **Prerequisites:** [Lesson 03: JWT Authentication](../03-jwt-authentication/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers integrating third-party APIs or building an Authorization Server, and candidates asked "walk me through OAuth 2.0 Authorization Code + PKCE vs Client Credentials."  
-> **Free PDF Notes:** [Download SD-M-004.pdf](https://backendroadmap.com/notes/system-design/SD-M-004.pdf)
+<!-- hero: hld -->
+**Track 13: Security · Lesson 4 of 20** · Prerequisites: [JWT Authentication](../03-jwt-authentication/README.md) · 24–28 min read
 
-> [!NOTE]
-> **In one line:** **OAuth 2.0** is a **delegated authorization** framework (RFC 6749), *not* an authentication protocol: it lets a user grant a third-party app limited **scoped** access to their resources without ever sharing their password. Modern **OAuth 2.1** standardizes on **Authorization Code + PKCE** for users and **Client Credentials** for service-to-service calls.
+> [!sixty]
+> 1. **OAuth 2.0 is delegated authorization, not authentication.** It lets a user grant an app scoped access (`read:orders`) without sharing their password; it does not standardize user identity (that is OpenID Connect's job).
+> 2. **Standardize on Authorization Code + PKCE (`S256`) and Client Credentials.** OAuth 2.1 removes the Implicit and ROPC grants because they leak tokens in URL fragments or force apps to handle raw passwords.
+> 3. **Bind callbacks with `state` and exact `redirect_uri` matching.** Omitting `state` enables Login CSRF; wildcard `redirect_uri`s combined with open redirectors leak authorization codes to attackers.
+> 4. **Keep authorization `code`s single-use (`<= 60 s`) and use a BFF for SPAs.** If a `code` is replayed, revoke all tokens issued from it; for browser SPAs, keep OAuth tokens on a BFF and send `HttpOnly` cookies to the browser.
+> 5. **Cache M2M Client Credentials tokens and check object ownership.** Refreshing at `~80%` TTL with jitter cuts Authorization Server QPS by `> 500,000x`, and Resource Servers must still verify `aud`, `scope`, and resource ownership.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-M-004.pdf](/notes/system-design/SD-M-004.pdf)
+
+## Roadmap
+
+Modern APIs rely on OAuth 2.0/2.1 to delegate scoped permissions safely across third-party apps, SPAs, mobile clients, and backend services.
+
+After this lecture you will be able to:
+- Walk through Authorization Code + PKCE (`S256`) step by step and explain why `state`, `code_verifier`, and exact `redirect_uri` matching are mandatory.
+- Choose between Authorization Code + PKCE (user-facing) and Client Credentials / `private_key_jwt` (machine-to-machine).
+- Eliminate token exposure in browser SPAs and mobile apps using the BFF pattern and OS system browsers (RFC 8252).
+- Cache M2M tokens with jittered refresh thresholds to prevent Authorization Server stampedes.
+- Enforce `aud`, `scope`, and resource-ownership checks on the Resource Server.
+
+> [!key]
+> **OAuth 2.0 / 2.1** is a **delegated authorization** framework that grants scoped access without sharing passwords—mandating **Authorization Code + PKCE (`S256`)** with `state` and exact `redirect_uri` matching for user apps, and **Client Credentials** (cached with jittered refresh) for machine-to-machine calls.
 
 > [!TIP]
 > **The Golden Rule:** Always use **Authorization Code + PKCE (`S256`)** for user-facing apps (web, SPA, mobile) with a cryptographic `state` parameter and exact `redirect_uri` matching. Never use the deprecated **Implicit** or **Resource Owner Password Credentials (ROPC)** grants.
@@ -65,6 +84,12 @@ sequenceDiagram
 
 > [!WARNING]
 > **Never use wildcard `redirect_uri` matching (e.g., `https://app.com/*`) or accept `code_challenge_method=plain`.** An open redirector on `app.com/out?next=https://evil.com` combined with a wildcard `redirect_uri` leaks the authorization `code` directly to an attacker. Always require **exact string matching** on `redirect_uri` and enforce `S256` PKCE.
+
+> [!model]
+> **Think of OAuth 2.0 as a valet key for your car.** You hand the valet a scoped key that starts the engine and opens the driver's door, but cannot open the glovebox or trunk—without ever handing over your master key (password).
+
+> [!pitfall]
+> **Trusting OAuth Scopes Alone Without Ownership Checks:** A token with `scope=write:orders` only proves the user delegated order-writing capability to the app; the Resource Server must *still* verify `order.owner_id == token.sub` so the user cannot modify someone else's order.
 
 ---
 
@@ -477,25 +502,81 @@ Embedded WebViews (`WKWebView`/`WebView`) allow the host app to inspect keystrok
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does OAuth 2.1 require PKCE even for confidential server-side web apps, not just public mobile/SPA apps?**  
+> PKCE binds the `/authorize` request (`code_challenge = SHA256(code_verifier)`) to the `/oauth/token` exchange (`code_verifier`). Even if an attacker intercepts the authorization `code` in transit or via a redirect leak, they cannot exchange it without the original `code_verifier`, stopping Authorization Code Injection and interception attacks.
+
+> [!interview]
+> **What is Login CSRF in OAuth 2.0, and how does the `state` parameter stop it?**  
+> Without `state`, an attacker can complete `/authorize` on their own account, capture their own `code`, and trick the victim's browser into visiting `/callback?code=ATTACKER_CODE`—silently logging the victim into the attacker's account. Binding an unpredictable `state` token to the victim's pre-login `HttpOnly` session cookie ensures `/callback` rejects any mismatched `code`.
+
+> [!interview]
+> **Why is a Backend-for-Frontend (BFF) recommended for browser SPAs using OAuth 2.0?**  
+> Browser SPAs cannot keep a `client_secret` confidential, and storing OAuth `access_token`/`refresh_token` in `localStorage` or JS memory exposes them to XSS theft. A BFF performs the `/oauth/token` exchange on the server, stores tokens securely in Redis, and communicates with the SPA via an `HttpOnly; Secure; SameSite=Lax` cookie.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question OAuth 2.0 Quiz](/practice/quizzes/sec-oauth-2-0/).
+
+<details>
+<summary><strong>1. Why did OAuth 2.1 remove the Implicit grant (`response_type=token`)?</strong></summary>
+
+It exposed the raw `access_token` directly in the browser URL fragment (`#access_token=...`), making it vulnerable to leakage via browser history, referrer headers, and XSS without sender-constraining.
+</details>
+
+<details>
+<summary><strong>2. What should the Authorization Server do if a single-use authorization `code` is presented twice at `/oauth/token`?</strong></summary>
+
+Reject the request and immediately **revoke all access and refresh tokens** previously issued from that `code` (RFC 6749 Section 4.1.2).
+</details>
+
+<details>
+<summary><strong>3. Which OAuth 2.0 grant is used for service-to-service (M2M) calls with no human user?</strong></summary>
+
+**Client Credentials** (`grant_type=client_credentials`), ideally authenticated with `private_key_jwt` or mTLS rather than a static shared secret, and cached in memory until `~80%` of TTL.
+</details>
+
+<details>
+<summary><strong>4. Why does RFC 8252 forbid embedded WebViews (`WKWebView`/`WebView`) for mobile OAuth logins?</strong></summary>
+
+Embedded WebViews let the host app intercept keystrokes and cookies (breaking the trust boundary with the IdP) and cannot share existing SSO sessions with the OS system browser.
+</details>
+
+<details>
+<summary><strong>5. Why shouldn't a Client App inspect or parse an OAuth Access Token to learn who the user is?</strong></summary>
+
+An Access Token's `aud` is the **Resource Server**, not the Client, and its format may be opaque or change. Use OpenID Connect (OIDC) and read the **ID Token** (whose `aud` is `client_id`).
+</details>
+
+<details>
+<summary><strong>6. What happens if `code_challenge_method=plain` is accepted in production?</strong></summary>
+
+`code_challenge` equals `code_verifier` in plaintext, so any attacker who observes the `/authorize` URL can immediately exchange an intercepted `code` at `/oauth/token`. Always enforce `S256`.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    OAUTH 2.0 / 2.1 — MASTER CHEAT SHEET                                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 1. PURPOSE: Delegated Authorization (scoped access without sharing passwords). NOT Authentication.      |
-|    Roles: Resource Owner (user) | Client (app) | Authorization Server (tokens) | Resource Server (API). |
-+---------------------------------------------------------------------------------------------------------+
-| 2. GRANTS:                                                                                              |
-|    - User-facing: Authorization Code + PKCE (S256) + state + exact redirect_uri. (Implicit/ROPC DEAD).  |
-|    - Machine-to-Machine: Client Credentials (cache token in memory, refresh at ~80% TTL + jitter).      |
-+---------------------------------------------------------------------------------------------------------+
-| 3. SECURITY: code TTL <= 60s, strictly single-use (replay -> revoke all tokens). Use BFF + HttpOnly     |
-|    cookies for SPAs. Use OS system browser (never WebView) for mobile apps.                             |
-+---------------------------------------------------------------------------------------------------------+
-| 4. RESOURCE SERVER: Validate signature/introspection + iss + aud + exp + scope + object ownership.      |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] OAuth 2.0 / 2.1 — Master Cheat Sheet
+> ### 1. Core Roles & Purpose
+> - **Purpose:** Delegated authorization (scoped access without sharing passwords)—**NOT** authentication.
+> - **Roles:** Resource Owner (user) · Client (app) · Authorization Server (mints tokens) · Resource Server (validates tokens & enforces ownership).
+>
+> ### 2. Grants & Security Controls
+> - **User-Facing:** **Authorization Code + PKCE (`S256`)** + `state` + exact `redirect_uri` match. (Implicit and ROPC are deprecated/removed).
+> - **M2M:** **Client Credentials** (`private_key_jwt` or mTLS); cache token in memory and refresh at `~80%` TTL + jitter.
+> - **Auth Code Rules:** `TTL <= 60s`, strictly single-use (replay -> revoke all derived tokens).
+>
+> ### 3. Production Checklist
+> - [ ] Enforce exact byte-for-byte `redirect_uri` matching (no wildcards)
+> - [ ] Enforce `S256` PKCE and validate `state` against a pre-login `HttpOnly` cookie
+> - [ ] Use a BFF + `HttpOnly` cookies for SPAs, and OS system browsers (never WebViews) for mobile
+> - [ ] Validate `iss`, `aud`, `exp`, `scope`, **and** object ownership on every Resource Server
 
 ---
 
@@ -509,7 +590,7 @@ Embedded WebViews (`WKWebView`/`WebView`) allow the host app to inspect keystrok
 
 ## Free PDF Notes
 
-[SD-M-004.pdf](https://backendroadmap.com/notes/system-design/SD-M-004.pdf)
+[SD-M-004.pdf](/notes/system-design/SD-M-004.pdf)
 
 ---
 

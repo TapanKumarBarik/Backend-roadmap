@@ -1,12 +1,31 @@
 # Blue-Green Deployments: Instant Cutover, Instant Rollback, Safe DB
 
-> **Prerequisites:** [Lesson 15: Rolling Deployments](../15-rolling-deployments/README.md).  
-> **Estimated Reading Time:** 23–27 minutes  
-> **Target Audience:** Backend and platform engineers designing instant-rollback release architectures and zero-downtime database migrations.  
-> **Free PDF Notes:** [Download P5-SD-N-016.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-016.pdf)
+<!-- hero: hld -->
+**Track 14: Observability & Delivery · Lesson 16 of 18** · Prerequisites: [Lesson 15: Rolling Deployments](../15-rolling-deployments/README.md)
 
-> [!NOTE]
-> **In one line:** Blue-Green deployment maintains **two identical production environments** (`Blue = v1`, `Green = v2`), warms and smoke-tests `Green` completely offline, **flips traffic at the router/LB in under a second**, and keeps `Blue` warm for **instant rollback**—while requiring **expand-and-contract** database migrations so `Blue` remains compatible if you roll back.
+> [!sixty]
+> 1. **Stand up `Green` offline, flip at the LB in `< 5 s`.** Smoke-test `Green` (`v2`) via an internal preview URL, switch the load-balancer target group atomically, and keep `Blue` (`v1`) warm for 15–60 minutes for instant rollback.
+> 2. **Never use DNS for Blue-Green cutover.** Browsers, OS resolvers, and ISPs cache DNS past short TTLs, splitting traffic unpredictably and breaking instant rollback.
+> 3. **Share the database safely via Expand-and-Contract.** `Blue` and `Green` share the same database—never run `DROP COLUMN` or `RENAME` until `Blue` is decommissioned, or rollback will crash `Blue`.
+> 4. **Pre-warm `Green` and budget 2x DB connections.** An instant 100% flip onto cold L1 caches or empty JIT/connection pools causes a 10x DB read spike and $p_{99}$ explosion.
+> 5. **Auto-teardown `Blue` after the bake window.** Keeping `Blue` warm for 30–60 minutes adds ~12.5% to monthly compute instead of 100% if left idle 24/7.
+
+> [!TIP]
+> **Free PDF Notes:** [Download P5-SD-N-016.pdf](/notes/system-design/P5-SD-N-016.pdf)
+
+## Roadmap
+
+Blue-Green deployments eliminate slow rolling rollbacks by keeping the previous version warm behind an instant load-balancer switch.
+
+After this lecture you will be able to:
+- Design a Blue-Green cutover architecture using L4/L7 load balancers or Kubernetes Service selectors.
+- Execute zero-downtime, rollback-safe database migrations using the 4-step Expand-and-Contract pattern.
+- Prevent cold-cache stampedes, 2x DB connection exhaustion, and duplicate queue-consumer processing at cutover.
+- Calculate the true compute overhead of temporary warm standby vs 24/7 idle fleets.
+- Combine Blue-Green with weighted target-group shifting to get both small blast radius and instant rollback.
+
+> [!key]
+> Blue-Green deployment maintains **two identical production environments** (`Blue = v1`, `Green = v2`), warms and smoke-tests `Green` completely offline, **flips traffic at the router/LB in under a second**, and keeps `Blue` warm for **instant rollback**—while requiring **expand-and-contract** database migrations so `Blue` remains compatible if you roll back.
 
 > [!TIP]
 > **The Golden Rule:** Traffic cutover is instant, but **the database is shared**. Never run a destructive schema migration (`DROP COLUMN`, `RENAME`) before `Blue` is decommissioned; always use **Expand-and-Contract** so both `Blue` and `Green` work against the same database.
@@ -54,6 +73,9 @@ Because `Blue` and `Green` share the same database, any write committed by `Gree
 | **Rollback Speed** | Minutes (reverse rollout) | **Instant (< 5 s)** | **Instant (< 5 s)** |
 | **Blast Radius on Bug** | Partial -> 100% | **100% immediately** | **1%–5% initially** |
 | **Version Skew** | Yes (`v1` + `v2` live) | No (only 1 active at a time) | Yes (`v1` + `v2` live) |
+
+> [!model]
+> **Two Stages, One Shared Stagehand:** Think of Blue-Green as two identical theater stages behind one curtain (the Load Balancer) sharing one backstage props room (the Database). You rehearse on Stage Green in private, open the curtain in 1 second, and keep Stage Blue ready—so you must never throw away props Stage Blue still needs.
 
 > [!WARNING]
 > **The 100% Blast Radius Trap:** Blue-Green gives you an instant rollback, **not** a small blast radius. When you flip 100% of traffic to `Green`, every user hits `v2` at once. A cold cache or hidden load bug affects 100% of users until you flip back. Always pre-warm `Green` caches or combine Blue-Green with Canary traffic shifting.
@@ -107,6 +129,9 @@ You need to rename column `user.name` to `user.full_name` with Blue-Green:
 | **Cold JVM / L1 cache** | Green has empty connection pools & cold JIT | $p_{99}$ spikes 10x at instant 100% cutover |
 | **Destructive DB migration** | `Green` migration drops column `Blue` needs | Instant rollback to `Blue` crashes with 500s |
 | **Async workers left on Blue** | Blue keeps polling Kafka/SQS while idle | Old code processes new events after cutover |
+
+> [!pitfall]
+> **The Forgotten Queue Consumers:** Flipping the HTTP load balancer from `Blue` to `Green` does **not** stop `Blue` pods from polling Kafka or SQS! Unless you pause `Blue`'s background consumers at cutover, `v1` continues consuming new events and racing with `v2`.
 
 ---
 
@@ -475,25 +500,81 @@ Existing WebSockets stay connected to Blue until closed or drained. If you keep 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why must you NEVER use DNS (e.g., Route53) for Blue-Green cutover and rollback?**  
+> Browsers, OS stub resolvers, and ISPs routinely ignore short DNS TTLs (like 5 seconds) and cache records for 5–60+ minutes. Cutover becomes unpredictable and instant rollback fails. Always switch at an L4/L7 Load Balancer, API Gateway, or Kubernetes Service selector.
+
+> [!interview]
+> **A `v2` deploy included `ALTER TABLE invoices RENAME COLUMN amount_cents TO total_cents`. You roll back to `Blue` in 10 seconds—what happens?**  
+> `Blue` (`v1`) immediately throws 100% 500 errors because `amount_cents` no longer exists. Instant LB rollback only works if database changes follow **Expand-and-Contract**: add the new column, dual-write in `v2`, verify, and drop the old column days later after `Blue` is gone.
+
+> [!interview]
+> **How do you get *both* Blue-Green's instant rollback and Canary's small initial blast radius?**  
+> Stand up `Green` at full capacity, but instead of flipping 0% $\to$ 100% at the LB, shift weighted target groups (1% $\to$ 10% $\to$ 50% $\to$ 100%) over 15 minutes while comparing error and latency metrics, keeping `Blue` warm for instant revert.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Blue-Green Deployments Quiz](/practice/quizzes/obs-blue-green-deployments/).
+
+<details>
+<summary><strong>1. How fast is a typical Load Balancer cutover or rollback in Blue-Green deployment?</strong></summary>
+
+1 to 5 seconds—the time it takes the ALB, Envoy, or Kubernetes Service selector to switch target groups.
+</details>
+
+<details>
+<summary><strong>2. What are the 4 steps of Expand-and-Contract for renaming a database column?</strong></summary>
+
+(1) **Expand:** add the new nullable column; (2) **Dual-write:** deploy `Green` writing both columns and reading new-with-fallback; (3) **Backfill:** migrate old rows in batches; (4) **Contract:** days later, deploy `v3` reading only the new column and drop the old one.
+</details>
+
+<details>
+<summary><strong>3. What happens at cutover if `Green` has a cold in-memory L1 cache (0% hit rate vs `Blue`'s 90% hit rate) at 10,000 RPS?</strong></summary>
+
+Database read QPS jumps 10x instantaneously (from `1,000` QPS to `10,000` QPS), risking a cold-cache stampede unless `Green` is pre-warmed.
+</details>
+
+<details>
+<summary><strong>4. If `Blue` and `Green` each have 40 pods with 10 DB connections per pod, how many DB connections exist during overlap?</strong></summary>
+
+`80 pods × 10 = 800` connections (2x normal), so you must size `max_connections` or use PgBouncer for 2x overlap.
+</details>
+
+<details>
+<summary><strong>5. Does an instant LB rollback to `Blue` undo corrupt rows already written to the shared DB by `Green`?</strong></summary>
+
+No—rolling back stops *new* bad writes, but corrupt rows already committed remain in the DB and require constraints, point-in-time recovery, or compensating scripts.
+</details>
+
+<details>
+<summary><strong>6. How do you handle long-lived WebSocket connections when tearing down `Blue` 30 minutes after cutover?</strong></summary>
+
+Send jittered graceful reconnect signals (`close 1012 Service Restart`) spread over 2–5 minutes instead of killing all `Blue` pods at once and causing a reconnection storm.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                       BLUE-GREEN DEPLOYMENTS — MASTER CHEAT SHEET                                       |
-+---------------------------------------------------------------------------------------------------------+
-| 1. MECHANISM: Blue (v1) serves 100% -> Stand up & smoke-test Green (v2) -> Atomic LB flip (<5s).        |
-+---------------------------------------------------------------------------------------------------------+
-| 2. ROLLBACK: Keep Blue warm 15-60 min. Flip LB back in <5s. Auto-teardown Blue after bake to save $$$.  |
-+---------------------------------------------------------------------------------------------------------+
-| 3. NEVER USE DNS: Client/ISP DNS caching breaks cutover & rollback. Switch at LB / Gateway / Mesh.      |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SAFE DB: Shared DB requires Expand-and-Contract (Add col -> Dual-write -> Switch -> Drop days later).|
-+---------------------------------------------------------------------------------------------------------+
-| 5. WATCH OUT FOR: Cold-cache DB stampede at 100% flip, 2x DB connections, and 100% initial blast radius.|
-+---------------------------------------------------------------------------------------------------------+
-| 6. BEST COMBO: Blue-Green + weighted LB canary (1% -> 10% -> 100%) = small blast radius + fast revert.  |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Blue-Green Deployments — Master Cheat Sheet
+> ### 1. Core Mechanism
+> - **Flow:** `Blue (v1)` serves 100% $\to$ Stand up & smoke-test `Green (v2)` $\to$ Atomic LB flip (`< 5 s`).
+> - **Rollback:** Keep `Blue` warm for 15–60 min; revert LB in `< 5 s`; auto-teardown `Blue` after bake (~12.5% extra cost).
+> - **Never Use DNS:** Client/ISP DNS caching breaks cutover and rollback. Switch at LB / Gateway / Service Mesh.
+>
+> ### 2. Shared Database & Warmup Rules
+> - **Expand-and-Contract:** Add nullable col $\to$ Dual-write in `Green` $\to$ Backfill $\to$ Drop old col days later.
+> - **Watch Out For:** 2x DB connections during overlap, cold L1 cache/JIT stampedes, and 100% initial blast radius.
+>
+> ### 3. Blue-Green Checklist
+> - [ ] Pre-warm `Green` caches, JIT, and connection pools before flipping LB
+> - [ ] Size PgBouncer / `max_connections` for `2x` pods (`Blue + Green` overlap)
+> - [ ] Pause `Blue` Kafka/SQS consumers at cutover so `v1` doesn't race `v2`
+> - [ ] Ban `DROP`/`RENAME` DDL in CI migration linters
 
 ---
 
@@ -507,7 +588,7 @@ Existing WebSockets stay connected to Blue until closed or drained. If you keep 
 
 ## Free PDF Notes
 
-[P5-SD-N-016.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-016.pdf)
+[P5-SD-N-016.pdf](/notes/system-design/P5-SD-N-016.pdf)
 
 ---
 

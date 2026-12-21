@@ -1,12 +1,31 @@
 # Session-Based Authentication: Cookies, HttpOnly, SameSite & CSRF
 
-> **Prerequisites:** [Lesson 01: Authentication vs Authorization](../01-authentication-vs-authorization/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers building web apps and BFFs (Backend-for-Frontend), and candidates asked "how do stateful sessions, cookie flags, and CSRF protection work together?"  
-> **Free PDF Notes:** [Download SD-M-002.pdf](https://backendroadmap.com/notes/system-design/SD-M-002.pdf)
+<!-- hero: hld -->
+**Track 13: Security · Lesson 2 of 20** · Prerequisites: [Authentication vs Authorization](../01-authentication-vs-authorization/README.md) · 24–28 min read
 
-> [!NOTE]
-> **In one line:** Session-based authentication stores the user's session state **on the server** (usually Redis) and gives the browser an opaque, high-entropy **session ID** inside a hardened cookie (`HttpOnly`, `Secure`, `SameSite`). Because browsers attach cookies automatically on cross-site requests, you must pair cookie auth with `SameSite` and **CSRF protection**.
+> [!sixty]
+> 1. **Opaque server-side sessions beat `localStorage` JWTs for browser apps.** Storing state in Redis and sending only a `>= 128-bit` random ID inside an `HttpOnly` cookie stops JavaScript XSS theft and gives instant `< 1 ms` logout/revocation.
+> 2. **Harden every cookie with `__Host-` + `HttpOnly; Secure; SameSite=Lax; Path=/`.** `__Host-` prevents subdomain cookie tossing, `HttpOnly` blocks `document.cookie`, `Secure` enforces HTTPS, and `SameSite=Lax` blocks cross-site `POST` CSRF.
+> 3. **Pair `SameSite=Lax` with `Origin` + `X-CSRF-Token` checks.** `SameSite=Lax` still sends cookies from compromised subdomains ("same-site") and on top-level `GET` navigations, so `GET` must never mutate state (including `/logout`).
+> 4. **Rotate the session ID on login and privilege elevation.** Reusing an anonymous pre-login cookie enables Session Fixation; always generate a fresh CSPRNG ID and delete the old Redis key.
+> 5. **Size Redis with `noeviction` and dual TTLs.** At `~328 B` per session, 10M active sessions take `~3.28 GiB` primary RAM; combine a lazy-refreshed idle TTL with an absolute `max_age` and never use `allkeys-lru`.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-M-002.pdf](/notes/system-design/SD-M-002.pdf)
+
+## Roadmap
+
+Browser authentication has a unique constraint: browsers automatically attach cookies to requests, which solves persistence but introduces Cross-Site Request Forgery (CSRF).
+
+After this lecture you will be able to:
+- Design a stateless app fleet backed by a Redis session store with `noeviction` and lazy TTL refresh.
+- Configure `__Host-`, `HttpOnly`, `Secure`, and `SameSite` cookie attributes to defeat XSS token theft, MITM, and subdomain cookie tossing.
+- Layer `Origin` validation and Synchronizer/Double-Submit CSRF tokens on top of `SameSite=Lax`.
+- Prevent Session Fixation by rotating session IDs on login and privilege elevation.
+- Size Redis memory and write QPS for millions of concurrent sessions.
+
+> [!key]
+> **Session-based authentication** keeps user state on the server (Redis) and gives the browser only a high-entropy opaque ID inside a hardened `__Host-` cookie (`HttpOnly; Secure; SameSite=Lax`), enabling instant `< 1 ms` revocation when paired with CSRF defenses and session ID rotation.
 
 > [!TIP]
 > **The Golden Rule:** For browser-facing applications, **opaque server-side sessions in `HttpOnly; Secure; SameSite=Lax` cookies** beat `localStorage` JWTs on security and revocation: JavaScript cannot steal the token via XSS, and logout/ban takes effect **immediately** in Redis.
@@ -65,6 +84,12 @@ sequenceDiagram
 
 > [!WARNING]
 > **Always rotate the session ID upon login or privilege elevation.** If an application reuses an existing pre-login anonymous session ID after authentication, an attacker who planted that ID beforehand (**Session Fixation**) instantly hijacks the authenticated session.
+
+> [!model]
+> **Think of an opaque session cookie as a coat-check ticket.** The ticket (`__Host-sid=9f8a...`) has no personal data written on it; if the coat check burns the stub in Redis (`DEL sess:9f8a...`), the ticket becomes useless immediately.
+
+> [!pitfall]
+> **Setting `allkeys-lru` on your Session Redis:** When Redis hits `maxmemory` under an `allkeys-lru` policy, it silently evicts active session keys—randomly logging out paying users mid-checkout. Always run session stores with `maxmemory-policy noeviction` and alert above `75%` memory.
 
 ---
 
@@ -511,26 +536,82 @@ With `GET /logout`, an attacker can embed `<img src="https://app.example.com/log
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why are `HttpOnly` session cookies usually safer than storing JWTs in `localStorage` for browser web apps?**  
+> Any XSS vulnerability or compromised third-party script can read `localStorage` and exfiltrate the token. An `HttpOnly` cookie is inaccessible to `document.cookie`, and because the session state lives in Redis, you can revoke a compromised session immediately via `DEL`.
+
+> [!interview]
+> **If you already set `SameSite=Lax`, why do you still need CSRF tokens and `Origin` header validation?**  
+> `SameSite=Lax` allows cookies on top-level `GET` navigations (so `GET /logout` would still be vulnerable) and treats subdomains like `evil.sub.example.com` as "same-site" to `app.example.com`. Checking `Origin` and requiring a custom `X-CSRF-Token` header on state-changing requests closes both gaps.
+
+> [!interview]
+> **How do you prevent Redis session stores from causing a write bottleneck or random user logouts at scale?**  
+> Use lazy TTL extension (only call `EXPIRE` when `lastSeenAt` is >5–15 minutes old, cutting Redis writes by >95%), combine an idle timeout with an absolute `max_age` inside the session record, and configure Redis with `maxmemory-policy noeviction`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Session-Based Authentication Quiz](/practice/quizzes/sec-session-based-authentication/).
+
+<details>
+<summary><strong>1. Why does the `__Host-` cookie prefix prevent subdomain cookie tossing?</strong></summary>
+
+Browsers reject `__Host-` cookies unless `Secure` is set, `Path=/`, and the `Domain` attribute is **omitted**, locking the cookie to the exact origin host so compromised subdomains cannot overwrite it.
+</details>
+
+<details>
+<summary><strong>2. What is Session Fixation, and how do you prevent it?</strong></summary>
+
+An attacker plants a known pre-login session ID in the victim's browser and waits for them to log in. Always generate a brand-new `>= 128-bit` CSPRNG session ID on login/privilege elevation and delete the old one.
+</details>
+
+<details>
+<summary><strong>3. Roughly how much primary Redis RAM do 10 million active sessions (~328 B each) require?</strong></summary>
+
+About `3.28 GiB` of primary RAM (`~8.5 GiB` total with 2x replication and 30% fragmentation headroom).
+</details>
+
+<details>
+<summary><strong>4. Why should `/logout` be a `POST` endpoint with CSRF validation instead of `GET /logout`?</strong></summary>
+
+A third-party page can trigger `GET /logout` via `<img>` or top-level navigation (`SameSite=Lax` allows top-level `GET` cookies), causing Logout CSRF.
+</details>
+
+<details>
+<summary><strong>5. How does an SPA send an `X-CSRF-Token` header if the session cookie is `HttpOnly`?</strong></summary>
+
+Keep the session cookie `HttpOnly=true`, and expose the CSRF token either in a separate non-`HttpOnly` cookie or via a `/me` JSON response so JavaScript can attach it in `X-CSRF-Token`.
+</details>
+
+<details>
+<summary><strong>6. What is the difference between sliding idle TTL and absolute `max_age`?</strong></summary>
+
+Sliding idle TTL expires inactive sessions (e.g., 24h since last activity), while absolute `max_age` (e.g., 14–30 days from `createdAt`) guarantees even an actively replayed stolen session eventually expires.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|               SESSION-BASED AUTHENTICATION — MASTER CHEAT SHEET                                         |
-+---------------------------------------------------------------------------------------------------------+
-| 1. MODEL: Server stores state in Redis (sess:<id>); browser holds opaque >=128-bit CSPRNG ID in cookie. |
-|    Instant revocation (DEL key). ~330 B/session -> 10M sessions = ~3.3 GiB primary RAM.                 |
-+---------------------------------------------------------------------------------------------------------+
-| 2. COOKIE HARDENING: __Host-sid=...; HttpOnly; Secure; SameSite=Lax; Path=/                             |
-|    HttpOnly stops XSS theft | Secure stops MITM | SameSite=Lax stops cross-site POST | __Host- stops    |
-|    subdomain cookie tossing.                                                                            |
-+---------------------------------------------------------------------------------------------------------+
-| 3. CSRF DEFENSE: SameSite=Lax + Origin header check + X-CSRF-Token (Synchronizer Token) on POST/PUT/DEL.|
-|    Never mutate state (including /logout) on GET requests.                                              |
-+---------------------------------------------------------------------------------------------------------+
-| 4. LIFECYCLE: Always rotate session ID on login (stops Session Fixation). Use sliding + absolute TTL.   |
-|    Lazy-refresh Redis TTL to cut write QPS. Set Redis maxmemory-policy = noeviction.                    |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Session-Based Authentication — Master Cheat Sheet
+> ### 1. Core Model & Sizing
+> - **Server State:** Store `{userId, tenantId, csrfSecret, createdAt, lastSeenAt}` in Redis (`sess:<id>`).
+> - **Client Token:** Opaque `>= 128-bit` CSPRNG ID (`crypto/rand`)—never sequential or `UUIDv1`.
+> - **Memory:** `~328 B`/session -> 10M sessions = `~3.28 GiB` primary RAM. Set Redis `maxmemory-policy noeviction`.
+>
+> ### 2. Cookie Hardening & CSRF
+> - **Header:** `Set-Cookie: __Host-sid=<id>; HttpOnly; Secure; SameSite=Lax; Path=/`
+> - **Flags:** `HttpOnly` (blocks XSS read), `Secure` (HTTPS only), `SameSite=Lax` (blocks cross-site `POST`), `__Host-` (blocks subdomain cookie tossing).
+> - **CSRF Defense:** `Origin` header check + `X-CSRF-Token` on `POST`/`PUT`/`PATCH`/`DELETE` (including `POST /logout`).
+>
+> ### 3. Lifecycle Checklist
+> - [ ] Rotate session ID on login and privilege elevation (stops Session Fixation)
+> - [ ] Enforce both sliding idle TTL and absolute `max_age`
+> - [ ] Lazy-refresh Redis TTL (only when >10% elapsed) to cut write QPS
+> - [ ] Never store sessions in local process RAM behind a load balancer
 
 ---
 
@@ -544,7 +625,7 @@ With `GET /logout`, an attacker can embed `<img src="https://app.example.com/log
 
 ## Free PDF Notes
 
-[SD-M-002.pdf](https://backendroadmap.com/notes/system-design/SD-M-002.pdf)
+[SD-M-002.pdf](/notes/system-design/SD-M-002.pdf)
 
 ---
 

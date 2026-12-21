@@ -1,0 +1,213 @@
+{
+  "title": "Prometheus & Grafana: Scraping, PromQL, Alertmanager & p99 Panels",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/14-observability-and-delivery/04-prometheus-grafana/README.md",
+  "description": "Prometheus pull-based scraping, TSDB sizing, PromQL histogram_quantile queries, recording rules, HA Alertmanager deduplication, and remote_write scaling.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does Prometheus use a pull model (HTTP GET `/metrics`) by default instead of services pushing metrics?",
+      "options": [
+        { "id": "a", "text": "Pulling provides built-in target health (`up`), natural backpressure, and centralized `sample_limit` enforcement" },
+        { "id": "b", "text": "HTTP GET is encrypted automatically without TLS" },
+        { "id": "c", "text": "Push models cannot send integers" },
+        { "id": "d", "text": "Prometheus cannot parse JSON" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pulling lets Prometheus detect dead targets via `up == 0`, control scrape cadence, and reject targets exceeding `sample_limit`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which PromQL query correctly computes fleet-wide `p99` latency from a histogram?",
+      "options": [
+        { "id": "a", "text": "`histogram_quantile(0.99, sum by (le) (rate(http_duration_seconds_bucket[5m])))`" },
+        { "id": "b", "text": "`avg(histogram_quantile(0.99, rate(http_duration_seconds_bucket[5m])))`" },
+        { "id": "c", "text": "`histogram_quantile(0.99, sum(rate(http_duration_seconds_bucket[5m])))`" },
+        { "id": "d", "text": "`rate(http_duration_seconds_sum[5m]) / rate(http_duration_seconds_count[5m])`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`sum by (le)` aggregates cumulative bucket counts across all pods while preserving the `le` boundary label required by `histogram_quantile()`."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "In High-Availability Prometheus, you should place a round-robin load balancer in front of Prometheus A and Prometheus B so each scrapes half the pods.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "In Prometheus HA, both Prometheus A and B must independently scrape all targets so either can survive failure; a clustered Alertmanager deduplicates their alerts."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does a 3-node Alertmanager cluster avoid sending duplicate PagerDuty pages when HA Prometheus A and B both fire the same alert?",
+      "options": [
+        { "id": "a", "text": "Alertmanager nodes share alert state over a gossip mesh and deduplicate identical alerts before routing" },
+        { "id": "b", "text": "PagerDuty deletes every second HTTP request" },
+        { "id": "c", "text": "Prometheus B disables all alerting rules" },
+        { "id": "d", "text": "Grafana acts as a distributed lock" }
+      ],
+      "answer": ["a"],
+      "explanation": "Alertmanager's gossip mesh coordinates notification state across replicas so only one page is dispatched."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A cluster has 500,000 active series scraped every 15 seconds. What is the ingestion rate?",
+      "options": [
+        { "id": "a", "text": "~33,333 samples/sec" },
+        { "id": "b", "text": "7,500,000 samples/sec" },
+        { "id": "c", "text": "500,000 samples/sec" },
+        { "id": "d", "text": "3,333 samples/sec" }
+      ],
+      "answer": ["a"],
+      "explanation": "Samples/sec = 500,000 / 15 s = 33,333.3 samples/sec."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "At ~1.5 bytes per compressed sample, roughly how much TSDB disk does 33,333 samples/sec consume over 15 days (before WAL/index overhead)?",
+      "options": [
+        { "id": "a", "text": "~64.8 GB" },
+        { "id": "b", "text": "~648 MB" },
+        { "id": "c", "text": "~6.5 TB" },
+        { "id": "d", "text": "~4.3 GB" }
+      ],
+      "answer": ["a"],
+      "explanation": "33,333 × 1.5 B × 86,400 s/day × 15 days ≈ 64.8 GB (~78 GB with WAL/index overhead)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the purpose of a Prometheus Recording Rule?",
+      "options": [
+        { "id": "a", "text": "Pre-evaluate expensive PromQL queries on a schedule and store the result as a new time series for fast dashboards and alerts" },
+        { "id": "b", "text": "Record HTTP request bodies to S3" },
+        { "id": "c", "text": "Automatically restart crashing Kubernetes pods" },
+        { "id": "d", "text": "Increase scrape frequency to 10 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Recording rules pre-aggregate high-fanout metrics (like `histogram_quantile`) so 7-day Grafana panels query pre-computed series in milliseconds."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the function of Alertmanager `inhibit_rules`?",
+      "options": [
+        { "id": "a", "text": "Suppress noisy downstream symptom alerts when a root-cause alert (e.g., cluster/DB down) is already firing" },
+        { "id": "b", "text": "Delete metrics from the TSDB" },
+        { "id": "c", "text": "Disable Service Discovery during deploys" },
+        { "id": "d", "text": "Compress Gorilla XOR blocks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Inhibition prevents alert storms by muting secondary alerts while a primary outage alert is active."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why do teams configure a `Watchdog` (`vector(1)`) alert in Prometheus?",
+      "options": [
+        { "id": "a", "text": "As a dead man's switch that pages via an external monitor if Prometheus/Alertmanager stops sending it" },
+        { "id": "b", "text": "To measure CPU throttling" },
+        { "id": "c", "text": "To trigger autoscaling on Kubernetes nodes" },
+        { "id": "d", "text": "To scrape short-lived batch jobs" }
+      ],
+      "answer": ["a"],
+      "explanation": "If Prometheus crashes or loses network connectivity to Alertmanager, the external dead-man's-switch monitor alerts you that your alerting pipeline is down."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "With `scrape_interval = 15s`, `evaluation_interval = 30s`, `for: 3m`, and `group_wait: 30s`, what is the approximate total alert detection delay?",
+      "options": [
+        { "id": "a", "text": "~4 minutes 15 seconds" },
+        { "id": "b", "text": "15 seconds" },
+        { "id": "c", "text": "30 seconds" },
+        { "id": "d", "text": "10 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "T_alert ≈ 15s + 30s + 180s + 30s = 255s (4m 15s)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you monitor short-lived batch jobs or serverless functions that exit before Prometheus's next 15-second scrape?",
+      "options": [
+        { "id": "a", "text": "Push job metrics to a `Pushgateway` (or OTel Collector) which Prometheus scrapes" },
+        { "id": "b", "text": "Keep the batch container sleeping forever" },
+        { "id": "c", "text": "Lower `scrape_interval` to 1 ms" },
+        { "id": "d", "text": "Write metrics into `/etc/hosts`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ephemeral batch jobs cannot wait for a pull scrape, so they push their final state to Pushgateway/Collector."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you scale Prometheus horizontally beyond a single node's RAM and local SSD retention?",
+      "options": [
+        { "id": "a", "text": "Enable `remote_write` to a distributed, object-storage-backed TSDB like Grafana Mimir or Thanos" },
+        { "id": "b", "text": "Store all metrics in SQLite on one pod" },
+        { "id": "c", "text": "Disable WAL and keep everything in RAM" },
+        { "id": "d", "text": "Convert all histograms to plaintext logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "`remote_write` streams samples to horizontally scalable ingesters backed by S3/GCS (Mimir/Thanos) for global queries and multi-year retention."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Prometheus keeps the most recent ~2 hours of ingested samples in an in-memory head block backed by a Write-Ahead Log (WAL) before compacting them into immutable disk blocks.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The RAM head block serves fast recent writes/queries while the WAL guarantees crash durability until 2-hour blocks are compacted to disk."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `sample_limit: 5000` in a Prometheus `scrape_config` do?",
+      "options": [
+        { "id": "a", "text": "Rejects the entire scrape if a target exports more than 5,000 samples, protecting Prometheus from a single misbehaving service's cardinality bomb" },
+        { "id": "b", "text": "Limits Grafana dashboards to 5,000 pixels" },
+        { "id": "c", "text": "Caps PromQL query results at 5,000 seconds" },
+        { "id": "d", "text": "Deletes 5,000 old pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "`sample_limit` acts as a circuit breaker against runaway label cardinality on a single target."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does Alertmanager's `group_by: ['service', 'cluster']` achieve?",
+      "options": [
+        { "id": "a", "text": "Bundles 50 firing pod alerts from the same service into a single Slack/PagerDuty notification" },
+        { "id": "b", "text": "Deletes all alerts for that service" },
+        { "id": "c", "text": "Rewrites PromQL queries" },
+        { "id": "d", "text": "Splits one alert into 50 separate pages" }
+      ],
+      "answer": ["a"],
+      "explanation": "Grouping turns a noisy flood of per-pod alerts into one actionable service-level incident notification."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Prometheus feature lets Grafana link a `p99` latency spike directly to a Tempo/Jaeger trace?",
+      "options": [
+        { "id": "a", "text": "Exemplars" },
+        { "id": "b", "text": "Recording rules" },
+        { "id": "c", "text": "Inhibition rules" },
+        { "id": "d", "text": "WAL compaction" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exemplars attach sampled `trace_id` metadata to histogram buckets so Grafana can plot clickable trace links on latency panels."
+    }
+  ]
+}

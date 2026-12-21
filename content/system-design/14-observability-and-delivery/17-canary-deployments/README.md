@@ -1,12 +1,31 @@
 # Canary Deployments: Ship to 1% First, Roll Back Automatically
 
-> **Prerequisites:** [Lesson 16: Blue-Green Deployments](../16-blue-green-deployments/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and SRE engineers building progressive delivery pipelines, automated canary analysis (ACA), and low-blast-radius releases.  
-> **Free PDF Notes:** [Download P5-SD-N-017.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-017.pdf)
+<!-- hero: hld -->
+**Track 14: Observability & Delivery · Lesson 17 of 18** · Prerequisites: [Lesson 16: Blue-Green Deployments](../16-blue-green-deployments/README.md)
 
-> [!NOTE]
-> **In one line:** A canary deployment routes a **tiny slice of live traffic (1%–5%)** to `v2`, compares its golden signals (errors, $p_{99}$ latency, saturation) against a `v1` baseline using **Automated Canary Analysis (ACA)**, and either **promotes progressively** (1% $\rightarrow$ 5% $\rightarrow$ 25% $\rightarrow$ 100%) or **rolls back automatically**.
+> [!sixty]
+> 1. **Limit blast radius with progressive traffic shifting.** Route `1% -> 5% -> 25% -> 50% -> 100%` via an L7 proxy or service mesh so a faulty `v2` impacts only 1% of traffic before auto-aborting.
+> 2. **Compare against a *concurrent* `v1` baseline.** Never compare `v2` to yesterday's metrics—spin up a fresh `v1` baseline pod at the same time as `v2` to eliminate time-of-day and JVM warmup bias.
+> 3. **Check statistical sample size before trusting 1%.** Detecting a `0.5% -> 2.0%` error jump needs ~871 requests (87s at 1,000 RPS, but 72 min at 20 RPS—raise initial weight or shadow traffic at low RPS).
+> 4. **Gate on $p_{99}$, memory slope, and business KPIs—not averages.** Mean latency hides a 16x $p_{99}$ regression on 2% of requests, and HTTP 200s hide `settings: null` data-poisoning bugs.
+> 5. **Keep an emergency skip-canary fast path.** During an active SEV-1 outage or security exploit, a 45-minute canary bake causes more harm than shipping the hotfix directly.
+
+> [!TIP]
+> **Free PDF Notes:** [Download P5-SD-N-017.pdf](/notes/system-design/P5-SD-N-017.pdf)
+
+## Roadmap
+
+Staging never reproduces production's data skew or traffic mix; canary deployments validate `v2` on a tiny slice of real users with automated statistical rollback.
+
+After this lecture you will be able to:
+- Design a progressive traffic-shifting pipeline (`1% -> 5% -> 25% -> 100%`) using L7 weighted routing.
+- Calculate minimum sample size $n$ and bake time from error-rate deltas and service RPS.
+- Configure Automated Canary Analysis (ACA) using concurrent baselines, Mann-Whitney U on $p_{99}$, and business KPIs.
+- Eliminate cold-JVM warmup bias and shared-DB data-poisoning risks in canary cohorts.
+- Know when to complement canaries with traffic shadowing or bypass them for SEV-1 hotfixes.
+
+> [!key]
+> A canary deployment routes a **tiny slice of live traffic (1%–5%)** to `v2`, compares its golden signals (errors, $p_{99}$ latency, saturation) against a `v1` baseline using **Automated Canary Analysis (ACA)**, and either **promotes progressively** (1% $\rightarrow$ 5% $\rightarrow$ 25% $\rightarrow$ 100%) or **rolls back automatically**.
 
 > [!TIP]
 > **The Golden Rule:** A canary is only useful if it gets **statistically significant traffic** *and* you compare `v2` against a **concurrent `v1` baseline** (not yesterday's metrics, which ignore current traffic shifts).
@@ -56,6 +75,9 @@ A dedicated **Control/Baseline** pod (deployed fresh alongside the canary, at th
 | **Stage 3 (Scale)** | 25% | 15–20 min | Connection pool pressure, memory leaks |
 | **Stage 4 (Majority)** | 50% | 10–15 min | Downstream rate limits, cache pressure |
 | **Stage 5 (Full)** | 100% | — | Complete rollout; retire `v1` |
+
+> [!model]
+> **Controlled Clinical Trial for Code:** Think of ACA as a live A/B clinical trial: `v2` is the treatment group (`canary`), a freshly booted `v1` pod is the concurrent control group (`baseline`), and Mann-Whitney U + error-rate gates decide whether to expand the trial or stop it at 1%.
 
 > [!WARNING]
 > **The Low-Traffic Canary Trap:** If your service only receives 10 RPS, a 1% canary gets **0.1 RPS** (6 requests/minute). In a 10-minute bake, that's only 60 requests—far too few to detect a 2% error regression! At low RPS, either use **5%–10% canary**, extend the bake window, or route **internal/synthetic shadow traffic** first.
@@ -110,6 +132,9 @@ A canary receives 5% traffic. Average latency is 42 ms (`v1` is 40 ms)—looks f
 | **Canary poisons shared DB/cache** | 1% canary writes corrupt records to shared DB | 99% `v1` users hit corrupted data! |
 | **Single-pod minimum > 1%** | Fleet has 10 pods; 1 canary pod = ~9% traffic | Use L7 weighted routing (Envoy), not pod-count ratio |
 | **Alert fatigue / manual gates** | Every canary pauses for human approval | Pipeline backs up; engineers rubber-stamp |
+
+> [!pitfall]
+> **The Silent 1% Data Poisoning Trap:** A 1% canary reduces *request* blast radius by 99%, **not** shared database corruption. If `v2` writes `settings: null` or bad schema rows to the shared DB, 99% of `v1` users and mobile clients can crash even before `v2` reaches 100%. Validate DB writes and monitor domain/client errors in ACA.
 
 ---
 
@@ -475,25 +500,80 @@ During a **SEV-1 outage or active security exploit** where a 45-minute canary ba
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why did a 1% canary look completely healthy on average latency and HTTP 5xx, yet cause a global outage after promotion?**  
+> Averages hide tail regressions (e.g., `v2` $p_{99}$ jumping 16x for enterprise accounts), and HTTP 200s hide data-corruption bugs (like writing `settings: null` into a shared DB table). ACA must gate on $p_{99}$ (Mann-Whitney U), memory slope, schema validation, and business/client crash KPIs.
+
+> [!interview]
+> **How do you route exactly 1% of traffic to a canary if your service only runs 5 pods?**  
+> Pod-count routing has a minimum granularity of $1 / (5 + 1) \approx 16.7\%$. Use an **L7 proxy or service mesh** (Envoy, Istio, ALB weighted target groups) to split requests `99:1` regardless of pod count.
+
+> [!interview]
+> **Why should you spin up a fresh `v1` baseline pod alongside the `v2` canary pod?**  
+> A newly booted `v2` pod has cold JIT compilation, cold L1 caches, and unpooled connections—making it look artificially slower than 5-day-old warmed `v1` pods. A fresh concurrent `v1` baseline pod gives both cohorts identical warmup age and live traffic mix.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Canary Deployments Quiz](/practice/quizzes/obs-canary-deployments/).
+
+<details>
+<summary><strong>1. Why must ACA compare `v2` against a concurrent `v1` baseline rather than yesterday's metrics?</strong></summary>
+
+Traffic volume, payload mix, and downstream latency change continuously; comparing against yesterday causes false rollbacks at peak or missed regressions at trough.
+</details>
+
+<details>
+<summary><strong>2. Using $n \approx 7.84(p_1 + p_2)/(p_2 - p_1)^2$, how many requests are needed to detect a `0.5% -> 2.0%` error jump?</strong></summary>
+
+$\approx 871$ requests—which takes 87 seconds at 1,000 RPS (1% canary), but 72 minutes at 20 RPS (1% canary).
+</details>
+
+<details>
+<summary><strong>3. Why does Automated Canary Analysis use the Mann-Whitney U test instead of a Student's t-test for latency?</strong></summary>
+
+Latency distributions are heavily right-skewed rather than normal (Gaussian); Mann-Whitney U is non-parametric and compares rank distributions accurately without assuming normality.
+</details>
+
+<details>
+<summary><strong>4. What is traffic shadowing (dark launching) and when does it help?</strong></summary>
+
+Asynchronously mirroring a copy of live read requests to `v2` and discarding `v2`'s response—validating performance and serialization at 0% user blast radius before routing 1% live traffic.
+</details>
+
+<details>
+<summary><strong>5. How do you run canary deployments in a multi-region architecture?</strong></summary>
+
+Treat your smallest or lowest-risk region (or internal dogfood cell) as a regional canary first (0% $\to$ 100% in Region 1), bake for 1–2 hours, and then roll out to remaining regions.
+</details>
+
+<details>
+<summary><strong>6. When should you deliberately bypass a canary deployment?</strong></summary>
+
+During a SEV-1 outage or active security exploit where waiting 30–60 minutes for a canary bake causes more harm than shipping the hotfix immediately.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                        CANARY DEPLOYMENTS — MASTER CHEAT SHEET                                          |
-+---------------------------------------------------------------------------------------------------------+
-| 1. FLOW: Route 1% -> 5% -> 25% -> 50% -> 100% via L7 Mesh/ALB; auto-abort to 0% on SLO breach.          |
-+---------------------------------------------------------------------------------------------------------+
-| 2. CONCURRENT BASELINE: Compare v2 against a fresh concurrent v1 baseline (never yesterday's metrics).  |
-+---------------------------------------------------------------------------------------------------------+
-| 3. SAMPLE MATH: n ~ 7.84*(p1+p2)/(p2-p1)^2. 0.5%->2% needs ~871 reqs. Low RPS? Use 5-10% or shadow.     |
-+---------------------------------------------------------------------------------------------------------+
-| 4. GOLDEN SIGNALS: Gate on 5xx ratio, p99 (Mann-Whitney U), memory leak slope, AND business KPIs.       |
-+---------------------------------------------------------------------------------------------------------+
-| 5. WATCH OUT FOR: Shared DB data corruption (1% canary can poison 99% v1) & cold-JVM warmup bias.       |
-+---------------------------------------------------------------------------------------------------------+
-| 6. EMERGENCY PATH: Always keep a documented skip-canary bypass for SEV-1 hotfixes.                      |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Canary Deployments — Master Cheat Sheet
+> ### 1. Progressive Flow & ACA
+> - **Traffic Stages:** `1% -> 5% -> 25% -> 50% -> 100%` via L7 Mesh/ALB; auto-abort to `0%` on SLO breach.
+> - **Concurrent Baseline:** Spin up a fresh `v1` baseline pod alongside `v2` (eliminates cold-JVM & time-of-day bias).
+>
+> ### 2. Statistical Sample Math & Signals
+> - **Sample Size:** $n \approx 7.84 \cdot (p_1 + p_2) / (p_2 - p_1)^2$ (`0.5% -> 2%` needs `~871` reqs). Low RPS? Use 5–10% or shadow traffic.
+> - **Golden Signals:** Gate on `5xx` ratio, $p_{99}$ (Mann-Whitney U), memory leak slope, AND business/client KPIs.
+>
+> ### 3. Canary Checklist
+> - [ ] Use L7 weighted routing (not pod-count ratios) for true 1%–5% splits
+> - [ ] Enforce minimum sample floor (`>= 500` requests) before ACA promotes a stage
+> - [ ] Validate shared DB writes so 1% canary cannot poison 99% `v1` users
+> - [ ] Keep a documented `--skip-canary` emergency path for SEV-1 hotfixes
 
 ---
 
@@ -507,7 +587,7 @@ During a **SEV-1 outage or active security exploit** where a 45-minute canary ba
 
 ## Free PDF Notes
 
-[P5-SD-N-017.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-017.pdf)
+[P5-SD-N-017.pdf](/notes/system-design/P5-SD-N-017.pdf)
 
 ---
 

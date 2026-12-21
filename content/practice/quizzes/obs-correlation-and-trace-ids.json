@@ -1,0 +1,213 @@
+{
+  "title": "Correlation and Trace IDs: Follow One Request Through Every Log",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/14-observability-and-delivery/07-correlation-and-trace-ids/README.md",
+  "description": "W3C traceparent propagation across sync RPCs and async queues, thread-pool context passing, 128-bit collision math, baggage limits, and idempotency separation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the bit length of a W3C `trace_id` and `span_id`?",
+      "options": [
+        { "id": "a", "text": "128-bit `trace_id` (32 hex chars) and 64-bit `span_id` (16 hex chars)" },
+        { "id": "b", "text": "32-bit `trace_id` and 32-bit `span_id`" },
+        { "id": "c", "text": "64-bit `trace_id` and 128-bit `span_id`" },
+        { "id": "d", "text": "256-bit `trace_id` and 256-bit `span_id`" }
+      ],
+      "answer": ["a"],
+      "explanation": "W3C Trace Context specifies a 16-byte (128-bit) `trace_id` and an 8-byte (64-bit) `parent_id`/`span_id`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why did W3C standardize on 128-bit `trace_id`s instead of 64-bit IDs?",
+      "options": [
+        { "id": "a", "text": "At 10^9 requests/day, a 64-bit random ID has a ~2.7% daily birthday-paradox collision chance, whereas 128-bit has virtually zero collisions" },
+        { "id": "b", "text": "64-bit integers cannot be represented in hexadecimal" },
+        { "id": "c", "text": "HTTP headers require at least 32 characters" },
+        { "id": "d", "text": "128-bit IDs compress better in gzip" }
+      ],
+      "answer": ["a"],
+      "explanation": "By the birthday bound P ≈ n^2 / 2^(b+1), 64-bit IDs collide at hyperscale; 128-bit IDs keep collision probability around 10^-15 even at 10^12 traces/day."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What should an edge API Gateway do when an external public client sends an incoming `traceparent` header?",
+      "options": [
+        { "id": "a", "text": "Ignore/replace it with a freshly generated root `trace_id` at the edge (optionally saving the client ID as a span link/attribute)" },
+        { "id": "b", "text": "Always trust `sampled=01` from any public client" },
+        { "id": "c", "text": "Reject the HTTP request with 403 Forbidden" },
+        { "id": "d", "text": "Use the client's `trace_id` as the database primary key" }
+      ],
+      "answer": ["a"],
+      "explanation": "Untrusted clients can forge colliding IDs or set `sampled=01` to flood your tracing pipeline."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does `X-Correlation-ID` differ from W3C `traceparent`?",
+      "options": [
+        { "id": "a", "text": "`X-Correlation-ID` is a flat business/request handle (useful for support tickets and grouping retries), while `traceparent` encodes a parent-child DAG and sampling flag" },
+        { "id": "b", "text": "`X-Correlation-ID` is only for Kafka" },
+        { "id": "c", "text": "`traceparent` cannot cross HTTP boundaries" },
+        { "id": "d", "text": "They are identical in structure and hierarchy" }
+      ],
+      "answer": ["a"],
+      "explanation": "`X-Correlation-ID` has no `parent_id` hierarchy or `trace_flags`, whereas `traceparent` builds the full distributed execution tree."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Using `trace_id` as the payment idempotency key safely prevents double charges when a client retries a timed-out `POST /pay` request.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Each client retry is a new HTTP request that receives a fresh `trace_id` at the API Gateway; payment deduplication requires a separate client-generated `Idempotency-Key`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What causes 'orphan spans' when a Java or Go service spawns background worker threads or goroutines?",
+      "options": [
+        { "id": "a", "text": "Failing to explicitly propagate `ThreadLocal` MDC or `context.Context` across thread-pool/goroutine boundaries" },
+        { "id": "b", "text": "Using 128-bit `trace_id`s" },
+        { "id": "c", "text": "Using JSON logging instead of plaintext" },
+        { "id": "d", "text": "Enabling TLS 1.3" }
+      ],
+      "answer": ["a"],
+      "explanation": "`ThreadLocal` (Java) and `context.Context` (Go) do not cross new threads/goroutines unless explicitly captured/passed."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Where should `traceparent` be placed when publishing an event to Kafka or SQS?",
+      "options": [
+        { "id": "a", "text": "In the Kafka/SQS **message headers** (and outbox table columns if using transactional outbox)" },
+        { "id": "b", "text": "Only in the Kafka topic name" },
+        { "id": "c", "text": "In a global Redis key named `latest_trace`" },
+        { "id": "d", "text": "Nowhere; async queues cannot participate in distributed traces" }
+      ],
+      "answer": ["a"],
+      "explanation": "Injecting `traceparent` into message headers keeps business payloads clean and lets consumers extract the parent context automatically."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens if teams stuff 5 KB of user metadata into the W3C `baggage` header?",
+      "options": [
+        { "id": "a", "text": "It is sent on every internal RPC hop, bloating bandwidth and triggering `HTTP 431 Request Header Fields Too Large` errors" },
+        { "id": "b", "text": "OTel automatically stores it in S3" },
+        { "id": "c", "text": "Baggage is only sent on the first hop" },
+        { "id": "d", "text": "Proxies compress it into `trace_flags`" }
+      ],
+      "answer": ["a"],
+      "explanation": "W3C `baggage` propagates on every downstream request; keep it small (< 1–2 KB) with only essential routing/tenant keys."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is 'sampling split-brain'?",
+      "options": [
+        { "id": "a", "text": "When downstream services ignore the upstream `trace_flags` bit and make independent random sampling decisions, leaving broken partial traces" },
+        { "id": "b", "text": "Running two Grafana dashboards" },
+        { "id": "c", "text": "Using both `trace_id` and `span_id` in logs" },
+        { "id": "d", "text": "Clock skew between two NTP servers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Head-sampling decisions must be made once at the root and honored by all downstream services via `traceparent` flags."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why do child spans sometimes appear in a trace waterfall to start *before* their parent span?",
+      "options": [
+        { "id": "a", "text": "Clock skew between different host VMs stamping span start times from unsynchronized local clocks" },
+        { "id": "b", "text": "The child service executed before the HTTP request was sent" },
+        { "id": "c", "text": "128-bit IDs sort backwards" },
+        { "id": "d", "text": "Span Links reverse timestamps" }
+      ],
+      "answer": ["a"],
+      "explanation": "If Host B's clock lags Host A by 12 ms, child spans appear to precede the parent RPC; mitigate with NTP/chrony sync and UI clock-skew adjustment."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Internal `traceparent` and `baggage` headers should be stripped before sending outbound HTTP requests to third-party SaaS APIs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Stripping internal headers at third-party egress prevents leaking internal tenant IDs, feature flags (`canary=true`), or trace topology."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you link a 5xx API error response shown to a customer in support tickets back to internal traces and logs?",
+      "options": [
+        { "id": "a", "text": "Echo `X-Correlation-ID` (or `trace_id`) in the HTTP error response header/body" },
+        { "id": "b", "text": "Send the customer your internal Grafana admin password" },
+        { "id": "c", "text": "Log the customer's credit card number" },
+        { "id": "d", "text": "Include raw SQL stack traces in the 500 response" }
+      ],
+      "answer": ["a"],
+      "explanation": "Returning a safe correlation/trace reference ID lets support teams look up the exact failure in seconds without exposing internal details."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which `trace_flags` value in W3C `traceparent` indicates that the trace IS sampled?",
+      "options": [
+        { "id": "a", "text": "`01`" },
+        { "id": "b", "text": "`00`" },
+        { "id": "c", "text": "`FF`" },
+        { "id": "d", "text": "`10`" }
+      ],
+      "answer": ["a"],
+      "explanation": "In W3C Trace Context, bit 0 (`01`) indicates sampled and `00` indicates not sampled."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Python `asyncio`, which mechanism preserves `trace_id` across `await` boundaries?",
+      "options": [
+        { "id": "a", "text": "`contextvars` (used automatically by OTel Python SDK)" },
+        { "id": "b", "text": "A module-level global string" },
+        { "id": "c", "text": "Environment variables mutated per request" },
+        { "id": "d", "text": "File locks in `/tmp`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Python's `contextvars` isolates async task contexts across `await` points."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the role of W3C `tracestate` alongside `traceparent`?",
+      "options": [
+        { "id": "a", "text": "Carries optional vendor-specific key-value pairs across hops alongside the standard `traceparent` header" },
+        { "id": "b", "text": "Stores the full HTTP response body" },
+        { "id": "c", "text": "Replaces TLS certificates" },
+        { "id": "d", "text": "Sets the Prometheus scrape interval" }
+      ],
+      "answer": ["a"],
+      "explanation": "`tracestate` carries vendor-specific tracing metadata without breaking standard W3C `traceparent` interoperability."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When a single edge request fans out to `k` services, each emitting `m` logs and `s` spans, what is the total observability record count?",
+      "options": [
+        { "id": "a", "text": "Sum over i=1..k of (m_i + s_i)" },
+        { "id": "b", "text": "Always 1 record" },
+        { "id": "c", "text": "k! records" },
+        { "id": "d", "text": "m_1 / s_1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fan-out amplifies observability records linearly with the number of downstream services touched."
+    }
+  ]
+}

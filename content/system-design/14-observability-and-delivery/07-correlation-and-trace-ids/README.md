@@ -1,12 +1,31 @@
 # Correlation and Trace IDs: Follow One Request Through Every Log
 
-> **Prerequisites:** [Lesson 06: OpenTelemetry Explained](../06-opentelemetry-explained/README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Backend engineers debugging distributed microservices, and candidates asked "how do you trace a single user request across 15 services and async queues?"  
-> **Free PDF Notes:** [Download P5-SD-N-007.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-007.pdf)
+<!-- hero: hld -->
+**Track 14: Observability & Delivery · Lesson 7 of 18** · Prerequisites: [Lesson 06: OpenTelemetry Explained](../06-opentelemetry-explained/README.md)
 
-> [!NOTE]
-> **In one line:** A **correlation ID** (business/request handle) and a **W3C Trace ID** (`traceparent`) let you stitch every log line, metric exemplar, and span across synchronous HTTP/gRPC hops and asynchronous message queues into a single causal timeline—turning "grep 40 servers and guess" into a 5-second query.
+> [!sixty]
+> 1. **Stamp `trace_id` once at the edge, never trust public clients.** External clients can forge colliding IDs or force `sampled=01` (telemetry DoS); generate a fresh 128-bit `trace_id` at the API Gateway.
+> 2. **Propagate W3C `traceparent` across sync *and* async hops.** Inject `00-<trace_id>-<span_id>-<flags>` into HTTP/gRPC headers, Kafka/SQS message headers, and outbox rows.
+> 3. **Auto-inject `trace_id` and `span_id` into 100% of structured logs.** Use request-scoped context (`context.Context`, `contextvars`, `AsyncLocalStorage`, MDC) so you never pass IDs manually.
+> 4. **Never drop context across thread pools or use `trace_id` as an idempotency key.** Goroutines/threads lose `ThreadLocal` unless copied explicitly, and client retries generate *new* `trace_id`s—use a separate `Idempotency-Key` for payments.
+> 5. **Watch out for Baggage bloat and third-party leaks.** Keep W3C `baggage` tiny (`< 1–2 KB`) to avoid `HTTP 431` errors, and strip internal `traceparent`/`baggage` headers before calling external SaaS APIs.
+
+> [!TIP]
+> **Free PDF Notes:** [Download P5-SD-N-007.pdf](/notes/system-design/P5-SD-N-007.pdf)
+
+## Roadmap
+
+When a single checkout request fans out across 15 microservices and 3 Kafka topics, 80,000 log lines/sec become useless noise unless every log line, metric exemplar, and span shares one causal identifier.
+
+After this lecture you will be able to:
+- Distinguish `trace_id` (128-bit execution graph), `span_id` (64-bit operation), `X-Correlation-ID`, and W3C `baggage`.
+- Propagate W3C `traceparent` safely across public edges, internal RPCs, Kafka/SQS headers, and thread pools.
+- Auto-inject `trace_id` + `span_id` into structured JSON logs using request-scoped context/MDC.
+- Quantify why 128-bit random IDs eliminate birthday-paradox collisions even at $10^{12}$ traces/day.
+- Avoid common traps: sampling split-brain, Baggage `HTTP 431` bloat, third-party header leaks, and idempotency key confusion.
+
+> [!key]
+> A **correlation ID** (business/request handle) and a **W3C Trace ID** (`traceparent`) stitch every log line, metric exemplar, and span across synchronous HTTP/gRPC hops and asynchronous message queues into one causal timeline—turning "grep 40 servers and guess" into a 5-second query.
 
 > [!TIP]
 > **The Golden Rule:** Generate the trace context **once at the edge** (API gateway or ingress), propagate the W3C `traceparent` header across **every** outbound HTTP/gRPC call, message header, and background job, and inject `trace_id` + `span_id` automatically into **every** structured log line via context/MDC—never via manual string concatenation.
@@ -55,8 +74,14 @@ At the edge, the API Gateway checks for an incoming `traceparent` header. Becaus
 | **Sampling flag** | None | Built-in (`01` = sampled, `00` = unsampled) |
 | **Best use** | Customer support tickets, retry grouping | Distributed tracing, latency waterfall, log stitching |
 
+> [!model]
+> **Trust-Boundary Mental Model:** Treat `traceparent` like an internal passport—issue a fresh one at your public API Gateway, stamp it at every internal service and queue hop, echo `X-Correlation-ID` back to the client for support tickets, and strip internal headers at egress to third-party SaaS APIs.
+
 > [!WARNING]
 > **The #1 Trap: Dropping Context at Thread Pools and Async Queues.** In-process `ThreadLocal` (Java), `contextvars` (Python), `AsyncLocal` (C#), or `context.Context` (Go) break silently the moment you spawn a background goroutine/thread without passing the context, or publish a message to SQS/Kafka without injecting headers. The result is "orphan spans" and unlinked worker logs.
+
+> [!pitfall]
+> **Using `trace_id` as a Payment Idempotency Key:** When a mobile client retries a timed-out `POST /pay`, the Gateway assigns a *new* `trace_id` to retry #2. Using `trace_id` for deduplication would charge the customer twice—always use a dedicated client-generated `Idempotency-Key`.
 
 ---
 
@@ -545,25 +570,81 @@ Clock skew between different hosts/VMs. Each host stamps span start times using 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is the difference between `trace_id`, `span_id`, and `X-Correlation-ID`?**  
+> `trace_id` (128-bit) identifies the entire end-to-end distributed execution DAG. `span_id` (64-bit) identifies a single operation (RPC, DB query, job) within that trace, linked via `parent_span_id`. `X-Correlation-ID` is a flat application-level handle (e.g., returned in error responses for customer support or grouping retries) that carries no parent-child hierarchy or sampling flag.
+
+> [!interview]
+> **How do you prevent trace context from breaking when spawning background workers or publishing to Kafka?**  
+> In-process: explicitly pass `context.Context` (Go), capture/restore `ThreadLocal` MDC via a `TaskDecorator` (Java), or copy `contextvars` (Python) when spawning threads/goroutines. Across queues: serialize `traceparent` into Kafka/SQS **message headers** (and outbox table columns if using transactional outbox) at publish time and extract it in the consumer.
+
+> [!interview]
+> **Why did W3C standardize on 128-bit `trace_id`s instead of 32-bit or 64-bit IDs?**  
+> By the birthday paradox ($P \approx n^2 / 2^{b+1}$), a 32-bit ID collides in seconds (~77k requests) and a 64-bit ID has a ~2.7% daily collision chance at $10^9$ requests/day. A 128-bit ID has $P \approx 10^{-15}$ even at $10^{12}$ traces/day, eliminating cross-request trace corruption.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Correlation and Trace IDs Quiz](/practice/quizzes/obs-correlation-and-trace-ids/).
+
+<details>
+<summary><strong>1. Why should a public API Gateway ignore or replace an external client's `traceparent` header?</strong></summary>
+
+Untrusted clients can send low-entropy/colliding `trace_id`s or set `trace_flags=01` to force 100% trace sampling (a telemetry DoS attack). Generate a fresh root `trace_id` at the edge.
+</details>
+
+<details>
+<summary><strong>2. What happens if you put too much metadata into W3C `baggage` headers?</strong></summary>
+
+`baggage` is transmitted on every downstream HTTP/gRPC hop; exceeding 1–2 KB bloats network bandwidth and triggers `HTTP 431 Request Header Fields Too Large` failures at proxies and load balancers.
+</details>
+
+<details>
+<summary><strong>3. Why do child spans sometimes appear to start *before* their parent span in a trace UI?</strong></summary>
+
+**Clock skew** between hosts—each VM stamps timestamps from its own system clock. Mitigate with NTP/chrony sync and UI clock-skew adjustment.
+</details>
+
+<details>
+<summary><strong>4. Why must you never use `trace_id` as an idempotency key for payments?</strong></summary>
+
+Client retries generate new HTTP requests and therefore new `trace_id`s at the API Gateway; deduplicating on `trace_id` would process the payment twice.
+</details>
+
+<details>
+<summary><strong>5. What is "sampling split-brain"?</strong></summary>
+
+When downstream services re-run their own independent random head-sampling decision instead of honoring the incoming `trace_flags` bit in `traceparent`, leaving partial, broken traces.
+</details>
+
+<details>
+<summary><strong>6. Should internal `traceparent` and `baggage` headers be forwarded to third-party SaaS APIs?</strong></summary>
+
+No — strip internal `traceparent` and `baggage` headers at egress proxies so internal topology, `tenant_id`, or `canary=true` metadata never leaks externally.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    CORRELATION & TRACE IDs — MASTER CHEAT SHEET                                         |
-+---------------------------------------------------------------------------------------------------------+
-| 1. W3C TRACEPARENT: 00-<32-hex trace_id (128-bit)>-<16-hex parent_id (64-bit)>-<2-hex flags (01=sample)> |
-+---------------------------------------------------------------------------------------------------------+
-| 2. BOUNDARY RULES: Generate at untrusted edge -> propagate in HTTP/gRPC/Kafka headers -> strip to 3rd   |
-|    party SaaS. Echo X-Correlation-ID in error responses for support.                                     |
-+---------------------------------------------------------------------------------------------------------+
-| 3. LOGGING: Auto-inject trace_id + span_id into 100% of structured JSON logs via context/MDC/AsyncLocal.|
-+---------------------------------------------------------------------------------------------------------+
-| 4. ASYNC & BATCH: Pass context into goroutines/threads. For N-message batches, use Span Links.          |
-+---------------------------------------------------------------------------------------------------------+
-| 5. PITFALLS: Sampling split-brain (decide once at edge) · Baggage bloat (>2 KB -> HTTP 431) ·           |
-|    Using trace_id as idempotency key (breaks on client retries).                                        |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Correlation & Trace IDs — Master Cheat Sheet
+> ### 1. W3C Trace Context
+> - **`traceparent`:** `00-<32-hex trace_id (128-bit)>-<16-hex parent_id (64-bit)>-<2-hex flags (01=sample)>`
+> - **128-bit Math:** Eliminates birthday-paradox collisions even at $10^{12}$ traces/day.
+>
+> ### 2. Boundary & Context Rules
+> - **Public Edge:** Generate fresh `trace_id`; echo `X-Correlation-ID` in error responses for support.
+> - **Third-Party Egress:** Strip internal `traceparent` and `baggage` headers.
+> - **Logs & Async:** Auto-inject `trace_id` + `span_id` into 100% of JSON logs via context/MDC; use Span Links for $N$-message batches.
+>
+> ### 3. Pitfalls Checklist
+> - [ ] Explicitly pass context into thread pools / goroutines (no silent `ThreadLocal` drops)
+> - [ ] Honor upstream `trace_flags` (avoid sampling split-brain)
+> - [ ] Keep `baggage` under 1–2 KB (avoid `HTTP 431`)
+> - [ ] Never use `trace_id` as a business idempotency key
 
 ---
 
@@ -578,7 +659,7 @@ Clock skew between different hosts/VMs. Each host stamps span start times using 
 
 ## Free PDF Notes
 
-[P5-SD-N-007.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-007.pdf)
+[P5-SD-N-007.pdf](/notes/system-design/P5-SD-N-007.pdf)
 
 ---
 

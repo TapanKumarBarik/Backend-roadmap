@@ -1,0 +1,213 @@
+{
+  "title": "Canary Deployments: Ship to 1% First, Roll Back Automatically",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/14-observability-and-delivery/17-canary-deployments/README.md",
+  "description": "Progressive L7 traffic shifting, Automated Canary Analysis (ACA), concurrent baselines, statistical sample size math, and blast-radius control.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the core idea of a Canary deployment?",
+      "options": [
+        { "id": "a", "text": "Route a tiny slice (1%-5%) of live traffic to v2, compare golden signals against a concurrent v1 baseline via ACA, and progressively promote or auto-abort" },
+        { "id": "b", "text": "Flip 100% of traffic to v2 immediately" },
+        { "id": "c", "text": "Only test v2 in staging and never monitor production" },
+        { "id": "d", "text": "Replace all pods at once with maxUnavailable=100%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Canary deployments limit initial blast radius to 1%-5% and automate statistical rollback."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "Automated Canary Analysis (ACA) should compare the v2 canary against yesterday's historical metrics for the same service.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Always compare against a concurrent v1 baseline pod spun up at the same time; yesterday's traffic mix and warmup state differ."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Using n ~ 7.84 * (p1 + p2) / (p2 - p1)^2, how many canary requests are needed to detect an error jump from p1=0.5% to p2=2.0%?",
+      "options": [
+        { "id": "a", "text": "~871 requests" },
+        { "id": "b", "text": "10 requests" },
+        { "id": "c", "text": "50,000 requests" },
+        { "id": "d", "text": "100 requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "7.84 * 0.025 / (0.015^2) = 0.196 / 0.000225 ~= 871 requests."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "At 20 RPS total service traffic, how long does a 1% canary (0.2 RPS) take to collect 871 requests?",
+      "options": [
+        { "id": "a", "text": "~72 minutes (4,355 seconds), so you should raise initial weight to 5%-10% or use shadow traffic" },
+        { "id": "b", "text": "8.7 seconds" },
+        { "id": "c", "text": "2 minutes" },
+        { "id": "d", "text": "1 second" }
+      ],
+      "answer": ["a"],
+      "explanation": "Low-RPS services starve 1% canaries of statistical significance; use 5%-10% weights or synthetic/shadow traffic."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does ACA use the Mann-Whitney U test rather than a Student's t-test to compare latency?",
+      "options": [
+        { "id": "a", "text": "Latency distributions are heavily right-skewed (non-Gaussian), and Mann-Whitney U is non-parametric" },
+        { "id": "b", "text": "Mann-Whitney U only looks at mean latency" },
+        { "id": "c", "text": "Student's t-test requires Prometheus" },
+        { "id": "d", "text": "Latency is always uniformly distributed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Non-parametric rank tests handle long-tail latency distributions accurately without assuming normality."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should you deploy a fresh v1 baseline pod at the same time as the v2 canary pod?",
+      "options": [
+        { "id": "a", "text": "To eliminate cold-JVM/JIT and cold-cache warmup bias so v2 isn't unfairly penalized against 5-day-old warmed v1 pods" },
+        { "id": "b", "text": "To double the database load" },
+        { "id": "c", "text": "Because Kubernetes forbids running v1 and v2 together" },
+        { "id": "d", "text": "To disable metrics collection" }
+      ],
+      "answer": ["a"],
+      "explanation": "Freshly booted baseline and canary pods share identical warmup age and live traffic conditions."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you route exactly 1% of traffic to a canary when your fleet only has 5 pods?",
+      "options": [
+        { "id": "a", "text": "Use L7 weighted routing (Envoy/Istio/Nginx/ALB target weights) instead of pod-count ratios" },
+        { "id": "b", "text": "Pod-count routing automatically gives 1% with 5 pods" },
+        { "id": "c", "text": "Scale up to 99 v1 pods just for the deploy" },
+        { "id": "d", "text": "Use DNS round-robin" }
+      ],
+      "answer": ["a"],
+      "explanation": "With 5 pods, 1 canary pod equals 1/(5+1) = 16.7% under equal pod routing; L7 proxies split 99:1 cleanly."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the 'Silent 1% Poisoning' incident, why did ACA promote v2 to 100% even though it crashed mobile clients globally?",
+      "options": [
+        { "id": "a", "text": "ACA only checked HTTP 5xx and p99 latency, missing that v2 wrote settings: null into the shared DB" },
+        { "id": "b", "text": "ACA was disabled" },
+        { "id": "c", "text": "The canary received 0 requests" },
+        { "id": "d", "text": "v1 pods deleted the database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Include DB schema validation, domain error counters, and client crash/business KPIs in ACA scorecards."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "If a faulty release runs at 1,000 RPS for 5 minutes before rollback, how much does a 1% canary reduce impacted requests compared to a 100% deploy?",
+      "options": [
+        { "id": "a", "text": "From 300,000 to 3,000 impacted requests (99% reduction)" },
+        { "id": "b", "text": "From 300,000 to 150,000 (50% reduction)" },
+        { "id": "c", "text": "No reduction" },
+        { "id": "d", "text": "From 1,000 to 100" }
+      ],
+      "answer": ["a"],
+      "explanation": "10 RPS * 300s = 3,000 requests vs 300,000 requests at 100%."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why did checking average latency (42 ms vs 40 ms) miss a severe v2 regression?",
+      "options": [
+        { "id": "a", "text": "An unindexed query affected only 2% of requests (enterprise accounts), pushing p99 to 1,850 ms while barely moving the mean" },
+        { "id": "b", "text": "Average latency is always higher than p99" },
+        { "id": "c", "text": "Prometheus cannot compute averages" },
+        { "id": "d", "text": "2% of requests is never significant" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tail percentiles (p95/p99) expose regressions concentrated on specific cohorts or payloads."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is traffic shadowing (dark launching)?",
+      "options": [
+        { "id": "a", "text": "Asynchronously mirroring a copy of live read requests to v2 and discarding v2's response (0% user blast radius)" },
+        { "id": "b", "text": "Sending 50% of write traffic to v2" },
+        { "id": "c", "text": "Turning off access logs during a deploy" },
+        { "id": "d", "text": "Deploying only at midnight" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shadowing validates v2 performance and serialization under real production payloads before any user sees v2 responses."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you run canarying across a multi-region architecture?",
+      "options": [
+        { "id": "a", "text": "Roll out 0% -> 100% in your smallest/lowest-risk region first, bake 1-2 hours, then roll out progressively to other regions" },
+        { "id": "b", "text": "Deploy to all regions at 100% simultaneously" },
+        { "id": "c", "text": "Never deploy to secondary regions" },
+        { "id": "d", "text": "Route US users to EU servers permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "Regional canaries contain blast radius to a single cell/region before global promotion."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When should you deliberately bypass a canary deployment?",
+      "options": [
+        { "id": "a", "text": "During an active SEV-1 outage or security exploit where a 45-minute canary bake prolongs user impact" },
+        { "id": "b", "text": "Every Friday afternoon to save time" },
+        { "id": "c", "text": "Whenever a developer asks to skip tests" },
+        { "id": "d", "text": "For major database schema rewrites" }
+      ],
+      "answer": ["a"],
+      "explanation": "Maintain a documented emergency --skip-canary fast path for SEV-1 hotfixes."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you detect a slow memory leak during a canary bake?",
+      "options": [
+        { "id": "a", "text": "Track memory RSS/heap slope over the bake window (e.g., abort if monotonic growth > 5% per 10 min)" },
+        { "id": "b", "text": "Check only HTTP 200 status codes" },
+        { "id": "c", "text": "Bake for 5 seconds" },
+        { "id": "d", "text": "Compare against yesterday's CPU" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monitoring RSS/heap slope over 15-30 minutes catches leaks before pods OOMKill at 100%."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "For stateful/session-heavy user flows during a canary, how should requests be routed?",
+      "options": [
+        { "id": "a", "text": "Consistent hashing on user_id or a canary cookie so a user stays on v2 across requests" },
+        { "id": "b", "text": "Randomly flip each request between v1 and v2" },
+        { "id": "c", "text": "Route only health checks to v2" },
+        { "id": "d", "text": "Disable cookies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sticky canary routing prevents a single user from seeing mixed v1/v2 UI states across page loads."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "A 1% canary automatically protects 99% of users from shared database corruption caused by a v2 serialization bug.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Because v1 and v2 share the same database, bad writes from 1% of requests can still poison records read by the other 99%."
+    }
+  ]
+}

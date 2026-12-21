@@ -1,12 +1,31 @@
 # Distributed Tracing Deep Dive: Spans, Head vs Tail Sampling, Backends
 
-> **Prerequisites:** [Lesson 04: Prometheus & Grafana: Scraping, PromQL, Alertmanager & p99 Panels](../04-prometheus-grafana/README.md).  
-> **Estimated Reading Time:** 25–28 minutes  
-> **Target Audience:** Backend and distributed-systems engineers debugging cross-service latency, and candidates asked "how do you trace a request across 12 services and Kafka at 50,000 RPS without paying $1M/year?"  
-> **Free PDF Notes:** [Download P5-SD-N-005.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-005.pdf)
+<!-- hero: hld -->
+**Track 14: Observability & Delivery · Lesson 5 of 18** · Prerequisites: [Lesson 04: Prometheus & Grafana: Scraping, PromQL, Alertmanager & p99 Panels](../04-prometheus-grafana/README.md)
 
-> [!NOTE]
-> **In one line:** **Distributed tracing** reconstructs the causal execution tree (**Trace**) of a single request as nested timed operations (**Spans**) across services and queues using W3C `traceparent` propagation—and uses **tail-based sampling** to retain 100% of errors and slow requests while dropping 99% of healthy noise.
+> [!sixty]
+> 1. **A trace is a DAG of timed spans sharing a 128-bit `trace_id`.** Each span records `span_id`, `parent_span_id`, start/end timestamps, status, and attributes—exposing N+1 queries and sequential fan-outs that metrics hide.
+> 2. **Propagate W3C `traceparent` across every sync and async hop.** Pass `00-<32hex>-<16hex>-01` in HTTP/gRPC headers and Kafka/SQS message headers, and use **Span Links** when a batch consumer processes N producer traces.
+> 3. **Head sampling is cheap but blind; tail sampling catches 100% of errors.** Head sampling decides at `t=0` (dropping 99% of rare bugs at 1% rate), while tail sampling waits until the trace finishes to keep 100% of `ERROR` and slow (`> SLO`) traces.
+> 4. **Tail sampling requires two-tier `trace_id` routing.** Tier-1 Collectors must hash `trace_id` so every span of a trace lands on the exact same stateful Tier-2 Collector buffer.
+> 5. **Size tail-sampler RAM for the wait window.** Buffer memory scales as $M_{\text{buf}} = V_{\text{raw/sec}} \times W_{\text{wait}} \times f_{\text{overhead}}$, so budget 10–30 s of full span volume in RAM.
+
+> [!TIP]
+> **Free PDF Notes:** [Download P5-SD-N-005.pdf](/notes/system-design/P5-SD-N-005.pdf)
+
+## Roadmap
+
+At 20,000+ RPS across dozens of microservices, storing 100% of distributed traces can cost more than your compute fleet—yet dropping traces blindly makes rare `504` and `p99` outages undebuggable.
+
+After this lecture you will be able to:
+- Model distributed execution as a **Trace DAG** of parent-child **Spans** and **Span Links** for async batches.
+- Propagate W3C `traceparent` safely across public edges, internal RPCs, and message queues.
+- Compare **head-based**, **tail-based**, and **adaptive** sampling on cost, RAM, and error capture.
+- Design a two-tier `trace_id`-hashed Collector architecture and calculate its buffer RAM budget.
+- Select trace storage backends (Tempo on S3 vs ClickHouse/Jaeger) based on query patterns.
+
+> [!key]
+> **Distributed tracing** reconstructs the causal execution tree (**Trace**) of a single request as nested timed operations (**Spans**) across services and queues using W3C `traceparent` propagation—and uses **tail-based sampling** to retain 100% of errors and slow requests while dropping 99% of healthy noise.
 
 > [!TIP]
 > **The Golden Rule:** Propagate `traceparent` across *every* boundary (HTTP, gRPC, Kafka/SQS), use **head sampling** for ultra-low cost at the edge when needed, and use **tail sampling** in a trace-ID-aware Collector tier whenever you cannot afford to miss rare `p99` or `5xx` failures.
@@ -55,8 +74,14 @@ sequenceDiagram
 | **Tail-Based (Policy)** | Collector after trace completes ($t = T_{\text{end}}$) | Keeps 100% of errors, slow traces, and VIP tenants | Stateful: needs `trace_id` consistent hashing + RAM buffer |
 | **Adaptive / Priority** | Hybrid (head + dynamic rate + tail) | Bounds collector RAM while prioritizing anomalies | Higher operational complexity |
 
+> [!model]
+> **Two-Tier Tail-Sampling Mental Model:** Think of Tier-1 Collectors as a stateless `trace_id` router (consistent hashing) and Tier-2 Collectors as stateful 15-second holding pens where all spans of a trace reunite so a single policy decision ("error? slow? VIP?") can be made.
+
 > [!WARNING]
 > **Tail Sampling Breaks Without Trace-ID Load Balancing.** If `Span A` lands on Collector-1 and `Span D` (error) lands on Collector-2 behind a round-robin load balancer, neither Collector sees the complete trace! You **must** deploy a two-tier Collector topology: Tier 1 (stateless Gateway) hashes `trace_id` to route all spans of a trace to the exact same Tier 2 (Tail-Sampling) Collector.
+
+> [!pitfall]
+> **Head-Sampling + Tail-Sampling Trap:** If your API Gateway already head-samples at 1% (`sampled=00` on 99% of requests), downstream services won't emit spans for dropped traces—so a downstream tail sampler can *never* recover the missing 99% of errors.
 
 ---
 
@@ -490,25 +515,82 @@ No! If the Gateway dropped the trace at $t=0$ (`sampled=00`), downstream service
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is the difference between head-based and tail-based sampling, and when do you use each?**  
+> Head-based sampling decides whether to keep a trace at the root span (`t=0`), making it stateless and $O(1)$ RAM, but a 1% rate drops 99% of rare errors. Tail-based sampling buffers all spans at the Collector until the trace completes so it can keep 100% of errors and slow (`> SLO`) traces while keeping 1% of healthy traffic—at the cost of stateful `trace_id` routing and buffer RAM.
+
+> [!interview]
+> **Why does tail-based sampling fail behind a standard round-robin load balancer?**  
+> Different spans of the same trace (from Gateway, Auth, Order, Payment) arrive independently and would land on different Collector pods. You need a two-tier topology: Tier-1 Collectors hash `trace_id` (`loadbalancingexporter`) to route every span of a trace to the same Tier-2 Collector.
+
+> [!interview]
+> **How do you trace a Kafka batch consumer that processes 100 messages from 100 different producer traces?**  
+> A span can only have one `parent_span_id`, so use **Span Links**: the consumer starts a new batch-processing span and attaches 100 Span Links pointing to each producer message's `trace_id` and `span_id`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed Tracing Quiz](/practice/quizzes/obs-distributed-tracing-deep-dive/).
+
+<details>
+<summary><strong>1. What are the 4 fields in a W3C `traceparent` header?</strong></summary>
+
+`version` (`00`), 128-bit `trace_id` (32 hex chars), 64-bit `parent_id`/`span_id` (16 hex chars), and `trace_flags` (`01` sampled, `00` unsampled).
+</details>
+
+<details>
+<summary><strong>2. Why shouldn't an API Gateway blindly trust an incoming `traceparent` header from a public internet client?</strong></summary>
+
+External clients can forge colliding IDs, inject `sampled=01` to flood your tracing backend (telemetry DoS), or link unrelated sessions; generate a fresh root `trace_id` at the public edge and optionally record the client header as a Span Link.
+</details>
+
+<details>
+<summary><strong>3. At 20,000 req/s, 8 spans/req, 800 B/span, 15s wait window, and 2.5x overhead, how much total tail-sampler RAM is needed?</strong></summary>
+
+`160,000 spans/s × 800 B = 128 MB/s`; `128 MB/s × 15 s × 2.5 = 4.8 GB` total buffer RAM across Tier-2 Collectors.
+</details>
+
+<details>
+<summary><strong>4. If the API Gateway applies 1% head sampling, can a downstream tail sampler still capture 100% of downstream errors?</strong></summary>
+
+No — spans for the 99% of unsampled traces are never emitted by downstream services, so the tail sampler never sees them.
+</details>
+
+<details>
+<summary><strong>5. Why do object-storage trace backends like Grafana Tempo cost much less than Elasticsearch-backed Jaeger?</strong></summary>
+
+Tempo stores compressed trace blocks in cheap S3/GCS object storage with minimal TraceQL/Parquet indexing instead of maintaining a full-text inverted index across every span attribute on SSDs.
+</details>
+
+<details>
+<summary><strong>6. What tracing anti-pattern does a "staircase" of 40 sequential 5 ms spans in a trace waterfall reveal?</strong></summary>
+
+An **N+1 query** or sequential loop of RPCs/DB calls that should be batched (`WHERE id IN (...)`) or parallelized.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    DISTRIBUTED TRACING — MASTER CHEAT SHEET                                             |
-+---------------------------------------------------------------------------------------------------------+
-| 1. DATA MODEL: Trace = DAG of Spans sharing 128-bit trace_id. Span = timed op + parent_span_id + tags.  |
-+---------------------------------------------------------------------------------------------------------+
-| 2. PROPAGATION: W3C traceparent: 00-<32hex trace_id>-<16hex span_id>-<01/00>. Untrusted at public edge! |
-+---------------------------------------------------------------------------------------------------------+
-| 3. HEAD vs TAIL SAMPLING:                                                                               |
-|    - Head: Stateless, O(1) RAM, decided at t=0, misses rare errors at 1%.                               |
-|    - Tail: Keeps 100% errors + slow (>SLO) + 1% healthy. Needs Tier-1 trace_id hash -> Tier-2 buffer.   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. BUFFER MATH: Tail-Sampler RAM = (QPS * spans * bytes) * decision_wait_s * 2.5 overhead.              |
-+---------------------------------------------------------------------------------------------------------+
-| 5. ASYNC BATCHES: Use Span Links to connect batch consumer spans to N producer traces.                  |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Distributed Tracing — Master Cheat Sheet
+> ### 1. Data Model & Propagation
+> - **Trace & Span:** Trace = DAG of Spans sharing a 128-bit `trace_id`; Span = timed op + `parent_span_id` + attributes.
+> - **W3C `traceparent`:** `00-<32hex trace_id>-<16hex span_id>-<01/00>` (regenerate at untrusted public edges).
+> - **Async Batches:** Use **Span Links** to connect one batch consumer span to $N$ producer traces.
+>
+> ### 2. Head vs. Tail Sampling
+> - **Head Sampling:** Stateless, $O(1)$ RAM, decided at $t=0$; drops 99% of rare errors at 1%.
+> - **Tail Sampling:** Keeps 100% errors + slow (`> SLO`) + 1% healthy; needs Tier-1 `trace_id` hash $\to$ Tier-2 buffer.
+> - **Buffer Math:** $M_{\text{buf}} = (Q \times N_s \times B_s) \times W_{\text{wait}} \times 2.5$.
+>
+> ### 3. Production Checklist
+> - [ ] Propagate `traceparent` across HTTP, gRPC, and Kafka/SQS message headers
+> - [ ] Deploy two-tier Collectors (`loadbalancing` exporter $\to$ `tail_sampling`)
+> - [ ] Never combine aggressive edge head-sampling with tail-sampling
+> - [ ] Store traces in object-storage backends (Tempo/ClickHouse) with bounded retention
 
 ---
 
@@ -523,7 +605,7 @@ No! If the Gateway dropped the trace at $t=0$ (`sampled=00`), downstream service
 
 ## Free PDF Notes
 
-[P5-SD-N-005.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-005.pdf)
+[P5-SD-N-005.pdf](/notes/system-design/P5-SD-N-005.pdf)
 
 ---
 

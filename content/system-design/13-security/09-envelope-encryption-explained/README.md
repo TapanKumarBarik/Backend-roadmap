@@ -1,12 +1,30 @@
 # Envelope Encryption Explained: Encryption at Rest, KMS, DEK & KEK
 
-> **Prerequisites:** [Lesson 08: Encryption in Transit](../08-encryption-in-transit/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and data engineers designing PII/PCI storage, multi-tenant customer-managed keys (CMK), and high-throughput encryption, and candidates asked "how does envelope encryption work and why not just call KMS directly?"  
-> **Free PDF Notes:** [Download SD-M-009.pdf](https://backendroadmap.com/notes/system-design/SD-M-009.pdf)
+<!-- hero: hld -->
+**Track 13: Security · Lesson 9 of 20** · Prerequisites: [Encryption in Transit](../08-encryption-in-transit/README.md) · 24–28 min read
 
-> [!NOTE]
-> **In one line:** **Envelope encryption** encrypts your data locally with a fast **Data Encryption Key (DEK)** (using AES-256-GCM), then encrypts that tiny 32-byte DEK with a **Key Encryption Key (KEK)** inside a Hardware Security Module / KMS, storing the encrypted DEK right alongside the ciphertext. You get **HSM-grade root key isolation**, **fast local encryption**, and **instant key rotation without re-encrypting terabytes of data**.
+> [!sixty]
+> 1. **Disk encryption (EBS/LUKS) doesn't stop SQLi or S3 leaks.** Application-level **envelope encryption** encrypts sensitive fields/objects before storage using keys rooted in KMS/HSM.
+> 2. **Two-tier keys: DEK encrypts data; KEK wraps DEKs.** Never send bulk payloads to KMS (`4 KB` AWS limit, strict QPS quotas); encrypt locally at `8 GB/s` with a 256-bit DEK and store `{ciphertext, nonce, tag, encrypted_dek}`.
+> 3. **Bind context with AAD to stop ciphertext swapping.** Passing `AAD = "tenant=42|row=991"` into `AES-256-GCM` guarantees an attacker cannot copy an encrypted SSN from one row/tenant into another.
+> 4. **Never reuse a `(DEK, 96-bit nonce)` pair.** Nonce reuse in AES-GCM leaks plaintext XORs and the auth key; use a fresh CSPRNG 96-bit nonce every write and retire DEKs well below `2^32` uses.
+> 5. **Cache plaintext DEKs in local RAM only (never Redis/disk).** Bounded in-process DEK caching (`TTL <= 5 min`, `N_reuse = 1,000`) cuts KMS QPS and cost by `99.9%` while keeping HSM root keys isolated.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-M-009.pdf](/notes/system-design/SD-M-009.pdf)
+
+## Roadmap
+
+Storing PII, payment tokens, or multi-tenant customer data safely requires more than turning on EBS volume encryption—and calling KMS directly on every payload fails at 4 KB.
+
+After this lecture you will be able to:
+- Design a two-tier **DEK + KEK** envelope encryption pipeline for arbitrary-size payloads and multi-tenant BYOK/CMK.
+- Prevent ciphertext-swapping attacks using `AES-256-GCM` Additional Authenticated Data (`AAD`).
+- Enforce the NIST SP 800-38D 96-bit nonce birthday bound and zeroize plaintext DEKs in memory.
+- Cut KMS API costs and throttling risk by 99.9% using bounded in-process DEK caching (and explain why Redis DEK caching is unsafe).
+
+> [!key]
+> **Envelope encryption** encrypts payloads locally at `8 GB/s` using a fast 256-bit **DEK** (with fresh 96-bit nonces and context **AAD**), then wraps only the tiny DEK with a **KEK** in KMS/HSM—enabling zero-copy key rotation, bounded RAM caching, and instant GDPR crypto-shredding.
 
 > [!TIP]
 > **The Golden Rule:** Never send application data across the network to KMS, and never store a plaintext DEK on disk. Generate a unique DEK per object or tenant, bind record metadata (`tenant_id`, `record_id`) via **AAD (Additional Authenticated Data)**, and zeroize the plaintext DEK in memory immediately after use.
@@ -72,6 +90,12 @@ On **Decrypt**:
 
 > [!WARNING]
 > **The #1 Trap: Reusing a Nonce (IV) with the same DEK in AES-GCM.** In AES-256-GCM, encrypting two different plaintexts with the *same* `(DEK, 96-bit nonce)` completely breaks confidentiality (XOR of ciphertexts reveals XOR of plaintexts) and leaks the authentication key, allowing attackers to forge arbitrary ciphertexts! Always generate a fresh CSPRNG 96-bit nonce per encryption and enforce the NIST birthday bound when reusing a cached DEK.
+
+> [!model]
+> **Think of envelope encryption as locking a suitcase with a cheap padlock (DEK) and putting that padlock's tiny key inside a bank vault (KMS KEK).** You can pack a 10 GB suitcase at home in seconds without mailing the suitcase to the bank—and if you change the bank vault lock, you only re-wrap the tiny padlock key.
+
+> [!pitfall]
+> **Caching Plaintext DEKs in Shared Redis:** Storing unwrapped plaintext DEKs in Redis so pods can share them defeats KMS/HSM isolation—anyone with Redis read access can immediately decrypt every database row. Only cache plaintext DEKs in **local process RAM** with short TTLs and message limits.
 
 ---
 
@@ -575,23 +599,81 @@ No! Caching plaintext DEKs in an external Redis cluster defeats the entire purpo
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why shouldn't you send application data directly to `kms:Encrypt` instead of using envelope encryption?**  
+> Cloud KMS APIs cap direct payloads (AWS KMS rejects `> 4 KB`), add WAN network latency to every read/write, and enforce tight QPS quotas (`1,200–10,000 RPS`). Envelope encryption lets the app encrypt gigabytes locally at `8 GB/s` using a DEK and only call KMS to wrap/unwrap tiny 32-byte DEKs.
+
+> [!interview]
+> **What is AAD (Additional Authenticated Data) in AES-256-GCM, and what attack does it stop?**  
+> AAD is cleartext context (such as `tenant=42|user=881|col=ssn`) included in the AES-GCM authentication tag calculation. It stops **ciphertext-swapping (confused deputy) attacks**: if an attacker copies an encrypted SSN blob from `user=881` into `user=999`'s row, decryption fails because the AAD no longer matches.
+
+> [!interview]
+> **How do you rotate a KEK or implement GDPR "crypto-shredding" without rewriting terabytes of data?**  
+> Rotating a KEK in KMS only requires re-wrapping the small `encrypted_dek` headers (or versioning the KEK), leaving the bulk ciphertext untouched. For GDPR crypto-shredding, destroying a tenant's KEK or per-user DEK renders all copies of their encrypted data—including immutable backups—permanently unreadable.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Envelope Encryption Quiz](/practice/quizzes/sec-envelope-encryption-explained/).
+
+<details>
+<summary><strong>1. Why is disk/EBS encryption alone insufficient against SQL injection or S3 bucket leaks?</strong></summary>
+
+The OS and database decrypt disk blocks transparently for any authorized reader, so anyone who reads rows via SQLi or downloads a misconfigured S3 object still sees plaintext.
+</details>
+
+<details>
+<summary><strong>2. What four components are stored together in an envelope-encrypted record?</strong></summary>
+
+`{ciphertext, 96-bit nonce, 128-bit GCM auth_tag, encrypted_dek}` (alongside `kek_id` / metadata).
+</details>
+
+<details>
+<summary><strong>3. What happens if you encrypt two different plaintexts using the same `(DEK, 96-bit nonce)` in AES-GCM?</strong></summary>
+
+Confidentiality breaks completely (XOR of ciphertexts reveals XOR of plaintexts) and the authentication key leaks, allowing forged ciphertexts.
+</details>
+
+<details>
+<summary><strong>4. Per NIST SP 800-38D, what is the maximum number of random-nonce messages allowed under a single 96-bit-nonce DEK?</strong></summary>
+
+$q_{\max} = 2^{32} \approx 4.29 \times 10^9$ messages (to keep collision probability $\le 2^{-32}$); in practice, rotate cached DEKs far earlier (e.g., $10^6$ messages or 5–15 min).
+</details>
+
+<details>
+<summary><strong>5. At 20,000 RPS, how much does caching a DEK for 1,000 operations reduce KMS QPS and monthly cost?</strong></summary>
+
+By `1,000x`: from `20,000 KMS RPS` (`~$155,520/month`) down to `20 KMS RPS` (`~$155.52/month`).
+</details>
+
+<details>
+<summary><strong>6. Why should plaintext DEKs NEVER be cached in a shared Redis cluster?</strong></summary>
+
+Anyone who compromises Redis would gain all unwrapped plaintext DEKs, defeating KMS/HSM isolation. Cache plaintext DEKs only in local process RAM with short TTLs.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    ENVELOPE ENCRYPTION (KMS, DEK & KEK) — MASTER CHEAT SHEET                            |
-+---------------------------------------------------------------------------------------------------------+
-| 1. TWO-TIER KEYS: DEK (32B AES-256-GCM) encrypts data locally; KEK (in KMS/HSM) wraps/unwraps DEKs.     |
-| 2. NEVER send bulk data to KMS (4 KB limit, QPS quotas, network latency).                               |
-| 3. ENVELOPE RECORD: { ciphertext, 96-bit nonce, 128-bit GCM tag, encrypted_dek, kek_id }.               |
-+---------------------------------------------------------------------------------------------------------+
-| 4. BIND CONTEXT (AAD): Always pass tenant_id|table|row_id as AAD to stop ciphertext-swapping attacks.   |
-| 5. NONCE RULE: NEVER reuse (DEK, nonce). Fresh CSPRNG 96-bit nonce every write; cap DEK at << 2^32 uses.|
-+---------------------------------------------------------------------------------------------------------+
-| 6. SCALE & ROTATION: Cache DEKs in RAM ONLY (TTL <= 5m) to cut KMS QPS/cost by 99.9%.                   |
-|    Rotate KEK without re-encrypting TB of data. Destroy KEK/DEK for instant GDPR crypto-shredding.     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Envelope Encryption (KMS, DEK & KEK) — Master Cheat Sheet
+> ### 1. Two-Tier Architecture
+> - **DEK (32 B AES-256-GCM):** Encrypts data locally at `~8 GB/s`.
+> - **KEK (in KMS/HSM):** Wraps/unwraps DEKs only—never send bulk data to KMS (`4 KB` AWS limit, QPS quotas).
+> - **Envelope Record:** `{ ciphertext, 96-bit nonce, 128-bit GCM tag, encrypted_dek, kek_id }`.
+>
+> ### 2. Context Binding & Nonce Rules
+> - **AAD:** Pass `tenant_id|table|row_id|col` as AAD to stop ciphertext-swapping attacks.
+> - **Nonce Rule:** Never reuse `(DEK, nonce)`. Generate a fresh CSPRNG 96-bit nonce per write; retire DEKs well below $2^{32}$ uses.
+>
+> ### 3. Production Checklist
+> - [ ] Cache plaintext DEKs in **local process RAM only** (`TTL <= 5 min`, bounded use count)—never on disk or in Redis
+> - [ ] Zeroize plaintext DEKs in memory after use
+> - [ ] Rotate KEKs without re-encrypting TB of bulk ciphertext; use KEK/DEK destruction for GDPR crypto-shredding
+> - [ ] Require multi-party approval before scheduling any KMS KEK deletion
 
 ---
 
@@ -606,7 +688,7 @@ No! Caching plaintext DEKs in an external Redis cluster defeats the entire purpo
 
 ## Free PDF Notes
 
-[SD-M-009.pdf](https://backendroadmap.com/notes/system-design/SD-M-009.pdf)
+[SD-M-009.pdf](/notes/system-design/SD-M-009.pdf)
 
 ---
 

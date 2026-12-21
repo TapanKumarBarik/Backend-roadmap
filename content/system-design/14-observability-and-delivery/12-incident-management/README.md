@@ -1,12 +1,31 @@
 # Incident Management: SEV Levels, Incident Commander & Postmortems
 
-> **Prerequisites:** [Lesson 11: Root-Cause Analysis](../11-root-cause-analysis/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Engineering leads, SREs, and senior backend candidates asked "how do you run a SEV-1 outage and ensure the same mistake never happens twice?"  
-> **Free PDF Notes:** [Download P5-SD-N-012.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-012.pdf)
+<!-- hero: hld -->
+**Track 14: Observability & Delivery · Lesson 12 of 18** · Prerequisites: [Lesson 11: Root-Cause Analysis](../11-root-cause-analysis/README.md)
 
-> [!NOTE]
-> **In one line:** Incident management turns chaotic outages into structured coordination using clear **SEV levels**, an **Incident Command System (IC, Ops, Comms, Scribe)** that separates debugging from stakeholder updates, and **blameless postmortems** with tracked, time-bound action items.
+> [!sixty]
+> 1. **Separate steering from debugging.** In a SEV-1, the Incident Commander (IC) coordinates, tracks 15-minute checkpoints, and orders rollbacks—never touching the keyboard to tail logs.
+> 2. **Shield Ops with a dedicated Comms Lead.** Comms owns the status page and executive updates every 15–30 minutes so Ops engineers can focus 100% on mitigation.
+> 3. **Over-declare early, downgrade later.** If customer impact is unclear at T+5 minutes, declare SEV-2 or SEV-1 to mobilize fast; downgrading is free, while under-declaring wastes MTTR.
+> 4. **Cutting MTTR directly buys availability nines.** By $A = \text{MTBF} / (\text{MTBF} + \text{MTTR})$, shrinking MTTR from 90 minutes to 15 minutes lifts 30-day availability from 99.79% to 99.965%.
+> 5. **Run blameless postmortems with 1–3 tracked P0/P1 items.** Publish within 48 hours, include *"Where We Got Lucky"* near-misses, and enforce 7–14 day SLAs so fixes don't rot in the backlog.
+
+> [!TIP]
+> **Free PDF Notes:** [Download P5-SD-N-012.pdf](/notes/system-design/P5-SD-N-012.pdf)
+
+## Roadmap
+
+When production is losing thousands of dollars per minute, unstructured Slack threads double your MTTR.
+
+After this lecture you will be able to:
+- Organize an Incident Command System (ICS) war room with clear IC, Ops, Comms, and Scribe roles.
+- Classify incidents across SEV-1 through SEV-4 with appropriate escalation and status-page cadences.
+- Quantify how MTTR reduction improves steady-state availability and cuts financial downtime cost.
+- Run structured 15-minute mitigation checkpoints and 4–6 hour responder handoffs to prevent fatigue.
+- Write blameless postmortems with 1–3 time-bound P0/P1 action items that eliminate repeat outages.
+
+> [!key]
+> Incident management turns chaotic outages into structured coordination using clear **SEV levels**, an **Incident Command System (IC, Ops, Comms, Scribe)** that separates debugging from stakeholder updates, and **blameless postmortems** with tracked, time-bound action items.
 
 > [!TIP]
 > **The Golden Rule:** **The Incident Commander does NOT touch the keyboard.** The IC's job is to coordinate, delegate, track time, and call for rollback/escalation—if the IC starts tailing logs, nobody is steering the ship.
@@ -54,6 +73,9 @@ In a SEV-1, the **IC** opens a dedicated incident channel/bridge, assigns **Ops*
 | **Operations Lead (Ops)** | Executes diagnostics, rollbacks, failovers | Answer executive DMs or write status-page posts |
 | **Communications Lead** | Updates status page, support, and leadership on cadence | Make technical promises ("fixed in 5 min") without IC sign-off |
 | **Scribe** | Logs timestamps, decisions, and metrics into timeline | Wait until after the incident to reconstruct from memory |
+
+> [!model]
+> **The ICS Separation of Concerns:** Treat an incident war room like an emergency cockpit: **IC** flies the plane (decisions & checkpoints), **Ops** works the engines (rollbacks & diagnostics), **Comms** talks to air traffic control (status page & execs), and **Scribe** records the black box (live UTC timeline).
 
 > [!WARNING]
 > **The #1 Trap: "Action Item Graveyard" Postmortems.** Writing a thorough postmortem and filing 8 Jira tickets that sit in the backlog for 6 months guarantees you will suffer the exact same outage again. Every postmortem needs 1–3 **high-priority, time-bound action items** (e.g., P0 due in 7 days) reviewed weekly by engineering leadership.
@@ -154,6 +176,9 @@ A great blameless postmortem has **6 concise sections**:
 | **Why is "Where We Got Lucky" a critical postmortem section?** | It catches near-misses (e.g., *"the backup only worked because traffic was low at 3 AM"*) before they become next month's SEV-1. |
 
 **When NOT to hold a formal war room:** For SEV-3/SEV-4 issues with no active user-facing degradation—overusing SEV-1 war rooms causes organizational fatigue and desensitizes people to real emergencies.
+
+> [!pitfall]
+> **Responder Fatigue in Long Outages:** Keeping the same IC and Ops engineers on a SEV-1 past 4–6 hours leads to misread commands and secondary outages. Enforce mandatory handoffs via secondary on-call rotations with a 10-minute written + verbal Scribe briefing.
 
 ---
 
@@ -503,21 +528,83 @@ Track **MTTD**, **MTTR**, **pages per on-call shift**, **postmortem completion w
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **You are the IC in a SEV-1 outage. After 20 minutes Ops still hasn't found the root cause, and the CEO is pinging the channel. What do you do?**  
+> Direct **Comms** to update the CEO and status page so Ops isn't interrupted, and enforce the 15-minute checkpoint rule: if a recent deploy or flag changed, order an immediate rollback to restore service before continuing root-cause investigation.
+
+> [!interview]
+> **How does cutting MTTR mathematically help you meet a 99.9% availability SLO?**  
+> By $A = \text{MTBF} / (\text{MTBF} + \text{MTTR})$, a service failing once every 30 days (43,200 min) with a 90-minute MTTR achieves 99.79% (breaching 99.9%). Cutting MTTR to 15 minutes via ICS and fast rollback lifts availability to 99.965% without changing failure frequency.
+
+> [!interview]
+> **Your team writes thorough postmortems, yet the same outages recur every quarter. Why?**  
+> Action items are going into a backlog graveyard without owners or SLAs. Cap each postmortem at 1–3 high-leverage P0/P1 action items with explicit owners and 7–14 day due dates, reviewed weekly by engineering leadership.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Incident Management Quiz](/practice/quizzes/obs-incident-management/).
+
+<details>
+<summary><strong>1. What are the four core roles in an Incident Command System (ICS) war room?</strong></summary>
+
+Incident Commander (IC), Operations Lead (Ops), Communications Lead (Comms), and Scribe.
+</details>
+
+<details>
+<summary><strong>2. Why must the Incident Commander avoid debugging logs or running production commands?</strong></summary>
+
+Debugging causes tunnel vision; if the IC is tailing logs, nobody is tracking 15-minute checkpoints, ordering rollbacks, or managing responder rotations.
+</details>
+
+<details>
+<summary><strong>3. What is the difference between SEV-1 and SEV-2?</strong></summary>
+
+**SEV-1** is a critical customer-facing outage, data loss, or security breach requiring an immediate war room and 15–30 min status updates; **SEV-2** is significant degradation where a workaround exists or only a subset of users is affected.
+</details>
+
+<details>
+<summary><strong>4. At $4,000/min revenue, how much does cutting MTTR from 90 minutes to 15 minutes save in one SEV-1?</strong></summary>
+
+`75 minutes × $4,000/min = $300,000` saved in a single outage.
+</details>
+
+<details>
+<summary><strong>5. Why is "Where We Got Lucky" an essential section in a blameless postmortem?</strong></summary>
+
+It surfaces latent risks and near-misses (e.g., *"the DB survived only because traffic was off-peak"*) before they cause a future SEV-1.
+</details>
+
+<details>
+<summary><strong>6. Should you run a postmortem if an outage was triggered by a third-party cloud provider like AWS S3?</strong></summary>
+
+Yes—you cannot fix AWS, but you can fix your own blast radius, circuit breakers, graceful degradation, and multi-region failover.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    INCIDENT MANAGEMENT — MASTER CHEAT SHEET                                             |
-+---------------------------------------------------------------------------------------------------------+
-| 1. ICS ROLES: IC (coordinates, NO keyboard!) · Ops (mitigates) · Comms (status page/execs) · Scribe.    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. SEV LEVELS: SEV-1 (critical, war room, 15m comms, 48h postmortem) · SEV-2 (degraded) · SEV-3/4.      |
-+---------------------------------------------------------------------------------------------------------+
-| 3. AVAILABILITY MATH: A = MTBF / (MTBF + MTTR). Cutting MTTR 90m -> 15m lifts 30d avail 99.79% -> 99.97%|
-+---------------------------------------------------------------------------------------------------------+
-| 4. BLAMELESS POSTMORTEM: Timeline + 5 Whys (systemic) + Where We Got Lucky + 1-3 P0/P1 items w/ SLAs.   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Incident Management — Master Cheat Sheet
+> ### 1. ICS Roles
+> - **IC (Incident Commander):** Coordinates, tracks 15-min checkpoints, orders rollbacks (**NO keyboard!**).
+> - **Ops (Operations Lead):** Hands-on triage, rollbacks, and failovers.
+> - **Comms (Communications Lead):** Status page and exec updates every 15–30 min (shields Ops).
+> - **Scribe:** Records live UTC timeline, hypotheses, and decisions.
+>
+> ### 2. Severity & Availability Math
+> - **SEV-1:** Core flow down / data loss / security $\to$ war room, 15–30m comms, postmortem `< 48h`.
+> - **SEV-2:** Major degradation / workaround exists $\to$ war room, 30–60m comms, postmortem `< 72h`.
+> - **Availability:** $A = \text{MTBF} / (\text{MTBF} + \text{MTTR})$. Cutting MTTR 90m $\to$ 15m lifts 30d avail 99.79% $\to$ 99.97%.
+>
+> ### 3. War Room & Postmortem Checklist
+> - [ ] Over-declare early at T+5m if impact is unclear; downgrade once verified
+> - [ ] Rotate IC/Ops/Comms every 4–6 hours during long outages
+> - [ ] Publish blameless postmortem within 48h including *"Where We Got Lucky"*
+> - [ ] Limit to 1–3 P0/P1 action items with owners and 7–14 day SLAs
 
 ---
 
@@ -531,7 +618,7 @@ Track **MTTD**, **MTTR**, **pages per on-call shift**, **postmortem completion w
 
 ## Free PDF Notes
 
-[P5-SD-N-012.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-012.pdf)
+[P5-SD-N-012.pdf](/notes/system-design/P5-SD-N-012.pdf)
 
 ---
 

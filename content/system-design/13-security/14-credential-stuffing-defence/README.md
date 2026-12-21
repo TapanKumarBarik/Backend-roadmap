@@ -1,15 +1,31 @@
 # Credential Stuffing Defence: Rate Limits, WAF, Bot Detection & MFA
 
-> **Prerequisites:** [Lesson 13: OWASP API Security Risks](../13-owasp-api-security-risks/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and security engineers protecting login, signup, and reset endpoints, and candidates asked "how do you defend a high-traffic login system against credential stuffing?"  
-> **Free PDF Notes:** [Download SD-M-014.pdf](https://backendroadmap.com/notes/system-design/SD-M-014.pdf)
+<!-- hero: hld -->
+**Track 13: Security · Lesson 14 of 20** · Prerequisites: [Lesson 13: OWASP API Security Risks](../13-owasp-api-security-risks/README.md)
 
-> [!NOTE]
-> **In one line:** **Credential stuffing** replays billions of leaked `(email, password)` pairs from other breaches against your login endpoint using distributed residential proxies—meaning naive per-IP rate limits fail, and you must combine **multi-dimensional rate limiting**, **bot/TLS fingerprinting**, **breached-password checks**, and **phishing-resistant MFA**.
+> [!sixty]
+> 1. **Per-IP rate limits fail against residential proxy botnets.** 20,000 IPs sending 6 req/min each stay under a `20 req/min` IP cap while hitting your origin at 2,000 logins/sec.
+> 2. **Never hard-lock accounts after N failures.** Hard lockouts let attackers DoS any user whose email they know; use progressive exponential delay + CAPTCHA/WebAuthn step-up instead.
+> 3. **Layer multi-dimensional rate limits.** Track IP (`/24` IPv4, `/64` IPv6), normalized email, subnet, and device ID simultaneously—with an in-process local fallback if Redis blips.
+> 4. **Prevent timing and message enumeration.** Return the exact same `401` message for unknown emails and wrong passwords, and run a dummy Argon2id verification on missing emails.
+> 5. **Stop password reuse at the gate.** Screen passwords via HIBP k-anonymity (5-char SHA-1 prefix) and enforce phishing-resistant MFA (Passkeys/WebAuthn).
 
 > [!TIP]
-> **The Golden Rule:** Never rely on a single IP rate limit or a hard account lockout (which enables attacker-triggered DoS!). Layer **per-IP + per-account + per-ASN/device** token buckets, **progressive friction** (CAPTCHA/WebAuthn step-up), **breached-credential screening**, and **MFA**.
+> **Free PDF Notes:** [Download SD-M-014.pdf](/notes/system-design/SD-M-014.pdf)
+
+## Roadmap
+
+Defending a high-traffic login system requires filtering automated bots cheaply at the edge before they exhaust expensive Argon2id auth workers.
+
+After this lecture you will be able to:
+- Quantify why distributed residential-proxy botnets bypass naive per-IP rate limits and overload Argon2id CPU budgets.
+- Design multi-dimensional token buckets across IP (`/24` / `/64`), email, and device with graceful local fallback.
+- Replace attacker-abusable hard lockouts with progressive friction and risk-based step-up challenges.
+- Eliminate user-enumeration side-channels using uniform responses and dummy Argon2id checks.
+- Integrate JA4 TLS fingerprinting, HIBP k-anonymity breached-password checks, and Passkeys/MFA across all auth entry points.
+
+> [!key]
+> Credential stuffing replays leaked `(email, password)` pairs via distributed proxies, so you must layer **edge JA4 bot filtering**, **multi-key rate limiting with progressive step-up**, **anti-enumeration dummy hashing**, **HIBP screening**, and **phishing-resistant MFA**.
 
 ---
 
@@ -85,6 +101,9 @@ A `20 req/min per IP` limit lets **100% of the attack through**.
 $$\text{vCPUs needed} = 2{,}000 \times 0.15 = 300\text{ vCPUs}$$
 
 Filtering 95% of bot traffic at the edge WAF (costing `< 0.1 ms` per request) drops origin CPU demand from **300 vCPUs** down to **15 vCPUs**.
+
+> [!model]
+> **Cost Asymmetry at `/login`:** Every stuffed login that reaches your origin costs ~150 ms of Argon2id CPU + 64 MiB RAM, whereas an edge JA4/WAF check costs `< 0.1 ms`. Always push bot filtering as far toward the edge as possible to protect auth cluster capacity.
 
 ---
 
@@ -407,6 +426,9 @@ done
 
 ## 13. Common Mistakes to Avoid
 
+> [!pitfall]
+> **The IPv6 `/128` Rate-Limit Trap:** Residential ISPs assign each customer a `/64` (or `/56`) IPv6 prefix containing $2^{64}$ addresses. Rate-limiting IPv6 clients by their full `/128` address lets an attacker rotate IPs on every single request—always normalize IPv6 keys to their `/64` prefix.
+
 1. **Relying solely on per-IP rate limits** (defeated by residential proxy botnets).
 2. **Implementing hard account lockouts** after 5 failures (creates an easy DoS against your users).
 3. **Leaking account existence** via `"User not found"` messages or fast-path timing differences.
@@ -528,23 +550,86 @@ CAPTCHA-solving farms solve challenges for pennies per thousand, and headless br
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why do per-IP rate limits and hard account lockouts both fail against credential stuffing?**  
+> Residential proxy botnets spread requests across tens of thousands of IPs (staying below per-IP thresholds), while hard lockouts after 5 failures let attackers lock out legitimate customers at scale. Use multi-key rate limits (`IP` + `email` + `device`) with progressive delay and CAPTCHA/MFA step-up instead.
+
+> [!interview]
+> **How do you prevent `/login` from leaking whether an email address is registered?**  
+> Return the identical HTTP `401` status and `"Invalid email or password"` message for both unknown emails and wrong passwords, and run a **dummy Argon2id verification** when the email is absent so response latency is indistinguishable.
+
+> [!interview]
+> **If Redis (your distributed rate limiter) goes down during an active stuffing wave, should `/login` fail open or fail closed?**  
+> Neither pure fail-open nor total outage: degrade to an **in-process local token bucket** per auth pod to shield Argon2id workers from CPU/OOM exhaustion, and tighten edge WAF Turnstile challenges until Redis recovers.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Credential Stuffing Defence Quiz](/practice/quizzes/sec-credential-stuffing-defence/).
+
+<details>
+<summary><strong>1. How does password spraying differ from credential stuffing?</strong></summary>
+
+Credential stuffing replays leaked `(email, password)` pairs from external breaches; password spraying tests 1–3 common passwords across *many* accounts to evade per-account limits.
+</details>
+
+<details>
+<summary><strong>2. What does a sudden spike in `mfa_stepup_failure_rate` at 3 AM indicate?</strong></summary>
+
+Attackers have a fresh breach list and are matching real user passwords on `/login`, getting stopped only at the MFA step.
+</details>
+
+<details>
+<summary><strong>3. How does the HIBP k-anonymity API check passwords without leaking them?</strong></summary>
+
+Your server hashes the password with SHA-1, sends only the first **5 hex characters** to HIBP, and checks locally whether the full hash suffix appears in the returned list.
+</details>
+
+<details>
+<summary><strong>4. Why must rate limits normalize IPv6 addresses to `/64` instead of `/128`?</strong></summary>
+
+A single residential IPv6 subscriber controls $2^{64}$ addresses in their `/64` prefix and can rotate `/128` addresses trivially.
+</details>
+
+<details>
+<summary><strong>5. Why is relying on CAPTCHA alone insufficient against determined stuffing campaigns?</strong></summary>
+
+CAPTCHA-solving farms solve challenges for pennies per thousand; CAPTCHA raises cost and must be paired with JA4 TLS fingerprinting, multi-key rate limits, and MFA.
+</details>
+
+<details>
+<summary><strong>6. Why must `/oauth/authorize` and `/forgot-password` share the same rate-limit and risk middleware as `/login`?</strong></summary>
+
+Attackers probe secondary auth entry points (mobile OAuth, password reset, token refresh) if they lack the protections applied to `/login`.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    CREDENTIAL STUFFING DEFENCE — MASTER CHEAT SHEET                                     |
-+---------------------------------------------------------------------------------------------------------+
-| 1. WHY IP LIMITS FAIL: 20k residential proxies * 0.1 req/s = 2,000 req/s globally, invisible per IP.    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. MULTI-KEY LIMITS: Track IP (/24 v4, /64 v6) + Email + Device. Progressive step-up, NEVER hard lock!  |
-+---------------------------------------------------------------------------------------------------------+
-| 3. ANTI-ENUMERATION: Identical error message + dummy Argon2id verify when email does not exist.         |
-+---------------------------------------------------------------------------------------------------------+
-| 4. EDGE & SCREENING: JA4 TLS fingerprinting at WAF + HIBP k-anonymity (5-char SHA-1 prefix).            |
-+---------------------------------------------------------------------------------------------------------+
-| 5. MFA: Passkeys/WebAuthn > TOTP > SMS (cap SMS velocity to stop toll fraud).                           |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Credential Stuffing Defence — Master Cheat Sheet
+> ### 1. Why Naive Defences Fail
+> - **Per-IP limits:** 20k residential proxies × 0.1 req/s = 2,000 req/s globally, invisible per IP.
+> - **Hard lockouts:** Attacker-triggered DoS against legitimate users.
+>
+> ### 2. Multi-Dimensional Rate Limiting & Fallback
+> - **Keys:** IP (`/24` v4, `/64` v6) + normalized Email + Subnet + Device ID.
+> - **Action:** Progressive delay + Turnstile/WebAuthn step-up (never hard lock).
+> - **Redis outage:** Degrade to in-process local token bucket to protect Argon2id pods.
+>
+> ### 3. Edge, Anti-Enumeration & MFA
+> - **Edge WAF:** JA4 TLS fingerprinting drops headless bots at `< 0.1 ms` before origin Argon2id.
+> - **Anti-enumeration:** Identical `401` message + dummy Argon2id verify on unknown emails.
+> - **Screening & MFA:** HIBP k-anonymity (5-char SHA-1 prefix) + Passkeys/WebAuthn > TOTP > SMS (cap SMS velocity).
+>
+> ### 4. Production Checklist
+> - [ ] Apply identical risk & rate-limit middleware to `/login`, `/forgot-password`, and `/oauth/authorize`
+> - [ ] Normalize IPv6 rate-limit keys to `/64`
+> - [ ] Run dummy Argon2id check when email lookup misses
+> - [ ] Alert on `mfa_stepup_failure_rate` spikes and `unique_emails_per_ip` (spraying)
 
 ---
 
@@ -559,7 +644,7 @@ CAPTCHA-solving farms solve challenges for pennies per thousand, and headless br
 
 ## Free PDF Notes
 
-[SD-M-014.pdf](https://backendroadmap.com/notes/system-design/SD-M-014.pdf)
+[SD-M-014.pdf](/notes/system-design/SD-M-014.pdf)
 
 ---
 

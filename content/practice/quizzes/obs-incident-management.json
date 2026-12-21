@@ -1,0 +1,213 @@
+{
+  "title": "Incident Management: SEV Levels, Incident Commander & Postmortems",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/14-observability-and-delivery/12-incident-management/README.md",
+  "description": "Incident Command System (IC, Ops, Comms, Scribe), SEV-1 to SEV-4 severity matrix, MTTR availability math, and blameless postmortems.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the four core roles in an Incident Command System (ICS) war room?",
+      "options": [
+        { "id": "a", "text": "Incident Commander (IC), Operations Lead (Ops), Communications Lead (Comms), and Scribe" },
+        { "id": "b", "text": "CEO, Product Manager, QA Lead, and DBA" },
+        { "id": "c", "text": "Developer, Reviewer, Deployer, and Auditor" },
+        { "id": "d", "text": "Primary On-Call, Secondary On-Call, Support, and Legal" }
+      ],
+      "answer": ["a"],
+      "explanation": "ICS separates decision-making (IC), hands-on mitigation (Ops), stakeholder updates (Comms), and timeline logging (Scribe)."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "In a SEV-1 war room, the Incident Commander should actively tail logs and run kubectl rollback commands to speed up recovery.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The IC must NOT touch the keyboard; debugging causes tunnel vision and leaves nobody steering checkpoints, delegating, or managing handoffs."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which ICS role owns external status-page updates and executive Slack summaries every 15-30 minutes during a SEV-1?",
+      "options": [
+        { "id": "a", "text": "Communications Lead (Comms)" },
+        { "id": "b", "text": "Operations Lead (Ops)" },
+        { "id": "c", "text": "Scribe" },
+        { "id": "d", "text": "Database Administrator" }
+      ],
+      "answer": ["a"],
+      "explanation": "Comms shields Ops from executive and support interruptions by owning all internal and external status updates."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How is steady-state availability (A) calculated from MTBF and MTTR?",
+      "options": [
+        { "id": "a", "text": "A = MTBF / (MTBF + MTTR)" },
+        { "id": "b", "text": "A = MTTR / (MTBF + MTTR)" },
+        { "id": "c", "text": "A = MTBF * MTTR" },
+        { "id": "d", "text": "A = 1 - (MTBF / MTTR)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Availability equals uptime divided by total time: MTBF / (MTBF + MTTR)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A service fails once every 30 days (MTBF = 43,200 min). Cutting MTTR from 90 minutes to 15 minutes changes availability from 99.79% to:",
+      "options": [
+        { "id": "a", "text": "99.965%" },
+        { "id": "b", "text": "99.50%" },
+        { "id": "c", "text": "99.80%" },
+        { "id": "d", "text": "99.00%" }
+      ],
+      "answer": ["a"],
+      "explanation": "43,200 / (43,200 + 15) = 0.99965 (99.965%), meeting a 99.9% SLO without changing failure frequency."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "At $4,000/minute of lost revenue, how much does cutting MTTR from 90 minutes to 15 minutes save in a single SEV-1?",
+      "options": [
+        { "id": "a", "text": "$300,000" },
+        { "id": "b", "text": "$60,000" },
+        { "id": "c", "text": "$360,000" },
+        { "id": "d", "text": "$40,000" }
+      ],
+      "answer": ["a"],
+      "explanation": "(90 - 15) minutes * $4,000/min = 75 * $4,000 = $300,000 saved."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What distinguishes a SEV-1 incident from a SEV-2 incident?",
+      "options": [
+        { "id": "a", "text": "SEV-1 is a critical core-flow outage, data loss, or security breach; SEV-2 is major degradation or partial outage with a workaround" },
+        { "id": "b", "text": "SEV-1 is cosmetic; SEV-2 is a total outage" },
+        { "id": "c", "text": "SEV-1 never requires a postmortem" },
+        { "id": "d", "text": "SEV-2 requires status updates every 5 minutes, while SEV-1 has no updates" }
+      ],
+      "answer": ["a"],
+      "explanation": "SEV-1 is highest urgency (immediate war room, external status page, mandatory postmortem within 48h)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "At T+5 minutes into an outage, customer impact is still unclear. What should you do?",
+      "options": [
+        { "id": "a", "text": "Over-declare (e.g., SEV-2 or SEV-1) to mobilize responders fast, and downgrade later if impact is minor" },
+        { "id": "b", "text": "Wait 45 minutes until impact is 100% certain before declaring" },
+        { "id": "c", "text": "File a SEV-4 backlog ticket" },
+        { "id": "d", "text": "Wait for customers to tweet about it" }
+      ],
+      "answer": ["a"],
+      "explanation": "Downgrading is free, whereas under-declaring wastes precious MTTR minutes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the maximum recommended shift length for IC, Ops, and Comms during a multi-hour SEV-1 before mandatory handoff?",
+      "options": [
+        { "id": "a", "text": "4 to 6 hours" },
+        { "id": "b", "text": "16 to 24 hours" },
+        { "id": "c", "text": "30 minutes" },
+        { "id": "d", "text": "48 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "Responder fatigue past 4-6 hours leads to misread commands and secondary outages."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does 'blameless postmortem' mean?",
+      "options": [
+        { "id": "a", "text": "Assuming engineers acted with good intent and treating human mistakes as symptoms of missing tooling, validation, or safety nets" },
+        { "id": "b", "text": "Refusing to write down what happened so nobody feels bad" },
+        { "id": "c", "text": "Never assigning owners to follow-up action items" },
+        { "id": "d", "text": "Ignoring reckless or malicious policy violations" }
+      ],
+      "answer": ["a"],
+      "explanation": "Blameless culture encourages honest reporting so systemic flaws actually get fixed."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How many high-leverage P0/P1 action items should a postmortem typically produce to avoid an 'action item graveyard'?",
+      "options": [
+        { "id": "a", "text": "1 to 3 concrete items with explicit owners and 7-14 day due dates" },
+        { "id": "b", "text": "15 to 20 backlog tickets with no due dates" },
+        { "id": "c", "text": "Zero action items" },
+        { "id": "d", "text": "50 low-priority tickets" }
+      ],
+      "answer": ["a"],
+      "explanation": "1-3 prioritized items with owners and 7-14 day SLAs actually get completed; 15 unprioritized tickets rot in the backlog."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is 'Where We Got Lucky' a valuable section in a postmortem?",
+      "options": [
+        { "id": "a", "text": "It exposes latent near-misses that didn't break only due to coincidence (e.g., off-peak traffic)" },
+        { "id": "b", "text": "It celebrates skipping automated tests" },
+        { "id": "c", "text": "It replaces the incident timeline" },
+        { "id": "d", "text": "It calculates executive bonuses" }
+      ],
+      "answer": ["a"],
+      "explanation": "Identifying near-misses lets teams fix hidden hazards before they trigger a future SEV-1."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "If an outage was caused by a third-party cloud provider like AWS S3, there is no point in running an internal postmortem.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "You can't fix AWS, but you can fix your own blast radius, circuit breakers, graceful degradation, and multi-region failover."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Within how many hours should a SEV-1 postmortem typically be published while memories are fresh?",
+      "options": [
+        { "id": "a", "text": "Within 48 hours" },
+        { "id": "b", "text": "Within 30 days" },
+        { "id": "c", "text": "Within 6 months" },
+        { "id": "d", "text": "Within 5 minutes of detection" }
+      ],
+      "answer": ["a"],
+      "explanation": "Publishing within 48 hours preserves accurate context and gets P0/P1 fixes scheduled immediately."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the Scribe's primary responsibility during a SEV-1?",
+      "options": [
+        { "id": "a", "text": "Recording UTC timestamps, hypotheses, commands, and decisions in real time" },
+        { "id": "b", "text": "Running database failovers" },
+        { "id": "c", "text": "Approving pull requests" },
+        { "id": "d", "text": "Writing the postmortem 3 weeks later from memory" }
+      ],
+      "answer": ["a"],
+      "explanation": "A live Scribe timeline preserves exact UTC events and cuts postmortem writing time by ~70%."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the difference between MTTD and MTTR?",
+      "options": [
+        { "id": "a", "text": "MTTD is time from outage start to detection/declaration; MTTR is time from declaration to customer impact mitigation" },
+        { "id": "b", "text": "MTTD is always longer than MTBF" },
+        { "id": "c", "text": "MTTR measures how often deployments happen" },
+        { "id": "d", "text": "They are identical metrics" }
+      ],
+      "answer": ["a"],
+      "explanation": "MTTD measures detection speed (target < 5 min for SEV-1); MTTR measures recovery speed (target < 30 min)."
+    }
+  ]
+}

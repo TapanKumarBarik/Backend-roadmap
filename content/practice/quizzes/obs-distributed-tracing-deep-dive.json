@@ -1,0 +1,213 @@
+{
+  "title": "Distributed Tracing Deep Dive: Spans, Head vs Tail Sampling, Backends",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/14-observability-and-delivery/05-distributed-tracing-deep-dive/README.md",
+  "description": "Trace DAGs and spans, W3C traceparent propagation, head vs tail sampling trade-offs, two-tier trace_id routing, and tail-sampler RAM sizing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In distributed tracing, what is a Trace?",
+      "options": [
+        { "id": "a", "text": "A Directed Acyclic Graph (DAG) of timed spans sharing a single 128-bit `trace_id`" },
+        { "id": "b", "text": "A Prometheus counter for HTTP 500s" },
+        { "id": "c", "text": "A single-node CPU flamegraph" },
+        { "id": "d", "text": "A PostgreSQL WAL segment" }
+      ],
+      "answer": ["a"],
+      "explanation": "A trace represents the end-to-end execution of one request across services and queues as linked parent-child spans."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the format of the W3C `traceparent` HTTP header?",
+      "options": [
+        { "id": "a", "text": "`00-<32hex trace_id>-<16hex parent_span_id>-<2hex flags>`" },
+        { "id": "b", "text": "`Bearer <jwt_token>`" },
+        { "id": "c", "text": "`<service_name>:<port>`" },
+        { "id": "d", "text": "`<user_id>-<timestamp>`" }
+      ],
+      "answer": ["a"],
+      "explanation": "W3C Trace Context encodes version (`00`), 128-bit `trace_id` (32 hex), 64-bit `parent_id` (16 hex), and 8-bit `trace_flags` (`01` = sampled)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the main limitation of 1% head-based sampling?",
+      "options": [
+        { "id": "a", "text": "Because the decision is made at `t=0` before the outcome is known, it drops 99% of rare errors and `p99` outliers" },
+        { "id": "b", "text": "It requires 100 GB of Collector RAM per second" },
+        { "id": "c", "text": "It cannot propagate `traceparent` over HTTP" },
+        { "id": "d", "text": "It keeps 100% of healthy traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Head sampling is stateless and cheap, but blind to whether a downstream DB call will fail 300 ms later."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does tail-based sampling allow you to do that head-based sampling cannot?",
+      "options": [
+        { "id": "a", "text": "Keep 100% of traces with errors or high latency (`> SLO`) while sampling only 1% of healthy traffic" },
+        { "id": "b", "text": "Eliminate all network headers" },
+        { "id": "c", "text": "Run with zero RAM buffering in the Collector" },
+        { "id": "d", "text": "Trace requests without instrumenting services" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tail sampling waits for the trace's spans to arrive at the Collector so policies can inspect final status codes and total duration."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "You can deploy tail-sampling Collectors behind a standard round-robin load balancer without trace-ID routing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Without `trace_id` consistent hashing, spans from the same trace land on different Collector pods, fragmenting the trace and breaking tail-sampling policies."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you solve span fragmentation in a tail-sampling Collector deployment?",
+      "options": [
+        { "id": "a", "text": "Use a two-tier topology where Tier-1 Collectors hash `trace_id` (`loadbalancing` exporter) to route all spans of a trace to the same Tier-2 Collector" },
+        { "id": "b", "text": "Disable `trace_id` on downstream services" },
+        { "id": "c", "text": "Run only 1 Collector pod for 100,000 RPS" },
+        { "id": "d", "text": "Convert traces into Prometheus Gauges" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tier-1 stateless gateways consistently hash `trace_id` so Tier-2 stateful tail-samplers always receive the complete trace."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A platform serves 20,000 req/s with 8 spans/req and 800 B/span. What is the raw un-sampled span bandwidth?",
+      "options": [
+        { "id": "a", "text": "128 MB/s (~11.06 TB/day)" },
+        { "id": "b", "text": "1.28 MB/s" },
+        { "id": "c", "text": "16 MB/s" },
+        { "id": "d", "text": "640 KB/s" }
+      ],
+      "answer": ["a"],
+      "explanation": "20,000 × 8 × 800 B = 128,000,000 B/s ≈ 128 MB/s (× 86,400 ≈ 11.06 TB/day)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "With 128 MB/s of raw spans, a 15-second `decision_wait`, and 2.5x object overhead, how much total tail-sampler buffer RAM is needed?",
+      "options": [
+        { "id": "a", "text": "4.8 GB" },
+        { "id": "b", "text": "128 MB" },
+        { "id": "c", "text": "48 GB" },
+        { "id": "d", "text": "512 MB" }
+      ],
+      "answer": ["a"],
+      "explanation": "M_buf = 128 MB/s × 15 s × 2.5 = 4,800 MB = 4.8 GB."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "If the API Gateway performs 1% head sampling (`sampled=00`), a downstream tail-sampling Collector can still recover 100% of downstream database errors.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Downstream services do not emit spans for traces marked unsampled (`00`) at the Gateway, so the tail sampler never receives them."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should you model a Kafka batch consumer that processes 100 messages from 100 different producer traces in one DB transaction?",
+      "options": [
+        { "id": "a", "text": "Create a new consumer span and attach 100 **Span Links** pointing to each producer message's `trace_id` and `span_id`" },
+        { "id": "b", "text": "Set 100 `parent_span_id` fields on one span" },
+        { "id": "c", "text": "Drop tracing for all async queues" },
+        { "id": "d", "text": "Merge all 100 `trace_id`s with XOR" }
+      ],
+      "answer": ["a"],
+      "explanation": "A span has at most one `parent_span_id`; Span Links represent many-to-one causal relationships in batch/fan-in consumers."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should a public API Gateway regenerate `trace_id` instead of blindly trusting an external client's `traceparent` header?",
+      "options": [
+        { "id": "a", "text": "External clients can forge colliding IDs or set `sampled=01` to flood your tracing backend" },
+        { "id": "b", "text": "Browsers cannot send HTTP headers" },
+        { "id": "c", "text": "W3C forbids `traceparent` over HTTPS" },
+        { "id": "d", "text": "Internal services only accept 32-bit integers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Generating a fresh `trace_id` at the trust boundary prevents trace spoofing and sampling-flag DoS attacks."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What performance bug appears in a trace waterfall as 40 tiny sequential 5 ms SQL spans stacked like a staircase?",
+      "options": [
+        { "id": "a", "text": "An N+1 query loop" },
+        { "id": "b", "text": "A Prometheus scrape timeout" },
+        { "id": "c", "text": "A DNS cache hit" },
+        { "id": "d", "text": "A gzip compression error" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each individual 5 ms query looks healthy in per-query metrics, but the trace waterfall exposes the cumulative 200 ms sequential staircase."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is Grafana Tempo significantly cheaper to operate at scale than Elasticsearch-backed Jaeger?",
+      "options": [
+        { "id": "a", "text": "Tempo writes compressed trace blocks to cheap object storage (S3/GCS) without building a full-text inverted index on SSDs" },
+        { "id": "b", "text": "Tempo deletes all spans after 5 seconds" },
+        { "id": "c", "text": "Tempo only stores span names and drops durations" },
+        { "id": "d", "text": "Tempo runs inside the browser" }
+      ],
+      "answer": ["a"],
+      "explanation": "Object storage + minimal Parquet/TraceQL metadata avoids Elasticsearch's heavy inverted-index SSD and RAM footprint."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens if `decision_wait` in a tail sampler is set too short (e.g., 2 seconds) for an async workflow that takes 10 seconds?",
+      "options": [
+        { "id": "a", "text": "The Collector makes its sampling decision before late spans arrive, potentially dropping the trace before a late error occurs" },
+        { "id": "b", "text": "The Collector automatically increases `decision_wait` to 1 hour" },
+        { "id": "c", "text": "All spans are converted into logs" },
+        { "id": "d", "text": "The API Gateway retries the HTTP request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Once `decision_wait` expires, the Collector evaluates the partial trace and evicts it from the buffer."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which tracing concept is NOT a primary job of distributed tracing?",
+      "options": [
+        { "id": "a", "text": "Line-by-line CPU instruction profiling (CPU flamegraphs) or long-term SLO metric alerting" },
+        { "id": "b", "text": "Measuring cross-service hop durations" },
+        { "id": "c", "text": "Identifying sequential vs parallel fan-outs" },
+        { "id": "d", "text": "Pinpointing which downstream dependency returned an error" }
+      ],
+      "answer": ["a"],
+      "explanation": "Continuous profilers (eBPF/pprof) handle line-by-line CPU flamegraphs, and TSDB metrics handle long-term SLO alerting."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is adaptive (priority) sampling?",
+      "options": [
+        { "id": "a", "text": "Dynamically adjusting sampling rates per route/service to stay within a target spans/sec budget while prioritizing errors and anomalies" },
+        { "id": "b", "text": "Sampling 100% of `/healthz` checks" },
+        { "id": "c", "text": "Dropping all traces whenever latency exceeds 100 ms" },
+        { "id": "d", "text": "Turning off tracing on weekends" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adaptive sampling prevents traffic spikes from blowing up Collector RAM or storage budgets while keeping anomaly coverage high."
+    }
+  ]
+}

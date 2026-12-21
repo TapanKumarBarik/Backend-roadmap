@@ -1,12 +1,31 @@
 # Capacity Planning: Saturation, Quotas, Forecasting & Headroom
 
-> **Prerequisites:** [Lesson 12: Incident Management](../12-incident-management/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and SRE engineers sizing fleets for launches, preventing silent saturation, and answering "how do you plan capacity for a 5x traffic event?"  
-> **Free PDF Notes:** [Download P5-SD-N-013.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-013.pdf)
+<!-- hero: hld -->
+**Track 14: Observability & Delivery · Lesson 13 of 18** · Prerequisites: [Lesson 12: Incident Management](../12-incident-management/README.md)
 
-> [!NOTE]
-> **In one line:** Capacity planning ensures your system has enough **headroom** across every resource (CPU, memory, DB connections, network, cloud quotas) to absorb organic growth, traffic spikes, and N+1 or N+2 regional failures without crossing the **saturation knee** where tail latency explodes.
+> [!sixty]
+> 1. **Size for peak + failure + headroom, never average.** Plan fleet capacity around peak RPS, N+1/N+2 AZ loss survivability, and a utilization cap ($\le 70\%$).
+> 2. **Watch the queueing knee ($W = S / (1 - \rho)$).** At 80% utilization, queueing delay is already $5\times$ service time; at 95%, it explodes to $20\times$.
+> 3. **Use Little's Law ($L = \lambda \cdot W$) for concurrency.** When $p_{99}$ latency degrades 10x during a slowdown, in-flight requests and DB connections jump 10x simultaneously.
+> 4. **Audit hidden hard quotas before autoscaling.** VPC subnet IPs, RDS `max_connections`, NAT ports, and vCPU limits can stall an HPA scale-out at 55% CPU.
+> 5. **Pair headroom with backoff and load shedding.** Without retry budgets and edge shedding, a 15% blip + 3x client retries pushes a 90%-loaded fleet past 130% into metastable collapse.
+
+> [!TIP]
+> **Free PDF Notes:** [Download P5-SD-N-013.pdf](/notes/system-design/P5-SD-N-013.pdf)
+
+## Roadmap
+
+Capacity planning is the discipline of finding and sizing every bottleneck—compute, memory, DB connections, network IPs, and cloud quotas—before traffic does.
+
+After this lecture you will be able to:
+- Size a multi-AZ fleet with N+1 survivability and peak utilization headroom using $N_{\text{total}}$.
+- Predict tail-latency cliffs using the M/M/1 queueing knee and Little's Law ($L = \lambda \cdot W$).
+- Identify hidden hard quotas (subnet IPs, `max_connections`, vCPUs) that block autoscalers.
+- Prevent autoscaling from DDoSing stateful databases using PgBouncer and bounded scaling.
+- Combine N+1 headroom with jittered backoff, retry budgets, and load shedding to stop retry storms.
+
+> [!key]
+> Capacity planning ensures your system has enough **headroom** across every resource (CPU, memory, DB connections, network, cloud quotas) to absorb organic growth, traffic spikes, and N+1 or N+2 regional failures without crossing the **saturation knee** where tail latency explodes.
 
 > [!TIP]
 > **The Golden Rule:** Never plan capacity around *average* CPU at *average* traffic. Size for **peak traffic + failure domain loss + headroom**, and verify your **hard quotas** (cloud limits, IP ranges, DB connection caps) before you verify your autoscaler.
@@ -54,6 +73,9 @@ A system's effective capacity is bounded by whichever resource saturates first. 
 | **Disk I/O** | IOPS / throughput at EBS limit; `iowait` > 20% | WAL fsync stalls; replication lag explodes |
 | **Network / NAT** | Ephemeral port exhaustion; packet drops | Random `ETIMEDOUT` to external APIs |
 | **Cloud Quotas** | `InsufficientInstanceCapacity` or `LimitExceeded` | Autoscaler stuck; cannot replace failed nodes |
+
+> [!model]
+> **The Latency Knee & Little's Law:** Utilization is not linear with latency. Past ~70% utilization, $1/(1-\rho)$ bends sharply upward, and by $L = \lambda \cdot W$, rising latency immediately inflates in-flight concurrency—turning a small slowdown into thread-pool and DB-connection exhaustion.
 
 > [!WARNING]
 > **The Autoscaling Trap:** Horizontal autoscaling protects against *gradual* diurnal ramps, not *step-function* spikes (e.g., push notifications, flash sales) or *hard quotas*. If your scale-out takes 3 minutes and traffic triples in 10 seconds, you will drop requests unless you pre-warm or maintain headroom.
@@ -123,6 +145,9 @@ Consider a 3-AZ service provisioned for *average* peak without N+1 headroom: 30 
 | **With N+1 sizing (54 nodes, 36 left)** | 333 RPS | 67% | 3.0x | Absorbs AZ loss + 20% spike cleanly |
 
 Under-provisioning turns a single-zone failure into a multi-zone cascading collapse because the surviving zones cross $\rho \ge 1.0$.
+
+> [!pitfall]
+> **Unbounded Stateless Autoscaling:** Scaling stateless pods from 20 to 200 without PgBouncer or downstream rate limits can DDoS your own database—each new pod opens its own DB connection pool, warms local caches, and multiplies fan-out onto stateful tiers that cannot scale in 60 seconds.
 
 ---
 
@@ -506,25 +531,82 @@ Chasing 90% utilization to save 20% on compute bills eliminates the headroom nee
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you size a 3-AZ fleet for 12,000 peak RPS when each node handles 500 RPS safely?**  
+> Apply $N_{\text{total}} = \lceil (12{,}000 / (500 \times 0.70)) \times (3 / 2) \rceil = 52$ nodes (54 across 3 AZs, 18 per AZ). If 1 AZ fails, the 36 surviving nodes handle $333\text{ RPS/node}$ (66.7% utilization), staying safely below the latency knee.
+
+> [!interview]
+> **Why can autoscaling a stateless tier actually cause a production outage?**  
+> Every newly spawned pod opens its own DB connection pool (exhausting `max_connections`), triggers cache-miss stampedes while warming up, and exhausts VPC subnet IPs or NAT ports—shifting saturation onto stateful layers that cannot autoscale in seconds.
+
+> [!interview]
+> **Why is chasing 90% fleet utilization a false economy in multi-tenant clouds?**  
+> Running at 90% leaves zero headroom for rolling deploy surges (`maxSurge`), GC pauses, noisy neighbors, or AZ failovers. When one zone drops, surviving nodes cross $\rho > 1.0$ and collapse. Aiming for 60%–70% peak utilization balances cost and reliability.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capacity Planning Quiz](/practice/quizzes/obs-capacity-planning/).
+
+<details>
+<summary><strong>1. According to the M/M/1 queueing formula $W = S / (1 - \rho)$, what is the delay multiplier at 80% vs 95% utilization?</strong></summary>
+
+At 80% utilization ($\rho = 0.80$), delay is $5S$; at 95% ($\rho = 0.95$), delay jumps to $20S$ ($4\times$ worse for only 15% more traffic).
+</details>
+
+<details>
+<summary><strong>2. Using Little's Law ($L = \lambda \cdot W$), how many concurrent in-flight requests exist at 12,000 RPS and 40 ms latency?</strong></summary>
+
+$L = 12{,}000 \times 0.04 = 480$ concurrent requests. If latency degrades to 500 ms, concurrency jumps to $6{,}000$.
+</details>
+
+<details>
+<summary><strong>3. Why can't Kubernetes HPA alone protect against a flash-sale or push-notification spike?</strong></summary>
+
+Autoscalers take 60–180 seconds to detect load, provision nodes/pods, and warm caches—too slow for sub-minute step-function spikes.
+</details>
+
+<details>
+<summary><strong>4. How many usable IP addresses are in an AWS `/24` subnet?</strong></summary>
+
+251 usable IPs (256 total minus 5 reserved by AWS), which pod-per-IP CNIs can exhaust rapidly during scale-outs.
+</details>
+
+<details>
+<summary><strong>5. How do you prevent 120 scaled-out pods (each wanting 10 DB connections) from hitting RDS `max_connections = 800`?</strong></summary>
+
+Deploy a transaction-level connection pooler such as PgBouncer or RDS Proxy to multiplex the 1,200 client connections onto ~150 server connections.
+</details>
+
+<details>
+<summary><strong>6. When should you alert on "days to exhaustion" for a hard quota or stateful DB limit?</strong></summary>
+
+Alert when `< 30 days` remain (or `< 25%` headroom), because cloud quota increases take days and database resharding takes weeks or months.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                        CAPACITY PLANNING — MASTER CHEAT SHEET                                           |
-+---------------------------------------------------------------------------------------------------------+
-| 1. FORMULA: N_total = ceil( (Peak_RPS / (Node_Safe_RPS * 0.70)) * (AZ / (AZ - 1)) ).                    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. QUEUEING KNEE: W = S / (1 - rho). At 80% util -> 5x delay; at 95% -> 20x delay. Cap peak <= 70%.     |
-+---------------------------------------------------------------------------------------------------------+
-| 3. LITTLE'S LAW: Concurrency L = RPS * Latency. Slow downstreams multiply in-flight memory/threads.     |
-+---------------------------------------------------------------------------------------------------------+
-| 4. HIDDEN QUOTAS: Check VPC subnet IPs, DB max_connections, NAT ports, vCPU limits BEFORE launch.       |
-+---------------------------------------------------------------------------------------------------------+
-| 5. AUTOSCALING: Too slow for flash spikes; bound it so it doesn't DDoS your own database.               |
-+---------------------------------------------------------------------------------------------------------+
-| 6. RETRY STORMS: Pair N+1 headroom with jittered backoff, retry budgets, and edge load shedding.        |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Capacity Planning — Master Cheat Sheet
+> ### 1. Core Equations
+> - **N+1 Fleet Sizing:** $N_{\text{total}} = \lceil (R_{\text{peak}} / (C_{\text{node}} \cdot h)) \cdot (Z / (Z - 1)) \rceil$ (cap $h \le 0.70$).
+> - **Queueing Knee:** $W = S / (1 - \rho)$. At 80% util $\to 5\times$ delay; at 95% $\to 20\times$ delay.
+> - **Little's Law:** $L = \lambda \cdot W$ (slow downstreams multiply in-flight concurrency and memory/pools).
+>
+> ### 2. Hidden Quotas & Bottlenecks
+> - **Network:** AWS `/24` subnet = 251 usable IPs; monitor NAT ports and ENI limits.
+> - **Database:** Use PgBouncer/RDS Proxy so pod autoscaling never exhausts `max_connections`.
+> - **Autoscaling:** 60–180s lag; pre-warm for launches and bound max replicas.
+>
+> ### 3. Pre-Launch & Forecasting Checklist
+> - [ ] Run step-load test to find true $C_{\text{node}}$ at the $p_{99}$ SLO knee
+> - [ ] Verify $\ge 25\%$ headroom on vCPUs, subnet IPs, NAT ports, and DB `max_connections`
+> - [ ] Drain 1 AZ in a GameDay to prove N+1 survivability under peak load
+> - [ ] Pair headroom with jittered backoff, retry budgets ($\le 10\%$), and edge load shedding
 
 ---
 
@@ -539,7 +621,7 @@ Chasing 90% utilization to save 20% on compute bills eliminates the headroom nee
 
 ## Free PDF Notes
 
-[P5-SD-N-013.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-013.pdf)
+[P5-SD-N-013.pdf](/notes/system-design/P5-SD-N-013.pdf)
 
 ---
 

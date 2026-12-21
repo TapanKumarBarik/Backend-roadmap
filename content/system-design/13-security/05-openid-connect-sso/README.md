@@ -1,12 +1,30 @@
 # OpenID Connect & SSO: ID Tokens, Discovery and SAML vs OIDC
 
-> **Prerequisites:** [Lesson 04: OAuth 2.0](../04-oauth-2-0/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers implementing "Sign in with Google/Okta/Entra ID" or enterprise SSO, and candidates asked "how does OpenID Connect extend OAuth 2.0, and when do you use OIDC vs SAML?"  
-> **Free PDF Notes:** [Download SD-M-005.pdf](https://backendroadmap.com/notes/system-design/SD-M-005.pdf)
+<!-- hero: hld -->
+**Track 13: Security · Lesson 5 of 20** · Prerequisites: [OAuth 2.0](../04-oauth-2-0/README.md) · 24–28 min read
 
-> [!NOTE]
-> **In one line:** **OpenID Connect (OIDC)** adds a standardized **authentication** layer on top of OAuth 2.0: requesting `scope=openid` returns a signed JWT **ID Token** (whose `aud` is your `client_id`) proving *who* the user is, alongside an **Access Token** for APIs and a **Discovery** document (`/.well-known/openid-configuration`) for zero-config integration.
+> [!sixty]
+> 1. **OIDC is the identity layer on top of OAuth 2.0.** Passing `scope=openid` returns a signed JWT **ID Token** (`aud == client_id`) proving *who* logged in, plus an Access Token for APIs and `/.well-known/openid-configuration` for auto-discovery.
+> 2. **Key users by `(iss, sub)`, never by `email`.** Emails change and can be hijacked via Pre-Account Takeover on unverified social IdPs; `(issuer, subject)` is immutable.
+> 3. **Validate `sig`, `iss`, `aud == client_id`, `exp`, and `nonce` on every ID Token.** `nonce` binds the ID Token to the client's pre-login session to block replay attacks.
+> 4. **Never send an ID Token as a `Bearer` token to backend APIs.** ID Tokens are scoped to the Client (`aud == client_id`); backend APIs expect an Access Token (`aud == api`).
+> 5. **Prefer OIDC over SAML 2.0 and implement Back-Channel Logout.** OIDC avoids SAML's XMLDSig/XSW/XXE attack surface, and Back-Channel `logout_token`s (without `nonce`) cut employee offboarding lag from hours to `< 1 s`.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-M-005.pdf](/notes/system-design/SD-M-005.pdf)
+
+## Roadmap
+
+Enterprise SaaS products need Single Sign-On (SSO) so IT teams can enforce MFA and instant offboarding across every application from one central Identity Provider.
+
+After this lecture you will be able to:
+- Separate OIDC ID Tokens (for login, `aud == client_id`) from OAuth Access Tokens (for APIs, `aud == api`).
+- Verify ID Tokens (`sig`, `iss`, `aud`, `exp`, `nonce`) and cache OIDC Discovery (`1–24 h`) + JWKS (`5–15 min`).
+- Prevent Pre-Account Takeover and cross-tenant `iss` confusion by keying identities on `(iss, sub)`.
+- Compare OIDC vs SAML 2.0 (XML Signature Wrapping, XXE) and design sub-second Back-Channel Logout.
+
+> [!key]
+> **OpenID Connect (OIDC)** layers standardized authentication onto OAuth 2.0 using signed JWT **ID Tokens** (`aud == client_id`) and `/.well-known/openid-configuration` Discovery—requiring `(iss, sub)` identity mapping, `nonce` verification, and Back-Channel Logout for enterprise SSO.
 
 > [!TIP]
 > **The Golden Rule:** Key user accounts by the immutable pair **`(iss, sub)`**—never by `email` (emails change and can be hijacked across unverified IdPs). Always validate `iss`, `aud == client_id`, `exp`, and **`nonce`** on every ID Token.
@@ -67,6 +85,12 @@ sequenceDiagram
 
 > [!WARNING]
 > **Never auto-link accounts solely by `email` without checking `email_verified: true` and explicit user confirmation.** If an attacker registers `victim@acme.com` on a lax social IdP (or before the victim signs up) and your app merges accounts by `email`, the attacker takes over the victim's account (**Pre-Account Takeover**). Always key users by `(iss, sub)`.
+
+> [!model]
+> **Think of an OIDC ID Token as a notarized driver's license handed to the app at check-in, and the Access Token as the hotel keycard for room APIs.** You show the license once at the front desk to establish a local `__Host-sid` session; you never hand your license to every microservice.
+
+> [!pitfall]
+> **Keying Users by `email` Instead of `(iss, sub)`:** When an employee gets married or changes email aliases in Okta, an email-keyed app either locks them out or creates a brand-new empty account—and an attacker who controls an unverified social IdP email can hijack an existing account.
 
 ---
 
@@ -501,25 +525,82 @@ The OIDC Back-Channel Logout spec explicitly forbids `nonce` in `logout_token`s 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is the difference between an OIDC ID Token and an OAuth 2.0 Access Token?**  
+> An ID Token is always a signed JWT whose `aud` is the **Client (`client_id`)**, proving *who* authenticated at login; it should never be sent as a `Bearer` token to backend APIs. An Access Token's `aud` is the **Resource Server (API)**, authorizing API calls with specific `scope`s.
+
+> [!interview]
+> **Why should user accounts be keyed by `(iss, sub)` instead of `email`, and how does `nonce` protect the ID Token?**  
+> Emails can change, be recycled, or be auto-merged across unverified IdPs (Pre-Account Takeover), whereas `(iss, sub)` is immutable per user per IdP. The `nonce` binds the ID Token to the client's pre-login session cookie so an attacker cannot replay a captured ID Token in another session.
+
+> [!interview]
+> **Why is OIDC generally preferred over SAML 2.0 for new SaaS applications, and how do you make enterprise offboarding instant?**  
+> OIDC uses compact JSON/JWS, native mobile/SPA PKCE flows, and automatic `/.well-known/openid-configuration` + JWKS rotation—avoiding SAML's XMLDSig/XML Canonicalization bugs (XML Signature Wrapping, XXE). For instant offboarding, implement OIDC **Back-Channel Logout**, where the IdP POSTs a signed `logout_token` (with no `nonce`) to kill local Redis sessions in `< 1 s`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question OpenID Connect & SSO Quiz](/practice/quizzes/sec-openid-connect-sso/).
+
+<details>
+<summary><strong>1. Which `aud` (audience) claim value must a Relying Party verify on an OIDC ID Token?</strong></summary>
+
+Its own `client_id` (and reject tokens whose `aud` belongs to a different client or API).
+</details>
+
+<details>
+<summary><strong>2. Why does the OIDC Back-Channel Logout spec forbid a `nonce` claim inside a `logout_token`?</strong></summary>
+
+So a signed `logout_token` JWT (from the same `iss` with `sub` and `aud`) can never be confused with or replayed as an authentication ID Token.
+</details>
+
+<details>
+<summary><strong>3. What is Pre-Account Takeover?</strong></summary>
+
+An attacker registers `victim@acme.com` on a lax social IdP (or before the victim signs up) and an app that auto-merges accounts by `email` grants the attacker access to the victim's account.
+</details>
+
+<details>
+<summary><strong>4. Why is Back-Channel Logout more reliable than Front-Channel Logout for enterprise offboarding?</strong></summary>
+
+Front-Channel Logout relies on hidden `<iframe>`s in the user's browser (which fail if the tab is closed or third-party cookies are blocked), whereas Back-Channel Logout is a direct server-to-server HTTP POST.
+</details>
+
+<details>
+<summary><strong>5. What is XML Signature Wrapping (XSW) in SAML 2.0?</strong></summary>
+
+An attack where a valid signed `<Assertion>` is relocated in the XML tree and an unsigned forged `<Assertion>` (e.g., `role=admin`) is placed where the app reads user attributes.
+</details>
+
+<details>
+<summary><strong>6. After OIDC login completes (`150–400 ms`), how should the web app handle subsequent requests?</strong></summary>
+
+Issue a local `__Host-sid` Redis session (`< 1 ms` per request) so normal API traffic has 0% runtime dependency on IdP latency or availability.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    OPENID CONNECT & SSO — MASTER CHEAT SHEET                                            |
-+---------------------------------------------------------------------------------------------------------+
-| 1. OIDC = OAuth 2.0 + Identity Layer (scope=openid). Returns ID Token (JWT, aud=client_id) for login    |
-|    and Access Token for APIs. Never send ID Tokens as Bearer tokens to backend APIs.                    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. ID TOKEN CHECKS: Signature (JWKS) + iss + aud==client_id + exp + nonce (stops replay).               |
-|    DISCOVERY: /.well-known/openid-configuration advertises endpoints & jwks_uri (cache 1-24h).           |
-+---------------------------------------------------------------------------------------------------------+
-| 3. IDENTITY MAPPING: Key users by immutable (iss, sub), NEVER mutable email. Require email_verified     |
-|    + confirmation before linking accounts (stops Pre-Account Takeover).                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SSO & OFFBOARDING: Prefer OIDC over SAML 2.0 (avoids XMLDSig/XSW/XXE). Implement Back-Channel        |
-|    Logout (signed logout_token, NO nonce) to kill local Redis sessions in < 1 second.                    |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] OpenID Connect & SSO — Master Cheat Sheet
+> ### 1. Core Protocol & Tokens
+> - **OIDC = OAuth 2.0 + Identity (`scope=openid`):** Returns **ID Token** (JWT, `aud=client_id`) for login + **Access Token** (`aud=api`) for APIs.
+> - **Discovery:** `/.well-known/openid-configuration` advertises endpoints + `jwks_uri` (cache `1–24 h`; JWKS `5–15 min`).
+> - **ID Token Checks:** Signature (JWKS) + `iss` + `aud == client_id` + `exp` + `nonce` (stops replay).
+>
+> ### 2. Identity & Offboarding
+> - **Identity Key:** Unique index on `(iss, sub)` (`VARCHAR(255)`), **never** mutable `email`. Require `email_verified` + confirmation before linking.
+> - **OIDC vs SAML 2.0:** Prefer OIDC (JSON/JWS, native PKCE) over SAML (avoids XMLDSig/XSW/XXE).
+> - **Back-Channel Logout:** Server-to-server `POST /backchannel-logout` with signed `logout_token` (**no `nonce`**) kills Redis sessions in `< 1 s`.
+>
+> ### 3. Production Checklist
+> - [ ] Never send ID Tokens as `Bearer` tokens to backend APIs
+> - [ ] Bind `state`, `nonce`, and PKCE `code_verifier` to a short-lived `HttpOnly` login cookie
+> - [ ] Validate `iss` per enterprise tenant to stop cross-tenant issuer confusion
+> - [ ] Issue a local `__Host-sid` session after login so API traffic is decoupled from IdP uptime
 
 ---
 
@@ -533,7 +614,7 @@ The OIDC Back-Channel Logout spec explicitly forbids `nonce` in `logout_token`s 
 
 ## Free PDF Notes
 
-[SD-M-005.pdf](https://backendroadmap.com/notes/system-design/SD-M-005.pdf)
+[SD-M-005.pdf](/notes/system-design/SD-M-005.pdf)
 
 ---
 

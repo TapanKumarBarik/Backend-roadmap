@@ -1,0 +1,213 @@
+{
+  "title": "Rolling Deployments: maxSurge, maxUnavailable & Version Skew",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/14-observability-and-delivery/15-rolling-deployments/README.md",
+  "description": "Tuning maxSurge and maxUnavailable, zero-downtime preStop + SIGTERM draining, rollout duration math, and handling v1/v2 version skew.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What do maxUnavailable=0 and maxSurge=25% enforce on a 40-pod Deployment during a rolling update?",
+      "options": [
+        { "id": "a", "text": "Ready pods never drop below 40, while total pods may surge up to 50 as v2 warms up before v1 terminates" },
+        { "id": "b", "text": "10 v1 pods are killed before any v2 pod starts" },
+        { "id": "c", "text": "All 40 pods are replaced simultaneously" },
+        { "id": "d", "text": "Total pods drop to 30 during the deploy" }
+      ],
+      "answer": ["a"],
+      "explanation": "maxUnavailable=0 preserves 100% capacity; maxSurge=25% adds 10 extra pods per batch."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "With R=40 pods, maxSurge=25% (10 pods), maxUnavailable=0, t_ready=25s, and t_drain=15s, how long does the full rolling update take?",
+      "options": [
+        { "id": "a", "text": "160 seconds (4 batches * 40 s)" },
+        { "id": "b", "text": "40 seconds" },
+        { "id": "c", "text": "1,600 seconds" },
+        { "id": "d", "text": "25 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "N_batches = ceil(40 / 10) = 4; T_rollout = 4 * (25 + 15) = 160 seconds."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why do rolling updates still produce 502 Bad Gateway errors if you handle SIGTERM without a preStop sleep?",
+      "options": [
+        { "id": "a", "text": "Kubernetes updates kube-proxy/ALB Endpoints asynchronously (2-15s) in parallel with sending SIGTERM" },
+        { "id": "b", "text": "SIGTERM restarts the load balancer" },
+        { "id": "c", "text": "preStop runs after the container exits" },
+        { "id": "d", "text": "HTTP/1.1 forbids graceful shutdown" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 5-15s preStop sleep keeps the pod accepting late-arriving requests while the LB propagates endpoint removal."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is 'version skew' in a rolling deployment?",
+      "options": [
+        { "id": "a", "text": "The window during which v1 and v2 run concurrently and share the same DB, Redis cache, and message queues" },
+        { "id": "b", "text": "Clock drift between two NTP servers" },
+        { "id": "c", "text": "A mismatch between Docker and Kubernetes versions" },
+        { "id": "d", "text": "Having different CPU counts across nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because v1 and v2 coexist for minutes, all shared state (DB schemas, Redis keys, queue payloads) must be mutually compatible."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the 'Redis Serialization Skew' outage, why did 12 v2 pods collapse after v2 wrote a new JSON shape to Redis?",
+      "options": [
+        { "id": "a", "text": "The 35 v1 pods threw NPEs reading the new format, failed /ready, and dumped 100% of traffic onto the 12 v2 pods" },
+        { "id": "b", "text": "Redis ran out of disk space" },
+        { "id": "c", "text": "Kubernetes deleted the Redis cluster" },
+        { "id": "d", "text": "v2 pods refused to connect to Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "Namespace cache keys by schema version (e.g., merchant:v2:{id}) and write tolerant deserializers."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How can maxSurge=25% cause a database outage during a rolling deploy?",
+      "options": [
+        { "id": "a", "text": "Extra surge pods open additional DB connection pools, pushing total connections past max_connections" },
+        { "id": "b", "text": "maxSurge deletes database tables" },
+        { "id": "c", "text": "maxSurge disables PgBouncer" },
+        { "id": "d", "text": "maxSurge reduces pod count to zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always include +25% surge capacity in DB connection budgets (and VPC subnet IP budgets)."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Setting minReadySeconds: 20 will catch a v2 memory leak that takes 5 minutes to OOMKill a pod.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "minReadySeconds only catches fast crash-loops within 15-30 seconds; slow-burn leaks require Canary analysis."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is rolling back a bad rolling deployment slower than a Blue-Green rollback?",
+      "options": [
+        { "id": "a", "text": "v1 pods were terminated during rollout, so rollback must spin v1 pods back up in batches and drain v2" },
+        { "id": "b", "text": "Kubernetes forbids rolling back Deployments" },
+        { "id": "c", "text": "Rollbacks must recompile the source code" },
+        { "id": "d", "text": "Blue-Green deletes the load balancer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rolling rollback takes roughly the same duration as the forward rollout, whereas Blue-Green flips the LB in < 5 seconds."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How must terminationGracePeriodSeconds be configured relative to preStop sleep and max request timeout?",
+      "options": [
+        { "id": "a", "text": "terminationGracePeriodSeconds must exceed preStop sleep plus max in-flight request timeout" },
+        { "id": "b", "text": "terminationGracePeriodSeconds must be 0" },
+        { "id": "c", "text": "preStop sleep must be longer than terminationGracePeriodSeconds" },
+        { "id": "d", "text": "They are unrelated settings" }
+      ],
+      "answer": ["a"],
+      "explanation": "If the grace period expires first, Kubernetes sends SIGKILL and aborts in-flight requests."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do long-lived WebSocket or gRPC HTTP/2 connections complicate rolling updates?",
+      "options": [
+        { "id": "a", "text": "Closing all pinned connections at once when v1 drains causes a reconnection storm on v2" },
+        { "id": "b", "text": "WebSockets cannot use TLS" },
+        { "id": "c", "text": "gRPC bypasses Kubernetes Services" },
+        { "id": "d", "text": "They automatically migrate without reconnecting" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use jittered max_connection_age on gRPC servers and staggered preStop drains to spread reconnects."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When should you choose maxSurge=0, maxUnavailable=25% instead of maxSurge=25%, maxUnavailable=0?",
+      "options": [
+        { "id": "a", "text": "In strictly quota-, IP-, or memory-constrained clusters that cannot accommodate extra surge pods" },
+        { "id": "b", "text": "For latency-sensitive prod APIs where capacity must never dip" },
+        { "id": "c", "text": "When you want an instant 1-second Blue-Green flip" },
+        { "id": "d", "text": "When you have 10x spare capacity" }
+      ],
+      "answer": ["a"],
+      "explanation": "Killing old pods first avoids extra surge resource usage, at the cost of temporarily lower capacity."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does a SIGKILL exit during deploy indicate in your metrics?",
+      "options": [
+        { "id": "a", "text": "terminationGracePeriodSeconds was too short for preStop + in-flight request draining" },
+        { "id": "b", "text": "The deploy completed with zero errors" },
+        { "id": "c", "text": "The pod had 0% CPU usage" },
+        { "id": "d", "text": "maxSurge was set to 100%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clean shutdowns exit 0; SIGKILL means requests were forcibly aborted at the grace-period deadline."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does minReadySeconds: 20 do during a Kubernetes rolling update?",
+      "options": [
+        { "id": "a", "text": "Requires a new v2 pod to stay Ready for 20 seconds without crashing before the rollout proceeds to terminate more v1 pods" },
+        { "id": "b", "text": "Sleeps 20 seconds before pulling the container image" },
+        { "id": "c", "text": "Keeps v1 pods alive for 20 days" },
+        { "id": "d", "text": "Forces /live to return 503 for 20 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "minReadySeconds acts as a short bake check per batch to halt fast crash-loops early."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When are Rolling Deployments the WRONG strategy?",
+      "options": [
+        { "id": "a", "text": "When v1 and v2 cannot coexist (incompatible protocol/singleton lock) or when instant (< 5s) rollback is required" },
+        { "id": "b", "text": "For stateless HTTP microservices with backward-compatible schemas" },
+        { "id": "c", "text": "When you want to avoid paying for 2x permanent fleet capacity" },
+        { "id": "d", "text": "When using Kubernetes Deployments" }
+      ],
+      "answer": ["a"],
+      "explanation": "Incompatible v1/v2 state or strict < 5s rollback SLAs call for Blue-Green deployments."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does progressDeadlineSeconds control in a Kubernetes Deployment?",
+      "options": [
+        { "id": "a", "text": "The maximum time a rollout can stall without making progress before Kubernetes marks it failed" },
+        { "id": "b", "text": "The timeout of a single HTTP request" },
+        { "id": "c", "text": "How long logs are retained in Loki" },
+        { "id": "d", "text": "The TTL of Redis keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "progressDeadlineSeconds surfaces stalled rollouts (e.g., ImagePullBackOff or CrashLoopBackOff) to CI/CD for auto-abort."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Because Rolling Deployments only replace a few pods at a time, you do not need to worry about backward-compatible database or queue schemas.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Rolling updates intentionally run v1 and v2 side by side against the same DB and queues, making backward/forward compatibility mandatory."
+    }
+  ]
+}

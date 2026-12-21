@@ -1,0 +1,213 @@
+{
+  "title": "Envelope Encryption Explained: Encryption at Rest, KMS, DEK & KEK",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/13-security/09-envelope-encryption-explained/README.md",
+  "description": "Two-tier DEK + KEK envelope encryption, KMS 4 KB limits, AAD context binding against ciphertext swapping, AES-GCM nonce rules, and local RAM DEK caching.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is disk/EBS encryption alone insufficient to protect sensitive PII in a database or S3 bucket?",
+      "options": [
+        { "id": "a", "text": "The OS and DB decrypt disk blocks transparently, so SQL injection, DB read access, or a leaked S3 bucket still exposes plaintext" },
+        { "id": "b", "text": "EBS encryption only encrypts file names" },
+        { "id": "c", "text": "Disk encryption uses Base64 encoding" },
+        { "id": "d", "text": "Disk encryption slows reads by 100x" }
+      ],
+      "answer": ["a"],
+      "explanation": "Disk encryption only protects against physical drive theft; application-level envelope encryption protects data before it hits storage."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In envelope encryption, what are the distinct roles of the DEK and the KEK?",
+      "options": [
+        { "id": "a", "text": "The DEK encrypts bulk data locally (AES-256-GCM); the KEK lives in KMS/HSM and only wraps/unwraps DEKs" },
+        { "id": "b", "text": "The KEK encrypts 10 MB files; the DEK is sent to the browser" },
+        { "id": "c", "text": "Both keys are stored in plaintext in the database" },
+        { "id": "d", "text": "The DEK is used for TLS 1.3 handshakes only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Two-tier keys keep root KEKs inside KMS/HSMs while letting applications encrypt arbitrary data locally at 8 GB/s."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the maximum payload size AWS KMS `Encrypt` accepts directly?",
+      "options": [
+        { "id": "a", "text": "4 KB (4,096 bytes)" },
+        { "id": "b", "text": "4 MB" },
+        { "id": "c", "text": "4 GB" },
+        { "id": "d", "text": "Unlimited" }
+      ],
+      "answer": ["a"],
+      "explanation": "KMS APIs are designed for wrapping tiny keys (<= 4 KB), not bulk application payloads."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What catastrophic failure occurs if you reuse the same `(DEK, 96-bit nonce)` to encrypt two different plaintexts in AES-256-GCM?",
+      "options": [
+        { "id": "a", "text": "Confidentiality breaks (XOR of ciphertexts reveals XOR of plaintexts) and the auth key leaks, allowing forged ciphertexts" },
+        { "id": "b", "text": "The ciphertext simply doubles in size" },
+        { "id": "c", "text": "KMS automatically rotates the KEK" },
+        { "id": "d", "text": "Only the second message's AAD is ignored" }
+      ],
+      "answer": ["a"],
+      "explanation": "AES-GCM is a stream-cipher + GHASH construction; nonce reuse with the same key completely breaks both confidentiality and integrity."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What attack does passing `AAD = 'tenant=42|user=881|col=ssn'` into AES-256-GCM prevent?",
+      "options": [
+        { "id": "a", "text": "Ciphertext swapping (copying an encrypted SSN blob from one user/row into another row to trick the app into decrypting it)" },
+        { "id": "b", "text": "KMS throttling exceptions" },
+        { "id": "c", "text": "NTP clock skew" },
+        { "id": "d", "text": "DNS spoofing" }
+      ],
+      "answer": ["a"],
+      "explanation": "AAD binds the ciphertext's GCM authentication tag to its exact tenant, table, row, and column context."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "At 20,000 RPS, caching a DEK in memory for 1,000 operations reduces KMS QPS and monthly cost by what factor?",
+      "options": [
+        { "id": "a", "text": "1,000x (from 20,000 KMS RPS / ~$155,520/mo down to 20 KMS RPS / ~$155.52/mo)" },
+        { "id": "b", "text": "2x" },
+        { "id": "c", "text": "10x" },
+        { "id": "d", "text": "100x" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounded DEK caching eliminates 99.9% of KMS network calls and prevents account-wide KMS throttling cascades."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Caching unwrapped plaintext DEKs in a shared Redis cluster is a recommended way to share keys across pods.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Storing plaintext DEKs in Redis defeats KMS/HSM isolation; anyone with Redis access could decrypt everything. Cache DEKs only in local process RAM."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "According to NIST SP 800-38D, what is the maximum number of random-nonce messages allowed under a single 96-bit-nonce DEK?",
+      "options": [
+        { "id": "a", "text": "`2^32` (~4.29 billion messages)" },
+        { "id": "b", "text": "`2^96` messages" },
+        { "id": "c", "text": "1,000 messages" },
+        { "id": "d", "text": "Unlimited messages" }
+      ],
+      "answer": ["a"],
+      "explanation": "By the birthday bound (`q^2 / 2^97 <= 2^-32`), random 96-bit nonces are capped at `2^32` messages per DEK (retire far earlier in practice)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does envelope encryption enable zero-copy KEK rotation across terabytes of stored data?",
+      "options": [
+        { "id": "a", "text": "You only re-wrap the small `encrypted_dek` headers (or version the KEK) without re-encrypting the bulk ciphertext" },
+        { "id": "b", "text": "You store the bulk ciphertext in KMS" },
+        { "id": "c", "text": "You decrypt and re-encrypt every S3 object in a single KMS call" },
+        { "id": "d", "text": "You reuse the same nonce across all objects" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because the DEK is stored wrapped alongside the ciphertext, rotating the KEK only touches the 32-byte DEK wrapper."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is 'crypto-shredding' in GDPR compliance?",
+      "options": [
+        { "id": "a", "text": "Destroying a user's or tenant's KEK/DEK so all copies of their encrypted data (even in immutable backups) become permanently unreadable" },
+        { "id": "b", "text": "Overwriting every SSD sector 35 times" },
+        { "id": "c", "text": "Truncating the database audit log" },
+        { "id": "d", "text": "Disabling TLS 1.3 session tickets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Destroying the key makes every backup copy cryptographically unrecoverable without needing to rewrite immutable snapshots."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What four fields are stored together in an envelope-encrypted record?",
+      "options": [
+        { "id": "a", "text": "`{ciphertext, 96-bit nonce, 128-bit GCM auth_tag, encrypted_dek}` (plus `kek_id`)" },
+        { "id": "b", "text": "`{ciphertext, plaintext_dek, password, kek_private_key}`" },
+        { "id": "c", "text": "`{base64_plaintext, md5_hash}`" },
+        { "id": "d", "text": "`{ciphertext, session_cookie}`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Never store the plaintext DEK on disk; store the encrypted DEK alongside the ciphertext, nonce, and GCM auth tag."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the standard key, nonce, and authentication tag size for AES-256-GCM?",
+      "options": [
+        { "id": "a", "text": "32-byte (256-bit) key, 12-byte (96-bit) nonce, 16-byte (128-bit) tag" },
+        { "id": "b", "text": "16-byte key, 32-byte nonce, 4-byte tag" },
+        { "id": "c", "text": "64-byte key, 8-byte nonce, 64-byte tag" },
+        { "id": "d", "text": "8-byte key, 16-byte nonce, 8-byte tag" }
+      ],
+      "answer": ["a"],
+      "explanation": "AES-256-GCM uses a 256-bit key, 96-bit nonce (optimal for GHASH), and 128-bit authentication tag."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens if a service without DEK caching hits a 10x traffic spike and immediately retries `KMS.Decrypt` `ThrottlingException`s?",
+      "options": [
+        { "id": "a", "text": "Retry amplification triples KMS QPS and can lock out all services sharing that AWS account's KMS quota" },
+        { "id": "b", "text": "KMS automatically raises the quota to infinity" },
+        { "id": "c", "text": "AES-GCM falls back to plaintext" },
+        { "id": "d", "text": "Only non-PII reads are affected" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always pair bounded local DEK caching with exponential backoff and jitter on KMS calls."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In AES-256-GCM, the `AAD` (Additional Authenticated Data) is encrypted inside the ciphertext.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "AAD is cleartext context that is *authenticated* (integrity-protected by the GCM tag), not encrypted."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What should an application do with `PlaintextDEK` in memory immediately after encrypting or decrypting a one-off payload?",
+      "options": [
+        { "id": "a", "text": "Zeroize (overwrite with zeros) the `PlaintextDEK` buffer" },
+        { "id": "b", "text": "Log it at `DEBUG` level for auditing" },
+        { "id": "c", "text": "Store it in an environment variable" },
+        { "id": "d", "text": "Send it back to KMS for storage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Zeroizing plaintext key material minimizes the window where a memory dump or Heartbleed-style bug could expose the key."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How does Customer-Managed Keys (CMK / BYOK) work cleanly with envelope encryption?",
+      "options": [
+        { "id": "a", "text": "Each enterprise tenant's DEKs are wrapped by that tenant's own KMS KEK; revoking their KEK immediately blocks all reads of their data" },
+        { "id": "b", "text": "The tenant uploads their raw plaintext data to KMS" },
+        { "id": "c", "text": "Every tenant shares one global static DEK" },
+        { "id": "d", "text": "The tenant's KEK is stored in browser cookies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-tenant KEKs let enterprise customers retain cryptographic kill-switch control over their data at rest."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "OpenTelemetry Explained: SDKs, Collector and OTLP (No Vendor Lock-In)",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/14-observability-and-delivery/06-opentelemetry-explained/README.md",
+  "description": "OTel API vs SDK, OTLP gRPC/HTTP transport, Agent vs Gateway Collector topology, processor ordering, memory_limiter sizing, and spanmetrics.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does OpenTelemetry eliminate vendor lock-in across 50+ microservices?",
+      "options": [
+        { "id": "a", "text": "Services emit vendor-neutral OTLP to an OTel Collector, so changing or dual-shipping backends is a Collector YAML change with zero app code edits" },
+        { "id": "b", "text": "OTel replaces Prometheus, Tempo, and Loki with a built-in database" },
+        { "id": "c", "text": "OTel requires every vendor to use the same dashboard UI" },
+        { "id": "d", "text": "OTel automatically translates proprietary Datadog queries into SQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decoupling instrumentation (API/SDK + OTLP) from routing/export (OTel Collector) lets platform teams swap backends without touching service repositories."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What are the standard OTLP ports for gRPC and HTTP?",
+      "options": [
+        { "id": "a", "text": "4317 for gRPC and 4318 for HTTP" },
+        { "id": "b", "text": "9090 for gRPC and 3000 for HTTP" },
+        { "id": "c", "text": "8080 for gRPC and 8443 for HTTP" },
+        { "id": "d", "text": "5432 for gRPC and 6379 for HTTP" }
+      ],
+      "answer": ["a"],
+      "explanation": "The OTLP specification standardizes TCP 4317 for OTLP/gRPC and TCP 4318 for OTLP/HTTP."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which processor MUST be placed FIRST in every OTel Collector pipeline?",
+      "options": [
+        { "id": "a", "text": "`memory_limiter`" },
+        { "id": "b", "text": "`batch`" },
+        { "id": "c", "text": "`tail_sampling`" },
+        { "id": "d", "text": "`k8sattributes`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Putting `memory_limiter` first allows the Collector to shed load and refuse new batches before `batch` or `tail_sampling` queues cause an OOM kill."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the recommended processor order in an OTel Collector pipeline?",
+      "options": [
+        { "id": "a", "text": "`memory_limiter` -> `k8sattributes`/`attributes` (enrich/redact) -> `tail_sampling` -> `batch`" },
+        { "id": "b", "text": "`batch` -> `tail_sampling` -> `memory_limiter`" },
+        { "id": "c", "text": "`tail_sampling` -> `memory_limiter` -> `attributes`" },
+        { "id": "d", "text": "`batch` -> `k8sattributes` -> `memory_limiter`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Protect memory first, enrich and scrub PII next, sample down volume, and batch remaining items right before export."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "OpenTelemetry is a time-series database and log storage engine.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "OTel is a collection, instrumentation, and routing framework (API, SDK, OTLP, Collector); storage and querying are handled by backends like Prometheus/Mimir, Tempo, Loki, or ClickHouse."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why do shared libraries depend only on the OTel API rather than the OTel SDK?",
+      "options": [
+        { "id": "a", "text": "The OTel API is zero-dependency and a safe no-op if the host application doesn't configure an SDK, avoiding dependency conflicts" },
+        { "id": "b", "text": "The OTel API cannot create spans" },
+        { "id": "c", "text": "The OTel SDK only works in Python" },
+        { "id": "d", "text": "The OTel API writes directly to S3" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating API from SDK prevents libraries from forcing a specific exporter or sampling configuration on the host binary."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In a two-tier Kubernetes Collector topology, what is the DaemonSet Agent responsible for?",
+      "options": [
+        { "id": "a", "text": "Receiving `localhost:4317` OTLP traffic, tailing node container logs (`filelog`), and adding local `k8sattributes`" },
+        { "id": "b", "text": "Performing cluster-wide `tail_sampling` across all pods" },
+        { "id": "c", "text": "Storing 90 days of traces on node disk" },
+        { "id": "d", "text": "Replacing kube-dns" }
+      ],
+      "answer": ["a"],
+      "explanation": "Node-local DaemonSet Agents handle host-local log tailing, low-latency `localhost` OTLP ingestion, and pod metadata enrichment."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A service emits 25,000 spans/sec (900 B/span). If the Collector batches 512 spans per OTLP request with 4:1 zstd compression, roughly how many RPCs/sec are sent?",
+      "options": [
+        { "id": "a", "text": "~48.8 RPCs/sec (512x fewer)" },
+        { "id": "b", "text": "25,000 RPCs/sec" },
+        { "id": "c", "text": "6,250 RPCs/sec" },
+        { "id": "d", "text": "512 RPCs/sec" }
+      ],
+      "answer": ["a"],
+      "explanation": "25,000 / 512 ≈ 48.8 RPCs/sec, reducing TCP/TLS/HTTP2 framing overhead and CPU serialization dramatically."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "For a 2 GiB (2,048 MiB) OTel Collector container, how should `memory_limiter` be configured?",
+      "options": [
+        { "id": "a", "text": "`limit_mib: 1536` (~75% hard limit) and `spike_limit_mib: 384` (soft threshold at 1,152 MiB)" },
+        { "id": "b", "text": "`limit_mib: 2048` and `spike_limit_mib: 0`" },
+        { "id": "c", "text": "`limit_mib: 4096`" },
+        { "id": "d", "text": "Omit `memory_limiter` completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting hard limit around 75–80% of container memory leaves 20–25% headroom for Go garbage-collection spikes."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why must an application call `tracerProvider.Shutdown(ctx)` during graceful `SIGTERM` shutdown?",
+      "options": [
+        { "id": "a", "text": "To flush any remaining spans buffered in `BatchSpanProcessor` before the process exits" },
+        { "id": "b", "text": "To delete all spans from Tempo" },
+        { "id": "c", "text": "To reset Prometheus counters to -1" },
+        { "id": "d", "text": "To close incoming TCP ports on the Collector" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without flushing on shutdown, the final batch of spans (often containing the crash or shutdown errors) is lost."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the `spanmetrics` connector in the OTel Collector do?",
+      "options": [
+        { "id": "a", "text": "Synthesizes RED metrics (request rate, error rate, and duration histograms) directly from incoming trace spans" },
+        { "id": "b", "text": "Converts Prometheus counters into logs" },
+        { "id": "c", "text": "Encrypts OTLP payloads" },
+        { "id": "d", "text": "Deletes high-latency spans" }
+      ],
+      "answer": ["a"],
+      "explanation": "The `spanmetrics` connector bridges traces and metrics pipelines, generating bounded-cardinality RED metrics from spans."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which `BatchSpanProcessor` anti-pattern can stall application request threads?",
+      "options": [
+        { "id": "a", "text": "Accidentally using `SimpleSpanProcessor` in production, which exports synchronously on each span end" },
+        { "id": "b", "text": "Setting `max_export_batch_size` to 512" },
+        { "id": "c", "text": "Exporting over gRPC `:4317` to `localhost`" },
+        { "id": "d", "text": "Using zstd compression" }
+      ],
+      "answer": ["a"],
+      "explanation": "`SimpleSpanProcessor` is meant for unit tests/debugging; production must use async `BatchSpanProcessor`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which endpoint and metrics should you scrape to verify the OTel Collector itself is not dropping telemetry?",
+      "options": [
+        { "id": "a", "text": "`:8888/metrics` for `otelcol_processor_refused_spans` and `otelcol_exporter_send_failed_spans`" },
+        { "id": "b", "text": "`:4317/healthz` for HTTP 200" },
+        { "id": "c", "text": "`:80/robots.txt`" },
+        { "id": "d", "text": "`:5432/pg_stat_activity`" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Collector exposes internal Prometheus telemetry on `:8888/metrics` to monitor queue depth, refused spans, and export failures."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What are OTel Semantic Conventions?",
+      "options": [
+        { "id": "a", "text": "Standardized attribute names (`http.request.method`, `db.system`, `service.name`) shared across all languages and backends" },
+        { "id": "b", "text": "Variable naming rules for Go structs" },
+        { "id": "c", "text": "TLS cipher suite lists" },
+        { "id": "d", "text": "YAML indentation rules" }
+      ],
+      "answer": ["a"],
+      "explanation": "Semantic conventions ensure dashboards and alerts work uniformly across Go, Python, Java, and Node.js services."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Dual-shipping telemetry to both Datadog and Grafana Tempo/Mimir during a migration requires modifying every microservice's SDK code.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "You simply add the second exporter in the OTel Collector Gateway's `service.pipelines.*.exporters` list."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Where should PII attribute scrubbing (`attributes` processor) live in an OpenTelemetry architecture?",
+      "options": [
+        { "id": "a", "text": "In the OTel Collector pipeline (in addition to app-level redaction), so ops can update redaction rules centrally without redeploying services" },
+        { "id": "b", "text": "Only in Grafana dashboard CSS" },
+        { "id": "c", "text": "After data is already written to S3" },
+        { "id": "d", "text": "Inside DNS resolvers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Centralized Collector redaction (`attributes`/`transform` processors) lets platform teams enforce governance uniformly across all services."
+    }
+  ]
+}

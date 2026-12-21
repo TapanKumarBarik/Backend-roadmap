@@ -1,0 +1,213 @@
+{
+  "title": "Multi-Tenant Security & Postgres RLS",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/13-security/19-multi-tenant-security/README.md",
+  "description": "Isolating B2B SaaS tenants with Silo, Bridge, and Pool + Postgres RLS (`FORCE ROW LEVEL SECURITY`, `SET LOCAL` for PgBouncer), composite tenant_id indexes, Redis/S3/Kafka/Vector isolation, and CI verification.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is relying solely on application-layer `WHERE tenant_id = ?` insufficient for B2B multi-tenant isolation?",
+      "options": [
+        { "id": "a", "text": "A single forgotten `WHERE` clause in raw SQL or a new endpoint exposes 100% of other tenants' rows" },
+        { "id": "b", "text": "PostgreSQL ignores `WHERE` clauses on UUID columns" },
+        { "id": "c", "text": "SQL `WHERE` clauses disable TLS" },
+        { "id": "d", "text": "JWTs cannot store a `tenant_id` claim" }
+      ],
+      "answer": ["a"],
+      "explanation": "Defense-in-depth pushes tenant isolation into the database engine via Postgres Row-Level Security (RLS) so a missing app filter fails closed."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which three multi-tenant database models trade off physical isolation, density, and migration complexity?",
+      "options": [
+        { "id": "a", "text": "Silo (DB per tenant), Bridge (schema per tenant), and Pool + RLS (shared tables with engine-enforced row policies)" },
+        { "id": "b", "text": "Monolith, Microservices, and Serverless" },
+        { "id": "c", "text": "B-Tree, LSM-Tree, and Hash Index" },
+        { "id": "d", "text": "Active-Active, Active-Passive, and Blue-Green" }
+      ],
+      "answer": ["a"],
+      "explanation": "Silo gives highest physical isolation, Bridge separates schemas (up to ~5k tenants), and Pool + RLS scales to 10k–1M+ tenants on one schema."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why must you run `ALTER TABLE invoices FORCE ROW LEVEL SECURITY` and connect as a `NOSUPERUSER NOBYPASSRLS` role?",
+      "options": [
+        { "id": "a", "text": "By default, table owners, superusers, and `BYPASSRLS` roles silently bypass all RLS policies" },
+        { "id": "b", "text": "`FORCE` automatically creates B-tree indexes on every column" },
+        { "id": "c", "text": "Postgres disables `SELECT` queries without `FORCE`" },
+        { "id": "d", "text": "`FORCE` encrypts the table with AWS KMS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without `FORCE ROW LEVEL SECURITY` and a non-privileged app role, the table owner role bypasses RLS completely."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you safely set `app.tenant_id` in Postgres when using `PgBouncer` in transaction-pooling mode?",
+      "options": [
+        { "id": "a", "text": "Run `SELECT set_config('app.tenant_id', $1, true)` (`SET LOCAL`) inside an explicit `BEGIN ... COMMIT` transaction" },
+        { "id": "b", "text": "Run session-level `SET app.tenant_id = ...` once when the connection opens" },
+        { "id": "c", "text": "Pass `tenant_id` in the `User-Agent` header" },
+        { "id": "d", "text": "Disable transactions and run autocommit only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Session-level `SET` persists on the pooled backend connection and leaks Tenant A's context to Tenant B's next transaction; `SET LOCAL` resets on commit/rollback."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why must every RLS policy include `WITH CHECK` in addition to `USING`?",
+      "options": [
+        { "id": "a", "text": "`USING` filters reads/existing rows, while `WITH CHECK` prevents `INSERT`/`UPDATE` from writing rows into another tenant's ID" },
+        { "id": "b", "text": "`WITH CHECK` enables `PgBouncer` connection pooling" },
+        { "id": "c", "text": "`WITH CHECK` forces `tenant_id` to be an integer" },
+        { "id": "d", "text": "`USING` only applies to `VIEW`s" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both `USING` (visibility) and `WITH CHECK` (new/updated row validation) are needed for full read/write isolation."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Postgres 15+, how do you prevent a `VIEW` from bypassing RLS on underlying tables?",
+      "options": [
+        { "id": "a", "text": "Create the view with `WITH (security_invoker = true)` so RLS evaluates using the calling user's role and `app.tenant_id`" },
+        { "id": "b", "text": "Grant `SUPERUSER` to the view caller" },
+        { "id": "c", "text": "Convert the view into a global Redis key" },
+        { "id": "d", "text": "Disable RLS on the underlying tables" }
+      ],
+      "answer": ["a"],
+      "explanation": "Default views run as the view owner (often a privileged migration role), bypassing RLS unless `security_invoker = true` is set."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens if `app.tenant_id` is unset (`''`) and an RLS policy uses `NULLIF(current_setting('app.tenant_id', true), '')::uuid`?",
+      "options": [
+        { "id": "a", "text": "It evaluates cleanly to `NULL` and returns 0 rows (fail-closed) without throwing a UUID cast syntax error" },
+        { "id": "b", "text": "It returns all rows across every tenant" },
+        { "id": "c", "text": "It crashes the Postgres server" },
+        { "id": "d", "text": "It defaults to Tenant 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "`''::uuid` throws an error; `NULLIF(..., '')` turns empty string into `NULL` so `tenant_id = NULL` safely matches zero rows."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In a 100M-row table across 10,000 tenants, why does indexing `(created_at)` instead of `(tenant_id, created_at)` hurt performance?",
+      "options": [
+        { "id": "a", "text": "Postgres scans recent rows across all tenants and discards 9,999/10,000 of them at the RLS filter (~10,000x more I/O)" },
+        { "id": "b", "text": "Postgres refuses to use RLS without a `(created_at)` index" },
+        { "id": "c", "text": "UUIDs cannot be indexed in B-trees" },
+        { "id": "d", "text": "Leading with `tenant_id` doubles storage size" }
+      ],
+      "answer": ["a"],
+      "explanation": "Leading composite indexes with `tenant_id` gives $O(\\log N + N/T)$ index seeks straight to the tenant's slice."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you isolate Redis, S3, and Kafka in a multi-tenant SaaS?",
+      "options": [
+        { "id": "a", "text": "Prefix Redis keys (`t:{tid}:`), prefix S3 paths (`tenants/{tid}/`), and carry `tenant_id` in Kafka headers to re-bind `SET LOCAL` in consumers" },
+        { "id": "b", "text": "Use sequential integer keys in Redis (`invoice:1042`) without prefixes" },
+        { "id": "c", "text": "Make S3 buckets public-read with unguessable filenames" },
+        { "id": "d", "text": "Skip `tenant_id` in background Kafka workers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tenant isolation must extend across caches, object storage, and async consumers—not just synchronous HTTP handlers."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you serve both 10,000 SMBs (Pool+RLS) and enterprise customers demanding physical isolation + BYOK KMS keys?",
+      "options": [
+        { "id": "a", "text": "Use a tiered routing directory that routes SMBs to Pool+RLS and enterprise tenants to dedicated BYOK-encrypted Silo DBs using the same code/schema" },
+        { "id": "b", "text": "Maintain two completely separate codebases" },
+        { "id": "c", "text": "Give all 10,000 SMBs dedicated RDS clusters" },
+        { "id": "d", "text": "Store enterprise data unencrypted in Pool+RLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tiered connection/tenant routing preserves operational simplicity (1 schema, 1 codebase) while meeting enterprise compliance."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you prevent cross-tenant leaks in a shared RAG / Vector Database?",
+      "options": [
+        { "id": "a", "text": "Use engine-level pre-filtering metadata indexes (`tenant_id = X`) or per-tenant namespaces/collections—never post-filter top-k results in app code" },
+        { "id": "b", "text": "Fetch top-10 vectors globally and filter by `tenant_id` in Python" },
+        { "id": "c", "text": "Remove `tenant_id` from vector metadata" },
+        { "id": "d", "text": "Use Postgres `VIEW`s without `security_invoker`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Post-filtering top-k leaks or starves results if top-k hits belong to another tenant; pre-filtering or per-tenant namespaces prevents this."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Trusting a client-supplied `X-Tenant-Id` HTTP header without verifying it against the user's signed JWT or session is safe when Postgres RLS is enabled.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "If the app sets `app.tenant_id` from an unverified `X-Tenant-Id` header, an attacker can simply send `X-Tenant-Id: victim` and RLS will faithfully serve the victim's rows!"
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Capping any single tenant at 20% of a shared 100-connection DB pool helps prevent noisy-neighbor outages.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Per-tenant concurrency/pool caps guarantee at least 80 connections remain available for all other tenants during one tenant's heavy export."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you verify in CI that no developer ever adds a tenant-scoped table without RLS?",
+      "options": [
+        { "id": "a", "text": "Query `pg_class` in an ephemeral Postgres migration test and fail if `relrowsecurity` or `relforcerowsecurity` is `false`" },
+        { "id": "b", "text": "Grep SQL files for the word `tenant`" },
+        { "id": "c", "text": "Check RLS manually once per quarter" },
+        { "id": "d", "text": "Run `EXPLAIN` on `SELECT 1`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking Postgres's system catalog (`pg_class`) after migrations guarantees 100% RLS coverage before code merges."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What should a production cross-tenant canary probe test continuously?",
+      "options": [
+        { "id": "a", "text": "Synthetic Tenant A attempting to read Tenant B's canary resource, paging SEV-1 immediately if it ever receives `200 OK`" },
+        { "id": "b", "text": "Whether Redis returns `PONG`" },
+        { "id": "c", "text": "Whether TLS certificates expire in 90 days" },
+        { "id": "d", "text": "Average login latency" }
+      ],
+      "answer": ["a"],
+      "explanation": "A live synthetic cross-tenant canary catches any misconfigured gateway, pooler, or cache leak within seconds."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does the Bridge model (schema per tenant) struggle beyond ~5,000 tenants in PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "System catalog (`pg_class`, `pg_attribute`) bloat slows planning/metadata lookups and schema migrations must run across thousands of schemas" },
+        { "id": "b", "text": "PostgreSQL limits databases to 10 tables total" },
+        { "id": "c", "text": "Schemas cannot use B-tree indexes" },
+        { "id": "d", "text": "`PgBouncer` cannot connect to multiple schemas" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pool + RLS avoids catalog bloat and runs every migration once on a single shared schema."
+    }
+  ]
+}

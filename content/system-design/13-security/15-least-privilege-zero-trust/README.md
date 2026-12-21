@@ -1,15 +1,31 @@
 # Least Privilege & Zero Trust: IAM, Segmentation, Just-in-Time Access
 
-> **Prerequisites:** [Lesson 14: Credential Stuffing Defence](../14-credential-stuffing-defence/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and cloud architects designing microservice IAM, network segmentation, and production access controls, and candidates asked "how do you implement Zero Trust and Least Privilege in a distributed system?"  
-> **Free PDF Notes:** [Download SD-M-015.pdf](https://backendroadmap.com/notes/system-design/SD-M-015.pdf)
+<!-- hero: hld -->
+**Track 13: Security · Lesson 15 of 20** · Prerequisites: [Lesson 14: Credential Stuffing Defence](../14-credential-stuffing-defence/README.md)
 
-> [!NOTE]
-> **In one line:** **Zero Trust** replaces implicit network trust ("inside the VPC = safe") with **"never trust, always verify"**—authenticating, authorizing, and encrypting every human and service-to-service request—while **Least Privilege** ensures every identity holds only the minimum permissions for the shortest time needed.
+> [!sixty]
+> 1. **Network location grants zero trust.** A VPN or private VPC is still castle-and-moat; Zero Trust verifies cryptographic identity and authorization on every hop.
+> 2. **mTLS alone is not Zero Trust.** mTLS proves *who* a pod is (AuthN), but you still need L7 `AuthorizationPolicy` and L3/L4 `NetworkPolicy` (default-deny) to restrict *what* it can call (AuthZ).
+> 3. **Replace static secrets with ephemeral Workload Identity.** SPIFFE, AWS IRSA, and GCP Workload Identity issue 15–60 minute credentials automatically—eliminating `.env` keys and 90-day rotation windows.
+> 4. **Zero standing admin privileges for humans.** Engineers debug via observability; live prod access uses Just-in-Time (JIT) elevation (15–60 min TTL, ticket + MFA, full audit log) plus out-of-band break-glass keys.
+> 5. **Enforce guardrails in CI and cloud org roots.** Block `*:*` IAM policies with OPA/Checkov in CI, cap blast radius with AWS SCPs/Permission Boundaries, and prune unused permissions quarterly.
 
 > [!TIP]
-> **The Golden Rule:** Eliminate standing admin privileges and flat internal networks. Enforce **service-level mTLS + SPIFFE/OIDC identity**, **narrow IAM policies scoped to exact resource ARNs**, **deny-by-default micro-segmentation**, and **Just-in-Time (JIT) ephemeral access** for humans.
+> **Free PDF Notes:** [Download SD-M-015.pdf](/notes/system-design/SD-M-015.pdf)
+
+## Roadmap
+
+Zero Trust and Least Privilege shrink both the **blast radius** (reachable resources) and **exposure window** (credential TTL) when a pod or engineer credential is compromised.
+
+After this lecture you will be able to:
+- Contrast flat castle-and-moat VPCs with Zero Trust micro-segmented architectures.
+- Model security exposure as $\text{Blast Radius} \times \text{Exposure Window}$ and quantify lateral-movement reduction.
+- Combine Kubernetes `NetworkPolicy` (L3/L4), service mesh mTLS + `AuthorizationPolicy` (L7), and exact-ARN cloud IAM.
+- Replace static IAM keys with SPIFFE / IRSA Workload Identity and design JIT + break-glass human access workflows.
+- Prevent wildcard IAM regressions using Policy-as-Code in CI and Service Control Policies (SCPs).
+
+> [!key]
+> **Zero Trust** replaces implicit VPC/VPN trust with per-request cryptographic verification (**mTLS + L7 AuthZ + default-deny NetworkPolicy**), while **Least Privilege** scopes every workload and human to exact resources for ephemeral **JIT** windows.
 
 ---
 
@@ -92,6 +108,9 @@ That is a **$1{,}080{,}000\times$ reduction** in exposure window $\times$ reacha
 $$P(\text{breach}) = \prod_{i=1}^{k} p_i$$
 
 With $k = 4$ independent controls (Edge WAF $p_1=0.1$, Pod NetworkPolicy $p_2=0.05$, mTLS + L7 Policy $p_3=0.05$, Scoped IAM/DB Role $p_4=0.05$), $P(\text{breach}) = 0.1 \times 0.05^3 = 1.25 \times 10^{-5}$.
+
+> [!model]
+> **Exposure = Blast Radius × TTL:** A flat VPC with 90-day static keys across 500 resources creates $1{,}080{,}000$ resource-hours of exposure. Scoping a workload to 2 exact ARNs with 30-minute ephemeral credentials drops exposure to $1$ resource-hour—over a million-fold reduction.
 
 ---
 
@@ -399,6 +418,9 @@ aws iam list-policies --scope Local --query 'Policies[].Arn' --output text | \
 
 ## 13. Common Mistakes to Avoid
 
+> [!pitfall]
+> **The "mTLS-Only" Illusion:** Enabling strict mTLS in Istio/Linkerd only proves *identity* (AuthN)—without L7 `AuthorizationPolicy` rules and L3/L4 `NetworkPolicy` default-deny, a compromised frontend pod with a valid cert can still call any internal admin endpoint.
+
 1. **Equating Zero Trust with "putting services behind a VPN"** (VPNs still grant broad internal network trust).
 2. **Enabling mTLS without L7 AuthorizationPolicies** (proves identity, but allows any service to call any endpoint).
 3. **Shipping wildcard IAM policies (`*:*`) to production** with a promise to "tighten it later."
@@ -520,23 +542,84 @@ Initial mTLS handshakes add ~1–2 ms, but persistent HTTP/2 / gRPC connection p
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do microservices authenticate to AWS/GCP resources without static API keys in `.env`?**  
+> Use **Workload Identity** (AWS IRSA / GCP Workload Identity / SPIFFE). Kubernetes mounts a short-lived projected OIDC token that the pod exchanges with STS for temporary (15–60 minute) IAM credentials, completely eliminating static keys.
+
+> [!interview]
+> **Your JIT access broker depends on Okta SSO, and Okta goes down during a SEV-1 outage. How do engineers recover production?**  
+> Pre-provision **break-glass** emergency accounts that bypass SSO/IdP entirely, secured with physical FIDO2 hardware keys in a locked vault. Any break-glass login must automatically page the security team and trigger a post-incident audit.
+
+> [!interview]
+> **How do you prevent developers from deploying wildcard IAM policies (`*:*`) in production?**  
+> Enforce Policy-as-Code (OPA/Rego or Checkov) in CI to block PRs with wildcard actions/resources, enforce AWS Service Control Policies (SCPs) or Permission Boundaries at the org root, and run IAM Access Analyzer quarterly to prune unused permissions.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Least Privilege & Zero Trust Quiz](/practice/quizzes/sec-least-privilege-zero-trust/).
+
+<details>
+<summary><strong>1. Why does putting all services behind a corporate VPN not satisfy Zero Trust?</strong></summary>
+
+A VPN is perimeter-based castle-and-moat security: once inside the VPN or VPC, lateral movement is unrestricted unless every hop enforces identity, encryption, and authorization.
+</details>
+
+<details>
+<summary><strong>2. Why is rotating static IAM keys every 90 days inferior to Workload Identity / STS?</strong></summary>
+
+A 90-day static key gives an attacker up to 2,160 hours of validity and adds operational rotation risk, whereas STS/SPIFFE credentials expire automatically in 15–60 minutes.
+</details>
+
+<details>
+<summary><strong>3. What happens if an internal service trusts an unauthenticated `X-User-ID: admin` header?</strong></summary>
+
+Any compromised pod in the cluster can forge the header and escalate privileges. Internal services must verify mTLS caller identity plus a signed internal JWT.
+</details>
+
+<details>
+<summary><strong>4. How does mTLS affect latency in a high-throughput microservice mesh?</strong></summary>
+
+Initial TLS handshakes add ~1–2 ms, but persistent HTTP/2 / gRPC connection pools and session resumption amortize handshake overhead to `< 0.2 ms` per request.
+</details>
+
+<details>
+<summary><strong>5. Why should you roll out Kubernetes `NetworkPolicy` or mesh policies in `Log-Only` / audit mode first?</strong></summary>
+
+Flipping directly to `Enforce` risks blocking legitimate undocumented service dependencies or health checks and causing a production outage.
+</details>
+
+<details>
+<summary><strong>6. What four pieces of context should a Just-in-Time (JIT) human elevation request require?</strong></summary>
+
+An active incident/change ticket ID, hardware MFA verification, a short time-boxed TTL (15–60 min), and full session/command audit logging.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    LEAST PRIVILEGE & ZERO TRUST — MASTER CHEAT SHEET                                    |
-+---------------------------------------------------------------------------------------------------------+
-| 1. ZERO TRUST: "Never trust, always verify." VPC/VPN location != trust. Verify every hop.               |
-+---------------------------------------------------------------------------------------------------------+
-| 2. EAST-WEST: Strict mTLS (AuthN) + L7 AuthorizationPolicy (AuthZ) + K8s NetworkPolicy (default-deny).  |
-+---------------------------------------------------------------------------------------------------------+
-| 3. WORKLOAD IDENTITY: Replace static keys with SPIFFE / IRSA / OIDC (<= 1h TTL).                        |
-+---------------------------------------------------------------------------------------------------------+
-| 4. HUMAN ACCESS: Zero standing prod admin. Use JIT elevation (15-60m TTL, MFA, ticket, audit log).      |
-+---------------------------------------------------------------------------------------------------------+
-| 5. GUARDRAILS: CI policy-as-code (no *:* IAM) + quarterly IAM pruning + out-of-band break-glass keys.    |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Least Privilege & Zero Trust — Master Cheat Sheet
+> ### 1. Core Principle
+> - **Zero Trust:** "Never trust, always verify." VPC/VPN location grants zero implicit trust.
+> - **Exposure Formula:** $\text{Risk} \propto \text{Blast Radius (reachable resources)} \times \text{TTL}$.
+>
+> ### 2. Workload & Network Plane
+> - **East-West Traffic:** Strict mTLS (AuthN) + L7 `AuthorizationPolicy` (AuthZ) + K8s `NetworkPolicy` (default-deny).
+> - **Workload Identity:** Replace static keys with SPIFFE / IRSA / OIDC (`<= 1h` TTL) and exact resource ARNs.
+>
+> ### 3. Human Access & Guardrails
+> - **JIT Elevation:** Zero standing prod admin; 15–60m TTL with ticket + MFA + audit log.
+> - **Break-Glass:** Out-of-band FIDO2 hardware keys for IdP outages (auto-pages security).
+>
+> ### 4. Verification Checklist
+> - [ ] CI Policy-as-Code (OPA/Checkov) blocks `*:*` IAM policies before merge
+> - [ ] Org-level SCPs / Permission Boundaries cap maximum privilege
+> - [ ] `NetworkPolicy` and mesh policies tested in `Log-Only` before `Enforce`
+> - [ ] Quarterly IAM Access Analyzer pruning removes unused permissions
 
 ---
 
@@ -551,7 +634,7 @@ Initial mTLS handshakes add ~1–2 ms, but persistent HTTP/2 / gRPC connection p
 
 ## Free PDF Notes
 
-[SD-M-015.pdf](https://backendroadmap.com/notes/system-design/SD-M-015.pdf)
+[SD-M-015.pdf](/notes/system-design/SD-M-015.pdf)
 
 ---
 

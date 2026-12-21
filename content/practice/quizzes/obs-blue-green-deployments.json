@@ -1,0 +1,213 @@
+{
+  "title": "Blue-Green Deployments: Instant Cutover, Instant Rollback, Safe DB",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/14-observability-and-delivery/16-blue-green-deployments/README.md",
+  "description": "Atomic load-balancer cutovers, warm standby rollback, Expand-and-Contract database migrations, cold-cache stampedes, and 2x DB pool sizing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does Blue-Green deployment achieve an instant (< 5 second) rollback?",
+      "options": [
+        { "id": "a", "text": "By keeping Blue (v1) warm after cutover and flipping the load-balancer target group or Service selector back to Blue" },
+        { "id": "b", "text": "By rebuilding the v1 Docker image from scratch on rollback" },
+        { "id": "c", "text": "By updating DNS records with a 5-second TTL" },
+        { "id": "d", "text": "By running DROP COLUMN on the shared database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because Blue stays warm for 15-60 minutes, reverting traffic is a sub-5-second LB switch."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "Updating Route53 DNS records with a 5-second TTL is the recommended way to perform Blue-Green cutover and rollback.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Browsers, OS resolvers, and ISPs cache DNS past short TTLs for 5-60+ minutes, breaking atomic cutover and instant rollback."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why did rolling back to Blue immediately fail with 100% 500 errors in the 'Irreversible Migration' outage?",
+      "options": [
+        { "id": "a", "text": "Green's migration ran RENAME COLUMN, which broke Blue's SQL queries against the shared database" },
+        { "id": "b", "text": "Blue's pods had been deleted 1 second after cutover" },
+        { "id": "c", "text": "The load balancer ran out of memory" },
+        { "id": "d", "text": "Kubernetes deleted the Service" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because Blue and Green share one database, destructive DDL (DROP/RENAME) destroys Blue's rollback compatibility."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What are the 4 steps of the Expand-and-Contract pattern for renaming a database column?",
+      "options": [
+        { "id": "a", "text": "Add nullable new column -> Dual-write in Green -> Backfill old rows -> Drop old column days later after Blue is gone" },
+        { "id": "b", "text": "Drop old column -> Deploy Green -> Add new column -> Restart DB" },
+        { "id": "c", "text": "Rename column in place -> Flip LB -> Hope no rollback is needed" },
+        { "id": "d", "text": "Create a second database and never sync them" }
+      ],
+      "answer": ["a"],
+      "explanation": "Expand-and-Contract ensures both Blue and Green can read and write the shared database cleanly throughout the rollback window."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "If Blue normally gets a 90% hit rate from an in-memory L1 cache at 10,000 RPS, what happens at cutover if Green starts with a 0% cold cache?",
+      "options": [
+        { "id": "a", "text": "Database read QPS jumps 10x instantaneously (from 1,000 QPS to 10,000 QPS), risking a cold-cache stampede" },
+        { "id": "b", "text": "Database read QPS drops to zero" },
+        { "id": "c", "text": "Blue automatically copies its RAM to Green" },
+        { "id": "d", "text": "Latency improves by 50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pre-warm Green's L1 caches, JIT, and connection pools (or use weighted shifting) before flipping 100% of traffic."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If Blue (40 pods) and Green (40 pods) both connect to Postgres simultaneously during overlap, what must you size for?",
+      "options": [
+        { "id": "a", "text": "2x DB connections (or transaction pooling via PgBouncer)" },
+        { "id": "b", "text": "0.5x DB connections" },
+        { "id": "c", "text": "Zero DB connections on Green until cutover" },
+        { "id": "d", "text": "Disabling connection pooling" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both environments hold open connection pools simultaneously during smoke testing and warm standby."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A 100-instance fleet ($0.20/hr/instance = $20/hr) runs 4 Blue-Green deploys/day, each overlapping 0.75 hr (15m deploy + 30m standby). What is the extra monthly compute cost?",
+      "options": [
+        { "id": "a", "text": "~$1,800/month (~12.5% extra over the $14,400/month baseline)" },
+        { "id": "b", "text": "$14,400/month (100% extra)" },
+        { "id": "c", "text": "$0/month" },
+        { "id": "d", "text": "$100/month" }
+      ],
+      "answer": ["a"],
+      "explanation": "4 * 100 * $0.20 * 0.75 = $60/day * 30 = $1,800/month, proving temporary warm standby is far cheaper than 24/7 idle capacity."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens to background Kafka or SQS queue consumers on Blue if you only switch the HTTP Load Balancer to Green?",
+      "options": [
+        { "id": "a", "text": "Blue keeps polling the queue and processing new events with old v1 code unless explicitly paused at cutover" },
+        { "id": "b", "text": "The HTTP Load Balancer automatically stops Kafka consumers on Blue" },
+        { "id": "c", "text": "Kafka deletes the consumer group" },
+        { "id": "d", "text": "Green refuses to start" }
+      ],
+      "answer": ["a"],
+      "explanation": "Queue consumers pull directly from the broker, bypassing the HTTP LB; pause Blue's consumers at cutover."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you get BOTH small initial blast radius (1%) AND Blue-Green's instant rollback?",
+      "options": [
+        { "id": "a", "text": "Stand up Green at full capacity and shift weighted LB target groups (1% -> 10% -> 50% -> 100%) while keeping Blue warm" },
+        { "id": "b", "text": "Use DNS round-robin" },
+        { "id": "c", "text": "Run a rolling update with maxUnavailable=50%" },
+        { "id": "d", "text": "Delete Blue before testing Green" }
+      ],
+      "answer": ["a"],
+      "explanation": "Weighted target-group shifting combines Canary's gradual exposure with Blue-Green's sub-5s revert."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Flipping the Load Balancer back to Blue automatically deletes corrupt rows that Green already committed to the shared database.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "LB rollback stops new bad writes, but bad data already in the shared DB requires constraints, PITR, or compensating scripts."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why can even an additive ALTER TABLE ADD COLUMN cause an outage during Blue-Green if not guarded?",
+      "options": [
+        { "id": "a", "text": "An ACCESS EXCLUSIVE lock can queue behind a long-running analytics query, blocking all subsequent reads and writes" },
+        { "id": "b", "text": "Postgres forbids adding nullable columns" },
+        { "id": "c", "text": "ADD COLUMN deletes all indexes" },
+        { "id": "d", "text": "It restarts the load balancer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always set a short lock_timeout (e.g., 2s) and avoid running DDL behind long-running queries."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How should you handle long-lived WebSocket connections when decommissioning Blue 30 minutes after cutover?",
+      "options": [
+        { "id": "a", "text": "Send jittered graceful reconnect signals (close 1012 Service Restart) spread over 2-5 minutes to avoid a reconnection storm" },
+        { "id": "b", "text": "SIGKILL all Blue pods simultaneously" },
+        { "id": "c", "text": "Keep Blue running forever" },
+        { "id": "d", "text": "Disable WebSockets globally" }
+      ],
+      "answer": ["a"],
+      "explanation": "Jittered reconnects spread the connection handshakes onto Green smoothly."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the recommended warm standby retention window for Blue after a healthy cutover?",
+      "options": [
+        { "id": "a", "text": "15 to 60 minutes, followed by automated teardown" },
+        { "id": "b", "text": "5 seconds" },
+        { "id": "c", "text": "30 days" },
+        { "id": "d", "text": "0 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "15-60 minutes catches immediate regressions while capping extra compute cost."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the primary blast-radius risk of a pure 0% -> 100% Blue-Green cutover?",
+      "options": [
+        { "id": "a", "text": "100% of users hit v2 immediately on flip, so any hidden load or cache bug impacts everyone until you flip back" },
+        { "id": "b", "text": "Only 1% of users see v2" },
+        { "id": "c", "text": "Version skew lasts for 3 hours" },
+        { "id": "d", "text": "Rollback takes 20 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Blue-Green gives instant rollback, not small initial blast radius—unless paired with weighted canary shifting."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How long should you wait after deploying Green's dual-write code before running the Contract step (DROP COLUMN)?",
+      "options": [
+        { "id": "a", "text": "24 to 72 hours, well after Blue's rollback window has closed and backfill is verified" },
+        { "id": "b", "text": "Before deploying Green" },
+        { "id": "c", "text": "10 seconds after cutover" },
+        { "id": "d", "text": "In the same transaction as Expand" }
+      ],
+      "answer": ["a"],
+      "explanation": "Waiting 24-72 hours guarantees you will never need to roll back to a version that depends on the old column."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When is Blue-Green NOT a good fit?",
+      "options": [
+        { "id": "a", "text": "When you cannot afford 2x compute + 2x DB connections during deploy, or when you must limit initial blast radius to 1%" },
+        { "id": "b", "text": "When you need < 5-second rollback" },
+        { "id": "c", "text": "When you want offline smoke testing before routing live user traffic" },
+        { "id": "d", "text": "When v1 and v2 cannot coexist simultaneously" }
+      ],
+      "answer": ["a"],
+      "explanation": "Massive fleets unable to double capacity or workflows needing 1% exposure use Rolling or Canary instead."
+    }
+  ]
+}

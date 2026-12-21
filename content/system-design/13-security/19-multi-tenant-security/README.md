@@ -1,15 +1,31 @@
 # Multi-Tenant Security: Never Leak Data Between Tenants (Postgres RLS)
 
-> **Prerequisites:** [Lesson 18: 'Delete My Data' Across a Distributed System](../18-delete-my-data-across-a-distributed-system/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers building B2B SaaS platforms on shared databases, caches, and queues, and candidates asked "how do you guarantee Tenant A can never read Tenant B's data?"  
-> **Free PDF Notes:** [Download SD-M-019.pdf](https://backendroadmap.com/notes/system-design/SD-M-019.pdf)
+<!-- hero: hld -->
+**Track 13: Security · Lesson 19 of 20** · Prerequisites: [Lesson 18: 'Delete My Data' Across a Distributed System](../18-delete-my-data-across-a-distributed-system/README.md)
 
-> [!NOTE]
-> **In one line:** Application-level `WHERE tenant_id = ?` filters fail the moment a single developer forgets a clause, leaks a cache key, or misconfigures a connection pool. **Multi-tenant security** enforces **defense-in-depth** at the database layer using **Postgres Row-Level Security (RLS)**, scoped session variables, tenant-prefixed cache keys, and per-tenant encryption or isolation tiers.
+> [!sixty]
+> 1. **Application-level `WHERE tenant_id = ?` is not enough.** A single forgotten clause, missing `WITH CHECK`, or unprefixed Redis key causes a fatal cross-tenant leak.
+> 2. **Push isolation into Postgres with `ENABLE` + `FORCE ROW LEVEL SECURITY`.** Connect as a `NOSUPERUSER NOBYPASSRLS` role so even raw SQL bugs return zero cross-tenant rows.
+> 3. **Use `SET LOCAL` (never session `SET`) behind `PgBouncer`.** Always run `SELECT set_config('app.tenant_id', $1, true)` inside `BEGIN ... COMMIT` so tenant context never leaks across pooled transactions.
+> 4. **Lead every B-tree index with `tenant_id`.** Indexing `(tenant_id, created_at)` instead of `(created_at)` prevents RLS from scanning and discarding $9{,}999/10{,}000$ rows.
+> 5. **Isolate beyond Postgres and verify in CI.** Prefix Redis (`t:{tid}:`), S3 (`tenants/{tid}/`), Kafka headers, and Vector DB pre-filters—and check `pg_class` in CI for 100% RLS coverage.
 
 > [!TIP]
-> **The Golden Rule:** Never rely solely on application code to remember `WHERE tenant_id = ?`. Push tenant isolation into the database engine with **Postgres RLS (`FORCE ROW LEVEL SECURITY`)** and bind the tenant context inside a **transaction-scoped `SET LOCAL`**.
+> **Free PDF Notes:** [Download SD-M-019.pdf](/notes/system-design/SD-M-019.pdf)
+
+## Roadmap
+
+B2B SaaS platforms must guarantee that Tenant A can never read or mutate Tenant B's data across shared databases, connection pools, caches, and search indices.
+
+After this lecture you will be able to:
+- Compare **Silo**, **Bridge**, and **Pool + Postgres RLS** isolation models across cost, density, and migration complexity.
+- Configure Postgres RLS (`ENABLE` + `FORCE`, `WITH CHECK`, `security_invoker = true` views, and `NULLIF` context guards) safely behind `PgBouncer`.
+- Design composite indexes `(tenant_id, ...)` and per-tenant pool caps to prevent 10,000x I/O degradation and noisy-neighbor outages.
+- Enforce tenant isolation across Redis, S3, Kafka, and Vector DBs, plus tiered Silo+BYOK routing for enterprise tenants.
+- Automate 100% RLS coverage checks in CI (`pg_class`) and cross-tenant canary probes in production.
+
+> [!key]
+> Never rely solely on application-layer `WHERE tenant_id = ?` filters: enforce **Postgres Row-Level Security (`FORCE ROW LEVEL SECURITY`)** with transaction-scoped **`SET LOCAL`**, lead indexes with `tenant_id`, and namespace every cache, bucket, and queue by tenant.
 
 ---
 
@@ -83,6 +99,9 @@ Suppose a shared `events` table has $N = 100{,}000{,}000$ rows across $T = 10{,}
 - **Query with `(tenant_id, created_at)` index:** Postgres jumps straight to the tenant's $10{,}000$-row slice ($\approx 4$ B-tree page reads, **$< 1\text{ ms}$**).
 - **Query with `(created_at)` index only + RLS filter:** Postgres scans all tenants' recent rows and discards $9{,}999/10{,}000$ of them (**$10{,}000\times$ more I/O**, hundreds of ms).
 - **Per-tenant connection cap:** With $C = 100$ pool connections, capping any single tenant at $20\%$ ($20$ concurrent queries) ensures even a runaway tenant leaves $80$ connections for everyone else.
+
+> [!model]
+> **Why Leading `tenant_id` Indexes Matter for RLS:** Postgres RLS injects `tenant_id = current_setting('app.tenant_id')::uuid` as a filter. Without `tenant_id` as the leading column of your composite index, Postgres scans every tenant's recent rows and discards $99.99\%$ of them—turning a `< 1 ms` lookup into a `10,000x` I/O storm.
 
 ---
 
@@ -400,6 +419,9 @@ SQL
 
 ## 13. Common Mistakes to Avoid
 
+> [!pitfall]
+> **The Session-Level `SET` + `PgBouncer` Leak:** Running `SET app.tenant_id = 't_42'` at the session level in transaction-pooling mode (`PgBouncer`) leaves `t_42` pinned on that backend connection when it is handed to Tenant B's next transaction. Always use `SELECT set_config('app.tenant_id', $1, true)` inside `BEGIN ... COMMIT`.
+
 1. **Connecting as `postgres` superuser or table owner without `FORCE ROW LEVEL SECURITY`**, silently bypassing all RLS policies.
 2. **Using session-level `SET` instead of `SET LOCAL`** (`set_config(..., true)`) behind `PgBouncer`.
 3. **Forgetting `WITH CHECK` on the RLS policy**, allowing `INSERT`/`UPDATE` to write rows into another tenant.
@@ -525,25 +547,87 @@ Run a CI migration test against an ephemeral Postgres container that queries `pg
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How does Postgres RLS behave behind `PgBouncer` in transaction-pooling mode, and how do you avoid cross-tenant context leaks?**  
+> Never use session-level `SET app.tenant_id = ...`, because `PgBouncer` reuses the backend connection for another tenant's transaction. Always run `SELECT set_config('app.tenant_id', $1, true)` (transaction-local `SET LOCAL`) inside an explicit `BEGIN ... COMMIT` block so Postgres automatically resets the variable at transaction end.
+
+> [!interview]
+> **An enterprise customer demands physical DB isolation and their own KMS key (BYOK), while 10,000 SMBs share Pool+RLS. How do you design this?**  
+> Use a **tiered routing architecture**: route SMB tenants to the shared Pool+RLS cluster and route Enterprise tenants (via a cached tenant-routing directory) to dedicated Silo DB clusters encrypted with their BYOK KMS key—running the exact same application code and schema.
+
+> [!interview]
+> **How do you prevent cross-tenant leaks in a shared Vector DB / RAG pipeline for an AI SaaS?**  
+> Never post-filter top-$k$ vector results in application code (that leaks or returns fewer than $k$ results if top-$k$ hits belong to another tenant). Enforce **pre-filtering** metadata indexes (`tenant_id = X`) inside the vector engine, or isolate embeddings into per-tenant namespaces/collections.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Multi-Tenant Security Quiz](/practice/quizzes/sec-multi-tenant-security/).
+
+<details>
+<summary><strong>1. Why must you run `FORCE ROW LEVEL SECURITY` and connect as a `NOSUPERUSER NOBYPASSRLS` role?</strong></summary>
+
+By default in Postgres, table owners, superusers, and `BYPASSRLS` roles bypass RLS policies silently—meaning your app would read every tenant's rows without `FORCE` and a non-privileged role.
+</details>
+
+<details>
+<summary><strong>2. What happens if `app.tenant_id` is unset (`''`) and your RLS policy casts `current_setting('app.tenant_id', true)::uuid`?</strong></summary>
+
+Casting `''::uuid` throws a Postgres syntax error. Wrapping it in `NULLIF(current_setting('app.tenant_id', true), '')::uuid` cleanly evaluates to `NULL` and returns 0 rows (fail-closed) without crashing.
+</details>
+
+<details>
+<summary><strong>3. How do Postgres 15+ `VIEW`s interact with RLS?</strong></summary>
+
+By default, views execute with the *view owner's* permissions (which may bypass RLS). Create views with `WITH (security_invoker = true)` so RLS evaluates using the calling role and `app.tenant_id`.
+</details>
+
+<details>
+<summary><strong>4. Why should every composite B-tree index on a Pool+RLS table start with `tenant_id`?</strong></summary>
+
+Leading with `tenant_id` lets Postgres seek directly to that tenant's $N/T$ slice in $O(\log N + N/T)$ rather than scanning all $N$ rows across every tenant.
+</details>
+
+<details>
+<summary><strong>5. How do you verify in CI that no developer adds a new table without RLS?</strong></summary>
+
+Run a CI migration test against ephemeral Postgres that queries `pg_class` for all non-allowlisted tables and fails the build if `relrowsecurity` or `relforcerowsecurity` is `false`.
+</details>
+
+<details>
+<summary><strong>6. Why must RLS policies include `WITH CHECK` in addition to `USING`?</strong></summary>
+
+`USING` filters `SELECT`/`UPDATE`/`DELETE` visibility, whereas `WITH CHECK` validates `INSERT`/`UPDATE` writes so a buggy query cannot write a row into another tenant's ID.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    MULTI-TENANT SECURITY (POSTGRES RLS) — MASTER CHEAT SHEET                            |
-+---------------------------------------------------------------------------------------------------------+
-| 1. MODELS: Silo (DB/tenant) · Bridge (Schema/tenant, <5k) · Pool + RLS (shared tables, highest scale).  |
-+---------------------------------------------------------------------------------------------------------+
-| 2. POSTGRES RLS: ENABLE + FORCE ROW LEVEL SECURITY. App connects as NOSUPERUSER NOBYPASSRLS.            |
-+---------------------------------------------------------------------------------------------------------+
-| 3. PGBOUNCER SAFE: Always `SELECT set_config('app.tenant_id', $1, true)` inside `BEGIN ... COMMIT`.     |
-+---------------------------------------------------------------------------------------------------------+
-| 4. INDEXING: Lead every index with `tenant_id` so RLS scans O(N/T), not O(N).                           |
-+---------------------------------------------------------------------------------------------------------+
-| 5. BEYOND THE DB: Prefix Redis (`t:{tid}:`), S3 (`tenants/{tid}/`), Kafka headers, & Vector DB filters. |
-+---------------------------------------------------------------------------------------------------------+
-| 6. VERIFY: CI checks `pg_class` for 100% RLS coverage; prod canary probes Tenant A -> Tenant B = 404.   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Multi-Tenant Security (Postgres RLS) — Master Cheat Sheet
+> ### 1. Isolation Models
+> - **Silo:** Dedicated DB per tenant (highest isolation/cost, hard migrations).
+> - **Bridge:** Schema per tenant (catalog bloat `> 5k` schemas).
+> - **Pool + RLS:** Shared tables + engine-enforced row policies (highest scale, 1 schema).
+>
+> ### 2. Postgres RLS & `PgBouncer` Rules
+> - **RLS Setup:** `ENABLE` + `FORCE ROW LEVEL SECURITY` (`USING` + `WITH CHECK`); app connects as `NOSUPERUSER NOBYPASSRLS`.
+> - **Views (PG 15+):** `WITH (security_invoker = true)`.
+> - **PgBouncer Safe:** `SELECT set_config('app.tenant_id', $1, true)` inside `BEGIN ... COMMIT` (never session `SET`).
+> - **Indexing:** Lead every index with `tenant_id` (`(tenant_id, created_at)`).
+>
+> ### 3. Beyond the Database
+> - **Redis:** Prefix every key `t:{tenant_id}:`; throw if `tenant_id` is empty.
+> - **S3 / Kafka / Vector DB:** Prefix `tenants/{tid}/`, partition/header by `tenant_id`, and pre-filter vector queries.
+>
+> ### 4. Verification Checklist
+> - [ ] CI checks `pg_class` (`relrowsecurity` & `relforcerowsecurity`) on every migration
+> - [ ] Tenant ID derived strictly from verified JWT/session, never raw `X-Tenant-Id`
+> - [ ] Per-tenant connection pool cap (e.g., 20%) prevents noisy-neighbor starvation
+> - [ ] Prod canary probes Tenant A -> Tenant B and alerts SEV-1 on any `200 OK`
 
 ---
 
@@ -558,7 +642,7 @@ Run a CI migration test against an ephemeral Postgres container that queries `pg
 
 ## Free PDF Notes
 
-[SD-M-019.pdf](https://backendroadmap.com/notes/system-design/SD-M-019.pdf)
+[SD-M-019.pdf](/notes/system-design/SD-M-019.pdf)
 
 ---
 

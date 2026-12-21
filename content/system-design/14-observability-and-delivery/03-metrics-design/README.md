@@ -1,12 +1,31 @@
 # Metrics Design: Counters, Gauges, Histograms, RED/USE & Cardinality
 
-> **Prerequisites:** [Lesson 02: Structured Logging: JSON Logs, Levels, Context & What Never to Log](../02-structured-logging/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and SRE engineers instrumenting services and designing SLIs/SLOs, and candidates asked "how do you measure p99 latency across 50 pods without losing accuracy?"  
-> **Free PDF Notes:** [Download P5-SD-N-003.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-003.pdf)
+<!-- hero: hld -->
+**Track 14: Observability & Delivery · Lesson 3 of 18** · Prerequisites: [Lesson 02: Structured Logging: JSON Logs, Levels, Context & What Never to Log](../02-structured-logging/README.md)
 
-> [!NOTE]
-> **In one line:** Good **metrics design** pairs the right metric type (**Counter** for rates, **Gauge** for point-in-time state, **Histogram** for aggregatable latency distributions) with the right framework (**RED** for services, **USE** for infrastructure) while strictly bounding **label cardinality**.
+> [!sixty]
+> 1. **Never average pre-computed percentiles (`avg(p99)`) across pods.** Client-side `Summary` quantiles cannot be aggregated mathematically; always emit **Histograms** so the TSDB sums bucket counts first and interpolates true fleet-wide `p99`.
+> 2. **Pick the right primitive for the math.** Use a **Counter** for monotonically increasing totals (queried with `rate()`), a **Gauge** for point-in-time state (`queue_depth`), and a **Histogram** for latency or size distributions.
+> 3. **Pair RED for services with USE for infrastructure.** **RED** (Rate, Errors, Duration) measures user-facing pain; **USE** (Utilization, Saturation, Errors) pinpoints resource bottlenecks like CPU, pools, and queues.
+> 4. **Histograms multiply series cardinality.** A histogram with $B$ buckets generates $B + 3$ time series per label combination; keep histogram labels minimal and cluster buckets around your SLO threshold.
+> 5. **Standardize on SI base units.** Name metrics with `_seconds` and `_bytes` (not `_ms` or `_kb`), and always set `rate()` windows to at least $4\times$ your scrape interval.
+
+> [!TIP]
+> **Free PDF Notes:** [Download P5-SD-N-003.pdf](/notes/system-design/P5-SD-N-003.pdf)
+
+## Roadmap
+
+Choosing the wrong metric primitive—like exporting a `Summary` quantile or putting `status` and `pod` on a 20-bucket histogram—either makes your `p99` mathematically wrong or OOM-kills your TSDB.
+
+After this lecture you will be able to:
+- Choose between **Counters**, **Gauges**, **Histograms**, and **Summaries** based on aggregation semantics.
+- Instrument any microservice with the **RED** method and any backing resource with the **USE** method.
+- Compute fleet-wide quantiles from summed histogram buckets using linear interpolation ($\hat{q}_\phi$).
+- Budget histogram time-series cardinality as $(B + 3) \times \prod d_i$ and tune bucket boundaries around SLOs.
+- Handle counter resets and scrape-interval Nyquist constraints safely in `rate()` queries.
+
+> [!key]
+> Good **metrics design** pairs the right metric type (**Counter** for rates, **Gauge** for point-in-time state, **Histogram** for aggregatable latency distributions) with the right framework (**RED** for services, **USE** for infrastructure) while strictly bounding **label cardinality**.
 
 > [!TIP]
 > **The Golden Rule:** Never average pre-computed percentiles (`avg(p99)`) across pods—it is mathematically invalid. Always emit **Histograms** (or native exponential histograms) so the TSDB can sum bucket counts across pods and compute true fleet-wide `p95`/`p99`.
@@ -60,8 +79,14 @@ flowchart TD
 | **Histogram** | `sum()` buckets $\to$ `histogram_quantile()` | Yes | $B + 3$ series ($B$ buckets + `+Inf`, `_sum`, `_count`) |
 | **Summary** | Single-instance quantile only | **No** | $Q + 2$ series ($Q$ quantiles) |
 
+> [!model]
+> **RED vs. USE Mental Model:** **RED** (Rate, Errors, Duration) looks at the *request* from the caller's perspective ("are users hurting?"); **USE** (Utilization, Saturation, Errors) looks at the *resource* ("is the DB pool or CPU full?").
+
 > [!WARNING]
 > **Beware the Histogram Series Multiplier.** A histogram with 15 buckets (`le`) and 4 labels (`method`, `route`, `status`, `pod`) generates $18 \times C$ time series! With 2,000 label combinations, that is $36{,}000$ time series from *one* metric. Keep histogram labels minimal (e.g., `route`, `method`) and drop `pod` or `status` if not needed for latency slicing.
+
+> [!pitfall]
+> **Too-Short `rate()` Windows & Missed Spikes:** Setting `rate(http_requests_total[15s])` when `scrape_interval` is `15s` leaves only 1 sample in the window, causing `rate()` to return empty/NaN on a single missed scrape. Always use at least `4 × scrape_interval` (e.g., `[1m]` or `[5m]`).
 
 ---
 
@@ -558,23 +583,82 @@ Dividing before summing averages per-pod error ratios (giving equal weight to a 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is `avg(p99)` across 20 pods mathematically invalid, and how do you fix it?**  
+> Averages of quantiles ignore traffic volume and distribution shape—19 pods at 40 ms with 1,000 RPS and 1 pod at 2,000 ms with 50 RPS average to 138 ms, which is neither the fleet p99 nor weighted correctly. Instead, export **Histograms**, `sum by (le)` the bucket counts across all pods, and compute `histogram_quantile(0.99, ...)` on the merged distribution.
+
+> [!interview]
+> **When do you apply the RED method versus the USE method?**  
+> Apply **RED** (Rate, Errors, Duration) to request-driven services (APIs, gRPC handlers, consumers) to detect user-facing SLO degradation. Apply **USE** (Utilization, Saturation, Errors) to bounded resources (CPU, memory, disk I/O, DB connection pools, thread pools) to diagnose *why* latency or errors spiked.
+
+> [!interview]
+> **How many time series does a 12-bucket Prometheus Histogram create if it has 30 routes and 4 HTTP methods?**  
+> Each label combination creates `12` `le` buckets + `+Inf` + `_sum` + `_count` = `15` series. With `30 × 4 = 120` label combinations, that single metric produces `120 × 15 = 1,800` active time series.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Metrics Design Quiz](/practice/quizzes/obs-metrics-design/).
+
+<details>
+<summary><strong>1. Which Prometheus metric type is strictly monotonically increasing and resets to zero only on process restart?</strong></summary>
+
+A **Counter** (queried with `rate()` or `increase()`, which automatically handle counter resets).
+</details>
+
+<details>
+<summary><strong>2. Why should you never record per-request latency in milliseconds as a Gauge?</strong></summary>
+
+A Gauge only captures the last value observed at the moment of the scrape, silently missing latency spikes between scrape intervals and making percentile computation impossible.
+</details>
+
+<details>
+<summary><strong>3. What does `Saturation` mean in Brendan Gregg's USE method?</strong></summary>
+
+The degree to which work is queued or waiting because the resource cannot serve it immediately (e.g., runnable threads in CPU run queue, waiting DB pool requests, or disk I/O queue depth).
+</details>
+
+<details>
+<summary><strong>4. How many total time series does a Prometheus Histogram with $B$ explicit `le` buckets create per label set?</strong></summary>
+
+$B + 3$ series: $B$ explicit `le` buckets, plus `le="+Inf"`, `_sum`, and `_count`.
+</details>
+
+<details>
+<summary><strong>5. What is the advantage of Native / Exponential Histograms over classic fixed-bucket Histograms?</strong></summary>
+
+They use compact exponential bucket boundaries with no manual bucket tuning, store counts in a single series, and maintain bounded relative error across wide latency ranges.
+</details>
+
+<details>
+<summary><strong>6. Why should histogram bucket boundaries be clustered around your latency SLO?</strong></summary>
+
+`histogram_quantile()` linearly interpolates inside the matching bucket `[u_{i-1}, u_i]`; tighter buckets near your SLO (e.g., 200 ms, 250 ms, 300 ms) minimize interpolation error where alerting precision matters most.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    METRICS DESIGN — MASTER CHEAT SHEET                                                  |
-+---------------------------------------------------------------------------------------------------------+
-| 1. TYPES: Counter (rate/increase) | Gauge (point-in-time) | Histogram (aggregatable p95/p99).           |
-+---------------------------------------------------------------------------------------------------------+
-| 2. NEVER average Summary quantiles across pods. Always sum Histogram buckets first, then quantile.      |
-+---------------------------------------------------------------------------------------------------------+
-| 3. FRAMEWORKS: RED (Rate, Errors, Duration) for services | USE (Utilization, Saturation, Errors) infra. |
-+---------------------------------------------------------------------------------------------------------+
-| 4. CARDINALITY: Histogram series = (B + 3) * prod(label_domains). Cluster buckets around your SLO!      |
-+---------------------------------------------------------------------------------------------------------+
-| 5. UNITS & QUERIES: Use SI base units (_seconds, _bytes). rate() window >= 4x scrape interval.          |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Metrics Design — Master Cheat Sheet
+> ### 1. Metric Primitives
+> - **Counter:** Monotonic cumulative total — query with `rate()` / `increase()`.
+> - **Gauge:** Point-in-time snapshot (`active_conns`, `queue_depth`) — query with `avg()`, `max()`, `sum()`.
+> - **Histogram:** Cumulative `le` buckets + `_sum` + `_count` — aggregatable across pods via `sum by (le)`.
+> - **Summary:** Client-side quantiles — **never** average across pods.
+>
+> ### 2. Frameworks
+> - **RED (Services):** **R**ate (req/s) · **E**rrors (5xx/s) · **D**uration (p95/p99).
+> - **USE (Infra):** **U**tilization (% busy) · **S**aturation (queued work) · **E**rrors (timeouts/drops).
+>
+> ### 3. Cardinality & Design Checklist
+> - [ ] Compute histogram series as $(B + 3) \times \prod d_i$ before adding labels
+> - [ ] Cluster `le` buckets tightly around your latency SLO target
+> - [ ] Use SI base units (`_seconds`, `_bytes`) and `_total` suffix on counters
+> - [ ] Set `rate()` range window $\ge 4\times$ `scrape_interval`
 
 ---
 
@@ -589,7 +673,7 @@ Dividing before summing averages per-pod error ratios (giving equal weight to a 
 
 ## Free PDF Notes
 
-[P5-SD-N-003.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-003.pdf)
+[P5-SD-N-003.pdf](/notes/system-design/P5-SD-N-003.pdf)
 
 ---
 

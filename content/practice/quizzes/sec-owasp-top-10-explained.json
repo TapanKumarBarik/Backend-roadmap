@@ -1,0 +1,213 @@
+{
+  "title": "OWASP Top 10: Access Control, Injection & SSRF",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/13-security/12-owasp-top-10-explained/README.md",
+  "description": "Defending against OWASP Top 10 risks at the architectural layer: deny-by-default authorization (A01), parameterized SQL & allowlists (A03), SSRF dial-time checks (A10), and CORS/CI guardrails.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which vulnerability holds the #1 spot in the OWASP Top 10 (2021) because 94% of tested apps exhibited it?",
+      "options": [
+        { "id": "a", "text": "A01: Broken Access Control" },
+        { "id": "b", "text": "A10: Server-Side Request Forgery (SSRF)" },
+        { "id": "c", "text": "A06: Vulnerable and Outdated Components" },
+        { "id": "d", "text": "A09: Security Logging and Monitoring Failures" }
+      ],
+      "answer": ["a"],
+      "explanation": "Broken Access Control (A01) moved to #1 in 2021 because missing ownership and role checks are widespread and hard for automated scanners to detect."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Across 200 endpoints, if each handler has a 2% chance of forgetting an ownership check, what is the probability of at least one A01 flaw?",
+      "options": [
+        { "id": "a", "text": "About 98.24% (1 - 0.98^200)" },
+        { "id": "b", "text": "2.00%" },
+        { "id": "c", "text": "0.02%" },
+        { "id": "d", "text": "20.0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Independent per-handler error probabilities compound rapidly: 1 - (0.98)^200 = 98.24%, which is why centralized deny-by-default middleware is mandatory."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does sanitizing SQL input with `replace(\"'\", \"\")` fail to prevent SQL injection (A03)?",
+      "options": [
+        { "id": "a", "text": "Numeric parameters (`1 OR 1=1`), encoding tricks, and alternative syntax require no single quotes" },
+        { "id": "b", "text": "PostgreSQL ignores single quotes in string literals" },
+        { "id": "c", "text": "Regexes are slower than prepared statements" },
+        { "id": "d", "text": "SQL injection only happens in `DELETE` statements" }
+      ],
+      "answer": ["a"],
+      "explanation": "Blacklists are brittle; parameterized queries (bind parameters) separate SQL syntax from data values at the protocol/driver level."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Parameterized queries bind values, not SQL identifiers. How do you safely support dynamic `ORDER BY` sorting?",
+      "options": [
+        { "id": "a", "text": "Map the query parameter through a strict server-side allowlist dictionary of column names and directions" },
+        { "id": "b", "text": "Strip spaces and semicolons from the sort parameter" },
+        { "id": "c", "text": "Wrap the column name in single quotes" },
+        { "id": "d", "text": "Rely on a WAF regex to block SQL keywords" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only server-controlled allowlist mapping guarantees an untrusted `sort` parameter cannot inject arbitrary SQL expressions into `ORDER BY`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you prevent OS command injection when invoking an external CLI tool like `convert`?",
+      "options": [
+        { "id": "a", "text": "Use `execFile` / `exec.Command` with an explicit argument array and no shell" },
+        { "id": "b", "text": "Escape `;` and `|` characters before calling `/bin/sh -c`" },
+        { "id": "c", "text": "Run the web server as `root` so permissions are uniform" },
+        { "id": "d", "text": "Base64-encode the shell string" }
+      ],
+      "answer": ["a"],
+      "explanation": "Passing an argument array directly to `execve` (`execFile`) bypasses the shell interpreter entirely so metacharacters are treated as literal arguments."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does checking `!url.includes(\"169.254.169.254\")` fail to stop SSRF (A10)?",
+      "options": [
+        { "id": "a", "text": "Attackers bypass string checks via DNS rebinding, hex/decimal IPs, IPv6, or HTTP 302 redirects" },
+        { "id": "b", "text": "URLs cannot contain IP addresses" },
+        { "id": "c", "text": "AWS metadata lives on port 22" },
+        { "id": "d", "text": "DNS always resolves `169.254.169.254` to `localhost`" }
+      ],
+      "answer": ["a"],
+      "explanation": "SSRF validation must happen after DNS resolution inside a custom `DialContext` (blocking RFC1918, loopback, and link-local IPs) with redirects disabled."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does AWS IMDSv2 protect cloud workloads against SSRF?",
+      "options": [
+        { "id": "a", "text": "It requires a `PUT` request with a TTL header to obtain a session token before metadata `GET` calls succeed" },
+        { "id": "b", "text": "It blocks all outbound HTTPS traffic from EC2 instances" },
+        { "id": "c", "text": "It encrypts IAM keys with the user's Argon2id password" },
+        { "id": "d", "text": "It disables IAM roles on Kubernetes pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "Simple GET-based SSRF and open proxies cannot perform the `PUT` token handshake or pass custom headers, blocking metadata credential theft."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is dynamically reflecting the request's `Origin` header in `Access-Control-Allow-Origin` worse than `*`?",
+      "options": [
+        { "id": "a", "text": "Combined with `Access-Control-Allow-Credentials: true`, it lets any malicious site read authenticated responses" },
+        { "id": "b", "text": "It causes browsers to block same-origin requests" },
+        { "id": "c", "text": "It disables TLS 1.3 encryption" },
+        { "id": "d", "text": "It triggers SQL injection in the API Gateway" }
+      ],
+      "answer": ["a"],
+      "explanation": "Browsers forbid `*` with credentials, so reflecting arbitrary `Origin` values bypasses that safeguard and exposes private data cross-origin."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which OWASP Top 10 category covers returning raw database stack traces in production `500` responses?",
+      "options": [
+        { "id": "a", "text": "A05: Security Misconfiguration" },
+        { "id": "b", "text": "A10: SSRF" },
+        { "id": "c", "text": "A02: Cryptographic Failures" },
+        { "id": "d", "text": "A07: Identification and Authentication Failures" }
+      ],
+      "answer": ["a"],
+      "explanation": "Verbose error pages, default credentials, and open cloud storage buckets fall under A05: Security Misconfiguration."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does Defense-in-Depth achieve when combining Gateway auth, Service policy, and DB Row-Level Security (each with p=0.01 failure)?",
+      "options": [
+        { "id": "a", "text": "Combined breach probability drops to 0.01^3 = 10^-6 because all three layers must fail together" },
+        { "id": "b", "text": "Combined breach probability increases to 3%" },
+        { "id": "c", "text": "It eliminates the need for TLS" },
+        { "id": "d", "text": "It guarantees zero database latency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Independent enforcement layers multiply failure probabilities, preventing a single bug in one layer from causing a data breach."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "A Web Application Firewall (WAF) eliminates the need for parameterized queries in application code.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "WAFs can be bypassed with encoding or parser-differential tricks; parameterized queries fix injection structurally at the database driver."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In the 2019 Capital One breach, an SSRF vulnerability allowed an attacker to query EC2 instance metadata and steal IAM role credentials.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "SSRF combined with overly permissive IAM roles (violating Least Privilege) allowed access to 169.254.169.254 and S3 buckets."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What should trigger an immediate production alert as a potential active SQL injection probe?",
+      "options": [
+        { "id": "a", "text": "Any SQL syntax error (`42601`) appearing in production logs" },
+        { "id": "b", "text": "A `404 Not Found` on `/favicon.ico`" },
+        { "id": "c", "text": "A `304 Not Modified` cache hit" },
+        { "id": "d", "text": "A `201 Created` response on signup" }
+      ],
+      "answer": ["a"],
+      "explanation": "Parameterized queries should never produce malformed SQL syntax from user input; SQL syntax errors in prod indicate unparameterized queries."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which pair of controls best mitigates Cross-Site Scripting (XSS, A03)?",
+      "options": [
+        { "id": "a", "text": "Context-aware output encoding plus a strict Content-Security-Policy (CSP)" },
+        { "id": "b", "text": "Replacing `SELECT *` with `SELECT id`" },
+        { "id": "c", "text": "Disabling HTTP/2 on the load balancer" },
+        { "id": "d", "text": "Using MD5 for session cookies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Auto-escaping/context-aware encoding prevents script injection in HTML/JS contexts, while strict CSP blocks inline scripts as defense-in-depth."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which OWASP category addresses vulnerable third-party libraries and outdated container base images?",
+      "options": [
+        { "id": "a", "text": "A06: Vulnerable and Outdated Components" },
+        { "id": "b", "text": "A01: Broken Access Control" },
+        { "id": "c", "text": "A04: Insecure Design" },
+        { "id": "d", "text": "A08: Software and Data Integrity Failures" }
+      ],
+      "answer": ["a"],
+      "explanation": "A06 covers unpatched libraries, frameworks, and OS packages—mitigated with lockfiles, SBOMs, and CI vulnerability scanners like Trivy."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does an insecure `Object.assign(user, req.body)` or ORM auto-bind bridge A01 and A04?",
+      "options": [
+        { "id": "a", "text": "Attackers can pass `{\"role\": \"admin\"}` to escalate privileges unless inputs are bound to explicit allowlisted DTOs" },
+        { "id": "b", "text": "It forces PostgreSQL to drop indexes" },
+        { "id": "c", "text": "It disables Argon2id salting" },
+        { "id": "d", "text": "It triggers an SSRF call to IMDSv2" }
+      ],
+      "answer": ["a"],
+      "explanation": "Auto-binding raw request JSON to internal DB models enables Mass Assignment privilege escalation; always bind to explicit input DTOs."
+    }
+  ]
+}

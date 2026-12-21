@@ -1,12 +1,31 @@
 # Feature Flags: Kill Switches, Targeting and Flag Debt
 
-> **Prerequisites:** [Lesson 17: Canary Deployments](../17-canary-deployments/README.md).  
-> **Estimated Reading Time:** 23–27 minutes  
-> **Target Audience:** Backend and product engineers decoupling deployment from release, building instant kill switches, and managing flag lifecycle debt.  
-> **Free PDF Notes:** [Download P5-SD-N-018.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-018.pdf)
+<!-- hero: hld -->
+**Track 14: Observability & Delivery · Lesson 18 of 18** · Prerequisites: [Lesson 17: Canary Deployments](../17-canary-deployments/README.md)
 
-> [!NOTE]
-> **In one line:** Feature flags **decouple code deployment from feature release** by wrapping code paths in runtime-evaluated conditionals—giving you **sub-second kill switches**, **targeted rollouts** (staff $\rightarrow$ beta $\rightarrow$ 10% $\rightarrow$ 100%), and **A/B experiments**, at the cost of **combinatorial testing complexity and flag debt** if flags aren't retired.
+> [!sixty]
+> 1. **Decouple code deployment from feature release.** Merge dark code behind a flag, ship via normal CI/CD, and roll out (`staff -> beta -> 10% -> 100%`) or kill in `< 2 s` without redeploying.
+> 2. **Evaluate flags locally in memory, never over HTTP per request.** Stream rulesets via SSE/polling to an in-process SDK (`5–50 µs` eval) with hardcoded safe defaults so control-plane outages never take down your app.
+> 3. **Salt deterministic bucketing with `flag_key`.** Hash `FNV1a(flag_key + ":" + user_id) % 10000` so the same 5% of users aren't hit by every beta bug across all flags.
+> 4. **Tame flag debt before $2^N$ states overwhelm testing.** Require an `owner`, `type`, safe fallback, and `expires_at` on every flag—and **never** reuse a retired flag key (Knight Capital's \$440M lesson).
+> 5. **Snapshot flags per request and tag OTel spans.** Evaluate/snapshot flag context at the request boundary so mid-request toggles can't split-brain execution, and log variants on traces for instant debugging.
+
+> [!TIP]
+> **Free PDF Notes:** [Download P5-SD-N-018.pdf](/notes/system-design/P5-SD-N-018.pdf)
+
+## Roadmap
+
+Feature flags turn risky big-bang releases into sub-second kill switches and targeted rollouts—provided you govern their lifecycle and evaluation latency.
+
+After this lecture you will be able to:
+- Classify flags into Release, Experiment (A/B), Ops Kill Switch, and Entitlement lifecycles.
+- Architect a streaming in-memory flag SDK (`< 0.05 ms` evaluation) resilient to control-plane outages.
+- Implement salted deterministic bucketing (`flag_key + ":" + user_id`) to eliminate correlation bias.
+- Prevent mid-request split-brain evaluation and client-side targeting-rule data leaks.
+- Enforce flag-debt hygiene so stale flags never cause Knight Capital-style catastrophes.
+
+> [!key]
+> Feature flags **decouple code deployment from feature release** by wrapping code paths in runtime-evaluated conditionals—giving you **sub-second kill switches**, **targeted rollouts** (staff $\rightarrow$ beta $\rightarrow$ 10% $\rightarrow$ 100%), and **A/B experiments**, at the cost of **combinatorial testing complexity and flag debt** if flags aren't retired.
 
 > [!TIP]
 > **The Golden Rule:** Every feature flag must have an **owner, a type, a safe fallback default, and an expiration date** at creation time. Treat temporary release flags like perishable food—if you don't clean them up, they rot your codebase.
@@ -55,6 +74,9 @@ Production feature flag SDKs **never** make a synchronous HTTP call per request 
 | **Experiment (A/B)** | 2–8 weeks | Product / Data | Delete winner/loser after analysis |
 | **Ops Kill Switch** | Permanent | SRE / Platform | Keep tested in GameDays |
 | **Entitlement** | Permanent | Billing / Auth | Move to dedicated entitlement service |
+
+> [!model]
+> **Push Control Plane, Local Data Plane:** Separate flag distribution from flag evaluation—the control plane streams rule updates asynchronously over SSE, while every request evaluates against an atomic in-memory snapshot in microseconds with zero network coupling.
 
 > [!WARNING]
 > **The Combinatorial Explosion Trap:** $N$ independent boolean flags create $2^N$ possible code paths! With just 10 active flags in one service, there are $1{,}024$ combinations—you can never test them all. Keep release flags short-lived, avoid nesting flags inside flags, and test both `all-false` and `all-true` in CI.
@@ -110,6 +132,9 @@ A product page calls `RecommendationsService` ($p_{99} = 40\text{ ms}$). During 
 | **Stale flag reactivation** | Old dead flag flipped on by mistake | Knight Capital-style catastrophic execution |
 | **Non-monotonic state** | Flag toggled mid-request or mid-session | User sees mixed old/new UI or broken state |
 | **Missing safe default** | SDK fails to load; flag defaults to `true` | Unfinished feature exposed to 100% of users |
+
+> [!pitfall]
+> **Never Reuse Retired Flag Keys:** Knight Capital lost **\$440 million in 45 minutes** in 2012 after reusing an 8-year-old retired flag (`Power Peg`) during a partial deploy, triggering dead legacy trading code on one un-updated server. Retire flag keys permanently and delete dead flag branches immediately after rollout.
 
 ---
 
@@ -493,25 +518,81 @@ Never ship the entire server-side targeting ruleset (which may contain customer 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What happens if a feature flag flips from `false` to `true` halfway through a multi-step checkout request?**  
+> Step 1 could execute the old path and Step 2 the new path, causing corrupted state. Fix by evaluating or snapshotting the request's flag context once at the request entry boundary and passing that immutable context down.
+
+> [!interview]
+> **How do Feature Flags complement Canary Deployments—when do you use each?**  
+> Use **Canary deployments** to validate *infrastructure, runtime, memory, and binary-wide* safety of a new container (`v2`). Use **Feature flags** to control *business/product features* inside that binary, target specific user cohorts, and provide `< 2 s` kill switches long after deployment completes.
+
+> [!interview]
+> **How do you expose feature flags to browser or mobile clients without leaking unreleased features or customer emails?**  
+> Never ship the raw server-side targeting ruleset to the client. Have a BFF/edge endpoint evaluate *only* the flags relevant to the authenticated user and return a flat `{flagKey: boolean}` map.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Feature Flags Quiz](/practice/quizzes/obs-feature-flags/).
+
+<details>
+<summary><strong>1. Why should a feature flag SDK evaluate rules in local memory instead of making an HTTP call per request?</strong></summary>
+
+Local evaluation takes 5–50 microseconds and keeps your app running during flag control-plane outages, whereas per-request HTTP calls add ~5 ms per flag and couple availability to the flag service.
+</details>
+
+<details>
+<summary><strong>2. Why must percentage bucketing hash `flag_key + ":" + user_id` rather than `user_id` alone?</strong></summary>
+
+Salting with `flag_key` prevents correlation bias—without it, the same 5% of `user_id`s would fall into bucket `0–499` for *every* beta feature and suffer every bug.
+</details>
+
+<details>
+<summary><strong>3. How many distinct code-path combinations exist for 10 independent boolean flags in one service?</strong></summary>
+
+$2^{10} = 1{,}024$ combinations (and $2^{15} = 32{,}768$ at 15 flags), which is why release flags must be short-lived and never nested.
+</details>
+
+<details>
+<summary><strong>4. What are the 4 main types of feature flags and their lifespans?</strong></summary>
+
+Release Toggles (1–4 weeks), Experiment/A/B Flags (2–8 weeks), Ops Kill Switches (permanent), and Entitlements (permanent).
+</details>
+
+<details>
+<summary><strong>5. How do you debug a production bug that only triggers under a specific combination of 3 flags?</strong></summary>
+
+Attach evaluated flag keys and variants as structured attributes on OpenTelemetry spans and error logs (`flags.new_checkout=true`) so you can filter errors by flag state immediately.
+</details>
+
+<details>
+<summary><strong>6. When should you NEVER use feature flags?</strong></summary>
+
+For database schema migrations (use Expand-and-Contract), secrets/credentials, or large multi-tenant configuration tables.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                          FEATURE FLAGS — MASTER CHEAT SHEET                                             |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CORE IDEA: Deploy != Release. Ship dark code behind flags; toggle in <2s without redeploying.        |
-+---------------------------------------------------------------------------------------------------------+
-| 2. LOCAL EVAL: Stream ruleset via SSE to in-memory SDK (<0.05 ms). NEVER make per-request HTTP calls.   |
-+---------------------------------------------------------------------------------------------------------+
-| 3. SALTED BUCKETING: hash(flag_key + ":" + user_id) % 10000. Prevents same users getting all beta bugs. |
-+---------------------------------------------------------------------------------------------------------+
-| 4. TYPES: Release (delete in 2-4w) · Experiment (2-8w) · Ops Kill Switch (perm) · Entitlement (perm).   |
-+---------------------------------------------------------------------------------------------------------+
-| 5. FLAG DEBT: N flags = 2^N states. Enforce owner + expiry + auto-cleanup; never reuse retired keys!    |
-+---------------------------------------------------------------------------------------------------------+
-| 6. OBSERVABILITY: Tag OTel traces/logs with active flag variants + snapshot flags at request boundary.  |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Feature Flags — Master Cheat Sheet
+> ### 1. Architecture & Bucketing
+> - **Decouple:** Deploy != Release. Ship dark code behind flags; toggle in `< 2 s` without redeploying.
+> - **Local Eval:** Stream ruleset via SSE to in-memory SDK (`< 0.05 ms`). Never make per-request HTTP calls!
+> - **Salted Hash:** `FNV1a(flag_key + ":" + user_id) % 10000` (prevents correlation bias across flags).
+>
+> ### 2. Lifecycle & Complexity
+> - **Types:** Release (`1–4w`) · Experiment (`2–8w`) · Ops Kill Switch (perm) · Entitlement (perm).
+> - **Flag Debt:** $N$ flags = $2^N$ states. Enforce `owner` + `expires_at` + auto-cleanup; never reuse retired keys!
+>
+> ### 3. Feature Flag Checklist
+> - [ ] Require explicit hardcoded safe fallback (`false`) on every flag call
+> - [ ] Snapshot flag context at request entry so mid-request toggles can't split-brain
+> - [ ] Tag OTel traces and error logs with active `flag_key=variant` attributes
+> - [ ] Auto-file cleanup PRs for release flags at 100% for `> 14 days`
 
 ---
 
@@ -525,7 +606,7 @@ Never ship the entire server-side targeting ruleset (which may contain customer 
 
 ## Free PDF Notes
 
-[P5-SD-N-018.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-018.pdf)
+[P5-SD-N-018.pdf](/notes/system-design/P5-SD-N-018.pdf)
 
 ---
 

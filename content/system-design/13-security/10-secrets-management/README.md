@@ -1,12 +1,30 @@
 # Secrets Management: Vault, Dynamic Secrets & Rotation (Never in Git)
 
-> **Prerequisites:** [Lesson 09: Envelope Encryption Explained](../09-envelope-encryption-explained/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend, DevOps, and platform engineers eliminating hardcoded credentials, and candidates asked "how do you manage database passwords and API keys safely at scale?"  
-> **Free PDF Notes:** [Download SD-M-010.pdf](https://backendroadmap.com/notes/system-design/SD-M-010.pdf)
+<!-- hero: hld -->
+**Track 13: Security · Lesson 10 of 20** · Prerequisites: [Envelope Encryption Explained](../09-envelope-encryption-explained/README.md) · 24–28 min read
 
-> [!NOTE]
-> **In one line:** Secrets in Git, `.env` files, or plain environment variables leak permanently and cannot be rotated without outages. A centralized **Secrets Manager (HashiCorp Vault / AWS Secrets Manager)** encrypts secrets at rest, enforces fine-grained IAM/audit logs, and issues **Dynamic Secrets**—ephemeral per-pod database credentials with short TTLs that auto-renew and self-revoke.
+> [!sixty]
+> 1. **Never store secrets in Git, `.env` files, or unencrypted K8s Base64.** Automated bots exploit public Git leaks in `< 60 s`, and Base64 is encoding, not encryption.
+> 2. **Solve Secret Zero with platform attestation.** Pods authenticate to Vault/Secrets Manager using Kubernetes ServiceAccount JWTs or AWS IAM/IRSA—never a static `VAULT_TOKEN` on disk.
+> 3. **Use Dynamic Secrets for databases (`1–24 h` leases).** Vault creates an ephemeral per-pod DB role (`v-pod1-9f2a`), renews at `2/3 TTL`, and runs `DROP ROLE` on expiry—giving per-pod attribution and bounded blast radius.
+> 4. **Keep `DB_Pool_MaxLifetime < 0.75 * Lease_TTL` and avoid tiny TTLs.** Too-short TTLs (`60 s`) cause `CREATE ROLE` catalog lock contention; too-long pool lifetimes cause `role does not exist` 500 storms on expiry.
+> 5. **Rotate static third-party keys with Dual-User Rotation (`svc_a` / `svc_b`).** Never overwrite a shared DB password in-place; overlap validity (`T_overlap > T_cache_ttl + T_drain`) so old pools drain with zero downtime.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-M-010.pdf](/notes/system-design/SD-M-010.pdf)
+
+## Roadmap
+
+Hardcoded credentials and shared static database passwords turn a single pod compromise or Git push into a platform-wide breach.
+
+After this lecture you will be able to:
+- Eliminate "Secret Zero" using Kubernetes ServiceAccount JWTs, AWS IAM/IRSA, and KMS Auto-Unseal.
+- Design HashiCorp Vault Dynamic Secrets with `1–24 h` leases, `2/3 TTL` renewal, and safe DB connection-pool lifetimes.
+- Implement zero-downtime Dual-User Rotation (`svc_a` / `svc_b`) for static RDS/API credentials.
+- Explain Shamir's Secret Sharing $(k, n)$ threshold and size lease renewal traffic ($\lambda_{\text{renew}}$) to avoid DB catalog bloat.
+
+> [!key]
+> Modern **secrets management** eliminates Git/`.env` sprawl by combining **workload identity** (IAM/K8s JWT) with **Vault Dynamic Secrets** (`1–24 h` per-pod DB leases) and **Dual-User Rotation** for static keys—backed by KMS Auto-Unseal and immutable audit logs.
 
 > [!TIP]
 > **The Golden Rule:** Treat every static secret as already half-compromised. Prefer **workload identity** (IAM/SPIFFE, zero secret) first, **Dynamic Secrets** (ephemeral DB/cloud creds with leases) second, and **dual-user staggered rotation** for third-party API keys. Never commit a secret to Git—even a deleted commit lives forever in Git history.
@@ -72,6 +90,12 @@ In the **Dynamic Secrets** workflow:
 
 > [!WARNING]
 > **The #1 Trap: Rotating a static database password in-place while apps hold old credentials.** If a rotation lambda simply executes `ALTER USER app_user WITH PASSWORD 'new'`, every running pod's connection pool immediately fails new connections with `28P01: password authentication failed` until restarted! Always use **Dual-User Rotation** (two alternating users `app_a` / `app_b`) or **Dynamic Secrets** so old connections drain gracefully.
+
+> [!model]
+> **Think of Dynamic Secrets like issuing a 1-hour hotel keycard to each guest instead of giving 80 guests copies of the master brass key.** If one guest loses their keycard, you know exactly whose card it was and it stops working at checkout.
+
+> [!pitfall]
+> **Connection Pool Desync (`MaxConnLifetime > Lease_TTL`):** If Vault gives a pod a `1 h` dynamic Postgres role and the Go/Java DB pool caches connections for `2 h` without re-fetching credentials, Vault runs `DROP ROLE` at `1 h` and the app crashes with a sudden `role does not exist` 500 storm. Always set `DB_Pool_MaxLifetime < 0.75 * Lease_TTL`.
 
 ---
 
@@ -601,22 +625,83 @@ Replace passwords with **short-lived cryptographic workload identity**: use **AW
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do Vault Dynamic Secrets work for PostgreSQL, and how do you avoid breaking connection pools?**  
+> A pod authenticates to Vault via its K8s ServiceAccount JWT or AWS IAM role, and Vault executes `CREATE ROLE ... VALID UNTIL` to return ephemeral per-pod credentials with a 1–24h lease. The pod renews at `2/3 TTL`, sets `DB_Pool_MaxLifetime < 0.75 * Lease_TTL`, and hooks credential re-fetch into `BeforeConnect` so new connections pick up fresh roles seamlessly.
+
+> [!interview]
+> **How do you rotate a static database or third-party API credential with zero downtime?**  
+> Use **Dual-User Rotation** (`svc_a` and `svc_b`): while `svc_a` serves live traffic, rotate `svc_b`'s password, test login, flip `AWSCURRENT` to `svc_b`, and wait `T_overlap > T_cache_ttl + T_drain` before revoking `svc_a`. Never overwrite a single shared password in-place.
+
+> [!interview]
+> **What is Vault's Seal/Unseal mechanism, and why use Cloud KMS Auto-Unseal in production?**  
+> Vault stores its encryption master key encrypted on disk and starts **sealed** (unable to decrypt secrets) until unsealed. Manual unsealing requires $k$ of $n$ Shamir key shares; Cloud KMS Auto-Unseal lets Vault automatically decrypt its root key via HSM on restart so autoscaling or node reboots don't cause an outage.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Secrets Management Quiz](/practice/quizzes/sec-secrets-management/).
+
+<details>
+<summary><strong>1. Why is storing credentials in default Kubernetes `Secrets` (Base64) insufficient on its own?</strong></summary>
+
+Base64 is trivial encoding (`base64 -d`), not encryption; without `etcd` KMS envelope encryption at rest and strict RBAC, anyone with `etcd` or secret read access gets plaintext credentials.
+</details>
+
+<details>
+<summary><strong>2. Why shouldn't you set a dynamic Postgres lease TTL to 30–60 seconds across 5,000 pods?</strong></summary>
+
+It generates ~83+ `CREATE ROLE` / `DROP ROLE` DDL statements per second, bloating `pg_authid` and causing PostgreSQL catalog lock contention. Keep DB lease TTLs between `1–24 h`.
+</details>
+
+<details>
+<summary><strong>3. What must `T_overlap` satisfy during Dual-User Rotation (`svc_a` / `svc_b`)?</strong></summary>
+
+$T_{\text{overlap}} > T_{\text{cache\_ttl}} + T_{\text{drain}}$, so every app pod refreshes its secret cache and drains old pooled connections before the old credential is revoked.
+</details>
+
+<details>
+<summary><strong>4. In Shamir's Secret Sharing with $(k=3, n=5)$, how much information do $2$ shares reveal about the root key?</strong></summary>
+
+**Zero information** (information-theoretic security over a finite field of degree $k - 1$).
+</details>
+
+<details>
+<summary><strong>5. If 3,000 pods each hold 2 dynamic leases with `TTL = 3,600 s` renewed at `2/3 TTL` (`2,400 s`), what is the renewal QPS?</strong></summary>
+
+`(3,000 * 2) / 2,400 = 2.5 renewals/sec`.
+</details>
+
+<details>
+<summary><strong>6. What is the cleanest way to eliminate database passwords altogether on AWS/GCP?</strong></summary>
+
+Use short-lived cryptographic workload identity such as **AWS IRSA + RDS IAM Authentication** (or SPIFFE/mTLS), removing static passwords entirely.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    SECRETS MANAGEMENT (VAULT, DYNAMIC SECRETS & ROTATION) — CHEAT SHEET                 |
-+---------------------------------------------------------------------------------------------------------+
-| 1. NEVER IN GIT / .ENV / K8S BASE64: Scan with gitleaks/trufflehog; revoke immediately on any leak.     |
-| 2. SOLVE SECRET ZERO: Auth to Vault via K8s ServiceAccount JWT or AWS IAM STS (no static VAULT_TOKEN).  |
-+---------------------------------------------------------------------------------------------------------+
-| 3. DYNAMIC SECRETS: Ephemeral per-pod DB roles with Lease TTL (1-24h).                                  |
-|    Renew at 2/3 TTL + jitter; set DB MaxConnLifetime < 0.75 * Lease_TTL; re-fetch at max_ttl.           |
-+---------------------------------------------------------------------------------------------------------+
-| 4. STATIC KEY ROTATION: Use Dual-User (svc_a / svc_b) staggered rotation so old pools drain cleanly.    |
-| 5. VAULT OPS: Enable Cloud KMS Auto-Unseal + Raft HA + Audit Logs; inject secrets via tmpfs/RAM only.   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Secrets Management (Vault, Dynamic Secrets & Rotation) — Master Cheat Sheet
+> ### 1. Core Hierarchy
+> - **Best:** Zero-secret workload identity (AWS IRSA + RDS IAM, SPIFFE/mTLS).
+> - **Second:** **Dynamic Secrets** (Vault ephemeral per-pod DB roles, `1–24 h` lease TTL).
+> - **Third:** **Dual-User Rotation** (`svc_a` / `svc_b`) for static third-party/RDS credentials.
+> - **Never:** Secrets in Git, `.env`, CI logs, or unencrypted K8s Base64.
+>
+> ### 2. Lease Math & Rotation
+> - **Renewal Load:** $\lambda_{\text{renew}} = \frac{N \cdot K}{\alpha \cdot T_{\text{TTL}}}$ (renew at `2/3 TTL` + jitter).
+> - **Pool Sync:** Set `DB_Pool_MaxLifetime < 0.75 * Lease_TTL` and re-fetch at `max_ttl`.
+> - **Overlap Window:** $T_{\text{overlap}} > T_{\text{cache\_ttl}} + T_{\text{drain}}$ before revoking old user.
+>
+> ### 3. Production Checklist
+> - [ ] Authenticate to Vault via K8s ServiceAccount JWT or AWS IAM STS (no static `VAULT_TOKEN`)
+> - [ ] Enable Cloud KMS Auto-Unseal + Raft HA + immutable audit logs
+> - [ ] Inject secrets via `tmpfs`/RAM only; scan PRs/commits with `gitleaks`/`trufflehog`
+> - [ ] Revoke any leaked secret immediately (even from unmerged PRs)
 
 ---
 
@@ -631,7 +716,7 @@ Replace passwords with **short-lived cryptographic workload identity**: use **AW
 
 ## Free PDF Notes
 
-[SD-M-010.pdf](https://backendroadmap.com/notes/system-design/SD-M-010.pdf)
+[SD-M-010.pdf](/notes/system-design/SD-M-010.pdf)
 
 ---
 

@@ -1,12 +1,31 @@
 # Authentication vs Authorization: Who You Are vs What You Can Do
 
-> **Prerequisites:** [Lesson 20: Configuration Management](../../12-architecture-patterns/20-configuration-management/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers designing API gateways and service boundaries, and candidates asked "where do authentication and authorization live, and how do they fail?"  
-> **Free PDF Notes:** [Download SD-M-001.pdf](https://backendroadmap.com/notes/system-design/SD-M-001.pdf)
+<!-- hero: hld -->
+**Track 13: Security · Lesson 1 of 20** · Prerequisites: [Configuration Management](../../12-architecture-patterns/20-configuration-management/README.md) · 24–28 min read
 
-> [!NOTE]
-> **In one line:** **Authentication (AuthN)** proves *who* a caller is (identity verification, returning HTTP `401` when missing or invalid). **Authorization (AuthZ)** decides *what* that verified identity is allowed to do on a specific resource (access control, returning HTTP `403` when denied). Mixing them up creates broken boundaries, privilege escalation, and silent fail-open outages.
+> [!sixty]
+> 1. **AuthN is identity (`401`); AuthZ is permission (`403`/`404`).** Authentication proves *who* the caller is and produces an immutable Principal; Authorization checks whether that Principal may perform an action on a specific resource.
+> 2. **Authenticate at the edge, authorize near the resource.** An API Gateway can verify a JWT or session, but only the owning service (e.g., Order Service) knows whether `user_108` owns `order_55` (stopping BOLA/IDOR).
+> 3. **Never fail-open on identity or policy outages.** If Redis, the IdP, or the PDP times out, return `503` or `403`—a `catch { return true }` block turns any outage into a full authentication bypass.
+> 4. **Verify locally to protect latency and availability.** Cached JWKS verification takes `~0.15 ms` and decouples request uptime from IdP availability ($A_{\text{eff}} = A_{\text{svc}} \times A_{\text{AuthN}} \times A_{\text{PDP}}$).
+> 5. **Isolate slow password hashing and strip forged headers.** Argon2id (`~80 ms`, `64 MiB`) belongs on a rate-limited `/login` worker pool, and internal `X-User-Id` headers must be stripped at the edge and backed by mTLS or signed assertions.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-M-001.pdf](/notes/system-design/SD-M-001.pdf)
+
+## Roadmap
+
+Every multi-tenant backend fails if it confuses verifying who a caller is with checking what that caller owns.
+
+After this lecture you will be able to:
+- Separate coarse-grained Authentication (API Gateway / IdP) from fine-grained Authorization (owning service PEP + PDP).
+- Choose between `401 Unauthorized`, `403 Forbidden`, and `404 Not Found` without leaking resource existence oracles.
+- Quantify serial availability loss and latency overhead for remote IdP introspection vs local JWKS verification.
+- Isolate CPU/RAM-heavy password hashing (`Argon2id`) from latency-sensitive API traffic.
+- Prevent Broken Object Level Authorization (IDOR) and Confused Deputy header-spoofing attacks.
+
+> [!key]
+> **Authentication (AuthN)** proves *who* a caller is (returning `401` on failure), while **Authorization (AuthZ)** decides *what* that verified Principal can do on a specific resource (returning `403`/`404` on denial); authenticate once at the edge, but authorize fail-closed inside the resource-owning service.
 
 > [!TIP]
 > **The Golden Rule:** Authenticate once at the edge (API Gateway / Identity Provider) to establish a trusted **Principal**, but authorize *close to the resource* (inside the owning service) using **fail-closed** policy checks. Never trust client-supplied user IDs, roles, or headers that bypassed your trust boundary.
@@ -64,6 +83,12 @@ Separating **coarse-grained AuthN** at the gateway from **fine-grained AuthZ** i
 
 > [!WARNING]
 > **Never fail-open on AuthN or AuthZ errors.** If Redis, the Identity Provider, or the Policy Decision Point times out, the default decision **must** be `Deny` (`503` or `403`). A `try { checkAuth() } catch { return true; }` block turns any downstream outage into a full authentication bypass.
+
+> [!model]
+> **Think of AuthN as a passport check at the airport gate and AuthZ as the boarding pass scan at your specific seat.** Showing a valid passport gets you into the terminal (`200` on AuthN), not into First Class (`403` on AuthZ).
+
+> [!pitfall]
+> **The "Gateway-Only Auth" Trap (IDOR):** Teams often verify a valid JWT at the API Gateway and assume the request is safe, forgetting to add `WHERE owner_id = principal.sub` inside the microservice. Any authenticated user can then enumerate `/invoices/1001`, `/invoices/1002` and read every other customer's data.
 
 ---
 
@@ -559,26 +584,83 @@ Yes, in the form of anonymous/public access policies (e.g., `principal = anonymo
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is the difference between Authentication (AuthN) and Authorization (AuthZ), and which HTTP status codes map to each?**  
+> AuthN verifies *who* the caller is and produces an immutable Principal; missing or invalid credentials return `401 Unauthorized` (with `WWW-Authenticate`). AuthZ evaluates whether that Principal may perform an action on a specific resource; denied requests return `403 Forbidden` (or `404 Not Found` to avoid leaking whether a private resource ID exists).
+
+> [!interview]
+> **Why should coarse AuthN happen at the API Gateway while fine-grained AuthZ happens inside the owning microservice?**  
+> The API Gateway can verify a JWT signature or session once for all routes, but it does not own domain state like order ownership or team membership. Pushing resource-level AuthZ into the gateway creates tight coupling and extra DB hops; keeping it in the service (enforced via `WHERE owner_id = principal.sub` or a local PDP) prevents BOLA/IDOR without gateway bloat.
+
+> [!interview]
+> **How do you prevent an internal microservice from trusting forged `X-User-Id` headers?**  
+> Strip all client-supplied identity headers at the edge gateway, and enforce zero-trust authentication between internal services using mTLS (e.g., SPIFFE) or a short-lived signed internal assertion token so a pod reachable via SSRF or misrouting cannot spoof an arbitrary user.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Authentication vs Authorization Quiz](/practice/quizzes/sec-authentication-vs-authorization/).
+
+<details>
+<summary><strong>1. A valid JWT passes signature verification at the gateway, but the user tries to delete another tenant's invoice. Which status code should the service return?</strong></summary>
+
+`403 Forbidden` (or `404 Not Found` to hide existence of private tenant resources)—never `401`, because the caller is already authenticated.
+</details>
+
+<details>
+<summary><strong>2. Why does a synchronous remote IdP + remote PDP call on every request hurt availability?</strong></summary>
+
+Serial dependencies multiply unavailability: $A_{\text{effective}} = A_{\text{service}} \times A_{\text{AuthN}} \times A_{\text{PDP}}$. At `99.9%` each, overall availability drops to `99.70%` (over 26 hours of downtime/year).
+</details>
+
+<details>
+<summary><strong>3. What happens if `/login` (Argon2id at ~80 ms, 64 MiB RAM) shares the same thread/worker pool as `POST /v1/transfers`?</strong></summary>
+
+A credential-stuffing flood saturates CPU and RAM on Argon2id hashes, starving healthy authenticated API traffic and `/health` checks across the entire service.
+</details>
+
+<details>
+<summary><strong>4. Why must API keys and HMACs be compared with `timingSafeEqual` / `hmac.Equal` instead of `==`?</strong></summary>
+
+Standard `==` short-circuits on the first mismatched byte, leaking prefix bytes via nanosecond timing side-channels over thousands of requests.
+</details>
+
+<details>
+<summary><strong>5. How do you prevent a JWKS cache stampede when 500 pods expire their cache at the same time?</strong></summary>
+
+Add randomized jitter to the cache TTL, refresh proactively in the background before expiry, and use single-flight coalescing per pod.
+</details>
+
+<details>
+<summary><strong>6. What should happen when the Policy Decision Point (PDP) times out?</strong></summary>
+
+Fail-closed: deny the request (`403` or `503`) and emit an alert (`auth.fail_closed.errors`), never fall back to `allow = true`.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  AUTHENTICATION vs AUTHORIZATION — MASTER CHEAT SHEET                                   |
-+---------------------------------------------------------------------------------------------------------+
-| 1. AUTHN (Who are you?) -> HTTP 401 Unauthorized. Verifies credentials -> produces immutable Principal. |
-| 2. AUTHZ (What can you do?) -> HTTP 403 Forbidden (or 404 to hide existence). Checks Principal+Action+  |
-|    Resource. Must happen close to the owning service to prevent BOLA / IDOR.                            |
-+---------------------------------------------------------------------------------------------------------+
-| 3. ARCHITECTURE: Gateway = coarse AuthN (JWKS/session) + strip forged headers. Service = fine AuthZ.    |
-|    Zero-trust internal calls: mTLS + signed internal assertion or forwarded JWT.                        |
-+---------------------------------------------------------------------------------------------------------+
-| 4. MATH & LATENCY: Local verify ~0.2 ms vs remote IdP ~20 ms. Serial IdP call multiplies unavailability: |
-|    A_eff = A_svc * A_authn * A_pdp. Isolate slow Argon2id (~80 ms) login pools from API traffic.        |
-+---------------------------------------------------------------------------------------------------------+
-| 5. GOLDEN RULES: Fail-CLOSED on errors · Constant-time secret compare · Tenant-scoped DB queries ·      |
-|    Never log raw tokens/passwords · Automated negative AuthZ tests (401, 403, 200) on every route.      |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Authentication vs Authorization — Master Cheat Sheet
+> ### 1. Core Boundary
+> - **AuthN ("Who are you?"):** Verifies credentials -> produces immutable `Principal` -> returns `401 Unauthorized` on failure.
+> - **AuthZ ("What can you do?"):** Evaluates `Principal + Action + Resource + Context` -> returns `403 Forbidden` (or `404` to hide existence).
+>
+> ### 2. Architecture & Latency
+> - **Gateway:** Coarse AuthN (JWKS/session) + strip forged `X-User-*` headers.
+> - **Service:** Fine-grained AuthZ close to data (`WHERE owner_id = sub`) to stop BOLA/IDOR.
+> - **Math:** Local JWT verify `~0.15 ms` vs remote IdP `~20 ms`. Serial IdP/PDP calls multiply outage risk ($A_{\text{eff}} = A_{\text{svc}} \times A_{\text{AuthN}} \times A_{\text{PDP}}$).
+> - **Login Pool:** Isolate slow Argon2id (`~80 ms`, `64 MiB`) from normal API traffic.
+>
+> ### 3. Production Checklist
+> - [ ] Fail-closed on all IdP, Redis, or PDP timeouts/errors
+> - [ ] Enforce mTLS or signed internal assertions (never trust raw `X-User-Id` headers)
+> - [ ] Use constant-time comparison (`timingSafeEqual` / `hmac.Equal`) for secrets
+> - [ ] Never log raw passwords, session IDs, or bearer tokens
+> - [ ] Write negative AuthZ tests (`401`, `403`/`404`, `200`) on every route
 
 ---
 
@@ -593,7 +675,7 @@ Yes, in the form of anonymous/public access policies (e.g., `principal = anonymo
 
 ## Free PDF Notes
 
-[SD-M-001.pdf](https://backendroadmap.com/notes/system-design/SD-M-001.pdf)
+[SD-M-001.pdf](/notes/system-design/SD-M-001.pdf)
 
 ---
 

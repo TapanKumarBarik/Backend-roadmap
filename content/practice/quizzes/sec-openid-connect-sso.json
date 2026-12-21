@@ -1,0 +1,213 @@
+{
+  "title": "OpenID Connect & SSO: ID Tokens, Discovery and SAML vs OIDC",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/13-security/05-openid-connect-sso/README.md",
+  "description": "OIDC ID Tokens vs Access Tokens, /.well-known/openid-configuration Discovery, (iss, sub) identity mapping, nonce validation, Back-Channel Logout, and SAML 2.0 vs OIDC.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does OpenID Connect (OIDC) add on top of OAuth 2.0?",
+      "options": [
+        { "id": "a", "text": "A standardized authentication layer via signed JWT ID Tokens (`scope=openid`) and Discovery metadata" },
+        { "id": "b", "text": "An XML-based assertion format replacing JSON" },
+        { "id": "c", "text": "A replacement for TLS in transit" },
+        { "id": "d", "text": "Per-document relationship graph authorization" }
+      ],
+      "answer": ["a"],
+      "explanation": "OAuth 2.0 handles delegated authorization; OIDC layers standardized user authentication (ID Token + Discovery + UserInfo) on top."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which `aud` (audience) claim value must an OIDC ID Token contain?",
+      "options": [
+        { "id": "a", "text": "The Relying Party's `client_id`" },
+        { "id": "b", "text": "The backend Resource Server API URL" },
+        { "id": "c", "text": "The user's email address" },
+        { "id": "d", "text": "The IdP's `jwks_uri`" }
+      ],
+      "answer": ["a"],
+      "explanation": "An ID Token is minted specifically for the Relying Party (`aud == client_id`), whereas Access Tokens target Resource Servers."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "It is safe to send an OIDC ID Token in the `Authorization: Bearer` header when calling backend microservices.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "ID Tokens have `aud == client_id` and prove login identity to the RP; backend APIs must validate Access Tokens (`aud == api`) with OAuth scopes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How should a Relying Party uniquely key user identities from an OIDC provider in its database?",
+      "options": [
+        { "id": "a", "text": "By the immutable `(iss, sub)` pair" },
+        { "id": "b", "text": "By `email` alone" },
+        { "id": "c", "text": "By `given_name` and `family_name`" },
+        { "id": "d", "text": "By `nonce`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Emails can change or be hijacked via Pre-Account Takeover across unverified IdPs; `(iss, sub)` is immutable per user per issuer."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What security attack does validating the `nonce` claim inside an OIDC ID Token prevent?",
+      "options": [
+        { "id": "a", "text": "ID Token replay across different login sessions" },
+        { "id": "b", "text": "XML External Entity (XXE) injection" },
+        { "id": "c", "text": "JWKS cache stampedes" },
+        { "id": "d", "text": "SQL injection in `/userinfo`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Binding `nonce` to the client's pre-login `HttpOnly` cookie ensures a captured ID Token cannot be replayed in another session."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is published at `/.well-known/openid-configuration`?",
+      "options": [
+        { "id": "a", "text": "The OIDC Discovery JSON document listing `authorization_endpoint`, `token_endpoint`, `jwks_uri`, and supported scopes" },
+        { "id": "b", "text": "The IdP's private RSA signing keys" },
+        { "id": "c", "text": "A list of all logged-in user session IDs" },
+        { "id": "d", "text": "SAML 2.0 XML encryption certificates" }
+      ],
+      "answer": ["a"],
+      "explanation": "OIDC Discovery lets RPs auto-configure endpoints and key-rotation URLs (`jwks_uri`) without manual XML metadata exchanges."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is Pre-Account Takeover in SSO?",
+      "options": [
+        { "id": "a", "text": "An attacker registers `victim@acme.com` on a lax social IdP and an app auto-merges accounts by unverified `email`" },
+        { "id": "b", "text": "An attacker guesses a 128-bit `state` parameter" },
+        { "id": "c", "text": "An IdP rotates its JWKS key before `T_cache`" },
+        { "id": "d", "text": "A user clicks Back-Channel Logout twice" }
+      ],
+      "answer": ["a"],
+      "explanation": "Auto-linking accounts by `email` without `email_verified: true` and explicit confirmation lets attackers hijack accounts before or after signup."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is OIDC Back-Channel Logout preferred over Front-Channel Logout for enterprise employee offboarding?",
+      "options": [
+        { "id": "a", "text": "Back-Channel Logout is a direct server-to-server HTTP POST that kills Redis sessions in `< 1 s` even if the user's browser is closed" },
+        { "id": "b", "text": "Front-Channel Logout requires SAML XML assertions" },
+        { "id": "c", "text": "Back-Channel Logout does not require JWT signature verification" },
+        { "id": "d", "text": "Front-Channel Logout only works on mobile native apps" }
+      ],
+      "answer": ["a"],
+      "explanation": "Front-Channel Logout uses hidden browser `<iframe>`s, which fail when tabs are closed or third-party cookies are blocked."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why must an OIDC Back-Channel `logout_token` NEVER contain a `nonce` claim?",
+      "options": [
+        { "id": "a", "text": "So a signed `logout_token` JWT can never be confused with or replayed as an authentication ID Token" },
+        { "id": "b", "text": "Because `nonce` exceeds the 8 KB header limit" },
+        { "id": "c", "text": "Because `logout_token`s are unsigned JSON" },
+        { "id": "d", "text": "To allow `alg: none` verification" }
+      ],
+      "answer": ["a"],
+      "explanation": "Forbidding `nonce` in `logout_token` prevents an attacker from replaying a `logout_token` as an ID Token against an endpoint expecting `nonce`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is XML Signature Wrapping (XSW) in SAML 2.0?",
+      "options": [
+        { "id": "a", "text": "Moving a validly signed `<Assertion>` elsewhere in the XML tree and injecting an unsigned forged `<Assertion>` where the app reads user attributes" },
+        { "id": "b", "text": "Compressing SAML responses with gzip" },
+        { "id": "c", "text": "Using `ES256` instead of `RS256` inside SAML" },
+        { "id": "d", "text": "Caching SAML metadata for 24 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "XSW exploits mismatches between the XML node whose signature was verified and the XML node from which the app extracts identity claims."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "After an OIDC login completes (`150–400 ms`), a web app should issue its own local `__Host-sid` Redis session so subsequent API calls don't depend on IdP latency.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Issuing a local Redis session keeps normal traffic at `< 1 ms` and decouples runtime uptime from the external IdP, while Back-Channel Logout handles instant revocation."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In a multi-tenant B2B SaaS supporting 500 enterprise IdPs, what is Cross-Tenant `iss` Confusion?",
+      "options": [
+        { "id": "a", "text": "The RP accepts an ID Token signed by Tenant B's IdP while logging into Tenant A's workspace" },
+        { "id": "b", "text": "Two tenants share the same `nonce` length" },
+        { "id": "c", "text": "The Discovery document is cached for 1 hour" },
+        { "id": "d", "text": "A user has a `sub` shorter than 255 characters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each tenant's login flow must pin the expected `issuer` and JWKS URI for that tenant so tokens from another tenant's IdP are rejected."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is OIDC generally preferred over SAML 2.0 for mobile apps and modern SPAs?",
+      "options": [
+        { "id": "a", "text": "OIDC uses compact JSON/JWS, REST endpoints, and native PKCE instead of verbose XML HTTP POST forms" },
+        { "id": "b", "text": "SAML 2.0 does not support enterprise MFA" },
+        { "id": "c", "text": "OIDC does not require HTTPS" },
+        { "id": "d", "text": "SAML 2.0 cannot represent user emails" }
+      ],
+      "answer": ["a"],
+      "explanation": "OIDC is built natively on REST/JSON and OAuth 2.0 + PKCE, making mobile and SPA integrations clean and avoiding XMLDSig/XXE pitfalls."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How long should a Relying Party typically cache `/.well-known/openid-configuration` vs `jwks_uri`?",
+      "options": [
+        { "id": "a", "text": "Discovery for 1–24 hours; JWKS for 5–15 minutes (with background refresh)" },
+        { "id": "b", "text": "Discovery for 1 second; JWKS for 1 year" },
+        { "id": "c", "text": "Never cache either endpoint" },
+        { "id": "d", "text": "Cache both indefinitely without refresh" }
+      ],
+      "answer": ["a"],
+      "explanation": "Endpoints change rarely (1–24 h cache), while signing keys rotate more often (5–15 min JWKS cache)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If an enterprise customer mandates IdP-initiated SAML SSO, what extra validations must the Service Provider enforce?",
+      "options": [
+        { "id": "a", "text": "Strict `Recipient`, `Audience`, `NotBefore`/`NotOnOrAfter` checks, plus an Assertion ID replay cache in Redis" },
+        { "id": "b", "text": "Disable XML signature verification to reduce latency" },
+        { "id": "c", "text": "Accept assertions from any issuer URL" },
+        { "id": "d", "text": "Key users by `given_name`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because IdP-initiated SSO lacks an `InResponseTo`/`state` binding, strict audience/recipient/time checks and an Assertion ID replay cache are mandatory."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the OIDC Core maximum length for the `sub` (subject) claim?",
+      "options": [
+        { "id": "a", "text": "255 ASCII characters" },
+        { "id": "b", "text": "16 characters" },
+        { "id": "c", "text": "32 bytes fixed" },
+        { "id": "d", "text": "64 KB" }
+      ],
+      "answer": ["a"],
+      "explanation": "OIDC Core specifies `sub` must not exceed 255 ASCII characters, so `VARCHAR(255)` for `(issuer, subject)` is standard."
+    }
+  ]
+}

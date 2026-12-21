@@ -1,0 +1,211 @@
+{
+  "title": "Encryption in Transit: Why TLS Everywhere, Even Inside Your Network",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/13-security/08-encryption-in-transit/README.md",
+  "description": "TLS everywhere in cloud VPCs, TLS 1.3 1-RTT handshakes, PFS and AEAD, Edge Termination vs L7 Re-Encryption vs L4 Passthrough, and 0-RTT / sslmode pitfalls.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "truefalse",
+      "text": "If your microservices run inside a private cloud VPC, east-west plaintext HTTP traffic is physically isolated and cannot be sniffed by compromised neighbors.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Cloud VPCs are multi-tenant software-defined networks sharing physical NICs, hypervisors, and switches; a compromised pod or misrouted packet can sniff plaintext internal traffic."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many network RTTs does a cold TLS 1.3 handshake take after the 1-RTT TCP handshake, compared to TLS 1.2?",
+      "options": [
+        { "id": "a", "text": "1 RTT for TLS 1.3 (2 RTT total) vs 2 RTT for TLS 1.2 (3 RTT total)" },
+        { "id": "b", "text": "3 RTT for TLS 1.3 vs 1 RTT for TLS 1.2" },
+        { "id": "c", "text": "0 RTT for all cold TLS 1.3 connections" },
+        { "id": "d", "text": "4 RTT for both" }
+      ],
+      "answer": ["a"],
+      "explanation": "TLS 1.3 sends the key share in `ClientHello`, cutting the TLS handshake from 2 RTTs to 1 RTT."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does Perfect Forward Secrecy (PFS) via `ECDHE` guarantee?",
+      "options": [
+        { "id": "a", "text": "Compromising a server's long-term private key later cannot decrypt previously recorded traffic" },
+        { "id": "b", "text": "TLS handshakes require zero CPU" },
+        { "id": "c", "text": "Certificates never expire" },
+        { "id": "d", "text": "SQL injection is blocked at the load balancer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ephemeral `ECDHE` generates a fresh session key per connection that is never derived from the static server private key alone."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which TLS pattern lets an L7 load balancer inspect headers for WAF/routing while keeping internal VPC traffic encrypted?",
+      "options": [
+        { "id": "a", "text": "L7 Re-Encryption (Split TLS): terminate TLS at the LB and open a fresh TLS 1.3/mTLS session to the backend" },
+        { "id": "b", "text": "Edge Termination Only (ALB :443 -> EC2 :80)" },
+        { "id": "c", "text": "Plaintext HTTP end-to-end" },
+        { "id": "d", "text": "L4 TLS Passthrough (LB cannot inspect L7 HTTP headers)" }
+      ],
+      "answer": ["a"],
+      "explanation": "L7 Re-Encryption gives you WAF/path routing at the LB while encrypting the internal hop to the backend."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is enabling TLS 1.3 `0-RTT` Early Data dangerous on endpoints like `POST /payments`?",
+      "options": [
+        { "id": "a", "text": "`0-RTT` data has no replay protection—an active attacker can capture and replay the packet to trigger duplicate mutations" },
+        { "id": "b", "text": "`0-RTT` disables AES encryption" },
+        { "id": "c", "text": "`0-RTT` forces a downgrade to TLS 1.0" },
+        { "id": "d", "text": "`0-RTT` doubles handshake RTTs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Disable `0-RTT` globally or restrict it strictly to idempotent `GET` requests."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "With hardware AES-NI (`~8 GB/s/core`), roughly how much CPU does bulk `AES-128-GCM` encryption consume for a service pushing 500 MB/s (4 Gbps)?",
+      "options": [
+        { "id": "a", "text": "~6.25% of 1 CPU core" },
+        { "id": "b", "text": "8 full CPU cores" },
+        { "id": "c", "text": "50% of 16 cores" },
+        { "id": "d", "text": "100% of a GPU" }
+      ],
+      "answer": ["a"],
+      "explanation": "0.5 GB/s / 8 GB/s per core = 0.0625 cores. Bulk symmetric encryption is nearly free; unpooled asymmetric handshakes are the real CPU cost."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What causes TLS CPU collapse when a client disables HTTP keep-alive / connection pooling at 5,000 RPS with RSA-2048 certs?",
+      "options": [
+        { "id": "a", "text": "5,000 fresh RSA-2048 handshakes/sec (~1.5 ms each) burn ~7.5 CPU cores purely on asymmetric signing" },
+        { "id": "b", "text": "AES-GCM runs at 1 MB/s" },
+        { "id": "c", "text": "HSTS headers block connection reuse" },
+        { "id": "d", "text": "TLS 1.3 requires 10 RTTs per request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Switching to `ECDSA P-256` (~0.05 ms/sign) plus HTTP/2 connection pooling cuts handshake CPU by > 99%."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is PostgreSQL `sslmode=require` insufficient against active MITM attacks?",
+      "options": [
+        { "id": "a", "text": "`sslmode=require` encrypts the wire but does NOT verify the server certificate's CA chain or hostname—use `sslmode=verify-full`" },
+        { "id": "b", "text": "`sslmode=require` sends passwords in plaintext" },
+        { "id": "c", "text": "`sslmode=require` uses TLS 1.0 only" },
+        { "id": "d", "text": "`sslmode=require` disables connection pooling" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only `sslmode=verify-full` verifies both the trusted CA chain and that the server hostname matches the certificate."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the risk of setting `InsecureSkipVerify: true` (Go), `rejectUnauthorized: false` (Node.js), or `verify=False` (Python) in production?",
+      "options": [
+        { "id": "a", "text": "You still pay the encryption CPU cost while disabling cert/hostname validation—leaving you open to active MITM attacks" },
+        { "id": "b", "text": "It disables AES-NI hardware acceleration" },
+        { "id": "c", "text": "It forces `0-RTT` on all requests" },
+        { "id": "d", "text": "It leaks the server's private key in HTTP headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without certificate chain and hostname verification, an attacker can present any self-signed cert and intercept traffic."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is `AES-GCM` preferred over `AES-CBC` in modern TLS?",
+      "options": [
+        { "id": "a", "text": "`AES-GCM` is an AEAD cipher (confidentiality + integrity in one pass) immune to CBC padding oracle attacks (BEAST, Lucky13, POODLE)" },
+        { "id": "b", "text": "`AES-CBC` does not work over TCP" },
+        { "id": "c", "text": "`AES-GCM` does not need a key" },
+        { "id": "d", "text": "`AES-CBC` is only for TLS 1.3" }
+      ],
+      "answer": ["a"],
+      "explanation": "TLS 1.3 mandates AEAD-only ciphers (`AES-GCM` and `ChaCha20-Poly1305`) to eliminate padding oracle classes of bugs."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens if TLS session ticket keys (STEKs) are never rotated?",
+      "options": [
+        { "id": "a", "text": "If the static ticket key ever leaks, an attacker can decrypt past resumed TLS sessions—breaking Forward Secrecy" },
+        { "id": "b", "text": "TLS 1.3 handshakes take 5 RTTs" },
+        { "id": "c", "text": "HSTS stops working" },
+        { "id": "d", "text": "Browsers reject `ECDSA P-256` certificates" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rotate session ticket encryption keys every 1–24 hours to preserve Forward Secrecy."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does the HTTP `Strict-Transport-Security` (HSTS) header (`max-age=31536000`) prevent?",
+      "options": [
+        { "id": "a", "text": "Browser SSL-stripping downgrade attacks by forcing HTTPS for 1 year before any request leaves the browser" },
+        { "id": "b", "text": "SQL injection in query parameters" },
+        { "id": "c", "text": "KMS throttling exceptions" },
+        { "id": "d", "text": "Expired Intermediate CAs" }
+      ],
+      "answer": ["a"],
+      "explanation": "HSTS instructs browsers never to connect over plaintext HTTP to that domain for the configured `max-age`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What metadata leak does Encrypted Client Hello (ECH) close in TLS 1.3?",
+      "options": [
+        { "id": "a", "text": "It encrypts the plaintext SNI (Server Name Indication) in `ClientHello` using a key published in DNS HTTPS records" },
+        { "id": "b", "text": "It hides the TCP source port" },
+        { "id": "c", "text": "It encrypts the server's public certificate" },
+        { "id": "d", "text": "It removes the need for DNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Standard TLS 1.3 sends SNI in plaintext so the server knows which cert to pick; ECH encrypts it."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "TLS 1.0 and TLS 1.1 are deprecated by RFC 8996 and should be disabled across all edge and internal endpoints.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "TLS 1.0 and 1.1 have known cryptographic weaknesses and fail modern compliance checks; enforce TLS 1.3 (minimum TLS 1.2 AEAD)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the main trade-off of L4 TLS Passthrough compared to L7 Re-Encryption?",
+      "options": [
+        { "id": "a", "text": "The L4 load balancer cannot inspect HTTP headers for WAF, path routing, or L7 rate limiting" },
+        { "id": "b", "text": "Internal VPC traffic is sent in plaintext" },
+        { "id": "c", "text": "It requires 2 separate TLS handshakes per connection" },
+        { "id": "d", "text": "It only works with TLS 1.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Passthrough gives unbroken E2E TLS but limits the load balancer to TCP 4-tuple and SNI routing."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Enabling TLS 1.3 everywhere replaces the need for application-level envelope encryption at rest.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "TLS only protects data in transit over the wire, not data stored on disk, in DB snapshots, or in S3 buckets."
+    }
+  ]
+}

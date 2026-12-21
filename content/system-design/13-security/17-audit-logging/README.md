@@ -1,15 +1,31 @@
 # Audit Logging: Who Did What, When — Append-Only and Tamper-Evident
 
-> **Prerequisites:** [Lesson 16: Threat Modeling with STRIDE](../16-threat-modeling-with-stride/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers building regulated fintech, healthcare, or B2B SaaS systems, and candidates asked "how do you design a tamper-evident audit trail?"  
-> **Free PDF Notes:** [Download SD-M-017.pdf](https://backendroadmap.com/notes/system-design/SD-M-017.pdf)
+<!-- hero: hld -->
+**Track 13: Security · Lesson 17 of 20** · Prerequisites: [Lesson 16: Threat Modeling with STRIDE](../16-threat-modeling-with-stride/README.md)
 
-> [!NOTE]
-> **In one line:** **Audit logging** records a durable, structured, **append-only** ledger of **who did what, to which resource, when, from where, and with what outcome**, chained cryptographically (hash chains or Merkle trees) and stored in **WORM** (Write-Once-Read-Many) storage so neither an external attacker nor a rogue admin can silently rewrite history.
+> [!sixty]
+> 1. **Separate security audit logs from debug logs.** Debug logs are ephemeral and best-effort; audit logs are strictly structured (`actor`, `action`, `resource`, `outcome`, `ts`), retained 1–7 years, and append-only.
+> 2. **Guarantee zero loss on Tier-1 mutations.** Write the audit event in the same ACID database transaction as the business change (Transactional Outbox) or fail closed.
+> 3. **SQL `INSERT`-only permissions are not tamper-evident.** A compromised DBA or cloud admin can `TRUNCATE` or restore a snapshot—ship logs cross-account to **S3 Object Lock (Compliance Mode)** WORM storage.
+> 4. **Chain events with SHA-256 and Merkle trees.** Computing $H_n = \text{SHA256}(H_{n-1} \parallel \text{canonical\_payload}_n)$ and signing batch Merkle roots with KMS proves any deletion or edit immediately.
+> 5. **Keep raw PII and secrets out of immutable logs.** Store opaque `user_uuid`s (or crypto-shred PII fields) so GDPR erasure never breaks your cryptographic hash chain.
 
 > [!TIP]
-> **The Golden Rule:** Separate **operational logs** (for debugging) from **security audit logs** (for forensics and compliance). Never let the service that generates an audit event also hold `DELETE` or `UPDATE` permissions on the audit store.
+> **Free PDF Notes:** [Download SD-M-017.pdf](/notes/system-design/SD-M-017.pdf)
+
+## Roadmap
+
+Regulated backends must prove *who did what, to which resource, when, and with what outcome*—even if an attacker compromises an application server or DBA account.
+
+After this lecture you will be able to:
+- Design a dual-path audit pipeline separating capture (Transactional Outbox), chaining, WORM archival, and SIEM querying.
+- Size multi-year compressed WORM storage and calculate $O(\log_2 N)$ Merkle inclusion proof sizes.
+- Enforce tamper-evidence with canonical JSON serialization (RFC 8785), hash chains, KMS signing, and cross-account S3 Object Lock.
+- Choose fail-closed vs. fail-open semantics per event tier and isolate noisy auth-failure floods from control-plane mutations.
+- Reconcile immutable audit logs with GDPR Right to Erasure using opaque IDs or crypto-shredding.
+
+> [!key]
+> **Audit logging** records a durable, append-only ledger of **who did what, when, and with what outcome**, captured atomically via a **Transactional Outbox**, cryptographically **hash-chained / Merkle-signed**, and archived cross-account in **WORM** storage.
 
 ---
 
@@ -79,6 +95,9 @@ A SaaS platform handles $\lambda = 2{,}000\text{ audit events/s}$ with average e
 - **Compressed volume per year:** $37.84 / 5 \approx 7.57\text{ TB/year}$.
 - **7-year WORM storage:** $7 \times 7.57 \approx 53.0\text{ TB}$. At S3 Glacier Instant Retrieval ($\approx \$0.004/\text{GB-month}$), 53 TB costs $\approx \$212/\text{month}$.
 - **Merkle inclusion proof for $N = 1{,}000{,}000$ events in a daily batch:** $\lceil \log_2(10^6) \rceil = 20$ hashes $\times 32\text{ bytes} = \mathbf{640\text{ bytes}}$ to cryptographically prove any single event existed without tampering.
+
+> [!model]
+> **Why Batch Merkle Roots Beat Per-Event KMS Signing:** Calling KMS `Sign` on every event at 2,000 TPS creates massive latency and cost. Batching 10,000 events into a Merkle tree requires only **one KMS signature per batch**, and any single event can still be verified with a tiny $640$-byte proof.
 
 ---
 
@@ -449,6 +468,9 @@ aws s3api head-object --bucket prod-security-audit-worm --key 2026/11/25/batch-0
 
 ## 13. Common Mistakes to Avoid
 
+> [!pitfall]
+> **The `JSON.stringify()` Hash-Verification Trap:** Standard JSON serializers vary key ordering, whitespace, and float formatting (`1.0` vs `1`) across languages, breaking hash-chain verification. Always serialize with **canonical JSON (RFC 8785 JCS)** or Protobuf and hash the exact raw bytes archived.
+
 1. **Storing audit logs in the same database** where the app user has `UPDATE` or `DELETE` privileges.
 2. **Fire-and-forget async logging** for Tier-1 mutations, silently dropping events during spikes.
 3. **Logging raw secrets, JWTs, or credit card numbers** inside `before/after` payloads.
@@ -570,25 +592,84 @@ Separate **control-plane mutation logs** from **data-plane/auth-failure logs** i
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why isn't granting `INSERT`-only SQL permissions on a Postgres audit table enough for tamper-evidence?**  
+> A compromised DBA, Postgres superuser, or cloud account admin can still `TRUNCATE` the table, `ALTER` permissions, or restore an older snapshot. True tamper-evidence requires shipping logs out-of-band to a separate security account with **S3 Object Lock (Compliance Mode)** plus hash chaining.
+
+> [!interview]
+> **How do you reconcile immutable, hash-chained audit logs with GDPR "Right to be Forgotten"?**  
+> Never log raw PII (names, emails, SSNs) in the immutable payload—store only an opaque `user_uuid`. Where PII must be recorded (e.g., an email change), encrypt those fields with a per-user DEK and destroy the DEK on erasure (**crypto-shredding**), leaving the hash chain intact.
+
+> [!interview]
+> **How do you prevent an attacker from blinding your SIEM by flooding 100,000 failed logins per second?**  
+> Separate **control-plane mutation logs** (RBAC, wire transfers) from **data-plane auth-failure logs** into distinct Kafka topics, and aggregate noisy `401/403` bursts at the edge into summary counters so critical admin events never lag.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Audit Logging Quiz](/practice/quizzes/sec-audit-logging/).
+
+<details>
+<summary><strong>1. How does a Transactional Outbox guarantee zero audit event loss on Tier-1 mutations?</strong></summary>
+
+The audit row is inserted in the **same local ACID database transaction** as the business mutation; if either fails, both roll back, and a relay worker publishes committed rows to Kafka/WORM.
+</details>
+
+<details>
+<summary><strong>2. What is the difference between S3 Object Lock Governance Mode and Compliance Mode?</strong></summary>
+
+In **Compliance Mode**, no user—not even the AWS account root user—can delete or overwrite the object before its retention timestamp expires.
+</details>
+
+<details>
+<summary><strong>3. How many SHA-256 sibling hashes are in a Merkle inclusion proof for a batch of 1,000,000 events?</strong></summary>
+
+$\lceil \log_2(1{,}000{,}000) \rceil = 20$ hashes ($20 \times 32 = 640$ bytes).
+</details>
+
+<details>
+<summary><strong>4. Why must the audit writer hold `kms:Sign` on an asymmetric KMS key rather than storing a symmetric HMAC key locally?</strong></summary>
+
+An asymmetric KMS/HSM key never leaves the HSM; an attacker who compromises the writer pod cannot extract the signing key to forge historical checkpoints.
+</details>
+
+<details>
+<summary><strong>5. When should an API fail-closed vs. fail-open if the audit pipeline is unreachable?</strong></summary>
+
+Fail-closed (or require local ACID outbox commit) for Tier-1 financial/IAM mutations; fail-open with alerts for high-volume read-only telemetry.
+</details>
+
+<details>
+<summary><strong>6. What essential fields belong in every structured security audit event?</strong></summary>
+
+`event_id`, `timestamp_utc`, monotonic `seq`, `actor_id` (plus impersonator), `action`, `resource_type`, `resource_id`, `tenant_id`, `outcome`, `source_ip`, `trace_id`, and redacted `before/after` diff.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    AUDIT LOGGING — MASTER CHEAT SHEET                                                   |
-+---------------------------------------------------------------------------------------------------------+
-| 1. SEPARATE FROM DEBUG LOGS: Audit = Who, What, When, Where, Outcome. Immutable, 1–7 yr retention.      |
-+---------------------------------------------------------------------------------------------------------+
-| 2. ZERO LOSS ON MUTATIONS: Use Transactional Outbox (business write + audit row in 1 ACID tx).          |
-+---------------------------------------------------------------------------------------------------------+
-| 3. TAMPER-EVIDENCE: Hash chain H_n = SHA256(H_{n-1} || payload) + Merkle batch roots signed by KMS.     |
-+---------------------------------------------------------------------------------------------------------+
-| 4. WORM STORAGE: Ship cross-account to S3 Object Lock (Compliance Mode). App has ZERO delete perms.     |
-+---------------------------------------------------------------------------------------------------------+
-| 5. PRIVACY & GDPR: Store opaque user_uuid or crypto-shred PII fields; never log passwords/tokens.       |
-+---------------------------------------------------------------------------------------------------------+
-| 6. VERIFY CONTINUOUSLY: Scheduled job checks sequence gaps & hashes; separate noisy reads from writes.  |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Audit Logging — Master Cheat Sheet
+> ### 1. Separation & Zero-Loss Capture
+> - **Audit vs. Debug:** Audit = Who, What, When, Where, Outcome; immutable, 1–7 yr retention.
+> - **Tier-1 Mutations:** Write business change + audit row in 1 ACID tx (**Transactional Outbox**); fail-closed on critical writes.
+>
+> ### 2. Tamper-Evidence & WORM
+> - **Hash Chain / Merkle:** $H_n = \text{SHA256}(H_{n-1} \parallel \text{canonical\_json}_n)$ + batch Merkle root signed by asymmetric KMS (`kms:Sign` only).
+> - **WORM Storage:** Ship cross-account to **S3 Object Lock (Compliance Mode)**; app has zero `DELETE`/`UPDATE` permissions.
+>
+> ### 3. Privacy, Scale & Verification
+> - **GDPR:** Store opaque `user_uuid` or crypto-shred PII fields; never log passwords, tokens, or PANs.
+> - **Topic Isolation:** Separate control-plane mutations from noisy `401/403` data-plane floods.
+>
+> ### 4. Production Verification Checklist
+> - [ ] Canonical JSON (RFC 8785) or Protobuf used before hashing
+> - [ ] Continuous verifier job alerts on any hash mismatch or `seq` gap (`> 0` = SEV-1)
+> - [ ] Archive bucket lives in a separate locked-down Security AWS account
+> - [ ] SIEM index (ClickHouse/Elasticsearch) is a read-only projection, not the system of record
 
 ---
 
@@ -603,7 +684,7 @@ Separate **control-plane mutation logs** from **data-plane/auth-failure logs** i
 
 ## Free PDF Notes
 
-[SD-M-017.pdf](https://backendroadmap.com/notes/system-design/SD-M-017.pdf)
+[SD-M-017.pdf](/notes/system-design/SD-M-017.pdf)
 
 ---
 

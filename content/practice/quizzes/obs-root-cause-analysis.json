@@ -1,0 +1,215 @@
+{
+  "title": "Root-Cause Analysis: Debug Incidents You've Never Seen (5 Whys)",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/14-observability-and-delivery/11-root-cause-analysis/README.md",
+  "description": "Structured incident triage with RED and USE metrics, differential diagnosis, O(log N) bisection, evidence preservation, and systemic 5 Whys.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "During an active SEV-1 outage, what should you prioritize first?",
+      "options": [
+        { "id": "a", "text": "Mitigate user impact (rollback, drain AZ, or flip flag) before hunting for the exact root cause" },
+        { "id": "b", "text": "Immediately restart all pods without collecting any diagnostics" },
+        { "id": "c", "text": "Spend 2 hours reading source code to find the exact bug before rolling back" },
+        { "id": "d", "text": "Identify which engineer merged the last PR so they can be blamed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Restoring service first stops error-budget burn and revenue loss; deep root-cause analysis happens calmly afterward using preserved evidence."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What do the letters in the RED method stand for?",
+      "options": [
+        { "id": "a", "text": "Rate, Errors, Duration" },
+        { "id": "b", "text": "Retries, Exceptions, Disk" },
+        { "id": "c", "text": "Requests, Endpoints, Databases" },
+        { "id": "d", "text": "Recovery, Escalation, Deployment" }
+      ],
+      "answer": ["a"],
+      "explanation": "RED measures request-scoped service telemetry: Rate (RPS), Errors, and Duration (latency percentiles)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What do the letters in Brendan Gregg's USE method stand for?",
+      "options": [
+        { "id": "a", "text": "Utilization, Saturation, Errors" },
+        { "id": "b", "text": "Uptime, Scaling, Efficiency" },
+        { "id": "c", "text": "Users, Services, Endpoints" },
+        { "id": "d", "text": "Usage, Storage, Events" }
+      ],
+      "answer": ["a"],
+      "explanation": "USE measures resource-scoped infrastructure telemetry: Utilization, Saturation (queued work), and Errors."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Checkout p99 latency jumps from 80 ms to 4.5 seconds, while pod CPU is only 12%. What does this pattern strongly indicate?",
+      "options": [
+        { "id": "a", "text": "Threads are blocked waiting on a saturated queue, lock, DB connection pool, or downstream I/O" },
+        { "id": "b", "text": "The application pods need more CPU cores immediately" },
+        { "id": "c", "text": "The CPU is 100% saturated by JSON serialization" },
+        { "id": "d", "text": "Nothing is wrong because CPU utilization is low" }
+      ],
+      "answer": ["a"],
+      "explanation": "Low CPU paired with multi-second latency means request threads are sleeping while waiting on I/O, locks, or connection pools."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the USE method, what does Saturation measure?",
+      "options": [
+        { "id": "a", "text": "Extra work queued up waiting for a busy resource (e.g., DB pool wait queue or Linux run-queue depth)" },
+        { "id": "b", "text": "Total disk space allocated to a volume" },
+        { "id": "c", "text": "Percentage of HTTP 500 responses" },
+        { "id": "d", "text": "Average CPU clock speed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Saturation tracks queued work waiting for a resource and often spikes before average utilization reaches 100%."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How many steps does binary search (e.g., git bisect) need to isolate a bad commit among 64 commits?",
+      "options": [
+        { "id": "a", "text": "6 steps" },
+        { "id": "b", "text": "32 steps" },
+        { "id": "c", "text": "64 steps" },
+        { "id": "d", "text": "16 steps" }
+      ],
+      "answer": ["a"],
+      "explanation": "Binary search takes ceil(log2(64)) = 6 steps, compared to 32 steps on average for linear inspection."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "If your 5th 'Why' in a 5-Whys analysis concludes 'Engineer Bob typoed the config file,' you have found the true root cause.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Human error is a starting point, never a root cause. Ask why the system allowed a typo to reach production without schema validation or canary checks."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A pod is wedged and returning 504s. Why shouldn't you immediately run kubectl rollout restart on every pod?",
+      "options": [
+        { "id": "a", "text": "Restarting destroys the heap, goroutine/thread dumps, and sockets needed to diagnose the deadlock" },
+        { "id": "b", "text": "Kubernetes does not allow restarting pods during an outage" },
+        { "id": "c", "text": "Restarting pods deletes the Postgres database" },
+        { "id": "d", "text": "It takes 24 hours to restart a container" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cordon/isolate one wedged pod and capture diagnostics in 15-30 seconds before restarting the remaining pods."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does a tail-to-median ratio (p99 / p50) greater than 10x typically indicate?",
+      "options": [
+        { "id": "a", "text": "Only a subset of requests is hitting a cliff such as lock contention, GC pauses, pool waits, or retries" },
+        { "id": "b", "text": "Every request is uniformly slow due to CPU throttling" },
+        { "id": "c", "text": "Metrics collection is completely broken" },
+        { "id": "d", "text": "The service has zero traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "When p50 is flat and p99 explodes, a specific bottleneck affects tail requests rather than slowing all requests equally."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Roughly what percentage of production incidents are triggered by recent deploys, feature flags, or config changes?",
+      "options": [
+        { "id": "a", "text": "70% to 80%" },
+        { "id": "b", "text": "5% to 10%" },
+        { "id": "c", "text": "100%" },
+        { "id": "d", "text": "Less than 1%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Most incidents correlate with recent changes, which is why 'what changed in the last 30-60 minutes?' is the first triage question."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Nothing was deployed for 48 hours, yet Postgres query latency suddenly jumped from 2 ms to 1,900 ms. What is a classic cause?",
+      "options": [
+        { "id": "a", "text": "Table growth or stale ANALYZE stats caused the query planner to flip from an Index Scan to a Sequential Scan" },
+        { "id": "b", "text": "SQL syntax expired after 48 hours" },
+        { "id": "c", "text": "The application's git commit history was rewritten" },
+        { "id": "d", "text": "CPU cores turned off automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stale planner statistics or crossing a row-count threshold can cause a sudden query-plan flip with zero code changes."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is 'differential diagnosis' in incident triage?",
+      "options": [
+        { "id": "a", "text": "Comparing failing vs healthy dimensions (AZ, pod version, tenant, endpoint) to isolate what they have in common" },
+        { "id": "b", "text": "Calculating the derivative of CPU usage" },
+        { "id": "c", "text": "Running two different databases in parallel" },
+        { "id": "d", "text": "Deleting logs from healthy pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "Grouping errors by AZ, version, or tenant quickly reveals whether a failure is isolated to one zone, canary, or heavy customer."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the recommended timebox for live debugging before rolling back a recent change during an outage?",
+      "options": [
+        { "id": "a", "text": "10 to 15 minutes" },
+        { "id": "b", "text": "2 to 3 hours" },
+        { "id": "c", "text": "24 hours" },
+        { "id": "d", "text": "30 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "If you cannot explain and fix the issue within 10-15 minutes and a recent change exists, roll back immediately."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How can 10% packet loss in a single Availability Zone cause a 100% outage across all AZs?",
+      "options": [
+        { "id": "a", "text": "Cross-AZ calls hang and aggressive retries without jitter/budgets exhaust thread and connection pools on healthy pods everywhere" },
+        { "id": "b", "text": "Packet loss in one AZ physically powers off servers in other AZs" },
+        { "id": "c", "text": "DNS automatically deletes all A records" },
+        { "id": "d", "text": "Kubernetes deletes the Deployment" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unbounded retries against a degraded AZ amplify load and saturate connection pools across the entire fleet."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the main pitfall of 'single-cause bias' in 5 Whys?",
+      "options": [
+        { "id": "a", "text": "Forcing a multi-factor distributed failure into one linear chain and missing missing timeouts, canary gates, or quotas" },
+        { "id": "b", "text": "Writing too many action items" },
+        { "id": "c", "text": "Using distributed tracing during triage" },
+        { "id": "d", "text": "Rolling back too quickly" }
+      ],
+      "answer": ["a"],
+      "explanation": "Distributed outages usually involve multiple contributing factors (Swiss Cheese model); a causal tree hardens all layers."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How do you debug an intermittent Heisenbug that only affects 0.1% of requests?",
+      "options": [
+        { "id": "a", "text": "Use tail-based tracing to keep 100% of slow/error traces and correlate common attributes across failing trace_ids" },
+        { "id": "b", "text": "Lower log level to ERROR-only without trace IDs" },
+        { "id": "c", "text": "Restart pods every hour" },
+        { "id": "d", "text": "Disable health checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tail-based sampling retains rare failing traces so you can spot common AZ, tenant, or payload attributes."
+    }
+  ]
+}

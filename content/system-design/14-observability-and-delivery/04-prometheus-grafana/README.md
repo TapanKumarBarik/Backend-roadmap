@@ -1,12 +1,31 @@
 # Prometheus & Grafana: Scraping, PromQL, Alertmanager & p99 Panels
 
-> **Prerequisites:** [Lesson 03: Metrics Design: Counters, Gauges, Histograms, RED/USE & Cardinality](../03-metrics-design/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and SRE engineers operating Prometheus/Grafana stacks, and candidates asked "how do you scale Prometheus beyond one node and write a PromQL alert for p99 latency?"  
-> **Free PDF Notes:** [Download P5-SD-N-004.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-004.pdf)
+<!-- hero: hld -->
+**Track 14: Observability & Delivery · Lesson 4 of 18** · Prerequisites: [Lesson 03: Metrics Design: Counters, Gauges, Histograms, RED/USE & Cardinality](../03-metrics-design/README.md)
 
-> [!NOTE]
-> **In one line:** **Prometheus** is a pull-based time-series database (TSDB) that scrapes `/metrics` endpoints via service discovery, evaluates **PromQL** recording/alerting rules, and routes grouped/deduplicated alerts through **Alertmanager**, while **Grafana** visualizes those queries (like `p99` panels) and links them to traces via Exemplars.
+> [!sixty]
+> 1. **Prometheus pulls `/metrics` over HTTP via Service Discovery.** Pulling gives natural backpressure, automatic target health (`up`), and per-target `sample_limit` protection.
+> 2. **Always aggregate buckets *before* `histogram_quantile()`.** Write `histogram_quantile(0.99, sum by (le) (rate(http_duration_bucket[5m])))`, never `avg(histogram_quantile(...))`.
+> 3. **Use Recording Rules for expensive dashboards and alerts.** Pre-evaluating heavy PromQL queries every 30s keeps 7-day Grafana panels sub-second instead of timing out.
+> 4. **Run HA Prometheus as two independent scrapers + clustered Alertmanager.** Never put a load balancer in front of scrapers; both Proms scrape all targets and a 3-node Alertmanager gossip mesh deduplicates pages.
+> 5. **Scale beyond one node with `remote_write` to Mimir/Thanos.** Local SSD TSDB handles ~15 days of regional metrics; long-term retention and global queries belong in object-storage-backed Mimir or Thanos.
+
+> [!TIP]
+> **Free PDF Notes:** [Download P5-SD-N-004.pdf](/notes/system-design/P5-SD-N-004.pdf)
+
+## Roadmap
+
+Instrumenting services is only half the story; you still need a scalable pipeline to scrape hundreds of ephemeral pods, evaluate PromQL accurately, and route deduplicated alerts without waking on-call 200 times for one rack failure.
+
+After this lecture you will be able to:
+- Explain why Prometheus uses a pull model with Service Discovery and when to use `Pushgateway` or `remote_write`.
+- Size a Prometheus TSDB for active series, ingestion rate, disk retention, and head-block RAM.
+- Write correct PromQL for `rate()`, `histogram_quantile()`, recording rules, and multi-window burn-rate alerts.
+- Design High-Availability Prometheus + Alertmanager (deduplication, `group_by`, inhibition, and Watchdog).
+- Scale Prometheus horizontally to 100M+ series using Mimir or Thanos.
+
+> [!key]
+> **Prometheus** is a pull-based TSDB that scrapes `/metrics` endpoints via service discovery, evaluates **PromQL** recording and alerting rules, and routes deduplicated alerts through **Alertmanager**, while **Grafana** visualizes those queries and links spikes to traces via Exemplars.
 
 > [!TIP]
 > **The Golden Rule:** Always use `sum by (le, ...)` *before* `histogram_quantile()`, set `rate()` windows to at least $4\times$ the scrape interval, and scale Prometheus horizontally via **recording rules + remote_write** (Mimir/Thanos/Cortex) before a single instance hits RAM limits.
@@ -55,8 +74,14 @@ flowchart TD
 | **Remote Write (Mimir/Thanos)** | Long-term object storage (S3/GCS) + global query view | Scales horizontally to 100M+ active series |
 | **Grafana** | Renders PromQL panels, SLO burn-rate views, Exemplar links | Stateless web tier backed by Postgres |
 
+> [!model]
+> **Two-Layer Storage Mental Model:** Prometheus keeps the last ~2 hours in a fast **RAM head block** (backed by a WAL for crash recovery) and compacts older data into immutable 2-hour **disk blocks** using Gorilla XOR/delta-of-delta compression (~1.5 bytes/sample).
+
 > [!WARNING]
 > **Never put a load balancer in front of two Prometheus servers for scraping, or rely on a single Prometheus without `Alertmanager` HA deduplication.** In Prometheus HA, *both* Prometheus A and B scrape *all* targets independently and send identical alerts to a clustered Alertmanager, which deduplicates them before paging.
+
+> [!pitfall]
+> **Forgetting `le` in `sum by (...)`:** Writing `sum by (route) (rate(http_duration_bucket[5m]))` strips the `le` label, causing `histogram_quantile()` to return `NaN` or garbage. Always keep `le` inside `sum by (le, route)`.
 
 ---
 
@@ -503,23 +528,80 @@ Static thresholds (e.g., `5xx > 1%`) either page too late on slow leaks or flap 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does Prometheus pull (`/metrics`) instead of having services push metrics, and when do you need push?**  
+> Pulling gives Prometheus built-in target health (`up == 0`), natural backpressure, and centralized `sample_limit` enforcement. You use push (`Pushgateway` or OTel Collector) only for short-lived batch/cron jobs that exit before a scrape occurs, or `remote_write` to ship data from Prometheus to long-term storage (Mimir/Thanos).
+
+> [!interview]
+> **How do you make Prometheus and Alertmanager Highly Available without sending duplicate pages?**  
+> Run two identical Prometheus servers (A and B) that both scrape every target independently—never behind a load balancer. Both send firing alerts to a 3-node Alertmanager cluster connected via a gossip mesh, which deduplicates identical alerts into a single PagerDuty page.
+
+> [!interview]
+> **How do you scale Prometheus when a single instance runs out of RAM or needs 1-year retention?**  
+> First, shard scrape targets functionally (e.g., per namespace/cluster) and use recording rules to pre-compute heavy `histogram_quantile` queries. Second, enable `remote_write` to an object-storage-backed TSDB like **Grafana Mimir** or **Thanos** for horizontal ingestion scaling and global PromQL querying.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Prometheus & Grafana Quiz](/practice/quizzes/obs-prometheus-grafana/).
+
+<details>
+<summary><strong>1. Why must `le` be preserved in `sum by (le, ...)` before calling `histogram_quantile()`?</strong></summary>
+
+`histogram_quantile()` needs the cumulative `le` bucket boundaries to locate the target percentile rank and interpolate latency; dropping `le` collapses the buckets into a single sum.
+</details>
+
+<details>
+<summary><strong>2. Roughly how much disk space does 500,000 active series scraped every 15s require for 15 days?</strong></summary>
+
+`500,000 / 15 = 33,333 samples/s × 1.5 B × 86,400 × 15 ≈ 64.8 GB` (~78 GB with WAL/index overhead).
+</details>
+
+<details>
+<summary><strong>3. What is a Prometheus Recording Rule used for?</strong></summary>
+
+Pre-evaluating expensive PromQL expressions (like fleet-wide `p99` histograms) on a schedule and storing the result as a new time series so Grafana dashboards load instantly.
+</details>
+
+<details>
+<summary><strong>4. How does Alertmanager prevent 200 simultaneous pages during a single rack or database outage?</strong></summary>
+
+Using `group_by` (e.g., by `service` or `cluster`) to bundle related alerts into one notification, and `inhibit_rules` to suppress downstream symptom alerts when a root-cause alert is already firing.
+</details>
+
+<details>
+<summary><strong>5. What is a `Watchdog` (or Dead Man's Switch) alert in Prometheus/Alertmanager?</strong></summary>
+
+An always-firing alert (`vector(1)`) routed to an external monitor (e.g., PagerDuty/Healthchecks) that pages if it *stops* arriving—proving the alerting pipeline itself hasn't silently died.
+</details>
+
+<details>
+<summary><strong>6. What determines total alert detection delay in Prometheus?</strong></summary>
+
+`scrape_interval + evaluation_interval + for_duration + Alertmanager group_wait`.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    PROMETHEUS & GRAFANA — MASTER CHEAT SHEET                                            |
-+---------------------------------------------------------------------------------------------------------+
-| 1. PULL MODEL: SD -> HTTP GET /metrics -> TSDB (2h RAM head + WAL -> compacted 2h disk blocks).         |
-+---------------------------------------------------------------------------------------------------------+
-| 2. GOLDEN PROMQL (p99): histogram_quantile(0.99, sum by (le) (rate(http_duration_bucket[5m]))).          |
-+---------------------------------------------------------------------------------------------------------+
-| 3. SIZING: 500k series @ 15s ~= 33k samples/s ~= 65-80 GB disk (15d) + 2.5-8 GB RAM.                    |
-+---------------------------------------------------------------------------------------------------------+
-| 4. ALERTMANAGER: Deduplicate HA Proms + group_by (service) + inhibit downstream alerts + Watchdog.      |
-+---------------------------------------------------------------------------------------------------------+
-| 5. SCALE & SPEED: Recording rules for heavy panels; sample_limit per target; remote_write to Mimir/S3.  |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Prometheus & Grafana — Master Cheat Sheet
+> ### 1. Scrape & TSDB Architecture
+> - **Pull Model:** Service Discovery $\to$ HTTP `GET /metrics` $\to$ TSDB (2h RAM head + WAL $\to$ compacted 2h disk blocks).
+> - **Sizing:** 500k series @ 15s $\approx 33\text{k samples/s} \approx 65\text{–}80\text{ GB}$ disk (15d) + $2.5\text{–}8\text{ GB}$ RAM.
+>
+> ### 2. Golden PromQL & Alerting
+> - **p99 Query:** `histogram_quantile(0.99, sum by (le) (rate(http_duration_bucket[5m])))`
+> - **Alertmanager:** HA gossip deduplication + `group_by` + `inhibit_rules` + `Watchdog` dead-man switch.
+>
+> ### 3. Scaling & Operations Checklist
+> - [ ] Keep `le` in `sum by (le, ...)` before `histogram_quantile()`
+> - [ ] Pre-compute heavy dashboard/SLO queries with Recording Rules
+> - [ ] Enforce `sample_limit` per scrape target to stop cardinality bombs
+> - [ ] Use `remote_write` to Mimir/Thanos for multi-cluster view and long retention
 
 ---
 
@@ -534,7 +616,7 @@ Static thresholds (e.g., `5xx > 1%`) either page too late on slow leaks or flap 
 
 ## Free PDF Notes
 
-[P5-SD-N-004.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-004.pdf)
+[P5-SD-N-004.pdf](/notes/system-design/P5-SD-N-004.pdf)
 
 ---
 

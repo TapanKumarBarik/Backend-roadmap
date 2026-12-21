@@ -1,0 +1,213 @@
+{
+  "title": "Software Supply Chain Security: SBOMs, SLSA & cosign",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/13-security/20-software-supply-chain-security/README.md",
+  "description": "Securing everything between git push and kubectl apply: pinned dependencies, SLSA Build L3 runners, centralized SBOMs, keyless OIDC cosign signing, immutable @sha256 digests, and Kubernetes admission control.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why can't runtime Kubernetes mTLS and NetworkPolicies stop a software supply chain compromise?",
+      "options": [
+        { "id": "a", "text": "They cannot detect a trojanized binary that your own CI pipeline built and deployed" },
+        { "id": "b", "text": "mTLS disables container image pulls" },
+        { "id": "c", "text": "NetworkPolicies only work on Windows nodes" },
+        { "id": "d", "text": "Kubernetes does not support TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Supply chain security protects everything between `git push` and `kubectl apply` so untrusted code never enters your signed production images."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is pinning a container image to `:v1.4.2` or `:latest` dangerous even after CI vulnerability scanning?",
+      "options": [
+        { "id": "a", "text": "Tags are mutable pointers; anyone with registry push access can overwrite `:v1.4.2` with a malicious image after scanning" },
+        { "id": "b", "text": "Docker cannot pull tags containing dots" },
+        { "id": "c", "text": "Tags expire after 24 hours" },
+        { "id": "d", "text": "Kubernetes strips tags during `kubectl apply`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always deploy by content-addressed immutable digest (`image@sha256:...`) verified by `cosign`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should GitHub Actions be pinned to a full 40-character commit SHA instead of `@v4`?",
+      "options": [
+        { "id": "a", "text": "Tags like `@v4` are mutable; if the upstream action repo is compromised, `@v4` can execute attacker code in your CI with access to secrets" },
+        { "id": "b", "text": "GitHub Actions rejects `@v4` syntax in YAML" },
+        { "id": "c", "text": "Commit SHAs make Docker builds 10x faster" },
+        { "id": "d", "text": "`@v4` disables OIDC" }
+      ],
+      "answer": ["a"],
+      "explanation": "Full commit SHAs are immutable, preventing upstream tag-hijacking attacks."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does keyless `cosign` signing work without storing a long-lived private signing key in CI?",
+      "options": [
+        { "id": "a", "text": "The CI runner exchanges a short-lived OIDC token with Fulcio for a ~10-min cert, signs the digest, and logs it in Rekor" },
+        { "id": "b", "text": "It skips cryptography and writes a plaintext `.sig` comment" },
+        { "id": "c", "text": "It stores the private key in a public GitHub Gist" },
+        { "id": "d", "text": "It uses MD5 hashes of the Dockerfile" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fulcio binds the ephemeral keypair to the verified OIDC repo/workflow identity, and Rekor records an immutable timestamped transparency entry."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does SLSA Build Level 3 add beyond basic CI builds?",
+      "options": [
+        { "id": "a", "text": "Isolated, ephemeral build runners and non-falsifiable, platform-generated provenance attestations" },
+        { "id": "b", "text": "Manual SSH access to production nodes" },
+        { "id": "c", "text": "Allowing developers to push unsigned images from laptops" },
+        { "id": "d", "text": "Disabling lockfiles" }
+      ],
+      "answer": ["a"],
+      "explanation": "SLSA L3 ensures build scripts cannot tamper with the provenance attestation or leak signing keys across builds."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should SBOMs (CycloneDX/SPDX) be indexed centrally rather than left inside ephemeral CI job logs?",
+      "options": [
+        { "id": "a", "text": "Central SBOM indexing lets you query 200+ services for a zero-day (like Log4Shell) in `< 2 seconds` without pulling images" },
+        { "id": "b", "text": "SBOMs are required to compile Go binaries" },
+        { "id": "c", "text": "Kubernetes refuses to start pods without a local `.spdx` file" },
+        { "id": "d", "text": "CI logs are deleted every 5 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "A central SBOM store turns days of manual repo inspection into an instant index lookup."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "With 20 direct dependencies, branching factor 4, and depth 3 (420 total packages), what happens when you trim to 60 packages via distroless?",
+      "options": [
+        { "id": "a", "text": "Annual probability of at least one CVE drops ~5x (from ~56.9% to ~11.3% at p=0.002/pkg/yr)" },
+        { "id": "b", "text": "Annual CVE probability increases to 99%" },
+        { "id": "c", "text": "It has zero effect on CVE exposure" },
+        { "id": "d", "text": "Distroless doubles container image size" }
+      ],
+      "answer": ["a"],
+      "explanation": "$1 - (0.998)^{420} = 56.9\\%$ vs $1 - (0.998)^{60} = 11.3\\%$, plus distroless removes shells/`curl` that attackers use post-exploit."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a **dependency confusion** attack, and how do you mitigate it?",
+      "options": [
+        { "id": "a", "text": "An attacker registers a higher-version public package matching an internal name; mitigate with scoped registries, private proxy, and lockfiles" },
+        { "id": "b", "text": "Two developers using different linters" },
+        { "id": "c", "text": "A cyclic import in Python" },
+        { "id": "d", "text": "Running `docker system prune`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Private registry proxies and explicit scopes prevent package managers from fetching hijacked public packages."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why must CI run `npm ci` instead of `npm install`?",
+      "options": [
+        { "id": "a", "text": "`npm ci` strictly installs exact pinned versions and integrity hashes from `package-lock.json`" },
+        { "id": "b", "text": "`npm ci` skips signature verification" },
+        { "id": "c", "text": "`npm install` cannot run on Linux" },
+        { "id": "d", "text": "`npm ci` deletes `node_modules` without reinstalling" }
+      ],
+      "answer": ["a"],
+      "explanation": "`npm install` can silently resolve newer unreviewed versions, bypassing lockfile review."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What closes the loop so manual `kubectl apply` cannot deploy an unsigned image that bypassed CI?",
+      "options": [
+        { "id": "a", "text": "A Kubernetes admission controller (Kyverno / Sigstore Policy Controller) verifying `cosign` signatures and `@sha256:` digests" },
+        { "id": "b", "text": "A `README.md` warning asking engineers not to bypass CI" },
+        { "id": "c", "text": "Running `trivy` once a month in CI" },
+        { "id": "d", "text": "Using `:latest` tags in Deployment YAML" }
+      ],
+      "answer": ["a"],
+      "explanation": "Admission controllers enforce signature and provenance policies at pod scheduling time."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How should you handle a Critical CVE in a base image when no upstream patch exists yet and the library isn't reachable at runtime?",
+      "options": [
+        { "id": "a", "text": "Publish a signed VEX (Vulnerability Exploitability eXchange) attestation scoped to that exact digest with an expiration date (e.g., 14 days)" },
+        { "id": "b", "text": "Disable the Kubernetes admission controller cluster-wide" },
+        { "id": "c", "text": "Ignore the CVE permanently without documentation" },
+        { "id": "d", "text": "Switch back to `:latest` tags" }
+      ],
+      "answer": ["a"],
+      "explanation": "Time-boxed, digest-scoped VEX attestations document non-exploitability cleanly without weakening cluster-wide guardrails."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Running `npm audit` and `trivy` in CI is enough to prevent build-script tampering like the SolarWinds or Codecov compromises.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Vulnerability scanners only find known CVEs; stopping build tampering requires isolated SLSA L3 runners, pinned Actions/deps, and `cosign` provenance."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Storing long-lived `cosign` private keys in CI environment variables is preferred over keyless OIDC signing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Static signing keys in CI can be exfiltrated by a compromised dependency or PR workflow; keyless OIDC eliminates persistent signing keys."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which two standard formats are used for Software Bills of Materials (SBOMs)?",
+      "options": [
+        { "id": "a", "text": "CycloneDX and SPDX" },
+        { "id": "b", "text": "CSV and INI" },
+        { "id": "c", "text": "X.509 and PEM" },
+        { "id": "d", "text": "OpenAPI and GraphQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tools like `syft` generate machine-readable CycloneDX or SPDX JSON SBOMs."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does an `in-toto` provenance attestation record?",
+      "options": [
+        { "id": "a", "text": "Signed metadata stating which Git repo, commit SHA, CI builder, and inputs produced a specific `@sha256:` artifact" },
+        { "id": "b", "text": "User login passwords hashed with Argon2id" },
+        { "id": "c", "text": "Kubernetes `NetworkPolicy` CIDR blocks" },
+        { "id": "d", "text": "Postgres RLS session variables" }
+      ],
+      "answer": ["a"],
+      "explanation": "Provenance attestations (`.att`) link the final container digest back to its exact source commit and isolated builder."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why do bloated `ubuntu:latest` base images increase both CVE noise and post-exploitation risk?",
+      "options": [
+        { "id": "a", "text": "They ship hundreds of unused OS packages with frequent CVEs plus shells/`curl` that attackers use for lateral movement" },
+        { "id": "b", "text": "Ubuntu images cannot be signed by `cosign`" },
+        { "id": "c", "text": "Distroless images require root `USER`" },
+        { "id": "d", "text": "Ubuntu images bypass Kubernetes RBAC" }
+      ],
+      "answer": ["a"],
+      "explanation": "Minimal/distroless non-root images shrink the package count and remove shells/tooling inside the container."
+    }
+  ]
+}

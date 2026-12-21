@@ -1,0 +1,213 @@
+{
+  "title": "OWASP API Security Risks: BOLA, Mass Assignment & Data Exposure",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/13-security/13-owasp-api-security-risks/README.md",
+  "description": "Defending REST and GraphQL APIs against BOLA (API1), Mass Assignment and Excessive Data Exposure (API3), Resource Exhaustion (API4), BFLA (API5), and Shadow APIs (API9).",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does validating a JWT at the API Gateway fail to prevent Broken Object Level Authorization (BOLA / API1)?",
+      "options": [
+        { "id": "a", "text": "A JWT proves caller identity (authentication), not whether that user owns a specific database record" },
+        { "id": "b", "text": "JWTs cannot carry a `user_id` claim" },
+        { "id": "c", "text": "API Gateways strip `Authorization` headers before forwarding" },
+        { "id": "d", "text": "BOLA only affects unauthenticated endpoints" }
+      ],
+      "answer": ["a"],
+      "explanation": "BOLA occurs when an authenticated user (`user=42`) requests another user's object (`/orders/999`) and the backend omits `AND owner_id = 42`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What HTTP status code should you generally return for a BOLA violation on a private resource addressed by ID?",
+      "options": [
+        { "id": "a", "text": "404 Not Found, to avoid acting as an existence oracle" },
+        { "id": "b", "text": "200 OK with an empty body" },
+        { "id": "c", "text": "500 Internal Server Error" },
+        { "id": "d", "text": "302 Found redirecting to login" }
+      ],
+      "answer": ["a"],
+      "explanation": "Returning `404` prevents attackers from confirming whether an arbitrary resource ID exists in your database."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Switching primary keys from sequential integers to UUIDv4 completely eliminates BOLA vulnerabilities.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "UUIDv4s only slow blind guessing; once an ID leaks via a shared link, log, or list endpoint, missing ownership checks remain 100% exploitable."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you prevent Mass Assignment (API3) on a `PATCH /users/me` endpoint?",
+      "options": [
+        { "id": "a", "text": "Decode JSON into an explicit allowlisted input DTO with unknown fields rejected (`400 Bad Request`)" },
+        { "id": "b", "text": "Bind `r.Body` directly into the ORM `User` model and trust client-side forms" },
+        { "id": "c", "text": "Use `SELECT *` before `UPDATE`" },
+        { "id": "d", "text": "Replace `PATCH` with `GET`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Explicit input DTOs (with `DisallowUnknownFields` / `.strict()`) ensure attackers cannot set `role`, `is_admin`, or `credits`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should `PATCH` endpoints return `400 Bad Request` on unknown JSON fields instead of silently ignoring them?",
+      "options": [
+        { "id": "a", "text": "It fails fast on client typos and surfaces active Mass Assignment probing in security logs" },
+        { "id": "b", "text": "JSON parsers crash if unknown fields are ignored" },
+        { "id": "c", "text": "HTTP/2 forbids ignoring JSON keys" },
+        { "id": "d", "text": "It automatically enables Postgres RLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Strict rejection (`400`) catches accidental client mismatches (`firstName` vs `first_name`) and alerts defenders to Mass Assignment scanning."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What causes Excessive Data Exposure (API3) in REST APIs?",
+      "options": [
+        { "id": "a", "text": "Serializing full ORM/database entities instead of projecting to a minimal response DTO" },
+        { "id": "b", "text": "Using gzip compression on JSON responses" },
+        { "id": "c", "text": "Returning HTTP `204 No Content` on `DELETE`" },
+        { "id": "d", "text": "Using keyset pagination instead of `OFFSET`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Serializing raw DB structs leaks sensitive columns (`password_hash`, `ssn`, internal payout rates) even if the frontend UI hides them."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A GraphQL query nests `user -> friends(50) -> posts(50) -> comments(50)` (depth 4, branching 50). Roughly how many rows can one HTTP call trigger?",
+      "options": [
+        { "id": "a", "text": "127,551 rows (1 + 50 + 2,500 + 125,000)" },
+        { "id": "b", "text": "151 rows (1 + 50 + 50 + 50)" },
+        { "id": "c", "text": "4 rows" },
+        { "id": "d", "text": "200 rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unbounded GraphQL nesting grows exponentially ($\\sum b^k$), saturating database pools from a handful of concurrent requests (API4)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which controls mitigate GraphQL Unrestricted Resource Consumption (API4)?",
+      "options": [
+        { "id": "a", "text": "Max query depth (`<= 5`), query complexity cost budget, clamped `limit`, DataLoader batching, and disabled prod introspection" },
+        { "id": "b", "text": "Switching from GraphQL to XML" },
+        { "id": "c", "text": "Increasing Postgres `max_connections` to 10,000" },
+        { "id": "d", "text": "Removing JWT authentication" }
+      ],
+      "answer": ["a"],
+      "explanation": "Parser-level depth and complexity limits reject abusive queries in `< 1 ms` before touching the database."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why can `?offset=1000000&limit=20` cause a database outage (API4), and what replaces it?",
+      "options": [
+        { "id": "a", "text": "The DB scans and discards 1M rows; replace with keyset/cursor pagination (`WHERE id > $cursor LIMIT 20`)" },
+        { "id": "b", "text": "`OFFSET` locks the entire database globally; replace with `SELECT *`" },
+        { "id": "c", "text": "`OFFSET` disables TLS; replace with HTTP/1.1" },
+        { "id": "d", "text": "`OFFSET` deletes rows after reading; replace with `TRUNCATE`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Large `OFFSET` wastes CPU and I/O scanning discarded rows; keyset pagination uses an $O(\\log N)$ index seek."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is Broken Function Level Authorization (BFLA / API5)?",
+      "options": [
+        { "id": "a", "text": "A regular user successfully calling an administrative or privileged route (e.g., `DELETE /api/admin/users/42`) due to missing role checks" },
+        { "id": "b", "text": "A user reading their own profile twice" },
+        { "id": "c", "text": "An API returning `429 Too Many Requests`" },
+        { "id": "d", "text": "A client sending malformed JSON" }
+      ],
+      "answer": ["a"],
+      "explanation": "BOLA is row/object-level (`invoice 999`); BFLA is function/endpoint-level (invoking an admin-only action without admin role)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you defend against Improper Inventory Management (API9: shadow/forgotten `v1` or `beta` APIs)?",
+      "options": [
+        { "id": "a", "text": "Enforce an authoritative OpenAPI spec at the API Gateway, emit `Deprecation`/`Sunset` headers, and retire old versions" },
+        { "id": "b", "text": "Hide `v1` routes from documentation while keeping them live without auth" },
+        { "id": "c", "text": "Rename `/v1/debug` to `/v1/secret-debug`" },
+        { "id": "d", "text": "Disable API logging for deprecated versions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Security by obscurity fails; the gateway should reject any route/method not in the active Git-versioned OpenAPI spec."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Postgres Row-Level Security (RLS) provides a defense-in-depth safety net against BOLA if an application query forgets `WHERE tenant_id = ?`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "RLS enforces tenant/owner isolation inside the database engine itself, preventing cross-tenant leaks even when a query omits the filter."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "With sequential 32-bit IDs and an attacker scraping at 500 req/s, how long does it take to enumerate 1,000,000 records?",
+      "options": [
+        { "id": "a", "text": "2,000 seconds (~33.3 minutes)" },
+        { "id": "b", "text": "200 days" },
+        { "id": "c", "text": "10 seconds" },
+        { "id": "d", "text": "5 years" }
+      ],
+      "answer": ["a"],
+      "explanation": "$1{,}000{,}000 / 500 = 2{,}000$ seconds (~33.3 minutes), showing why sequential IDs plus missing BOLA checks lead to rapid bulk scraping."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you catch BOLA regressions before they reach production?",
+      "options": [
+        { "id": "a", "text": "Run automated cross-tenant integration tests in CI where User A attempts to read/mutate User B's resources and must receive 404/403" },
+        { "id": "b", "text": "Rely exclusively on unit tests with mocked database repositories" },
+        { "id": "c", "text": "Disable HTTPS in staging" },
+        { "id": "d", "text": "Check only HTTP 200 happy paths" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mocked unit tests often miss missing SQL `WHERE` clauses; end-to-end negative authorization tests in CI verify real query isolation."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What should you do with `limit` query parameters on list endpoints?",
+      "options": [
+        { "id": "a", "text": "Clamp `limit` server-side (e.g., `1 <= limit <= 100`) and pair with request body size caps (`<= 1 MB`)" },
+        { "id": "b", "text": "Pass `?limit=` straight into `LIMIT $1` so power users can export 10M rows at once" },
+        { "id": "c", "text": "Allow negative `limit` values" },
+        { "id": "d", "text": "Only validate `limit` in frontend React code" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unclamped `limit` parameters let attackers trigger huge memory allocations and slow DB scans in a single request (API4)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In OWASP API Security Top 10 (2023), which single category combines Mass Assignment and Excessive Data Exposure?",
+      "options": [
+        { "id": "a", "text": "API3: Broken Object Property Level Authorization (BOPLA)" },
+        { "id": "b", "text": "API1: BOLA" },
+        { "id": "c", "text": "API4: Unrestricted Resource Consumption" },
+        { "id": "d", "text": "API9: Improper Inventory Management" }
+      ],
+      "answer": ["a"],
+      "explanation": "API3 (BOPLA) unifies property-level input tampering (Mass Assignment) and property-level output leakage (Excessive Data Exposure)."
+    }
+  ]
+}

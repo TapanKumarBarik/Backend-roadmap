@@ -1,0 +1,213 @@
+{
+  "title": "Health Endpoints Done Right: /live vs /ready vs /health",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/14-observability-and-delivery/10-health-endpoints-done-right/README.md",
+  "description": "Separating Kubernetes liveness, readiness, startup, and diagnostic endpoints, probe traffic math, and zero-downtime SIGTERM graceful shutdown.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What action does Kubernetes take when a pod's livenessProbe (/live) fails failureThreshold times?",
+      "options": [
+        { "id": "a", "text": "Kills and restarts the container" },
+        { "id": "b", "text": "Only removes the pod IP from the load balancer without restarting" },
+        { "id": "c", "text": "Delays startupProbe checks for 60 seconds" },
+        { "id": "d", "text": "Scales up an extra replica in the Deployment" }
+      ],
+      "answer": ["a"],
+      "explanation": "Liveness probes detect wedged or deadlocked processes and trigger a container restart; readiness probes control load-balancer routing."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "Your /live endpoint should run SELECT 1 on Postgres so Kubernetes restarts pods whenever the database has a brief hiccup.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Checking a shared database in /live turns a brief DB blip into a fleet-wide simultaneous restart storm and thundering-herd outage."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the primary purpose of /ready (readinessProbe)?",
+      "options": [
+        { "id": "a", "text": "Gating whether the Kubernetes Service / load balancer routes user traffic to the pod" },
+        { "id": "b", "text": "Triggering SIGKILL when the event loop is deadlocked" },
+        { "id": "c", "text": "Exposing full dependency versions to public internet clients" },
+        { "id": "d", "text": "Replacing unit tests in CI/CD pipelines" }
+      ],
+      "answer": ["a"],
+      "explanation": "When /ready returns 503, the pod IP is removed from Service endpoints and load balancers without killing the process."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "If you run 600 pods and each pod's /ready probe executes SELECT 1 on Postgres every 2 seconds, how much probe QPS hits Postgres?",
+      "options": [
+        { "id": "a", "text": "300 QPS" },
+        { "id": "b", "text": "60 QPS" },
+        { "id": "c", "text": "1,200 QPS" },
+        { "id": "d", "text": "30 QPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Probe QPS = N / P = 600 / 2 = 300 QPS of constant overhead hitting the database 24/7."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A slow-booting JVM service takes 45 seconds to warm caches, but livenessProbe starts at 10s with periodSeconds=10 and failureThreshold=3. What happens?",
+      "options": [
+        { "id": "a", "text": "Kubernetes kills the pod before it finishes booting, causing CrashLoopBackOff" },
+        { "id": "b", "text": "Kubernetes automatically waits until the JVM finishes warming caches" },
+        { "id": "c", "text": "The pod stays Ready and serves 500s during warmup" },
+        { "id": "d", "text": "readinessProbe overrides livenessProbe and blocks restarts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a startupProbe, livenessProbe kills slow-starting containers before initialization finishes."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which Kubernetes probe protects slow-starting applications from premature liveness kills without loosening steady-state liveness timeouts?",
+      "options": [
+        { "id": "a", "text": "startupProbe" },
+        { "id": "b", "text": "readinessProbe" },
+        { "id": "c", "text": "preStopProbe" },
+        { "id": "d", "text": "diagnosticProbe" }
+      ],
+      "answer": ["a"],
+      "explanation": "startupProbe runs until it succeeds once, holding off livenessProbe and readinessProbe during slow initialization."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why do rolling deploys still cause 502 Bad Gateway spikes if an app exits immediately upon receiving SIGTERM?",
+      "options": [
+        { "id": "a", "text": "SIGTERM is sent in parallel with asynchronous endpoint removal from kube-proxy/ALB, which takes 2-5 seconds" },
+        { "id": "b", "text": "Kubernetes sends SIGTERM only after waiting 60 seconds" },
+        { "id": "c", "text": "Load balancers ignore HTTP 503 responses from /ready" },
+        { "id": "d", "text": "livenessProbe restarts the pod on SIGTERM" }
+      ],
+      "answer": ["a"],
+      "explanation": "New requests still arrive during the 2-5s endpoint propagation window after SIGTERM, so the pod must flip /ready to 503 and sleep 5-15s before closing."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the target latency and I/O rule for /live?",
+      "options": [
+        { "id": "a", "text": "Under 5 ms, strictly process-local with zero external DB, Redis, or HTTP I/O" },
+        { "id": "b", "text": "Under 500 ms, checking Postgres and Redis on every call" },
+        { "id": "c", "text": "2 to 3 seconds, running a full synthetic checkout transaction" },
+        { "id": "d", "text": "Cached for 60 seconds in Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "/live should only verify process-local health such as event-loop responsiveness or worker-pool availability."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the relationship between terminationGracePeriodSeconds, preStop sleep, and max in-flight request timeout?",
+      "options": [
+        { "id": "a", "text": "terminationGracePeriodSeconds must be greater than preStop sleep plus max in-flight request timeout" },
+        { "id": "b", "text": "terminationGracePeriodSeconds must be shorter than preStop sleep" },
+        { "id": "c", "text": "preStop sleep runs after SIGKILL" },
+        { "id": "d", "text": "They are unrelated because SIGTERM bypasses preStop" }
+      ],
+      "answer": ["a"],
+      "explanation": "If terminationGracePeriodSeconds expires while a long request is still draining after preStop, SIGKILL terminates the request mid-flight."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the role of the /health endpoint in a well-designed microservice?",
+      "options": [
+        { "id": "a", "text": "An internal/authenticated diagnostic endpoint returning detailed dependency JSON for humans and dashboards" },
+        { "id": "b", "text": "The primary Kubernetes livenessProbe target" },
+        { "id": "c", "text": "A public unauthenticated endpoint showing database versions" },
+        { "id": "d", "text": "A replacement for /ready during SIGTERM" }
+      ],
+      "answer": ["a"],
+      "explanation": "/health is for humans, smoke tests, and status dashboards—never wired directly to frequent orchestrator kill loops."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How should you prevent /health from overloading downstream databases when polled by dashboards or smoke tests?",
+      "options": [
+        { "id": "a", "text": "Cache dependency check results in memory for 5-10 seconds and enforce a short ~500 ms timeout" },
+        { "id": "b", "text": "Run uncached full-table scans on every request" },
+        { "id": "c", "text": "Set timeoutSeconds to 30 seconds" },
+        { "id": "d", "text": "Wire /health to livenessProbe with periodSeconds=1" }
+      ],
+      "answer": ["a"],
+      "explanation": "In-memory caching (5-10s TTL) with a tight 500 ms timeout caps downstream load even under bursty polling."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Exposing detailed /health JSON publicly on an API gateway is harmless and recommended for transparency.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Public /health endpoints leak internal stack topology/versions and can be abused for unauthenticated DoS amplification."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why should /live and /ready requests be excluded from access logs and distributed traces?",
+      "options": [
+        { "id": "a", "text": "High-frequency probe traffic can inflate log and trace volume by 20-40% with no diagnostic value" },
+        { "id": "b", "text": "Kubernetes forbids logging HTTP 200 responses" },
+        { "id": "c", "text": "Logging /live blocks the event loop for 5 seconds" },
+        { "id": "d", "text": "OpenTelemetry drops all spans if /ready is traced" }
+      ],
+      "answer": ["a"],
+      "explanation": "Filtering out /live and /ready at the log/trace agent saves 20-40% of observability ingestion costs."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How can a Node.js service detect a wedged process inside /live without calling external dependencies?",
+      "options": [
+        { "id": "a", "text": "Measure event-loop lag and fail /live if it exceeds a threshold such as 2 seconds" },
+        { "id": "b", "text": "Query Redis PING on every /live request" },
+        { "id": "c", "text": "Run SELECT 1 against Postgres" },
+        { "id": "d", "text": "Check DNS resolution of external APIs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Measuring event-loop lag (or thread/goroutine acquisition in Go/Java) tests process-local liveness without external coupling."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If a shared database has a 5-second blip and all 100 pods fail /ready simultaneously, what happens at the edge?",
+      "options": [
+        { "id": "a", "text": "The load balancer removes all 100 pods and returns 503 for every endpoint, even those not using the database" },
+        { "id": "b", "text": "The load balancer gracefully serves cached responses from the pods" },
+        { "id": "c", "text": "Kubernetes automatically scales the database" },
+        { "id": "d", "text": "Only 1 pod is removed from rotation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pulling all pods from the LB prevents graceful degradation or serving endpoints that don't depend on the failing DB; per-dependency circuit breakers are usually better."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What failureThreshold value is typically recommended for steady-state probes to avoid killing pods on a single GC pause?",
+      "options": [
+        { "id": "a", "text": "3" },
+        { "id": "b", "text": "1" },
+        { "id": "c", "text": "50" },
+        { "id": "d", "text": "0" }
+      ],
+      "answer": ["a"],
+      "explanation": "A failureThreshold of 3 prevents transient GC pauses or CPU spikes from triggering unnecessary restarts or LB removals."
+    }
+  ]
+}

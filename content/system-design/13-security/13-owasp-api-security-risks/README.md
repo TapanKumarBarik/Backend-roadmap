@@ -1,15 +1,31 @@
 # OWASP API Security Risks: BOLA, Mass Assignment & Data Exposure
 
-> **Prerequisites:** [Lesson 12: OWASP Top 10 Explained](../12-owasp-top-10-explained/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and API platform engineers designing REST, GraphQL, and gRPC endpoints, and candidates asked "how do you secure APIs against BOLA, Mass Assignment, and excessive data exposure?"  
-> **Free PDF Notes:** [Download SD-M-013.pdf](https://backendroadmap.com/notes/system-design/SD-M-013.pdf)
+<!-- hero: hld -->
+**Track 13: Security · Lesson 13 of 20** · Prerequisites: [Lesson 12: OWASP Top 10 Explained](../12-owasp-top-10-explained/README.md)
 
-> [!NOTE]
-> **In one line:** Modern APIs expose structured objects and rich query surfaces directly to clients, making **Broken Object Level Authorization (BOLA / API1)**, **Broken Object Property Level Authorization (BOPLA — Mass Assignment + Excessive Data Exposure / API3)**, and **Unrestricted Resource Consumption (API4)** the dominant attack vectors.
+> [!sixty]
+> 1. **A valid JWT does not stop BOLA (API1).** API Gateways verify *who* the caller is, not *which* row they own—always scope every DB query by `owner_id` or `tenant_id` (plus Postgres RLS).
+> 2. **Bind inputs to strict allowlisted DTOs (API3).** Never decode HTTP JSON straight into ORM models; reject unknown fields (`400 Bad Request`) to block Mass Assignment.
+> 3. **Never serialize `SELECT *` DB structs (API3).** Project responses through explicit output DTOs so `password_hash`, internal notes, or payout rates never leak.
+> 4. **Cap pagination, payload size, and GraphQL depth (API4).** Unbounded `?limit=` or 4-level GraphQL nesting ($127\text{k+}$ rows per request) exhausts DB pools in seconds.
+> 5. **Enforce an OpenAPI catalog at the gateway (API9).** Reject undocumented routes and decommission shadow `v1`/`beta` APIs on a strict `Sunset` schedule.
 
 > [!TIP]
-> **The Golden Rule:** Never trust an object ID, a JSON property, or a pagination limit from a client. Scope every DB lookup by `owner_id` / `tenant_id`, bind inputs to explicit **allowlisted DTOs**, project outputs to **explicit response DTOs**, and cap pagination, payload sizes, and GraphQL query depth.
+> **Free PDF Notes:** [Download SD-M-013.pdf](/notes/system-design/SD-M-013.pdf)
+
+## Roadmap
+
+Modern REST and GraphQL APIs expose structured object graphs directly to clients, making object-level authorization and schema boundaries critical.
+
+After this lecture you will be able to:
+- Prevent Broken Object Level Authorization (BOLA / API1) using scoped queries, Postgres RLS, and `404` non-existence responses.
+- Eliminate Mass Assignment and Excessive Data Exposure (BOPLA / API3) with strict input and output DTOs.
+- Defend against Unrestricted Resource Consumption (API4) via keyset pagination, payload caps, and GraphQL depth/complexity limits.
+- Enforce Function Level Authorization (BFLA / API5) and eliminate shadow endpoints (API9) using an OpenAPI-driven gateway.
+- Automate cross-tenant BOLA integration tests in CI/CD.
+
+> [!key]
+> Never trust an object ID, JSON property, or pagination limit from a client: scope every DB query by `owner_id`/`tenant_id`, bind inputs and project outputs through explicit **allowlisted DTOs**, and cap pagination, payloads, and GraphQL query depth.
 
 ---
 
@@ -77,6 +93,9 @@ $$P(\text{hit}) = \frac{10^8}{2^{122}} \approx 1.88 \times 10^{-29}$$
 $$\text{Total Objects} = \sum_{k=0}^{d-1} b^k = 1 + 50 + 2{,}500 + 125{,}000 = 127{,}551\text{ rows}$$
 
 If each row lookup costs $0.2\text{ ms}$ without DataLoader batching, one HTTP request consumes $127{,}551 \times 0.2\text{ ms} \approx 25.5\text{ seconds}$ of DB time—10 concurrent requests saturate a 250-connection Postgres pool! Enforcing **max depth $d \le 5$** and **query complexity cost budget $\le 1{,}000$** rejects the query at the parser in `< 1 ms` before touching the database.
+
+> [!model]
+> **Why Gateways Miss BOLA & Amplification:** JWT verification is $O(1)$ and stateless, whereas BOLA (`user=42` vs `order.owner_id=99`) requires row-level context and GraphQL cost depends on branching factor $b^d$. Enforce ownership in the service + DB, and enforce complexity budgets at the GraphQL parser.
 
 ---
 
@@ -384,6 +403,9 @@ curl -s -w "\nTime: %{time_total}s Size: %{size_download}B\n" \
 
 ## 13. Common Mistakes to Avoid
 
+> [!pitfall]
+> **The UUIDv4 False Sense of Security:** Switching from auto-incrementing integers to UUIDv4 stops blind enumeration, but it does **not** fix BOLA. The moment a UUID leaks via a shared link, support ticket, or browser history, any endpoint missing `AND owner_id = $2` remains 100% exploitable.
+
 1. **Relying on API Gateway JWT validation** and assuming downstream endpoints don't need object-ownership checks.
 2. **Using UUIDv4s as a substitute for BOLA checks** instead of defense-in-depth.
 3. **Binding HTTP JSON directly into ORM/database models** (Mass Assignment).
@@ -505,23 +527,84 @@ The database still has to scan and discard the first 1,000,000 rows before retur
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does a valid JWT at the API Gateway not prevent BOLA (API1)?**  
+> A JWT only proves *authentication* (who the caller is), not *object-level authorization* (whether `user=42` owns `order=999`). Every service query must scope by `owner_id` or `tenant_id`, backed by Postgres Row-Level Security.
+
+> [!interview]
+> **How do you eliminate both Mass Assignment and Excessive Data Exposure (API3) in REST APIs?**  
+> Never bind request JSON directly into ORM/database structs and never return `SELECT *` entities. Decode requests into strict input DTOs (`DisallowUnknownFields` / `.strict()`, returning `400` on unexpected keys) and serialize responses through minimal output DTOs.
+
+> [!interview]
+> **How do you stop a single GraphQL request from taking down your Postgres connection pool (API4)?**  
+> Disable production introspection, enforce a maximum query depth (`<= 5`), compute a static query-complexity score before execution (`<= 1,000`), clamp list arguments (`limit <= 100`), and use DataLoader batching to prevent N+1 queries.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question OWASP API Security Risks Quiz](/practice/quizzes/sec-owasp-api-security-risks/).
+
+<details>
+<summary><strong>1. Why does switching from sequential IDs to UUIDv4s not solve BOLA?</strong></summary>
+
+UUIDv4s only hinder blind guessing; if an ID leaks via logs, shared URLs, or list endpoints, any query without an explicit `owner_id` / `tenant_id` check is still vulnerable.
+</details>
+
+<details>
+<summary><strong>2. Should a BOLA violation on a private resource return `403 Forbidden` or `404 Not Found`?</strong></summary>
+
+Return `404 Not Found` for private resources addressed by ID so attackers cannot probe whether a given ID exists (existence oracle).
+</details>
+
+<details>
+<summary><strong>3. Why should `PATCH` endpoints return `400 Bad Request` on unknown JSON fields instead of silently ignoring them?</strong></summary>
+
+Failing fast surfaces client typos immediately and makes active Mass Assignment probing visible in security logs.
+</details>
+
+<details>
+<summary><strong>4. How does `OFFSET 1000000` cause an API4 Denial of Service?</strong></summary>
+
+The database must scan and discard 1,000,000 rows before returning one page. Use keyset (cursor) pagination (`WHERE id > $cursor LIMIT 20`) for $O(\log N)$ index seeks.
+</details>
+
+<details>
+<summary><strong>5. What is Broken Function Level Authorization (API5)?</strong></summary>
+
+Allowing a regular authenticated user to invoke privileged or administrative endpoints (e.g., `DELETE /api/admin/users/42`) because role/permission checks were omitted.
+</details>
+
+<details>
+<summary><strong>6. How do you prevent forgotten `v1` or `beta` endpoints from remaining exposed (API9)?</strong></summary>
+
+Enforce an authoritative OpenAPI spec at the API Gateway so undocumented routes are rejected, emit `Deprecation`/`Sunset` headers, and decommission old versions on schedule.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    OWASP API SECURITY — MASTER CHEAT SHEET                                              |
-+---------------------------------------------------------------------------------------------------------+
-| 1. BOLA (API1): JWT only proves WHO you are. Scope EVERY query by owner_id/tenant_id + Postgres RLS.    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. MASS ASSIGNMENT (API3): Bind JSON to strict Input DTOs (DisallowUnknownFields / .strict()).          |
-+---------------------------------------------------------------------------------------------------------+
-| 3. DATA EXPOSURE (API3): Never serialize DB structs. Project to minimal Output DTOs.                    |
-+---------------------------------------------------------------------------------------------------------+
-| 4. RESOURCE LIMITS (API4): Clamp limit <= 100, keyset pagination, body <= 1 MB, GraphQL depth/cost cap. |
-+---------------------------------------------------------------------------------------------------------+
-| 5. INVENTORY & CI (API9): OpenAPI-enforced gateway + automated cross-tenant BOLA tests in CI.           |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] OWASP API Security Risks — Master Cheat Sheet
+> ### 1. Authorization (API1, API5)
+> - **BOLA (API1):** JWT only proves *who* you are. Scope every query by `owner_id`/`tenant_id` + Postgres RLS; return `404` on private IDs.
+> - **BFLA (API5):** Enforce role/permission policies on every admin and internal route via shared middleware.
+>
+> ### 2. Object Properties (API3: BOPLA)
+> - **Mass Assignment:** Bind JSON to strict Input DTOs (`DisallowUnknownFields` / `.strict()`); return `400` on unknown fields.
+> - **Excessive Data Exposure:** Never serialize DB structs (`SELECT *`); project to minimal Output DTOs.
+>
+> ### 3. Resource Limits & Inventory (API4, API9)
+> - **API4 Limits:** Clamp `limit <= 100`, use keyset/cursor pagination, cap body `<= 1 MB`, enforce GraphQL depth `<= 5` + cost budget.
+> - **API9 Inventory:** OpenAPI-enforced gateway rejecting shadow/undocumented routes + `Deprecation`/`Sunset` lifecycle.
+>
+> ### 4. Verification Checklist
+> - [ ] Cross-tenant BOLA integration tests run in CI on every PR
+> - [ ] All `POST`/`PATCH` handlers reject unknown JSON fields
+> - [ ] GraphQL introspection disabled in prod with depth and complexity caps active
+> - [ ] All list endpoints use bounded cursor pagination
 
 ---
 
@@ -536,7 +619,7 @@ The database still has to scan and discard the first 1,000,000 rows before retur
 
 ## Free PDF Notes
 
-[SD-M-013.pdf](https://backendroadmap.com/notes/system-design/SD-M-013.pdf)
+[SD-M-013.pdf](/notes/system-design/SD-M-013.pdf)
 
 ---
 

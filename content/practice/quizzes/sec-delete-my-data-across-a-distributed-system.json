@@ -1,0 +1,213 @@
+{
+  "title": "Distributed Data Deletion: GDPR & Crypto-Shredding",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/13-security/18-delete-my-data-across-a-distributed-system/README.md",
+  "description": "Implementing GDPR Article 17 'Delete My Data' across microservices, Kafka, S3 Parquet lakes, and backups using Active Deletion Sagas, Envelope Encryption, Crypto-Shredding, and Tombstone Logs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is running `DELETE FROM users WHERE id = 42` insufficient for GDPR 'Delete My Data'?",
+      "options": [
+        { "id": "a", "text": "Copies remain in Redis, Elasticsearch, Kafka topics, S3 Parquet lakes, SaaS sinks, and 90-day DB backups" },
+        { "id": "b", "text": "PostgreSQL `DELETE` only hides rows until `VACUUM`" },
+        { "id": "c", "text": "SQL `DELETE` is prohibited by GDPR Article 17" },
+        { "id": "d", "text": "User IDs cannot be integers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Distributed backends replicate PII across caches, search indices, event logs, data lakes, and snapshots."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "Setting `deleted_at = NOW()` (soft-delete) satisfies GDPR Article 17's Right to Erasure.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Soft-delete is only an application visibility flag; personal data remains readable on disk and in backups."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does **crypto-shredding** erase a user's PII from immutable S3 Parquet files, Kafka segments, and WORM logs?",
+      "options": [
+        { "id": "a", "text": "All PII for that user was encrypted with a per-user DEK; destroying that DEK renders every copy mathematically unreadable in milliseconds" },
+        { "id": "b", "text": "A Spark job rewrites all 500 TB of Parquet files every night" },
+        { "id": "c", "text": "S3 Object Lock automatically deletes rows matching `user_id`" },
+        { "id": "d", "text": "Kafka replays every partition to remove old offsets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Destroying 1 DEK in the Key Store is $O(1)$ and avoids scanning/rewriting terabytes of immutable storage."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why shouldn't you provision one AWS KMS Customer Managed Key (CMK) per user?",
+      "options": [
+        { "id": "a", "text": "KMS has per-account key quotas (~100k) and costs ~$1/key/month; use Envelope Encryption with 1 KMS KEK wrapping per-user DEKs" },
+        { "id": "b", "text": "KMS cannot encrypt strings shorter than 1 MB" },
+        { "id": "c", "text": "AWS KMS keys cannot be deleted" },
+        { "id": "d", "text": "Envelope encryption is slower than rewriting 500 TB of Parquet" }
+      ],
+      "answer": ["a"],
+      "explanation": "One KMS KEK can wrap 50M+ per-user DEKs stored in a ~6.4 GB Key Store (DynamoDB/Vault) at negligible cost."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is **zombie data** in the context of GDPR erasure?",
+      "options": [
+        { "id": "a", "text": "Deleted user data resurrected when an older database backup snapshot is restored" },
+        { "id": "b", "text": "Unindexed rows in Elasticsearch" },
+        { "id": "c", "text": "Expired JWT access tokens" },
+        { "id": "d", "text": "Orphaned S3 multipart uploads" }
+      ],
+      "answer": ["a"],
+      "explanation": "Restoring a 14-day-old snapshot brings back users deleted in the last 14 days unless you replay an external Erasure Tombstone Log."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you prevent zombie data after a Postgres backup restore?",
+      "options": [
+        { "id": "a", "text": "Maintain an external append-only Erasure Tombstone Log (`HMAC(user_id)`) and replay it on restored snapshots before serving traffic" },
+        { "id": "b", "text": "Delete all database backups older than 1 hour" },
+        { "id": "c", "text": "Store the tombstone list inside the same Postgres database" },
+        { "id": "d", "text": "Disable point-in-time recovery" }
+      ],
+      "answer": ["a"],
+      "explanation": "An external tombstone log survives snapshot rollbacks and deterministically re-applies recent deletions."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If a user's email is encrypted with a per-user DEK, how can they still log in with `WHERE email = ?`?",
+      "options": [
+        { "id": "a", "text": "Query by a deterministic blind index (`HMAC-SHA256(pepper, normalize(email))`), and delete both the blind index and DEK on erasure" },
+        { "id": "b", "text": "Decrypt every user row in the database on every login" },
+        { "id": "c", "text": "Store the plaintext email in a second unencrypted column" },
+        { "id": "d", "text": "Use AES-ECB with a static zero IV" }
+      ],
+      "answer": ["a"],
+      "explanation": "A keyed HMAC blind index enables fast $O(\\log N)$ exact-match lookups without exposing plaintext email."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A user requests deletion, but tax law mandates retaining invoices for 7 years. What should you do?",
+      "options": [
+        { "id": "a", "text": "Keep non-PII financial facts (`invoice_id`, `amount`, `tax`, `date`) and anonymize PII fields (`name`, `email`, `address`) while destroying the DEK" },
+        { "id": "b", "text": "Reject the entire GDPR deletion request" },
+        { "id": "c", "text": "Hard-delete all tax invoices and risk regulatory penalties" },
+        { "id": "d", "text": "Keep the user's full profile and active login for 7 years" }
+      ],
+      "answer": ["a"],
+      "explanation": "GDPR permits retaining anonymized financial records required by statutory tax/AML laws."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What critical mistake defeats crypto-shredding if an attacker steals your backups?",
+      "options": [
+        { "id": "a", "text": "Backing up the DEK Key Store on the same snapshot retention schedule as the encrypted data" },
+        { "id": "b", "text": "Using AES-256-GCM for per-user DEKs" },
+        { "id": "c", "text": "Using 128-bit DEK record metadata" },
+        { "id": "d", "text": "Invalidating cached DEKs on `ErasureRequested`" }
+      ],
+      "answer": ["a"],
+      "explanation": "If deleted DEKs remain recoverable from Key Store snapshots, encrypted backups can still be decrypted."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should you combine crypto-shredding with async S3 `DeleteObjects` for a user who uploaded 20 GB of photos?",
+      "options": [
+        { "id": "a", "text": "Crypto-shredding makes blobs unreadable immediately, while async `DeleteObjects` reclaims the 20 GB of S3 storage cost" },
+        { "id": "b", "text": "AES-256-GCM cannot encrypt image files" },
+        { "id": "c", "text": "S3 charges extra for unreadable objects" },
+        { "id": "d", "text": "Browsers can decrypt AES-256 without a key" }
+      ],
+      "answer": ["a"],
+      "explanation": "Active deletion reclaims disk/object storage bills, while crypto-shredding covers immutable backups and replicas."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you ensure a newly launched microservice doesn't forget to implement GDPR deletion?",
+      "options": [
+        { "id": "a", "text": "Maintain a central PII Service Registry in CI requiring every PII-storing service to register an `ErasureRequested` consumer and pass staging tests" },
+        { "id": "b", "text": "Send an annual reminder email to engineering" },
+        { "id": "c", "text": "Only delete data from the monolith's `users` table" },
+        { "id": "d", "text": "Wait for a customer complaint" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Erasure Saga checks off every service in the PII Service Registry before marking a request complete."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Caching unwrapped DEKs in application memory for 24 hours without invalidation on `ErasureRequested` is safe for GDPR compliance.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Stale cached DEKs allow reads/writes after deletion; keep DEK cache TTL short (e.g., 60 s) and broadcast invalidation on `ErasureRequested`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a Kafka Tombstone?",
+      "options": [
+        { "id": "a", "text": "A message with a `null` payload (`key -> null`) telling log compaction to delete prior records for that key" },
+        { "id": "b", "text": "A dead-letter queue for failed consumers" },
+        { "id": "c", "text": "A Kafka broker shutdown signal" },
+        { "id": "d", "text": "An encrypted partition header" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compacted Kafka topics remove old state for a key when a `null`-value tombstone is published."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "For 50,000,000 users with 128-byte wrapped DEK records, how large is the entire DEK Key Store?",
+      "options": [
+        { "id": "a", "text": "6.4 GB" },
+        { "id": "b", "text": "640 TB" },
+        { "id": "c", "text": "640 GB" },
+        { "id": "d", "text": "64 MB" }
+      ],
+      "answer": ["a"],
+      "explanation": "$50{,}000{,}000 \\times 128\\text{ bytes} = 6.4\\text{ GB}$, easily fitting in DynamoDB/NVMe/Redis."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the standard legal SLA window for completing a GDPR Article 17 erasure request?",
+      "options": [
+        { "id": "a", "text": "30 days (1 month)" },
+        { "id": "b", "text": "7 years" },
+        { "id": "c", "text": "365 days" },
+        { "id": "d", "text": "24 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "GDPR Article 17 requires erasure without undue delay and within 1 month (30 days), so internal saga SLAs typically alert at > 24 hours."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When is an unencrypted `user_id` (UUID) considered PII under GDPR?",
+      "options": [
+        { "id": "a", "text": "Whenever it can be linked back to a natural person; once all identifying attributes and the DEK are destroyed, it becomes anonymous" },
+        { "id": "b", "text": "Never, because UUIDs are random" },
+        { "id": "c", "text": "Only if it is a sequential integer" },
+        { "id": "d", "text": "Only inside Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pseudonymous identifiers are personal data while linkable; destroying all PII attributes and the DEK breaks linkability."
+    }
+  ]
+}

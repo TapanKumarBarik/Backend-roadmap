@@ -1,0 +1,211 @@
+{
+  "title": "Observability vs Monitoring: Logs, Metrics, Traces & Cardinality",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/14-observability-and-delivery/01-observability-vs-monitoring/README.md",
+  "description": "Distinguishing monitoring from observability, selecting metrics vs traces vs logs, bounding label cardinality, and correlating signals with Exemplars and trace IDs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the core difference between monitoring and observability?",
+      "options": [
+        { "id": "a", "text": "Monitoring checks known failure thresholds; observability lets you ask arbitrary unknown questions from external telemetry without redeploying" },
+        { "id": "b", "text": "Monitoring uses Prometheus while observability only uses plaintext logs" },
+        { "id": "c", "text": "Observability replaces all alerts with manual log grepping" },
+        { "id": "d", "text": "Monitoring is for Kubernetes and observability is only for monoliths" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monitoring tracks known failure modes via pre-defined thresholds (`5xx > 1%`), whereas observability allows high-dimensional slicing (`region`, `tenant_tier`, `git_sha`) to debug unknown unknowns."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which telemetry pillar is best suited for answering 'is something broken and how widespread is it?' at O(1) cost per series?",
+      "options": [
+        { "id": "a", "text": "Metrics" },
+        { "id": "b", "text": "Distributed traces" },
+        { "id": "c", "text": "Unstructured stdout logs" },
+        { "id": "d", "text": "Heap dumps" }
+      ],
+      "answer": ["a"],
+      "explanation": "Metrics are pre-aggregated in memory or per scrape interval, giving O(1) storage per active series independent of QPS, making them ideal for continuous alerting."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which telemetry pillar pinpoints which service, DB query, or network hop in a call graph caused high latency?",
+      "options": [
+        { "id": "a", "text": "Distributed traces (DAG of spans)" },
+        { "id": "b", "text": "CPU utilization gauges" },
+        { "id": "c", "text": "Log rotation policies" },
+        { "id": "d", "text": "DNS TTL records" }
+      ],
+      "answer": ["a"],
+      "explanation": "A trace stitches nested timed spans across services and queues into a causal waterfall, immediately exposing slow hops or sequential N+1 queries."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Adding `user_id` or `request_id` as a Prometheus metric label is safe as long as you only have one counter metric.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Every unique combination of label values creates a new time series in the TSDB head block and index (~4–8 KB RAM each). Unbounded IDs like `user_id` create millions of series and OOM-kill Prometheus."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A metric has labels `method` (4 values), `status` (6 values), `route` (25 values), and `pod` (50 values). What is its worst-case cardinality?",
+      "options": [
+        { "id": "a", "text": "30,000 series" },
+        { "id": "b", "text": "85 series" },
+        { "id": "c", "text": "6,000 series" },
+        { "id": "d", "text": "1,200 series" }
+      ],
+      "answer": ["a"],
+      "explanation": "Metric cardinality is the Cartesian product of label domains: 4 × 6 × 25 × 50 = 30,000 active time series."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "With 30,000 active series scraped every 15 seconds, what is the ingestion rate in samples per second?",
+      "options": [
+        { "id": "a", "text": "2,000 samples/sec" },
+        { "id": "b", "text": "450,000 samples/sec" },
+        { "id": "c", "text": "30,000 samples/sec" },
+        { "id": "d", "text": "200 samples/sec" }
+      ],
+      "answer": ["a"],
+      "explanation": "Samples/sec = C / Δt = 30,000 / 15 s = 2,000 samples/sec."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the primary purpose of an Exemplar in Prometheus/Grafana?",
+      "options": [
+        { "id": "a", "text": "Attaching a sampled `trace_id` to a histogram bucket so engineers can jump from a p99 spike to a slow trace" },
+        { "id": "b", "text": "Storing full HTTP request bodies inside Prometheus" },
+        { "id": "c", "text": "Replacing structured JSON logs with binary metrics" },
+        { "id": "d", "text": "Increasing metric cardinality without RAM cost" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exemplars link metric buckets to specific `trace_id`/`span_id` examples without adding high-cardinality IDs to metric labels."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which URL label format prevents a route-label cardinality explosion?",
+      "options": [
+        { "id": "a", "text": "Parameterized route template `/users/:id/orders`" },
+        { "id": "b", "text": "Raw request path `/users/982341/orders`" },
+        { "id": "c", "text": "Full URL including query string `/users/982341/orders?token=abc`" },
+        { "id": "d", "text": "Client IP concatenated with path" }
+      ],
+      "answer": ["a"],
+      "explanation": "Raw paths and query strings turn every entity ID into a new time series; route templates keep cardinality bounded to the number of API endpoints."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "All global dashboards are green, yet EU enterprise tenants report 3.8-second timeouts. Why did monitoring miss this?",
+      "options": [
+        { "id": "a", "text": "Global averages and fleet-wide error rates mask a small affected segment (e.g., 0.4% of traffic)" },
+        { "id": "b", "text": "CPU utilization is always 100% during timeouts" },
+        { "id": "c", "text": "Prometheus drops all EU metrics by default" },
+        { "id": "d", "text": "Logs cannot record latency" }
+      ],
+      "answer": ["a"],
+      "explanation": "High-level aggregates smooth over localized failures; observability lets you slice traces and logs by `region`, `tenant_tier`, and `db_shard`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A developer accidentally deploys `customer_id` as a metric label, causing Prometheus to OOM-crash. What is the fastest immediate mitigation?",
+      "options": [
+        { "id": "a", "text": "Add a `metric_relabel_configs` rule to drop the `customer_id` label and enforce `sample_limit`" },
+        { "id": "b", "text": "Switch all logs from JSON to plaintext" },
+        { "id": "c", "text": "Increase scrape interval to 1 hour" },
+        { "id": "d", "text": "Disable all health checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dropping the offending label via `metric_relabel_configs` and capping `sample_limit` protects Prometheus immediately while the application code is rolled back or fixed."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Deriving all operational metrics by scanning raw logs at 20,000 RPS is cheaper and more reliable during an outage than in-memory counters and histograms.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Shipping and indexing raw logs at 20,000 RPS costs 10–50x more than pre-aggregated metrics, and log pipelines lag or drop during retry storms."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you budget observability telemetry at 20,000 RPS without spending more on telemetry than compute?",
+      "options": [
+        { "id": "a", "text": "Keep 100% of low-cardinality metrics, tail-sample 100% of error/slow traces + 1% healthy, and sample INFO logs" },
+        { "id": "b", "text": "Store 100% of DEBUG logs and 100% of traces for 1 year" },
+        { "id": "c", "text": "Drop all metrics and rely only on traces" },
+        { "id": "d", "text": "Disable all error logging in production" }
+      ],
+      "answer": ["a"],
+      "explanation": "Metrics stay cheap at O(1) per series, tail-sampling preserves 100% of anomalies at low trace volume, and sampling healthy INFO logs cuts log storage dramatically."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How should application services export telemetry so an observability backend outage never crashes production?",
+      "options": [
+        { "id": "a", "text": "Asynchronously via a local agent/Collector using bounded queues and non-blocking drop policies" },
+        { "id": "b", "text": "Synchronously over HTTP inside the request handler with infinite retries" },
+        { "id": "c", "text": "By writing directly to the remote TSDB from every worker thread" },
+        { "id": "d", "text": "Using unbounded in-memory buffers that never drop events" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounded non-blocking queues isolate request threads from backend slowdowns and prevent OOM crashes."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Where should high-cardinality dimensions like `user_id`, `order_id`, and `ip_address` live?",
+      "options": [
+        { "id": "a", "text": "In distributed trace span attributes and structured JSON log bodies" },
+        { "id": "b", "text": "In Prometheus counter and histogram labels" },
+        { "id": "c", "text": "In Grafana Loki stream labels" },
+        { "id": "d", "text": "In metric names themselves" }
+      ],
+      "answer": ["a"],
+      "explanation": "Traces and JSON log bodies handle arbitrary high-cardinality attributes without exploding TSDB or Loki stream indexes."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How does telemetry correlation continue across an asynchronous Kafka topic?",
+      "options": [
+        { "id": "a", "text": "Inject W3C `traceparent` into Kafka message headers at produce time and extract it in the consumer" },
+        { "id": "b", "text": "Reset `trace_id` to a new random value at every consumer" },
+        { "id": "c", "text": "Store `trace_id` in a Prometheus Gauge" },
+        { "id": "d", "text": "Use Kafka partition numbers as `trace_id`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Propagating `traceparent` in message headers links producer and consumer spans and keeps `trace_id` consistent across async boundaries."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Buying separate metrics, tracing, and logging SaaS tools guarantees observability even if they do not share a common `trace_id`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Observability requires correlated signals; without shared `trace_id` and semantic conventions, engineers are stuck manually guessing timestamps across disconnected tools."
+    }
+  ]
+}

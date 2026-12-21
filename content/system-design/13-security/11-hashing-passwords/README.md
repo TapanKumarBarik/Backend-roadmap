@@ -1,15 +1,31 @@
 # Hashing Passwords: Why Not SHA-256? Argon2, bcrypt, Salt & Pepper
 
-> **Prerequisites:** [Lesson 10: Secrets Management](../10-secrets-management/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers designing authentication systems, and candidates asked "how do you store passwords securely and why not SHA-256?"  
-> **Free PDF Notes:** [Download SD-M-011.pdf](https://backendroadmap.com/notes/system-design/SD-M-011.pdf)
+<!-- hero: hld -->
+**Track 13: Security · Lesson 11 of 20** · Prerequisites: [Lesson 10: Secrets Management](../10-secrets-management/README.md)
 
-> [!NOTE]
-> **In one line:** Password hashing must be **intentionally slow, salted, and memory-hard** so an attacker who steals your database cannot brute-force passwords on GPUs or ASICs. Fast hashes like **SHA-256** are built for throughput (billions of hashes per second on a single GPU), whereas **Argon2id** (and **bcrypt**/**scrypt**) force attackers to spend significant CPU, RAM, and time per guess.
+> [!sixty]
+> 1. **Never use fast hashes for passwords.** A single RTX 4090 GPU computes ~22 billion SHA-256 hashes per second; an 8-character password falls in milliseconds.
+> 2. **Argon2id is the default standard.** Its memory-hard design (`m=64 MiB, t=3, p=4`, or OWASP minimum `m=19 MiB, t=2, p=1`) starves GPUs and ASICs of VRAM while avoiding bcrypt's 72-byte truncation limit.
+> 3. **Salts are public and per-user; peppers are secret and external.** A 16-byte CSPRNG salt defeats rainbow tables, while a KMS/HSM pepper ensures a database-only dump cannot be cracked offline.
+> 4. **Protect auth pods from Hash-DoS.** Cap password length (e.g., `<= 128` bytes), bound concurrent Argon2id evaluations with a semaphore, and always use constant-time comparison.
+> 5. **Migrate legacy hashes without forced resets.** Wrap old digests offline (`Argon2id(old_hash)`), then transparently upgrade to native `Argon2id(password)` on each user's next successful login.
 
 > [!TIP]
-> **The Golden Rule:** Use **Argon2id** (OWASP minimum: `m=19 MiB, t=2, p=1` or stronger `m=64 MiB, t=3, p=4`) with a unique 128-bit cryptographic **salt** per user, stored in PHC string format. Add a **pepper** (HMAC-SHA256 pre-hash or post-hash keyed by a KMS/HSM secret) if you want database-only dumps to be useless without the application secret.
+> **Free PDF Notes:** [Download SD-M-011.pdf](/notes/system-design/SD-M-011.pdf)
+
+## Roadmap
+
+Storing passwords safely requires balancing offline cracking resistance against online authentication latency and memory limits.
+
+After this lecture you will be able to:
+- Quantify why fast hashes (SHA-256, MD5) fail against modern GPU/ASIC cracking rigs.
+- Tune Argon2id (`m`, `t`, `p`), bcrypt, and PBKDF2 parameters for production auth pods without triggering OOMKills.
+- Combine per-user salts, KMS-backed peppers, and PHC string formatting for zero-downtime key rotation.
+- Migrate millions of legacy hashes to Argon2id transparently without forcing user password resets.
+- Defend login endpoints against Hash-DoS, timing side-channels, and NUL-byte pre-hash truncation.
+
+> [!key]
+> Password hashing must be intentionally slow, salted, and memory-hard (**Argon2id**) so stolen databases resist GPU/ASIC cracking, while bounding password length and concurrency so login endpoints resist Hash-DoS.
 
 ---
 
@@ -91,6 +107,9 @@ If each Argon2id verification takes $t_{\text{hash}} = 150\text{ ms}$ on $p=4$ t
 $$\lambda_{\max} = \frac{\text{vCPUs}}{p \cdot t_{\text{hash}}} \cdot p = \frac{16}{4 \times 0.15} \approx 26.7\text{ logins/s (CPU-bound)}$$
 
 Concurrent RAM during peak: $N_{\text{conc}} \times 64\text{ MiB}$. With 8 GiB RAM (6 GiB usable), max concurrent hashes before OOM is $\lfloor 6144 / 64 \rfloor = 96$. You **must** bound concurrent password-hashing workers with a semaphore!
+
+> [!model]
+> **Memory-Hardness vs. Pod Capacity:** Argon2id turns RAM into an attacker bottleneck—64 MiB per lane caps a 24 GiB GPU to 384 parallel guesses—but that same 64 MiB allocation runs on your auth pods too, so size your concurrency semaphore (`floor(usable_RAM / m)`) before tuning `m` upward.
 
 ---
 
@@ -512,6 +531,9 @@ Expected output: 10,000 SHA-256 calls finish in ~5 ms, while a single 32 MiB scr
 
 ## 13. Common Mistakes to Avoid
 
+> [!pitfall]
+> **The `bcrypt(sha256(pw))` NUL-Byte Trap:** Passing raw binary `sha256(pw)` directly into C-based `bcrypt` truncates the input at the first `0x00` byte (~25% of all 32-byte digests!). Always Base64- or Hex-encode a pre-hash before passing it to `bcrypt`—or use Argon2id, which has no 72-byte limit.
+
 1. **Using SHA-256, SHA-512, or MD5** (even salted or iterated 10 times) for password storage.
 2. **Reusing a static salt** across all users, allowing attackers to crack all identical passwords simultaneously.
 3. **Forgetting the bcrypt 72-byte limit**, silently truncating user passphrases.
@@ -634,25 +656,85 @@ Benchmark on your actual production auth hardware: set `p` to match available th
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why can't we use SHA-256 (even salted) to store user passwords?**  
+> SHA-256 is optimized for throughput: a single modern GPU computes ~22 billion hashes per second, cracking typical 8–10 character passwords in milliseconds. Password storage requires a slow, memory-hard KDF like Argon2id that starves GPUs and ASICs of memory bandwidth.
+
+> [!interview]
+> **What is the difference between a salt and a pepper, and where does each live?**  
+> A **salt** is a unique 16-byte random value per user stored publicly in the database (inside the PHC string) to defeat rainbow tables and multi-target attacks. A **pepper** is an application-wide secret stored outside the database in KMS/HSM so a DB-only dump cannot be cracked offline.
+
+> [!interview]
+> **How do you migrate 10 million legacy MD5/SHA-256 password hashes to Argon2id without forcing password resets?**  
+> First run an offline batch job wrapping every legacy digest (`Argon2id(legacy_hash)`) to protect against DB leaks immediately. Then on each user's next successful login, verify against the wrapped hash and transparently re-hash the plaintext input directly with native `Argon2id`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Hashing Passwords Quiz](/practice/quizzes/sec-hashing-passwords/).
+
+<details>
+<summary><strong>1. Why is Argon2id preferred over PBKDF2 and bcrypt?</strong></summary>
+
+Argon2id is memory-hard (e.g., 64 MiB per hash), starving GPUs and ASICs of VRAM, and has no 72-byte input truncation limit like bcrypt.
+</details>
+
+<details>
+<summary><strong>2. What happens if you run Argon2id (`m=64 MiB`) on an 8 GiB pod without a concurrency semaphore?</strong></summary>
+
+A burst of ~100 concurrent login requests allocates > 6.4 GiB of KDF buffers simultaneously, triggering an OOMKill (Hash-DoS).
+</details>
+
+<details>
+<summary><strong>3. How can you rotate a pepper offline without needing users' plaintext passwords?</strong></summary>
+
+Apply the pepper **after** Argon2id by encrypting the Argon2id digest with `AES-256-GCM(pepper_v1)` and storing `pepper_version`; a background job can decrypt with `v1` and re-encrypt with `v2`.
+</details>
+
+<details>
+<summary><strong>4. Why should you never offload Argon2id hashing to the browser and store the client's hash directly?</strong></summary>
+
+The client-computed hash becomes a password equivalent—an attacker who steals the DB can replay that hash directly to `/login`.
+</details>
+
+<details>
+<summary><strong>5. What algorithm should you use when FIPS 140-3 compliance is strictly required?</strong></summary>
+
+PBKDF2-HMAC-SHA256 with at least 600,000 iterations and a 128-bit per-user salt, paired with MFA and rate limiting.
+</details>
+
+<details>
+<summary><strong>6. Why must password digest verification use `subtle.ConstantTimeCompare` or `hmac.compare_digest` instead of `==`?</strong></summary>
+
+Standard `==` short-circuits on the first mismatched byte, creating a timing side-channel that leaks digest bytes.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    PASSWORD HASHING — MASTER CHEAT SHEET                                                |
-+---------------------------------------------------------------------------------------------------------+
-| 1. NEVER USE FAST HASHES: SHA-256 = 22 GH/s on 1 GPU. Argon2id (64 MiB) = ~250 H/s on 1 GPU.           |
-+---------------------------------------------------------------------------------------------------------+
-| 2. DEFAULT CHOICE: Argon2id (m=64 MiB, t=3, p=4; OWASP min m=19 MiB, t=2, p=1) in PHC string format.    |
-|    FIPS fallback: PBKDF2-HMAC-SHA256 >= 600,000 iterations.                                             |
-+---------------------------------------------------------------------------------------------------------+
-| 3. SALT vs PEPPER: Salt = 16-byte CSPRNG, public, per-user (defeats rainbow tables).                    |
-|    Pepper = secret key in KMS/HSM (defeats DB-only dumps); post-hash AES-GCM enables offline rotation.  |
-+---------------------------------------------------------------------------------------------------------+
-| 4. HASH-DoS DEFENCE: Cap password <= 128 bytes + bounded KDF semaphore + constant-time compare.         |
-+---------------------------------------------------------------------------------------------------------+
-| 5. MIGRATION: Wrap legacy hashes offline Argon2id(old_hash); upgrade to Argon2id(pw) on next login.      |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Hashing Passwords — Master Cheat Sheet
+> ### 1. Core Rule
+> Never use fast hashes (`SHA-256`, `SHA-512`, `MD5`) for passwords. A single GPU runs ~22 GH/s on SHA-256 vs. ~250 H/s on Argon2id (`m=64 MiB`).
+>
+> ### 2. Algorithm & Parameter Defaults
+> - **Default:** `Argon2id` (`m=64 MiB, t=3, p=4`; OWASP minimum `m=19 MiB, t=2, p=1`) encoded in PHC string format.
+> - **FIPS 140-3 Fallback:** `PBKDF2-HMAC-SHA256` with `>= 600,000` iterations.
+> - **Legacy bcrypt:** 72-byte limit; Base64/Hex-encode any pre-hash (never raw binary).
+>
+> ### 3. Salt, Pepper & Migration
+> - **Salt:** 16-byte CSPRNG, unique per user, stored in DB (defeats rainbow tables).
+> - **Pepper:** Secret key in KMS/HSM (defeats DB-only dumps); post-hash AES-GCM enables offline rotation.
+> - **Migration:** Wrap legacy hashes offline `Argon2id(old_hash)`; upgrade to `Argon2id(pw)` on next login.
+>
+> ### 4. Production Hardening Checklist
+> - [ ] Cap password input `<= 128` bytes before hashing to block Hash-DoS
+> - [ ] Gate Argon2id workers behind a RAM-bounded semaphore (`floor(usable_RAM / m)`)
+> - [ ] Verify digests with constant-time comparison (`hmac.compare_digest` / `subtle.ConstantTimeCompare`)
+> - [ ] Screen passwords against breached-password corpora (HIBP k-anonymity) on signup/reset
 
 ---
 
@@ -667,7 +749,7 @@ Benchmark on your actual production auth hardware: set `p` to match available th
 
 ## Free PDF Notes
 
-[SD-M-011.pdf](https://backendroadmap.com/notes/system-design/SD-M-011.pdf)
+[SD-M-011.pdf](/notes/system-design/SD-M-011.pdf)
 
 ---
 

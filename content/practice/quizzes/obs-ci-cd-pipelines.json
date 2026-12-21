@@ -1,0 +1,213 @@
+{
+  "title": "CI/CD Pipelines: Build Once, Test, Scan, Promote & Roll Back",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/14-observability-and-delivery/14-ci-cd-pipelines/README.md",
+  "description": "Build-once-promote-many immutable sha256 digests, flaky test compounding math, DORA metrics, OIDC, GitOps, and safe rollbacks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the 'Build once, promote many' golden rule require?",
+      "options": [
+        { "id": "a", "text": "Compile and package one immutable sha256 artifact and promote that exact digest across dev, staging, and prod with runtime config injection" },
+        { "id": "b", "text": "Rebuild the Docker image separately for staging and production" },
+        { "id": "c", "text": "Deploy the :latest tag to production every hour" },
+        { "id": "d", "text": "Bake production database passwords into the container image" }
+      ],
+      "answer": ["a"],
+      "explanation": "Promoting the exact sha256 digest guarantees bit-for-bit parity between what passed staging and what runs in production."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "Deploying mutable tags like :latest or v1.2 is safe for production as long as you have a rollback button.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "If :latest is overwritten by a broken build, rolling back to :latest deploys the broken build again. Always pin immutable sha256 digests."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "An E2E suite has n=200 independent tests, each with a flake rate f=0.005 (0.5%). Roughly what is the probability P(pass) = (1 - f)^n that the suite passes cleanly?",
+      "options": [
+        { "id": "a", "text": "~36.7%" },
+        { "id": "b", "text": "99.5%" },
+        { "id": "c", "text": "90.0%" },
+        { "id": "d", "text": "5.0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "(1 - 0.005)^200 = 0.995^200 ~= 0.367 (36.7%), meaning nearly two-thirds of valid PRs fail due to flakes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What are the four DORA metrics?",
+      "options": [
+        { "id": "a", "text": "Deployment Frequency, Lead Time for Changes, Change Failure Rate, and Mean Time to Recovery (MTTR)" },
+        { "id": "b", "text": "CPU, Memory, Disk, and Network" },
+        { "id": "c", "text": "Unit Tests, Integration Tests, E2E Tests, and Linting" },
+        { "id": "d", "text": "SEV-1, SEV-2, SEV-3, and SEV-4" }
+      ],
+      "answer": ["a"],
+      "explanation": "DORA metrics measure both delivery velocity (Deploy Frequency, Lead Time) and stability (CFR, MTTR)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why did rebuilding a container image in prod break checkout even though staging passed the day before?",
+      "options": [
+        { "id": "a", "text": "An unpinned transitive npm dependency published a broken release between the staging build and prod build" },
+        { "id": "b", "text": "Docker images expire after 24 hours" },
+        { "id": "c", "text": "Kubernetes refuses to run images older than 12 hours" },
+        { "id": "d", "text": "Git commits change automatically overnight" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rebuilding per environment without lockfiles and digest promotion introduces drift between staging and production."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How should CI pipelines authenticate to AWS or GCP to avoid storing long-lived static cloud secrets?",
+      "options": [
+        { "id": "a", "text": "Use OIDC workload identity federation issuing short-lived tokens (5-15 min TTL)" },
+        { "id": "b", "text": "Commit IAM access keys in .env files" },
+        { "id": "c", "text": "Print secrets in CI logs for debugging" },
+        { "id": "d", "text": "Use a shared root password across all repos" }
+      ],
+      "answer": ["a"],
+      "explanation": "OIDC issues scoped, ephemeral tokens per workflow run, eliminating static credential leaks."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the key security advantage of Pull-based GitOps (ArgoCD/Flux) over Push-based CD (GitHub Actions running kubectl apply)?",
+      "options": [
+        { "id": "a", "text": "Cluster credentials stay inside the cluster and the GitOps controller continuously reconciles drift" },
+        { "id": "b", "text": "Pull-based GitOps skips all tests" },
+        { "id": "c", "text": "Push-based CD cannot deploy containers" },
+        { "id": "d", "text": "GitOps deletes Kubernetes Secrets" }
+      ],
+      "answer": ["a"],
+      "explanation": "In Pull-based GitOps, external CI runners never hold cluster-admin credentials."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you prevent unsigned or unverified container images from running in production Kubernetes clusters?",
+      "options": [
+        { "id": "a", "text": "Use an admission controller (Kyverno/OPA) to verify Cosign cryptographic signatures and sha256 digests" },
+        { "id": "b", "text": "Ask developers politely in Slack" },
+        { "id": "c", "text": "Disable readiness probes" },
+        { "id": "d", "text": "Tag all images as :prod" }
+      ],
+      "answer": ["a"],
+      "explanation": "Admission controllers enforce cryptographic provenance before any pod is scheduled."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is 'kubectl rollout undo' sometimes insufficient for a true production rollback?",
+      "options": [
+        { "id": "a", "text": "If ConfigMaps, Secrets, or DB schemas were mutated outside the Deployment spec, rollout undo only reverts the pod image" },
+        { "id": "b", "text": "kubectl rollout undo deletes the Deployment" },
+        { "id": "c", "text": "It takes 4 hours to execute" },
+        { "id": "d", "text": "It only works on Python apps" }
+      ],
+      "answer": ["a"],
+      "explanation": "True rollback requires immutable hash-suffixed ConfigMaps/Secrets and backward-compatible expand-and-contract DB schemas."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does a Merge Queue solve 50 developers merging to a monorepo simultaneously?",
+      "options": [
+        { "id": "a", "text": "It tests PRs speculatively in batches against the projected tip of main and bisects any failing batch" },
+        { "id": "b", "text": "It disables CI on main" },
+        { "id": "c", "text": "It forces everyone to push directly to main without PRs" },
+        { "id": "d", "text": "It merges only one PR per week" }
+      ],
+      "answer": ["a"],
+      "explanation": "Speculative batching + bisection keeps main green without serializing 50 developers one-by-one."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the target PR CI feedback latency (p95) to preserve developer flow state?",
+      "options": [
+        { "id": "a", "text": "Under 10 minutes (ideally 5-10 min)" },
+        { "id": "b", "text": "45 to 60 minutes" },
+        { "id": "c", "text": "4 hours" },
+        { "id": "d", "text": "Overnight" }
+      ],
+      "answer": ["a"],
+      "explanation": "Feedback under 10 minutes keeps developers in context; longer queues cause context switching and batching."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you keep rollbacks under 60 seconds for large container images?",
+      "options": [
+        { "id": "a", "text": "Use slim multi-stage/distroless images (< 50 MB), pre-cache digests (IfNotPresent), or keep prior versions warm in Canary/Blue-Green" },
+        { "id": "b", "text": "Rebuild the image from scratch on rollback" },
+        { "id": "c", "text": "Use a 3 GB base image with build tools included" },
+        { "id": "d", "text": "Delete node image caches after every deploy" }
+      ],
+      "answer": ["a"],
+      "explanation": "Slim images + cached layers let Kubernetes revert to the previous sha256 digest in 30-90 seconds."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the difference between Continuous Delivery and Continuous Deployment?",
+      "options": [
+        { "id": "a", "text": "Continuous Delivery keeps every green commit deployable with a manual prod gate; Continuous Deployment auto-deploys every green commit to prod" },
+        { "id": "b", "text": "Continuous Delivery skips staging" },
+        { "id": "c", "text": "Continuous Deployment never runs automated tests" },
+        { "id": "d", "text": "They are identical terms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Regulated industries often use Continuous Delivery (1-click manual promotion of a signed digest) for audit compliance."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why should previous production artifact digests be retained in the registry for 30-90 days?",
+      "options": [
+        { "id": "a", "text": "So rollbacks can immediately pull a known-good digest without rebuilding" },
+        { "id": "b", "text": "So CI can overwrite them with :latest" },
+        { "id": "c", "text": "Because Git deletes old commits after 30 days" },
+        { "id": "d", "text": "To slow down container pulls" }
+      ],
+      "answer": ["a"],
+      "explanation": "If garbage collection deletes last week's digest, an emergency rollback will fail with ImagePullBackOff."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the recommended test pyramid for fast CI gates, what is the approximate split?",
+      "options": [
+        { "id": "a", "text": "70% unit, 20% integration/contract, 10% E2E" },
+        { "id": "b", "text": "90% E2E, 10% unit" },
+        { "id": "c", "text": "100% manual QA" },
+        { "id": "d", "text": "50% E2E, 50% manual" }
+      ],
+      "answer": ["a"],
+      "explanation": "A unit-heavy pyramid keeps PR gates fast (< 10 min) and minimizes E2E flakiness."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Running DROP COLUMN in a database migration during a rolling deploy is safe because Kubernetes will finish updating all pods instantaneously.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Old pods are still running during the rollout and after a rollback; destructive DDL must wait until old code is fully retired (expand-and-contract)."
+    }
+  ]
+}

@@ -109,4 +109,6 @@ npm run dev
 - [x] **Track 22: `22-interview-design-problems` (37 / 37 modules complete)** — `scaling-stages` (`01`), `token-bucket` (`02`), `sd-idempotency-store` (`16`), `cache-eviction-lab` (`27`), and `sd-circuit-breaker` (`28`) interactive widgets, `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 37 new 16-question `sdp-*.json` quiz sets.
 - [x] **Track 11: `11-reliability-and-sre` (18 / 18 modules complete)** — `availability-nines` (`01`), `sd-deadline-budget` (`04`), `backoff-jitter` (`05`), and `sd-circuit-breaker` (`06`) interactive widgets, `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 18 new 16-question `sre-*.json` quiz sets.
 - [x] **Track 12: `12-architecture-patterns` (20 / 20 modules complete)** — `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 20 new 16-question `arch-*.json` quiz sets.
-- [ ] **Track 13: `13-security` (0 / 20 modules)** — Next up.
+- [x] **Track 13: `13-security` (20 / 20 modules complete)** — `tls-handshake` (`08`) interactive widget, `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 20 new 16-question `sec-*.json` quiz sets.
+- [x] **Track 14: `14-observability-and-delivery` (18 / 18 modules complete)** — `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 18 new 16-question `obs-*.json` quiz sets.
+- [ ] **Track 15: `15-storage` (0 / 13 modules)** — Next up.

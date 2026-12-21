@@ -1,12 +1,31 @@
 # CI/CD Pipelines: Build Once, Test, Scan, Promote & Roll Back
 
-> **Prerequisites:** [Lesson 13: Capacity Planning](../13-capacity-planning/README.md).  
-> **Estimated Reading Time:** 23–27 minutes  
-> **Target Audience:** Backend and platform engineers designing reliable release pipelines, eliminating "works in staging" bugs, and answering "how do you take a commit to production safely?"  
-> **Free PDF Notes:** [Download P5-SD-N-014.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-014.pdf)
+<!-- hero: hld -->
+**Track 14: Observability & Delivery · Lesson 14 of 18** · Prerequisites: [Lesson 13: Capacity Planning](../13-capacity-planning/README.md)
 
-> [!NOTE]
-> **In one line:** A production CI/CD pipeline **builds an immutable artifact once**, verifies it through fast automated gates (tests, SAST/SCA/container scans, SBOM signing), and **promotes that exact digest** across environments with automated health verification and instant rollback.
+> [!sixty]
+> 1. **Build once, promote many.** Compile and package an immutable `sha256` artifact once, inject config at runtime, and promote that exact digest from dev to staging to prod.
+> 2. **Never deploy `:latest` or mutable tags.** If `:latest` is overwritten by a broken build, rolling back to `:latest` re-deploys the outage; always pin by content-addressable `sha256` digest.
+> 3. **Quarantine flaky tests ruthlessly.** By $P(\text{pass}) = (1 - f)^n$, 200 E2E tests with a 0.5% flake rate pass only 36.7% of the time—training engineers to ignore CI failures.
+> 4. **Use OIDC and signed attestations.** Replace static cloud keys with short-lived OIDC tokens (5–15 min TTL), scan for CVEs/secrets, and verify Cosign signatures at admission.
+> 5. **Keep rollbacks under 60 seconds.** Pre-cached slim digests plus backward-compatible (expand-and-contract) DB schemas ensure `rollback` never breaks old code.
+
+> [!TIP]
+> **Free PDF Notes:** [Download P5-SD-N-014.pdf](/notes/system-design/P5-SD-N-014.pdf)
+
+## Roadmap
+
+A reliable CI/CD pipeline turns every green commit into a verifiable, reproducible, and instantly reversible production release.
+
+After this lecture you will be able to:
+- Design a Build-Once-Promote-Many pipeline using immutable `sha256` digests and runtime config injection.
+- Quantify how flaky tests compound across suites ($P(\text{pass}) = (1 - f)^n$) and keep PR feedback under 10 minutes.
+- Track the four DORA metrics (Deployment Frequency, Lead Time, Change Failure Rate, MTTR).
+- Contrast push-based CD with pull-based GitOps (ArgoCD/Flux) and Cosign admission verification.
+- Ensure rollbacks remain safe even when database schemas or ConfigMaps changed.
+
+> [!key]
+> A production CI/CD pipeline **builds an immutable artifact once**, verifies it through fast automated gates (tests, SAST/SCA/container scans, SBOM signing), and **promotes that exact digest** across environments with automated health verification and instant rollback.
 
 > [!TIP]
 > **The Golden Rule:** **Build once, promote many.** Never recompile or rebuild a container image per environment; inject configuration at runtime so what passed staging is bit-for-bit identical to what runs in production.
@@ -52,6 +71,9 @@ Configuration (DB URLs, feature flags, secrets) is injected at runtime via envir
 | **Security & Policy** | SAST, SCA, container CVE scan, Cosign signature | 1–3 min |
 | **Staging & E2E** | Deploy exact digest, run contract & smoke tests | 5–12 min |
 | **Prod Promotion** | Progressive rollout (rolling/canary) + automated verify | 5–15 min |
+
+> [!model]
+> **Immutable Digest Promotion:** Treat your container registry like a content-addressed vault: CI produces one signed `app@sha256:4b2c...` artifact, and environments are just pointers to that digest plus runtime environment variables.
 
 > [!WARNING]
 > **The `:latest` Tag Trap:** Deploying `:latest` or mutable version tags (`v1.2`) breaks reproducibility and rollback. If `:latest` is overwritten by a broken build, rolling back to `:latest` deploys the broken build again. Always deploy and roll back by **immutable SHA-256 digest**.
@@ -111,6 +133,9 @@ Result: PR feedback drops to **6 min**, total merge-to-prod drops to **11 min**,
 | **Irreversible DB migration** | `DROP COLUMN` runs before old pods drain | Rollback fails because old code needs column |
 | **Unpinned dependencies** | `npm install` without lockfile / `pip` unpinned | Supply-chain attack or sudden build breakage |
 | **Secrets in CI logs/env** | `env` printed on error or PR from fork | Credential leak across entire org |
+
+> [!pitfall]
+> **The Rebuilt-in-Prod Outage:** Running `docker build` separately for staging and production with unpinned dependencies or `:latest` base images means staging and production run *different binaries*. If an upstream package publishes a breaking patch between builds, production breaks even though staging passed.
 
 ---
 
@@ -462,25 +487,80 @@ Pre-cache previous image digests on nodes (`imagePullPolicy: IfNotPresent`), sli
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is `kubectl rollout undo` sometimes insufficient for a production rollback?**  
+> If ConfigMaps, Secrets, or database schemas were mutated outside the Deployment spec, `rollout undo` only reverts the container image. True rollback requires immutable hash-suffixed ConfigMaps/Secrets and backward-compatible (expand-and-contract) DB schemas.
+
+> [!interview]
+> **How do 50 developers merge to a busy monorepo simultaneously without breaking `main`?**  
+> Use a **Merge Queue** with speculative execution: PRs are tested against the projected tip of `main` in batches. If a batch fails, automated bisection isolates the bad PR without letting a broken commit land on `main` or blocking the other 49 PRs.
+
+> [!interview]
+> **What is the difference between Push-based CD and Pull-based GitOps?**  
+> Push-based CD (e.g., GitHub Actions running `kubectl apply`) requires giving external CI runners cluster-admin credentials. Pull-based GitOps (ArgoCD/Flux) keeps credentials inside the cluster, watches a Git repo of signed digests, and continuously reconciles drift.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question CI/CD Pipelines Quiz](/practice/quizzes/obs-ci-cd-pipelines/).
+
+<details>
+<summary><strong>1. Why should you promote a `sha256` digest across environments instead of rebuilding per environment?</strong></summary>
+
+Rebuilding can pull different transitive dependencies or base-image layers, violating parity; promoting the exact `sha256` digest guarantees staging and production run bit-for-bit identical code.
+</details>
+
+<details>
+<summary><strong>2. In a suite of 200 E2E tests where each test has a 0.5% flake rate, what is the probability of a clean pass?</strong></summary>
+
+$(1 - 0.005)^{200} \approx 36.7\%$, meaning nearly 2 out of 3 valid PRs fail due to flakes.
+</details>
+
+<details>
+<summary><strong>3. What are the four DORA metrics?</strong></summary>
+
+Deployment Frequency, Lead Time for Changes, Change Failure Rate (CFR), and Mean Time to Recovery (MTTR).
+</details>
+
+<details>
+<summary><strong>4. Why should CI pipelines use OIDC federation instead of static cloud IAM keys?</strong></summary>
+
+OIDC issues short-lived tokens (5–15 min TTL) scoped to a specific repo/branch/workflow, eliminating long-lived static secrets that can leak.
+</details>
+
+<details>
+<summary><strong>5. How do you keep container rollbacks under 60 seconds?</strong></summary>
+
+Use slim multi-stage/distroless images (< 50 MB), pre-cache previous digests on nodes (`IfNotPresent`), or use Canary/Blue-Green where the prior version stays warm.
+</details>
+
+<details>
+<summary><strong>6. When is Continuous Delivery preferred over full Continuous Deployment?</strong></summary>
+
+In regulated environments (banking, healthcare, firmware) requiring change-advisory audit trails or manual release windows—the signed digest is auto-deployed to staging and promoted with a 1-click approval.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                          CI/CD PIPELINES — MASTER CHEAT SHEET                                           |
-+---------------------------------------------------------------------------------------------------------+
-| 1. GOLDEN RULE: Build ONCE -> Sign sha256 digest -> Promote SAME digest across Dev -> Staging -> Prod.  |
-+---------------------------------------------------------------------------------------------------------+
-| 2. NEVER: Rebuild per environment, deploy :latest, bake secrets in images, or run DROP COLUMN in-flight.|
-+---------------------------------------------------------------------------------------------------------+
-| 3. FLAKE MATH: P(pass) = (1 - f)^n. 200 tests @ 0.5% flake = 36.7% pass rate. Quarantine flakes!        |
-+---------------------------------------------------------------------------------------------------------+
-| 4. DORA METRICS: Deploy Freq · Lead Time (<10m PR) · Change Failure Rate (<5%) · MTTR (<5m rollback).   |
-+---------------------------------------------------------------------------------------------------------+
-| 5. SECURITY: OIDC short-lived tokens + SAST/SCA/Trivy + SBOM + Cosign admission verification.           |
-+---------------------------------------------------------------------------------------------------------+
-| 6. DB SAFETY: Expand-and-contract migrations so rolling back app digest never breaks old code.          |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] CI/CD Pipelines — Master Cheat Sheet
+> ### 1. Core Principle
+> - **Build Once, Promote Many:** Compile once $\to$ Sign `sha256` digest $\to$ Promote exact digest across Dev $\to$ Staging $\to$ Prod.
+> - **Never:** Rebuild per environment, deploy `:latest`, bake secrets into images, or run `DROP COLUMN` mid-deploy.
+>
+> ### 2. Math & DORA Targets
+> - **Flake Compounding:** $P(\text{pass}) = (1 - f)^n$ (200 tests @ 0.5% flake = 36.7% pass rate).
+> - **DORA:** Deploy Freq (multiple/day) · PR Lead Time (`< 10 min`) · CFR (`< 5%`) · MTTR (`< 5 min`).
+>
+> ### 3. Supply-Chain & Rollback Checklist
+> - [ ] Pin lockfiles (`package-lock.json`, `go.sum`) and SHA-pin Docker base images
+> - [ ] Use short-lived OIDC tokens (`5–15 min`) instead of static cloud keys
+> - [ ] Sign digests with Cosign + generate SBOM + verify at K8s admission
+> - [ ] Keep last 30–90 days of digests + use expand-and-contract DB migrations
 
 ---
 
@@ -495,7 +575,7 @@ Pre-cache previous image digests on nodes (`imagePullPolicy: IfNotPresent`), sli
 
 ## Free PDF Notes
 
-[P5-SD-N-014.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-014.pdf)
+[P5-SD-N-014.pdf](/notes/system-design/P5-SD-N-014.pdf)
 
 ---
 

@@ -1,0 +1,211 @@
+{
+  "title": "Structured Logging: JSON Logs, Levels, Context & What Never to Log",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/14-observability-and-delivery/02-structured-logging/README.md",
+  "description": "Single-line JSON logging, canonical wide events, non-blocking stdout pipelines, PII redaction, and daily log volume budgeting.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is single-line JSON preferred over plaintext prose for microservice logging?",
+      "options": [
+        { "id": "a", "text": "It is natively machine-parseable into indexed fields without fragile regexes and keeps multi-line stack traces atomic" },
+        { "id": "b", "text": "Plaintext logs cannot be written to stdout" },
+        { "id": "c", "text": "JSON logs require zero disk space" },
+        { "id": "d", "text": "JSON automatically encrypts all PII" }
+      ],
+      "answer": ["a"],
+      "explanation": "Single-line JSON keeps each event atomic even when 40 pods interleave on stdout, and enables fast indexed queries like `status >= 500 AND db_ms > 200`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is a canonical log line (wide event)?",
+      "options": [
+        { "id": "a", "text": "One rich structured JSON event emitted at request completion containing all accumulated context" },
+        { "id": "b", "text": "A pretty-printed 50-line JSON dump emitted on every function call" },
+        { "id": "c", "text": "A plaintext banner printed at server startup" },
+        { "id": "d", "text": "A separate log file per user ID" }
+      ],
+      "answer": ["a"],
+      "explanation": "Wide events accumulate `route`, `status`, `user_id`, `db_ms`, `trace_id`, and `err` during the request and emit one line at completion, cutting log volume 5–10x."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Application request threads should send logs directly over HTTP to Elasticsearch so logs arrive faster.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Synchronous network logging couples request latency to the log store; if Elasticsearch stalls, worker threads block and take down production. Always log to `stdout` and ship via an async agent."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which fields should NEVER appear unredacted in production logs?",
+      "options": [
+        { "id": "a", "text": "Passwords, JWTs, Authorization headers, cookies, PAN/CVV, and SSNs" },
+        { "id": "b", "text": "`trace_id` and `span_id`" },
+        { "id": "c", "text": "HTTP status code and duration_ms" },
+        { "id": "d", "text": "Service name and environment" }
+      ],
+      "answer": ["a"],
+      "explanation": "Logging secrets or unredacted PII creates GDPR/PCI-DSS compliance breaches replicated across log backups."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A service handles 4,000 req/s, emitting 12 lines/req at 450 bytes/line. What is the daily raw log volume?",
+      "options": [
+        { "id": "a", "text": "~1.87 TB/day" },
+        { "id": "b", "text": "~26.6 GB/day" },
+        { "id": "c", "text": "~21.6 MB/day" },
+        { "id": "d", "text": "~186 TB/day" }
+      ],
+      "answer": ["a"],
+      "explanation": "V_day = 4,000 × 12 × 450 × 86,400 ≈ 1.866 × 10^12 bytes ≈ 1.87 TB/day."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens in Elasticsearch/OpenSearch if you use dynamic values like `user_id` as JSON field keys (e.g., `{\"usr_88412\": \"ok\"}`)?",
+      "options": [
+        { "id": "a", "text": "An index mapping explosion that exhausts cluster-state memory" },
+        { "id": "b", "text": "Automatic 10x compression" },
+        { "id": "c", "text": "Faster full-text search" },
+        { "id": "d", "text": "Automatic PII redaction" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each unique key registers a new field mapping in cluster state, eventually destabilizing or crashing the search cluster."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does pretty-printed multi-line JSON break containerized log pipelines?",
+      "options": [
+        { "id": "a", "text": "Node agents tail stdout line-by-line, splitting one JSON object into broken, interleaved fragments" },
+        { "id": "b", "text": "JSON parsers forbid whitespace" },
+        { "id": "c", "text": "Docker refuses to start containers with newlines" },
+        { "id": "d", "text": "Pretty-printing strips `trace_id`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Container runtimes and log shippers treat each newline as a separate log record."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you propagate `trace_id` into every structured log without passing it manually to every helper function?",
+      "options": [
+        { "id": "a", "text": "Via request-scoped context (`context.Context`, `AsyncLocalStorage`, `contextvars`, or MDC)" },
+        { "id": "b", "text": "Via a global mutable variable shared across all requests" },
+        { "id": "c", "text": "By reading the database primary key" },
+        { "id": "d", "text": "By hardcoding a static ID at startup" }
+      ],
+      "answer": ["a"],
+      "explanation": "Request-scoped context isolates concurrent requests while letting logger wrappers extract `trace_id` and `span_id` automatically."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which log level is appropriate for an expected client error like HTTP 400 validation failure or 404?",
+      "options": [
+        { "id": "a", "text": "`INFO` or `DEBUG` (not `ERROR`)" },
+        { "id": "b", "text": "`ERROR` to page on-call" },
+        { "id": "c", "text": "`FATAL` to restart the pod" },
+        { "id": "d", "text": "`CRITICAL`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Client 4xx errors are normal traffic; logging them as `ERROR` creates noisy dashboards and false alarms."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Enabling `DEBUG` logging globally in production is harmless because `Fluent Bit` compresses logs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`DEBUG` logs can multiply volume by 5–20x, spike CPU serialization overhead, saturate network buffers, and leak sensitive payloads."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is log injection (CWE-117), and how does JSON logging mitigate it?",
+      "options": [
+        { "id": "a", "text": "Untrusted input containing newlines forges fake plaintext log entries; JSON encoders escape control characters inside string values" },
+        { "id": "b", "text": "SQL queries executed inside log files" },
+        { "id": "c", "text": "Buffer overflows in gzip" },
+        { "id": "d", "text": "Dropping logs when disk is full" }
+      ],
+      "answer": ["a"],
+      "explanation": "JSON serialization escapes `\\n` and `\\r` inside quoted strings, preventing an attacker from injecting forged log lines."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "With 26.6 GB/day of wide-event logs, 6:1 compression, replication factor 2, and 30-day retention, roughly how much compressed storage is needed?",
+      "options": [
+        { "id": "a", "text": "~266 GB" },
+        { "id": "b", "text": "~1.6 TB" },
+        { "id": "c", "text": "~26.6 GB" },
+        { "id": "d", "text": "~18.7 TB" }
+      ],
+      "answer": ["a"],
+      "explanation": "D_total = (26.6 GB / 6) × 2 × 30 = 266 GB."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Where should PII redaction ideally happen?",
+      "options": [
+        { "id": "a", "text": "At the source (allow-listed DTOs / SecretString wrappers) AND as defense-in-depth in the Collector/agent" },
+        { "id": "b", "text": "Only manually once a month before backups" },
+        { "id": "c", "text": "In the browser UI when viewing Kibana" },
+        { "id": "d", "text": "Nowhere if TLS is enabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "Redacting before serialization prevents secrets from ever hitting container stdout/disk, while collector scrubbing catches accidental leaks."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why do timestamps in structured logs use UTC ISO-8601 (`2026-11-25T02:14:09.112Z`)?",
+      "options": [
+        { "id": "a", "text": "It avoids timezone/DST ambiguity and sorts lexicographically across globally distributed nodes" },
+        { "id": "b", "text": "It is smaller than a 4-byte integer" },
+        { "id": "c", "text": "It automatically syncs NTP clocks" },
+        { "id": "d", "text": "Local timezones are illegal in JSON" }
+      ],
+      "answer": ["a"],
+      "explanation": "UTC ISO-8601 eliminates daylight-saving and regional timezone confusion when correlating logs across regions."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In a wide-event pipeline at 4,000 req/s, how can you keep 100% visibility into failures while cutting healthy log volume by 90%?",
+      "options": [
+        { "id": "a", "text": "Emit 100% of error/slow wide events and sample healthy 2xx `INFO` wide events (e.g., at 10%)" },
+        { "id": "b", "text": "Drop 90% of `ERROR` logs" },
+        { "id": "c", "text": "Truncate every JSON line after 50 bytes" },
+        { "id": "d", "text": "Disable `stdout` completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sampling only healthy `INFO` events preserves every failure and outlier while slashing ingestion and storage costs."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Writing logs to `stdout` in containers lets an out-of-process DaemonSet like `Fluent Bit` or `Vector` handle buffering, parsing, and retries without blocking app threads.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Decoupling emission (`stdout`) from shipping (`Fluent Bit`/`Vector`) protects application latency and availability."
+    }
+  ]
+}

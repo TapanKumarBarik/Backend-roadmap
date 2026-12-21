@@ -1,0 +1,213 @@
+{
+  "title": "What Makes a Good Alert? Symptoms, SLO Burn Rates and Runbooks",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/14-observability-and-delivery/09-what-makes-a-good-alert-symptoms-slo-burn-rates-and-runbooks/README.md",
+  "description": "Symptom vs cause alerting, SLO error budgets, multi-window multi-burn-rate rules, low-traffic rate floors, and actionable runbooks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the Golden Rule of production alerting?",
+      "options": [
+        { "id": "a", "text": "Page on user-facing symptoms (SLO burn rate); debug with causes (CPU, DB locks, GC) on dashboards" },
+        { "id": "b", "text": "Page whenever any pod's CPU exceeds 80%" },
+        { "id": "c", "text": "Page on every single HTTP 500" },
+        { "id": "d", "text": "Never use dashboards, only PagerDuty" }
+      ],
+      "answer": ["a"],
+      "explanation": "Symptom alerts wake humans only when users are hurting or about to hurt; cause metrics explain why during triage."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "For a 99.9% availability SLO over a 30-day window (43,200 minutes), what is the monthly error budget?",
+      "options": [
+        { "id": "a", "text": "43.2 minutes" },
+        { "id": "b", "text": "4.32 minutes" },
+        { "id": "c", "text": "432 minutes" },
+        { "id": "d", "text": "0 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Error budget = (1 - 0.999) × 43,200 min = 0.001 × 43,200 = 43.2 minutes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "With a 99.9% SLO (allowed error rate 0.1%), what observed error rate corresponds to a 14.4x burn rate?",
+      "options": [
+        { "id": "a", "text": "1.44% error rate" },
+        { "id": "b", "text": "14.4% error rate" },
+        { "id": "c", "text": "0.144% error rate" },
+        { "id": "d", "text": "0.60% error rate" }
+      ],
+      "answer": ["a"],
+      "explanation": "e = B × (1 - SLO) = 14.4 × 0.001 = 0.0144 = 1.44%."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "At a 14.4x burn rate, how much of a 30-day error budget is consumed in 1 hour?",
+      "options": [
+        { "id": "a", "text": "2% of the 30-day budget (exhausting 100% in ~50 hours)" },
+        { "id": "b", "text": "100% of the 30-day budget in 1 hour" },
+        { "id": "c", "text": "0.1% of the 30-day budget" },
+        { "id": "d", "text": "50% of the 30-day budget" }
+      ],
+      "answer": ["a"],
+      "explanation": "14.4 / 720 hours = 0.02 = 2% per hour (720 / 14.4 = 50 hours to exhaust the full 30-day budget)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why do Google SRE multi-window burn-rate alerts require BOTH a long window (`1h`) AND a short window (`5m`) to exceed the threshold?",
+      "options": [
+        { "id": "a", "text": "The long window filters out brief 2-minute blips, while the short window (W/12) ensures the alert auto-resolves within ~5 minutes after mitigation" },
+        { "id": "b", "text": "Prometheus cannot evaluate a single time window" },
+        { "id": "c", "text": "It doubles the PagerDuty bill" },
+        { "id": "d", "text": "To keep alerts firing for 24 hours after recovery" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 1h window alone stays firing for ~55 min after a fix; a 5m window alone pages on transient deploy blips. Combining them gives high precision and fast reset."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "A burn-rate alert on a low-traffic internal service (2 requests/minute) without a minimum RPS floor will reliably avoid false-positive pages.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "At 2 req/min, a single failed request creates a 50% error rate (B = 500x on a 99.9% SLO) and wakes on-call. Always add a minimum RPS floor or synthetic probes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which burn-rate tier should create a non-urgent ticket (Jira/Linear) rather than paging on-call at 3:00 AM?",
+      "options": [
+        { "id": "a", "text": "Slow burn (`3d AND 6h >= 1.0x`, consuming 10% of budget over 3 days)" },
+        { "id": "b", "text": "Critical burn (`1h AND 5m >= 14.4x`)" },
+        { "id": "c", "text": "High burn (`6h AND 30m >= 6.0x`)" },
+        { "id": "d", "text": "Complete 100% checkout outage" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 1x–3x slow burn leaves days to weeks before exhausting the budget, making it ideal for next-business-day ticket triage."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When is a cause-based alert appropriate as an urgent page?",
+      "options": [
+        { "id": "a", "text": "Only for an imminent cliff with no user symptom *yet*—like disk reaching 95% full and projected to hit 100% in 1 hour" },
+        { "id": "b", "text": "Whenever CPU exceeds 75% during normal autoscaling" },
+        { "id": "c", "text": "Whenever 1 Kubernetes pod restarts cleanly" },
+        { "id": "d", "text": "Whenever a GC pause exceeds 10 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Imminent resource exhaustion (disk full, cert expiring in hours) requires intervention before it becomes a hard outage."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens when a team accumulates dozens of noisy, non-actionable alerts that self-resolve?",
+      "options": [
+        { "id": "a", "text": "Alert fatigue: engineers mute channels and ignore pages, delaying reaction when a real SEV-1 outage strikes" },
+        { "id": "b", "text": "MTTR automatically improves" },
+        { "id": "c", "text": "Error budgets increase" },
+        { "id": "d", "text": "Prometheus automatically deletes noisy rules" }
+      ],
+      "answer": ["a"],
+      "explanation": "Alert fatigue destroys trust in paging; every page without a clear human action degrades incident response."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What four elements should every PagerDuty alert payload include?",
+      "options": [
+        { "id": "a", "text": "User impact summary, pre-filtered dashboard link, tested Runbook URL, and recent deploy/change links" },
+        { "id": "b", "text": "Only a raw Prometheus metric name" },
+        { "id": "c", "text": "10,000 raw log lines" },
+        { "id": "d", "text": "A generic 'Something is wrong' title" }
+      ],
+      "answer": ["a"],
+      "explanation": "Giving on-call immediate context, a pre-filtered dashboard, recent deploys, and a tested runbook slashes MTTR."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you unit-test Prometheus SLO burn-rate alerting rules in CI before deploying them?",
+      "options": [
+        { "id": "a", "text": "Run `promtool test rules` with synthetic input time-series and expected alert firing/resolving assertions" },
+        { "id": "b", "text": "Wait for a real production outage" },
+        { "id": "c", "text": "Check JSON syntax with `jq`" },
+        { "id": "d", "text": "Restart Alertmanager" }
+      ],
+      "answer": ["a"],
+      "explanation": "`promtool test rules` simulates time-series over 1h/5m windows to verify that alerts fire and resolve at the exact expected timestamps."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the purpose of a Runbook linked directly in an alert?",
+      "options": [
+        { "id": "a", "text": "Provide step-by-step triage checks and safe mitigation actions (rollback, scale, feature-flag off) under 3 AM stress" },
+        { "id": "b", "text": "Store architectural essays from 3 years ago" },
+        { "id": "c", "text": "Replace automated health checks" },
+        { "id": "d", "text": "Document HR vacation policies" }
+      ],
+      "answer": ["a"],
+      "explanation": "A concise, tested runbook lets any on-call engineer mitigate user impact quickly without guessing."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "An alert that fires when no human action can or should be taken is useful as a PagerDuty page 'just in case.'",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "If no human action is required, it should never page—downgrade it to a dashboard panel or delete it."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In a `6h AND 30m >= 6.0x` burn-rate alert, what percentage of a 30-day error budget is burned over 6 hours?",
+      "options": [
+        { "id": "a", "text": "5% of the 30-day budget" },
+        { "id": "b", "text": "50% of the 30-day budget" },
+        { "id": "c", "text": "0.5% of the 30-day budget" },
+        { "id": "d", "text": "100% of the 30-day budget" }
+      ],
+      "answer": ["a"],
+      "explanation": "(6 hours × 6.0) / 720 hours = 36 / 720 = 0.05 = 5% of the 30-day error budget."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How does Alertmanager stop 50 downstream microservice alerts from paging when the shared primary database goes down?",
+      "options": [
+        { "id": "a", "text": "Using `inhibit_rules` to mute downstream symptom alerts when the primary DB-down alert is firing" },
+        { "id": "b", "text": "By deleting all Prometheus recording rules" },
+        { "id": "c", "text": "By turning off `Watchdog`" },
+        { "id": "d", "text": "By increasing `scrape_interval` to 1 hour" }
+      ],
+      "answer": ["a"],
+      "explanation": "Inhibition rules suppress cascading secondary pages while keeping the root-cause alert active."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is a GameDay in alerting and SRE operations?",
+      "options": [
+        { "id": "a", "text": "A scheduled chaos drill (e.g., injecting 2% HTTP 500s in staging/canary) to verify alerts fire within SLA, route to PagerDuty, and have accurate runbooks" },
+        { "id": "b", "text": "A company hackathon for frontend CSS" },
+        { "id": "c", "text": "Turning off all monitoring for 24 hours" },
+        { "id": "d", "text": "Deleting old Grafana dashboards" }
+      ],
+      "answer": ["a"],
+      "explanation": "GameDays validate the entire alerting chain—metrics, PromQL, Alertmanager routing, PagerDuty, and runbook accuracy—before a real outage."
+    }
+  ]
+}

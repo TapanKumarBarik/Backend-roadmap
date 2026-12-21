@@ -1,15 +1,31 @@
 # OWASP Top 10 Explained: Injection, Broken Access Control, SSRF & More
 
-> **Prerequisites:** [Lesson 11: Hashing Passwords](../11-hashing-passwords/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers building web APIs and services, and candidates asked "what are the most critical web application vulnerabilities and how do you architect against them?"  
-> **Free PDF Notes:** [Download SD-M-012.pdf](https://backendroadmap.com/notes/system-design/SD-M-012.pdf)
+<!-- hero: hld -->
+**Track 13: Security · Lesson 12 of 20** · Prerequisites: [Lesson 11: Hashing Passwords](../11-hashing-passwords/README.md)
 
-> [!NOTE]
-> **In one line:** The **OWASP Top 10** is the industry-standard taxonomy of the ten most critical web application security risks—led by **Broken Access Control (A01)**, **Cryptographic Failures (A02)**, and **Injection (A03)**—and defending against them is an architectural discipline, not a last-minute WAF rule.
+> [!sixty]
+> 1. **Broken Access Control (A01) is #1 for a reason.** 94% of tested apps have access control flaws because authorization is left to individual handlers instead of deny-by-default middleware and tenant-scoped queries.
+> 2. **Parameterized queries eliminate value-level SQLi (A03).** Never sanitize SQL with regexes; bind parameters for values and use strict allowlist maps for dynamic `ORDER BY` columns or table names.
+> 3. **SSRF (A10) turns public fetchers into internal VPC pivots.** Validate resolved IP addresses at dial time (blocking RFC1918 and `169.254.169.254`), disable HTTP redirects, and enforce AWS IMDSv2.
+> 4. **Security Misconfiguration (A05) & Vulnerable Components (A06) are CI/CD problems.** Ship distroless containers, suppress stack traces in prod, and gate builds on SBOM + Trivy/Semgrep scans.
+> 5. **Defense-in-depth multiplies failure resistance.** Combining gateway checks, service-layer policies, and database Row-Level Security reduces breach probability from ~98% across 200 endpoints to $10^{-6}$.
 
 > [!TIP]
-> **The Golden Rule:** Fix vulnerabilities at the **structural layer**: enforce **deny-by-default authorization** in shared middleware (A01), use **parameterized queries** instead of string concatenation (A03), and block **SSRF** with egress network policies plus metadata-endpoint isolation (A10).
+> **Free PDF Notes:** [Download SD-M-012.pdf](/notes/system-design/SD-M-012.pdf)
+
+## Roadmap
+
+Defending against the OWASP Top 10 means designing structural guardrails into your framework, database, and network rather than patching endpoints one by one.
+
+After this lecture you will be able to:
+- Identify trust boundary violations behind A01 (Broken Access Control), A03 (Injection), and A10 (SSRF).
+- Replace fragile input blacklists with parameterized queries, strict allowlists, and `execFile` argument arrays.
+- Build an SSRF-safe outbound HTTP client using resolved-IP dial validation, redirect blocking, and IMDSv2.
+- Model how centralized deny-by-default middleware and Defense-in-Depth shrink exploit probability across hundreds of endpoints.
+- Catch A05/A06 misconfigurations and CORS reflection bugs in automated CI/CD gates.
+
+> [!key]
+> The **OWASP Top 10** is solved at the architectural layer: enforce **deny-by-default authorization** in shared middleware (A01), **parameterized queries** and allowlists (A03), and **dial-time IP validation plus IMDSv2** for SSRF (A10).
 
 ---
 
@@ -80,6 +96,9 @@ $$P(\text{at least 1 flaw}) = 1 - (0.9995)^{200} \approx 9.52\%$$
 And with **Defense-in-Depth** (Layer 1: Gateway JWT/scope check, Layer 2: Service RBAC/ABAC policy, Layer 3: Database Row-Level Security where `p_db = 0.01`), an attacker must bypass all three independent layers simultaneously:
 
 $$P_{\text{combined}} = p_1 \times p_2 \times p_3 = 0.01 \times 0.01 \times 0.01 = 10^{-6}$$
+
+> [!model]
+> **Why Per-Handler Checks Always Fail at Scale:** Across $N = 200$ endpoints, even a 2% human error rate guarantees at least one Broken Access Control bug ($1 - 0.98^{200} = 98.24\%$). Moving to a deny-by-default framework plus independent layers (Gateway + Service + DB RLS) multiplies failure probabilities down to $10^{-6}$.
 
 ---
 
@@ -422,6 +441,9 @@ curl -sI https://api.example.com/health | grep -iE "strict-transport|content-sec
 
 ## 13. Common Mistakes to Avoid
 
+> [!pitfall]
+> **The CORS Reflection Trap:** Setting `Access-Control-Allow-Origin: *` with `Access-Control-Allow-Credentials: true` is blocked by browsers, so engineers often reflect the request's `Origin` header dynamically. That bypasses browser protection and lets any malicious site read authenticated API responses—always validate `Origin` against an exact allowlist.
+
 1. **Sanitizing SQL with regexes or blacklists** instead of parameterized queries.
 2. **Putting authorization checks inside UI buttons** while leaving backend endpoints unprotected.
 3. **Validating SSRF URLs with string checks** (`!url.Contains("127.0.0.1")`) instead of resolved IP checks at dial time.
@@ -544,23 +566,84 @@ It bridges **A01 (Broken Access Control)** and **A04 (Insecure Design)**—speci
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why did Broken Access Control (A01) become #1 in OWASP Top 10, and how do you fix it structurally?**  
+> Automated scanners rarely catch authorization logic flaws, and manual per-handler checks inevitably miss endpoints at scale. Fix it by enforcing deny-by-default authorization in shared middleware, scoping every `SELECT`/`UPDATE`/`DELETE` by `tenant_id`/`owner_id`, and backing it with Postgres RLS.
+
+> [!interview]
+> **How do you prevent SSRF (A10) when your backend must fetch user-supplied webhook or avatar URLs?**  
+> Resolve DNS once inside a custom `DialContext` / socket hook, reject RFC1918, loopback, and link-local (`169.254.169.254`) IPs before connecting, disable HTTP redirects (which can bounce to internal IPs), enforce `http/https` schemes only, and require AWS IMDSv2.
+
+> [!interview]
+> **Parameterized queries protect values, but what about dynamic `ORDER BY` columns or table names?**  
+> SQL bind parameters cannot parameterize identifiers like column names or sort directions. Map user input through a strict server-side allowlist dictionary (e.g., `"created" -> "created_at"`, `"asc" -> "ASC"`) and reject anything else with `400 Bad Request`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question OWASP Top 10 Quiz](/practice/quizzes/sec-owasp-top-10-explained/).
+
+<details>
+<summary><strong>1. Why does string-checking a URL for `127.0.0.1` or `169.254.169.254` fail to stop SSRF?</strong></summary>
+
+Attackers bypass string filters using DNS rebinding, IPv6 equivalents (`::1`), decimal/hex IP encodings (`0x7f000001`), or HTTP `302` redirects. You must validate the resolved IP at dial time and disable redirects.
+</details>
+
+<details>
+<summary><strong>2. Across 200 endpoints, if each handler has a 2% chance of missing an ownership check, what is the probability of at least one A01 flaw?</strong></summary>
+
+$1 - (1 - 0.02)^{200} \approx 98.24\%$. Centralized deny-by-default middleware eliminates this per-route failure mode.
+</details>
+
+<details>
+<summary><strong>3. How does AWS IMDSv2 mitigate SSRF credential theft compared to IMDSv1?</strong></summary>
+
+IMDSv2 requires a `PUT` request with an `X-aws-ec2-metadata-token-ttl-seconds` header to obtain a session token before `GET` requests succeed, blocking simple GET-based SSRF and open proxies.
+</details>
+
+<details>
+<summary><strong>4. Why is `execFile("convert", [userArg])` safer than `exec("convert " + userArg)`?</strong></summary>
+
+`execFile` spawns the binary directly with an argument array without invoking a shell (`/bin/sh`), preventing `;`, `|`, and `$()` command injection.
+</details>
+
+<details>
+<summary><strong>5. Which OWASP Top 10 category covers verbose stack traces in production `500` responses and open S3 buckets?</strong></summary>
+
+**A05: Security Misconfiguration**.
+</details>
+
+<details>
+<summary><strong>6. Why is reflecting an arbitrary `Origin` header in `Access-Control-Allow-Origin` dangerous?</strong></summary>
+
+When paired with `Access-Control-Allow-Credentials: true`, reflecting any `Origin` lets any third-party website make credentialed cross-origin requests and read private user data.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    OWASP TOP 10 — MASTER CHEAT SHEET                                                    |
-+---------------------------------------------------------------------------------------------------------+
-| A01 BROKEN ACCESS CONTROL (#1): Deny-by-default middleware + tenant_id in WHERE + Postgres RLS.         |
-+---------------------------------------------------------------------------------------------------------+
-| A02 CRYPTOGRAPHIC FAILURES: TLS 1.3 in transit · Argon2id for passwords · KMS-backed AES-GCM at rest.   |
-+---------------------------------------------------------------------------------------------------------+
-| A03 INJECTION: Parameterized queries (values) + Allowlist maps (ORDER BY) + execFile (no shell) + CSP.  |
-+---------------------------------------------------------------------------------------------------------+
-| A05 MISCONFIGURATION / A06 COMPONENTS: Distroless images, no stack traces, SBOM + Trivy/Semgrep in CI.  |
-+---------------------------------------------------------------------------------------------------------+
-| A10 SSRF: Resolve DNS once in DialContext, block RFC1918/169.254.169.254, disable redirects, IMDSv2.    |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] OWASP Top 10 — Master Cheat Sheet
+> ### 1. Access Control & Crypto (A01, A02)
+> - **A01 Broken Access Control (#1):** Deny-by-default middleware + `tenant_id` in every `WHERE` clause + Postgres RLS.
+> - **A02 Cryptographic Failures:** TLS 1.3 in transit, Argon2id for passwords, KMS-backed AES-256-GCM at rest.
+>
+> ### 2. Injection & Design (A03, A04)
+> - **A03 Injection:** Parameterized queries for values, allowlist maps for `ORDER BY`, `execFile` (no shell) for OS commands, context encoding + CSP for XSS.
+> - **A04 Insecure Design:** Threat-model business flows (rate-limit password resets, enforce state transitions).
+>
+> ### 3. Config, Components & SSRF (A05, A06, A10)
+> - **A05 / A06:** Distroless images, no stack traces in prod, exact CORS allowlists, SBOM + Trivy/Semgrep in CI.
+> - **A10 SSRF:** Resolve DNS once in `DialContext`, block RFC1918/`169.254.169.254`, disable redirects, enforce IMDSv2.
+>
+> ### 4. Architectural Verification Checklist
+> - [ ] Every route fails closed unless an explicit authorization policy is attached
+> - [ ] Zero string-concatenated SQL or shell commands in the codebase
+> - [ ] Outbound HTTP fetchers share a hardened SSRF-safe client with egress NetworkPolicy
+> - [ ] CI fails on Critical/High CVEs, hardcoded secrets, and wildcard CORS with credentials
 
 ---
 
@@ -575,7 +658,7 @@ It bridges **A01 (Broken Access Control)** and **A04 (Insecure Design)**—speci
 
 ## Free PDF Notes
 
-[SD-M-012.pdf](https://backendroadmap.com/notes/system-design/SD-M-012.pdf)
+[SD-M-012.pdf](/notes/system-design/SD-M-012.pdf)
 
 ---
 

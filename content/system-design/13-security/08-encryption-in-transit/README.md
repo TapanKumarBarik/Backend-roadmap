@@ -1,12 +1,32 @@
 # Encryption in Transit: Why TLS Everywhere, Even Inside Your Network
 
-> **Prerequisites:** [Lesson 07: Service-to-Service Auth Without Static Secrets](../07-service-to-service-auth-without-static-secrets/README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Backend and infrastructure engineers designing internal RPC, database, and edge networking, and candidates asked "do we really need TLS inside a private VPC?"  
-> **Free PDF Notes:** [Download SD-M-008.pdf](https://backendroadmap.com/notes/system-design/SD-M-008.pdf)
+<!-- hero: hld -->
+**Track 13: Security · Lesson 8 of 20** · Prerequisites: [Service-to-Service Auth Without Static Secrets](../07-service-to-service-auth-without-static-secrets/README.md) · 22–26 min read
 
-> [!NOTE]
-> **In one line:** Terminating TLS at the load balancer and running plaintext HTTP inside your VPC leaves every east-west packet readable to compromised pods, misconfigured BGP/DNS, and shared-host sniffers. **TLS 1.3 everywhere** gives you confidentiality, integrity, and **Forward Secrecy** for ~1% CPU overhead using hardware AES-NI.
+> [!sixty]
+> 1. **Private VPCs are not physically isolated wires.** Cloud VPCs run on shared hypervisors and NICs; terminating TLS at the edge and sending plaintext HTTP inside leaves east-west tokens and PII exposed.
+> 2. **TLS 1.3 cuts cold handshakes to 1 RTT and mandates PFS + AEAD.** Ephemeral `ECDHE` key exchange provides Perfect Forward Secrecy, and `AES-GCM`/`ChaCha20-Poly1305` eliminates CBC padding oracles.
+> 3. **Use L7 Re-Encryption or L4 TLS Passthrough—not Edge Termination Only.** If your ALB/Envoy needs L7 routing or WAF, terminate TLS at the LB and open a fresh TLS 1.3/mTLS session to the backend.
+> 4. **Bulk AES-GCM encryption costs `< 2%` CPU with AES-NI.** Modern cores encrypt at `5–10 GB/s`; the real CPU killer is connection churn without HTTP/2 pooling or using slow `RSA-2048` instead of `ECDSA P-256`.
+> 5. **Ban `InsecureSkipVerify`, `sslmode=require`, and `0-RTT` on mutations.** Disable `TLS 1.0/1.1`, use `verify-full` for Postgres, rotate session ticket keys, and never allow `0-RTT` on non-idempotent `POST`s.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-M-008.pdf](/notes/system-design/SD-M-008.pdf)
+
+## Roadmap
+
+Assuming a private VPC is safe for plaintext HTTP is one of the most common cloud security mistakes—and hardware AES-NI makes "TLS is too slow" obsolete.
+
+After this lecture you will be able to:
+- Compare Edge Termination, L7 Re-Encryption, and L4 TLS Passthrough for internal and external traffic.
+- Explain how TLS 1.3 achieves a 1-RTT handshake, Perfect Forward Secrecy (ECDHE), and AEAD integrity.
+- Eliminate handshake CPU bottlenecks using ECDSA P-256 certificates and HTTP/2 connection pooling.
+- Prevent `0-RTT` replay attacks, certificate-verification bypasses (`InsecureSkipVerify`), and `sslmode=require` MITM traps.
+
+> [!key]
+> **TLS 1.3 everywhere** (edge, internal RPCs, and database links) protects against compromised VPC neighbors with a 1-RTT handshake, mandatory Forward Secrecy, and `< 2%` bulk AES-NI CPU overhead—provided you pool connections, use ECDSA P-256, and never bypass cert verification.
+
+<!-- play: tls-handshake -->
 
 > [!TIP]
 > **The Golden Rule:** Enforce **TLS 1.3** (minimum TLS 1.2 with AEAD + ECDHE) on *every* hop—external edge, internal service-to-service, and database/cache connections. If an L7 load balancer must inspect HTTP headers, terminate TLS at the LB and **re-encrypt** over a new TLS connection to the backend (**end-to-end encryption in transit**).
@@ -65,6 +85,12 @@ In **TLS Passthrough**, the L4 load balancer inspects only the TCP 4-tuple (and 
 
 > [!WARNING]
 > **The #1 Trap: Enabling TLS 1.3 `0-RTT` Early Data on non-idempotent endpoints.** TLS 1.3's `0-RTT` lets a client send application data in its very first packet before the handshake completes—but `0-RTT` data **has no replay protection**. An active network attacker can capture and replay that packet to trigger duplicate `POST /payments` or `POST /transfer` calls. Disable `0-RTT` globally or restrict it strictly to idempotent `GET`s.
+
+> [!model]
+> **Think of Edge Termination Only as locking your front door while leaving every interior office door wide open.** Once an attacker compromises a single low-privilege pod inside the VPC, plaintext east-west HTTP lets them sniff every token and DB password on the wire.
+
+> [!pitfall]
+> **Postgres `sslmode=require` Is Not Enough:** `sslmode=require` encrypts the wire but does **not** verify the server certificate's CA chain or hostname—leaving you vulnerable to active MITM attacks. Always use `sslmode=verify-full` in production.
 
 ---
 
@@ -470,23 +496,81 @@ In standard TLS 1.3, **SNI (Server Name Indication)** in `ClientHello` is sent i
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why should you still run TLS inside a private cloud VPC ("TLS everywhere")?**  
+> Cloud VPCs are multi-tenant software-defined networks sharing physical hypervisors, NICs, and switches. If an attacker compromises one low-privilege pod (or an SSRF/BGP/DNS misconfiguration occurs), plaintext east-west traffic exposes session tokens, PII, and DB credentials. With hardware AES-NI (`5–10 GB/s/core`) and HTTP/2 pooling, internal TLS adds `< 2%` CPU and ~0 ms amortized latency.
+
+> [!interview]
+> **Compare Edge Termination, L7 Re-Encryption, and L4 TLS Passthrough.**  
+> **Edge Termination Only** decrypts at the LB and sends plaintext HTTP internally (avoid for sensitive data). **L7 Re-Encryption** terminates at the LB for WAF/L7 routing and opens a fresh TLS 1.3/mTLS connection to the backend. **L4 TLS Passthrough** forwards raw encrypted bytes untouched to the backend—maximum end-to-end security, but the LB cannot inspect HTTP headers.
+
+> [!interview]
+> **Why is TLS 1.3 `0-RTT` Early Data dangerous for mutating APIs, and how does `AES-GCM` improve on `AES-CBC`?**  
+> `0-RTT` sends application bytes before handshake replay protection is established, allowing an active attacker to replay `POST /withdraw` packets—restrict `0-RTT` to idempotent `GET`s or disable it. `AES-GCM` is an **AEAD** cipher (confidentiality + integrity in one pass), eliminating the padding oracle attacks (`POODLE`, `BEAST`, `Lucky13`) that plagued `AES-CBC`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Encryption in Transit Quiz](/practice/quizzes/sec-encryption-in-transit/).
+
+<details>
+<summary><strong>1. How many network RTTs does a cold TLS 1.3 connection take after TCP 3-way handshake, compared to TLS 1.2?</strong></summary>
+
+TLS 1.3 takes **1 RTT** (total 2 RTTs with TCP), compared to **2 RTTs** for TLS 1.2 (total 3 RTTs with TCP)—a 33% latency reduction on cold connections.
+</details>
+
+<details>
+<summary><strong>2. What does Perfect Forward Secrecy (PFS) guarantee?</strong></summary>
+
+Using ephemeral `ECDHE` key exchange per session ensures that even if an attacker later steals the server's long-term private key, they cannot decrypt previously recorded traffic.
+</details>
+
+<details>
+<summary><strong>3. Why is `ECDSA P-256` preferred over `RSA-2048` for high-scale TLS termination?</strong></summary>
+
+`ECDSA P-256` signing takes `~0.05 ms` vs `~1.5 ms` for `RSA-2048` (~30x faster), preventing handshake CPU collapse during connection churn.
+</details>
+
+<details>
+<summary><strong>4. What happens if you set `InsecureSkipVerify: true` or `verify=False` in production?</strong></summary>
+
+You still pay the encryption CPU cost, but disable certificate chain and hostname validation—leaving the connection wide open to active MITM attacks.
+</details>
+
+<details>
+<summary><strong>5. Why must TLS session ticket keys be rotated every 1–24 hours?</strong></summary>
+
+If a static session ticket key is never rotated and later leaks, an attacker can decrypt past TLS 1.2/1.3 resumed sessions—breaking Forward Secrecy.
+</details>
+
+<details>
+<summary><strong>6. What problem does Encrypted Client Hello (ECH) solve in TLS 1.3?</strong></summary>
+
+In standard TLS 1.3, the **SNI** (Server Name Indication) in `ClientHello` is sent in plaintext; ECH encrypts the SNI using a public key published in DNS HTTPS records.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    ENCRYPTION IN TRANSIT (TLS EVERYWHERE) — MASTER CHEAT SHEET                          |
-+---------------------------------------------------------------------------------------------------------+
-| 1. NEVER TRUST THE VPC: Cloud VPCs are shared multi-tenant networks. Encrypt every external & internal  |
-|    hop (Edge -> Service -> DB/Cache).                                                                   |
-| 2. TLS 1.3: 1-RTT cold handshake (vs 2-RTT in TLS 1.2), AEAD-only (AES-GCM / ChaCha20), mandatory PFS.  |
-+---------------------------------------------------------------------------------------------------------+
-| 3. PATTERNS: Edge Termination (plaintext VPC - avoid) | L7 Re-Encryption (best for WAF) | L4 Passthrough|
-| 4. PERFORMANCE: AES-NI = 5-10 GB/s/core (<2% CPU). Use ECDSA P-256 + HTTP/2 pooling to avoid CPU spikes.|
-+---------------------------------------------------------------------------------------------------------+
-| 5. TRAPS TO BAN: InsecureSkipVerify/verify=False | PG sslmode=require (use verify-full) |               |
-|    TLS 1.0/1.1 | 0-RTT on mutating POSTs (replay risk) | Unrotated Session Ticket Keys (breaks PFS).    |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Encryption in Transit (TLS Everywhere) — Master Cheat Sheet
+> ### 1. Core Principles & TLS 1.3
+> - **Never Trust the VPC:** Encrypt every external and internal hop (Edge -> Service -> DB/Cache).
+> - **TLS 1.3:** `1-RTT` cold handshake (vs `2-RTT` in TLS 1.2), **AEAD-only** (`AES-GCM` / `ChaCha20-Poly1305`), mandatory **PFS** (`ECDHE`).
+> - **Patterns:** Edge Termination (plaintext VPC — avoid) · **L7 Re-Encryption** (best for WAF/routing) · **L4 Passthrough** (unbroken E2E TLS).
+>
+> ### 2. Performance & Hardening
+> - **CPU:** AES-NI = `5–10 GB/s/core` (`< 2%` CPU). Pair `ECDSA P-256` (`~0.05 ms`) with HTTP/2 connection pooling.
+> - **HSTS:** `max-age=31536000` (1 year) stops browser SSL-stripping downgrades.
+>
+> ### 3. Production Checklist
+> - [ ] Disable `TLS 1.0/1.1` (RFC 8996) and ban `AES-CBC` / `RC4`
+> - [ ] Never set `InsecureSkipVerify: true` / `verify=False`; use PostgreSQL `sslmode=verify-full`
+> - [ ] Disable `0-RTT` Early Data (or restrict strictly to idempotent `GET`s)
+> - [ ] Rotate TLS session ticket keys every `1–24 h` to preserve Forward Secrecy
 
 ---
 
@@ -501,7 +585,7 @@ In standard TLS 1.3, **SNI (Server Name Indication)** in `ClientHello` is sent i
 
 ## Free PDF Notes
 
-[SD-M-008.pdf](https://backendroadmap.com/notes/system-design/SD-M-008.pdf)
+[SD-M-008.pdf](/notes/system-design/SD-M-008.pdf)
 
 ---
 

@@ -1,12 +1,31 @@
 # Health Endpoints Done Right: /live vs /ready vs /health
 
-> **Prerequisites:** [Lesson 09: What Makes a Good Alert? Symptoms, SLO Burn Rates and Runbooks](../09-what-makes-a-good-alert-symptoms-slo-burn-rates-and-runbooks/README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Backend engineers configuring Kubernetes probes and load balancers, and candidates asked "what happens if your `/healthz` endpoint checks Postgres and Postgres has a 5-second hiccup?"  
-> **Free PDF Notes:** [Download P5-SD-N-010.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-010.pdf)
+<!-- hero: hld -->
+**Track 14: Observability & Delivery · Lesson 10 of 18** · Prerequisites: [Lesson 09: What Makes a Good Alert? Symptoms, SLO Burn Rates and Runbooks](../09-what-makes-a-good-alert-symptoms-slo-burn-rates-and-runbooks/README.md)
 
-> [!NOTE]
-> **In one line:** **`/live` (liveness)** asks *"is this process deadlocked and needing a restart?"* and must **never** check external dependencies; **`/ready` (readiness)** asks *"can this instance serve traffic right now?"* and controls load-balancer routing; **`/health`** is a detailed diagnostic endpoint for humans and dashboards—not orchestrators.
+> [!sixty]
+> 1. **Separate restart decisions from routing decisions.** `/live` asks *"is this process deadlocked?"* (triggers `SIGKILL`/restart); `/ready` asks *"can this pod serve traffic right now?"* (removes pod IP from the load balancer).
+> 2. **Never check external dependencies in `/live`.** If Postgres or Redis blips for 10 seconds and `/live` returns `503`, Kubernetes restarts every pod simultaneously—turning a brief blip into a fleet-wide thundering-herd outage.
+> 3. **Use `startupProbe` for slow-booting services.** Slow cache or JVM warmup belongs in `/startup`, preventing `livenessProbe` from killing pods in an infinite `CrashLoopBackOff` before they finish booting.
+> 4. **Drain traffic before exiting on `SIGTERM`.** Flip `/ready` to `503` immediately and sleep 5–15 seconds (`preStop`) so kube-proxy and ALBs stop routing new requests before the server closes, eliminating deploy-time `502`s.
+> 5. **Cache `/health` and keep it internal.** Detailed dependency JSON is for humans and dashboards—cache checks for 5–10 seconds with a 500 ms timeout and restrict access to internal VPCs or admins.
+
+> [!TIP]
+> **Free PDF Notes:** [Download P5-SD-N-010.pdf](/notes/system-design/P5-SD-N-010.pdf)
+
+## Roadmap
+
+Conflating liveness, readiness, and deep diagnostics into a single `/healthz` endpoint is one of the most common causes of self-inflicted microservice outages.
+
+After this lecture you will be able to:
+- Design distinct `/live`, `/ready`, `/startup`, and `/health` endpoints with clear orchestrator vs human responsibilities.
+- Calculate probe traffic amplification ($\text{QPS}_{\text{probe}} = N / P$) and cascading restart outage duration.
+- Implement zero-downtime `SIGTERM` graceful shutdown with `preStop` drain windows to eliminate deploy `502`s.
+- Protect databases from probe storms using in-memory caching, short timeouts, and hysteresis.
+- Exclude high-frequency probe noise from access logs and distributed traces.
+
+> [!key]
+> **`/live` (liveness)** checks only process-local health and must never touch external dependencies; **`/ready` (readiness)** gates load-balancer traffic and flips to `503` on `SIGTERM`; **`/startup`** protects slow boots; and **`/health`** is a cached, internal-only diagnostic endpoint for humans and dashboards.
 
 > [!TIP]
 > **The Golden Rule:** **Never put a database or downstream API check inside `/live`.** If Postgres blips for 10 seconds and `/live` returns `503`, Kubernetes will **restart every pod in your fleet simultaneously**, turning a 10-second DB hiccup into a 15-minute thundering-herd outage.
@@ -52,6 +71,9 @@ When a pod starts, **`startupProbe`** runs first so slow-starting apps (e.g., JV
 | `periodSeconds` | $10\text{ s}$ | Too frequent ($1\text{ s}$) wastes CPU and floods logs |
 | `timeoutSeconds` | $2\text{–}3\text{ s}$ | Must be less than `periodSeconds` |
 | `failureThreshold` | $3$ | Prevents single GC pause from killing or pulling a pod |
+
+> [!model]
+> **Two Orthogonal Questions:** Think of Kubernetes probes as two independent control loops: `livenessProbe` (`/live`) is the **process defibrillator** (kill and restart if wedged), whereas `readinessProbe` (`/ready`) is the **traffic valve** (open or close the load balancer spigot without killing the process).
 
 > [!WARNING]
 > **The #1 Trap: Checking a Shared Database in `/ready` Without Hysteresis.** If 100 pods all fail `/ready` when Postgres has a 5-second failover, the Load Balancer removes **all 100 pods** (`503 Service Unavailable` at the edge). Worse, if `/ready` executes `SELECT 1` every 2 seconds on 500 pods, that's 250 QPS of probe traffic hitting an already-struggling database!
@@ -103,6 +125,9 @@ During a rolling deploy, Kubernetes sends `SIGTERM` to a pod **in parallel** wit
 | **`/ready` checks Postgres (uncached)** | All pods pulled from LB; 300 QPS probe storm hits DB | **Total 503 outage** + DB recovery slowed |
 | **No `startupProbe` on slow app** | `livenessProbe` kills pod before it finishes booting | **Infinite `CrashLoopBackOff`** |
 | **No graceful drain on `SIGTERM`** | Pod dies while ALB still routes traffic to its IP | **502 Bad Gateway spike** on every deploy |
+
+> [!pitfall]
+> **The `SIGTERM` Propagation Race:** Kubernetes sends `SIGTERM` to your container *at the exact same moment* it begins asynchronously removing the pod IP from kube-proxy/ALB target groups (which takes 2–5 seconds). Exiting immediately on `SIGTERM` guarantees `502 Bad Gateway` errors for in-flight and late-arriving requests.
 
 ---
 
@@ -483,23 +508,83 @@ If `/ready` pulls all pods from the LB, the service cannot serve *degraded* resp
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What happens if `/live` runs `SELECT 1` on Postgres and Postgres has a 10-second failover?**  
+> Every pod's liveness probe fails simultaneously, so Kubernetes kills and restarts the entire fleet at once. When all pods boot together, they stampede Postgres with cold connection pools and cache fills—turning a 10-second DB blip into a multi-minute outage.
+
+> [!interview]
+> **Why do you still see `502 Bad Gateway` errors during rolling deploys even when your app handles `SIGTERM`?**  
+> `SIGTERM` is delivered concurrently with asynchronous endpoint removal from kube-proxy or the ALB (2–5 seconds of propagation lag). You must flip `/ready` to `503`, sleep 5–10 seconds (`preStop` or drain delay) so new traffic stops arriving, finish in-flight requests, and then exit.
+
+> [!interview]
+> **How do you prevent `/health` from DDoSing your database at 500+ pods?**  
+> Never wire `/health` to frequent Kubernetes probes, cache dependency check results in memory for 5–10 seconds with a tight 500 ms timeout, and restrict `/health` to internal VPCs or authenticated admin callers.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Health Endpoints Quiz](/practice/quizzes/obs-health-endpoints-done-right/).
+
+<details>
+<summary><strong>1. What is the single most important rule for `/live` (livenessProbe)?</strong></summary>
+
+It must be strictly **process-local** (under 5 ms, checking only event-loop or worker-pool responsiveness) and **never** check external dependencies like Postgres or Redis.
+</details>
+
+<details>
+<summary><strong>2. If 600 pods each run a DB-checking `/ready` probe every 2 seconds, how much probe QPS hits the database?</strong></summary>
+
+`600 / 2 = 300 QPS` of constant probe traffic 24/7, which can exhaust connection pools or starve real queries during a slowdown.
+</details>
+
+<details>
+<summary><strong>3. Which Kubernetes probe prevents slow-starting apps from entering `CrashLoopBackOff`?</strong></summary>
+
+`startupProbe` (`/startup`), which delays `livenessProbe` and `readinessProbe` until initialization completes without forcing a loose steady-state liveness timeout.
+</details>
+
+<details>
+<summary><strong>4. What is the correct `SIGTERM` graceful shutdown sequence?</strong></summary>
+
+Flip `/ready` to `503`, wait 5–15 seconds (`preStop` / drain delay) for kube-proxy/ALB endpoint removal, finish in-flight requests, close DB pools, and exit `0`.
+</details>
+
+<details>
+<summary><strong>5. Why should `/live` and `/ready` be excluded from access logs and distributed traces?</strong></summary>
+
+High-frequency probe polls across hundreds of pods can inflate log ingestion and tracing volume by 20–40% with zero diagnostic value.
+</details>
+
+<details>
+<summary><strong>6. Why should `/health` never be exposed unauthenticated on a public API gateway?</strong></summary>
+
+It leaks internal stack topology and versions to attackers and creates an unauthenticated DoS amplification vector if it triggers backend checks.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    HEALTH ENDPOINTS DONE RIGHT — MASTER CHEAT SHEET                                     |
-+---------------------------------------------------------------------------------------------------------+
-| 1. /live (Liveness):  Process-local ONLY (<5ms). NEVER check DB/Redis. Failure = K8s kills/restarts pod.|
-+---------------------------------------------------------------------------------------------------------+
-| 2. /ready (Readiness): Gates LB traffic. Flip to 503 on SIGTERM + 5-10s drain -> zero 502 deploys.      |
-+---------------------------------------------------------------------------------------------------------+
-| 3. /startup:          Protects slow-booting apps from premature liveness kills (prevents CrashLoop).    |
-+---------------------------------------------------------------------------------------------------------+
-| 4. /health:           Detailed JSON for humans/dashboards. Cache 5-10s; keep internal/auth-protected.   |
-+---------------------------------------------------------------------------------------------------------+
-| 5. RULE OF THUMB:     Never turn a 10-second DB blip into a 15-minute fleet-wide restart storm.         |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Health Endpoints Done Right — Master Cheat Sheet
+> ### 1. Probe Responsibilities
+> - **`/live` (Liveness):** Process-local only (`< 5 ms`, zero DB/Redis I/O). Failure = K8s kills and restarts pod.
+> - **`/ready` (Readiness):** Gates LB traffic. Flips to `503` on `SIGTERM`; handles warmup & graceful drain.
+> - **`/startup` (Startup):** Protects slow-booting apps from premature liveness kills (`CrashLoopBackOff`).
+> - **`/health` (Diagnostics):** Rich JSON for humans/dashboards; cached 5–10s with 500 ms timeout; internal/auth-only.
+>
+> ### 2. Probe Math & Tuning
+> - **Amplification:** $\text{QPS}_{\text{probe}} = N / P$ (600 pods at `periodSeconds: 2` = 300 QPS).
+> - **Steady-State Defaults:** `periodSeconds: 10`, `timeoutSeconds: 2–3`, `failureThreshold: 3`.
+> - **Shutdown:** `preStop` sleep `5–15 s`, `terminationGracePeriodSeconds` > `preStop` + max request timeout.
+>
+> ### 3. Production Checklist
+> - [ ] Remove all DB, Redis, and downstream HTTP calls from `/live`
+> - [ ] Add `startupProbe` for any service taking > 10 seconds to boot
+> - [ ] Flip `/ready` to `503` on `SIGTERM` + `preStop` sleep before closing server
+> - [ ] Filter `/live` and `/ready` out of access logs and OTel traces
 
 ---
 
@@ -513,7 +598,7 @@ If `/ready` pulls all pods from the LB, the service cannot serve *degraded* resp
 
 ## Free PDF Notes
 
-[P5-SD-N-010.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-010.pdf)
+[P5-SD-N-010.pdf](/notes/system-design/P5-SD-N-010.pdf)
 
 ---
 

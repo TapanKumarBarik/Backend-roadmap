@@ -1,12 +1,31 @@
 # OpenTelemetry Explained: SDKs, Collector and OTLP (No Vendor Lock-In)
 
-> **Prerequisites:** [Lesson 05: Distributed Tracing Deep Dive: Spans, Head vs Tail Sampling, Backends](../05-distributed-tracing-deep-dive/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Platform and backend engineers standardizing telemetry pipelines, and candidates asked "how do you switch from Datadog to Grafana/ClickHouse without rewriting 50 microservices?"  
-> **Free PDF Notes:** [Download P5-SD-N-006.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-006.pdf)
+<!-- hero: hld -->
+**Track 14: Observability & Delivery · Lesson 6 of 18** · Prerequisites: [Lesson 05: Distributed Tracing Deep Dive: Spans, Head vs Tail Sampling, Backends](../05-distributed-tracing-deep-dive/README.md)
 
-> [!NOTE]
-> **In one line:** **OpenTelemetry (OTel)** decouples *how* your application emits telemetry (**API + SDK** using vendor-neutral **OTLP** over gRPC/HTTP) from *where* it is processed and stored (**OTel Collector** pipelines: `receivers -> processors -> exporters`), eliminating vendor lock-in across traces, metrics, and logs.
+> [!sixty]
+> 1. **OTel decouples instrumentation from storage.** Your app depends only on the vendor-neutral **OTel API/SDK** and **OTLP** (`:4317` gRPC / `:4318` HTTP), so switching from Datadog to Grafana/ClickHouse is a Collector YAML change—zero code edits.
+> 2. **Run a two-tier Collector topology: Agent + Gateway.** A DaemonSet **Agent** on each node handles `localhost:4317` ingestion, `filelog` tailing, and `k8sattributes`; a Deployment **Gateway** handles `tail_sampling` and dual-shipping.
+> 3. **Always put `memory_limiter` FIRST in every Collector pipeline.** Without it, a slow backend causes `batch` and `tail_sampling` queues to grow until the OOM killer drops all buffered telemetry.
+> 4. **Batching slashes OTLP egress and RPCs.** Grouping 512 spans with zstd compression cuts RPC count by $512\times$ and network bandwidth by $\sim 12.9\times$.
+> 5. **Flush on shutdown and monitor the Collector itself.** Call `provider.Shutdown(ctx)` on `SIGTERM` so the final `BatchSpanProcessor` buffer isn't lost, and scrape `:8888/metrics` for `refused_spans` and `send_failed_spans`.
+
+> [!TIP]
+> **Free PDF Notes:** [Download P5-SD-N-006.pdf](/notes/system-design/P5-SD-N-006.pdf)
+
+## Roadmap
+
+Vendor-specific monitoring agents lock your codebase into one SaaS bill and fragment traces, metrics, and logs across incompatible SDKs.
+
+After this lecture you will be able to:
+- Separate the **OTel API**, **OTel SDK**, **OTLP** wire protocol, and **OTel Collector** (`receivers -> processors -> exporters`).
+- Design an **Agent (DaemonSet) + Gateway (Deployment)** Collector topology for Kubernetes fleets.
+- Order Collector processors safely (`memory_limiter` $\to$ `k8sattributes` $\to$ `attributes` redact $\to$ `tail_sampling` $\to$ `batch`).
+- Calculate OTLP batching savings and size `memory_limiter` soft/hard thresholds (`75%` / `85%` of container RAM).
+- Use `spanmetrics` connectors to synthesize RED metrics from traces and monitor Collector health on `:8888/metrics`.
+
+> [!key]
+> **OpenTelemetry (OTel)** decouples *how* your application emits telemetry (**API + SDK** using vendor-neutral **OTLP** over gRPC/HTTP) from *where* it is processed and stored (**OTel Collector** pipelines: `receivers -> processors -> exporters`), eliminating vendor lock-in across traces, metrics, and logs.
 
 > [!TIP]
 > **The Golden Rule:** Instrument your code *only* against the **OpenTelemetry API/SDK**, export via **OTLP** to a local **OTel Collector** (Agent/Gateway), and keep all PII scrubbing, batching, tail-sampling, and vendor routing inside the Collector config—never in application code.
@@ -51,8 +70,14 @@ flowchart TD
 | **Exporters** | Send telemetry to one or more backends | `otlp`, `prometheusremotewrite`, `loki`, `datadog` |
 | **Extensions** | Health checks, pprof, zpages diagnostics | `health_check`, `zpages` |
 
+> [!model]
+> **Pipeline Conveyor Mental Model:** Every OTel Collector pipeline is a linear assembly line: **Receivers** (ingest OTLP/Prometheus/files) $\to$ **Processors** (guard RAM, enrich K8s metadata, redact PII, sample, batch) $\to$ **Exporters** (fan-out to Mimir, Tempo, Loki, or Datadog simultaneously).
+
 > [!WARNING]
 > **Always put `memory_limiter` FIRST in every Collector processor pipeline.** Without `memory_limiter`, a downstream backend slowdown causes the Collector's `batch` and `tail_sampling` queues to grow unchecked until Linux OOM-kills the Collector—losing all buffered telemetry.
+
+> [!pitfall]
+> **Using `SimpleSpanProcessor` in Production:** `SimpleSpanProcessor` exports every span synchronously on the request path. Always use `BatchSpanProcessor` with a bounded queue and call `Shutdown(ctx)` on `SIGTERM`.
 
 ---
 
@@ -564,24 +589,80 @@ Yes! The `spanmetrics` **connector** inside the OTel Collector inspects incoming
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How does OpenTelemetry let a company migrate from Datadog to Grafana/ClickHouse without redeploying 50 microservices?**  
+> Services are instrumented only against the vendor-neutral OTel API/SDK and emit OTLP to an OTel Collector. During migration, you add a second exporter (e.g., `otlp/tempo` + `prometheusremotewrite`) to the Collector YAML to dual-ship telemetry, validate dashboards, and then remove the legacy vendor exporter—zero application code changes.
+
+> [!interview]
+> **Why do you deploy OTel Collectors as both a DaemonSet Agent and a Gateway Deployment?**  
+> The per-node **Agent** receives `localhost:4317` OTLP traffic, tails node container logs (`filelog`), and attaches local `k8sattributes` without cross-node hops. The **Gateway** Deployment handles cluster-wide tasks that require shared routing or secrets, such as `trace_id`-hashed `tail_sampling`, PII scrubbing, and dual-shipping.
+
+> [!interview]
+> **What is the correct order of processors in an OTel Collector pipeline, and why?**  
+> `memory_limiter` first (so backpressure drops/refuses data before OOM), then enrichment/redaction (`k8sattributes`, `attributes`), then sampling (`tail_sampling`), and `batch` last (so retained spans are packed into compressed OTLP batches right before export).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question OpenTelemetry Quiz](/practice/quizzes/obs-opentelemetry-explained/).
+
+<details>
+<summary><strong>1. What are the two standard OTLP ports and transports?</strong></summary>
+
+TCP `4317` for OTLP over gRPC and TCP `4318` for OTLP over HTTP (Protobuf or JSON).
+</details>
+
+<details>
+<summary><strong>2. Why is the OTel API kept separate from the OTel SDK?</strong></summary>
+
+Shared libraries can depend solely on the zero-dependency OTel API (which is a no-op if no SDK is registered), while the application binary wires up the OTel SDK, exporters, and sampling policy.
+</details>
+
+<details>
+<summary><strong>3. What happens if `batch` is placed *before* `memory_limiter` in a Collector pipeline?</strong></summary>
+
+`memory_limiter` cannot shed incoming load before the `batch` processor buffers large payloads in memory, increasing the risk of OOM kills under backend stalls.
+</details>
+
+<details>
+<summary><strong>4. How can the OTel Collector generate RED metrics automatically for services that only emit traces?</strong></summary>
+
+Using the **`spanmetrics` connector**, which inspects incoming spans in-flight and synthesizes request rate, error rate, and duration histograms with bounded dimensions.
+</details>
+
+<details>
+<summary><strong>5. For a 2 GiB Collector container, what `memory_limiter` `limit_mib` and `spike_limit_mib` values follow best practices?</strong></summary>
+
+`limit_mib: 1536` (~75–80% of 2,048 MiB) and `spike_limit_mib: 384` (soft threshold at 1,152 MiB), leaving headroom for Go GC spikes.
+</details>
+
+<details>
+<summary><strong>6. Which internal Collector metrics tell you that telemetry is being dropped due to overload or backend failures?</strong></summary>
+
+`otelcol_processor_refused_spans` (memory limiter shedding) and `otelcol_exporter_send_failed_spans` (backend export failures) on `:8888/metrics`.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    OPENTELEMETRY (OTEL) — MASTER CHEAT SHEET                                            |
-+---------------------------------------------------------------------------------------------------------+
-| 1. DECOUPLING: App -> OTel API/SDK -> OTLP (gRPC :4317 / HTTP :4318) -> OTel Collector -> Any Backend.  |
-+---------------------------------------------------------------------------------------------------------+
-| 2. SDK RULE: Always use BatchSpanProcessor (async, bounded queue) + Shutdown() hook on SIGTERM.         |
-+---------------------------------------------------------------------------------------------------------+
-| 3. COLLECTOR PIPELINE ORDER:                                                                            |
-|    Receivers -> [1. memory_limiter -> 2. enrich/redact -> 3. sample -> 4. batch] -> Exporters.          |
-+---------------------------------------------------------------------------------------------------------+
-| 4. TOPOLOGY: DaemonSet Agent (localhost:4317, filelog, k8s meta) -> Gateway (tail_sampling, dual-ship). |
-+---------------------------------------------------------------------------------------------------------+
-| 5. HEALTH: Scrape Collector :8888/metrics (refused_spans, send_failed_spans, queue_size).               |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] OpenTelemetry (OTel) — Master Cheat Sheet
+> ### 1. Decoupled Architecture
+> - **Flow:** App $\to$ OTel API/SDK $\to$ OTLP (gRPC `:4317` / HTTP `:4318`) $\to$ OTel Collector $\to$ Any Backend.
+> - **Topology:** DaemonSet **Agent** (`localhost:4317`, `filelog`, `k8sattributes`) $\to$ **Gateway** (`tail_sampling`, dual-ship).
+>
+> ### 2. Processor Order & Connectors
+> - **Order:** `Receivers` $\to$ `[1. memory_limiter -> 2. enrich/redact -> 3. sample -> 4. batch]` $\to$ `Exporters`.
+> - **Spanmetrics:** Connector synthesizes RED metrics directly from spans.
+>
+> ### 3. Production Safety Checklist
+> - [ ] Always use `BatchSpanProcessor` (bounded queue) + `Shutdown(ctx)` on `SIGTERM`
+> - [ ] Place `memory_limiter` first (~75% container RAM hard limit)
+> - [ ] Standardize on OTel Semantic Conventions (`http.request.method`, `db.system`, `service.name`)
+> - [ ] Scrape Collector `:8888/metrics` for `refused_spans`, `send_failed_spans`, and `queue_size`
 
 ---
 
@@ -596,7 +677,7 @@ Yes! The `spanmetrics` **connector** inside the OTel Collector inspects incoming
 
 ## Free PDF Notes
 
-[P5-SD-N-006.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-006.pdf)
+[P5-SD-N-006.pdf](/notes/system-design/P5-SD-N-006.pdf)
 
 ---
 

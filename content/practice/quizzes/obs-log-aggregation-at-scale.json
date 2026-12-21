@@ -1,0 +1,213 @@
+{
+  "title": "Log Aggregation at Scale: Fluent Bit, Loki vs ELK and Controlling Costs",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/14-observability-and-delivery/08-log-aggregation-at-scale/README.md",
+  "description": "Fluent Bit + Kafka log pipelines, ELK/OpenSearch vs Grafana Loki trade-offs, 30-day storage math, Loki label cardinality, and ingestion cost controls.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the fundamental architectural difference between ELK/OpenSearch and Grafana Loki?",
+      "options": [
+        { "id": "a", "text": "ELK builds a full-text inverted index of every token on SSDs; Loki indexes only low-cardinality stream labels and stores compressed chunks on object storage (S3)" },
+        { "id": "b", "text": "Loki cannot store JSON logs" },
+        { "id": "c", "text": "ELK only works on Windows" },
+        { "id": "d", "text": "Loki indexes every word in every log line on NVMe SSDs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Skipping full-text inverted indexing lets Loki achieve 5–10x lower total cost by compressing chunks onto S3/GCS."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "You should add `trace_id` and `user_id` as Grafana Loki stream labels so `trace_id` lookups are indexed.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "High-cardinality Loki stream labels create millions of streams, exhausting ingester RAM and causing query timeouts. Keep `trace_id` in the log body and filter with LogQL `|= \"...\"`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is Fluent Bit (~15 MB RAM) preferred over Logstash (~500 MB JVM) as a per-node Kubernetes DaemonSet?",
+      "options": [
+        { "id": "a", "text": "DaemonSets run on every node, so Fluent Bit's tiny C footprint saves gigabytes of cluster RAM and avoids JVM GC pauses" },
+        { "id": "b", "text": "Logstash cannot read `/var/log/containers`" },
+        { "id": "c", "text": "Fluent Bit stores 30 days of logs in RAM" },
+        { "id": "d", "text": "Fluent Bit replaces Kubernetes kubelet" }
+      ],
+      "answer": ["a"],
+      "explanation": "Across 200 nodes, Logstash consumes ~100 GB of RAM just for shipping, whereas Fluent Bit uses ~3 GB total."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A fleet emits 50,000 logs/sec at 600 bytes/line (2.59 TB/day raw, 77.7 TB over 30 days). Roughly how much storage does ELK/OpenSearch (1.3x index overhead, 1 replica) require?",
+      "options": [
+        { "id": "a", "text": "~202 TB on SSDs" },
+        { "id": "b", "text": "~12.95 TB on S3" },
+        { "id": "c", "text": "~2.6 TB" },
+        { "id": "d", "text": "~500 GB" }
+      ],
+      "answer": ["a"],
+      "explanation": "77.7 TB × 1.3 × 2 ≈ 202 TB on SSDs."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "For that same 77.7 TB of raw logs over 30 days, roughly how much S3 storage does Grafana Loki (6:1 zstd/gzip compression, single copy on durable S3) consume?",
+      "options": [
+        { "id": "a", "text": "~12.95 TB" },
+        { "id": "b", "text": "~202 TB" },
+        { "id": "c", "text": "~77.7 TB" },
+        { "id": "d", "text": "~155 TB" }
+      ],
+      "answer": ["a"],
+      "explanation": "77.7 TB / 6 ≈ 12.95 TB on S3—nearly 70x cheaper on raw storage cost."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why do high-volume log pipelines place Kafka between Fluent Bit and OpenSearch/Loki?",
+      "options": [
+        { "id": "a", "text": "To buffer 20x outage-driven log storms without dropping logs or overwhelming storage ingesters" },
+        { "id": "b", "text": "Because Fluent Bit cannot speak HTTP" },
+        { "id": "c", "text": "To index every word in the log" },
+        { "id": "d", "text": "To replace S3 storage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kafka decouples ingestion bursts from storage write throughput, acting as a durable shock absorber."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When is ELK / OpenSearch a better fit than Grafana Loki?",
+      "options": [
+        { "id": "a", "text": "Security/SIEM, compliance audits, and ad-hoc sub-second full-text search across arbitrary unindexed fields" },
+        { "id": "b", "text": "When you want the lowest possible S3 storage bill for Kubernetes logs" },
+        { "id": "c", "text": "When you only ever query by `app` + `env` + `trace_id`" },
+        { "id": "d", "text": "When you want zero index overhead" }
+      ],
+      "answer": ["a"],
+      "explanation": "ELK's inverted index excels at arbitrary keyword and security/SIEM queries across massive unlabelled fields."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you query a specific `trace_id` in Grafana Loki properly?",
+      "options": [
+        { "id": "a", "text": "Filter by low-cardinality stream labels first (`{env=\"prod\", app=\"pay\"}`) and then use a line/JSON filter (`|= \"4bf92f35\"`)" },
+        { "id": "b", "text": "Make `trace_id` a Loki stream label" },
+        { "id": "c", "text": "Scan all buckets across 365 days without labels" },
+        { "id": "d", "text": "Store logs in Prometheus histograms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Narrowing by `{env, app}` and time range lets Loki scan only the relevant compressed chunks in parallel."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which measure gives an immediate, safe 30–50% reduction in Kubernetes log volume with zero loss of debugging signal?",
+      "options": [
+        { "id": "a", "text": "Dropping `/healthz`, `/ready`, and `/metrics` probe access logs at the Fluent Bit filter" },
+        { "id": "b", "text": "Dropping all `ERROR` logs" },
+        { "id": "c", "text": "Turning off `stdout` on payment services" },
+        { "id": "d", "text": "Reducing retention to 5 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Health check and scrape endpoints generate huge repetitive log volume with no diagnostic value."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens if Fluent Bit's local disk buffer is unbounded during a downstream log-pipeline outage?",
+      "options": [
+        { "id": "a", "text": "It fills the Kubernetes node disk, triggering `DiskPressure` and evicting healthy application pods" },
+        { "id": "b", "text": "It automatically upgrades S3 storage" },
+        { "id": "c", "text": "It switches to ELK" },
+        { "id": "d", "text": "Nothing; disk space is infinite" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always cap `storage.max_chunks_up` / disk buffer limits so telemetry backpressure never evicts production workloads."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Logging full HTTP request and response bodies in production access logs is a recommended best practice for debugging.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Full bodies bloat volume 10–100x, leak PII/tokens, and truncate long JSON lines."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you prevent an accidental `DEBUG` flag left on in production from blowing up your monthly observability budget?",
+      "options": [
+        { "id": "a", "text": "Enforce a mandatory TTL on dynamic `DEBUG` flags, drop `DEBUG` at the collector by default, and set per-team MB/s ingestion quotas" },
+        { "id": "b", "text": "Ban all `INFO` logs" },
+        { "id": "c", "text": "Increase Elasticsearch heap to 1 TB" },
+        { "id": "d", "text": "Disable log rotation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Auto-expiring `DEBUG` TTLs + per-team ingestion quotas prevent one misconfigured service from exhausting shared log budgets."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is tiered log retention?",
+      "options": [
+        { "id": "a", "text": "Keeping recent logs (e.g., 7 days) on fast hot SSD/cache for instant triage and archiving older logs (30–365 days) to cheap cold S3/Glacier" },
+        { "id": "b", "text": "Keeping `DEBUG` logs longer than `ERROR` logs" },
+        { "id": "c", "text": "Replicating logs across 10 regions on NVMe" },
+        { "id": "d", "text": "Storing logs only in browser localStorage" }
+      ],
+      "answer": ["a"],
+      "explanation": "95% of incident queries hit the last 24–72 hours; tiering cuts hot-storage costs dramatically while preserving compliance history."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why shouldn't you use log aggregation queries to power real-time Prometheus-style alerting dashboards?",
+      "options": [
+        { "id": "a", "text": "Log pipelines are 10–50x more expensive per event and lag under outage-driven log storms, delaying alerts when you need them most" },
+        { "id": "b", "text": "Logs do not have timestamps" },
+        { "id": "c", "text": "Grafana cannot render graphs" },
+        { "id": "d", "text": "Kafka deletes logs every second" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use low-cardinality TSDB metrics for fast, reliable alerting and dashboards; use logs for detailed root-cause investigation."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which set of Grafana Loki stream labels has safe, bounded cardinality?",
+      "options": [
+        { "id": "a", "text": "`{cluster, namespace, app, env, level}`" },
+        { "id": "b", "text": "`{app, user_id, trace_id}`" },
+        { "id": "c", "text": "`{app, request_id, ip_address}`" },
+        { "id": "d", "text": "`{app, order_id, timestamp_ms}`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Low-cardinality infrastructure/service metadata keeps Loki stream counts small and queries fast."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In OpenSearch/ELK, what prevents index mapping explosions from arbitrary user-supplied JSON fields?",
+      "options": [
+        { "id": "a", "text": "Using strict/explicit index templates (`dynamic: false` or `strict`) and flattening/dropping unknown dynamic keys at the collector" },
+        { "id": "b", "text": "Increasing `refresh_interval` to 1 hour" },
+        { "id": "c", "text": "Removing all replicas" },
+        { "id": "d", "text": "Using Logstash instead of Fluent Bit" }
+      ],
+      "answer": ["a"],
+      "explanation": "Explicit index mappings stop arbitrary keys from creating thousands of new field definitions in cluster state."
+    }
+  ]
+}

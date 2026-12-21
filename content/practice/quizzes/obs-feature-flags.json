@@ -1,0 +1,213 @@
+{
+  "title": "Feature Flags: Kill Switches, Targeting and Flag Debt",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/14-observability-and-delivery/18-feature-flags/README.md",
+  "description": "Decoupling deploy from release, in-memory SSE SDK evaluation, salted deterministic bucketing, flag types, and eliminating flag debt.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary architectural benefit of feature flags?",
+      "options": [
+        { "id": "a", "text": "Decoupling code deployment from feature release—enabling sub-second kill switches, targeted rollouts, and A/B tests without redeploying" },
+        { "id": "b", "text": "Eliminating the need for automated tests in CI" },
+        { "id": "c", "text": "Replacing Kubernetes readiness probes" },
+        { "id": "d", "text": "Storing database passwords in frontend JavaScript" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shipping dark code behind flags lets teams toggle features in < 2 seconds without waiting for a new build/deploy."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "A production feature flag SDK should make a synchronous HTTP call to the flag service on every incoming user request for maximum freshness.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Per-request HTTP calls add latency and couple your app's availability to the flag provider; stream rules via SSE to an in-memory SDK (5-50 microseconds)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should percentage rollout bucketing hash (flag_key + ':' + user_id) instead of user_id alone?",
+      "options": [
+        { "id": "a", "text": "Salting with flag_key prevents correlation bias so the same 5% of users don't get every experimental bug across all flags" },
+        { "id": "b", "text": "Because user_id cannot be hashed alone" },
+        { "id": "c", "text": "To make bucketing random on every page refresh" },
+        { "id": "d", "text": "To ensure the same user switches cohorts every second" }
+      ],
+      "answer": ["a"],
+      "explanation": "Salted FNV1a/SHA hashing keeps a user sticky for one flag while distributing cohorts independently across different flags."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "With 10 independent boolean feature flags in a single service, how many distinct runtime code-path combinations exist?",
+      "options": [
+        { "id": "a", "text": "1,024 (2^10)" },
+        { "id": "b", "text": "10" },
+        { "id": "c", "text": "100" },
+        { "id": "d", "text": "20" }
+      ],
+      "answer": ["a"],
+      "explanation": "N boolean flags create 2^N states—1,024 at 10 flags and 32,768 at 15 flags—making flag retirement essential."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What caused Knight Capital's $440 million loss in 45 minutes in 2012?",
+      "options": [
+        { "id": "a", "text": "A partial deploy (7/8 servers) combined with reusing an 8-year-old retired feature flag key that triggered dead legacy code on Server 8" },
+        { "id": "b", "text": "A DNS TTL misconfiguration" },
+        { "id": "c", "text": "An expired TLS certificate" },
+        { "id": "d", "text": "Running out of VPC subnet IPs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Never reuse retired flag keys and always delete dead flag code immediately after rollout."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which flag type is expected to live permanently as a circuit breaker to shed non-critical load during incidents?",
+      "options": [
+        { "id": "a", "text": "Ops Kill Switch" },
+        { "id": "b", "text": "Release Toggle" },
+        { "id": "c", "text": "Experiment (A/B) Flag" },
+        { "id": "d", "text": "Temporary Migration Flag" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ops Kill Switches are permanent SRE tools (tested in GameDays), whereas Release Toggles should be deleted in 1-4 weeks."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you prevent a feature flag toggle from causing split-brain behavior mid-request?",
+      "options": [
+        { "id": "a", "text": "Evaluate or snapshot the request's flag context once at the request entry boundary and pass that immutable context down" },
+        { "id": "b", "text": "Re-fetch flags from the database before every function call" },
+        { "id": "c", "text": "Restart pods whenever a flag changes" },
+        { "id": "d", "text": "Disable SSE updates" }
+      ],
+      "answer": ["a"],
+      "explanation": "A per-request snapshot guarantees Step 1 and Step 2 of the same request see identical flag values."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens if the Flag Control Plane goes completely offline when using a streaming in-memory SDK?",
+      "options": [
+        { "id": "a", "text": "Existing pods keep evaluating their last-known in-memory ruleset; new pods boot from a local/S3 snapshot or hardcoded safe defaults" },
+        { "id": "b", "text": "All API requests immediately return HTTP 500" },
+        { "id": "c", "text": "Every flag defaults to true" },
+        { "id": "d", "text": "Kubernetes kills all pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decoupling the local data plane from the control plane ensures flag-provider outages never take down production."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you quickly debug a production error that only occurs when a specific combination of 3 flags is active?",
+      "options": [
+        { "id": "a", "text": "Attach evaluated flag keys and variants as structured attributes on OpenTelemetry spans and error logs" },
+        { "id": "b", "text": "Guess which flags might be on" },
+        { "id": "c", "text": "Disable logging in production" },
+        { "id": "d", "text": "Run 2^N manual tests locally" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tagging traces/logs with flags.key=variant lets on-call filter errors by flag state immediately."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you expose feature flags to browser or mobile clients without leaking customer emails or unreleased feature names?",
+      "options": [
+        { "id": "a", "text": "Have a BFF/edge endpoint evaluate only the flags for that authenticated user and return a flat {flagKey: boolean} map" },
+        { "id": "b", "text": "Send the entire server-side targeting ruleset JSON to the browser" },
+        { "id": "c", "text": "Store all user targeting rules in localStorage" },
+        { "id": "d", "text": "Never use feature flags on the frontend" }
+      ],
+      "answer": ["a"],
+      "explanation": "Server-side evaluation at the BFF prevents exposing sensitive targeting rules and internal flag metadata."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the typical evaluation latency of a local in-memory feature flag SDK?",
+      "options": [
+        { "id": "a", "text": "5 to 50 microseconds (< 0.05 ms)" },
+        { "id": "b", "text": "5 to 15 milliseconds" },
+        { "id": "c", "text": "100 to 250 milliseconds" },
+        { "id": "d", "text": "1 to 2 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Atomic in-memory map lookups take microseconds with zero network I/O."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do Feature Flags differ from Canary Deployments?",
+      "options": [
+        { "id": "a", "text": "Canaries validate a new binary/runtime (v2) before 100% rollout; Feature Flags control product features inside a binary and provide instant kill switches" },
+        { "id": "b", "text": "Feature Flags require spinning up new Kubernetes pods" },
+        { "id": "c", "text": "Canary Deployments toggle in 1 second without deploying" },
+        { "id": "d", "text": "They are identical mechanisms" }
+      ],
+      "answer": ["a"],
+      "explanation": "They complement each other: Canary guards infrastructure/binary safety, while Feature Flags govern product/business releases."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What metadata should be mandatory whenever creating a new feature flag?",
+      "options": [
+        { "id": "a", "text": "Owner, flag type, safe fallback default, and expiration date (expires_at)" },
+        { "id": "b", "text": "Only a random string key" },
+        { "id": "c", "text": "The database root password" },
+        { "id": "d", "text": "Nothing—flags should be anonymous" }
+      ],
+      "answer": ["a"],
+      "explanation": "Requiring owner, type, safe default, and expiry at creation prevents orphaned flag debt."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In deterministic bucketing FNV1a(flag_key + ':' + user_id) % 10000, what rollout granularity does mod 10,000 provide?",
+      "options": [
+        { "id": "a", "text": "0.01% granularity (supporting 0.1% or 0.5% micro-rollouts)" },
+        { "id": "b", "text": "10% granularity" },
+        { "id": "c", "text": "50% granularity" },
+        { "id": "d", "text": "1% granularity only" }
+      ],
+      "answer": ["a"],
+      "explanation": "10,000 buckets allow fine-grained progressive rollouts like 0.05% or 0.5% on high-traffic services."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Feature flags are the recommended mechanism for managing database schema migrations.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Database schemas cannot toggle in 1 second; use Expand-and-Contract migrations instead."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the recommended maximum TTL for a temporary Release Toggle before automated cleanup is triggered?",
+      "options": [
+        { "id": "a", "text": "14 to 30 days" },
+        { "id": "b", "text": "5 years" },
+        { "id": "c", "text": "1 hour" },
+        { "id": "d", "text": "Never delete release flags" }
+      ],
+      "answer": ["a"],
+      "explanation": "Auto-filing cleanup PRs/tickets after 14-30 days keeps active flags under ~10-15 per service."
+    }
+  ]
+}

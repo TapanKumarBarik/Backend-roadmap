@@ -1,0 +1,213 @@
+{
+  "title": "Threat Modeling with STRIDE",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/13-security/16-threat-modeling-with-stride/README.md",
+  "description": "Applying STRIDE and STRIDE-per-element to Data Flow Diagrams across trust boundaries, prioritizing with ALE = ARO x SLE, and keeping threat models alive in Git.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What do the six letters of the STRIDE threat taxonomy stand for?",
+      "options": [
+        { "id": "a", "text": "Spoofing, Tampering, Repudiation, Information Disclosure, Denial of Service, Elevation of Privilege" },
+        { "id": "b", "text": "Scanning, Testing, Reporting, Isolation, Encryption, Auditing" },
+        { "id": "c", "text": "Sessions, Tokens, Roles, Identity, Data, Endpoints" },
+        { "id": "d", "text": "SQLi, TLS, RBAC, IDOR, DoS, Egress" }
+      ],
+      "answer": ["a"],
+      "explanation": "STRIDE maps to AuthN (S), Integrity (T), Auditability (R), Confidentiality (I), Availability (D), and AuthZ (E)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What are the four standard element types in a Data Flow Diagram (DFD)?",
+      "options": [
+        { "id": "a", "text": "External Entities, Processes, Data Stores, and Data Flows" },
+        { "id": "b", "text": "Pods, Nodes, Ingresses, and ConfigMaps" },
+        { "id": "c", "text": "Controllers, Services, Repositories, and DTOs" },
+        { "id": "d", "text": "Firewalls, VPNs, WAFs, and Bastions" }
+      ],
+      "answer": ["a"],
+      "explanation": "DFDs model External Entities, Processes, Data Stores, and Data Flows, overlaid with Trust Boundaries."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is a Trust Boundary the centerpiece of a threat modeling DFD?",
+      "options": [
+        { "id": "a", "text": "It marks where data crosses between zones of different privilege, ownership, or network exposure—requiring explicit AuthN/AuthZ/validation" },
+        { "id": "b", "text": "It shows the physical rack layout in a data center" },
+        { "id": "c", "text": "It replaces the need for TLS certificates" },
+        { "id": "d", "text": "It measures database CPU utilization" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every arrow crossing a trust boundary is a prime attack surface where Spoofing, Tampering, and Elevation of Privilege occur."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "According to STRIDE-per-element, which threats apply to a Data Flow?",
+      "options": [
+        { "id": "a", "text": "Tampering, Information Disclosure, and Denial of Service (T, I, D)" },
+        { "id": "b", "text": "Spoofing and Elevation of Privilege only" },
+        { "id": "c", "text": "Repudiation only" },
+        { "id": "d", "text": "All six STRIDE categories" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Data Flow is bytes on a wire with no identity or execution context; Spoofing and EoP happen at the Process/Entity endpoints."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which DFD element type is vulnerable to all six STRIDE categories?",
+      "options": [
+        { "id": "a", "text": "Process (API, worker, Lambda)" },
+        { "id": "b", "text": "External Entity" },
+        { "id": "c", "text": "Data Flow" },
+        { "id": "d", "text": "Data Store" }
+      ],
+      "answer": ["a"],
+      "explanation": "Processes execute logic and hold identities, making them susceptible to S, T, R, I, D, and E."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does threat modeling differ from penetration testing?",
+      "options": [
+        { "id": "a", "text": "Threat modeling is a design-time architectural review; pen-testing is an implementation-time probe of a running system" },
+        { "id": "b", "text": "Threat modeling only checks CSS and HTML" },
+        { "id": "c", "text": "Pen-testing replaces threat modeling completely" },
+        { "id": "d", "text": "Threat modeling is only done after a breach" }
+      ],
+      "answer": ["a"],
+      "explanation": "Design flaws found by STRIDE are 10x–30x cheaper to fix before coding than after production launch."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If a threat has Single Loss Expectancy (SLE) = $1,200,000 and Annualized Rate of Occurrence (ARO) = 0.25/yr, what is the baseline ALE?",
+      "options": [
+        { "id": "a", "text": "$300,000/year" },
+        { "id": "b", "text": "$4,800,000/year" },
+        { "id": "c", "text": "$1,200,000/year" },
+        { "id": "d", "text": "$30,000/year" }
+      ],
+      "answer": ["a"],
+      "explanation": "$\\text{ALE} = \\text{ARO} \\times \\text{SLE} = 0.25 \\times 1{,}200{,}000 = \\$300{,}000/\\text{year}$."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the example where a $15,000 control reduces ALE from $300,000 to $12,000/year, why is fixing a $250/year verbose header for $2,000 deferred to P3?",
+      "options": [
+        { "id": "a", "text": "Because the verbose header fix has negative ROI while the $15,000 control yields 18.2x ROI" },
+        { "id": "b", "text": "Because HTTP headers cannot be changed in NGINX" },
+        { "id": "c", "text": "Because Information Disclosure is not part of STRIDE" },
+        { "id": "d", "text": "Because P3 means launch-blocking" }
+      ],
+      "answer": ["a"],
+      "explanation": "Risk math focuses finite engineering capacity on high-ROI trust-boundary threats rather than low-impact noise."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When threat-modeling a webhook receiver, which STRIDE threat is mitigated by verifying an HMAC-SHA256 signature?",
+      "options": [
+        { "id": "a", "text": "Spoofing (and Tampering of the webhook payload)" },
+        { "id": "b", "text": "Denial of Service via large payloads" },
+        { "id": "c", "text": "Information Disclosure via stack traces" },
+        { "id": "d", "text": "Missing database indexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "HMAC-SHA256 verification proves the webhook came from Stripe (anti-Spoofing) and wasn't altered in transit (anti-Tampering)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you run threat modeling in a fast-moving microservice team without slowing down every PR?",
+      "options": [
+        { "id": "a", "text": "Use delta threat modeling: trigger a 45-minute STRIDE review only when an RFC adds a new endpoint, data store, auth flow, or trust boundary" },
+        { "id": "b", "text": "Require a 4-hour security committee meeting for every 2-line bugfix PR" },
+        { "id": "c", "text": "Skip threat modeling until after GA" },
+        { "id": "d", "text": "Store threat models in unversioned PDFs on someone's laptop" }
+      ],
+      "answer": ["a"],
+      "explanation": "Versioning `docs/threat-model.md` in Git and running delta reviews on boundary changes keeps reviews fast and relevant."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "A system that passes every single-component STRIDE check can still be compromised via multi-hop threat chaining.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Attackers chain low-severity findings (e.g., Info Disclosure + fallback DoS + race condition); attack trees help uncover multi-hop chains."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Internal services inside a Kubernetes cluster never need a trust boundary between them and the API Gateway.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Without an internal trust boundary (mTLS + signed internal JWT), any compromised pod can spoof `X-Tenant-Id` or `X-User-Id` directly."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you prove to auditors that your threat model is not shelfware?",
+      "options": [
+        { "id": "a", "text": "Version the DFD in Git and link every P0/P1 threat to a ticket and an automated CI regression or policy test" },
+        { "id": "b", "text": "Print the Confluence page once a year" },
+        { "id": "c", "text": "Remove trust boundaries from diagrams" },
+        { "id": "d", "text": "Disable CI checks before release" }
+      ],
+      "answer": ["a"],
+      "explanation": "Linking P0 threats to executable CI tests turns security invariants into merge-blocking checks."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which STRIDE category does an immutable, append-only audit log primarily mitigate?",
+      "options": [
+        { "id": "a", "text": "Repudiation" },
+        { "id": "b", "text": "Denial of Service" },
+        { "id": "c", "text": "Spoofing" },
+        { "id": "d", "text": "Information Disclosure" }
+      ],
+      "answer": ["a"],
+      "explanation": "Audit logs establish non-repudiation so actors cannot credibly deny performing a mutation."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When your app fetches user-supplied avatar URLs, which primary STRIDE threats apply?",
+      "options": [
+        { "id": "a", "text": "Information Disclosure / Elevation of Privilege (SSRF to IMDS/VPC) and Denial of Service (huge response/zip bomb)" },
+        { "id": "b", "text": "Repudiation only" },
+        { "id": "c", "text": "SQL injection in CSS" },
+        { "id": "d", "text": "None if the URL starts with `https://`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mitigate with an isolated egress proxy, dial-time IP validation (blocking RFC1918/link-local), IMDSv2, response size caps, and short timeouts."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which STRIDE threat is mitigated by restricting allowed state transitions per webhook event type?",
+      "options": [
+        { "id": "a", "text": "Elevation of Privilege" },
+        { "id": "b", "text": "Information Disclosure" },
+        { "id": "c", "text": "Denial of Service" },
+        { "id": "d", "text": "Spoofing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Enforcing strict state-machine transitions prevents a webhook payload from triggering unauthorized admin-only state changes."
+    }
+  ]
+}

@@ -1,12 +1,30 @@
 # JWT Authentication: Claims, RS256, JWKS & the Revocation Problem
 
-> **Prerequisites:** [Lesson 02: Session-Based Authentication](../02-session-based-authentication/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers building distributed microservices or mobile/API auth, and candidates asked "when do you choose JWTs vs stateful sessions, and how do you handle revocation?"  
-> **Free PDF Notes:** [Download SD-M-003.pdf](https://backendroadmap.com/notes/system-design/SD-M-003.pdf)
+<!-- hero: hld -->
+**Track 13: Security · Lesson 3 of 20** · Prerequisites: [Session-Based Authentication](../02-session-based-authentication/README.md) · 24–28 min read
 
-> [!NOTE]
-> **In one line:** A **JWT (JSON Web Token)** is a signed, self-contained token (`header.payload.signature`) that lets any microservice verify a caller's identity **locally** using a public key from a **JWKS** endpoint—eliminating per-request database/Redis lookups, at the cost of **no built-in instant revocation** until `exp` expires.
+> [!sixty]
+> 1. **JWS tokens are signed, not encrypted.** Anyone can base64url-decode `header.payload.signature`, so never put passwords, secrets, or sensitive PII inside standard JWT claims.
+> 2. **Pin `RS256` or `ES256` and validate `iss` + `aud`.** Never trust the token's own `alg` header (stops `alg: none` and `RS256 -> HS256` confusion), and always check `aud` to stop cross-service token replay.
+> 3. **Short `exp` (5–15 min) + rotating refresh tokens bound revocation.** Stateless JWTs cannot be revoked natively; pair short-lived access tokens with `SHA-256`-hashed, single-use refresh tokens that revoke the whole `family_id` on replay.
+> 4. **Rotate JWKS keys in two phases.** Publish `k2` in `/.well-known/jwks.json`, wait `>= T_cache` before signing with `k2`, and keep `k1` published for `>= T_exp` after stopping `k1` signing.
+> 5. **Guard JWKS fetches and keep claims `< 1 KB`.** Single-flight and rate-limit unknown-`kid` refreshes (at most once per 30s/pod) to stop amplification DoS, and avoid stuffing 500 permissions into headers.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-M-003.pdf](/notes/system-design/SD-M-003.pdf)
+
+## Roadmap
+
+Stateless JWTs eliminate per-request Auth DB hops in distributed microservices, but shift complexity to key rotation, claim validation, and revocation bounds.
+
+After this lecture you will be able to:
+- Choose between `HS256`, `RS256`, and `ES256` and prevent algorithm-confusion and missing-`aud` attacks.
+- Design a zero-downtime JWKS key rotation schedule (`T_wait >= T_cache`, `T_retire >= T_exp`) with single-flight `kid` refresh protection.
+- Bound the JWT revocation problem using 5–15 min `exp`, rotating hashed refresh tokens with reuse detection, and a compact Redis `jti` / `revoked_before` denylist.
+- Calculate header bandwidth overhead and denylist memory sizing at scale.
+
+> [!key]
+> A **JWT (JWS)** enables `< 0.3 ms` local stateless verification across microservices via asymmetric `RS256`/`ES256` keys published at `/.well-known/jwks.json`, at the cost of no native revocation—requiring short `exp` (5–15 min), rotating hashed refresh tokens, and strict `alg`/`iss`/`aud` pinning.
 
 > [!TIP]
 > **The Golden Rule:** Keep JWT **access tokens short-lived (5–15 minutes)** and **signed with `RS256` or `ES256`** (never `HS256` across untrusted services). Pair them with **rotating refresh tokens** stored server-side so compromised sessions can still be terminated.
@@ -56,6 +74,12 @@ flowchart TD
 
 > [!WARNING]
 > **Always pin allowed algorithms (`algorithms=["RS256"]`) and validate `iss` and `aud`.** Never accept `"alg": "none"`, and never let the token's own `alg` header dictate verification—otherwise an attacker can switch `"alg": "RS256"` to `"alg": "HS256"` and sign a forged token using your *public* RSA key as the HMAC secret (**Algorithm Confusion Attack**).
+
+> [!model]
+> **Think of a JWS like a wax-sealed postcard, not a locked briefcase.** Everyone in transit can read the base64url-encoded claims on the postcard; the `RS256` signature only proves the Auth Server wrote it and nobody altered a word.
+
+> [!pitfall]
+> **The Unthrottled `kid` Fetch DoS:** If your verifier fetches `/.well-known/jwks.json` on every unknown `kid` header without rate-limiting, an attacker sending 50,000 requests/sec with random `kid` values turns your API fleet into a DDoS cannon aimed at your own Auth Server.
 
 ---
 
@@ -556,24 +580,82 @@ If a user has 10 active access tokens across 5 devices and resets their password
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is `RS256` or `ES256` preferred over `HS256` in a microservices architecture?**  
+> `HS256` uses a single shared symmetric secret—any service that can verify a token can also forge tokens for any user. `RS256`/`ES256` separates signing (private key kept solely on the Auth Server) from verification (public keys published via JWKS), limiting blast radius if a downstream service is compromised.
+
+> [!interview]
+> **How do you solve the JWT revocation problem without losing the benefits of stateless verification?**  
+> Keep access token `exp` short (5–15 minutes), use single-use rotating refresh tokens stored `SHA-256`-hashed in DB/Redis with `family_id` reuse detection, and optionally check a tiny Redis `jti` or `revoked_before:<user_id>` denylist (under 1 MB for a 15-minute window) only on high-risk endpoints.
+
+> [!interview]
+> **Walk through a zero-downtime JWKS key rotation.**  
+> Publish the new public key `k2` in `/.well-known/jwks.json` alongside `k1`, wait at least `T_cache` (e.g., 10–15 min) so all pods cache `k2`, switch signing from `k1` to `k2`, and keep `k1` in JWKS for at least `T_exp` (e.g., 15 min) until all in-flight `k1` tokens expire.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question JWT Authentication Quiz](/practice/quizzes/sec-jwt-authentication/).
+
+<details>
+<summary><strong>1. Can a client or proxy read the claims inside a standard `RS256` JWT (JWS)?</strong></summary>
+
+Yes. JWS segments are base64url-encoded, not encrypted. Never store secrets or sensitive PII in JWS claims.
+</details>
+
+<details>
+<summary><strong>2. What vulnerability occurs if a JWT verifier forgets to check the `aud` (audience) claim?</strong></summary>
+
+Token Substitution: a valid token minted by the same IdP for `notes-api` can be replayed against `billing-api` and accepted.
+</details>
+
+<details>
+<summary><strong>3. If `T_cache = 10 min` and `T_exp = 15 min`, how long must you wait after publishing `k2` before signing with it, and how long must `k1` stay published after stopping `k1` signing?</strong></summary>
+
+Wait `>= 10 min` (`T_cache`) before signing with `k2`, and keep `k1` published for `>= 15 min` (`T_exp`) after stopping `k1` signing.
+</details>
+
+<details>
+<summary><strong>4. How does Refresh Token Reuse Detection catch a silent token theft?</strong></summary>
+
+Each refresh token is single-use within a `family_id`. If an already-used token is replayed (by either the thief or the legitimate client), the server revokes the entire `family_id` and forces re-login.
+</details>
+
+<details>
+<summary><strong>5. Why is `revoked_before:<user_id>` often simpler than tracking individual `jti`s on password reset?</strong></summary>
+
+A single timestamp key rejects every active token for that user issued before `revoked_before` (`iat < revoked_before`) across all devices without knowing every `jti`.
+</details>
+
+<details>
+<summary><strong>6. What happens if you stuff 500 fine-grained RBAC permissions into JWT claims?</strong></summary>
+
+Tokens swell past 4 KB, wasting ingress bandwidth and risking `431 Request Header Fields Too Large` rejections at proxies/load balancers.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    JWT AUTHENTICATION — MASTER CHEAT SHEET                                              |
-+---------------------------------------------------------------------------------------------------------+
-| 1. FORMAT: header.payload.signature (base64url). JWS is SIGNED, NOT encrypted. Never put PII/secrets.   |
-| 2. SIGNING: Use RS256 or ES256 (private key on Auth Server, public keys at /.well-known/jwks.json).     |
-|    Avoid HS256 across services. Always pin allowed `alg` (stops alg:none & RS256->HS256 confusion).     |
-+---------------------------------------------------------------------------------------------------------+
-| 3. MANDATORY CHECKS: Signature + alg + exp + nbf (30s leeway) + iss + aud (stops cross-service replay). |
-| 4. REVOCATION PROBLEM: Stateless JWTs can't be revoked natively. Fix: short exp (5-15m) + rotating      |
-|    hashed refresh tokens (with reuse detection) + optional tiny Redis jti/revoked_before denylist.      |
-+---------------------------------------------------------------------------------------------------------+
-| 5. KEY ROTATION: Publish k2 in JWKS -> wait >= JWKS cache TTL -> sign with k2 -> keep k1 >= max exp.    |
-|    Single-flight & rate-limit unknown-kid refreshes. Keep JWT claims < 1 KB.                            |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] JWT Authentication — Master Cheat Sheet
+> ### 1. Format & Signing
+> - **Structure:** `header.payload.signature` (base64url). **JWS is signed, NOT encrypted** (never put PII/secrets).
+> - **Algorithms:** Use `RS256` or `ES256` (private key on Auth Server, public keys at `/.well-known/jwks.json`). Avoid `HS256` across services.
+> - **Mandatory Checks:** Pin allowed `alg` + verify signature, `exp`, `nbf` (30–60s leeway), `iss`, and `aud`.
+>
+> ### 2. Revocation & Rotation
+> - **Short `exp`:** 5–15 min access tokens + opaque `SHA-256`-hashed rotating refresh tokens with `family_id` reuse detection.
+> - **Instant Ban:** Optional tiny Redis `jti` / `revoked_before:<user_id>` denylist (TTL = remaining `exp`, `< 1 MB`).
+> - **JWKS Rotation:** Publish `k2` -> wait `>= T_cache` -> sign with `k2` -> keep `k1` for `>= T_exp`.
+>
+> ### 3. Production Checklist
+> - [ ] Pin `algorithms: ["RS256"]` or `["ES256"]` (blocks `alg: none` & `HS256` confusion)
+> - [ ] Validate `iss` and `aud` on every service
+> - [ ] Single-flight & rate-limit unknown-`kid` JWKS refreshes (max 1 per 30s/pod)
+> - [ ] Keep JWT claims `< 1 KB` (IDs/roles/scopes only, never full ACLs)
 
 ---
 
@@ -587,7 +669,7 @@ If a user has 10 active access tokens across 5 devices and resets their password
 
 ## Free PDF Notes
 
-[SD-M-003.pdf](https://backendroadmap.com/notes/system-design/SD-M-003.pdf)
+[SD-M-003.pdf](/notes/system-design/SD-M-003.pdf)
 
 ---
 

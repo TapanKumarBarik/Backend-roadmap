@@ -1,15 +1,31 @@
 # 'Delete My Data' Across a Distributed System: GDPR + Crypto-Shredding
 
-> **Prerequisites:** [Lesson 17: Audit Logging](../17-audit-logging/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and data-platform engineers implementing GDPR Article 17 / CCPA erasure across microservices, Kafka, S3 data lakes, and backups, and candidates asked "how do you delete a user's data from everywhere, including immutable backups?"  
-> **Free PDF Notes:** [Download SD-M-018.pdf](https://backendroadmap.com/notes/system-design/SD-M-018.pdf)
+<!-- hero: hld -->
+**Track 13: Security · Lesson 18 of 20** · Prerequisites: [Lesson 17: Audit Logging](../17-audit-logging/README.md)
 
-> [!NOTE]
-> **In one line:** Deleting a user row in Postgres leaves copies behind in **caches, search indices, Kafka topics, S3 data lakes, and 90-day backups**. **Crypto-shredding** solves the immutable-storage problem by encrypting every user's PII with a **per-user Data Encryption Key (DEK)**—so deleting that single key renders all copies across backups, Kafka, and WORM logs mathematically unrecoverable in milliseconds.
+> [!sixty]
+> 1. **A SQL `DELETE` leaves copies everywhere.** User PII persists in Redis caches, Elasticsearch, Kafka topics, S3 Parquet lakes, SaaS sinks, and 90-day database backups ("zombie data").
+> 2. **Soft-delete (`deleted_at`) is not GDPR erasure.** GDPR Article 17 requires actual erasure within 30 days—use a **hybrid** of Active Deletion Sagas + Crypto-Shredding.
+> 3. **Envelope encryption scales to 50M+ users.** Use one KMS KEK to wrap millions of per-user AES-256-GCM DEKs in a fast Key Store (~6.4 GB for 50M users), avoiding KMS key quotas and $\$1/\text{key/mo}$ fees.
+> 4. **Crypto-shredding erases 500 TB lakes in milliseconds.** Destroying a user's DEK renders all historical copies in S3 Parquet, Kafka, and immutable backups mathematically unreadable without rewriting a single file.
+> 5. **Stop zombie data on backup restores.** Maintain an external append-only **Erasure Tombstone Log** (`HMAC(user_id)`) and replay it automatically before routing traffic to any restored snapshot.
 
 > [!TIP]
-> **The Golden Rule:** Combine **active deletion** (cascading saga across live DBs, caches, and search indices) for fast storage reclamation with **crypto-shredding** for immutable stores (backups, Kafka, Parquet lakes, and audit logs).
+> **Free PDF Notes:** [Download SD-M-018.pdf](/notes/system-design/SD-M-018.pdf)
+
+## Roadmap
+
+Implementing GDPR Article 17 ("Right to Erasure") across microservices, immutable event logs, and backups requires combining distributed orchestration with cryptography.
+
+After this lecture you will be able to:
+- Design a hybrid erasure architecture pairing an **Active Deletion Saga** (live DBs/caches/search) with **Crypto-Shredding** (Kafka/S3/backups).
+- Size a per-user DEK Key Store using Envelope Encryption and compare Parquet rewrite cost vs. key deletion.
+- Prevent "zombie data" resurrection after database snapshot restores using an external Erasure Tombstone Log.
+- Support encrypted-email login lookups via deterministic blind indexes (`HMAC-SHA256`) and handle statutory legal holds on invoices.
+- Enforce a central PII Service Registry in CI so new microservices cannot ship without `ErasureRequested` support.
+
+> [!key]
+> Combine an **Active Deletion Saga** across mutable stores (DBs, Redis, search, SaaS sinks) with **crypto-shredding** (destroying per-user DEKs wrapped by a KMS KEK) for immutable stores, plus an **Erasure Tombstone Log** replayed after backup restores.
 
 ---
 
@@ -87,6 +103,9 @@ For $U = 50{,}000{,}000$ users ($50\text{M}$):
 - **Rewriting a 500 TB S3 Parquet lake daily** (e.g., Spark scanning 500 TB/day at $\approx \$0.005/\text{GB}$ compute + S3 `PUT`/`GET` requests) costs **thousands of dollars per day** and saturates cluster I/O.
 - **Crypto-shredding 1,000 deleted users/day:** $1{,}000$ `DELETE` operations on the 6.4 GB Key Store takes **$< 1\text{ second}$** and costs **$< \$0.01/\text{day}$**.
 - **DEK lookup latency:** Caching unwrapped DEKs in app memory for a short TTL (e.g., 60 s, invalidated on `ErasureRequested`) keeps encryption/decryption overhead at **$< 50\ \mu\text{s}$** per request.
+
+> [!model]
+> **O(1) Erasure for Immutable Lakes:** Rewriting 500 TB of S3 Parquet daily for 1,000 deletions costs thousands of dollars in Spark compute and S3 I/O. Deleting 1,000 rows in a 6.4 GB DEK Key Store takes `< 1 second` and `< $0.01/day` while rendering every historical Parquet copy unreadable.
 
 ---
 
@@ -455,6 +474,9 @@ kafka-console-producer.sh \
 
 ## 13. Common Mistakes to Avoid
 
+> [!pitfall]
+> **The DEK-Store Snapshot Trap:** If your DEK Key Store is backed up on the same 90-day snapshot schedule as your primary database, restoring both snapshots resurrects the deleted user's DEKs and defeats crypto-shredding. Never retain historical snapshots of deleted DEKs—zero and purge them immediately.
+
 1. **Treating `deleted_at = NOW()` (soft-delete) as GDPR compliance.**
 2. **Forgetting database backups**, causing deleted users to reappear after a snapshot restore.
 3. **Creating one AWS KMS CMK per user**, hitting account key limits and paying $\$1/\text{user/month}$.
@@ -576,25 +598,85 @@ Yes, if it can be linked back to a natural person (pseudonymous data is still pe
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you implement "Delete My Data" across 15 microservices, Kafka, and a 500 TB S3 Parquet data lake?**  
+> Run a **hybrid** architecture: an Erasure Saga revokes sessions/caches and fans out `ErasureRequested` to all 15 services to hard-delete or anonymize live DBs and search indices; meanwhile, all PII in Kafka and S3 Parquet is encrypted with per-user DEKs, so destroying the user's DEK erases the 500 TB lake in milliseconds without rewriting Parquet files.
+
+> [!interview]
+> **How do you prevent deleted users from coming back ("zombie data") when you restore a Postgres backup?**  
+> Maintain an external, append-only **Erasure Tombstone Log** (storing `HMAC(user_id)` and `erased_at`) in an isolated bucket/store. Automate your database restore runbook to replay every tombstone deletion against the restored snapshot *before* routing production traffic.
+
+> [!interview]
+> **If a user's email is encrypted with a per-user DEK, how can they still log in with `WHERE email = ?`?**  
+> Store a deterministic **blind index**: `email_hash = HMAC-SHA256(global_pepper, normalize(email))` in an indexed column alongside the AES-GCM encrypted email. Login queries by `email_hash`; GDPR erasure deletes `email_hash` and destroys the DEK.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed Data Deletion Quiz](/practice/quizzes/sec-delete-my-data-across-a-distributed-system/).
+
+<details>
+<summary><strong>1. Why can't you create one AWS KMS Customer Managed Key (CMK) per user?</strong></summary>
+
+KMS enforces per-account key quotas (~100k keys) and charges $\approx \$1/\text{key/month}$. Use Envelope Encryption: 1 KMS KEK wraps millions of per-user DEKs in DynamoDB/Vault.
+</details>
+
+<details>
+<summary><strong>2. A user requests deletion, but tax law requires keeping invoices for 7 years. How do you satisfy both?</strong></summary>
+
+Separate financial facts (`invoice_id`, `amount`, `tax`, `date`) from personal identifiers (`name`, `email`, `address`), and **anonymize** the PII fields while erasing the user's profile and DEK.
+</details>
+
+<details>
+<summary><strong>3. What happens if an attacker compromises your backup AND your DEK store snapshot?</strong></summary>
+
+If deleted DEKs are still present in DEK-store snapshots, crypto-shredding is defeated. Never retain historical backups of deleted DEKs.
+</details>
+
+<details>
+<summary><strong>4. If a deleted user uploaded 20 GB of S3 photos, is crypto-shredding alone enough?</strong></summary>
+
+Legally it renders the blobs unreadable, but economically you should also issue async `DeleteObjects` calls so you don't pay S3 storage forever.
+</details>
+
+<details>
+<summary><strong>5. How do you prevent a newly launched microservice from forgetting to implement GDPR deletion?</strong></summary>
+
+Maintain a central **PII Service Registry** in CI; any service declaring PII tables must register an `ErasureRequested` consumer and pass a staging erasure test before GA.
+</details>
+
+<details>
+<summary><strong>6. What is a Kafka Tombstone record?</strong></summary>
+
+A record with a `null` payload (`key -> null`) that instructs Kafka log compaction to remove all prior records for that key.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    'DELETE MY DATA' (GDPR + CRYPTO-SHREDDING) — MASTER CHEAT SHEET                      |
-+---------------------------------------------------------------------------------------------------------+
-| 1. SOFT-DELETE != ERASURE: `deleted_at` violates GDPR Art 17 (30-day SLA).                               |
-+---------------------------------------------------------------------------------------------------------+
-| 2. HYBRID ARCHITECTURE: Active Deletion Saga (live DBs, Redis, Search) + Crypto-Shredding (immutable).  |
-+---------------------------------------------------------------------------------------------------------+
-| 3. ENVELOPE ENCRYPTION: 1 KMS KEK wraps millions of per-user AES-256-GCM DEKs in a fast Key Store.      |
-+---------------------------------------------------------------------------------------------------------+
-| 4. CRYPTO-SHREDDING: Deleting 1 DEK renders all copies in S3 Parquet, Kafka, & WORM logs unreadable.    |
-+---------------------------------------------------------------------------------------------------------+
-| 5. PREVENT ZOMBIE DATA: Keep an external Erasure Tombstone Log; replay it after every DB restore.       |
-+---------------------------------------------------------------------------------------------------------+
-| 6. LEGAL HOLDS: Anonymize PII on invoices; keep non-PII ledger totals for statutory tax retention.      |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] 'Delete My Data' (GDPR + Crypto-Shredding) — Master Cheat Sheet
+> ### 1. Core Rule & Hybrid Architecture
+> - **Soft-Delete != Erasure:** `deleted_at` violates GDPR Art 17 (30-day legal SLA).
+> - **Active Saga:** Revoke auth/Redis, fan out `ErasureRequested` to all DBs, search indices, and SaaS sinks.
+> - **Crypto-Shredding:** Destroy per-user DEK to erase immutable S3 Parquet, Kafka, and WORM logs in ms.
+>
+> ### 2. Envelope Encryption & Lookups
+> - **Envelope:** 1 KMS KEK wraps millions of per-user AES-256-GCM DEKs in a fast Key Store (~6.4 GB for 50M users).
+> - **Blind Index:** `HMAC-SHA256(pepper, normalize(email))` enables login lookups; delete the index + DEK on erasure.
+>
+> ### 3. Backups & Legal Holds
+> - **Zombie Data Prevention:** Replay an external **Erasure Tombstone Log** after every DB restore before serving traffic.
+> - **Legal Holds:** Anonymize PII on tax invoices; keep non-PII ledger totals for statutory retention.
+>
+> ### 4. Production Checklist
+> - [ ] DEK Key Store does not retain snapshots of deleted DEKs
+> - [ ] Unwrapped DEKs cached briefly (`<= 60s`) and invalidated on `ErasureRequested`
+> - [ ] All PII-owning services registered in central PII Service Registry and tested in CI
+> - [ ] Async `DeleteObjects` reclaims large S3 media blobs after crypto-shredding
 
 ---
 
@@ -609,7 +691,7 @@ Yes, if it can be linked back to a natural person (pseudonymous data is still pe
 
 ## Free PDF Notes
 
-[SD-M-018.pdf](https://backendroadmap.com/notes/system-design/SD-M-018.pdf)
+[SD-M-018.pdf](/notes/system-design/SD-M-018.pdf)
 
 ---
 

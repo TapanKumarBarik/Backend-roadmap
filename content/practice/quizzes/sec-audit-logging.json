@@ -1,0 +1,213 @@
+{
+  "title": "Audit Logging: Append-Only & Tamper-Evident",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/13-security/17-audit-logging/README.md",
+  "description": "Designing tamper-evident audit trails with Transactional Outbox capture, SHA-256 hash chains, Merkle trees, cross-account S3 Object Lock WORM storage, and GDPR compliance.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does a security audit log fundamentally differ from an application debug log?",
+      "options": [
+        { "id": "a", "text": "Audit logs are strictly structured, append-only, tamper-evident, retained 1–7 years, and zero-loss for Tier-1 mutations" },
+        { "id": "b", "text": "Audit logs are written to `stdout` and rotated every 7 days" },
+        { "id": "c", "text": "Debug logs require Merkle trees while audit logs are best-effort" },
+        { "id": "d", "text": "Audit logs should contain raw user passwords for forensics" }
+      ],
+      "answer": ["a"],
+      "explanation": "Debug logs are ephemeral troubleshooting output; audit logs are compliance and forensic records of security-relevant actions."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why isn't granting `INSERT`-only SQL permissions on a Postgres table sufficient for tamper-evidence?",
+      "options": [
+        { "id": "a", "text": "A compromised DBA, superuser, or cloud root account can `TRUNCATE`, `ALTER`, or restore snapshots to erase history" },
+        { "id": "b", "text": "PostgreSQL does not support `INSERT`-only roles" },
+        { "id": "c", "text": "SQL tables cannot store timestamps" },
+        { "id": "d", "text": "Postgres automatically deletes rows after 30 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "True tamper-evidence requires shipping logs out-of-band to cross-account WORM storage (e.g., S3 Object Lock Compliance Mode) plus hash chaining."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do you guarantee zero audit event loss for Tier-1 mutations (e.g., wire transfers, RBAC changes)?",
+      "options": [
+        { "id": "a", "text": "Write the audit event in the same ACID database transaction as the business mutation (Transactional Outbox) or fail closed" },
+        { "id": "b", "text": "Send a fire-and-forget UDP packet to Elasticsearch" },
+        { "id": "c", "text": "Buffer events in container RAM and flush every 10 minutes" },
+        { "id": "d", "text": "Log to local `/tmp` disk without replication" }
+      ],
+      "answer": ["a"],
+      "explanation": "Transactional Outbox makes business state and audit capture atomic—no crash between commit and publish can lose the event."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In a hash chain $H_n = \\text{SHA256}(H_{n-1} \\parallel \\text{payload}_n)$, what happens if an attacker alters entry $k$?",
+      "options": [
+        { "id": "a", "text": "$H_k$ changes, invalidating $H_{k+1}, H_{k+2}, \\dots$ all the way to the signed checkpoint" },
+        { "id": "b", "text": "Only entry $k$ changes; $H_{k+1}$ remains valid" },
+        { "id": "c", "text": "SHA-256 automatically restores the original entry $k$" },
+        { "id": "d", "text": "Nothing changes unless $k$ is the last entry" }
+      ],
+      "answer": ["a"],
+      "explanation": "Chaining every hash to its predecessor makes any modification or deletion immediately detectable."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How many SHA-256 sibling hashes (and bytes) are in a Merkle inclusion proof for a batch of $N = 1{,}000{,}000$ events?",
+      "options": [
+        { "id": "a", "text": "20 hashes (640 bytes)" },
+        { "id": "b", "text": "1,000,000 hashes (32 MB)" },
+        { "id": "c", "text": "1 hash (32 bytes)" },
+        { "id": "d", "text": "1,000 hashes (32 KB)" }
+      ],
+      "answer": ["a"],
+      "explanation": "$\\lceil \\log_2(10^6) \\rceil = 20$ sibling hashes $\\times 32$ bytes $= 640$ bytes, giving $O(\\log N)$ verification."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should you batch events into a Merkle tree and sign the root with KMS rather than calling KMS `Sign` per event?",
+      "options": [
+        { "id": "a", "text": "Per-event KMS calls at thousands of TPS add prohibitive latency and cost; batch Merkle signing needs 1 KMS call per batch" },
+        { "id": "b", "text": "KMS cannot sign JSON strings" },
+        { "id": "c", "text": "Merkle trees encrypt the events" },
+        { "id": "d", "text": "KMS signatures expire after 1 second" }
+      ],
+      "answer": ["a"],
+      "explanation": "Batching amortizes KMS signing to once per minute or 10k events while preserving per-event cryptographic verifiability."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is S3 Object Lock in **Compliance Mode** recommended in a separate Security/Log-Archive AWS account?",
+      "options": [
+        { "id": "a", "text": "Even the root user of the archive account cannot delete or shorten retention on locked objects until the retention date expires" },
+        { "id": "b", "text": "It automatically compresses Parquet files by 10x" },
+        { "id": "c", "text": "It allows the app service to delete old rows freely" },
+        { "id": "d", "text": "It replaces Kafka partitioning" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-account isolation + Compliance Mode WORM protects audit history even if an attacker gains Admin in the primary app account."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is `JSON.stringify(obj)` dangerous when computing audit log hashes across services?",
+      "options": [
+        { "id": "a", "text": "Key ordering, whitespace, and float formatting vary across languages/serializers, causing false hash verification failures" },
+        { "id": "b", "text": "`JSON.stringify` always drops timestamps" },
+        { "id": "c", "text": "SHA-256 only accepts XML" },
+        { "id": "d", "text": "JSON keys cannot be longer than 8 characters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always use canonical JSON (RFC 8785 JCS) or deterministic binary serialization (Protobuf) and hash the exact archived bytes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you reconcile immutable audit logs with GDPR Article 17 (Right to Erasure)?",
+      "options": [
+        { "id": "a", "text": "Store opaque `user_uuid`s (never raw PII), or encrypt PII fields with a per-user DEK and crypto-shred the DEK on erasure" },
+        { "id": "b", "text": "Delete the entire S3 Object Lock bucket every 30 days" },
+        { "id": "c", "text": "Rewrite historical hash chains without the user's events" },
+        { "id": "d", "text": "Skip audit logging for EU users" }
+      ],
+      "answer": ["a"],
+      "explanation": "Opaque UUIDs or crypto-shredded PII fields keep the cryptographic hash chain intact while making personal data unrecoverable."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you prevent an attacker from blinding your SIEM by flooding 100,000 failed logins per second?",
+      "options": [
+        { "id": "a", "text": "Isolate control-plane mutation logs from data-plane `401/403` logs into separate topics and aggregate noisy bursts at the edge" },
+        { "id": "b", "text": "Drop all audit logs whenever Kafka lag exceeds 1 second" },
+        { "id": "c", "text": "Disable authentication on `/login`" },
+        { "id": "d", "text": "Store all logs in one single-partition Kafka topic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Topic isolation ensures high-volume auth-failure floods never delay critical RBAC or financial audit events."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "An application service that emits audit events should also hold `DELETE` permissions on the WORM archive bucket for cleanup.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "App services must never hold `DELETE` or `UPDATE` permissions on the audit store; retention lifecycle handles expiry."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "If an attacker steals an asymmetric KMS signing key's `kms:Sign` IAM permission, they still cannot extract the private key from the HSM.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Asymmetric KMS/HSM keys never leave hardware; paired with WORM storage and external root anchoring, past history cannot be rewritten."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "At 2,000 events/s, 600 bytes/event, and 5x `zstd` compression, roughly how much WORM storage is needed for 7 years?",
+      "options": [
+        { "id": "a", "text": "~53 TB (~7.57 TB/year)" },
+        { "id": "b", "text": "~530 PB" },
+        { "id": "c", "text": "~500 GB" },
+        { "id": "d", "text": "~5 TB total" }
+      ],
+      "answer": ["a"],
+      "explanation": "Raw is ~37.84 TB/yr; 5x compression yields ~7.57 TB/yr × 7 = ~53 TB."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which alert should immediately page on-call as a SEV-1 security incident?",
+      "options": [
+        { "id": "a", "text": "`Hash-Chain Verification Failures > 0`" },
+        { "id": "b", "text": "A single `200 OK` audit export by an authorized admin" },
+        { "id": "c", "text": "`zstd` compression ratio reaching 5.2x" },
+        { "id": "d", "text": "A scheduled retention check passing at 100%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Any hash-chain mismatch or sequence gap indicates potential tampering or silent data loss."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How should enterprise B2B tenants query their own audit logs without seeing other tenants' events?",
+      "options": [
+        { "id": "a", "text": "Project to a read-only SIEM index with strict `tenant_id` partitioning/RLS and expose paginated exports + Merkle proofs" },
+        { "id": "b", "text": "Grant customers direct S3 bucket access to the shared WORM archive" },
+        { "id": "c", "text": "Email raw NDJSON files containing all tenants once a month" },
+        { "id": "d", "text": "Store all tenants in one unindexed text file" }
+      ],
+      "answer": ["a"],
+      "explanation": "Strict `tenant_id` isolation in the read-only SIEM projection protects cross-tenant privacy while keeping WORM untouched."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should Elasticsearch or ClickHouse serve as a read-only projection rather than the audit system of record?",
+      "options": [
+        { "id": "a", "text": "Search clusters are mutable and optimized for queries, whereas S3 Object Lock WORM provides immutable legal-grade retention" },
+        { "id": "b", "text": "ClickHouse cannot store JSON" },
+        { "id": "c", "text": "Elasticsearch encrypts data with MD5" },
+        { "id": "d", "text": "S3 cannot store more than 1 GB" }
+      ],
+      "answer": ["a"],
+      "explanation": "WORM is the authoritative source of truth; the SIEM index is a fast, rebuildable query layer."
+    }
+  ]
+}

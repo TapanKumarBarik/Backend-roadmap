@@ -1,0 +1,213 @@
+{
+  "title": "RBAC vs ABAC vs ReBAC: Permissions at Scale (Google Zanzibar)",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/13-security/06-rbac-vs-abac-vs-rebac/README.md",
+  "description": "Comparing RBAC, ABAC (OPA/Cedar), and ReBAC (Google Zanzibar), relation tuples, Zookies for the New Enemy Problem, Leopard indexing, and timestamp quantization.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which authorization model is best suited when users can share individual documents, nested folders, and team resources with other users?",
+      "options": [
+        { "id": "a", "text": "ReBAC (Relationship-Based Access Control, e.g., Google Zanzibar)" },
+        { "id": "b", "text": "Pure RBAC with one role per document" },
+        { "id": "c", "text": "Embedding all document IDs in the user's JWT" },
+        { "id": "d", "text": "IP allowlisting" }
+      ],
+      "answer": ["a"],
+      "explanation": "ReBAC models permissions as `object#relation@subject` graph tuples, avoiding RBAC role explosion and JWT header bloat."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens if you try to model per-document sharing for 10M documents using pure RBAC roles (`doc_9921_editor`)?",
+      "options": [
+        { "id": "a", "text": "Role explosion (`O(k|O|*|P|)`) creates billions of roles and breaks relational joins" },
+        { "id": "b", "text": "Zookies stop working" },
+        { "id": "c", "text": "OPA Rego policies cannot evaluate booleans" },
+        { "id": "d", "text": "TLS handshakes slow down" }
+      ],
+      "answer": ["a"],
+      "explanation": "RBAC is designed for coarse job-function roles, not per-object ACLs."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Where does ABAC (such as Open Policy Agent or Cedar) excel compared to pure RBAC and ReBAC?",
+      "options": [
+        { "id": "a", "text": "Evaluating contextual/environmental rules like `req.country == 'DE' && time < 18:00 && user.clearance >= doc.class`" },
+        { "id": "b", "text": "Traversing 10 levels of nested folders" },
+        { "id": "c", "text": "Answering 'list every user who can read doc:42' via a static graph index" },
+        { "id": "d", "text": "Replacing OIDC authentication" }
+      ],
+      "answer": ["a"],
+      "explanation": "ABAC naturally evaluates dynamic rules over subject, resource, and environment attributes (IP, time, geo, clearance)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the 'New Enemy Problem' in distributed authorization?",
+      "options": [
+        { "id": "a", "text": "Alice revokes Bob's access and writes new secret data, but a stale AuthZ cache still sees Bob as authorized and leaks the new secret" },
+        { "id": "b", "text": "Two users share the same email address across IdPs" },
+        { "id": "c", "text": "An attacker sends an `alg: none` JWT" },
+        { "id": "d", "text": "A recursive group cycle causes a stack overflow" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stale authorization caches combined with fresh content writes allow a recently revoked user to read newly written sensitive data."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do Google Zanzibar Zookies solve the New Enemy Problem?",
+      "options": [
+        { "id": "a", "text": "A Zookie encodes the Spanner commit timestamp `z_t` on the resource; `Check(..., zookie)` forces evaluation at snapshot `>= z_t`" },
+        { "id": "b", "text": "Zookies disable all caching on every `Check` call" },
+        { "id": "c", "text": "Zookies store the full ACL inside an `HttpOnly` browser cookie" },
+        { "id": "d", "text": "Zookies force fail-open behavior during replication lag" }
+      ],
+      "answer": ["a"],
+      "explanation": "Passing the resource's Zookie guarantees causal consistency (`snapshot >= write_timestamp`) while still allowing older reads to hit quantized caches."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does naive recursive graph traversal (`O(b^L)`) fail on deeply nested groups in ReBAC, and how does Zanzibar's Leopard index fix it?",
+      "options": [
+        { "id": "a", "text": "Leopard flattens group-to-group memberships into sorted integer ID sets so reachability becomes an `O(1)` set intersection" },
+        { "id": "b", "text": "Leopard limits every user to 1 group" },
+        { "id": "c", "text": "Leopard moves all tuples into JWT claims" },
+        { "id": "d", "text": "Leopard replaces ReBAC with RBAC" }
+      ],
+      "answer": ["a"],
+      "explanation": "With `b=10` and `L=6`, naive traversal visits 1,000,000 nodes; Leopard pre-flattens transitive group memberships for fast set intersection."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does Zanzibar prevent 50,000 employees opening a company-wide doc at 9:00 AM from hammering the primary tuple database?",
+      "options": [
+        { "id": "a", "text": "Timestamp quantization (rounding read snapshots to 1–5 s buckets) + singleflight deduplication" },
+        { "id": "b", "text": "Using `consistency=EXACT_NOW` on every request" },
+        { "id": "c", "text": "Switching the AuthZ service to fail-open under load" },
+        { "id": "d", "text": "Storing all tuples in browser `localStorage`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Quantization lets thousands of concurrent `Check`s share the same 1–5 second snapshot cache key unless a newer Zookie requires a fresher floor."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What two safeguards must every ReBAC graph evaluator enforce to survive cyclic group tuples (`A -> B -> A`)?",
+      "options": [
+        { "id": "a", "text": "A per-request `visited` set of `(object, relation)` pairs and a hard max recursion depth (e.g., 20–25 hops)" },
+        { "id": "b", "text": "Unlimited recursion and `allkeys-lru` eviction" },
+        { "id": "c", "text": "A 60-second JWT `exp` and `SameSite=Lax`" },
+        { "id": "d", "text": "Removing all parent folder inheritance" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cycle detection via a `visited` set plus a max-depth cap prevents infinite loops and stack/goroutine exhaustion."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Embedding mutable per-document permissions inside a 1-hour JWT is a recommended way to scale ReBAC.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "JWTs blow past the 8 KB HTTP header limit when permissions grow and cannot be revoked until `exp`. Keep JWTs for identity and query AuthZ for permissions."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Zanzibar tuple notation, what does `doc:roadmap#editor@group:platform#member` express?",
+      "options": [
+        { "id": "a", "text": "Members of `group:platform` have the `editor` relation on `doc:roadmap`" },
+        { "id": "b", "text": "`doc:roadmap` is a member of `group:platform`" },
+        { "id": "c", "text": "`group:platform` is deleted when `doc:roadmap` is edited" },
+        { "id": "d", "text": "Only one user in `group:platform` can edit `doc:roadmap`" }
+      ],
+      "answer": ["a"],
+      "explanation": "The canonical tuple format is `object#relation@subject` (here the subject is a userset `group:platform#member`)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "With a 92% L1/L2 cache hit rate (0.3 ms hit, 8 ms miss) at 100,000 AuthZ QPS, what is the average `Check` latency and backend store QPS?",
+      "options": [
+        { "id": "a", "text": "~0.92 ms average latency and 8,000 backend QPS" },
+        { "id": "b", "text": "8.0 ms average latency and 100,000 backend QPS" },
+        { "id": "c", "text": "0.3 ms average latency and 0 backend QPS" },
+        { "id": "d", "text": "4.0 ms average latency and 50,000 backend QPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "0.92 * 0.3 ms + 0.08 * 8.0 ms = 0.916 ms, and only 8% (8,000 QPS) misses to the backend tuple store."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is answering 'who can access `doc:42`?' much harder in pure ABAC than in RBAC or ReBAC?",
+      "options": [
+        { "id": "a", "text": "ABAC has no static permission graph; you would have to evaluate dynamic rules across every user-resource combination" },
+        { "id": "b", "text": "ABAC policies cannot use JSON attributes" },
+        { "id": "c", "text": "ABAC requires XML canonicalization" },
+        { "id": "d", "text": "ABAC only supports boolean `false`" }
+      ],
+      "answer": ["a"],
+      "explanation": "ReBAC natively supports `Expand` and `ListObjects` on the tuple graph, whereas ABAC evaluates arbitrary predicates at request time."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What should an AuthZ service do if its underlying tuple database is unreachable?",
+      "options": [
+        { "id": "a", "text": "Fail-closed (return Deny / 503) and protect availability via multi-region replicas and quantized caches" },
+        { "id": "b", "text": "Fail-open to keep the UI responsive" },
+        { "id": "c", "text": "Grant `admin` role as a fallback" },
+        { "id": "d", "text": "Skip `Check` for `DELETE` requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Failing open causes an immediate security breach; AuthZ must always fail closed and achieve high availability (e.g., 99.999%) through redundancy."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is a Userset Rewrite in Google Zanzibar?",
+      "options": [
+        { "id": "a", "text": "A declarative rule defining how relations compose or inherit (e.g., `viewer = viewer + editor + parent->viewer`)" },
+        { "id": "b", "text": "A SQL migration that drops all RBAC tables" },
+        { "id": "c", "text": "A browser cookie prefix" },
+        { "id": "d", "text": "A rate limiter for `/oauth/token`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Userset rewrites let you express inheritance (editors are also viewers; folder viewers inherit down to child docs) declaratively."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In ReBAC, removing Alice from `team:backend` with a single tuple delete can immediately revoke her inherited access to 40,000 documents in a shared folder.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because access is derived from graph edges (`doc -> folder -> team -> user`), deleting the single membership tuple revokes all inherited document access."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is the target availability for a centralized AuthZ service typically 99.999% ('five nines')?",
+      "options": [
+        { "id": "a", "text": "Every API request depends on AuthZ and it must fail closed, so an AuthZ outage halts the entire platform" },
+        { "id": "b", "text": "Because AuthZ only runs once a day in a batch job" },
+        { "id": "c", "text": "Because OPA policies take 500 ms per check" },
+        { "id": "d", "text": "To allow `alg: none` JWTs during maintenance" }
+      ],
+      "answer": ["a"],
+      "explanation": "Since AuthZ is on the critical path of every API call and fails closed, its availability directly bounds platform availability."
+    }
+  ]
+}

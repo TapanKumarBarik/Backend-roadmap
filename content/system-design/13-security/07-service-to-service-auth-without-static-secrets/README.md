@@ -1,12 +1,30 @@
 # Service-to-Service Auth Without Static Secrets: mTLS, SPIFFE, Zero Trust
 
-> **Prerequisites:** [Lesson 06: RBAC vs ABAC vs ReBAC](../06-rbac-vs-abac-vs-rebac/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend, platform, and security engineers eliminating static API keys across microservices, and candidates asked "how do services authenticate to each other in a Zero Trust architecture?"  
-> **Free PDF Notes:** [Download SD-M-007.pdf](https://backendroadmap.com/notes/system-design/SD-M-007.pdf)
+<!-- hero: hld -->
+**Track 13: Security · Lesson 7 of 20** · Prerequisites: [RBAC vs ABAC vs ReBAC](../06-rbac-vs-abac-vs-rebac/README.md) · 24–28 min read
 
-> [!NOTE]
-> **In one line:** Static API keys and IP allowlists fail in elastic cloud networks because pods spin up every second and leaked keys live forever. **SPIFFE + mTLS** gives every workload a short-lived, cryptographically attested identity (`spiffe://prod.corp/ns/payments/sa/ledger`) delivered via a local socket, rotating automatically every hour with zero secrets on disk.
+> [!sixty]
+> 1. **IP allowlists and static API keys fail in elastic clouds.** Pod IPs are ephemeral and reused across tenants, while leaked static keys live forever; Zero Trust authenticates every RPC regardless of VPC location.
+> 2. **SPIFFE + mTLS gives every workload a cryptographic identity.** A local SPIRE Agent attests the node and pod (solving Secret Zero) and streams an X.509-SVID (`spiffe://trust-domain/ns/payments/sa/ledger`) over a Unix socket.
+> 3. **Short-lived SVIDs bound blast radius to minutes.** 1-hour leaf certs rotated in RAM at `50%` TTL (+ jitter) never touch disk or `etcd`, and amortize mTLS 1.3 handshakes to `< 0.01 ms` over HTTP/2 or gRPC pools.
+> 4. **Verify the exact SPIFFE URI SAN, not just the CA.** Checking only the CA chain lets any compromised pod in the mesh impersonate the payment ledger; always authorize the peer's exact `SPIFFE ID`.
+> 5. **Protect CA rotations and clock skew.** Monitor `min(SVID TTL)`, backdate `NotBefore` by `1–5 min` for NTP skew, and rotate Intermediate CAs with dual-trust bundles before expiry.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-M-007.pdf](/notes/system-design/SD-M-007.pdf)
+
+## Roadmap
+
+In Kubernetes and multi-cloud microservices, trusting a private VPC IP or shipping static API keys in environment variables creates massive lateral-movement risk.
+
+After this lecture you will be able to:
+- Explain how SPIFFE/SPIRE solves the "Secret Zero" problem using node and workload attestation.
+- Design mTLS 1.3 service-to-service authentication with 1-hour X.509-SVIDs rotated in memory at 50% TTL.
+- Authorize internal RPCs by exact peer SPIFFE URI SAN rather than shared mesh certificates or IP allowlists.
+- Calculate CA signing load ($\lambda_{\text{sign}}$) and prevent Intermediate CA cliffs and NTP clock-skew outages.
+
+> [!key]
+> **SPIFFE + mTLS** eliminates static API keys and brittle IP allowlists by attesting each workload at runtime and issuing short-lived (1-hour) X.509-SVIDs in memory—requiring explicit **SPIFFE URI SAN** authorization, connection pooling, and proactive Intermediate CA rotation.
 
 > [!TIP]
 > **The Golden Rule:** Never authenticate a microservice by its IP address or a long-lived static API key. Authenticate **workload identity** using short-lived **mTLS X.509 certificates (SVIDs)** issued after hardware/platform attestation, and authorize every RPC on the verified `SPIFFE ID`.
@@ -67,6 +85,12 @@ Neither the developer nor Kubernetes `etcd` ever holds a static private key—th
 
 > [!WARNING]
 > **The #1 Trap: Shared "Service Mesh" certs or missing SAN validation.** Using mTLS where every service shares the *same* client certificate (`CN=internal-mesh`) only gives you encryption, not authentication—any compromised pod can impersonate the payment ledger. Always verify the exact **SPIFFE URI SAN** (`spiffe://...`) in your authorization policy.
+
+> [!model]
+> **Think of SPIFFE/SPIRE like an automated airport security desk inside every host.** A pod doesn't carry a permanent paper badge (`API_KEY`); the host's SPIRE Agent inspects the pod's kernel/Kubernetes identity and hands it a 1-hour cryptographic wristband (`X.509-SVID`) in RAM.
+
+> [!pitfall]
+> **The Expired Intermediate CA Cliff:** Teams monitor leaf SVIDs (1-hour TTL) and forget the Intermediate CA (24h–7d TTL). When the Intermediate CA expires unrotated, every pod fails to renew its SVID within 30–60 minutes, causing a 100% service-mesh outage.
 
 ---
 
@@ -515,23 +539,82 @@ If an L7 proxy terminates mTLS, the TCP connection to the backend comes from the
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do SPIFFE and SPIRE solve the "Secret Zero" problem for microservices?**  
+> Instead of shipping a bootstrap API key on disk, a privileged node-level **SPIRE Agent** verifies the host's cloud/TPM identity (node attestation) and inspects the calling process's Linux UID, cgroup, and Kubernetes Pod/ServiceAccount metadata (workload attestation) over a local Unix socket, then streams a short-lived X.509-SVID directly into memory.
+
+> [!interview]
+> **Why is verifying only the CA chain in mTLS insufficient for microservice security?**  
+> If every service in the cluster is signed by the same internal CA (or shares a mesh cert), CA-only verification only proves the caller is *somewhere* in the cluster—a compromised image-resizer pod could call the payment ledger. Each service must also authorize the exact **SPIFFE URI SAN** (e.g., `spiffe://prod.corp/ns/checkout/sa/api`).
+
+> [!interview]
+> **What operational failure modes must you design for when running short-lived mTLS SVIDs at scale?**  
+> You must prevent **Intermediate CA expiry** (rotate at 50% TTL with dual-trust bundles), absorb **NTP clock skew** (backdate `NotBefore` by 1–5 min), avoid **restart thundering herds** (jittered rotation + horizontal CA replicas), and amortize handshake CPU via **HTTP/2 or gRPC connection pooling**.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Service-to-Service Auth Quiz](/practice/quizzes/sec-service-to-service-auth-without-static-secrets/).
+
+<details>
+<summary><strong>1. Why do IP allowlists break in Kubernetes and elastic cloud networks?</strong></summary>
+
+Pod IPs are ephemeral and rapidly recycled across different services and tenants; a compromised pod or reused IP can bypass IP-based rules.
+</details>
+
+<details>
+<summary><strong>2. Where is a workload's SPIFFE ID encoded inside an X.509-SVID?</strong></summary>
+
+In the certificate's **URI SAN** (Subject Alternative Name), e.g., `spiffe://prod.acme.io/ns/checkout/sa/api`.
+</details>
+
+<details>
+<summary><strong>3. For 20,000 pods with a 1-hour SVID TTL rotated at 50% TTL (every 1,800 s), what is the steady-state CSR rate?</strong></summary>
+
+`20,000 / 1,800 ≈ 11.1 CSRs/sec`—less than `0.1%` of a single CPU core with ECDSA P-256.
+</details>
+
+<details>
+<summary><strong>4. Why should the CA backdate `NotBefore` by 1–5 minutes when issuing SVIDs?</strong></summary>
+
+Small NTP clock drift between nodes could otherwise cause a peer whose clock is slightly behind to reject a brand-new SVID as "not yet valid."
+</details>
+
+<details>
+<summary><strong>5. How can an L7 proxy terminate mTLS without losing the caller's workload identity?</strong></summary>
+
+Use L4 TLS passthrough, or use an attested service-mesh proxy that forwards a signed JWT-SVID or `X-Forwarded-Client-Cert` (XFCC) header from a trusted proxy SPIFFE ID.
+</details>
+
+<details>
+<summary><strong>6. What happens if you omit HTTP/2 or gRPC connection pooling with mTLS?</strong></summary>
+
+Every single RPC pays a full 1-RTT mTLS handshake and ECDSA sign/verify CPU cost instead of amortizing it over thousands of multiplexed requests.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|               SERVICE-TO-SERVICE AUTH WITHOUT STATIC SECRETS — MASTER CHEAT SHEET                       |
-+---------------------------------------------------------------------------------------------------------+
-| 1. ZERO TRUST: Never trust VPC IPs or static API keys. Authenticate every RPC via workload identity.    |
-| 2. SPIFFE ID: spiffe://trust-domain/ns/<ns>/sa/<sa> encoded in X.509-SVID URI SAN.                      |
-| 3. ATTESTATION: Node Agent verifies kernel/K8s/cloud identity -> eliminates "Secret Zero".              |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SHORT TTL: 1-hour leaf SVIDs, rotated in RAM at 50% TTL + jitter. Never written to disk/etcd.        |
-| 5. AUTHN + AUTHZ: Verify CA chain AND exact peer SPIFFE URI SAN (CA-only check allows lateral moves!).  |
-+---------------------------------------------------------------------------------------------------------+
-| 6. PERFORMANCE: ECDSA P-256 (~0.05ms sign) + HTTP/2/gRPC connection pooling (<0.01ms amortized).        |
-| 7. RELIABILITY: Monitor min(SVID TTL), backdate NotBefore (2-5m), dual-trust CA bundle rotations.       |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Service-to-Service Auth Without Static Secrets — Master Cheat Sheet
+> ### 1. Zero Trust & SPIFFE/SPIRE
+> - **Zero Trust:** Never trust VPC IPs or static `API_KEY`s; authenticate every RPC via workload identity.
+> - **SPIFFE ID:** `spiffe://trust-domain/ns/<ns>/sa/<sa>` encoded in the X.509-SVID **URI SAN**.
+> - **Secret Zero Solved:** SPIRE Agent attests node (cloud/TPM) + pod (kernel/K8s) over a local Unix socket; keys stay in RAM.
+>
+> ### 2. Rotation, AuthZ & Performance
+> - **Short TTL:** 1-hour leaf SVIDs rotated in RAM at `50%` TTL + jitter (never written to disk/`etcd`).
+> - **AuthN + AuthZ:** Verify CA chain **and** exact peer SPIFFE URI SAN (CA-only check allows lateral movement).
+> - **Performance:** ECDSA P-256 (`~0.05 ms` sign) + HTTP/2/gRPC connection pooling (`< 0.01 ms` amortized).
+>
+> ### 3. Production Checklist
+> - [ ] Authorize exact `spiffe://...` URI SANs on every internal RPC
+> - [ ] Monitor `min(SVID TTL)` and Intermediate CA expiry separately
+> - [ ] Backdate `NotBefore` by `1–5 min` and enforce NTP (`< 100 ms` skew)
+> - [ ] Use dual-trust CA bundles during root/intermediate CA rotations
 
 ---
 
@@ -546,7 +629,7 @@ If an L7 proxy terminates mTLS, the TCP connection to the backend comes from the
 
 ## Free PDF Notes
 
-[SD-M-007.pdf](https://backendroadmap.com/notes/system-design/SD-M-007.pdf)
+[SD-M-007.pdf](/notes/system-design/SD-M-007.pdf)
 
 ---
 

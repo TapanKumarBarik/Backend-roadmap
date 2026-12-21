@@ -1,0 +1,211 @@
+{
+  "title": "Authentication vs Authorization: Who You Are vs What You Can Do",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/13-security/01-authentication-vs-authorization/README.md",
+  "description": "Separating AuthN (401) from AuthZ (403/404), gateway vs service boundaries, fail-closed policy enforcement, BOLA/IDOR prevention, and Argon2id pool isolation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which HTTP status code should an API return when a caller's credentials are missing, expired, or invalid?",
+      "options": [
+        { "id": "a", "text": "401 Unauthorized" },
+        { "id": "b", "text": "403 Forbidden" },
+        { "id": "c", "text": "400 Bad Request" },
+        { "id": "d", "text": "500 Internal Server Error" }
+      ],
+      "answer": ["a"],
+      "explanation": "Despite its historical name in RFC 7235/9110, 401 Unauthorized means unauthenticated—missing or invalid credentials."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "An authenticated user (user_108) tries to delete an invoice owned by user_205. What is this vulnerability called if the service forgets to check ownership?",
+      "options": [
+        { "id": "a", "text": "Broken Object Level Authorization (BOLA / IDOR)" },
+        { "id": "b", "text": "Cross-Site Request Forgery (CSRF)" },
+        { "id": "c", "text": "Session Fixation" },
+        { "id": "d", "text": "Algorithm Confusion" }
+      ],
+      "answer": ["a"],
+      "explanation": "BOLA/IDOR occurs when a caller passes authentication but accesses or mutates another tenant's resource because object-level authorization is missing."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Fine-grained object ownership checks (such as whether user_108 owns order_55) belong in the API Gateway rather than the Order Service.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The API Gateway should perform coarse-grained AuthN and route-level checks, while fine-grained resource AuthZ belongs inside the owning service that holds domain state."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What should a Policy Enforcement Point (PEP) do if the remote Policy Decision Point (PDP) or Redis times out?",
+      "options": [
+        { "id": "a", "text": "Fail-closed: deny the request with 403 or 503" },
+        { "id": "b", "text": "Fail-open: allow the request to preserve availability" },
+        { "id": "c", "text": "Trust the client's X-Role header as a fallback" },
+        { "id": "d", "text": "Skip AuthZ and log a warning" }
+      ],
+      "answer": ["a"],
+      "explanation": "Failing open turns any downstream outage into a complete authentication/authorization bypass. Security boundaries must fail closed."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does returning 404 Not Found instead of 403 Forbidden sometimes improve security on private tenant resources?",
+      "options": [
+        { "id": "a", "text": "It prevents an existence oracle where attackers probe IDs to learn which records exist" },
+        { "id": "b", "text": "It bypasses TLS encryption overhead" },
+        { "id": "c", "text": "It tells the browser to clear its session cookie" },
+        { "id": "d", "text": "It caches the denial at the CDN for 24 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "Returning 403 for existing IDs and 404 for missing IDs leaks whether a private resource ID exists."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If a service makes synchronous remote calls to an IdP (99.9%) and a PDP (99.9%) on every request, and the service itself is 99.9% available, what is the effective availability?",
+      "options": [
+        { "id": "a", "text": "99.70% (0.999^3)" },
+        { "id": "b", "text": "99.90%" },
+        { "id": "c", "text": "99.99%" },
+        { "id": "d", "text": "99.00%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Serial dependencies multiply availability: 0.999 * 0.999 * 0.999 = 0.9970 (about 26.2 hours of downtime/year)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is local JWT verification (~0.15 ms via cached JWKS) preferred over remote IdP introspection (~10-40 ms) on high-QPS paths?",
+      "options": [
+        { "id": "a", "text": "It avoids per-request network latency and decouples API uptime from IdP availability" },
+        { "id": "b", "text": "It encrypts the HTTP body automatically" },
+        { "id": "c", "text": "It allows passwords to be stored in plaintext" },
+        { "id": "d", "text": "It eliminates the need for resource-level AuthZ" }
+      ],
+      "answer": ["a"],
+      "explanation": "Local signature verification keeps AuthN overhead sub-millisecond and eliminates the IdP as a synchronous single point of failure per request."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should `/login` (using Argon2id at ~80 ms and 64 MiB RAM) run on an isolated worker pool separate from core API endpoints?",
+      "options": [
+        { "id": "a", "text": "So a credential-stuffing attack cannot saturate CPU/RAM and starve healthy API traffic" },
+        { "id": "b", "text": "Because Argon2id only runs on single-core machines" },
+        { "id": "c", "text": "Because load balancers cannot route POST requests to shared pools" },
+        { "id": "d", "text": "To make password hashing faster than SHA-256" }
+      ],
+      "answer": ["a"],
+      "explanation": "Argon2id is intentionally CPU- and memory-hard; isolating it prevents login floods from causing a service-wide outage."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "If an API Gateway sets an `X-User-Id` header, downstream microservices can safely trust it without stripping client headers or authenticating the gateway hop.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "If a client or internal SSRF reaches the service directly or if the gateway fails to strip incoming `X-User-Id` headers, attackers can spoof any user (Confused Deputy)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why must API keys or HMAC signatures be compared using `timingSafeEqual` / `hmac.Equal` instead of `==`?",
+      "options": [
+        { "id": "a", "text": "Standard `==` returns early on the first mismatched byte, enabling timing side-channel attacks" },
+        { "id": "b", "text": "`==` cannot compare strings longer than 32 bytes" },
+        { "id": "c", "text": "Constant-time comparison compresses the key" },
+        { "id": "d", "text": "`==` triggers a DNS lookup" }
+      ],
+      "answer": ["a"],
+      "explanation": "Early-exit string comparison leaks secret bytes via nanosecond latency differences over repeated probes."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you prevent 500 application pods from creating a thundering herd on the JWKS endpoint when caches expire?",
+      "options": [
+        { "id": "a", "text": "Add TTL jitter, refresh proactively in the background, and use single-flight coalescing per pod" },
+        { "id": "b", "text": "Disable JWKS caching entirely" },
+        { "id": "c", "text": "Hardcode the private key in every pod's environment variables" },
+        { "id": "d", "text": "Switch to HTTP Basic Auth" }
+      ],
+      "answer": ["a"],
+      "explanation": "Jitter spreads expirations over time, background refresh hides latency, and single-flight ensures only one fetch runs per pod."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In AuthZ architecture, what is the role of the Policy Decision Point (PDP)?",
+      "options": [
+        { "id": "a", "text": "Evaluating policies against Principal, Action, Resource, and Context to return Allow or Deny" },
+        { "id": "b", "text": "Terminating TLS certificates at the edge load balancer" },
+        { "id": "c", "text": "Hashing user passwords during signup" },
+        { "id": "d", "text": "Generating random CSPRNG session IDs" }
+      ],
+      "answer": ["a"],
+      "explanation": "The PEP intercepts the request and asks the PDP (such as OPA, Cedar, Zanzibar, or local RBAC logic) for an Allow/Deny decision."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which minimum entropy is recommended for CSPRNG API keys and session tokens to make guessing infeasible?",
+      "options": [
+        { "id": "a", "text": ">= 128 bits" },
+        { "id": "b", "text": "32 bits" },
+        { "id": "c", "text": "48 bits" },
+        { "id": "d", "text": "64 bits" }
+      ],
+      "answer": ["a"],
+      "explanation": "At least 128 bits of cryptographic randomness (2^128 space) makes brute-force guessing mathematically infeasible."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "An application can evaluate Authorization for unauthenticated requests by explicitly modeling an `anonymous` principal.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Public routes still go through an explicit policy (e.g., principal = anonymous may READ public catalog items, rate-limited by IP)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which password hashing algorithm is recommended for interactive logins to resist GPU brute-forcing?",
+      "options": [
+        { "id": "a", "text": "Argon2id (memory-hard) or bcrypt" },
+        { "id": "b", "text": "Unsalted SHA-256" },
+        { "id": "c", "text": "MD5 with a static pepper" },
+        { "id": "d", "text": "Base64 encoding" }
+      ],
+      "answer": ["a"],
+      "explanation": "Argon2id (e.g., 64 MiB RAM, t=3) is memory-hard and intentionally slow (~80 ms), dramatically raising attacker GPU cost compared to fast SHA-256."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What should NEVER appear in AuthN/AuthZ audit logs?",
+      "options": [
+        { "id": "a", "text": "Raw passwords, bearer tokens, or session IDs" },
+        { "id": "b", "text": "The Principal ID (`sub`) and request ID" },
+        { "id": "c", "text": "The target resource ID and action" },
+        { "id": "d", "text": "The Allow/Deny decision and reason code" }
+      ],
+      "answer": ["a"],
+      "explanation": "Audit logs should record who, what, resource, decision, reason, and request ID, while redacting all raw credentials and tokens."
+    }
+  ]
+}

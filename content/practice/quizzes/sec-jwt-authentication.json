@@ -1,0 +1,213 @@
+{
+  "title": "JWT Authentication: Claims, RS256, JWKS & the Revocation Problem",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/13-security/03-jwt-authentication/README.md",
+  "description": "JWS vs JWE, RS256/ES256 vs HS256, algorithm confusion, missing aud validation, zero-downtime JWKS rotation, and rotating refresh tokens.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "truefalse",
+      "text": "A standard signed JWT (JWS) encrypts its payload so clients and proxies cannot read the claims.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A JWS is base64url-encoded and signed, not encrypted. Anyone holding the token can decode and read the payload."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is `RS256` or `ES256` preferred over `HS256` in a multi-service architecture?",
+      "options": [
+        { "id": "a", "text": "Only the Auth Server holds the private signing key; downstream services verify with public keys and cannot forge tokens" },
+        { "id": "b", "text": "`RS256` tokens are smaller than `HS256` tokens" },
+        { "id": "c", "text": "`RS256` enables instant revocation without a database" },
+        { "id": "d", "text": "`HS256` does not support the `exp` claim" }
+      ],
+      "answer": ["a"],
+      "explanation": "`HS256` shares one symmetric secret across all verifiers, meaning any compromised verifier could mint tokens for any user."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the Algorithm Confusion Attack (`RS256` -> `HS256`)?",
+      "options": [
+        { "id": "a", "text": "An attacker changes the header `alg` to `HS256` and signs a forged token using the server's public RSA key as the HMAC secret" },
+        { "id": "b", "text": "An attacker swaps `iss` and `aud` claims" },
+        { "id": "c", "text": "An attacker overflows the 8 KB HTTP header limit" },
+        { "id": "d", "text": "An attacker replays an expired refresh token within 5 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "If the verifier trusts the token's own `alg` header instead of pinning `[\"RS256\"]`, it may verify an HMAC signature using the public RSA key."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What security failure occurs if a microservice validates a JWT's signature and `exp`, but forgets to validate `aud` (audience)?",
+      "options": [
+        { "id": "a", "text": "Token Substitution: a token minted for `notes-api` can be replayed against `billing-api`" },
+        { "id": "b", "text": "The token signature fails to verify" },
+        { "id": "c", "text": "JWKS rotation stops working" },
+        { "id": "d", "text": "The browser blocks the `Authorization` header" }
+      ],
+      "answer": ["a"],
+      "explanation": "Validating `aud` ensures a token issued by the same IdP for one service cannot be replayed against another service."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Access tokens expire in `T_exp = 15 min` and services cache JWKS for `T_cache = 10 min`. After publishing new key `k2` in JWKS, how long must you wait before signing with `k2`?",
+      "options": [
+        { "id": "a", "text": "At least `T_cache` (10 minutes)" },
+        { "id": "b", "text": "0 seconds" },
+        { "id": "c", "text": "At least 24 hours" },
+        { "id": "d", "text": "Exactly 30 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Waiting >= `T_cache` ensures every service pod has refreshed its JWKS cache and knows about `k2` before `k2`-signed tokens arrive."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "After you stop signing new tokens with old key `k1`, how long must `k1` remain published in `/.well-known/jwks.json`?",
+      "options": [
+        { "id": "a", "text": "At least `T_exp` (15 minutes), so in-flight tokens signed by `k1` still verify" },
+        { "id": "b", "text": "Remove `k1` immediately" },
+        { "id": "c", "text": "Keep `k1` for 5 seconds" },
+        { "id": "d", "text": "Keep `k1` forever" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tokens already minted with `k1` remain valid until `T_exp` elapses, so `k1`'s public key must stay in JWKS for at least `T_exp`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does Refresh Token Reuse Detection protect against a stolen refresh token?",
+      "options": [
+        { "id": "a", "text": "Refresh tokens are single-use within a `family_id`; replaying a used token revokes the entire token family" },
+        { "id": "b", "text": "It encrypts the refresh token inside a JWE" },
+        { "id": "c", "text": "It extends the access token `exp` to 30 days" },
+        { "id": "d", "text": "It stores the refresh token in `document.cookie`" }
+      ],
+      "answer": ["a"],
+      "explanation": "If either the thief or the legitimate user replays an already-rotated refresh token, the server detects reuse and revokes the entire `family_id`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How should refresh tokens be stored in the Auth Server's database or Redis?",
+      "options": [
+        { "id": "a", "text": "Hashed with `SHA-256` (never raw plaintext)" },
+        { "id": "b", "text": "In plaintext so support engineers can inspect them" },
+        { "id": "c", "text": "Base64-encoded only" },
+        { "id": "d", "text": "Inside the JWT's `jti` claim" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hashing high-entropy refresh tokens with `SHA-256` ensures a read-only database dump cannot be used to mint new access tokens."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens if every unknown `kid` header triggers an unthrottled HTTP fetch to `/.well-known/jwks.json`?",
+      "options": [
+        { "id": "a", "text": "Attackers can send random `kid` values to amplify a DoS attack against your Auth Server" },
+        { "id": "b", "text": "Tokens automatically fall back to `HS256`" },
+        { "id": "c", "text": "The JWT payload shrinks below 100 bytes" },
+        { "id": "d", "text": "Browsers clear their `HttpOnly` cookies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always single-flight and rate-limit unknown-`kid` JWKS refreshes (e.g., at most once per 30 seconds per pod)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How much Redis RAM does a hybrid `jti` denylist need for 10,000 revoked tokens in a 15-minute window (~80 B per entry)?",
+      "options": [
+        { "id": "a", "text": "~800 KB" },
+        { "id": "b", "text": "~800 MB" },
+        { "id": "c", "text": "~8 GB" },
+        { "id": "d", "text": "~80 GB" }
+      ],
+      "answer": ["a"],
+      "explanation": "10,000 * 80 bytes = 800 KB, because each revoked `jti` only needs to live in Redis until its short `exp` expires."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is `revoked_before:<user_id>` sometimes more practical than a per-`jti` denylist on password reset?",
+      "options": [
+        { "id": "a", "text": "A single timestamp rejects all tokens for that user with `iat < revoked_before` across all devices" },
+        { "id": "b", "text": "It eliminates the need to verify JWT signatures" },
+        { "id": "c", "text": "It allows `alg: none` tokens to pass" },
+        { "id": "d", "text": "It compresses RSA-2048 signatures to 32 bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "You don't need to track every `jti` issued across 5 devices—one `revoked_before:<user_id>` key invalidates all older tokens."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the recommended maximum size for JWT claims, and what happens if you stuff 500 RBAC permissions into a JWT?",
+      "options": [
+        { "id": "a", "text": "Keep JWTs under 1 KB; bloated tokens waste bandwidth and can trigger `431 Request Header Fields Too Large`" },
+        { "id": "b", "text": "Keep JWTs under 64 KB; proxies automatically compress headers to 100 bytes" },
+        { "id": "c", "text": "Keep JWTs under 1 MB; browsers allow unlimited header sizes" },
+        { "id": "d", "text": "JWT size has no impact on network bandwidth" }
+      ],
+      "answer": ["a"],
+      "explanation": "JWTs are sent on every HTTP request; stuffing fine-grained ACLs causes multi-KB headers, Gbps bandwidth waste, and `431` proxy rejections."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which JWT algorithm produces a much smaller signature (64 bytes vs 256 bytes) while preserving asymmetric verification?",
+      "options": [
+        { "id": "a", "text": "`ES256` (ECDSA P-256)" },
+        { "id": "b", "text": "`RS256` (RSA-2048)" },
+        { "id": "c", "text": "`HS256` (HMAC-SHA256)" },
+        { "id": "d", "text": "`none`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`ES256` uses elliptic curve cryptography (64-byte signature), making tokens noticeably smaller than `RS256` (256-byte signature)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why do JWT verifiers typically allow a 30–60 second leeway when checking `exp` and `nbf`?",
+      "options": [
+        { "id": "a", "text": "To prevent false `401` rejections from minor NTP clock drift between servers" },
+        { "id": "b", "text": "To let expired tokens stay valid for an extra hour" },
+        { "id": "c", "text": "To disable `iss` validation" },
+        { "id": "d", "text": "To allow `alg: none` during key rotation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Distributed servers can have small clock skew; a 30–60 second leeway prevents spurious rejections right at issuance or expiry."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "A 5–10 second grace period on refresh token rotation helps prevent false reuse alarms when a flaky mobile client retries a timed-out refresh request.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "If a client's first refresh response is lost on a flaky network and it retries within a tiny grace window, returning the same new pair avoids falsely revoking the family."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When should you prefer opaque server-side sessions over stateless JWTs?",
+      "options": [
+        { "id": "a", "text": "For browser web apps / BFFs where instant server-side revocation is critical and Redis is < 0.5 ms away" },
+        { "id": "b", "text": "When 50 third-party microservices must verify tokens offline without calling an Auth DB" },
+        { "id": "c", "text": "When implementing OpenID Connect ID Tokens" },
+        { "id": "d", "text": "Never; JWTs are strictly superior in all architectures" }
+      ],
+      "answer": ["a"],
+      "explanation": "Opaque sessions in `HttpOnly` cookies give instant `< 1 ms` revocation and smaller headers for browser/BFF architectures."
+    }
+  ]
+}

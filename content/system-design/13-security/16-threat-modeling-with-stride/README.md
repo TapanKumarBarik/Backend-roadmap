@@ -1,15 +1,31 @@
 # Threat Modeling with STRIDE: Find the Holes Before Launch
 
-> **Prerequisites:** [Lesson 15: Least Privilege & Zero Trust](../15-least-privilege-zero-trust/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and platform engineers designing new services, security champions running design reviews, and candidates asked "how would you secure this architecture before writing code?"  
-> **Free PDF Notes:** [Download SD-M-016.pdf](https://backendroadmap.com/notes/system-design/SD-M-016.pdf)
+<!-- hero: hld -->
+**Track 13: Security · Lesson 16 of 20** · Prerequisites: [Lesson 15: Least Privilege & Zero Trust](../15-least-privilege-zero-trust/README.md)
 
-> [!NOTE]
-> **In one line:** **STRIDE** is a structured six-category threat taxonomy (**S**poofing, **T**ampering, **R**epudiation, **I**nformation Disclosure, **D**enial of Service, **E**levation of Privilege) applied to a **Data Flow Diagram (DFD)** across every **trust boundary**, turning vague "be secure" wishes into concrete, testable mitigations before a single line of code ships.
+> [!sixty]
+> 1. **Threat modeling is design-time security; pen-testing is implementation-time.** STRIDE catches structural flaws—like missing audit logs or trusted internal headers—when they are 10x–30x cheaper to fix.
+> 2. **Draw the DFD and trust boundaries first.** Mark every line where privilege, ownership, or network zone changes, then walk STRIDE on every crossing arrow and data store.
+> 3. **Use STRIDE-per-element to stay systematic.** External Entities suffer Spoofing & Repudiation; Data Flows suffer Tampering, Info Disclosure & DoS; Processes suffer all six.
+> 4. **Prioritize with math (`ALE = ARO × SLE`).** Block GA on P0s sitting on external trust boundaries, give P1s a 30-day SLA, and defer negative-ROI noise to the backlog.
+> 5. **Keep the threat model alive in Git.** Run lightweight delta reviews on new trust boundaries and link every P0 finding to an automated CI regression test.
 
 > [!TIP]
-> **The Golden Rule:** Draw the Data Flow Diagram first, mark every **trust boundary** (where privilege or network zone changes), and run STRIDE on every **crossing arrow** and **data store**. A threat model without trust boundaries is just a pretty architecture diagram.
+> **Free PDF Notes:** [Download SD-M-016.pdf](/notes/system-design/SD-M-016.pdf)
+
+## Roadmap
+
+Threat modeling turns open-ended security discussions into a repeatable whiteboard and RFC discipline before a single line of code ships.
+
+After this lecture you will be able to:
+- Draw a Data Flow Diagram (DFD) with explicit trust boundaries for any backend architecture.
+- Apply STRIDE-per-element across External Entities, Processes, Data Stores, and Data Flows.
+- Quantify and prioritize findings using Annualized Loss Expectancy ($\text{ALE} = \text{ARO} \times \text{SLE}$) and control ROI.
+- Catch multi-hop threat chains and confused-deputy privilege paths that per-component checklists miss.
+- Institutionalize delta threat modeling in Git and CI without slowing down engineering velocity.
+
+> [!key]
+> **STRIDE** maps **S**poofing, **T**ampering, **R**epudiation, **I**nformation Disclosure, **D**enial of Service, and **E**levation of Privilege onto a **Data Flow Diagram (DFD)** across every **trust boundary**, turning security into testable invariants before launch.
 
 ---
 
@@ -96,6 +112,9 @@ Suppose a payment service has an unauthenticated internal refund endpoint (Eleva
   - $\text{ROI} = \frac{\$288{,}000 - \$15{,}000}{\$15{,}000} = 18.2\times$ ($1{,}820\%$).
 
 By contrast, fixing a low-impact verbose `Server` header ($\text{SLE} = \$5{,}000$, $\text{ARO} = 0.05$, $\text{ALE} = \$250$) for $\$2{,}000$ has negative ROI and is deferred to P3.
+
+> [!model]
+> **Quantifying Security Trade-offs (`ALE = ARO × SLE`):** Never hand an engineering team 80 unranked threats. Computing baseline loss expectancy against control cost proves why an unauthenticated refund endpoint ($18.2\times$ ROI) blocks GA while a verbose `Server` header (negative ROI) goes to P3.
 
 ---
 
@@ -429,6 +448,9 @@ docker run --rm -v "$(pwd)":/app/work threagile/threagile -model /app/work/threa
 
 ## 13. Common Mistakes to Avoid
 
+> [!pitfall]
+> **The Shelfware Threat Model:** Writing a 20-page Confluence doc once before launch and never touching it again guarantees it will rot on the next sprint. Store the DFD and threat table in Git (`docs/threat-model.md`), run delta reviews only when a trust boundary changes, and turn P0 findings into CI tests.
+
 1. **Drawing a system diagram with no trust boundaries**, making it impossible to see where privilege changes.
 2. **Running STRIDE on the whole system at once** instead of element-by-element across each boundary.
 3. **Confusing threat modeling with penetration testing** and waiting until after launch to think about design flaws.
@@ -556,26 +578,84 @@ If there is no trust boundary inside the cluster, any compromised pod can call t
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How is threat modeling with STRIDE different from penetration testing?**  
+> Threat modeling is a *design-time* exercise that inspects DFDs and trust boundaries to catch structural flaws (missing audit trails, confused-deputy headers, broken isolation) before code is written—when fixes are 10x–30x cheaper. Pen-testing is *implementation-time* probing of a running system for bugs and misconfigurations.
+
+> [!interview]
+> **Why does STRIDE-per-element say a Data Flow isn't vulnerable to Spoofing or Elevation of Privilege?**  
+> A Data Flow represents bytes moving over a wire or queue—it has no identity or execution context of its own. Spoofing and Elevation of Privilege occur at the **External Entity** or **Process** endpoints, whereas the Data Flow itself is exposed to Tampering, Information Disclosure, and Denial of Service.
+
+> [!interview]
+> **How do you run threat modeling in a fast-moving microservice org without blocking every PR?**  
+> Use **delta threat modeling**: trigger a focused 45-minute STRIDE review only when an RFC introduces a new external endpoint, data store, auth flow, or trust boundary, version the DFD in Git, and link every P0 mitigation to an automated CI test.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Threat Modeling with STRIDE Quiz](/practice/quizzes/sec-threat-modeling-with-stride/).
+
+<details>
+<summary><strong>1. What are the four elements of a Data Flow Diagram (DFD)?</strong></summary>
+
+External Entities, Processes, Data Stores, and Data Flows—overlaid with explicit **Trust Boundaries** wherever privilege or network zone changes.
+</details>
+
+<details>
+<summary><strong>2. In STRIDE, which security property does Repudiation violate, and how do you mitigate it?</strong></summary>
+
+Repudiation violates **non-repudiation / auditability** (an actor denying they performed an action). Mitigate with append-only, tamper-evident audit logs recording `actor_id`, `action`, `resource`, and `timestamp`.
+</details>
+
+<details>
+<summary><strong>3. How can a system pass every individual STRIDE check yet still be compromised?</strong></summary>
+
+Through **threat chaining** and emergent state across hops (e.g., low-severity Info Disclosure + cache fallback DoS + token refresh race). Attack trees help model multi-hop chains.
+</details>
+
+<details>
+<summary><strong>4. What is the formula for Annualized Loss Expectancy (ALE) used to prioritize STRIDE findings?</strong></summary>
+
+$\text{ALE} = \text{ARO} \times \text{SLE}$ (Annualized Rate of Occurrence × Single Loss Expectancy).
+</details>
+
+<details>
+<summary><strong>5. Why is trusting `X-Tenant-Id` from an API Gateway without mTLS or a signed internal JWT an Elevation of Privilege risk?</strong></summary>
+
+Any compromised pod inside the cluster can bypass the gateway and send `X-Tenant-Id: victim` directly to the internal service.
+</details>
+
+<details>
+<summary><strong>6. How do you prove to auditors that your threat model isn't shelfware?</strong></summary>
+
+Version it in Git alongside the service, track P0/P1 findings in tickets, and enforce P0 invariants via automated unit, integration, or OPA/Terraform CI tests.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    THREAT MODELING WITH STRIDE — MASTER CHEAT SHEET                                     |
-+---------------------------------------------------------------------------------------------------------+
-| 1. DFD FIRST: External Entities, Processes, Data Stores, Data Flows + explicit TRUST BOUNDARIES.        |
-+---------------------------------------------------------------------------------------------------------+
-| 2. STRIDE: Spoofing (AuthN) · Tampering (Integrity) · Repudiation (Audit) · Info Disclosure (Conf) ·    |
-|            Denial of Service (Avail) · Elevation of Privilege (AuthZ).                                  |
-+---------------------------------------------------------------------------------------------------------+
-| 3. STRIDE-PER-ELEMENT: Entity (S,R) · Flow (T,I,D) · Store (T,R,I,D) · Process (S,T,R,I,D,E).           |
-+---------------------------------------------------------------------------------------------------------+
-| 4. PRIORITIZE WITH MATH: ALE = ARO * SLE. Fix P0s before GA; track P1s with 30-day SLA.                 |
-+---------------------------------------------------------------------------------------------------------+
-| 5. DEFENSE IN DEPTH: Chained probability = p1 * p2 * p3. Never trust an internal network blindly.       |
-+---------------------------------------------------------------------------------------------------------+
-| 6. KEEP IT ALIVE: Version DFDs in Git, run delta reviews on new boundaries, enforce P0s via CI tests.    |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Threat Modeling with STRIDE — Master Cheat Sheet
+> ### 1. DFD & Trust Boundaries
+> - **Four Elements:** External Entities, Processes, Data Stores, Data Flows.
+> - **Trust Boundary:** Any line where privilege, ownership, or network zone changes—run STRIDE on every crossing arrow.
+>
+> ### 2. STRIDE & STRIDE-Per-Element
+> - **S**poofing (AuthN) · **T**ampering (Integrity) · **R**epudiation (Audit) · **I**nfo Disclosure (Confidentiality) · **D**enial of Service (Availability) · **E**levation of Privilege (AuthZ).
+> - **Entity:** S, R · **Flow:** T, I, D · **Store:** T, R, I, D · **Process:** S, T, R, I, D, E.
+>
+> ### 3. Prioritization & Living Process
+> - **Math:** $\text{ALE} = \text{ARO} \times \text{SLE}$; fix P0s before GA, track P1s with 30-day SLA.
+> - **Delta Reviews:** Trigger 45-min STRIDE only when RFCs add new boundaries, stores, or auth flows.
+>
+> ### 4. Pre-Launch Checklist
+> - [ ] DFD includes every trust boundary (edge, mesh, DB, third-party webhooks)
+> - [ ] Internal services verify mTLS/signed JWTs rather than trusting raw `X-*` headers
+> - [ ] Every P0 threat maps to an automated CI regression or policy test
+> - [ ] Threat model is versioned in Git (`docs/threat-model.md`)
 
 ---
 
@@ -590,7 +670,7 @@ If there is no trust boundary inside the cluster, any compromised pod can call t
 
 ## Free PDF Notes
 
-[SD-M-016.pdf](https://backendroadmap.com/notes/system-design/SD-M-016.pdf)
+[SD-M-016.pdf](/notes/system-design/SD-M-016.pdf)
 
 ---
 

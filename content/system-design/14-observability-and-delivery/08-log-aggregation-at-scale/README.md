@@ -1,12 +1,31 @@
 # Log Aggregation at Scale: Fluent Bit, Loki vs ELK and Controlling Costs
 
-> **Prerequisites:** [Lesson 07: Correlation and Trace IDs](../07-correlation-and-trace-ids/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and platform engineers designing logging pipelines for Kubernetes/cloud fleets, and candidates asked "how do you aggregate 10 TB/day of logs without blowing up the budget?"  
-> **Free PDF Notes:** [Download P5-SD-N-008.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-008.pdf)
+<!-- hero: hld -->
+**Track 14: Observability & Delivery · Lesson 8 of 18** · Prerequisites: [Lesson 07: Correlation and Trace IDs](../07-correlation-and-trace-ids/README.md)
 
-> [!NOTE]
-> **In one line:** At scale, log aggregation is a **storage and indexing cost problem** disguised as a shipping problem: lightweight agents (**Fluent Bit**) tail stdout, buffer through a queue (**Kafka**), and ship either to a **full-text inverted-index engine (ELK/OpenSearch)** for fast arbitrary search or a **label-indexed object-store engine (Grafana Loki)** for 5–10x lower cost.
+> [!sixty]
+> 1. **Log aggregation at scale is a storage and indexing cost problem.** Full-text inverted indexes (**ELK/OpenSearch**) cost ~2x raw size on SSDs; **Grafana Loki** indexes only low-cardinality stream labels and stores 6:1 compressed chunks on S3 for 5–10x lower cost.
+> 2. **Never put `trace_id`, `user_id`, or `request_id` in Loki stream labels.** Promoting high-cardinality IDs to Loki labels creates millions of streams and explodes ingester memory; keep them in the JSON body and filter with LogQL (`|= "4bf92f35"`).
+> 3. **Use lightweight DaemonSets + a Kafka buffer.** **Fluent Bit** (~15 MB RAM) tails `stdout` asynchronously and buffers through Kafka so 20x outage log storms don't drop logs or crash apps.
+> 4. **Cut 80% of your logging bill before storage.** Drop `/healthz` probes at the agent, sample healthy `2xx` access logs, enforce per-team MB/s quotas, and put a mandatory TTL on `DEBUG` flags.
+> 5. **Prevent ELK mapping explosions and disk-fill crashes.** Cap disk buffers in Fluent Bit, use strict/dynamic-disabled mappings in OpenSearch, and tier retention (7 days hot, 30+ days cold S3).
+
+> [!TIP]
+> **Free PDF Notes:** [Download P5-SD-N-008.pdf](/notes/system-design/P5-SD-N-008.pdf)
+
+## Roadmap
+
+At 50,000 log lines/sec (~2.6 TB/day raw), naive full-text indexing on SSDs can easily cost \$20,000+/month for storage alone—and an unguarded `DEBUG` flag or retry storm can triple that overnight.
+
+After this lecture you will be able to:
+- Architect a non-blocking **Fluent Bit $\to$ Kafka $\to$ Storage** log pipeline that survives 20x traffic spikes.
+- Compare **ELK/OpenSearch** (full-text inverted index) vs **Grafana Loki** (label-indexed object storage) on cost, query speed, and use cases.
+- Calculate 30-day storage footprints for ELK vs Loki from raw log ingestion rates.
+- Avoid Loki high-cardinality stream explosions and OpenSearch index mapping explosions.
+- Implement practical cost controls: `/healthz` filtering, `2xx` sampling, tiered retention, and per-team ingestion quotas.
+
+> [!key]
+> At scale, log aggregation is a **storage and indexing cost problem** disguised as a shipping problem: lightweight agents (**Fluent Bit**) tail `stdout`, buffer through a queue (**Kafka**), and ship either to a **full-text inverted-index engine (ELK/OpenSearch)** for fast arbitrary search or a **label-indexed object-store engine (Grafana Loki)** for 5–10x lower cost.
 
 > [!TIP]
 > **The Golden Rule:** Log structured JSON to `stdout`, index **only** low-cardinality metadata labels (`service`, `env`, `level`), never put high-cardinality IDs (`user_id`, `trace_id`) into Loki labels, and enforce ingestion budgets + sampling before your logging bill exceeds your compute bill.
@@ -55,8 +74,14 @@ Every node runs **Fluent Bit** as a DaemonSet, tailing `/var/log/containers/*.lo
 | **Cardinality sensitivity** | Handles high-cardinality fields well | **Breaks** if high-cardinality IDs are put in labels |
 | **Best fit** | Security/SIEM, compliance, ad-hoc search | Cloud-native Kubernetes, cost-sensitive scale, trace-correlated logs |
 
+> [!model]
+> **Index vs. Scan Mental Model:** **ELK/OpenSearch** pays up front at write time—indexing every word on NVMe SSDs so arbitrary keyword searches are sub-second. **Loki** skips full-text indexing, writing compressed chunks to S3 and relying on low-cardinality stream labels + time range to bound parallel scans.
+
 > [!WARNING]
 > **The #1 Trap: High-Cardinality Labels in Loki.** If you promote `trace_id`, `request_id`, or `user_id` to a Loki **stream label**, every single request creates a brand-new stream and index entry. Loki's memory and index explode, and query latency degrades from milliseconds to timeouts. Keep high-cardinality IDs inside the **log body** and filter them with LogQL line filters (`|= "4bf92f35..."`).
+
+> [!pitfall]
+> **Logging Full HTTP Request/Response Bodies:** Dumping full payloads bloats log volume 10–100x, leaks PII/JWTs, and exceeds container log line limits (producing truncated, unparseable JSON). Log metadata (`method`, `path`, `status`, `latency_ms`, `trace_id`) and reserve body capture for dedicated audit stores.
 
 ---
 
@@ -470,23 +495,80 @@ No. Full bodies bloat log volume 10–100x, almost always leak PII/tokens, and c
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **When would you choose Grafana Loki over ELK/OpenSearch (and vice versa)?**  
+> Choose **Loki** for cost-sensitive, cloud-native Kubernetes workloads where you already query by `service`/`env`/`namespace` and pivot by `trace_id`—Loki indexes only stream labels and stores 6:1 compressed chunks on S3 (5–10x cheaper). Choose **ELK/OpenSearch** for SIEM/security, compliance, or ad-hoc full-text search across arbitrary unindexed fields where sub-second global search justifies SSD and index overhead.
+
+> [!interview]
+> **Why shouldn't you promote `trace_id` or `user_id` to a Grafana Loki stream label?**  
+> Each unique label combination creates a separate Loki stream and index entry. High-cardinality labels like `trace_id` create millions of tiny streams, exhausting ingester RAM and causing query timeouts. Keep `trace_id` in the JSON log body and filter with LogQL line filters (`|= "4bf92f35"`).
+
+> [!interview]
+> **How do you cut a \$100k/month logging bill by 70–80% without losing debugging power?**  
+> Drop noisy `/healthz` and `/metrics` probe logs in Fluent Bit, sample healthy `2xx` `INFO` access logs (keep 100% of `4xx`/`5xx`/`WARN`/`ERROR`), switch to wide events instead of 10-line per-request logging, enforce per-team MB/s ingestion quotas, and move logs older than 7 days to cold S3 storage (or Loki).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Log Aggregation at Scale Quiz](/practice/quizzes/obs-log-aggregation-at-scale/).
+
+<details>
+<summary><strong>1. Why is Fluent Bit (~15 MB RAM) preferred over Logstash (~500 MB JVM) as a Kubernetes DaemonSet?</strong></summary>
+
+A DaemonSet runs on every cluster node; Fluent Bit's C footprint uses ~30x less RAM per node and avoids JVM GC pauses.
+</details>
+
+<details>
+<summary><strong>2. For 77.7 TB of raw logs over 30 days, roughly how much storage do ELK/OpenSearch vs Loki consume?</strong></summary>
+
+ELK/OpenSearch consumes `~202 TB` on SSDs (`1.3x` index overhead × `2` replicas), whereas Loki with `6:1` compression on S3 consumes `~12.95 TB`—nearly 70x cheaper on raw storage.
+</details>
+
+<details>
+<summary><strong>3. What role does Kafka play between Fluent Bit and OpenSearch/Loki?</strong></summary>
+
+Kafka acts as a durable shock absorber during outage-driven log storms (20x spikes), preventing log drops or backpressure from stalling application nodes.
+</details>
+
+<details>
+<summary><strong>4. How should you query a specific `trace_id` in Grafana Loki without making `trace_id` a stream label?</strong></summary>
+
+Narrow by low-cardinality labels first (`{env="prod", app="checkout"}`) and then apply a LogQL line filter (`|= "4bf92f35..."`) or `| json | trace_id="4bf92f35..."`.
+</details>
+
+<details>
+<summary><strong>5. Why should Fluent Bit cap `storage.max_chunks_up` or disk buffer size on Kubernetes nodes?</strong></summary>
+
+If the downstream Kafka/log store is unreachable, unbounded disk buffers will fill the node's root/var volume, triggering Kubernetes `DiskPressure` pod evictions across healthy workloads.
+</details>
+
+<details>
+<summary><strong>6. Should microservices log full HTTP request and response bodies by default?</strong></summary>
+
+No — full bodies bloat log volume 10–100x, leak PII/credentials, and can exceed max log-line byte limits, truncating JSON.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    LOG AGGREGATION AT SCALE — MASTER CHEAT SHEET                                        |
-+---------------------------------------------------------------------------------------------------------+
-| 1. PIPELINE: App (JSON stdout) -> Fluent Bit (15 MB DaemonSet) -> Kafka Buffer -> Storage (Loki/ELK).    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. LOKI vs ELK: ELK indexes every token (fast search, ~2x SSD). Loki indexes labels only (5-10x cheaper |
-|    on S3, ~6:1 compression). Never put high-cardinality IDs (trace_id, user_id) in Loki labels!         |
-+---------------------------------------------------------------------------------------------------------+
-| 3. COST CONTROL: Drop /healthz · Sample 2xx access logs · Tier retention (7d hot / 30d S3) · Per-team   |
-|    MB/s quotas · TTL on DEBUG flags.                                                                    |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SAFETY: Non-blocking stdout · Cap disk buffers · Redact PII/secrets · Prevent ELK mapping explosions.|
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Log Aggregation at Scale — Master Cheat Sheet
+> ### 1. Pipeline & Backpressure
+> - **Flow:** App (JSON `stdout`) $\to$ **Fluent Bit** (15 MB DaemonSet) $\to$ **Kafka** Buffer $\to$ Storage (Loki / ELK).
+>
+> ### 2. Loki vs. ELK / OpenSearch
+> - **ELK / OpenSearch:** Full-text inverted index (~2x raw on SSDs) — sub-second ad-hoc search, SIEM/compliance.
+> - **Grafana Loki:** Label-indexed only + 6:1 compressed chunks on S3 — 5–10x cheaper at scale.
+> - **Golden Rule:** Never put high-cardinality IDs (`trace_id`, `user_id`) in Loki labels; filter in body via LogQL.
+>
+> ### 3. Cost & Safety Checklist
+> - [ ] Drop `/healthz` and `/metrics` noise at Fluent Bit before shipping
+> - [ ] Sample healthy `2xx` access logs; retain 100% of `WARN`/`ERROR`
+> - [ ] Enforce per-team MB/s ingestion quotas and mandatory TTL on `DEBUG` flags
+> - [ ] Cap node disk buffers to prevent `DiskPressure` pod evictions
 
 ---
 
@@ -501,7 +583,7 @@ No. Full bodies bloat log volume 10–100x, almost always leak PII/tokens, and c
 
 ## Free PDF Notes
 
-[P5-SD-N-008.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-008.pdf)
+[P5-SD-N-008.pdf](/notes/system-design/P5-SD-N-008.pdf)
 
 ---
 

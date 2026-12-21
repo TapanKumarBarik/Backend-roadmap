@@ -1,15 +1,31 @@
 # Software Supply Chain Security: SBOMs, Signed Images, SLSA, cosign
 
-> **Prerequisites:** [Lesson 19: Multi-Tenant Security](../19-multi-tenant-security/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend, platform, and DevSecOps engineers securing CI/CD pipelines and container deployments, and candidates asked "how do you prevent a SolarWinds/Codecov/XZ-style supply-chain compromise?"  
-> **Free PDF Notes:** [Download SD-M-020.pdf](https://backendroadmap.com/notes/system-design/SD-M-020.pdf)
+<!-- hero: hld -->
+**Track 13: Security · Lesson 20 of 20** · Prerequisites: [Lesson 19: Multi-Tenant Security](../19-multi-tenant-security/README.md)
 
-> [!NOTE]
-> **In one line:** **Software supply chain security** guarantees that the container image running in production was built from **verified source commits**, on an **isolated, ephemeral CI runner**, with **pinned, vulnerability-scanned dependencies**, documented in an **SBOM**, and **cryptographically signed (`cosign`)** with **SLSA provenance** verified at Kubernetes admission time.
+> [!sixty]
+> 1. **Runtime firewalls cannot stop a trojanized binary you built yourself.** Supply chain security protects everything between `git push` and `kubectl apply`.
+> 2. **Never deploy mutable tags (`:latest`, `:v1.2`) or pin Actions by tag (`@v4`).** Pin container images by immutable `image@sha256:...` digest and GitHub Actions by full 40-char commit SHA.
+> 3. **Build on ephemeral SLSA L3 runners with OIDC.** Eliminate long-lived cloud or signing keys in CI secrets; use short-lived OIDC federation instead.
+> 4. **Sign with keyless `cosign` + attach an SBOM (`syft`).** Fulcio issues a 10-minute OIDC certificate logged in Rekor's immutable transparency log, while a central SBOM index cuts zero-day triage from days to `< 2 seconds`.
+> 5. **Close the loop at Kubernetes admission.** Deploy Kyverno or Sigstore Policy Controller so unsigned or `:latest` images can never schedule in production.
 
 > [!TIP]
-> **The Golden Rule:** Never deploy mutable image tags (`:latest`, `:v1.2`) and never trust an unsigned artifact. Pin by **immutable SHA-256 digest** (`image@sha256:...`), sign with **keyless OIDC `cosign`**, and enforce **admission-controller verification** (Kyverno / Sigstore Policy Controller) before any pod starts.
+> **Free PDF Notes:** [Download SD-M-020.pdf](/notes/system-design/SD-M-020.pdf)
+
+## Roadmap
+
+Modern microservices inherit 80%+ of their code from third-party dependencies and CI pipelines—making build provenance and artifact verification essential.
+
+After this lecture you will be able to:
+- Secure every stage of the software supply chain from signed commits and lockfiles (`npm ci`, `go.sum`) to SLSA Build L3 runners.
+- Model transitive dependency exposure ($1 - (1 - p)^N$) and quantify zero-day MTTR savings from a centralized SBOM index.
+- Sign container digests and `in-toto` provenance attestations using keyless OIDC `cosign` (Fulcio + Rekor).
+- Enforce immutable `@sha256:` digests and signature verification at Kubernetes admission time via Kyverno / Sigstore Policy Controller.
+- Handle unpatched upstream CVEs safely with time-boxed, signed VEX attestations instead of disabling admission gates.
+
+> [!key]
+> **Software supply chain security** ensures every production workload runs an **immutable `@sha256:` digest** built on an **isolated SLSA L3 CI runner**, documented by an **SBOM**, signed with **keyless OIDC `cosign`**, and verified by a **Kubernetes admission controller**.
 
 ---
 
@@ -78,6 +94,9 @@ Suppose a Node.js/Python microservice has $d = 20$ direct dependencies, branchin
   $$P(\text{At least 1}) = 1 - (0.998)^{420} = 1 - 0.431 = \mathbf{56.9\%\text{ chance per year!}}$$
 - Switching to a minimal/distroless base image + trimming dependencies to $N_{\text{total}} = 60$ drops annual exposure to $1 - (0.998)^{60} = \mathbf{11.3\%}$ (a **5x reduction**).
 - With 200 microservices, querying a central SBOM store for `pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1` takes **$< 2\text{ seconds}$**, versus **days** of manually inspecting 200 repos.
+
+> [!model]
+> **Transitive Dependency Exposure:** 20 direct packages with branching factor $4$ across depth $3$ expands to $420$ total packages ($56.9\%$ annual chance of at least one CVE at $p=0.002$). Trimming dependencies and using distroless images cuts that exposure $5\times$, while a central SBOM index turns zero-day blast-radius queries into a `< 2 s` lookup.
 
 ---
 
@@ -344,6 +363,9 @@ cosign verify ghcr.io/org/api@sha256:9f86d0... \
 
 ## 13. Common Mistakes to Avoid
 
+> [!pitfall]
+> **CI Scanning Without Admission Enforcement:** Running Trivy and `cosign` in GitHub Actions accomplishes nothing if an engineer (or compromised laptop) can run `kubectl apply` with an unsigned `:latest` image. Always pair CI signing with a cluster-side admission controller (Kyverno / Sigstore Policy Controller).
+
 1. **Deploying mutable image tags (`:latest`, `:v1.2`)** instead of `@sha256:` digests.
 2. **Pinning GitHub Actions to `@v3` or `@main`** instead of full 40-character commit SHAs.
 3. **Storing long-lived signing private keys in CI secrets** instead of keyless OIDC `cosign`.
@@ -465,25 +487,85 @@ Evaluate exploitability in your runtime context (e.g., the vulnerable C library 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why are mutable image tags (`:latest`, `:v1.2`) dangerous even if your CI pipeline scanned the image?**  
+> Anyone with registry push access (or a compromised CI token) can overwrite `:v1.2` with a trojanized image *after* the scan ran. Pinning by immutable content-addressed digest (`image@sha256:...`) and verifying its `cosign` signature at Kubernetes admission guarantees the exact scanned bytes run in production.
+
+> [!interview]
+> **How does keyless `cosign` signing work without storing a long-lived private key in CI secrets?**  
+> The ephemeral CI runner requests a short-lived OIDC identity token from GitHub/GitLab, presents it to Sigstore's **Fulcio** CA to obtain a ~10-minute X.509 certificate bound to that repo/workflow, signs the image digest, and records the signature in **Rekor**'s immutable transparency log before discarding the ephemeral keypair.
+
+> [!interview]
+> **How do you handle a Critical CVE in a base image when no upstream patch exists yet?**  
+> Assess runtime exploitability (e.g., whether the vulnerable library is reachable); if unexploitable, publish a signed **VEX (Vulnerability Exploitability eXchange)** attestation scoped to that exact `@sha256:` digest with a short expiration (e.g., 14 days) rather than disabling the admission gate.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Software Supply Chain Security Quiz](/practice/quizzes/sec-software-supply-chain-security/).
+
+<details>
+<summary><strong>1. Why should GitHub Actions be pinned to a 40-character commit SHA instead of `@v4`?</strong></summary>
+
+Tags like `@v4` are mutable git refs; if an upstream maintainer's account is compromised, `@v4` can be moved to malicious code that executes inside your CI with access to secrets.
+</details>
+
+<details>
+<summary><strong>2. What does SLSA Build L3 require that basic CI builds lack?</strong></summary>
+
+Isolated, ephemeral build runners and non-falsifiable, platform-generated provenance attestations (so a compromised build step cannot forge provenance).
+</details>
+
+<details>
+<summary><strong>3. Why should SBOMs generated at build time be indexed centrally rather than left only as CI job artifacts?</strong></summary>
+
+A central SBOM store lets you query all 200+ production services for a newly disclosed zero-day (like Log4Shell) in `< 2 seconds` without pulling images or inspecting repos.
+</details>
+
+<details>
+<summary><strong>4. Why does `npm ci` belong in CI instead of `npm install`?</strong></summary>
+
+`npm ci` strictly installs the exact pinned versions and integrity hashes from `package-lock.json`, whereas `npm install` can resolve newer, unreviewed transitive versions.
+</details>
+
+<details>
+<summary><strong>5. What is a dependency confusion attack, and how do you stop it?</strong></summary>
+
+An attacker publishes a higher-version public package matching an internal package name (e.g., `@acme/auth`). Mitigate with scoped registries, private registry proxies, and committed lockfiles.
+</details>
+
+<details>
+<summary><strong>6. What happens if you run `cosign` in CI without a Kubernetes admission controller?</strong></summary>
+
+A compromised developer credential or manual `kubectl apply` can deploy an unsigned, backdoored image straight into the cluster, bypassing CI completely.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    SOFTWARE SUPPLY CHAIN SECURITY — MASTER CHEAT SHEET                                  |
-+---------------------------------------------------------------------------------------------------------+
-| 1. SOURCE & DEPS: Signed commits, 2-person PRs, committed lockfiles, private proxy, pin Actions by SHA. |
-+---------------------------------------------------------------------------------------------------------+
-| 2. BUILD (SLSA L3): Ephemeral isolated CI runners, OIDC federation (zero static secrets), distroless.   |
-+---------------------------------------------------------------------------------------------------------+
-| 3. SBOM & SCAN: Generate CycloneDX/SPDX (`syft`) at build time; index centrally for instant 0-day query.|
-+---------------------------------------------------------------------------------------------------------+
-| 4. SIGN (`cosign`): Keyless OIDC -> Fulcio (10-min cert) -> Rekor transparency log + `.att` provenance. |
-+---------------------------------------------------------------------------------------------------------+
-| 5. IMMUTABLE DIGESTS: Never deploy `:latest` or mutable tags; always pin `image@sha256:...`.            |
-+---------------------------------------------------------------------------------------------------------+
-| 6. ADMISSION GATE: Kyverno / Sigstore Policy Controller verifies `cosign` + OIDC identity on every pod. |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Software Supply Chain Security — Master Cheat Sheet
+> ### 1. Source & Dependencies
+> - **Source:** Signed commits (`git -S`), 2-person PR reviews, pin GitHub Actions by 40-char commit SHA.
+> - **Dependencies:** Committed lockfiles (`npm ci`, `go.sum`), private registry proxy (stops dependency confusion).
+>
+> ### 2. Build (SLSA L3) & SBOM
+> - **CI Runners:** Ephemeral, isolated runners with OIDC federation (zero static cloud/signing keys).
+> - **Packaging:** Distroless base images, non-root `USER`, CycloneDX/SPDX SBOM (`syft`) indexed centrally.
+>
+> ### 3. Signing (`cosign`) & Admission
+> - **Keyless `cosign`:** OIDC -> Fulcio (10-min cert) -> Rekor transparency log + `.att` SLSA provenance.
+> - **Immutable Digests:** Never deploy `:latest` or mutable tags; pin `image@sha256:...`.
+> - **Admission Gate:** Kyverno / Sigstore Policy Controller verifies `cosign` + OIDC issuer/repo on every pod.
+>
+> ### 4. Pipeline Hardening Checklist
+> - [ ] All GitHub Actions and Docker base images pinned by full SHA / `@sha256:` digest
+> - [ ] CI uses OIDC federation (no static AWS/GCP keys or long-lived signing keys)
+> - [ ] SBOMs generated on every build and indexed for `< 2 s` zero-day queries
+> - [ ] Cluster admission controller rejects unsigned images and mutable tags
 
 ---
 
@@ -498,7 +580,7 @@ Evaluate exploitability in your runtime context (e.g., the vulnerable C library 
 
 ## Free PDF Notes
 
-[SD-M-020.pdf](https://backendroadmap.com/notes/system-design/SD-M-020.pdf)
+[SD-M-020.pdf](/notes/system-design/SD-M-020.pdf)
 
 ---
 

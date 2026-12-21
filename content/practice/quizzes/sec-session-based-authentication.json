@@ -1,0 +1,211 @@
+{
+  "title": "Session-Based Authentication: Cookies, HttpOnly, SameSite & CSRF",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/13-security/02-session-based-authentication/README.md",
+  "description": "Opaque Redis sessions, hardened cookie flags (__Host-, HttpOnly, Secure, SameSite), CSRF defenses, Session Fixation, and Redis memory sizing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the `HttpOnly` cookie flag protect against?",
+      "options": [
+        { "id": "a", "text": "JavaScript reading the session cookie via `document.cookie` during an XSS attack" },
+        { "id": "b", "text": "Cross-site POST form submissions (CSRF)" },
+        { "id": "c", "text": "Plaintext interception over unencrypted HTTP" },
+        { "id": "d", "text": "Redis key eviction under memory pressure" }
+      ],
+      "answer": ["a"],
+      "explanation": "`HttpOnly` blocks client-side JavaScript from reading the cookie, preventing direct session token exfiltration via XSS."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which cookie attribute/prefix prevents a compromised subdomain (`blog.example.com`) from overwriting cookies on `app.example.com`?",
+      "options": [
+        { "id": "a", "text": "The `__Host-` cookie prefix (with `Secure`, `Path=/`, and no `Domain` attribute)" },
+        { "id": "b", "text": "Setting `Domain=.example.com`" },
+        { "id": "c", "text": "Setting `SameSite=None`" },
+        { "id": "d", "text": "Increasing cookie size to 4 KB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Browsers reject `__Host-` cookies if `Domain` is set, locking the cookie to the exact origin host and defeating subdomain cookie tossing."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Setting `SameSite=Lax` completely eliminates the need for CSRF protection and safe `GET` semantics.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`SameSite=Lax` still sends cookies on top-level `GET` navigations and treats sibling subdomains as same-site, so `Origin` checks and CSRF tokens remain essential."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why must an application generate a brand-new session ID upon login or privilege elevation?",
+      "options": [
+        { "id": "a", "text": "To prevent Session Fixation, where an attacker plants a known pre-login session ID" },
+        { "id": "b", "text": "To reduce Redis memory usage by 50%" },
+        { "id": "c", "text": "To allow `localStorage` to read the cookie" },
+        { "id": "d", "text": "To bypass CORS preflight checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rotating the session ID on login and deleting the old key ensures any pre-login ID known to an attacker cannot be used as an authenticated session."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "At ~328 bytes per session in Redis, roughly how much primary RAM do 10 million concurrent sessions require?",
+      "options": [
+        { "id": "a", "text": "~3.28 GiB" },
+        { "id": "b", "text": "~32.8 MiB" },
+        { "id": "c", "text": "~328 GiB" },
+        { "id": "d", "text": "~128 KiB" }
+      ],
+      "answer": ["a"],
+      "explanation": "10,000,000 * 328 bytes is ~3.28 GiB of primary RAM (plus replication and fragmentation headroom)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which Redis `maxmemory-policy` should be configured for a primary session store?",
+      "options": [
+        { "id": "a", "text": "`noeviction` (with alerts before reaching maxmemory)" },
+        { "id": "b", "text": "`allkeys-lru`" },
+        { "id": "c", "text": "`allkeys-random`" },
+        { "id": "d", "text": "`volatile-ttl`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`allkeys-lru` silently evicts active sessions when Redis fills up, randomly logging out active users. Use `noeviction` and scale before hitting capacity."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you cut Redis write QPS from session TTL refreshes without hurting user experience?",
+      "options": [
+        { "id": "a", "text": "Lazy refresh: only call `EXPIRE` when `lastSeenAt` is > 5-15 minutes old (or < 90% TTL remaining)" },
+        { "id": "b", "text": "Set TTL to infinite and never expire sessions" },
+        { "id": "c", "text": "Store sessions in local process memory behind a round-robin LB" },
+        { "id": "d", "text": "Call `SETEX` on every CSS and image request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lazy TTL extension avoids turning every read request into a Redis write, cutting write QPS by over 95%."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should `/logout` be a `POST` endpoint protected by a CSRF token rather than `GET /logout`?",
+      "options": [
+        { "id": "a", "text": "A third-party page can trigger `GET /logout` via `<img>` or top-level navigation (Logout CSRF)" },
+        { "id": "b", "text": "Browsers do not send cookies on `GET` requests" },
+        { "id": "c", "text": "`POST` requests are automatically encrypted without TLS" },
+        { "id": "d", "text": "Redis `DEL` only works during `POST` handlers" }
+      ],
+      "answer": ["a"],
+      "explanation": "State-changing actions like `/logout` must never use `GET`, because `SameSite=Lax` allows cookies on top-level `GET` navigations."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does requiring a custom `X-CSRF-Token` header defend against HTML `<form>` CSRF attacks?",
+      "options": [
+        { "id": "a", "text": "Cross-site HTML `<form>` submissions cannot set custom HTTP headers, and CORS blocks cross-origin `fetch()`" },
+        { "id": "b", "text": "The browser hashes the entire request body with the header" },
+        { "id": "c", "text": "The header disables `HttpOnly` on the session cookie" },
+        { "id": "d", "text": "Load balancers strip `POST` bodies without it" }
+      ],
+      "answer": ["a"],
+      "explanation": "HTML forms cannot attach custom headers, and browsers block cross-origin JS from sending custom headers unless explicitly permitted by CORS."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "An opaque session ID generated with `UUIDv1` (timestamp + MAC address) is safe for high-security session cookies.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`UUIDv1` is predictable based on time and host MAC address. Always use `>= 128` bits from a CSPRNG (`crypto/rand`)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the purpose of pairing a sliding idle TTL with an absolute `max_age` in a session record?",
+      "options": [
+        { "id": "a", "text": "Inactive sessions expire quickly, while even an actively replayed stolen cookie hits a hard deadline" },
+        { "id": "b", "text": "It doubles the 4 KB browser cookie size limit" },
+        { "id": "c", "text": "It removes the need for HTTPS in production" },
+        { "id": "d", "text": "It allows Redis to run without replication" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dual-TTL bounds ensure a stolen session cannot be kept alive indefinitely by periodic attacker replay."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How can a Single-Page Application (SPA) read a CSRF token if the session cookie (`__Host-sid`) is `HttpOnly`?",
+      "options": [
+        { "id": "a", "text": "Read it from a separate non-`HttpOnly` CSRF cookie or a `/me` JSON endpoint and send it in `X-CSRF-Token`" },
+        { "id": "b", "text": "Disable `HttpOnly` on `__Host-sid` so JavaScript can read it" },
+        { "id": "c", "text": "Store the user's password in `localStorage`" },
+        { "id": "d", "text": "Send the session ID in the URL query string" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping `__Host-sid` `HttpOnly` protects the session credential from XSS while a separate CSRF token is safely sent via `X-CSRF-Token`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens if you store sessions in local Node/JVM process memory behind a round-robin load balancer without Redis?",
+      "options": [
+        { "id": "a", "text": "Requests routed to other replicas fail with 401, and rolling deploys log out all users" },
+        { "id": "b", "text": "Session lookups become slower than Postgres" },
+        { "id": "c", "text": "Browsers reject the `Secure` cookie flag" },
+        { "id": "d", "text": "CSRF tokens are no longer needed" }
+      ],
+      "answer": ["a"],
+      "explanation": "In-process heaps are isolated per replica; horizontal scaling and rolling deploys require an external shared store like Redis."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the typical per-cookie size limit defined by RFC 6265?",
+      "options": [
+        { "id": "a", "text": "4,096 bytes (4 KB)" },
+        { "id": "b", "text": "64 bytes" },
+        { "id": "c", "text": "64 KB" },
+        { "id": "d", "text": "1 MB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Browsers enforce a ~4,096-byte limit per cookie, which is why cookies should hold only an opaque ~44-character ID while full state lives in Redis."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What risk arises if an unauthenticated Redis cluster restarts empty during peak traffic?",
+      "options": [
+        { "id": "a", "text": "A thundering herd of logged-out users hitting `/login` (Argon2id) simultaneously can melt login CPUs" },
+        { "id": "b", "text": "Browsers automatically switch to `SameSite=None`" },
+        { "id": "c", "text": "Cookies become readable by third-party domains" },
+        { "id": "d", "text": "TLS handshakes stop working" }
+      ],
+      "answer": ["a"],
+      "explanation": "Losing all Redis sessions at once triggers a massive spike of expensive Argon2id/bcrypt logins; use HA replication + AOF persistence."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "When a user changes their password, you should invalidate all of their active sessions in Redis.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Invalidating all active sessions on password change ensures an attacker holding an older stolen session cookie is immediately locked out."
+    }
+  ]
+}

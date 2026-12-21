@@ -1,12 +1,31 @@
 # What Makes a Good Alert? Symptoms, SLO Burn Rates and Runbooks
 
-> **Prerequisites:** [Lesson 08: Log Aggregation at Scale](../08-log-aggregation-at-scale/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and SRE engineers fighting alert fatigue, and candidates asked "how do you design alerting for a 99.9% service so on-call engineers aren't woken up for nothing?"  
-> **Free PDF Notes:** [Download P5-SD-N-009.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-009.pdf)
+<!-- hero: hld -->
+**Track 14: Observability & Delivery · Lesson 9 of 18** · Prerequisites: [Lesson 08: Log Aggregation at Scale](../08-log-aggregation-at-scale/README.md)
 
-> [!NOTE]
-> **In one line:** A good alert is **actionable, urgent, and symptom-based**: it pages a human **only** when users are hurting (or about to hurt) fast enough to threaten the **SLO error budget**, using **multi-window, multi-burn-rate** rules paired with a tested **runbook**.
+> [!sixty]
+> 1. **Page on symptoms, debug with causes.** Wake on-call only when user-facing SLIs (5xx rate, checkout latency) burn the **SLO error budget**; keep `CPU > 85%` and `GC pause` on dashboards unless they threaten an imminent cliff.
+> 2. **Use multi-window, multi-burn-rate alerting.** Pair a fast burn (`1h AND 5m >= 14.4x`, burning 2% budget/hour) for critical pages with a slow burn (`3d AND 6h >= 1x`) for tickets.
+> 3. **Two windows prevent flapping *and* stale pages.** The long window (`1h`) filters 2-minute deploy blips, while the short window (`5m`, $W/12$) ensures the alert auto-resolves ~5 minutes after you ship a fix.
+> 4. **Guard low-traffic services with a minimum RPS floor.** At 2 req/min, one failed request is a 50% error rate ($B = 500\times$); require `total_rps > 1` or use synthetic probes.
+> 5. **Every page must link to an actionable, tested runbook.** Include impact summary, a pre-filtered dashboard, recent deploys, and step-by-step mitigation—and unit-test rules with `promtool test rules`.
+
+> [!TIP]
+> **Free PDF Notes:** [Download P5-SD-N-009.pdf](/notes/system-design/P5-SD-N-009.pdf)
+
+## Roadmap
+
+Static cause-based alerts (`CPU > 80%`, `5xx > 10`) flood on-call engineers with false positives until real SEV-1 outages get ignored in muted Slack channels.
+
+After this lecture you will be able to:
+- Separate **symptom** alerts (user pain $\to$ page) from **cause** signals (CPU, queue depth $\to$ dashboard/ticket).
+- Calculate **SLO error budgets** ($1 - \text{SLO}$) and **burn rates** ($B = e / (1 - \text{SLO})$) for 99.9% and 99.95% services.
+- Design **multi-window, multi-burn-rate** Prometheus alerting rules (`1h/5m` at $14.4\times$, `6h/30m` at $6\times$, `3d/6h` at $1\times$).
+- Prevent low-traffic false pages and Alertmanager storms using rate floors, `group_by`, and `inhibit_rules`.
+- Write and validate actionable **runbooks** and test alert rules with `promtool` and GameDays.
+
+> [!key]
+> A good alert is **actionable, urgent, and symptom-based**: it pages a human **only** when users are hurting (or about to hurt) fast enough to threaten the **SLO error budget**, using **multi-window, multi-burn-rate** rules paired with a tested **runbook**.
 
 > [!TIP]
 > **The Golden Rule:** **Page on symptoms, debug with causes.** Never page an engineer at 3:00 AM because "CPU is 85%" or "1 pod restarted" if user latency and error rates are healthy. Page when the **error budget burn rate** threatens the monthly SLO.
@@ -59,8 +78,14 @@ Why use **two windows** (`long` AND `short`, e.g., `1h` AND `5m`)?
 | **Ticket (Non-urgent)** | Slow burn (1x–3x), cert expiring in 14 days, rising DLQ | Jira / Linear / Slack | Next business day |
 | **Dashboard / Log** | High CPU (with healthy latency), single pod OOMKill | Grafana panel only | Investigate during work hours |
 
+> [!model]
+> **Dual-Window Gate Mental Model:** Think of `1h AND 5m >= 14.4x` as a two-key lock: the `1h` window stops brief deploy blips from waking you up, and the `5m` window turns the key *off* as soon as the fix is deployed so the page doesn't stay stuck firing for 55 minutes.
+
 > [!WARNING]
 > **The #1 Trap: Alerting on Low-Traffic Services with Raw Ratios.** If an internal service gets 2 requests per minute, a single failed request gives a 50% error rate for that minute ($B = 500\times$!) and wakes someone up. Always pair burn-rate alerts with a **minimum request-rate floor** (e.g., `total_rps > 1` or synthetic probes) or use longer windows.
+
+> [!pitfall]
+> **Alerting Without a Runbook or Actionable Mitigation:** If an alert fires at 3:00 AM and the engineer's only option is "wait and see" or "check Slack," that alert is noise—delete it or downgrade it to a business-hours ticket.
 
 ---
 
@@ -481,24 +506,81 @@ Run `promtool test rules` with unit-tested synthetic time-series in CI, and peri
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why should you page on symptoms rather than causes?**  
+> Users care whether checkout is returning `5xx` or timing out (symptoms), not whether CPU is at 85% (a cause). Cause alerts fire constantly when autoscaling is working fine, causing alert fatigue. Page on SLO symptom burn rates, and use cause dashboards (CPU, DB locks, GC) to diagnose *why* the symptom occurred.
+
+> [!interview]
+> **Why does Google's SRE Workbook recommend *two* windows (e.g., `1h AND 5m`) for burn-rate alerts?**  
+> A long window alone (`1h`) takes up to 55 minutes to clear after you mitigate an incident, keeping on-call paged unnecessarily. A short window alone (`5m`) pages on brief 2-minute deploy blips. Requiring *both* `1h` and `5m` to exceed $14.4\times$ catches real outages quickly (~2–5 min) and auto-resolves within ~5 minutes of recovery.
+
+> [!interview]
+> **How do you prevent a single failed request on a low-traffic endpoint (2 req/min) from waking on-call?**  
+> Add a minimum request-rate floor (e.g., `sum(rate(http_requests_total[5m])) > 1`) to the burn-rate expression, use longer evaluation windows, or monitor low-QPS endpoints with synthetic blackbox probes.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Alerting, SLO Burn Rates & Runbooks Quiz](/practice/quizzes/obs-what-makes-a-good-alert/).
+
+<details>
+<summary><strong>1. For a 99.9% availability SLO over 30 days (43,200 minutes), what is the total monthly error budget?</strong></summary>
+
+`0.1% × 43,200 minutes = 43.2 minutes` of 100% outage equivalent per 30 days.
+</details>
+
+<details>
+<summary><strong>2. What does a burn rate of `14.4x` mean for a 30-day SLO?</strong></summary>
+
+You are consuming the 30-day error budget 14.4 times faster than steady state—burning 2% of the monthly budget per hour (exhausting the entire 30-day budget in ~50 hours).
+</details>
+
+<details>
+<summary><strong>3. For a 99.9% SLO (allowed error rate `0.1%`), what observed error rate corresponds to a `14.4x` burn rate?</strong></summary>
+
+`14.4 × 0.001 = 0.0144 = 1.44%` error rate.
+</details>
+
+<details>
+<summary><strong>4. Which alert tier should be routed to a Jira/Linear ticket rather than PagerDuty?</strong></summary>
+
+Slow-burn alerts (`3d AND 6h >= 1x`, burning 10% of budget over 3 days), expiring TLS certs (14 days out), or slowly growing dead-letter queues—anything that does not require waking someone up at 3 AM.
+</details>
+
+<details>
+<summary><strong>5. How do you verify that Prometheus alerting rules actually fire and resolve as expected before an outage?</strong></summary>
+
+Run `promtool test rules` with synthetic time-series unit tests in CI, and conduct GameDays / chaos drills in staging or canary.
+</details>
+
+<details>
+<summary><strong>6. What four items must every PagerDuty page include?</strong></summary>
+
+1) User-facing impact summary, 2) pre-filtered Grafana dashboard link, 3) tested Runbook URL with mitigation steps, and 4) recent deploy/change links.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    WHAT MAKES A GOOD ALERT — MASTER CHEAT SHEET                                         |
-+---------------------------------------------------------------------------------------------------------+
-| 1. GOLDEN RULE: Page on SYMPTOMS (user-facing SLO burn), debug with CAUSES (CPU/DB/GC on dashboards).   |
-+---------------------------------------------------------------------------------------------------------+
-| 2. BURN RATE: B = error_rate / (1 - SLO). 99.9% SLO = 43.2 min/30d budget.                              |
-|    - Page Critical: 1h AND 5m >= 14.4x (burns 2% budget/hr; 1.44% err at 99.9% SLO).                    |
-|    - Page High:     6h AND 30m >= 6.0x (burns 5% budget/6h; 0.60% err at 99.9% SLO).                    |
-|    - Ticket:        3d AND 6h >= 1.0x  (burns 10% budget/3d).                                           |
-+---------------------------------------------------------------------------------------------------------+
-| 3. MULTI-WINDOW: Long window filters blips; short window (W/12) ensures fast auto-resolve after fix.    |
-+---------------------------------------------------------------------------------------------------------+
-| 4. EVERY PAGE NEEDS: Impact summary · Pre-filtered dashboard · Tested Runbook URL · Recent deploys.     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] What Makes a Good Alert — Master Cheat Sheet
+> ### 1. Golden Rule
+> - **Page on SYMPTOMS** (user-facing SLO burn); **debug with CAUSES** (CPU, DB locks, GC on dashboards).
+>
+> ### 2. Error Budgets & Burn Rates (99.9% SLO = 43.2 min / 30d)
+> - **Formula:** $B = \text{error\_rate} / (1 - \text{SLO})$.
+> - **Page Critical:** `1h AND 5m >= 14.4x` (burns 2% budget/hr; `1.44%` error at 99.9% SLO).
+> - **Page High:** `6h AND 30m >= 6.0x` (burns 5% budget/6h; `0.60%` error at 99.9% SLO).
+> - **Ticket:** `3d AND 6h >= 1.0x` (burns 10% budget/3d).
+>
+> ### 3. Multi-Window & Runbook Checklist
+> - [ ] Pair long window (blip filter) with short window ($W/12$, fast auto-resolve)
+> - [ ] Add a minimum RPS floor on low-traffic services
+> - [ ] Include impact summary, pre-filtered dashboard, recent deploys, and tested Runbook URL
+> - [ ] Unit-test PromQL alerts in CI with `promtool test rules`
 
 ---
 
@@ -512,7 +594,7 @@ Run `promtool test rules` with unit-tested synthetic time-series in CI, and peri
 
 ## Free PDF Notes
 
-[P5-SD-N-009.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-009.pdf)
+[P5-SD-N-009.pdf](/notes/system-design/P5-SD-N-009.pdf)
 
 ---
 

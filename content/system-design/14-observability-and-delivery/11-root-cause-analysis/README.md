@@ -1,12 +1,31 @@
 # Root-Cause Analysis: Debug Incidents You've Never Seen (5 Whys)
 
-> **Prerequisites:** [Lesson 10: Health Endpoints Done Right](../10-health-endpoints-done-right/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and SRE engineers debugging unfamiliar production failures under pressure, and candidates asked "p99 latency just jumped 10x and you've never seen this failure before—how do you debug it?"  
-> **Free PDF Notes:** [Download P5-SD-N-011.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-011.pdf)
+<!-- hero: hld -->
+**Track 14: Observability & Delivery · Lesson 11 of 18** · Prerequisites: [Lesson 10: Health Endpoints Done Right](../10-health-endpoints-done-right/README.md)
 
-> [!NOTE]
-> **In one line:** Debugging an incident you have never seen requires **mitigating user impact first**, then systematically narrowing the search space using **RED/USE metrics**, **differential analysis** (*what changed?*), and **5 Whys / Contributing-Factor Trees**—never random shotgun restarts or blaming "human error."
+> [!sixty]
+> 1. **Mitigate first, investigate second.** Restore user-facing service via rollback, AZ drain, or feature-flag revert before hunting for the exact line of broken code.
+> 2. **Follow the RED -> USE -> Bisect funnel.** Use RED (Rate, Errors, Duration) to scope *where* users hurt, USE (Utilization, Saturation, Errors) to spot queued resources, and differential analysis to see *what changed*.
+> 3. **Low CPU + high latency means blocked threads.** When pod CPU is 15% and $p_{99}$ is 4.5 seconds, inspect distributed trace waterfalls for connection-pool waits, locks, or downstream timeouts.
+> 4. **Preserve evidence before restarting wedged pods.** Grab a `pprof`/thread dump and failing `trace_id`s in 15–30 seconds before terminating a broken container.
+> 5. **Never stop 5 Whys at "human error."** Treat mistakes as symptoms of missing guardrails—push until you reach a systemic, architectural, or tooling fix.
+
+> [!TIP]
+> **Free PDF Notes:** [Download P5-SD-N-011.pdf](/notes/system-design/P5-SD-N-011.pdf)
+
+## Roadmap
+
+Debugging an unfamiliar SEV-1 under pressure separates structured engineering triage from random shotgun restarts.
+
+After this lecture you will be able to:
+- Apply the RED and USE methods together to diagnose high-latency, low-CPU incidents.
+- Narrow down breaking changes in $O(\log_2 N)$ steps using differential analysis and `git bisect`.
+- Decompose MTTR into detect, triage, mitigate, and verify phases to cut outage duration.
+- Preserve ephemeral diagnostic evidence (`pprof`, goroutine/thread dumps, `trace_id`s) before mitigating.
+- Conduct multi-branch 5-Whys / contributing-factor analyses that yield systemic fixes instead of blame.
+
+> [!key]
+> Debugging an incident you have never seen requires **mitigating user impact first**, then systematically narrowing the search space using **RED/USE metrics**, **differential analysis** (*what changed?*), and **5 Whys / Contributing-Factor Trees**—never random shotgun restarts or blaming "human error."
 
 > [!TIP]
 > **The Golden Rule:** **Restore service before finding the root cause.** In production, rolling back a suspect deploy or failing over a region cuts MTTR in half; you can dissect the exact bug afterward from preserved heap dumps, traces, and logs.
@@ -58,6 +77,9 @@ Notice the order of operations:
 | **USE (Utilization, Saturation, Errors)** | Finding CPU, memory, disk, pool, or lock bottlenecks | Doesn't measure user-facing business impact |
 | **5 Whys** | Uncovering systemic process/design gaps | Can oversimplify into a single linear chain if branching causes exist |
 | **Fault Tree / Causal Graph** | Complex multi-factor distributed outages | Takes longer to write; best for SEV-1 postmortems |
+
+> [!model]
+> **The Scientific Triage Funnel:** Start wide with **RED** (which endpoint, AZ, or tenant is failing?), drill into **USE** on dependencies (which queue, pool, or lock is saturated?), **bisect** what changed in $O(\log_2 N)$ steps, **mitigate** within 15 minutes, and only then run **5 Whys**.
 
 > [!WARNING]
 > **The #1 Trap: Stopping at "Human Error" in 5 Whys.** If your 5th Why is *"Engineer Bob typoed the config"* or *"Alice forgot to check the dashboard"*, you have failed RCA. Ask one more Why: *"Why was it possible for a single typo to reach production without schema validation or canary rollback?"*
@@ -114,6 +136,9 @@ Checkout $p_{50}$ is 45 ms, $p_{99}$ jumps to 4,500 ms, and pod CPU is only **12
 | **2. Correlation = Causation** | Team sees high CPU on Service A and blames A | Service A is actually spinning on retries because Service B is dropping packets |
 | **3. Tunnel Vision** | 5 engineers all stare at Postgres logs for 40 min | Nobody checked that a CDN/DNS config change rolled out 5 minutes before the spike |
 | **4. Single-Cause Bias** | Stopping 5 Whys at "bad SQL query" | Misses why the query wasn't caught in staging, why there was no query timeout, and why canary didn't block it |
+
+> [!pitfall]
+> **Destroying the Crime Scene:** Immediately running `kubectl rollout restart` on a deadlocked pod restores traffic briefly, but wipes out the heap, goroutine/thread stacks, and open sockets needed to prevent the deadlock from recurring 20 minutes later. Isolate one pod and capture diagnostics in < 30 seconds first.
 
 ---
 
@@ -479,22 +504,84 @@ If both $p_{50}$ and $p_{99}$ rise together, the whole system is slower (e.g., C
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Checkout $p_{99}$ latency jumped from 80 ms to 4.5 seconds, but pod CPU is only 12%. How do you debug this?**  
+> Low CPU + high latency means threads are blocked waiting on I/O, locks, or pools. Use RED to confirm it's scoped to checkout, open a slow distributed trace waterfall to see which child span (e.g., `db.acquire_connection`) is stalling, and check USE saturation on connection pools and DB locks.
+
+> [!interview]
+> **Nothing was deployed in the last 48 hours, yet latency suddenly spiked 20x. What do you check?**  
+> Check non-code changes: traffic shape/volume shifts (bots, flash sales, heavy tenants), database query-plan flips from table growth or stale `ANALYZE` stats, third-party API slowdowns, expired TLS certificates, cache stampedes, or single-AZ network degradation.
+
+> [!interview]
+> **How do you apply 5 Whys when an engineer accidentally runs `FLUSHALL` on production Redis?**  
+> Never stop at "engineer made a mistake." Ask why shared admin credentials existed in prod, why dangerous commands weren't disabled via Redis ACLs, and why a cold cache took down the database (missing singleflight/stampede protection).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Root-Cause Analysis Quiz](/practice/quizzes/obs-root-cause-analysis/).
+
+<details>
+<summary><strong>1. What is the difference between the RED method and the USE method?</strong></summary>
+
+**RED** (Rate, Errors, Duration) measures request-scoped service health from the user's perspective; **USE** (Utilization, Saturation, Errors) measures resource-scoped infrastructure bottlenecks like CPU, memory, and connection pools.
+</details>
+
+<details>
+<summary><strong>2. Why does a high $p_{99} / p_{50}$ ratio (> 10x) point to queueing, GC, or lock contention?</strong></summary>
+
+If $p_{50}$ stays flat while $p_{99}$ spikes, most requests are fast and only a subset hits a cliff (pool wait, lock contention, stop-the-world GC, or retry timeout), rather than uniform CPU slowdown.
+</details>
+
+<details>
+<summary><strong>3. How many steps does `git bisect` take to isolate a breaking commit among 1,000 commits?</strong></summary>
+
+$\lceil \log_2(1000) \rceil = 10$ steps, compared to ~500 steps with linear inspection.
+</details>
+
+<details>
+<summary><strong>4. What should you do before restarting a wedged pod that is returning 504s?</strong></summary>
+
+Cordon/drain one wedged pod out of the load balancer and capture a `pprof`/thread dump, heap profile, and failing `trace_id`s in 15–30 seconds before restarting the fleet.
+</details>
+
+<details>
+<summary><strong>5. Why is "single root cause" often misleading in distributed systems?</strong></summary>
+
+Outages usually require multiple contributing factors aligning simultaneously (e.g., traffic spike + missing timeout + unindexed query). A causal tree fixes all layers rather than just the immediate trigger.
+</details>
+
+<details>
+<summary><strong>6. What is the 15-minute timebox rule during an active outage?</strong></summary>
+
+If you cannot explain and fix the failure within 10–15 minutes and a recent deploy or flag changed, execute a safe rollback immediately to stop burning error budget.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    ROOT-CAUSE ANALYSIS — MASTER CHEAT SHEET                                             |
-+---------------------------------------------------------------------------------------------------------+
-| 1. ORDER OF OPERATIONS: Scope (RED) -> Mitigate First (Rollback/Failover) -> Preserve Evidence -> 5 Whys|
-+---------------------------------------------------------------------------------------------------------+
-| 2. RED vs USE: RED = Rate, Errors, Duration (services). USE = Utilization, Saturation, Errors (infra).  |
-|    Low CPU + High Latency = blocked on Queue / Lock / Pool / Downstream I/O!                            |
-+---------------------------------------------------------------------------------------------------------+
-| 3. BISECT: Compare failing vs healthy dimensions (AZ, version, tenant). git bisect = O(log2 N) steps.   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. 5 WHYS: Never stop at "human error." Ask why the system lacked validation, timeouts, or guardrails.  |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Root-Cause Analysis — Master Cheat Sheet
+> ### 1. Triage Order of Operations
+> 1. **Scope (RED):** Which endpoint, AZ, version, or tenant is failing?
+> 2. **Mitigate First:** Rollback recent deploy/flag, drain degraded AZ, or shed load (15-min timebox).
+> 3. **Preserve Evidence:** Capture `pprof`, thread dump, and failing `trace_id`s before restarting pods.
+> 4. **5 Whys / Causal Tree:** Uncover systemic, architectural, and tooling gaps—never blame people.
+>
+> ### 2. RED vs. USE & Diagnostic Clues
+> - **RED:** Rate, Errors, Duration (for request-driven services).
+> - **USE:** Utilization, Saturation, Errors (for CPU, memory, disk, DB pools).
+> - **Low CPU + High Latency:** Threads are blocked on a queue, lock, DB pool, or downstream RPC.
+> - **Bisect Speed:** `git bisect` / trace midpoint search finds the culprit in $O(\log_2 N)$ steps.
+>
+> ### 3. RCA Checklist
+> - [ ] Overlay deploy, config, and feature-flag markers on latency/error graphs
+> - [ ] Group errors by AZ, pod version, and tenant to spot differential anomalies
+> - [ ] Capture diagnostic snapshot (`< 30 s`) before killing wedged containers
+> - [ ] Ensure every 5-Whys chain ends in a concrete engineering control
 
 ---
 
@@ -509,7 +596,7 @@ If both $p_{50}$ and $p_{99}$ rise together, the whole system is slower (e.g., C
 
 ## Free PDF Notes
 
-[P5-SD-N-011.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-011.pdf)
+[P5-SD-N-011.pdf](/notes/system-design/P5-SD-N-011.pdf)
 
 ---
 

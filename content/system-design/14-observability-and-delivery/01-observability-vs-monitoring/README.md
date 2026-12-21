@@ -1,12 +1,31 @@
 # Observability vs Monitoring: Logs, Metrics, Traces & Cardinality
 
-> **Prerequisites:** [Lesson 20: Software Supply Chain Security](../../13-security/20-software-supply-chain-security/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and platform engineers designing telemetry pipelines, and candidates asked "how do you debug a slow microservice when all dashboards are green?"  
-> **Free PDF Notes:** [Download P5-SD-N-001.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-001.pdf)
+<!-- hero: hld -->
+**Track 14: Observability & Delivery · Lesson 1 of 18** · Prerequisites: [Lesson 20: Software Supply Chain Security](../../13-security/20-software-supply-chain-security/README.md)
 
-> [!NOTE]
-> **In one line:** **Monitoring** answers *known* failure modes ("is CPU > 80% or 5xx > 1%?") using pre-aggregated thresholds; **Observability** is the property of a system that lets you ask arbitrary, *unknown* questions about its internal state ("why are p99 latencies 4x higher only for EU tenants on shard-07 after deploy v42?") from external telemetry—**logs, metrics, and traces**—without shipping new code.
+> [!sixty]
+> 1. **Monitoring checks knowns; observability explains unknowns.** Monitoring alerts on pre-defined thresholds (`5xx > 1%`), while observability lets you slice live telemetry by `region`, `tenant_tier`, and `build_sha` without shipping new code.
+> 2. **Each signal answers a different question.** Metrics detect *that* something is wrong at $O(1)$ cost, traces pinpoint *which* hop is slow, and structured logs explain *why* a specific execution failed.
+> 3. **Cardinality is the #1 TSDB killer.** Metric series count grows as the Cartesian product $C = \prod d_i$; putting `user_id` or raw URLs in metric labels causes TSDB OOM crashes.
+> 4. **Exemplars bridge metrics and traces without label bloat.** Attaching a `trace_id` exemplar to a histogram bucket lets you jump from a p99 spike directly to a slow trace waterfall.
+> 5. **Telemetry must never take down production.** Emit logs/spans asynchronously via a local agent or Collector with bounded ring buffers and non-blocking drop policies.
+
+> [!TIP]
+> **Free PDF Notes:** [Download P5-SD-N-001.pdf](/notes/system-design/P5-SD-N-001.pdf)
+
+## Roadmap
+
+Modern distributed systems fail in ways no static dashboard anticipates—a slow downstream lock, a tenant-specific bug, or a silent retry storm.
+
+After this lecture you will be able to:
+- Distinguish **monitoring** (known failure thresholds) from **observability** (arbitrary high-dimensional investigation).
+- Route telemetry to the right pillar (**metrics**, **traces**, or **logs**) based on cost, retention, and cardinality.
+- Calculate metric cardinality $C = \prod d_i$ and estimate TSDB head-block RAM before shipping a new label.
+- Connect histogram p99 spikes to slow traces and structured logs using **Exemplars** and `trace_id`.
+- Protect application availability with asynchronous, bounded-queue telemetry export.
+
+> [!key]
+> **Monitoring** answers *known* failure modes ("is CPU > 80% or 5xx > 1%?") using pre-aggregated thresholds; **Observability** lets you ask arbitrary, *unknown* questions about internal state ("why is p99 4x higher for EU enterprise tenants on shard-07?") using correlated **logs, metrics, and traces** without redeploying.
 
 > [!TIP]
 > **The Golden Rule:** Use **metrics** to detect that something is wrong (cheap, constant-space, alertable), **traces** to pinpoint *which* service or hop is slow, and **structured logs** (correlated by `trace_id`) to explain *why* it failed. Never put unbounded high-cardinality IDs (`user_id`, `request_id`) into metric labels.
@@ -57,8 +76,14 @@ The three pillars are not interchangeable; they sit at opposite points on the **
 | **Storage Cost / Req** | $O(1)$ per active series, independent of QPS | $O(\text{sample\_rate} \times \text{spans\_per\_req})$ | $O(\text{QPS} \times \text{events\_per\_req} \times \text{bytes})$ |
 | **Retention** | Months to years (downsampled) | Days to weeks | Days to months (hot/cold tiers) |
 
+> [!model]
+> **The Funnel Mental Model:** Start broad and cheap with **Metrics** (alert on p99 or 5xx burn), narrow down to the offending service/SQL query with **Traces** (via an Exemplar `trace_id`), and inspect exact error payloads in **Structured Logs** filtered by that same `trace_id`.
+
 > [!WARNING]
 > **The #1 Observability Trap: High-Cardinality Metric Labels.** Adding `user_id` or `request_id` as a Prometheus/Datadog metric label explodes the number of active time series from hundreds to millions. Every unique label combination creates a new time series in memory, indexes, and WAL—crashing your TSDB and spiking your observability bill by 100x. Put `user_id` in **traces** and **logs**, never in **metric labels**.
+
+> [!pitfall]
+> **Logging Raw URLs or Unnormalized Routes:** Emitting `route="/users/982341/orders"` instead of `route="/users/:id/orders"` turns a 25-route API into millions of distinct time series—the exact same cardinality bomb as putting `user_id` in a label.
 
 ---
 
@@ -534,26 +559,85 @@ Pulling gives Prometheus natural backpressure, health detection (`up` metric), a
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you explain the difference between monitoring and observability in a senior interview?**  
+> Monitoring checks *known* failure modes with static thresholds and pre-built dashboards (`5xx > 1%`). Observability is a system property that lets engineers debug *unknown unknowns*—slicing live traffic by arbitrary dimensions like `tenant_tier`, `region`, and `git_sha` across metrics, traces, and logs without deploying new code.
+
+> [!interview]
+> **Why shouldn't you put `user_id` or `request_id` in Prometheus metric labels?**  
+> Metric cardinality is the Cartesian product of all label domains ($C = \prod d_i$). Every unique combination allocates a new time series in the TSDB head block (~4–8 KB RAM) and index. Adding `user_id` creates millions of series, causing TSDB OOM crashes. Put high-cardinality IDs in trace span attributes and structured logs instead.
+
+> [!interview]
+> **How do you jump from a p99 latency spike on a metric dashboard to the exact failing request without high-cardinality labels?**  
+> Use **Exemplars**: attach a sampled `trace_id` and `span_id` to histogram buckets on the metric scrape. Clicking an exemplar point on a Grafana p99 panel opens the exact slow trace waterfall, from which you pivot by `trace_id` to structured logs.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Observability vs Monitoring Quiz](/practice/quizzes/obs-observability-vs-monitoring/).
+
+<details>
+<summary><strong>1. Which telemetry pillar has O(1) storage cost per active series independent of QPS?</strong></summary>
+
+**Metrics** — counters, gauges, and histogram buckets are pre-aggregated in process memory and scraped at fixed intervals, so doubling QPS does not double series count.
+</details>
+
+<details>
+<summary><strong>2. What is the worst-case cardinality of a metric with 4 methods, 5 statuses, 20 routes, and 50 pods?</strong></summary>
+
+`4 × 5 × 20 × 50 = 20,000` active time series (multiplied further by `B + 3` if the metric is a histogram).
+</details>
+
+<details>
+<summary><strong>3. Why is deriving all metrics from raw logs problematic during a major outage?</strong></summary>
+
+At high RPS, shipping and indexing raw logs costs 10–50x more than in-memory metric aggregation, and log pipelines lag or drop under retry storms—delaying the very alerts you need most.
+</details>
+
+<details>
+<summary><strong>4. What immediate mitigation stops a Prometheus OOM caused by a newly deployed high-cardinality label?</strong></summary>
+
+Add a `metric_relabel_configs` rule to drop the offending label (or metric) and enforce `sample_limit` per scrape target while the application code is fixed.
+</details>
+
+<details>
+<summary><strong>5. How do you preserve trace context across an asynchronous Kafka message?</strong></summary>
+
+Inject the W3C `traceparent` header into the Kafka message headers at produce time and extract it in the consumer to create a child span or `FollowsFrom` span link.
+</details>
+
+<details>
+<summary><strong>6. Why must telemetry SDKs and agents export asynchronously with bounded queues?</strong></summary>
+
+If the observability backend stalls, synchronous or unbounded exports exhaust application threads or heap memory, turning a telemetry outage into a production traffic outage.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    OBSERVABILITY VS MONITORING — MASTER CHEAT SHEET                                     |
-+---------------------------------------------------------------------------------------------------------+
-| 1. MONITORING = known unknowns (thresholds, alerts). OBSERVABILITY = unknown unknowns (slice/dice).     |
-+---------------------------------------------------------------------------------------------------------+
-| 2. THREE PILLARS:                                                                                       |
-|    - Metrics: O(1) cost, low cardinality (<10k series/metric) -> Detect & Alert.                        |
-|    - Traces:  DAG of spans, sampled (tail-sample errors/slow) -> Localize slow hop.                     |
-|    - Logs:    Structured JSON + trace_id, high cardinality    -> Explain exact root cause.              |
-+---------------------------------------------------------------------------------------------------------+
-| 3. CARDINALITY MATH: C = prod(d_i). 1M series ~= 4-8 GB TSDB RAM. Never put user_id/raw URL in labels!  |
-+---------------------------------------------------------------------------------------------------------+
-| 4. CORRELATION: Metrics -> Exemplar (trace_id) -> Trace waterfall -> JSON Logs (trace_id).              |
-+---------------------------------------------------------------------------------------------------------+
-| 5. SAFETY: Async non-blocking export, bounded queues, sample_limit, route templates (/users/:id).       |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Observability vs Monitoring — Master Cheat Sheet
+> ### 1. Core Distinction
+> - **Monitoring:** Known unknowns — pre-defined thresholds, alerts, and static dashboards (`5xx > 1%`).
+> - **Observability:** Unknown unknowns — slice and correlate high-dimensional telemetry without redeploying.
+>
+> ### 2. The Three Pillars
+> - **Metrics:** $O(1)$ cost per series, low cardinality (`< 10k` series/metric) — *detect & alert*.
+> - **Traces:** DAG of spans, tail-sampled for errors/slowness — *localize the slow hop*.
+> - **Logs:** Structured JSON + `trace_id`, high cardinality — *explain exact root cause*.
+>
+> ### 3. Cardinality Math & Correlation
+> - **Cartesian bound:** $C = \prod d_i$ (1M active series $\approx 4\text{–}8\text{ GB}$ TSDB head RAM).
+> - **Workflow:** Metrics $\to$ Exemplar (`trace_id`) $\to$ Trace waterfall $\to$ Structured JSON Logs (`trace_id`).
+>
+> ### 4. Production Safety Checklist
+> - [ ] Normalize route labels (`/users/:id`, never raw IDs)
+> - [ ] Keep `user_id` and `request_id` in traces/logs, never in metric labels
+> - [ ] Enforce `sample_limit` and `metric_relabel_configs` at scrape time
+> - [ ] Export telemetry asynchronously with bounded ring buffers
 
 ---
 
@@ -568,7 +652,7 @@ Pulling gives Prometheus natural backpressure, health detection (`up` metric), a
 
 ## Free PDF Notes
 
-[P5-SD-N-001.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-001.pdf)
+[P5-SD-N-001.pdf](/notes/system-design/P5-SD-N-001.pdf)
 
 ---
 

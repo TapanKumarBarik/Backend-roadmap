@@ -1,12 +1,31 @@
 # Structured Logging: JSON Logs, Levels, Context & What Never to Log
 
-> **Prerequisites:** [Lesson 01: Observability vs Monitoring: Logs, Metrics, Traces & Cardinality](../01-observability-vs-monitoring/README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Backend engineers designing production logging pipelines, and candidates asked "how do you make logs searchable at 50,000 events/sec without leaking PII or blowing up disk?"  
-> **Free PDF Notes:** [Download P5-SD-N-002.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-002.pdf)
+<!-- hero: hld -->
+**Track 14: Observability & Delivery · Lesson 2 of 18** · Prerequisites: [Lesson 01: Observability vs Monitoring: Logs, Metrics, Traces & Cardinality](../01-observability-vs-monitoring/README.md)
 
-> [!NOTE]
-> **In one line:** **Structured logging** emits machine-parseable key-value records (typically single-line JSON) with consistent schema, correlation IDs (`trace_id`, `request_id`), and strict PII redaction—turning `grep` guesswork into fast indexed queries while bounding storage and compliance risk.
+> [!sixty]
+> 1. **Emit single-line JSON, never prose.** Unstructured text and multi-line stack traces break regex parsers when pods interleave on `stdout`; atomic JSON keeps every field (`ts`, `level`, `trace_id`, `err`) directly queryable.
+> 2. **One canonical wide event beats 12 chatty `INFO` lines.** Accumulating request context and emitting a single summary event at completion cuts daily log volume by 5–10x while making multi-dimensional filtering trivial.
+> 3. **Never write logs over the network from request threads.** Synchronous HTTP log appenders stall worker pools when the log store slows down; write to `stdout` and let an out-of-process agent (`Fluent Bit` / `Vector`) ship asynchronously.
+> 4. **Enforce strict PII and secret redaction.** Passwords, JWTs, `Authorization` headers, cookies, PAN/CVV, and SSNs must be scrubbed before serialization and again at the collector.
+> 5. **Bind `trace_id` automatically via request context.** Propagate correlation context through `context.Context`, `AsyncLocalStorage`, or MDC so every log line joins cleanly to its distributed trace.
+
+> [!TIP]
+> **Free PDF Notes:** [Download P5-SD-N-002.pdf](/notes/system-design/P5-SD-N-002.pdf)
+
+## Roadmap
+
+Plaintext `printf` debugging collapses under containerized microservices, where thousands of pods interleave logs and compliance rules forbid leaking credentials.
+
+After this lecture you will be able to:
+- Design a structured JSON log schema with consistent keys, UTC ISO-8601 timestamps, and `trace_id` correlation.
+- Replace chatty per-step logging with **canonical log lines (wide events)** to cut storage and indexing costs by 5–10x.
+- Decouple application request threads from log shipping using `stdout` and non-blocking DaemonSet agents (`Fluent Bit` / `Vector`).
+- Enforce PII/secret redaction and prevent JSON schema drift or log-injection attacks.
+- Budget daily log volume ($V_{\text{day}} = Q \times L \times S \times 86{,}400$) and retention storage.
+
+> [!key]
+> **Structured logging** emits machine-parseable, single-line JSON records with consistent schemas, automatic `trace_id` correlation, and strict PII redaction—turning fragile `grep` guesswork into fast indexed queries while bounding storage and compliance risk.
 
 > [!TIP]
 > **The Golden Rule:** Log **events, not prose**, once per significant boundary (or as a single canonical **wide event** per request), always include `trace_id`, and **never** log secrets, tokens, or unredacted PII.
@@ -56,8 +75,14 @@ flowchart TD
 | **Schema Drift** | Silent formatting inconsistencies | Enforced keys (`ts`, `level`, `service`, `trace_id`) |
 | **Byte Overhead** | Smaller per line (~120 B) | Larger per line (~400–700 B), but far fewer lines needed |
 
+> [!model]
+> **The Wide-Event Mental Model:** Think of a request's structured log as a single database row written at the end of the HTTP handler (`route`, `status`, `duration_ms`, `user_id`, `db_ms`, `trace_id`, `err`), rather than 10 scattered sentences narrating what the code did.
+
 > [!WARNING]
 > **Never write logs directly over the network from application request threads.** If Elasticsearch or a SaaS log endpoint stalls, synchronous HTTP log appenders will exhaust your thread pool and take down production. Always write single-line JSON to `stdout` (or a local ring buffer) and let an out-of-process daemon (`Fluent Bit`, `Vector`, `OTel Collector`) tail, buffer, and ship asynchronously.
+
+> [!pitfall]
+> **Pretty-Printed JSON and Dynamic Keys:** Enabling `JSON.stringify(obj, null, 2)` in production splits one event across 15 lines, breaking log shippers. Similarly, using dynamic values as JSON keys (e.g., `{"usr_88412": "ok"}`) causes OpenSearch/Elasticsearch mapping explosions.
 
 ---
 
@@ -514,23 +539,80 @@ Make the sampling decision at the *end* of the request (tail-based log decision 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is a canonical log line (wide event), and why does it beat traditional per-step logging?**  
+> Instead of emitting 10–15 `INFO` lines per request (`"started"`, `"loaded user"`, `"queried db"`, `"finished"`), a service accumulates key-value context on the request scope and emits one rich JSON event when the request completes. It reduces log volume by 5–10x and makes multi-field queries (`status >= 500 AND db_ms > 200`) trivial.
+
+> [!interview]
+> **Why should backend services log to `stdout` instead of pushing directly to Elasticsearch or Datadog?**  
+> Direct network logging couples request-thread latency and availability to the log backend. If the log store stalls, thread pools block and production goes down. Writing single-line JSON to `stdout` lets a local node agent (`Fluent Bit` or `Vector`) tail, buffer, and ship asynchronously.
+
+> [!interview]
+> **How do you prevent PII and credentials from leaking into production logs?**  
+> Use allow-listed DTO serialization (never log raw request headers/bodies), wrap sensitive types (`SecretString` / custom `String()` redactors), strip `Authorization`/`Cookie`/PAN/SSN fields in logger middleware, and add regex/field scrubbers in the Collector as defense-in-depth.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Structured Logging Quiz](/practice/quizzes/obs-structured-logging/).
+
+<details>
+<summary><strong>1. Why is multi-line pretty-printed JSON unsafe for containerized stdout logging?</strong></summary>
+
+Node log agents read `stdout` line-by-line; a pretty-printed JSON object gets split into separate unparseable lines and interleaved with logs from other requests.
+</details>
+
+<details>
+<summary><strong>2. What happens to Elasticsearch/OpenSearch if you use dynamic user IDs or UUIDs as JSON field names?</strong></summary>
+
+It causes an **index mapping explosion** as the cluster tries to create thousands of new field schemas, exhausting cluster-state memory and destabilizing nodes.
+</details>
+
+<details>
+<summary><strong>3. Which log level should be disabled in production by default, and why?</strong></summary>
+
+`DEBUG` — leaving `DEBUG` enabled across a high-RPS fleet multiplies log volume and storage bills by 5–20x and often exposes verbose internal payloads.
+</details>
+
+<details>
+<summary><strong>4. How do you compute daily raw log volume before compression?</strong></summary>
+
+$V_{\text{day}} = Q \times L \times S \times 86{,}400$, where $Q$ is requests/sec, $L$ is log lines per request, and $S$ is average bytes per event.
+</details>
+
+<details>
+<summary><strong>5. How should a Go, Python, or Node.js service attach `trace_id` to every log without passing it manually to every helper?</strong></summary>
+
+Store the logger or trace context in request-scoped storage (`context.Context` in Go, `contextvars` in Python, `AsyncLocalStorage` in Node.js, MDC in Java).
+</details>
+
+<details>
+<summary><strong>6. What is log injection (CWE-117), and how does structured JSON logging prevent it?</strong></summary>
+
+Log injection occurs when untrusted user input containing `\n` or `\r` forges fake plaintext log entries; JSON encoders escape newlines and control characters inside string values.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    STRUCTURED LOGGING — MASTER CHEAT SHEET                                              |
-+---------------------------------------------------------------------------------------------------------+
-| 1. FORMAT: Single-line JSON on stdout. Always include: ts (UTC), level, service, event, trace_id.       |
-+---------------------------------------------------------------------------------------------------------+
-| 2. WIDE EVENTS: Emit 1 rich canonical JSON event per request instead of 10 fragmented INFO lines (10x<).  |
-+---------------------------------------------------------------------------------------------------------+
-| 3. NEVER LOG: Passwords, JWTs, Authorization headers, cookies, PAN/CVV, SSNs, or dynamic JSON keys.     |
-+---------------------------------------------------------------------------------------------------------+
-| 4. PIPELINE: App -> stdout (non-blocking) -> Fluent Bit/Vector (buffer + redact) -> Loki/OpenSearch.    |
-+---------------------------------------------------------------------------------------------------------+
-| 5. LEVELS: ERROR (unexpected 5xx/failure) | WARN (degraded/recovered) | INFO (lifecycle) | DEBUG (off). |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Structured Logging — Master Cheat Sheet
+> ### 1. Format & Schema
+> - **Single-line JSON on `stdout`:** Always include `ts` (UTC ISO-8601), `level`, `service`, `event`, and `trace_id`.
+> - **Wide Events:** Emit 1 rich canonical JSON event per request instead of 10 fragmented `INFO` lines (5–10x smaller).
+>
+> ### 2. Levels & Volume Math
+> - **Levels:** `ERROR` (unexpected 5xx/failure) · `WARN` (degraded/recovered) · `INFO` (sampled lifecycle) · `DEBUG` (off in prod).
+> - **Volume:** $V_{\text{day}} = Q \times L \times S \times 86{,}400$; storage $= (V_{\text{day}} / r_c) \times R \times D$.
+>
+> ### 3. Pipeline & Redaction Checklist
+> - [ ] Write to `stdout` non-blocking; ship via `Fluent Bit` / `Vector` DaemonSet
+> - [ ] Never log passwords, JWTs, `Authorization` headers, cookies, PAN/CVV, or SSNs
+> - [ ] Never use dynamic IDs as JSON keys (prevents mapping explosions)
+> - [ ] Bind `trace_id` automatically via `context.Context` / `AsyncLocalStorage` / `contextvars`
 
 ---
 
@@ -545,7 +627,7 @@ Make the sampling decision at the *end* of the request (tail-based log decision 
 
 ## Free PDF Notes
 
-[P5-SD-N-002.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-002.pdf)
+[P5-SD-N-002.pdf](/notes/system-design/P5-SD-N-002.pdf)
 
 ---
 

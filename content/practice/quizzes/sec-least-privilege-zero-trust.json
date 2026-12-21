@@ -1,0 +1,213 @@
+{
+  "title": "Least Privilege & Zero Trust: IAM, Segmentation & JIT",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/13-security/15-least-privilege-zero-trust/README.md",
+  "description": "Implementing Zero Trust and Least Privilege: micro-segmentation, mTLS + L7 AuthorizationPolicies, SPIFFE/IRSA Workload Identity, JIT elevation, and break-glass access.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What core assumption differentiates Zero Trust from traditional castle-and-moat network security?",
+      "options": [
+        { "id": "a", "text": "Network location grants zero implicit trust; every request is authenticated, authorized, and encrypted" },
+        { "id": "b", "text": "Traffic inside a VPC or behind a VPN is inherently trusted" },
+        { "id": "c", "text": "Zero Trust disables encryption between internal microservices for lower latency" },
+        { "id": "d", "text": "Zero Trust only applies to public-facing load balancers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Zero Trust assumes the internal network may already be compromised and enforces identity + policy on every hop."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is enabling strict mTLS in a service mesh NOT sufficient on its own for Zero Trust?",
+      "options": [
+        { "id": "a", "text": "mTLS proves workload identity (AuthN), but without L7 AuthorizationPolicies any pod can still call any endpoint (AuthZ)" },
+        { "id": "b", "text": "mTLS does not encrypt traffic in transit" },
+        { "id": "c", "text": "mTLS only works for browser-to-CDN traffic" },
+        { "id": "d", "text": "mTLS disables Kubernetes NetworkPolicies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pair mTLS (AuthN) with L7 `AuthorizationPolicy` (AuthZ) and L3/L4 `NetworkPolicy` (default-deny) to block lateral movement."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do microservices authenticate to AWS S3 or GCP APIs without storing static API keys?",
+      "options": [
+        { "id": "a", "text": "Use Workload Identity (AWS IRSA / GCP Workload Identity / SPIFFE) exchanging short-lived projected OIDC tokens for 15–60 min STS creds" },
+        { "id": "b", "text": "Commit encrypted `.env` files to Git" },
+        { "id": "c", "text": "Pass static IAM keys via container environment variables rotated every 90 days" },
+        { "id": "d", "text": "Make S3 buckets public within the VPC" }
+      ],
+      "answer": ["a"],
+      "explanation": "Workload Identity eliminates long-lived static secrets and automatically rotates short-lived credentials."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Using $\\text{Exposure} \\propto B \\times T_{\\text{exp}}$, how much does scoping from 500 resources / 90 days (2,160h) to 2 resources / 30 min (0.5h) reduce exposure?",
+      "options": [
+        { "id": "a", "text": "By 1,080,000x (from 1,080,000 to 1 resource-hour)" },
+        { "id": "b", "text": "By 250x" },
+        { "id": "c", "text": "By 90x" },
+        { "id": "d", "text": "By 1,000x" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shrinking both Blast Radius ($500 \\to 2$) and Exposure Window ($2{,}160\\text{h} \\to 0.5\\text{h}$) compounds multiplicatively."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How should human engineers access production during an incident under Zero Trust?",
+      "options": [
+        { "id": "a", "text": "Zero standing prod access; request Just-in-Time (JIT) elevation with a ticket ID, MFA, 15–60 min TTL, and full audit logging" },
+        { "id": "b", "text": "Give all senior engineers permanent `AdministratorAccess` over SSH" },
+        { "id": "c", "text": "Share one root Bastion SSH key in Slack" },
+        { "id": "d", "text": "Disable audit logging during SEV-1 incidents" }
+      ],
+      "answer": ["a"],
+      "explanation": "JIT elevation ensures credentials expire automatically after the incident and every command/query is tied to an approved ticket."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Your JIT access broker relies on Okta SSO, and Okta suffers an outage during a SEV-1. How do engineers access prod?",
+      "options": [
+        { "id": "a", "text": "Pre-provisioned out-of-band break-glass accounts protected by physical FIDO2 keys that page security on use" },
+        { "id": "b", "text": "Wait until Okta recovers before mitigating the SEV-1" },
+        { "id": "c", "text": "Keep a permanent backdoor admin user with a static password in code" },
+        { "id": "d", "text": "Disable authentication on the Kubernetes API server" }
+      ],
+      "answer": ["a"],
+      "explanation": "Break-glass accounts bypass SSO safely via hardware keys and trigger immediate high-severity security alerts."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What goes wrong if an internal service trusts an unauthenticated `X-User-ID: admin` header?",
+      "options": [
+        { "id": "a", "text": "Any compromised pod in the cluster can spoof `X-User-ID: admin` and escalate privileges" },
+        { "id": "b", "text": "HTTP/2 strips headers starting with `X-`" },
+        { "id": "c", "text": "mTLS automatically blocks all `X-User-ID` headers" },
+        { "id": "d", "text": "Postgres rejects UUIDs passed in headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Internal services must verify both caller identity (mTLS/SPIFFE) and a cryptographically signed end-user token/JWT from the gateway."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you prevent developers from deploying wildcard IAM policies (`*:*`)?",
+      "options": [
+        { "id": "a", "text": "CI Policy-as-Code (OPA/Checkov) + AWS SCPs/Permission Boundaries + quarterly IAM Access Analyzer pruning" },
+        { "id": "b", "text": "Ask developers politely in a wiki page" },
+        { "id": "c", "text": "Use `*:*` in staging and manually edit production in the AWS console" },
+        { "id": "d", "text": "Disable Terraform plan checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Automated CI checks plus organization-level SCPs/Permission Boundaries provide hard, non-bypassable guardrails."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the safe way to roll out strict Kubernetes `NetworkPolicy` or mesh `AuthorizationPolicy` in an existing cluster?",
+      "options": [
+        { "id": "a", "text": "Deploy in `Log-Only` / audit mode first to verify legitimate traffic flows before switching to `Enforce`" },
+        { "id": "b", "text": "Apply `default-deny` in `Enforce` mode directly during peak traffic" },
+        { "id": "c", "text": "Disable kubelet health probes" },
+        { "id": "d", "text": "Allow `0.0.0.0/0` ingress on all pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Log-Only` mode surfaces undocumented dependencies and health-check paths without causing an outage."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does persistent mTLS affect per-request latency in an HTTP/2 or gRPC service mesh?",
+      "options": [
+        { "id": "a", "text": "Initial handshakes take ~1–2 ms, but connection pooling + session resumption amortize cost to `< 0.2 ms` per request" },
+        { "id": "b", "text": "Every RPC incurs a full 50 ms RSA handshake" },
+        { "id": "c", "text": "mTLS triples payload size" },
+        { "id": "d", "text": "OPA policy evaluation takes ~100 ms per request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Long-lived multiplexed HTTP/2/gRPC connections amortize TLS handshakes, and local Envoy/OPA RBAC runs in microseconds."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Rotating static IAM access keys every 90 days provides equivalent security to 1-hour Workload Identity STS credentials.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "90-day static keys leave a 2,160-hour window of compromise and carry rotation outage risk; ephemeral STS/SPIFFE tokens expire in 15–60 minutes."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "A corporate VPN alone satisfies the NIST 800-207 definition of Zero Trust Architecture.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "VPNs are perimeter-based castle-and-moat controls; Zero Trust requires continuous per-request verification independent of network location."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does a SPIFFE ID (e.g., `spiffe://prod/ns/payments/sa/checkout`) represent?",
+      "options": [
+        { "id": "a", "text": "A short-lived, cryptographically attested workload identity bound to a specific namespace and service account" },
+        { "id": "b", "text": "A static PostgreSQL password" },
+        { "id": "c", "text": "An AWS S3 bucket policy" },
+        { "id": "d", "text": "A public DNS TXT record" }
+      ],
+      "answer": ["a"],
+      "explanation": "SPIFFE/SPIRE attests workloads and issues short-lived X.509 SVIDs rotated automatically (typically hourly)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "With 4 independent defense layers having bypass probabilities 0.1, 0.05, 0.05, and 0.05, what is the combined breach probability?",
+      "options": [
+        { "id": "a", "text": "1.25 × 10^-5" },
+        { "id": "b", "text": "0.25" },
+        { "id": "c", "text": "0.10" },
+        { "id": "d", "text": "0.05" }
+      ],
+      "answer": ["a"],
+      "explanation": "$0.1 \\times 0.05 \\times 0.05 \\times 0.05 = 1.25 \\times 10^{-5}$."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which IAM policy best follows Least Privilege for a billing service that only writes PDFs to one bucket?",
+      "options": [
+        { "id": "a", "text": "`s3:PutObject` scoped to `arn:aws:s3:::prod-invoices/*`" },
+        { "id": "b", "text": "`s3:*` on `*`" },
+        { "id": "c", "text": "`AdministratorAccess` with a 90-day reminder" },
+        { "id": "d", "text": "`s3:GetObject` and `s3:DeleteBucket` on all buckets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Least Privilege restricts both the exact action (`s3:PutObject`) and the exact resource ARN (`prod-invoices/*`)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What role does Kubernetes `NetworkPolicy` play alongside service mesh L7 `AuthorizationPolicy`?",
+      "options": [
+        { "id": "a", "text": "L3/L4 packet-level micro-segmentation (blocking unwanted pod-to-DB/pod-to-pod TCP flows even if a sidecar is bypassed)" },
+        { "id": "b", "text": "Signing JWTs for end users" },
+        { "id": "c", "text": "Hashing user passwords with Argon2id" },
+        { "id": "d", "text": "Managing DNS TTLs at Cloudflare" }
+      ],
+      "answer": ["a"],
+      "explanation": "L3/L4 `NetworkPolicy` enforces default-deny at the CNI/kernel layer, complementing L7 mesh policies."
+    }
+  ]
+}

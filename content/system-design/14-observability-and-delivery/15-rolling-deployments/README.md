@@ -1,12 +1,31 @@
 # Rolling Deployments: maxSurge, maxUnavailable & Version Skew
 
-> **Prerequisites:** [Lesson 14: CI/CD Pipelines](../14-ci-cd-pipelines/README.md).  
-> **Estimated Reading Time:** 23–27 minutes  
-> **Target Audience:** Backend and Kubernetes engineers tuning zero-downtime rollouts, graceful shutdowns, and multi-version compatibility.  
-> **Free PDF Notes:** [Download P5-SD-N-015.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-015.pdf)
+<!-- hero: hld -->
+**Track 14: Observability & Delivery · Lesson 15 of 18** · Prerequisites: [Lesson 14: CI/CD Pipelines](../14-ci-cd-pipelines/README.md)
 
-> [!NOTE]
-> **In one line:** A rolling deployment gradually replaces old instances (`v1`) with new instances (`v2`) using **`maxSurge`** and **`maxUnavailable`** budgets so capacity stays healthy—meaning `v1` and `v2` **must coexist safely** (zero-downtime drain + backward-compatible APIs/schemas).
+> [!sixty]
+> 1. **Protect capacity with `maxUnavailable: 0` and `maxSurge: 25%`.** Kubernetes spins up `v2` and waits for `/ready` before terminating `v1`—just ensure VPC IPs and DB `max_connections` can absorb the +25% surge.
+> 2. **Eliminate deploy `502`s with `preStop` + `SIGTERM` drain.** Endpoint removal from kube-proxy/ALB takes 2–15 seconds asynchronously; sleep 10s in `preStop`, then drain in-flight requests before exiting.
+> 3. **Design for version skew—`v1` and `v2` share everything.** Both versions read/write the same DB, Redis cache, and queues simultaneously, so schemas and cache keys (`user:v2:{id}`) must be backward-compatible.
+> 4. **Use `minReadySeconds` to catch fast crash-loops.** Holding batch progression for 15–30 seconds stops a bad `v2` that passes `/ready` and crashes 10 seconds later.
+> 5. **Remember rolling rollbacks aren't instant.** Reverting a 4-minute rolling deploy takes another ~4 minutes; if you need < 5-second rollback, use Blue-Green or Canary.
+
+> [!TIP]
+> **Free PDF Notes:** [Download P5-SD-N-015.pdf](/notes/system-design/P5-SD-N-015.pdf)
+
+## Roadmap
+
+Rolling deployments save you from maintaining 2x permanent infrastructure, but require strict pod lifecycle hygiene and multi-version compatibility.
+
+After this lecture you will be able to:
+- Tune `maxSurge`, `maxUnavailable`, and `minReadySeconds` to preserve 100% capacity during rollouts.
+- Calculate rollout duration $T_{\text{rollout}}$ and peak surge capacity ($R + S$).
+- Implement zero-downtime `preStop` + `SIGTERM` graceful shutdown to eliminate `502` errors.
+- Prevent version-skew outages across shared databases, Redis caches, and message queues.
+- Identify when rolling deployments are unsafe and Blue-Green or Canary is required.
+
+> [!key]
+> A rolling deployment gradually replaces old instances (`v1`) with new instances (`v2`) using **`maxSurge`** and **`maxUnavailable`** budgets so capacity stays healthy—meaning `v1` and `v2` **must coexist safely** (zero-downtime drain + backward-compatible APIs/schemas).
 
 > [!TIP]
 > **The Golden Rule:** A rolling update is only zero-downtime if **three things** hold simultaneously: (1) `readinessProbe` blocks traffic until `v2` is warm, (2) `preStop` + `SIGTERM` drain in-flight requests before killing `v1`, and (3) `v1` and `v2` can read/write the same DB, cache, and queues without breaking each other (**version skew**).
@@ -53,6 +72,9 @@ During the rollout, `v1` and `v2` both read and write to the **exact same databa
 | `maxSurge=0, maxUnavailable=25%` | Kills `v1` first, then creates `v2` | Strict quota/IP/memory-constrained clusters |
 | `maxSurge=1, maxUnavailable=0` | Slowest, safest 1-by-1 replacement | Stateful or heavy-warmup services |
 | `maxSurge=100%, maxUnavailable=0` | Effectively a temporary Blue-Green surge | Fast rollouts when 2x headroom exists |
+
+> [!model]
+> **The Rolling Wave:** Imagine replacing 40 bridge pillars 10 at a time—you build 10 new pillars (`maxSurge=25%`), wait until they bear load (`/ready`), and only then demolish 10 old pillars (`preStop` + `SIGTERM`), while traffic crosses *both* old and new pillars simultaneously (version skew).
 
 > [!WARNING]
 > **The `SIGTERM` Race Condition:** In Kubernetes, `Endpoints` removal (updating iptables/IPVS/ALB targets) happens **asynchronously** with sending `SIGTERM` to the container. If your app exits immediately on `SIGTERM`, the load balancer will still route new requests to the dead pod for 2–10 seconds, causing `502 Bad Gateway` errors. Always add a `preStop` sleep (5–15 s) before the app stops accepting connections, then drain in-flight requests.
@@ -112,6 +134,9 @@ A 30-pod Go API saw ~150 `502 Bad Gateway` errors on every deploy.
 | **Version skew in Redis/DB** | `v2` writes new schema/key format; `v1` reads it | `v1` throws 500s mid-rollout |
 | **Rolling rollback is slow** | Bad `v2` rolls out in 4 min; rollback also takes 4 min | Longer MTTR than Blue-Green |
 | **Surge exceeds quotas** | `maxSurge=25%` hits VPC IP or DB connection limit | Rollout stalls at batch 1 |
+
+> [!pitfall]
+> **The `maxSurge` Connection Exhaustion Trap:** If 100 pods each hold 10 DB connections (`1,000` total against `max_connections = 1,100`), setting `maxSurge=25%` briefly creates 125 concurrent pods (`1,250` connections), locking out the database mid-deploy. Always budget surge capacity into DB pools and VPC IPs.
 
 ---
 
@@ -463,25 +488,81 @@ Long-lived gRPC HTTP/2 or WebSocket connections stay pinned to `v1` until `v1` d
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How can `maxSurge=25%` cause a database outage during a routine deploy?**  
+> If 100 pods each hold 10 DB connections (`1,000` total, `max_connections=1,100`), `maxSurge=25%` briefly runs 125 concurrent pods (`1,250` connections), exhausting `max_connections` on batch 1. Account for surge in DB connection budgets or use PgBouncer.
+
+> [!interview]
+> **Why did a breaking Redis JSON change take down a 50-pod rolling deploy?**  
+> During the rollout, `v2` pods wrote the new Redis format while `v1` pods were still serving traffic. The remaining `v1` pods threw exceptions reading the new format, failed `/ready`, and left 12 `v2` pods to absorb 100% of traffic and collapse. Always version cache keys (`merchant:v2:{id}`) and use tolerant readers.
+
+> [!interview]
+> **Will `minReadySeconds: 20` catch a `v2` memory leak that OOMKills pods after 5 minutes?**  
+> No—`minReadySeconds` only catches fast startup crashes within the first 20 seconds. Slow-burn regressions require **Canary deployments** with automated metric/SLO analysis over 10–30 minutes.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Rolling Deployments Quiz](/practice/quizzes/obs-rolling-deployments/).
+
+<details>
+<summary><strong>1. What do `maxUnavailable=0` and `maxSurge=25%` guarantee during a rolling update?</strong></summary>
+
+Ready pod count never drops below 100% of desired replicas, while total pods may temporarily surge up to 125% as `v2` pods warm up before `v1` pods terminate.
+</details>
+
+<details>
+<summary><strong>2. With 40 pods, `maxSurge=25%` (10 pods), `maxUnavailable=0`, $t_{\text{ready}}=25\text{ s}$, and $t_{\text{drain}}=15\text{ s}$, how long is the rollout?</strong></summary>
+
+`ceil(40 / 10) = 4` batches $\times (25 + 15)\text{ s} = 160\text{ seconds}$ (2 min 40 s).
+</details>
+
+<details>
+<summary><strong>3. Why use a `preStop` sleep (e.g., 10 seconds) in addition to handling `SIGTERM`?</strong></summary>
+
+`preStop` keeps the pod serving normally while kube-proxy/ALB asynchronously removes the pod IP (2–15 s), preventing `502`s before `SIGTERM` closes the listener.
+</details>
+
+<details>
+<summary><strong>4. How do you prevent `v1` and `v2` from breaking each other when sharing Redis?</strong></summary>
+
+Namespace cache keys by schema version (e.g., `user:v2:{id}`) and make deserializers tolerant of missing or extra fields.
+</details>
+
+<details>
+<summary><strong>5. How do long-lived WebSocket or gRPC HTTP/2 connections complicate rolling updates?</strong></summary>
+
+Closing 1,000 pinned connections simultaneously when `v1` drains triggers a reconnection storm on `v2`; mitigate with jittered `max_connection_age` and staggered drains.
+</details>
+
+<details>
+<summary><strong>6. When should you avoid Rolling Deployments and use Blue-Green instead?</strong></summary>
+
+When `v1` and `v2` cannot safely coexist (incompatible protocol or singleton lock) or when you require an instant (< 5 second) rollback.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                       ROLLING DEPLOYMENTS — MASTER CHEAT SHEET                                          |
-+---------------------------------------------------------------------------------------------------------+
-| 1. BUDGETS: maxUnavailable=0, maxSurge=25% preserves 100% capacity. Account for +25% in IP/DB quotas!   |
-+---------------------------------------------------------------------------------------------------------+
-| 2. ZERO-502 DRAIN: preStop (sleep 10-15s) -> LB deregisters -> SIGTERM -> drain in-flight -> exit 0.    |
-+---------------------------------------------------------------------------------------------------------+
-| 3. PROBES: /ready gates LB traffic (check warmup); /live restarts deadlocks (NEVER check DB in /live).  |
-+---------------------------------------------------------------------------------------------------------+
-| 4. VERSION SKEW: v1 & v2 coexist! Keep DB schemas, Redis keys (v2:), & queue messages backward-safe.    |
-+---------------------------------------------------------------------------------------------------------+
-| 5. DURATION: T = ceil(Replicas / Batch) * (t_ready + t_drain). Rollback takes the same time as rollout. |
-+---------------------------------------------------------------------------------------------------------+
-| 6. WHEN NOT TO USE: Incompatible v1/v2 state or need <5s instant rollback -> use Blue-Green instead.     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Rolling Deployments — Master Cheat Sheet
+> ### 1. Budgets & Rollout Math
+> - **Capacity Floor:** $R_{\text{min\_ready}} = R - U$, peak $R_{\text{max\_total}} = R + S$.
+> - **Prod Defaults:** `maxUnavailable: 0`, `maxSurge: 25%`, `minReadySeconds: 15–30`.
+> - **Duration:** $T_{\text{rollout}} \approx \lceil R / B \rceil \cdot (t_{\text{ready}} + t_{\text{drain}})$. Rollback takes the same time as rollout!
+>
+> ### 2. Zero-502 Drain & Version Skew
+> - **Drain Sequence:** Remove IP from Endpoints (async 2–15s) + `preStop` sleep (`10s`) $\to$ `SIGTERM` $\to$ drain in-flight $\to$ `exit 0`.
+> - **Skew Safety:** `v1` and `v2` coexist—keep DB schemas, Redis keys (`v2:`), and queue messages backward-compatible.
+>
+> ### 3. Rolling Deploy Checklist
+> - [ ] Account for `+25%` `maxSurge` in VPC subnet IPs and DB `max_connections`
+> - [ ] Set `terminationGracePeriodSeconds` > `preStop` + max request timeout
+> - [ ] Namespace breaking Redis cache keys and use tolerant readers
+> - [ ] Use Blue-Green or Canary if instant (`< 5 s`) rollback is required
 
 ---
 
@@ -495,7 +576,7 @@ Long-lived gRPC HTTP/2 or WebSocket connections stay pinned to `v1` until `v1` d
 
 ## Free PDF Notes
 
-[P5-SD-N-015.pdf](https://backendroadmap.com/notes/system-design/P5-SD-N-015.pdf)
+[P5-SD-N-015.pdf](/notes/system-design/P5-SD-N-015.pdf)
 
 ---
 
