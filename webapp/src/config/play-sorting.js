@@ -557,6 +557,33 @@ export const PLAY_SORTING = {
     done: (s) => `The stack is empty. The order is ${s.seen.join(', ')}: every node was visited once, with no recursion.`
   },
 
+  // the levels of a binary tree with a queue (lecture 59)
+  levelQueue: {
+    presets: [
+      { label: 'Level order', mode: 'levels', values: [1, 2, 3, 4, 5, null, 6] },
+      { label: 'Zigzag', mode: 'zigzag', values: [1, 2, 3, 4, 5, null, 6] },
+      { label: 'Right view', mode: 'right', values: [1, 2, 3, 4, null, null, null, 5] }
+    ],
+    choose: 'What to write',
+    unit: 'Step',
+    tree: 'The tree, level by level (· for a missing child)',
+    queue: 'The queue (the front on the left)',
+    out: {
+      levels: 'The levels written so far, left to right',
+      zigzag: 'The levels written so far (every second level turned round)',
+      right: 'The right view so far (the last node of each level)'
+    },
+    empty: '·',
+    zones: { now: 'the node taken off the queue, and the level that is being taken off', done: 'already written, or waiting in the queue' },
+    start: (s) => `A tree of ${s.n} nodes. The queue starts with the root. Each round takes off exactly the nodes that are in the queue when it starts: one level.`,
+    level: (s) => `Level ${s.depth + 1} starts: the queue holds ${s.size} node${s.size === 1 ? '' : 's'}, and they are exactly this level. Take that many off the front; whatever they add goes in behind.`,
+    pop: (s) => `Take ${s.value} off the front.${s.pushed.length ? ` Its children ${s.pushed.join(' and ')} go in at the back.` : ' It has no children.'}`,
+    close: (s) => s.mode === 'right'
+      ? `The level is done. The node you see from the right is the last one: ${s.added.join(', ')}.`
+      : `The level is done. It is written ${s.mode === 'zigzag' && s.depth % 2 === 1 ? 'from right to left' : 'from left to right'}: ${s.added.join(', ')}.`,
+    done: (s) => `The queue is empty: ${s.levels} levels, and the nodes were taken off the queue once each. Written: ${s.seen.join(', ')}.`
+  },
+
   // the container with the most water (lecture 48)
   water: {
     presets: [

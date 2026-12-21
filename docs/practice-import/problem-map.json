@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "exists": 278,
-    "todo": 482
+    "exists": 289,
+    "todo": 471
   },
   "problems": [
     {
@@ -5730,8 +5730,8 @@
       "companies": [],
       "description": "Check whether a binary tree is height-balanced.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "balanced-binary-tree",
+      "status": "exists"
     },
     {
       "slug": "binary-tree-from-inorder-and-postorder",
@@ -5743,8 +5743,8 @@
       "companies": [],
       "description": "Build a binary tree from its inorder and postorder traversals.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "binary-tree-from-inorder-and-postorder",
+      "status": "exists"
     },
     {
       "slug": "binary-tree-from-inorder-and-preorder",
@@ -5756,8 +5756,8 @@
       "companies": [],
       "description": "Build a binary tree from its inorder and preorder traversals.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "binary-tree-from-inorder-and-preorder",
+      "status": "exists"
     },
     {
       "slug": "binary-updates",
@@ -6107,8 +6107,8 @@
       "companies": [],
       "description": "Return the nodes visible from the left side of a binary tree.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "left-view-of-binary-tree",
+      "status": "exists"
     },
     {
       "slug": "level-order",
@@ -6120,8 +6120,8 @@
       "companies": [],
       "description": "Return the level-order traversal of a binary tree.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "binary-tree-level-order-traversal",
+      "status": "exists"
     },
     {
       "slug": "linked-list",
@@ -6536,8 +6536,8 @@
       "companies": [],
       "description": "Return the level-order traversal from the bottom level up.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "reverse-level-order",
+      "status": "exists"
     },
     {
       "slug": "reverse-link-list-ii",
@@ -6575,8 +6575,8 @@
       "companies": [],
       "description": "Return the nodes visible from the right side of a binary tree.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "right-view-of-binary-tree",
+      "status": "exists"
     },
     {
       "slug": "sakura-and-sasuke",
@@ -6718,8 +6718,8 @@
       "companies": [],
       "description": "Check whether every non-leaf node's value equals the sum of its left and right subtrees.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "sum-binary-tree-or-not",
+      "status": "exists"
     },
     {
       "slug": "swap-list-nodes-in-pairs",
@@ -6757,8 +6757,8 @@
       "companies": [],
       "description": "Check whether a binary tree is a mirror of itself.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "symmetric-binary-tree",
+      "status": "exists"
     },
     {
       "slug": "three-queries",
@@ -6848,8 +6848,8 @@
       "companies": [],
       "description": "Return the vertical-order traversal of a binary tree.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "vertical-order-traversal",
+      "status": "exists"
     },
     {
       "slug": "warehouse-and-city",
@@ -6874,8 +6874,8 @@
       "companies": [],
       "description": "Return the zigzag level-order traversal of a binary tree.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "zigzag-level-order-traversal",
+      "status": "exists"
     },
     {
       "slug": "2-3-5-game",

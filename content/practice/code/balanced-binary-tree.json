@@ -1,0 +1,49 @@
+{
+  "title": "Balanced Binary Tree",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/15-trees-2/README.md",
+  "description": "Check whether a binary tree is height-balanced, meaning that at every node the heights of the two sides differ by at most 1, with one bottom-up pass that returns the height or -1.",
+  "related": [
+    {
+      "slug": "tree-height",
+      "why": "The height of a tree, which this problem needs for the two sides of every node."
+    },
+    {
+      "slug": "sum-binary-tree-or-not",
+      "why": "Another check that needs the answer of both sides before the node."
+    },
+    {
+      "slug": "binary-tree-diameter",
+      "why": "Another problem that returns a height and checks something at each node on the way up."
+    }
+  ],
+  "statement": "Write `is_balanced(root)`, which returns `True` if a binary tree is **height-balanced**, and `False` otherwise. `TreeNode` is given: each node has a `val`, a `left` and a `right` (`None` when there is no child).\n\n- A tree is height-balanced when **at every node** the heights of its left and right subtrees differ by **at most 1**. It is not enough to check the root.\n- The height of an empty subtree is 0, and the height of a tree is the number of nodes on its longest path from the root down.\n- An empty tree is balanced.\n- The tests are at most 800 levels deep, so ordinary recursion is fine.\n\n**Examples**\n\n```python\n#     3\n#    / \\\n#   9   20\n#      /  \\\n#     15   7\nis_balanced(TreeNode(3, TreeNode(9), TreeNode(20, TreeNode(15), TreeNode(7))))   # True\n#       1\n#      / \\\n#     2   2\n#    / \\\n#   3   3\n#  / \\\n# 4   4\nis_balanced(TreeNode(1, TreeNode(2, TreeNode(3, TreeNode(4), TreeNode(4)), TreeNode(3)), TreeNode(2)))   # False\n```\n\nIn the tests a tree is written level by level, with `None` for a missing child.",
+  "starter": "class TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef is_balanced(root):\n    \"\"\"Return True if at every node the heights of the two sides differ by at most 1.\"\"\"\n    ...\n",
+  "tests": [
+    "from collections import deque\ndef tree(values):\n    \"\"\"Build a tree from values listed level by level, None for a missing child: [3, 9, 20, None, None, 15, 7].\"\"\"\n    if not values or values[0] is None:\n        return None\n    root = TreeNode(values[0])\n    queue = deque([root])\n    position = 1\n    while queue and position < len(values):\n        node = queue.popleft()\n        for side in (\"left\", \"right\"):\n            if position < len(values) and values[position] is not None:\n                child = TreeNode(values[position])\n                setattr(node, side, child)\n                queue.append(child)\n            position += 1\n    return root\ndef to_values(root):\n    \"\"\"The tree as the level-by-level list that tree() reads, with None for a missing child and no None at the end.\"\"\"\n    out, queue = [], deque([root])\n    while queue:\n        node = queue.popleft()\n        out.append(None if node is None else node.val)\n        if node is not None:\n            queue.append(node.left)\n            queue.append(node.right)\n    while out and out[-1] is None:\n        out.pop()\n    return out\ndef chain(length, side):\n    \"\"\"A tree that is a single path of `length` nodes, values 0, 1, 2, ..., always going to `side`.\"\"\"\n    root = node = TreeNode(0)\n    for value in range(1, length):\n        child = TreeNode(value)\n        setattr(node, side, child)\n        node = child\n    return root\ndef perfect(levels):\n    \"\"\"A full tree with that many levels (2**levels - 1 nodes): the values are 1, 2, 3, ... level by level.\"\"\"\n    root = TreeNode(1)\n    level, count = [root], 1\n    for _ in range(levels - 1):\n        below = []\n        for node in level:\n            count += 2\n            node.left, node.right = TreeNode(count - 1), TreeNode(count)\n            below += [node.left, node.right]\n        level = below\n    return root\nx = 11\ndef rnd(n):\n    global x\n    x = (x * 7919 + 13) % 1000003\n    return x % n\ndef random_tree(size, spread=41):\n    root = TreeNode(rnd(spread) - spread // 2)\n    nodes = [root]\n    for _ in range(size - 1):\n        parent = nodes[rnd(len(nodes))]\n        side = \"left\" if rnd(2) else \"right\"\n        if getattr(parent, side) is None:\n            setattr(parent, side, TreeNode(rnd(spread) - spread // 2))\n            nodes.append(getattr(parent, side))\n    return root\ndef relabel(root):\n    \"\"\"Give every node its own value 0, 1, 2, ... in level order.\"\"\"\n    queue, k = deque([root]), 0\n    while queue:\n        node = queue.popleft()\n        node.val, k = k, k + 1\n        for kid in (node.left, node.right):\n            if kid:\n                queue.append(kid)\n    return root\ndef mirror(n):\n    return None if n is None else TreeNode(n.val, mirror(n.right), mirror(n.left))\ndef ref_levels(n, d=0, out=None):\n    out = [] if out is None else out\n    if n is None:\n        return out\n    if d == len(out):\n        out.append([])\n    out[d].append(n.val)\n    ref_levels(n.left, d + 1, out)\n    ref_levels(n.right, d + 1, out)\n    return out\ndef ref_pre(n):\n    return [] if n is None else [n.val] + ref_pre(n.left) + ref_pre(n.right)\ndef ref_in(n):\n    return [] if n is None else ref_in(n.left) + [n.val] + ref_in(n.right)\ndef ref_post(n):\n    return [] if n is None else ref_post(n.left) + ref_post(n.right) + [n.val]\ndef ref_height(n):\n    return 0 if n is None else 1 + max(ref_height(n.left), ref_height(n.right))\ndef ref_total(n):\n    return 0 if n is None else n.val + ref_total(n.left) + ref_total(n.right)\ndef ref_vertical(root):\n    found = []\n    def go(n, col, depth):\n        if n is None:\n            return\n        found.append((col, depth, len(found), n.val))\n        go(n.left, col - 1, depth + 1)\n        go(n.right, col + 1, depth + 1)\n    go(root, 0, 0)\n    found.sort()\n    out = []\n    for col in sorted({f[0] for f in found}):\n        out.append([f[3] for f in found if f[0] == col])\n    return out\ndef ref_balanced(n):\n    if n is None:\n        return True\n    return abs(ref_height(n.left) - ref_height(n.right)) <= 1 and ref_balanced(n.left) and ref_balanced(n.right)",
+    "assert is_balanced(tree([3, 9, 20, None, None, 15, 7])) is True",
+    "assert is_balanced(tree([1, 2, 2, 3, 3, None, None, 4, 4])) is False",
+    "assert is_balanced(None) is True",
+    "assert is_balanced(TreeNode(1)) is True",
+    "assert is_balanced(tree([1, 2])) is True",
+    "assert is_balanced(tree([1, 2, None, 3])) is False",
+    "assert is_balanced(tree([1, 2, 2, 3, None, None, 3, 4, None, None, 4])) is False",
+    "assert is_balanced(tree([1, 2, 3, 4, 5, 6, 7])) is True",
+    "assert is_balanced(tree([1, 2, 3, 4, None, None, 5])) is True",
+    "assert is_balanced(tree([1, 2, 3, 4, None, None, None, 5])) is False",
+    "for _ in range(300):\n    t = random_tree(1 + rnd(14), 5)\n    assert is_balanced(t) is ref_balanced(t), to_values(t)",
+    "assert is_balanced(perfect(13)) is True",
+    "deep = perfect(12)\nnode = deep\nwhile node.right:\n    node = node.right\nnode.right = TreeNode(0)\nnode.left = TreeNode(0, TreeNode(0))",
+    "assert is_balanced(deep) is ref_balanced(deep)",
+    "assert is_balanced(chain(800, \"left\")) is False, \"a path of 800 nodes\"",
+    "assert is_balanced(chain(2, \"left\")) is True"
+  ],
+  "hints": [
+    "To judge a node you need the heights of its two sides. Which walk finishes both sides first?",
+    "Let the function return the height of the subtree, and -1 when it is not balanced.",
+    "If either side returned -1, or the two heights differ by more than 1, return -1 up. Otherwise return `1 + max`."
+  ],
+  "solution": "class TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef is_balanced(root):\n    def go(n):\n        # the height of the subtree, or -1 when something below is not balanced\n        if n is None:\n            return 0\n        a = go(n.left)\n        b = go(n.right)\n        if a < 0 or b < 0 or abs(a - b) > 1:\n            return -1\n        return 1 + max(a, b)\n    return go(root) >= 0\n",
+  "explanation": "**The slow way.** At every node, find the height of both sides (a walk each), compare, and then check the two children the same way. It is right, but a node is walked again for every node above it: 90,114 looks on a full tree of 12 levels (4,095 nodes) in the lecture, and the work grows like `n * depth`.\n\n**The observation.** A node can be judged only after both of its sides are, which is the postorder order. Let the check return the **height** of the subtree, and a special value, **-1**, for \"something below is not balanced\". At a node, with the answers `a` and `b` of its two sides: if either is -1, or they differ by more than 1, return -1; otherwise return `1 + max(a, b)`. One visit to each node.\n\n**The trap.** It is not enough to compare the two heights at the root: a tree can be balanced at the root and unbalanced further down (`[1, 2, 2, 3, 3, None, None, 4, 4]` is not balanced at the node 2 on the left). Passing -1 up also stops the parents from taking a \"failure\" for a height.\n\n**Checking it.** The tests compare with the slow version on 300 random trees with few nodes, check a full tree of 13 levels, a full tree with a small unbalanced spot at the bottom, and a path of 800 nodes.\n\n**Complexity.** O(n) time, O(depth) memory. Mistakes to avoid: checking only the root, using the number of nodes in place of the height, and returning 0 for failure (0 is the height of an empty subtree)."
+}

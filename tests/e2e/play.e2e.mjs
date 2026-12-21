@@ -1678,6 +1678,25 @@ test('lecture 58: preorder pushes the right child first, and inorder on a right 
   await context.close();
 });
 
+test('lecture 59: the queue holds exactly one level at the start of each round, and the right view reaches into the left side', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const walk = await piece(page, 'level-queue');
+  assert.match(await caption(walk), /A tree of 6 nodes\. The queue starts with the root\./);
+  await next(walk);
+  assert.match(await caption(walk), /Level 1 starts: the queue holds 1 node, and they are exactly this level\./);
+  await next(walk);
+  assert.match(await caption(walk), /Take 1 off the front\. Its children 2 and 3 go in at the back\./);
+  assert.match(await finish(page, walk), /The queue is empty: 3 levels, and the nodes were taken off the queue once each\. Written: 1, 2, 3, 4, 5, 6\./);
+  await walk.getByRole('button', { name: 'Zigzag' }).click();
+  assert.match(await finish(page, walk), /Written: 1, 3, 2, 4, 5, 6\./);
+  await walk.getByRole('button', { name: 'Right view' }).click();
+  assert.match(await finish(page, walk), /Written: 1, 3, 4, 5\./);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

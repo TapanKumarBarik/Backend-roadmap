@@ -1,0 +1,45 @@
+{
+  "title": "Right View of Binary Tree",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "beginner",
+  "module": "sde-program/05-advanced-dsa-2/15-trees-2/README.md",
+  "description": "List the nodes you see when you look at a binary tree from the right: the last node of every level, found with a queue walk.",
+  "related": [
+    {
+      "slug": "left-view-of-binary-tree",
+      "why": "The same walk, keeping the first node of each level instead of the last."
+    },
+    {
+      "slug": "binary-tree-level-order-traversal",
+      "why": "The full levels, of which this problem keeps the last value."
+    },
+    {
+      "slug": "zigzag-level-order-traversal",
+      "why": "Another small change to the same queue walk."
+    }
+  ],
+  "statement": "Write `right_view(root)`, which returns the values you see when you look at a binary tree **from the right**: for each level, from the root downwards, the **rightmost node** of that level. `TreeNode` is given: each node has a `val`, a `left` and a `right` (`None` when there is no child).\n\n- An empty tree (`root` is `None`) gives `[]`.\n- A node of the **left** subtree is seen from the right when the right side is not as deep: the view takes the last node **of each level**, wherever it is.\n- The large tests are paths of 3,000 nodes, so do not use recursion.\n\n**Examples**\n\n```python\n#     1\n#    / \\\n#   2   3\n#  /     \\\n# 5       4\nroot = TreeNode(1, TreeNode(2, TreeNode(5)), TreeNode(3, None, TreeNode(4)))\nright_view(root)   # [1, 3, 4]\nright_view(TreeNode(1, TreeNode(2, TreeNode(3))))   # [1, 2, 3]\n```\n\nIn the tests a tree is written level by level, with `None` for a missing child.",
+  "starter": "class TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef right_view(root):\n    \"\"\"Return the rightmost value of every level, from the root downwards ([] for an empty tree).\"\"\"\n    ...\n",
+  "tests": [
+    "from collections import deque\ndef tree(values):\n    \"\"\"Build a tree from values listed level by level, None for a missing child: [3, 9, 20, None, None, 15, 7].\"\"\"\n    if not values or values[0] is None:\n        return None\n    root = TreeNode(values[0])\n    queue = deque([root])\n    position = 1\n    while queue and position < len(values):\n        node = queue.popleft()\n        for side in (\"left\", \"right\"):\n            if position < len(values) and values[position] is not None:\n                child = TreeNode(values[position])\n                setattr(node, side, child)\n                queue.append(child)\n            position += 1\n    return root\ndef to_values(root):\n    \"\"\"The tree as the level-by-level list that tree() reads, with None for a missing child and no None at the end.\"\"\"\n    out, queue = [], deque([root])\n    while queue:\n        node = queue.popleft()\n        out.append(None if node is None else node.val)\n        if node is not None:\n            queue.append(node.left)\n            queue.append(node.right)\n    while out and out[-1] is None:\n        out.pop()\n    return out\ndef chain(length, side):\n    \"\"\"A tree that is a single path of `length` nodes, values 0, 1, 2, ..., always going to `side`.\"\"\"\n    root = node = TreeNode(0)\n    for value in range(1, length):\n        child = TreeNode(value)\n        setattr(node, side, child)\n        node = child\n    return root\ndef perfect(levels):\n    \"\"\"A full tree with that many levels (2**levels - 1 nodes): the values are 1, 2, 3, ... level by level.\"\"\"\n    root = TreeNode(1)\n    level, count = [root], 1\n    for _ in range(levels - 1):\n        below = []\n        for node in level:\n            count += 2\n            node.left, node.right = TreeNode(count - 1), TreeNode(count)\n            below += [node.left, node.right]\n        level = below\n    return root\nx = 11\ndef rnd(n):\n    global x\n    x = (x * 7919 + 13) % 1000003\n    return x % n\ndef random_tree(size, spread=41):\n    root = TreeNode(rnd(spread) - spread // 2)\n    nodes = [root]\n    for _ in range(size - 1):\n        parent = nodes[rnd(len(nodes))]\n        side = \"left\" if rnd(2) else \"right\"\n        if getattr(parent, side) is None:\n            setattr(parent, side, TreeNode(rnd(spread) - spread // 2))\n            nodes.append(getattr(parent, side))\n    return root\ndef relabel(root):\n    \"\"\"Give every node its own value 0, 1, 2, ... in level order.\"\"\"\n    queue, k = deque([root]), 0\n    while queue:\n        node = queue.popleft()\n        node.val, k = k, k + 1\n        for kid in (node.left, node.right):\n            if kid:\n                queue.append(kid)\n    return root\ndef mirror(n):\n    return None if n is None else TreeNode(n.val, mirror(n.right), mirror(n.left))\ndef ref_levels(n, d=0, out=None):\n    out = [] if out is None else out\n    if n is None:\n        return out\n    if d == len(out):\n        out.append([])\n    out[d].append(n.val)\n    ref_levels(n.left, d + 1, out)\n    ref_levels(n.right, d + 1, out)\n    return out\ndef ref_pre(n):\n    return [] if n is None else [n.val] + ref_pre(n.left) + ref_pre(n.right)\ndef ref_in(n):\n    return [] if n is None else ref_in(n.left) + [n.val] + ref_in(n.right)\ndef ref_post(n):\n    return [] if n is None else ref_post(n.left) + ref_post(n.right) + [n.val]\ndef ref_height(n):\n    return 0 if n is None else 1 + max(ref_height(n.left), ref_height(n.right))\ndef ref_total(n):\n    return 0 if n is None else n.val + ref_total(n.left) + ref_total(n.right)\ndef ref_vertical(root):\n    found = []\n    def go(n, col, depth):\n        if n is None:\n            return\n        found.append((col, depth, len(found), n.val))\n        go(n.left, col - 1, depth + 1)\n        go(n.right, col + 1, depth + 1)\n    go(root, 0, 0)\n    found.sort()\n    out = []\n    for col in sorted({f[0] for f in found}):\n        out.append([f[3] for f in found if f[0] == col])\n    return out",
+    "assert right_view(tree([1, 2, 3, 5, None, None, 4])) == [1, 3, 4]",
+    "assert right_view(None) == []",
+    "assert right_view(TreeNode(7)) == [7]",
+    "assert right_view(tree([1, 2, None, 3])) == [1, 2, 3]",
+    "assert right_view(tree([1, 2, 3, 4, 5, 6, 7])) == [1, 3, 7]",
+    "assert right_view(tree([1, 2, 3, 4, 5, None, None])) == [1, 3, 5]",
+    "assert right_view(tree([1, 2, 3, None, None, 4, None, None, 5])) == [1, 3, 4, 5]",
+    "for _ in range(300):\n    t = random_tree(1 + rnd(14))\n    assert right_view(t) == [lv[-1] for lv in ref_levels(t)]",
+    "assert right_view(chain(3000, \"left\")) == list(range(3000)), \"a path to the left of 3,000 nodes\"",
+    "assert right_view(chain(3000, \"right\")) == list(range(3000)), \"a path to the right of 3,000 nodes\"",
+    "out = right_view(perfect(13))",
+    "assert len(out) == 13 and out[-1] == 8191"
+  ],
+  "hints": [
+    "It is the left view turned round. Which end of the queue holds the rightmost node of the level?",
+    "At the start of each level, `queue[-1]` is the node you want.",
+    "Do not just follow `right` pointers: a level can have its rightmost node under a left child."
+  ],
+  "solution": "class TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\nfrom collections import deque\ndef right_view(root):\n    out = []\n    queue = deque([root] if root else [])\n    while queue:\n        out.append(queue[-1].val)\n        for _ in range(len(queue)):\n            node = queue.popleft()\n            if node.left:\n                queue.append(node.left)\n            if node.right:\n                queue.append(node.right)\n    return out\n",
+  "explanation": "**The observation.** It is the left view with one change. In a queue walk the **last** node of the queue when a level starts is the rightmost node of that level, so write `queue[-1]` down before taking the level off the queue.\n\n**Checking it.** The tests compare with the last value of each level of a depth-first walk on 300 small random trees (including trees where the view goes into the left subtree), and use paths of 3,000 nodes to each side.\n\n**Complexity.** O(n) time, O(width) memory. Mistakes to avoid: following only the `right` children, and recording the last node taken off the queue only when the level is finished, which is the same node but needs an extra variable."
+}

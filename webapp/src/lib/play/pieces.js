@@ -71,6 +71,7 @@ export const PIECES = {
   'bracket-stack': () => import('./widgets/bracketStack.js'),
   'monotone-stack': () => import('./widgets/monotoneStack.js'),
   'traversal-stack': () => import('./widgets/traversalStack.js'),
+  'level-queue': () => import('./widgets/levelQueue.js'),
   'water-walls': () => import('./widgets/waterWalls.js'),
   'pair-scan': () => import('./widgets/pairScan.js'),
   'median-lab': () => import('./widgets/medianLab.js'),

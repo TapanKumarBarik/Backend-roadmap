@@ -1,0 +1,78 @@
+// Mutants for the SDE Program's track 05, lecture 59 problems (scripts/dev/problem-sources/sde-05-15-trees-2.py).
+// Each is [name, text found exactly once in the solution, what it becomes]; every one must fail some test, and quickly.
+export default {
+  'reverse-level-order': [
+    ['the levels are not turned round', 'return out[::-1]', 'return out'],
+    ['the values inside each level are turned round', 'out.append(level)', 'out.append(level[::-1])'],
+    ['every value is its own level', 'for _ in range(len(queue)):', 'for _ in range(1):'],
+    ['the right child is never visited', 'if node.right:\n                queue.append(node.right)', 'pass'],
+    ['the left child is never visited', 'if node.left:\n                queue.append(node.left)', 'pass'],
+  ],
+  'zigzag-level-order-traversal': [
+    ['no level is turned round', 'out.append(level if forward else level[::-1])', 'out.append(level)'],
+    ['the first level is the one turned round', 'forward = True', 'forward = False'],
+    ['every level is turned round', 'out.append(level if forward else level[::-1])', 'out.append(level[::-1])'],
+    ['the flag is not flipped', 'forward = not forward', 'pass'],
+    ['the right child is never visited', 'if node.right:\n                queue.append(node.right)', 'pass'],
+  ],
+  'left-view-of-binary-tree': [
+    ['the last node of the level, not the first', 'out.append(queue[0].val)', 'out.append(queue[-1].val)'],
+    ['only the left children are followed', 'if node.right:\n                queue.append(node.right)', 'pass'],
+    ['the right child goes in before the left', 'if node.left:\n                queue.append(node.left)\n            if node.right:\n                queue.append(node.right)', 'if node.right:\n                queue.append(node.right)\n            if node.left:\n                queue.append(node.left)'],
+    ['only the root is seen', 'while queue:', 'if queue:'],
+  ],
+  'right-view-of-binary-tree': [
+    ['the first node of the level, not the last', 'out.append(queue[-1].val)', 'out.append(queue[0].val)'],
+    ['only the right children are followed', 'if node.left:\n                queue.append(node.left)', 'pass'],
+    ['the right child goes in before the left', 'if node.left:\n                queue.append(node.left)\n            if node.right:\n                queue.append(node.right)', 'if node.right:\n                queue.append(node.right)\n            if node.left:\n                queue.append(node.left)'],
+    ['only the root is seen', 'while queue:', 'if queue:'],
+  ],
+  'vertical-order-traversal': [
+    ['a left child is in the same column', 'queue.append((node.left, col - 1))', 'queue.append((node.left, col))'],
+    ['a right child is in the same column', 'queue.append((node.right, col + 1))', 'queue.append((node.right, col))'],
+    ['the columns are read from right to left', 'return [groups[c] for c in range(lo, hi + 1)]', 'return [groups[c] for c in range(hi, lo - 1, -1)]'],
+    ['the right child is queued before the left', 'if node.left:\n            queue.append((node.left, col - 1))\n        if node.right:\n            queue.append((node.right, col + 1))', 'if node.right:\n            queue.append((node.right, col + 1))\n        if node.left:\n            queue.append((node.left, col - 1))'],
+    ['a stack in place of the queue', 'node, col = queue.popleft()', 'node, col = queue.pop()'],
+    ['the empty tree gives a column', 'if root is None:\n        return []', 'if root is None:\n        return [[]]'],
+    ['the values of a column are sorted', 'return [groups[c] for c in range(lo, hi + 1)]', 'return [sorted(groups[c]) for c in range(lo, hi + 1)]'],
+  ],
+  'sum-binary-tree-or-not': [
+    ['a leaf must be 0', 'return n.val\n        a = go', 'return 0\n        a = go'],
+    ['the value of the node is not part of the sum it returns', 'return n.val + a + b', 'return a + b'],
+    ['a missing side counts 1', 'if n is None:\n            return 0', 'if n is None:\n            return 1'],
+    ['the value may be larger', 'or n.val != a + b', 'or n.val < a + b'],
+    ['the value is compared with the children, not the subtrees', 'return n.val + a + b', 'return n.val'],
+    ['a failure below is not passed up', 'if a is None or b is None or n.val != a + b:', 'if n.val != (a or 0) + (b or 0):'],
+    ['the empty tree is not a sum tree', 'return go(root) is not None', 'return root is not None and go(root) is not None'],
+  ],
+  'symmetric-binary-tree': [
+    ['the same sides are compared, not the mirrored ones', 'stack.append((a.left, b.right))\n        stack.append((a.right, b.left))', 'stack.append((a.left, b.left))\n        stack.append((a.right, b.right))'],
+    ['the values are not compared', 'or a.val != b.val', ''],
+    ['a missing child on one side is fine', 'if a is None or b is None or a.val != b.val:', 'if a is not None and b is not None and a.val != b.val:'],
+    ['only the outer pair is pushed', 'stack.append((a.right, b.left))', 'pass'],
+    ['only the inner pair is pushed', 'stack.append((a.left, b.right))\n        stack.append((a.right, b.left))', 'stack.append((a.right, b.left))'],
+    ['the empty tree is not symmetric', 'stack = [(root.left, root.right)] if root else []', 'stack = [(root.left, root.right)]'],
+  ],
+  'balanced-binary-tree': [
+    ['a difference of 2 is fine', 'abs(a - b) > 1', 'abs(a - b) > 2'],
+    ['the difference must be 0', 'abs(a - b) > 1', 'abs(a - b) > 0'],
+    ['only the root is checked', 'if a < 0 or b < 0 or abs(a - b) > 1:\n            return -1', 'if n is root and abs(a - b) > 1:\n            return -1'],
+    ['a failure below is not passed up', 'if a < 0 or b < 0 or abs(a - b) > 1:', 'if abs(a - b) > 1:'],
+    ['the height is the smaller side', 'return 1 + max(a, b)', 'return 1 + min(a, b)'],
+    ['the empty tree is not balanced', 'return go(root) >= 0', 'return root is not None and go(root) >= 0'],
+  ],
+  'binary-tree-from-inorder-and-preorder': [
+    ['the right side is built first', 'node.left = go(lo, k - 1)\n        node.right = go(k + 1, hi)', 'node.right = go(k + 1, hi)\n        node.left = go(lo, k - 1)'],
+    ['the root counts as part of the left side', 'node.left = go(lo, k - 1)', 'node.left = go(lo, k)'],
+    ['the root counts as part of the right side', 'node.right = go(k + 1, hi)', 'node.right = go(k, hi)'],
+    ['the counter does not move on', 'pos += 1', 'pass'],
+    ['the root is the last value', 'node = TreeNode(preorder[pos])', 'node = TreeNode(preorder[-1 - pos])'],
+  ],
+  'binary-tree-from-inorder-and-postorder': [
+    ['the left side is built first', 'node.right = go(k + 1, hi)\n        node.left = go(lo, k - 1)', 'node.left = go(lo, k - 1)\n        node.right = go(k + 1, hi)'],
+    ['the root counts as part of the left side', 'node.left = go(lo, k - 1)', 'node.left = go(lo, k)'],
+    ['the root counts as part of the right side', 'node.right = go(k + 1, hi)', 'node.right = go(k, hi)'],
+    ['the counter does not move on', 'pos -= 1', 'pass'],
+    ['the root is the first value', 'node = TreeNode(postorder[pos])', 'node = TreeNode(postorder[len(postorder) - 1 - pos])'],
+  ],
+};

@@ -1,0 +1,441 @@
+{
+  "title": "Trees 2: levels, views, columns, balance, symmetry and building a tree",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/05-advanced-dsa-2/15-trees-2/README.md",
+  "description": "Walking a binary tree level by level with a queue, the reverse order, zigzag and the left and right views, grouping by column, checking balance and sum trees by returning a value up, checking symmetry with a stack of pairs, and building a tree from two traversals.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the queue walk of a tree, why do you read `len(queue)` once at the start of a level and take off that many nodes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The queue has a fixed size"
+        },
+        {
+          "id": "b",
+          "text": "At the start of a level the queue holds exactly that level, and the children added meanwhile belong to the next one"
+        },
+        {
+          "id": "c",
+          "text": "It makes the walk faster than O(n)"
+        },
+        {
+          "id": "d",
+          "text": "It sorts the nodes of the level"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Reading the size while the queue is growing would mix two levels."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What are the levels of the tree `1` with children `2` and `3`, where `2` has the children `4` and `5`, and `3` has only the right child `6`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 | 2 3 | 4 5 6"
+        },
+        {
+          "id": "b",
+          "text": "1 | 2 3 | 4 5"
+        },
+        {
+          "id": "c",
+          "text": "1 2 4 5 3 6"
+        },
+        {
+          "id": "d",
+          "text": "4 5 6 | 2 3 | 1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each level is read from left to right, from the root down."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do you get the reverse level order from the level order?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Reverse the values inside every level"
+        },
+        {
+          "id": "b",
+          "text": "Reverse the whole list of values"
+        },
+        {
+          "id": "c",
+          "text": "Reverse the list of levels, and keep each level from left to right"
+        },
+        {
+          "id": "d",
+          "text": "Walk the tree with a stack"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "For the lecture tree it is 4 5 6 | 2 3 | 1."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the zigzag level order of the tree `1` with children `2` and `3`, where `2` has the children `4` and `5`, and `3` has only the right child `6`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 | 2 3 | 6 5 4"
+        },
+        {
+          "id": "b",
+          "text": "1 | 3 2 | 6 5 4"
+        },
+        {
+          "id": "c",
+          "text": "4 5 6 | 3 2 | 1"
+        },
+        {
+          "id": "d",
+          "text": "1 | 3 2 | 4 5 6"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The first level goes left to right, the second right to left, the third left to right again."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "For the tree `1` with the left child `2`, which has the left child `4`, which has the left child `5`, and the right child `3`, what is the right view?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1, 3"
+        },
+        {
+          "id": "b",
+          "text": "1, 3, 4, 5"
+        },
+        {
+          "id": "c",
+          "text": "1, 2, 4, 5"
+        },
+        {
+          "id": "d",
+          "text": "5, 4, 3, 1"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The right view is the last node of each level, and the 4 and the 5 are the only nodes on their levels."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is following only the `right` pointers the wrong way to find the right view?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A level can have its last node in the left subtree, when the right side is not as deep"
+        },
+        {
+          "id": "b",
+          "text": "It is too slow"
+        },
+        {
+          "id": "c",
+          "text": "The right pointers are always missing"
+        },
+        {
+          "id": "d",
+          "text": "It gives the left view"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The right view takes the last node of every level, wherever it is."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the vertical order of the tree `1` with children `2` and `3`, where `2` has the children `4` and `5`, and `3` has only the right child `6`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4 | 2 | 5 1 | 3 | 6"
+        },
+        {
+          "id": "b",
+          "text": "4 2 1 5 3 6"
+        },
+        {
+          "id": "c",
+          "text": "4 | 2 | 1 5 | 3 | 6"
+        },
+        {
+          "id": "d",
+          "text": "1 | 2 3 | 4 5 6"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The 1 and the 5 share column 0, and the 1 comes first because it is higher."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Vertical Order, how many steps does the queue walk take on a tree of 599 nodes with 301 columns, and how many looks does one walk per column take?",
+      "options": [
+        {
+          "id": "a",
+          "text": "301 steps against 599 looks"
+        },
+        {
+          "id": "b",
+          "text": "180,299 steps against 599 looks"
+        },
+        {
+          "id": "c",
+          "text": "599 steps either way"
+        },
+        {
+          "id": "d",
+          "text": "599 steps against 180,299 looks"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "One step for each node, against one walk over the whole tree for each column."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why must a depth-first walk not be used for Vertical Order?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It cannot find the column of a node"
+        },
+        {
+          "id": "b",
+          "text": "It would not list the nodes of a column from top to bottom, since a node deeper on the left comes out before a node higher on the right"
+        },
+        {
+          "id": "c",
+          "text": "It uses too much memory"
+        },
+        {
+          "id": "d",
+          "text": "It lists each node twice"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A queue gives the nodes level by level, so inside each column the rows come in order."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does the balance check return for a subtree that is not balanced, and why not 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "-1, because 0 is the real height of an empty subtree"
+        },
+        {
+          "id": "b",
+          "text": "0, because it is the smallest height"
+        },
+        {
+          "id": "c",
+          "text": "`None`, because a height can be negative"
+        },
+        {
+          "id": "d",
+          "text": "The larger of the two heights"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The parent has to tell a failure from a real height."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is the balance check not just a comparison of the two heights at the root?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The root has no height"
+        },
+        {
+          "id": "b",
+          "text": "The root is always balanced"
+        },
+        {
+          "id": "c",
+          "text": "A tree can be balanced at the root and unbalanced further down, so every node must be checked"
+        },
+        {
+          "id": "d",
+          "text": "Comparing at the root is O(n squared)"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "For `[1, 2, 2, 3, 3, None, None, 4, 4]` the root is fine but its left child is not."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In a sum tree, what must a non-leaf node's value equal?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The sum of its two children"
+        },
+        {
+          "id": "b",
+          "text": "The larger of its two children"
+        },
+        {
+          "id": "c",
+          "text": "The sum of its left subtree only"
+        },
+        {
+          "id": "d",
+          "text": "The sum of all the values in its left subtree plus all the values in its right subtree"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "For `[26, 10, 3, 4, 6, None, 3]`, 26 = (10 + 4 + 6) + (3 + 3)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "For the pair `(a, b)` in the symmetric check, which pairs are pushed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`(a.left, b.left)` and `(a.right, b.right)`"
+        },
+        {
+          "id": "b",
+          "text": "`(a.left, b.right)` and `(a.right, b.left)`"
+        },
+        {
+          "id": "c",
+          "text": "`(a, b.left)` and `(a, b.right)`"
+        },
+        {
+          "id": "d",
+          "text": "Only `(a.left, b.right)`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Outer with outer and inner with inner: that is what a mirror image is."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A solution of Symmetric Binary Tree pushes `(a.left, b.left)` and `(a.right, b.right)`. What does it check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Whether the two sides are equal, not whether they are mirrors"
+        },
+        {
+          "id": "b",
+          "text": "Nothing: it always returns `True`"
+        },
+        {
+          "id": "c",
+          "text": "Whether the tree is balanced"
+        },
+        {
+          "id": "d",
+          "text": "Whether the tree is a sum tree"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It says `True` for a tree whose two 2s both have a left child 3, which is not symmetric."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which value of the preorder list is the root, and what splits the left side from the right side?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The last value is the root, and its position in the preorder list is the split"
+        },
+        {
+          "id": "b",
+          "text": "The middle value is the root, and the sorted order is the split"
+        },
+        {
+          "id": "c",
+          "text": "The first value is the root, and its position in the inorder list is the split"
+        },
+        {
+          "id": "d",
+          "text": "The first value is the root, and the postorder list is the split"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "For the preorder `1 2 4 5 3 6` and the inorder `4 2 5 1 3 6`, the 1 is at position 3 of the inorder, so `4 2 5` is the left side."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When a tree is built from the inorder and the postorder lists, which side is built first, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The left side, because the inorder is read from the start"
+        },
+        {
+          "id": "b",
+          "text": "The right side, because read from the end the postorder is node, right side, left side"
+        },
+        {
+          "id": "c",
+          "text": "Either side, they are independent"
+        },
+        {
+          "id": "d",
+          "text": "The side with fewer nodes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The postorder counter moves back from the root over the right side first."
+    }
+  ]
+}

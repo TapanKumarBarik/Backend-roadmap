@@ -1,0 +1,45 @@
+{
+  "title": "Reverse Level Order",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "beginner",
+  "module": "sde-program/05-advanced-dsa-2/15-trees-2/README.md",
+  "description": "List the values of a binary tree level by level from the bottom level up, each level from left to right, with a queue and one pass.",
+  "related": [
+    {
+      "slug": "binary-tree-level-order-traversal",
+      "why": "The same levels from the top down: this problem is that answer in the other order."
+    },
+    {
+      "slug": "zigzag-level-order-traversal",
+      "why": "The same levels with every second one turned round."
+    },
+    {
+      "slug": "right-view-of-binary-tree",
+      "why": "The last value of each of the same levels."
+    }
+  ],
+  "statement": "Write `reverse_level_order(root)`, which returns the values of a binary tree **level by level, from the bottom level up**: a list with one list per level, the **deepest level first** and the root's level last, and each level still from left to right. `TreeNode` is given: each node has a `val`, a `left` and a `right` (`None` when there is no child).\n\n- An empty tree (`root` is `None`) gives `[]`.\n- The result holds the node **values**, in lists.\n- The large tests are paths of 3,000 nodes, so do not use recursion.\n\n**Examples**\n\n```python\n#     3\n#    / \\\n#   9   20\n#      /  \\\n#     15   7\nroot = TreeNode(3, TreeNode(9), TreeNode(20, TreeNode(15), TreeNode(7)))\nreverse_level_order(root)   # [[15, 7], [9, 20], [3]]\nreverse_level_order(None)   # []\n```\n\nIn the tests a tree is written level by level, with `None` for a missing child.",
+  "starter": "class TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef reverse_level_order(root):\n    \"\"\"Return the levels of the tree from the bottom up, each from left to right ([] for an empty tree).\"\"\"\n    ...\n",
+  "tests": [
+    "from collections import deque\ndef tree(values):\n    \"\"\"Build a tree from values listed level by level, None for a missing child: [3, 9, 20, None, None, 15, 7].\"\"\"\n    if not values or values[0] is None:\n        return None\n    root = TreeNode(values[0])\n    queue = deque([root])\n    position = 1\n    while queue and position < len(values):\n        node = queue.popleft()\n        for side in (\"left\", \"right\"):\n            if position < len(values) and values[position] is not None:\n                child = TreeNode(values[position])\n                setattr(node, side, child)\n                queue.append(child)\n            position += 1\n    return root\ndef to_values(root):\n    \"\"\"The tree as the level-by-level list that tree() reads, with None for a missing child and no None at the end.\"\"\"\n    out, queue = [], deque([root])\n    while queue:\n        node = queue.popleft()\n        out.append(None if node is None else node.val)\n        if node is not None:\n            queue.append(node.left)\n            queue.append(node.right)\n    while out and out[-1] is None:\n        out.pop()\n    return out\ndef chain(length, side):\n    \"\"\"A tree that is a single path of `length` nodes, values 0, 1, 2, ..., always going to `side`.\"\"\"\n    root = node = TreeNode(0)\n    for value in range(1, length):\n        child = TreeNode(value)\n        setattr(node, side, child)\n        node = child\n    return root\ndef perfect(levels):\n    \"\"\"A full tree with that many levels (2**levels - 1 nodes): the values are 1, 2, 3, ... level by level.\"\"\"\n    root = TreeNode(1)\n    level, count = [root], 1\n    for _ in range(levels - 1):\n        below = []\n        for node in level:\n            count += 2\n            node.left, node.right = TreeNode(count - 1), TreeNode(count)\n            below += [node.left, node.right]\n        level = below\n    return root\nx = 11\ndef rnd(n):\n    global x\n    x = (x * 7919 + 13) % 1000003\n    return x % n\ndef random_tree(size, spread=41):\n    root = TreeNode(rnd(spread) - spread // 2)\n    nodes = [root]\n    for _ in range(size - 1):\n        parent = nodes[rnd(len(nodes))]\n        side = \"left\" if rnd(2) else \"right\"\n        if getattr(parent, side) is None:\n            setattr(parent, side, TreeNode(rnd(spread) - spread // 2))\n            nodes.append(getattr(parent, side))\n    return root\ndef relabel(root):\n    \"\"\"Give every node its own value 0, 1, 2, ... in level order.\"\"\"\n    queue, k = deque([root]), 0\n    while queue:\n        node = queue.popleft()\n        node.val, k = k, k + 1\n        for kid in (node.left, node.right):\n            if kid:\n                queue.append(kid)\n    return root\ndef mirror(n):\n    return None if n is None else TreeNode(n.val, mirror(n.right), mirror(n.left))\ndef ref_levels(n, d=0, out=None):\n    out = [] if out is None else out\n    if n is None:\n        return out\n    if d == len(out):\n        out.append([])\n    out[d].append(n.val)\n    ref_levels(n.left, d + 1, out)\n    ref_levels(n.right, d + 1, out)\n    return out\ndef ref_pre(n):\n    return [] if n is None else [n.val] + ref_pre(n.left) + ref_pre(n.right)\ndef ref_in(n):\n    return [] if n is None else ref_in(n.left) + [n.val] + ref_in(n.right)\ndef ref_post(n):\n    return [] if n is None else ref_post(n.left) + ref_post(n.right) + [n.val]\ndef ref_height(n):\n    return 0 if n is None else 1 + max(ref_height(n.left), ref_height(n.right))\ndef ref_total(n):\n    return 0 if n is None else n.val + ref_total(n.left) + ref_total(n.right)\ndef ref_vertical(root):\n    found = []\n    def go(n, col, depth):\n        if n is None:\n            return\n        found.append((col, depth, len(found), n.val))\n        go(n.left, col - 1, depth + 1)\n        go(n.right, col + 1, depth + 1)\n    go(root, 0, 0)\n    found.sort()\n    out = []\n    for col in sorted({f[0] for f in found}):\n        out.append([f[3] for f in found if f[0] == col])\n    return out",
+    "assert reverse_level_order(tree([3, 9, 20, None, None, 15, 7])) == [[15, 7], [9, 20], [3]]",
+    "assert reverse_level_order(None) == []",
+    "assert reverse_level_order(TreeNode(1)) == [[1]]",
+    "assert reverse_level_order(tree([1, 2, None, 3])) == [[3], [2], [1]]",
+    "assert reverse_level_order(tree([1, None, 2, None, 3])) == [[3], [2], [1]]",
+    "assert reverse_level_order(tree([1, 2, 3, None, 4, 5])) == [[4, 5], [2, 3], [1]]",
+    "for _ in range(300):\n    t = random_tree(1 + rnd(14))\n    assert reverse_level_order(t) == ref_levels(t)[::-1]\nout = reverse_level_order(chain(3000, \"left\"))",
+    "assert len(out) == 3000 and out[0] == [2999] and out[-1] == [0], \"a path to the left of 3,000 nodes\"",
+    "out = reverse_level_order(chain(3000, \"right\"))",
+    "assert len(out) == 3000 and out[0] == [2999] and out[-1] == [0], \"a path to the right of 3,000 nodes\"",
+    "out = reverse_level_order(perfect(13))",
+    "assert len(out) == 13 and len(out[0]) == 4096 and out[-1] == [1]"
+  ],
+  "hints": [
+    "Which structure gives out the nodes in the order they were added, so that a level comes out before the next one?",
+    "Take `len(queue)` nodes off the front: they are one level. The children you add belong to the next level.",
+    "The answer is the list of levels of the ordinary level order, with the list turned round."
+  ],
+  "solution": "class TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\nfrom collections import deque\ndef reverse_level_order(root):\n    out = []\n    queue = deque([root] if root else [])\n    while queue:\n        level = []\n        for _ in range(len(queue)):\n            node = queue.popleft()\n            level.append(node.val)\n            if node.left:\n                queue.append(node.left)\n            if node.right:\n                queue.append(node.right)\n        out.append(level)\n    return out[::-1]\n",
+  "explanation": "**The slow way.** For every depth, walk the whole tree again and collect the nodes at that depth. It is right, but for a tree with `d` levels it makes `d` walks: 500,501 looks for a tree of 999 nodes and 500 levels in the lecture.\n\n**The observation.** A **queue** keeps the nodes of one level in order, and the children of that level go in behind it. Take `len(queue)` nodes off the front: that is exactly one level, from left to right, and the nodes added meanwhile are the next level. One pass, each node pushed once and popped once. Reverse Level Order is the same list of levels, with the **last level first**: reverse the list of levels at the end (not the values inside each level).\n\n**Checking it.** The tests compare with the levels found by a depth-first walk on 300 small random trees, and use paths of 3,000 nodes, where every level has one node.\n\n**Complexity.** O(n) time and O(width) memory for the queue (plus the answer). Mistakes to avoid: reversing the values inside the levels, and taking `len(queue)` while the queue is still changing (read it once, before the loop)."
+}
