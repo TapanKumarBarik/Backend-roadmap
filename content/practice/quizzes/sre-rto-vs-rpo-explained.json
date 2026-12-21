@@ -1,0 +1,213 @@
+{
+  "title": "RTO vs RPO Explained: How Long Down vs How Much Data Lost",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/11-reliability-and-sre/13-rto-vs-rpo-explained/README.md",
+  "description": "Distinguishing RPO/RTO from RPA/RTA, restore bandwidth physics, synchronous vs asynchronous replication trade-offs, Work Recovery Time, and tiered recovery.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the exact difference between RPO and RTO?",
+      "options": [
+        { "id": "a", "text": "RPO measures maximum acceptable data loss backward from failure; RTO measures maximum acceptable downtime forward until restoration" },
+        { "id": "b", "text": "RPO measures downtime in minutes; RTO measures disk IOPS" },
+        { "id": "c", "text": "RPO applies only to stateless apps; RTO applies only to databases" },
+        { "id": "d", "text": "RPO and RTO are identical metrics" }
+      ],
+      "answer": ["a"],
+      "explanation": "RPO bounds how much data can be lost before the failure; RTO bounds how long the service can remain down after the failure."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do RPA and RTA differ from RPO and RTO?",
+      "options": [
+        { "id": "a", "text": "RPO/RTO are business targets; RPA/RTA are the actual data loss and downtime observed in real failovers or drills" },
+        { "id": "b", "text": "RPA/RTA are cloud provider marketing terms" },
+        { "id": "c", "text": "RPA/RTA are always smaller than RPO/RTO" },
+        { "id": "d", "text": "RPA measures read latency and RTA measures write latency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Objectives (RPO/RTO) are contracts; Actuals (RPA/RTA) are measured realities. Compliance requires RPA <= RPO and RTA <= RTO."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Asynchronous database replication can guarantee RPO = 0 during an abrupt primary crash.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "In async replication, the primary commits and acknowledges writes before the standby receives them, so unshipped WAL bytes are lost on crash (RPA > 0)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A 2 TB (2,000 GB) database restores from S3 over a 500 MB/s (0.5 GB/s) pipe. How long does just the base data transfer take?",
+      "options": [
+        { "id": "a", "text": "About 66.7 minutes (4,000 seconds)" },
+        { "id": "b", "text": "About 4 minutes" },
+        { "id": "c", "text": "About 15 seconds" },
+        { "id": "d", "text": "About 10 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "T_base = 2,000 GB / 0.5 GB/s = 4,000 s = 66.7 minutes, proving a cold restore cannot meet a 15-minute RTO."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is Work Recovery Time (WRT)?",
+      "options": [
+        { "id": "a", "text": "Post-infrastructure recovery time spent verifying data integrity, draining queues, and reconciling state before normal business resumes" },
+        { "id": "b", "text": "The time spent writing Terraform files before deployment" },
+        { "id": "c", "text": "The interval between scheduled full backups" },
+        { "id": "d", "text": "The round-trip latency between two Availability Zones" }
+      ],
+      "answer": ["a"],
+      "explanation": "WRT captures queue catch-up, cache warming, and ledger reconciliation after the database is back online; RTO + WRT must be <= MTD."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why do human approval gates ('wait for VP sign-off before failover') break a 5-minute RTO?",
+      "options": [
+        { "id": "a", "text": "T_decide alone consumes 10–30 minutes before recovery even begins" },
+        { "id": "b", "text": "Manual approvals corrupt WAL segments" },
+        { "id": "c", "text": "Cloud providers charge extra for manual failovers" },
+        { "id": "d", "text": "DNS TTLs automatically reset to 24 hours on manual approval" }
+      ],
+      "answer": ["a"],
+      "explanation": "For RTO < 15 minutes, you must automate failover with strict fencing tokens (SToNITH) rather than waiting on human Slack/pager escalation."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the typical write latency overhead of synchronous cross-AZ commit within a single region?",
+      "options": [
+        { "id": "a", "text": "1–3 ms" },
+        { "id": "b", "text": "80–150 ms" },
+        { "id": "c", "text": "500–1,000 ms" },
+        { "id": "d", "text": "5–10 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-AZ RTT is ~1–3 ms, making synchronous RPO = 0 replication practical for OLTP databases within a region."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is measuring asynchronous replication lag only in *seconds* dangerous for RPO?",
+      "options": [
+        { "id": "a", "text": "During bulk backfills or ALTER TABLE, a replica 10 seconds behind may be gigabytes behind in WAL bytes and take 15+ minutes to replay" },
+        { "id": "b", "text": "PostgreSQL cannot report replication lag in seconds" },
+        { "id": "c", "text": "Timestamp lag is always 10x larger than byte lag" },
+        { "id": "d", "text": "Byte lag only applies to Redis caches" }
+      ],
+      "answer": ["a"],
+      "explanation": "Replication lag grows super-linearly when write rate exceeds standby apply throughput; always alert on both byte lag and time lag."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Synchronous Multi-AZ replication protects a database against an accidental `DROP TABLE users;` statement.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Synchronous replication replicates destructive SQL statements and ransomware immediately; only immutable PITR backups or delayed replicas protect against logical corruption."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which recovery tier is appropriate for a clickstream analytics warehouse where 4-hour RPO and 12-hour RTO are acceptable?",
+      "options": [
+        { "id": "a", "text": "Tier 1: Backup & Restore (periodic Parquet dumps to S3 + Kafka replay)" },
+        { "id": "b", "text": "Tier 4: Multi-Region Active-Active Spanner cluster" },
+        { "id": "c", "text": "Tier 3: 100% Warm Standby with synchronous cross-region commits" },
+        { "id": "d", "text": "Zero backups with RAID-0 local disks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tiering datastores by business criticality avoids paying 5x–20x Active-Active costs for analytics workloads that tolerate hours-long recovery."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "With a 1-hour snapshot interval, 5-minute WAL shipping, and 30 seconds of upload latency, what is the worst-case RPA?",
+      "options": [
+        { "id": "a", "text": "5.5 minutes" },
+        { "id": "b", "text": "60.5 minutes" },
+        { "id": "c", "text": "30 seconds" },
+        { "id": "d", "text": "0 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "RPA_worst = min(I_snap, I_wal) + L_ship = min(60, 5) + 0.5 = 5.5 minutes."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "During a failover drill, a DB promoted in 40 seconds, yet Java app pods failed for 47 minutes. What was the most likely root cause?",
+      "options": [
+        { "id": "a", "text": "JVM infinite DNS caching plus connection pools holding dead TCP sockets without short socketTimeout" },
+        { "id": "b", "text": "PostgreSQL deleted all tables during promotion" },
+        { "id": "c", "text": "Cross-AZ speed of light dropped by 50%" },
+        { "id": "d", "text": "S3 Object Lock blocked database reads" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stale DNS caching in the JVM and un-timed-out pooled TCP sockets keep apps hitting the dead primary IP until pods restart or a proxy is used."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does Maximum Tolerable Downtime (MTD) constrain?",
+      "options": [
+        { "id": "a", "text": "RTO + WRT <= MTD (total outage plus reconciliation before existential business or regulatory harm)" },
+        { "id": "b", "text": "Snapshot upload speed in MB/s" },
+        { "id": "c", "text": "Minimum number of Availability Zones" },
+        { "id": "d", "text": "Maximum number of Kafka partitions" }
+      ],
+      "answer": ["a"],
+      "explanation": "MTD is the hard ceiling on total disruption (infrastructure recovery + work recovery time)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why should you push back on a requirement for RPO = 0 and RTO < 30s across two regions 3,000 km apart?",
+      "options": [
+        { "id": "a", "text": "Cross-region fiber RTT (~30–60 ms) slows every synchronous write and hurts write availability if the WAN link flaps" },
+        { "id": "b", "text": "RPO = 0 is impossible even within a single region" },
+        { "id": "c", "text": "DNS TTLs cannot be set below 24 hours" },
+        { "id": "d", "text": "TCP does not work over distances above 1,000 km" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping RPO = 0 within a region (1–2 ms AZ RTT) and accepting a few seconds of RPO across regions avoids crippling write latency and WAN-flap outages."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which action helps prevent a newly promoted standby from suffering a cold-cache stampede?",
+      "options": [
+        { "id": "a", "text": "Pre-warming the standby buffer pool (e.g., pg_prewarm or routing read queries) before promotion" },
+        { "id": "b", "text": "Increasing DNS TTL to 3,600 seconds" },
+        { "id": "c", "text": "Disabling WAL archiving" },
+        { "id": "d", "text": "Running `pg_dump` during failover" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pre-warming keeps hot pages in RAM so the promoted standby does not hit 100% disk I/O thrashing on cutover."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When should you trigger an alert on `Restore drill RTA (p95)`?",
+      "options": [
+        { "id": "a", "text": "When measured drill RTA exceeds 80% of the RTO target" },
+        { "id": "b", "text": "Only after a real SEV-1 outage breaches RTO" },
+        { "id": "c", "text": "When RTA is 0 seconds" },
+        { "id": "d", "text": "Once every 5 years" }
+      ],
+      "answer": ["a"],
+      "explanation": "Alerting at 80% of the RTO budget in automated drills gives engineering margin to fix bottlenecks before a real incident."
+    }
+  ]
+}

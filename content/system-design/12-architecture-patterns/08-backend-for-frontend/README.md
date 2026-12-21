@@ -1,15 +1,30 @@
 # Backend-for-Frontend (BFF): Why One Gateway Isn't Enough
 
-> **Prerequisites:** [Lesson 07: API Gateway Pattern](../07-api-gateway-pattern/README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Full-stack, mobile, and backend architects designing multi-client platforms, and candidates asked "how do you serve Web, iOS, Android, and third-party APIs cleanly?"  
-> **Free PDF Notes:** [Download SD-L-008.pdf](https://backendroadmap.com/notes/system-design/SD-L-008.pdf)
+<!-- hero: hld -->
+**Track 12: Architecture Patterns · Lesson 8 of 20** · Prerequisites: [Lesson 07: API Gateway Pattern](../07-api-gateway-pattern/README.md) · Estimated reading time: 22–26 minutes
 
-> [!NOTE]
-> **In one line:** The **Backend-for-Frontend (BFF)** pattern places a dedicated, client-specific adapter service behind the edge for each distinct user experience (**Web, Mobile, TV, Partner**), tailoring payloads, aggregation, and auth flows without polluting core microservices or bloating a single general-purpose API Gateway.
+> [!sixty]
+> 1. **A BFF is a dedicated backend adapter per user experience (`web-bff`, `mobile-bff`, `tv-bff`).** It eliminates `if (client == "mobile")` bloat and release coupling in a single shared API Gateway.
+> 2. **Create one BFF per distinct UX/team, not one per OS.** Share `mobile-bff` between iOS and Android unless their screen flows diverge dramatically.
+> 3. **Cut mobile latency and bandwidth dramatically.** Replacing 6 WAN calls with 1 `/bootstrap` call and trimming unused fields (48 KB $\to$ 6 KB) cuts 3G/4G load times by ~5x.
+> 4. **Tailor authentication security per client.** `web-bff` uses the Token Handler Pattern (`HttpOnly`, `SameSite=Strict` cookies) to shield tokens from XSS; `mobile-bff` uses PKCE + Bearer JWTs.
+> 5. **Keep presentation in the BFF and business logic in core services.** Never duplicate pricing or tax rules across BFFs, tag optional calls with tight timeouts + fallbacks, and batch RPCs to avoid N+1 storms.
 
 > [!TIP]
-> **The Golden Rule:** One BFF per **user experience / team**, not one per OS (unless iOS and Android diverge wildly). Keep **shared domain logic** in downstream microservices and **presentation/aggregation logic** in the BFF.
+> **Free PDF Notes:** [Download SD-L-008.pdf](/notes/system-design/SD-L-008.pdf)
+
+## Roadmap
+
+When Web, iOS, Android, and Smart TV teams share a single API Gateway, they fight over payload shapes, auth flows, and deployment schedules. The BFF pattern resolves that Conway's Law bottleneck.
+
+After this lecture you will be able to:
+- Layer an Edge API Gateway (TLS, WAF, rate limits) in front of client-specific BFFs.
+- Eliminate over-fetching, under-fetching, and N+1 RPC storms on mobile and web clients.
+- Implement client-tailored auth (Web `HttpOnly` Token Handler vs Mobile PKCE + Bearer JWT).
+- Prevent BFF anti-patterns such as duplicated business logic, shared BFF monoliths, and cascading failures on optional widgets.
+
+> [!key]
+> The **Backend-for-Frontend (BFF)** pattern places a dedicated, stateless composition service behind the Edge Gateway for each distinct user experience (**Web, Mobile, TV, Partner**), tailoring payloads, aggregation, and auth flows while keeping domain rules in core microservices.
 
 ---
 
@@ -35,6 +50,12 @@ If you force all three through **one** general-purpose API Gateway, that gateway
 1. **Payload & battery efficiency:** Mobile apps download 5x–10x less JSON and make 1 request per screen instead of 6.
 2. **Independent team velocity:** The Web team can deploy `web-bff` 10 times a day without coordinating with the iOS release cycle.
 3. **Security tailored to client:** Web BFF can store OAuth tokens securely in `HttpOnly` cookies (never exposing tokens to browser JS), while Mobile BFF uses PKCE + bearer tokens.
+
+> [!model]
+> Think of BFFs as **custom translators at each storefront counter**: the Edge Gateway is the building's main entrance (security & turnstiles), while `web-bff` and `mobile-bff` are separate counters serving desktop shoppers and express mobile shoppers in the exact format each expects.
+
+> [!pitfall]
+> **Duplicating domain business logic inside BFFs.** If discount or tax calculations live in both `web-bff` and `mobile-bff`, they inevitably drift out of sync and show different prices at checkout. Keep all domain rules in core microservices.
 
 ---
 
@@ -530,25 +551,80 @@ Never call `GetItem(id)` inside a `for` loop over 50 search results. Require dow
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How does a BFF differ from an API Gateway, and do you use both together?**  
+> An **API Gateway** is a single shared infrastructure edge handling TLS, WAF, global rate limiting, and routing. **BFFs** sit behind it as client-owned application services (`web-bff`, `mobile-bff`) handling screen-specific aggregation, payload projection, and client-specific auth.
+
+> [!interview]
+> **How do you handle authentication differently for a Web SPA vs a Mobile App using BFFs?**  
+> `web-bff` uses the **Token Handler Pattern**: it performs the OAuth2 exchange server-side and issues an `HttpOnly`, `SameSite=Strict`, `Secure` cookie to the browser so XSS cannot steal JWTs. `mobile-bff` accepts OAuth2 PKCE + Bearer JWTs stored in the device keychain.
+
+> [!interview]
+> **The Recommendations service is down—how do you keep the Mobile Home screen loading cleanly?**  
+> Classify Recommendations as an **optional** dependency in `mobile-bff` with a tight timeout (e.g., 80 ms) and a circuit breaker. On failure, return `recs: []` with `degraded: true` so the user still sees their profile and orders.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Backend-for-Frontend Quiz](/practice/quizzes/arch-backend-for-frontend/).
+
+<details>
+<summary><strong>1. Should you create separate BFFs for iOS, Android, iPad, and Web?</strong></summary>
+
+No—create one BFF per **distinct user experience / team** (typically Web, Mobile, TV/Partner), not per OS, unless iOS and Android diverge substantially.
+</details>
+
+<details>
+<summary><strong>2. Should a BFF own its own persistent domain database?</strong></summary>
+
+No. A BFF is a stateless composition layer calling downstream domain microservices (except for a lightweight Redis store for Web cookie sessions or short-TTL view caching).
+</details>
+
+<details>
+<summary><strong>3. If Web and Mobile show different final checkout totals, what went wrong?</strong></summary>
+
+Domain pricing/tax logic was duplicated inside `web-bff` and `mobile-bff` and drifted; move all pricing rules into a single `Pricing Service`.
+</details>
+
+<details>
+<summary><strong>4. How do you prevent an N+1 RPC storm inside a BFF?</strong></summary>
+
+Never call `GetItem(id)` inside a loop over 50 search results—require downstream microservices to expose batch endpoints (`BatchGetItems(ids[])`) or use a request-scoped DataLoader.
+</details>
+
+<details>
+<summary><strong>5. How do 500-person engineering orgs prevent `web-bff` from becoming a new monolith?</strong></summary>
+
+Split by **vertical product slice** (`web-checkout-bff`, `web-catalog-bff`) behind the Edge Gateway, or adopt **GraphQL Federation** where each domain team owns its subgraph.
+</details>
+
+<details>
+<summary><strong>6. When is a REST BFF better than a GraphQL BFF?</strong></summary>
+
+When you want simple HTTP/CDN caching, strict bandwidth predictability, and simpler rate limiting without query-depth DoS risks.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    BACKEND-FOR-FRONTEND (BFF) — MASTER CHEAT SHEET                                      |
-+---------------------------------------------------------------------------------------------------------+
-| 1. WHY: One general gateway bloats, over-fetches for mobile, and couples Web/Mobile release cycles.     |
-+---------------------------------------------------------------------------------------------------------+
-| 2. ARCHITECTURE: Client -> Edge API Gateway (TLS, WAF, Rate Limit) -> Client BFF -> Core Microservices. |
-+---------------------------------------------------------------------------------------------------------+
-| 3. GOLDEN RULE: 1 BFF per UX/Team (Web, Mobile, TV). Put presentation in BFF; business rules in Core.   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. MOBILE WIN: 1 WAN hop + trimmed JSON (48 KB -> 6 KB) cuts 3G/4G screen load by ~5x.                  |
-+---------------------------------------------------------------------------------------------------------+
-| 5. RESILIENCE: Tag calls Critical vs Optional · Tight timeouts + partial fallback · Batch RPCs (no N+1).|
-+---------------------------------------------------------------------------------------------------------+
-| 6. SECURITY: Web BFF uses HttpOnly cookies (Token Handler); Mobile BFF uses PKCE + Bearer JWT.          |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Backend-for-Frontend (BFF) — Master Cheat Sheet
+> ### 1. Core Architecture
+> - **Why:** One general gateway bloats, over-fetches for mobile, and couples Web/Mobile release cycles.
+> - **Topology:** `Client` $\to$ `Edge API Gateway (TLS, WAF, Rate Limit)` $\to$ `Client BFF` $\to$ `Core Microservices`.
+> - **Rule:** 1 BFF per UX/Team (Web, Mobile, TV); presentation in BFF, domain rules in Core.
+>
+> ### 2. Mobile & Auth Wins
+> - **Mobile:** 1 WAN hop + trimmed JSON (48 KB $\to$ 6 KB) cuts 3G/4G load times by ~5x.
+> - **Auth:** `web-bff` uses `HttpOnly` cookies (Token Handler); `mobile-bff` uses PKCE + Bearer JWT.
+>
+> ### 3. Resilience & Scale Checklist
+> - [ ] Tag downstream calls **Critical** vs **Optional**; use tight timeouts + partial fallbacks
+> - [ ] Use batch RPCs (`BatchGetItems`) instead of N+1 loops; keep fan-out $\le 5$ services
+> - [ ] Split large BFFs by vertical product slice or GraphQL Federation if squads contend
 
 ---
 
@@ -563,7 +639,7 @@ Never call `GetItem(id)` inside a `for` loop over 50 search results. Require dow
 
 ## Free PDF Notes
 
-[SD-L-008.pdf](https://backendroadmap.com/notes/system-design/SD-L-008.pdf)
+[SD-L-008.pdf](/notes/system-design/SD-L-008.pdf)
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "Disaster Recovery: Pilot Light vs Warm Standby vs Active-Active",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/11-reliability-and-sre/12-disaster-recovery/README.md",
+  "description": "Comparing Backup & Restore, Pilot Light, Warm Standby, and Active-Active DR tiers, expected risk-cost math, immutable backups, and DR independence.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does Disaster Recovery (DR) differ from High Availability (HA)?",
+      "options": [
+        { "id": "a", "text": "HA survives local faults (host, rack, AZ) within a region; DR recovers from catastrophic regional or site-wide failures" },
+        { "id": "b", "text": "HA uses backups while DR never uses backups" },
+        { "id": "c", "text": "HA is only for stateless apps while DR is only for caches" },
+        { "id": "d", "text": "There is no difference; Multi-AZ is full Disaster Recovery" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-AZ HA protects against single data-center faults, whereas DR protects against regional control-plane outages, natural disasters, or account-wide deletion."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which DR strategy keeps core data/databases replicating live in the DR region while keeping compute at 0 instances until a disaster occurs?",
+      "options": [
+        { "id": "a", "text": "Pilot Light" },
+        { "id": "b", "text": "Warm Standby" },
+        { "id": "c", "text": "Backup & Restore" },
+        { "id": "d", "text": "Multi-Region Active-Active" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pilot Light runs only core stateful data live and provisions/scales compute on demand during failover (typically 10–30 min RTO)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What advantage does Warm Standby have over Pilot Light?",
+      "options": [
+        { "id": "a", "text": "A scaled-down full stack (10–30%) runs 24/7, enabling continuous synthetic tests and faster 1–10 minute RTO" },
+        { "id": "b", "text": "It costs less than Backup & Restore" },
+        { "id": "c", "text": "It eliminates the need for database replication" },
+        { "id": "d", "text": "It guarantees zero cross-region network latency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because a scaled-down stack is always running, Warm Standby catches config drift early via synthetic monitors and absorbs initial traffic immediately."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is continuous cross-region database replication NOT a replacement for backups?",
+      "options": [
+        { "id": "a", "text": "Replication immediately propagates accidental DROP TABLE statements and ransomware encryption to the DR region" },
+        { "id": "b", "text": "Replication only copies table schemas, not rows" },
+        { "id": "c", "text": "Replication stops working after 30 days" },
+        { "id": "d", "text": "Cross-region replication is only supported for Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "Logical corruption and malicious deletions replicate in milliseconds; only immutable, point-in-time WORM backups let you restore clean pre-corruption state."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "During a real `us-east-1` outage, a Pilot Light DB replica promotes in 4 minutes, yet 0 pods start in `us-west-2`. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "Hidden dependencies on `us-east-1` (container registry ECR, Secrets Manager, KMS keys, or Terraform state)" },
+        { "id": "b", "text": "Pilot Light cannot run Kubernetes pods" },
+        { "id": "c", "text": "RPO was set too low" },
+        { "id": "d", "text": "Warm Standby scaled down too fast" }
+      ],
+      "answer": ["a"],
+      "explanation": "A DR region must be completely self-contained with local mirrors of container images, AMIs, secrets, KMS keys, and IaC state."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is 'Home-Region Pinning' in a Multi-Region Active-Active architecture?",
+      "options": [
+        { "id": "a", "text": "Assigning each user or tenant a primary region for all their writes to avoid cross-region multi-master write conflicts" },
+        { "id": "b", "text": "Pinning all global users to `us-east-1` with no DR region" },
+        { "id": "c", "text": "Storing DNS records exclusively in browser localStorage" },
+        { "id": "d", "text": "Locking backups in a single Availability Zone" }
+      ],
+      "answer": ["a"],
+      "explanation": "Routing a user's writes to their home region keeps write latency low and eliminates concurrent multi-leader conflicts."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A startup has a $10k/mo budget and can tolerate a 4-hour RTO during a regional disaster. Which DR tier fits best?",
+      "options": [
+        { "id": "a", "text": "Backup & Restore with cross-region immutable snapshots and tested IaC scripts" },
+        { "id": "b", "text": "Multi-Region Active-Active with Spanner" },
+        { "id": "c", "text": "50% Warm Standby across three continents" },
+        { "id": "d", "text": "Single-AZ local snapshots only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Backup & Restore meets a multi-hour RTO at ~1.05x cost without paying for idle DR compute or live cross-region replicas."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why can Pilot Light fail during a major regional outage even if all Terraform scripts and replicated DBs are ready?",
+      "options": [
+        { "id": "a", "text": "Cloud capacity exhaustion (InsufficientInstanceCapacity) and vCPU quotas as many customers evacuate into the same DR region" },
+        { "id": "b", "text": "Terraform cannot create EC2 instances in `us-west-2`" },
+        { "id": "c", "text": "Pilot Light only works with NoSQL databases" },
+        { "id": "d", "text": "S3 Object Lock blocks read replicas" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mass regional evacuations exhaust on-demand VM capacity and hit unverified service quotas; reserve capacity or use Warm Standby for critical tiers."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the typical network round-trip latency (RTT) between US East and US West?",
+      "options": [
+        { "id": "a", "text": "60–80 ms" },
+        { "id": "b", "text": "0.5–2 ms" },
+        { "id": "c", "text": "5–10 ms" },
+        { "id": "d", "text": "400–600 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-region US East to US West RTT is ~60–80 ms, making synchronous cross-region writes expensive on every transaction."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In the Expected Annual Total Cost of Risk formula, Active-Active always has the lowest total cost regardless of outage duration cost.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Active-Active adds ~2x infrastructure cost year-round; if outage cost per hour is moderate, Pilot Light or Warm Standby minimizes total expected cost."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which backup mechanism protects against ransomware or compromised admin credentials deleting backups?",
+      "options": [
+        { "id": "a", "text": "Immutable WORM-locked backups (e.g., S3 Object Lock Compliance Mode / Backup Vault Lock)" },
+        { "id": "b", "text": "Cross-region read replicas" },
+        { "id": "c", "text": "Local RAID-1 mirroring" },
+        { "id": "d", "text": "Shortening DNS TTL to 5 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "WORM (Write-Once-Read-Many) locks prevent any user—including root admins—from deleting or overwriting backup objects before retention expires."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you safely validate an Active-Active or Warm Standby DR setup in production?",
+      "options": [
+        { "id": "a", "text": "Run progressive traffic-shift GameDays (e.g., 5% -> 25% -> 100%) via weighted routing during a monitored window" },
+        { "id": "b", "text": "Wait for a real hurricane or regional outage" },
+        { "id": "c", "text": "Verify that Terraform `plan` outputs zero errors without applying or routing traffic" },
+        { "id": "d", "text": "Delete the primary database without a backup" }
+      ],
+      "answer": ["a"],
+      "explanation": "Progressive traffic shifts prove real-world DR capacity, TLS certs, DB replication, and latency under live load with instant rollback."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which two metrics define a service's Disaster Recovery SLA?",
+      "options": [
+        { "id": "a", "text": "RPO (maximum acceptable data loss in time) and RTO (maximum acceptable downtime)" },
+        { "id": "b", "text": "CPU utilization and memory fragmentation" },
+        { "id": "c", "text": "Lines of Terraform and container image size" },
+        { "id": "d", "text": "p50 latency and cache eviction count" }
+      ],
+      "answer": ["a"],
+      "explanation": "RPO bounds data loss and RTO bounds recovery duration; together they dictate which DR tier you need."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Active-Active multi-region databases, what are the three main ways to avoid or handle write conflicts?",
+      "options": [
+        { "id": "a", "text": "Home-region pinning, global ACID consensus (Spanner/CockroachDB), or CRDTs/LWW" },
+        { "id": "b", "text": "Disabling primary keys, removing indexes, and using HTTP/1.0" },
+        { "id": "c", "text": "Running cron jobs once a week to drop conflicting rows" },
+        { "id": "d", "text": "Using a single NAT Gateway across both regions" }
+      ],
+      "answer": ["a"],
+      "explanation": "You either route each entity's writes to one home region, pay cross-region consensus RTT, or use conflict-free data types (CRDTs)."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Restoring a 1 TB database snapshot typically completes in under 60 seconds, making Backup & Restore suitable for sub-minute RTOs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Restoring a 1 TB database snapshot typically takes 30–90 minutes (plus infra provisioning), so Backup & Restore cannot meet sub-minute RTOs."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What should trigger an immediate alert on `dr_config_drift_count`?",
+      "options": [
+        { "id": "a", "text": "Any value > 0, because IaC, schema, or secret drift between Primary and DR can break failover" },
+        { "id": "b", "text": "Only when drift exceeds 100 resources" },
+        { "id": "c", "text": "Only during annual audits" },
+        { "id": "d", "text": "Never; DR and Primary are expected to have different schemas" }
+      ],
+      "answer": ["a"],
+      "explanation": "Any missing env var, firewall rule, or schema migration in DR can cause a total failure during an emergency cutover."
+    }
+  ]
+}

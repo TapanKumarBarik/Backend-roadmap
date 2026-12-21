@@ -1,0 +1,213 @@
+{
+  "title": "Health Checks & Self-Healing",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/11-reliability-and-sre/09-health-checks-self-healing/README.md",
+  "description": "Kubernetes Startup, Readiness, and Liveness probes; avoiding dependency checks in /livez; graceful SIGTERM drain; and preventing cascading fleet collapses.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which Kubernetes probe removes a pod from Service/Load Balancer endpoints WITHOUT restarting the container?",
+      "options": [
+        { "id": "a", "text": "Readiness probe" },
+        { "id": "b", "text": "Liveness probe" },
+        { "id": "c", "text": "Startup probe" },
+        { "id": "d", "text": "OOMKiller" }
+      ],
+      "answer": ["a"],
+      "explanation": "Readiness controls traffic routing (EndpointSlice membership), whereas Liveness and Startup failures trigger container restarts."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the primary purpose of a Startup probe?",
+      "options": [
+        { "id": "a", "text": "Pause Liveness and Readiness checks during slow app initialization so slow-booting pods aren't killed prematurely" },
+        { "id": "b", "text": "Remove pods from the load balancer during high CPU" },
+        { "id": "c", "text": "Run SQL migrations on every HTTP request" },
+        { "id": "d", "text": "Replace `SIGTERM` graceful shutdown" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Startup probe gives slow-starting JVM/ML apps a generous boot budget without slowing down steady-state Liveness detection."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Your `/livez` liveness probe should run `SELECT 1` against PostgreSQL and ping Redis to ensure end-to-end health.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Checking external dependencies in `/livez` causes Kubernetes to restart every pod in your fleet simultaneously during a brief DB failover."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the 12-second RDS failover war story, why did all 200 pods suffer a 9-minute outage?",
+      "options": [
+        { "id": "a", "text": "`livenessProbe` queried Postgres (`SELECT 1`), causing Kubelet to SIGKILL all 200 pods simultaneously and trigger a cold-boot storm" },
+        { "id": "b", "text": "The pods lacked a `preStop` sleep hook" },
+        { "id": "c", "text": "RDS Multi-AZ failover failed to promote the standby" },
+        { "id": "d", "text": "The `/livez` endpoint returned 200 OK too quickly" }
+      ],
+      "answer": ["a"],
+      "explanation": "Restarting 200 JVM pods at once wiped warm caches and hammered the newly promoted DB with 200 connection-pool warmups."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should `/readyz` NOT return `503` simply because a pod is at 95% CPU during a traffic spike?",
+      "options": [
+        { "id": "a", "text": "Removing pods from the LB shifts the same traffic onto fewer surviving pods, causing a cascading fleet collapse" },
+        { "id": "b", "text": "Kubelet kills any pod whose `/readyz` returns 503" },
+        { "id": "c", "text": "Load balancers ignore `/readyz` during traffic spikes" },
+        { "id": "d", "text": "95% CPU means the event loop is deadlocked" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keep `/readyz` returning 200 OK under high load and use application-level load shedding (HTTP 429/503) instead."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "With `periodSeconds = 5`, `failureThreshold = 3`, `timeoutSeconds = 2`, and `EndpointSlice` sync delay `T_sync = 2 s`, what is the worst-case failure detection time?",
+      "options": [
+        { "id": "a", "text": "14 seconds" },
+        { "id": "b", "text": "5 seconds" },
+        { "id": "c", "text": "19 seconds" },
+        { "id": "d", "text": "2 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "T_detect,worst = (F - 1) × P + T_to + T_sync = (3 - 1) × 5 + 2 + 2 = 14 seconds."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why do rolling deployments produce a brief burst of HTTP 502 errors if you omit a `preStop` sleep?",
+      "options": [
+        { "id": "a", "text": "Kubelet sends `SIGTERM` in parallel with endpoint removal, so the LB still routes packets to the exiting pod for 2–5 s" },
+        { "id": "b", "text": "Kubelet restarts the load balancer on every deploy" },
+        { "id": "c", "text": "Docker deletes the container image before sending `SIGTERM`" },
+        { "id": "d", "text": "`startupProbe` blocks `SIGTERM` for 30 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "A `preStop: sleep 5-10` hook (while `/readyz` returns 503) gives `kube-proxy` and ALBs time to stop sending new connections before the socket closes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which condition MUST `terminationGracePeriodSeconds` satisfy for clean zero-downtime drains?",
+      "options": [
+        { "id": "a", "text": "terminationGracePeriodSeconds >= preStop_sleep + max_inflight_request + buffer" },
+        { "id": "b", "text": "terminationGracePeriodSeconds < preStop_sleep" },
+        { "id": "c", "text": "terminationGracePeriodSeconds == 0" },
+        { "id": "d", "text": "terminationGracePeriodSeconds <= timeoutSeconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "If `preStop` + request drain exceeds `terminationGracePeriodSeconds`, Kubelet sends `SIGKILL` and aborts active requests."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How can a traffic spike cause Kubelet to kill healthy pods via Liveness probes?",
+      "options": [
+        { "id": "a", "text": "If `/livez` shares the same worker/thread pool as user traffic, a spike starves `/livez` past `timeoutSeconds`" },
+        { "id": "b", "text": "Kubelet automatically lowers `failureThreshold` during traffic spikes" },
+        { "id": "c", "text": "HTTP 200 responses from `/livez` trigger restarts" },
+        { "id": "d", "text": "Traffic spikes disable `startupProbe`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always serve `/livez` and `/readyz` on a dedicated listener or isolated thread/goroutine pool."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How can `/livez` detect an internal event-loop deadlock without calling any external dependency?",
+      "options": [
+        { "id": "a", "text": "Check an atomic watchdog timestamp updated every 1 s by the event loop (`now - last_tick < 5 s`)" },
+        { "id": "b", "text": "Query a remote DNS server on every probe" },
+        { "id": "c", "text": "Run `SELECT 1` on Postgres with a 10 s timeout" },
+        { "id": "d", "text": "Return `503` whenever CPU > 80%" }
+      ],
+      "answer": ["a"],
+      "explanation": "An in-process watchdog detects wedged event loops or deadlocked worker pools in <1 ms with zero external I/O."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is 'probe flapping' and how do you prevent it?",
+      "options": [
+        { "id": "a", "text": "Rapid Ready/NotReady oscillation causing EndpointSlice churn; prevent with hysteresis (`failureThreshold: 3`, `successThreshold: 2`)" },
+        { "id": "b", "text": "A pod running both `/livez` and `/readyz`" },
+        { "id": "c", "text": "A startup probe finishing in 1 second" },
+        { "id": "d", "text": "Logging probe requests at ERROR level" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hysteresis thresholds prevent transient GC pauses from repeatedly adding and removing pods from the load balancer."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the difference between a Kubernetes `readinessProbe` and a `ReadinessGate`?",
+      "options": [
+        { "id": "a", "text": "`readinessProbe` is run locally by Kubelet; `ReadinessGate` lets external controllers (like AWS ALB TargetGroupHealth) gate pod readiness" },
+        { "id": "b", "text": "`ReadinessGate` restarts the container on failure" },
+        { "id": "c", "text": "`readinessProbe` only runs once at boot" },
+        { "id": "d", "text": "They are identical" }
+      ],
+      "answer": ["a"],
+      "explanation": "ReadinessGates allow cloud load balancers to confirm target-group registration before marking a pod Ready."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A Spring Boot app takes 45–75 seconds to warm caches on boot, but Liveness has `initialDelaySeconds: 30, periodSeconds: 10, failureThreshold: 3`. What happens under CPU load?",
+      "options": [
+        { "id": "a", "text": "Kubelet kills the pod at 50 s mid-boot, trapping it in `CrashLoopBackOff`—fix by adding a `startupProbe`" },
+        { "id": "b", "text": "Kubelet automatically waits 120 seconds" },
+        { "id": "c", "text": "The pod marks itself Ready at 30 seconds" },
+        { "id": "d", "text": "Readiness pauses Liveness automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a `startupProbe`, slow boots exceeding `initialDelay + (F-1)*P` trigger an infinite `CrashLoopBackOff`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When is a Liveness probe NOT recommended?",
+      "options": [
+        { "id": "a", "text": "On short-lived batch `Job` pods where restarting mid-task is undesirable, or when crashes already exit non-zero cleanly" },
+        { "id": "b", "text": "On long-running web APIs" },
+        { "id": "c", "text": "On Node.js HTTP servers that could deadlock" },
+        { "id": "d", "text": "On multi-replica microservices behind an ALB" }
+      ],
+      "answer": ["a"],
+      "explanation": "If a process already crashes cleanly on fatal errors or runs non-idempotent batch jobs, liveness restarts can do more harm than good."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should you suppress `INFO`-level access logs for `/livez` and `/readyz`?",
+      "options": [
+        { "id": "a", "text": "High-frequency probes across hundreds of pods flood log pipelines with millions of useless `200 OK` lines" },
+        { "id": "b", "text": "Kubelet rejects responses that are logged" },
+        { "id": "c", "text": "Logging `/livez` causes TCP resets" },
+        { "id": "d", "text": "Prometheus scrapes `/livez` logs instead of `/metrics`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Probe endpoints are hit every few seconds per pod; suppress noisy `INFO` logs and emit metrics only on failures or latency spikes."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Pointing `startupProbe`, `readinessProbe`, and `livenessProbe` to the exact same `/health` endpoint is a recommended Kubernetes best practice.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Each probe has a different purpose and failure consequence; keep `/startupz`, `/readyz`, and `/livez` separate."
+    }
+  ]
+}

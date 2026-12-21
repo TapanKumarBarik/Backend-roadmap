@@ -1,12 +1,37 @@
 # Backups & Restore Testing: Why a Backup Isn't a Backup Until Restored
 
-> **Prerequisites:** [Lesson 13: RTO vs RPO Explained](../13-rto-vs-rpo-explained/README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Backend engineers, DBAs, and SREs designing durable backup pipelines, ransomware-proof storage, and automated restore verification.  
-> **Free PDF Notes:** [Download SD-K-014.pdf](https://backendroadmap.com/notes/system-design/SD-K-014.pdf)
+<!-- hero: hld -->
+**Track 11: Reliability & SRE · Lesson 14 of 18** · Prerequisites: [Lesson 13: RTO vs RPO Explained](../13-rto-vs-rpo-explained/README.md)
 
-> [!NOTE]
-> **In one line:** A backup job returning `exit 0` only proves bytes were written somewhere—**not** that the files are complete, uncorrupted, decryptable, or restorable within your RTO. **An untested backup is Schrödinger's backup: simultaneously valid and useless until restored.**
+> [!sixty]
+> 1. **Exit code 0 is not a valid backup.** Cron jobs routinely succeed while producing truncated dumps, missing WAL segments, or ciphertexts encrypted with deleted KMS keys—only an automated restore test proves recoverability.
+> 2. **Follow the 3-2-1-1-0 rule.** Keep 3 copies, on 2 storage media, 1 offsite, 1 immutable/WORM-locked (cross-account S3 Object Lock), and 0 errors on automated restore verification.
+> 3. **Physical + WAL (PITR) beats logical dumps at scale.** `pg_restore` on multi-terabyte DBs rebuilds every index from scratch (5x–15x slower than physical block copies + WAL replay).
+> 4. **Cap incremental chains at 7 days.** With corruption probability $p = 0.02$ per link, a 30-day incremental chain succeeds only $0.98^{30} = 54.5\%$ of the time.
+> 5. **Pre-warm cloud snapshots after restore.** EBS/PD snapshots attach in seconds via lazy hydration, causing 10x–50x I/O latency cliffs unless pre-warmed with `fio` or Fast Snapshot Restore.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-K-014.pdf](/notes/system-design/SD-K-014.pdf)
+
+## Roadmap
+
+Replicas protect against dead disks, not accidental `DROP TABLE` statements or ransomware. This lesson covers durable backup topologies, Point-in-Time Recovery (PITR), WORM immutability, incremental chain math, and automated canary restore pipelines that measure real RTA.
+
+After this lecture you will be able to:
+- Apply the **3-2-1-1-0** backup rule with cross-account WORM immutability (S3 Object Lock Compliance Mode).
+- Choose between full, incremental, differential, logical (`pg_dump`), and physical (`pg_basebackup` + WAL) backups based on DB size and RTO.
+- Calculate incremental chain fragility $(1 - p)^m$ and PITR restore duration.
+- Build an automated canary restore pipeline that verifies SHA-256 manifests, WAL continuity, and actual RTA.
+- Prevent silent restore killers: lazy EBS hydration cliffs, deleted KMS keys, and cross-system Kafka/S3 divergence.
+
+> [!key]
+> A backup job returning `exit 0` only proves bytes were written somewhere—**not** that the files are complete, uncorrupted, decryptable, or restorable within your RTO; **an untested backup is Schrödinger's backup until an automated canary restore proves it works**.
+
+> [!model]
+> Think of **PITR (Point-in-Time Recovery)** like a video recording with keyframes: the weekly physical base backup is a full keyframe, and the continuous WAL stream is the delta frames—letting you scrub to `14:22:07 UTC`, one second before `DROP TABLE`.
+
+> [!pitfall]
+> **The Lazy-Hydration Illusion.** Cloud block snapshots attach in 30 seconds, tricking teams into claiming `RTO = 1 min`. On first production load, blocks are fetched lazily from S3, stalling queries at 50 ms I/O until you pre-warm with `fio`/`dd` or Fast Snapshot Restore.
 
 > [!TIP]
 > **The Golden Rule:** Follow the **3-2-1-1-0 rule**: **3** copies of data, on **2** different media/storage classes, **1** copy offsite/cross-region, **1** copy immutable/air-gapped (WORM), and **0** errors on automated restore verification.
@@ -487,25 +512,81 @@ WAL replay halts permanently at the gap; any transactions after that missing seg
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is database replication not a substitute for backups, and how do you protect backups from ransomware?**  
+> Replication propagates destructive mutations (`DROP TABLE`, bad migrations, ransomware encryption) within milliseconds. Backups provide historical point-in-time recovery. To protect them from compromised production credentials or ransomware, replicate backups into a **separate security account** with **S3 Object Lock (Compliance Mode / WORM)** and grant production nodes append-only (`PutObject`) permissions—never `DeleteObject`.
+
+> [!interview]
+> **Your team runs nightly `pg_dump` backups on a 2 TB PostgreSQL database with a 1-hour RTO. What will happen during a real outage?**  
+> You will miss the 1-hour RTO badly. `pg_restore` on 2 TB of logical SQL must re-execute inserts and rebuild every B-tree index from scratch, often taking 10–16 hours (5x–15x slower than physical block copies). Switch to physical snapshots (`pg_basebackup` + continuous WAL archiving) or a warm standby.
+
+> [!interview]
+> **Why should you cap incremental backup chains (e.g., weekly fulls instead of monthly)?**  
+> Two reasons: **compounding failure probability** ($P(\text{success}) = (1-p)^m$, so 30 days at $p=0.02$ drops to $54.5\%$) and **restore time** (replaying 30 deltas blows RTO). Capping chains at $K \le 7$ days keeps both risk and restore time bounded.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Backups & Restore Testing Quiz](/practice/quizzes/sre-backups-restore-testing/).
+
+<details>
+<summary><strong>1. What does the 3-2-1-1-0 backup rule stand for?</strong></summary>
+
+**3** copies of data, on **2** different media/storage classes, **1** copy offsite/cross-region, **1** copy immutable or air-gapped (WORM), and **0** errors on automated restore verification.
+</details>
+
+<details>
+<summary><strong>2. What is the difference between incremental and differential backups?</strong></summary>
+
+An **incremental** backup captures changes since the *last backup of any type* (smallest daily backup, slowest restore). A **differential** backup captures all changes since the *last full backup* (larger daily backup, faster 2-step restore).
+</details>
+
+<details>
+<summary><strong>3. Why did a 3 TB EBS snapshot restore in 45 seconds still cause production query timeouts?</strong></summary>
+
+Cloud block snapshots use **lazy hydration**, fetching blocks on-demand from S3 on first read and causing 10x–50x I/O latency spikes until pre-warmed (`fio`/`dd`) or accelerated with Fast Snapshot Restore (FSR).
+</details>
+
+<details>
+<summary><strong>4. What happens if a single WAL segment is missing from a PITR archive?</strong></summary>
+
+WAL replay halts permanently at the missing segment; transactions after that gap cannot be recovered from that base backup. Always alert on `archive_failed_count > 0` and take a fresh base snapshot immediately.
+</details>
+
+<details>
+<summary><strong>5. Why should you alert on backup size changes greater than $\pm 20\%$?</strong></summary>
+
+A sudden size drop catches silent truncation, disk-full `/tmp` errors, or empty dumps where the backup tool still exited with status `0`.
+</details>
+
+<details>
+<summary><strong>6. What is the risk of rolling a database back via PITR to `14:22:07 UTC` when microservices already emitted Kafka events and S3 objects after `14:22:07`?</strong></summary>
+
+**Cross-system state divergence**: downstream Kafka consumers and S3 hold phantom records that no longer exist in the rolled-back database, requiring compensating events or reconciliation during Work Recovery Time (WRT).
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                      BACKUPS & RESTORE TESTING — MASTER CHEAT SHEET                                     |
-+---------------------------------------------------------------------------------------------------------+
-| 1. GOLDEN RULE: A backup isn't a backup until restored. Test restores automatically & measure RTA.      |
-+---------------------------------------------------------------------------------------------------------+
-| 2. 3-2-1-1-0: 3 copies · 2 media · 1 offsite · 1 immutable/WORM (Object Lock) · 0 restore errors.       |
-+---------------------------------------------------------------------------------------------------------+
-| 3. TYPES: Physical + WAL (PITR) for fast large-DB RTO. Logical (pg_dump) is 5-15x slower on restore.    |
-+---------------------------------------------------------------------------------------------------------+
-| 4. CHAIN MATH: P(success) = (1 - p)^m. Cap incrementals at <= 7 days to avoid compounding corruption.   |
-+---------------------------------------------------------------------------------------------------------+
-| 5. TRAPS: Lazy EBS hydration (pre-warm!) · Missing WAL gaps · Deleted KMS keys · Same-account IAM.      |
-+---------------------------------------------------------------------------------------------------------+
-| 6. ALERTS: Time since last verified restore · WAL gap count > 0 · Backup size delta > +-20%.            |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Backups & Restore Testing — Master Cheat Sheet
+> ### 1. The 3-2-1-1-0 Rule
+> - **3** copies of data · **2** media/storage classes · **1** offsite region · **1** immutable/WORM (Object Lock) · **0** restore verification errors.
+>
+> ### 2. Backup Types & Math
+> - **Physical + WAL (PITR):** Fast block restore (`300–1,000 MB/s`) + replay to exact second.
+> - **Logical (`pg_dump`):** Portable, but index rebuilds make restore `5x–15x` slower (`20–80 MB/s`).
+> - **Chain Fragility:** $P(\text{success}) = (1 - p)^m \implies$ cap incremental chains at $K \le 7\text{ days}$.
+>
+> ### 3. Restore Verification Checklist
+> - [ ] Run automated canary restores in an isolated VPC and measure real `RTA`
+> - [ ] Store backups in a separate security account with S3 Object Lock (Compliance Mode)
+> - [ ] Verify SHA-256 manifests and alert immediately on any WAL `archive_failed_count > 0`
+> - [ ] Alert on backup size deltas $> \pm 20\%$ and protect KMS keys from deletion
+> - [ ] Pre-warm restored cloud volumes (`fio` / Fast Snapshot Restore) before serving prod traffic
 
 ---
 
@@ -520,7 +601,7 @@ WAL replay halts permanently at the gap; any transactions after that missing seg
 
 ## Free PDF Notes
 
-[SD-K-014.pdf](https://backendroadmap.com/notes/system-design/SD-K-014.pdf)
+[SD-K-014.pdf](/notes/system-design/SD-K-014.pdf)
 
 ---
 

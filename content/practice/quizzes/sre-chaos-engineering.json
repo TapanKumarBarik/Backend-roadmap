@@ -1,0 +1,215 @@
+{
+  "title": "Chaos Engineering: Breaking Production on Purpose (Safely)",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/11-reliability-and-sre/17-chaos-engineering/README.md",
+  "description": "Steady-state hypotheses, bounded blast radius math, automated kill switches, hard local TTLs, latency injection vs kill -9, and GameDays.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What distinguishes Chaos Engineering from randomly killing production servers?",
+      "options": [
+        { "id": "a", "text": "It is hypothesis-driven against measurable steady-state SLOs, bounded in blast radius, and guarded by an automated kill switch" },
+        { "id": "b", "text": "It only runs on developer laptops" },
+        { "id": "c", "text": "It disables all monitoring before injecting faults" },
+        { "id": "d", "text": "It targets 100% of production traffic on the first run" }
+      ],
+      "answer": ["a"],
+      "explanation": "Random destruction without a hypothesis or abort condition is just an outage; Chaos Engineering is controlled scientific experimentation."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is a 'steady-state hypothesis' in Chaos Engineering?",
+      "options": [
+        { "id": "a", "text": "A measurable prediction of normal business/SLO metrics (e.g., error rate < 0.05%, p99 < 300 ms) that should hold despite the fault" },
+        { "id": "b", "text": "A guess about how many servers will crash" },
+        { "id": "c", "text": "A static Terraform configuration file" },
+        { "id": "d", "text": "A post-mortem document written after a SEV-1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Steady state defines normal customer-facing health so you can objectively verify whether the system withstood the fault."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "At 10,000 QPS, if blast radius is b = 0.01 (1%), automated kill-switch abort takes 10 s, and error delta is 0.20, what is the max impacted requests?",
+      "options": [
+        { "id": "a", "text": "200 failed requests" },
+        { "id": "b", "text": "600,000 failed requests" },
+        { "id": "c", "text": "20,000 failed requests" },
+        { "id": "d", "text": "2,000 failed requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Max Impact = 10,000 * 0.01 * 10 * 0.20 = 200 failed requests (3,000x smaller than an unbounded 300s manual abort)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is injecting 500 ms–2,000 ms of network latency often more revealing than killing a pod with `kill -9`?",
+      "options": [
+        { "id": "a", "text": "Latency holds sockets open, exposing missing timeouts, thread-pool exhaustion, and retry storms, whereas pod kills close sockets cleanly" },
+        { "id": "b", "text": "Pod kills never affect stateless services" },
+        { "id": "c", "text": "Latency injection automatically fixes circuit breakers" },
+        { "id": "d", "text": "Kubernetes forbids pod termination in staging" }
+      ],
+      "answer": ["a"],
+      "explanation": "Slow dependencies cause hanging threads and cascading backlogs that instant `RST`/`FIN` socket closures don't trigger."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you ensure a chaos fault never stays stuck 'on' if the central chaos controller crashes?",
+      "options": [
+        { "id": "a", "text": "Enforce a hard local TTL (e.g., 60–120 s) inside the fault injector itself so it auto-expires" },
+        { "id": "b", "text": "Rely on an engineer SSHing in manually after 30 minutes" },
+        { "id": "c", "text": "Disable health checks during the experiment" },
+        { "id": "d", "text": "Run two chaos controllers without TTLs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Target-side TTLs guarantee automatic cleanup even if the orchestrator loses connectivity or crashes."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "You should run Chaos Monkey in production on a single-instance, un-replicated database to 'prove' it causes an outage.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Never run chaos to confirm an obvious SPOF you already know will cause a 100% outage—fix the SPOF first, then chaos-test the failover."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why run bounded chaos experiments in production rather than only in staging?",
+      "options": [
+        { "id": "a", "text": "Staging rarely mirrors production scale, real traffic mixes, connection pools, DNS caching, or third-party latency tails" },
+        { "id": "b", "text": "Staging environments cannot run Prometheus" },
+        { "id": "c", "text": "Unit tests already test network packet loss" },
+        { "id": "d", "text": "Production has no error budget constraints" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounded production experiments (e.g., 1% canary with kill switch) uncover real-world fragility that staging never reproduces."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you safely chaos-test stateful payment or order flows without corrupting customer money?",
+      "options": [
+        { "id": "a", "text": "Use synthetic/shadow test accounts (`X-Chaos-Test: true`) with sandboxed settlement, or test idempotent read/failover paths" },
+        { "id": "b", "text": "Inject random SQL `DELETE` statements on live customer ledgers" },
+        { "id": "c", "text": "Disable database transactions during chaos" },
+        { "id": "d", "text": "Only test payments on Black Friday" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tagged synthetic accounts exercise the real production pipeline without touching real customer financial balances."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What should happen to production chaos experiments when a service's monthly error budget is red/exhausted?",
+      "options": [
+        { "id": "a", "text": "Automatically freeze/block production chaos experiments until stability and error budget recover" },
+        { "id": "b", "text": "Double the blast radius to find more bugs" },
+        { "id": "c", "text": "Ignore the error budget and run at midnight" },
+        { "id": "d", "text": "Turn off the kill switch" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pre-flight gates should check the SLO burn-rate API and block chaos if the service is already burning error budget."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is 'grey failure' in distributed systems?",
+      "options": [
+        { "id": "a", "text": "Partial degradation (e.g., 10% packet loss or slow disk I/O) where `/health` still returns 200 OK while tail latency explodes" },
+        { "id": "b", "text": "A complete power outage in all regions" },
+        { "id": "c", "text": "A scheduled blue-green deployment" },
+        { "id": "d", "text": "An expired TLS certificate returning 525 immediately" }
+      ],
+      "answer": ["a"],
+      "explanation": "Grey failures fool basic liveness probes and require tail-latency-aware circuit breakers or outlier ejection."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the recommended minimum observability update latency when running a production chaos experiment?",
+      "options": [
+        { "id": "a", "text": "< 10 seconds so the automated kill switch can react immediately" },
+        { "id": "b", "text": "5–10 minutes" },
+        { "id": "c", "text": "1 hour" },
+        { "id": "d", "text": "24 hours (daily batch report)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Metrics must update faster than the kill-switch poll interval (< 10 s); otherwise you are flying blind."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Netflix's ChAP (Chaos Automation Platform), how does it evaluate whether an experiment hurt users?",
+      "options": [
+        { "id": "a", "text": "It compares a business steady-state metric (Stream Starts Per Second) on a 0.5–1% experiment slice against a control slice and auto-aborts on deviation" },
+        { "id": "b", "text": "It waits for customer support tickets the next morning" },
+        { "id": "c", "text": "It randomly terminates 50% of all EC2 instances at midnight" },
+        { "id": "d", "text": "It only checks CPU utilization" }
+      ],
+      "answer": ["a"],
+      "explanation": "Control-vs-experiment comparison on a tiny traffic slice catches subtle degradations in seconds."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which Linux CLI command injects 300 ms of network latency with 50 ms jitter on `eth0` for fault testing?",
+      "options": [
+        { "id": "a", "text": "tc qdisc add dev eth0 root netem delay 300ms 50ms" },
+        { "id": "b", "text": "dig +short api.example.com" },
+        { "id": "c", "text": "pg_verifybackup /var/backups" },
+        { "id": "d", "text": "chronyc tracking" }
+      ],
+      "answer": ["a"],
+      "explanation": "Linux Traffic Control (`tc netem`) simulates realistic latency and packet loss at the kernel network interface."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What should you do with the root cause of a resolved SEV-1 outage in a mature Chaos Engineering program?",
+      "options": [
+        { "id": "a", "text": "Encode that exact failure trigger as a permanent automated chaos regression test" },
+        { "id": "b", "text": "Never simulate that failure again" },
+        { "id": "c", "text": "Delete the post-mortem after 30 days" },
+        { "id": "d", "text": "Remove all timeouts from HTTP clients" }
+      ],
+      "answer": ["a"],
+      "explanation": "Turning SEV-1 triggers into recurring chaos tests ensures the resilience fix stays valid across future deploys."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the recommended time window for running manual or GameDay production chaos experiments?",
+      "options": [
+        { "id": "a", "text": "Business hours (e.g., 10:00–15:00 local time) when service owners are awake and on standby—never Fridays or holidays" },
+        { "id": "b", "text": "03:00 UTC on Sunday mornings" },
+        { "id": "c", "text": "Friday evenings right before a long weekend" },
+        { "id": "d", "text": "During an active P1 database incident" }
+      ],
+      "answer": ["a"],
+      "explanation": "Running during business hours ensures full engineering context and rapid response if an unexpected bug surfaces."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which metric indicates a missing retry budget during a dependency latency chaos test?",
+      "options": [
+        { "id": "a", "text": "Retry amplification factor (Downstream QPS / Upstream QPS) exceeding 1.5x" },
+        { "id": "b", "text": "Circuit breaker opening cleanly" },
+        { "id": "c", "text": "Error rate staying at 0.01%" },
+        { "id": "d", "text": "Kill-switch reaction time < 5 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unbounded retries amplify downstream QPS during latency spikes, turning a minor slowdown into a self-inflicted DDoS."
+    }
+  ]
+}

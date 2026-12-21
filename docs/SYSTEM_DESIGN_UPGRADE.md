@@ -107,4 +107,6 @@ npm run dev
 - [x] **Track 09: `09-distributed-systems` (22 / 22 modules complete)** — `quorum-rw-calculator` (`11`) interactive widget, `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 22 new 16-question `ds-*.json` quiz sets.
 - [x] **Track 10: `10-messaging` (20 / 20 modules complete)** — `kafka-partition-lag` (`05`) interactive widget, `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 20 new 16-question `msg-*.json` quiz sets.
 - [x] **Track 22: `22-interview-design-problems` (37 / 37 modules complete)** — `scaling-stages` (`01`), `token-bucket` (`02`), `sd-idempotency-store` (`16`), `cache-eviction-lab` (`27`), and `sd-circuit-breaker` (`28`) interactive widgets, `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 37 new 16-question `sdp-*.json` quiz sets.
-- [ ] **Track 11: `11-reliability-and-sre` (0 / 18 modules)** — Next up.
+- [x] **Track 11: `11-reliability-and-sre` (18 / 18 modules complete)** — `availability-nines` (`01`), `sd-deadline-budget` (`04`), `backoff-jitter` (`05`), and `sd-circuit-breaker` (`06`) interactive widgets, `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 18 new 16-question `sre-*.json` quiz sets.
+- [x] **Track 12: `12-architecture-patterns` (20 / 20 modules complete)** — `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 20 new 16-question `arch-*.json` quiz sets.
+- [ ] **Track 13: `13-security` (0 / 20 modules)** — Next up.

@@ -1,12 +1,37 @@
 # Cell-Based Architecture: Limiting the Blast Radius (+ Shuffle Sharding)
 
-> **Prerequisites:** [Lesson 15: Multi-Region Architecture](../15-multi-region-architecture/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Principal/staff engineers and system design candidates asked to bound blast radius in massive multi-tenant SaaS, cloud control planes, or high-scale microservices.  
-> **Free PDF Notes:** [Download SD-K-016.pdf](https://backendroadmap.com/notes/system-design/SD-K-016.pdf)
+<!-- hero: hld -->
+**Track 11: Reliability & SRE · Lesson 16 of 18** · Prerequisites: [Lesson 15: Multi-Region Architecture](../15-multi-region-architecture/README.md)
 
-> [!NOTE]
-> **In one line:** **Cell-based architecture** partitions a system into completely independent, self-contained instances (**cells**) with a thin, stateless **cell router** in front—capping the blast radius of any bug, noisy neighbor, or outage to $1/N$ of your customers, and **shuffle sharding** reduces overlapping tenant blast radius exponentially.
+> [!sixty]
+> 1. **Cells cap blast radius at $1/N$.** Instead of one giant shared cluster where a poison-pill query kills 100% of customers, run $N$ share-nothing cells (compute + DB + cache + queue) so any outage affects at most $1/N$ of tenants.
+> 2. **Keep the Cell Router thin and statically stable.** The router must map `tenant_id -> cell_id` from local memory or edge KV with zero runtime DB queries—otherwise the router becomes a 100% global SPOF.
+> 3. **Shuffle sharding shrinks overlap exponentially.** Assigning each tenant $k$ of $N$ workers yields $\binom{N}{k}$ virtual cells (e.g., $\binom{16}{3} = 560$, only $0.18\%$ full overlap), so a toxic tenant crashing its $k$ workers leaves neighbors healthy.
+> 4. **Zero cross-cell synchronous calls or shared state.** If two cells share a Redis cluster or call each other synchronously on the hot path, failures cascade across cell boundaries.
+> 5. **Deploy in progressive cell waves and isolate whales.** Roll out changes to Cell 01 (1%–5%), bake, then promote; move oversized "whale" tenants to dedicated cells via live CDC migration.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-K-016.pdf](/notes/system-design/SD-K-016.pdf)
+
+## Roadmap
+
+Horizontal scaling alone does not isolate blast radius when 100 pods share one database and one Redis cluster. This lesson shows how to bound failures to $1/N$ using share-nothing cells, reduce noisy-neighbor overlap exponentially with shuffle sharding, and deploy safely in cell waves.
+
+After this lecture you will be able to:
+- Design a share-nothing **cell** (compute, DB, cache, queue) and a stateless, statically stable **Cell Router**.
+- Calculate blast radius reduction for fixed cells ($1/N$) versus **shuffle sharding** ($\binom{N}{k}$ virtual shards).
+- Enforce network, CI/CD, and data boundaries so cells never share hidden global SPOFs.
+- Isolate "whale" tenants into dedicated cells and migrate tenants live without downtime.
+- Decide when cell-based architecture is premature versus essential.
+
+> [!key]
+> **Cell-based architecture** partitions a system into completely independent, share-nothing instances (**cells**) fronted by a thin, stateless **cell router**—capping the blast radius of any bug, noisy neighbor, or outage to $1/N$ of customers, while **shuffle sharding** reduces overlapping tenant blast radius exponentially.
+
+> [!model]
+> Think of **cells** as watertight bulkheads in a ship and **shuffle sharding** as assigning each passenger a unique pair of lifeboats out of 8: even if one passenger sinks both of their assigned boats, every other passenger still has a second unharmed boat to board.
+
+> [!pitfall]
+> **Sharing "just one" global Redis or Auth DB across cells.** The moment all 20 cells call one shared Redis rate-limiter synchronously, you have lost cell isolation—a single hot key or crash in that Redis takes down 100% of your cells together.
 
 > [!TIP]
 > **The Golden Rule:** A cell must **share nothing** with other cells—separate compute, separate database, separate caches, separate queues, and separate deployment waves. If two cells share a database or a Redis cluster, you do not have cells; you have a single monolith with extra routing hops.
@@ -450,24 +475,82 @@ More cells shrink blast radius (1% vs 10%) but increase **bin-packing waste** (i
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How is cell-based architecture different from database sharding?**  
+> Database sharding only splits the storage layer—shards still share the same API fleet, Redis caches, message queues, and deployment pipeline. A **cell** isolates the **entire stack** (compute + DB + cache + queue + deploy wave) so a bug, noisy neighbor, or bad migration in Cell 01 cannot affect Cell 02..N.
+
+> [!interview]
+> **Explain how shuffle sharding with $N = 8$ workers and $k = 2$ workers per tenant reduces collateral damage compared to 4 fixed 2-worker cells.**  
+> Fixed 2-worker cells have a $25\%$ blast radius: a toxic tenant crashing its 2 workers takes down every neighbor in that cell. Shuffle sharding gives $\binom{8}{2} = 28$ distinct pairs; any two tenants share at most 1 worker, so if a toxic tenant kills both of its workers, every other tenant fails over to its second healthy worker—cutting collateral outages to nearly zero without extra hardware.
+
+> [!interview]
+> **How can a cell-based architecture still suffer a 100% global outage?**  
+> Through **hidden shared dependencies**: a Cell Router that queries a central DB on every request, a shared global Redis/Auth cluster, a simultaneous CI/CD config push to all cells, or a shared DNS/IAM outage. Keep the router stateless/in-memory, replicate auth metadata read-only into each cell, and deploy in progressive cell waves.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Cell-Based Architecture Quiz](/practice/quizzes/sre-cell-based-architecture/).
+
+<details>
+<summary><strong>1. With $N = 25$ equal share-nothing cells, what is the maximum blast radius of a catastrophic single-cell failure?</strong></summary>
+
+$1 / 25 = \mathbf{4\%}$ of tenants.
+</details>
+
+<details>
+<summary><strong>2. What must the Cell Router NEVER do on the hot request path?</strong></summary>
+
+Query a central runtime SQL database or run complex business logic—it must route from a local in-memory map or edge KV in $< 2\text{ ms}$ so it doesn't become a global SPOF.
+</details>
+
+<details>
+<summary><strong>3. With $N = 16$ workers and $k = 3$ workers per tenant, how many virtual shuffle shards exist?</strong></summary>
+
+$\binom{16}{3} = \frac{16 \times 15 \times 14}{6} = \mathbf{560}$ virtual shards, giving only a $1/560 \approx 0.18\%$ chance of complete overlap with a toxic tenant.
+</details>
+
+<details>
+<summary><strong>4. Why must clients/routers retry on the remaining $k - 1$ workers for shuffle sharding to work?</strong></summary>
+
+If a toxic tenant crashes Worker 1, a neighbor assigned `{W1, W4}` only survives if the router/client automatically fails over from `W1` to `W4`.
+</details>
+
+<details>
+<summary><strong>5. How do you handle a "whale" tenant that grows 50x inside a shared cell?</strong></summary>
+
+Migrate the whale tenant live (via dual-write or CDC sync + brief router cutover) into its own **dedicated cell** so its traffic spikes cannot starve neighboring tenants.
+</details>
+
+<details>
+<summary><strong>6. When should you NOT adopt cell-based architecture?</strong></summary>
+
+For small/early-stage systems ($< 100\text{ RPS}$) where IaC and migration overhead outweigh benefits, or tightly coupled global graph workloads where every user constantly queries every other user's live state.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                 CELL-BASED ARCHITECTURE & SHUFFLE SHARDING — MASTER CHEAT SHEET                         |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CELL: Share-nothing full-stack unit (compute + DB + cache + queue). Blast radius = 1 / N.            |
-+---------------------------------------------------------------------------------------------------------+
-| 2. ROUTER: Ultra-thin, stateless, zero runtime DB calls. Maps tenant_id -> cell_id in < 2 ms.           |
-+---------------------------------------------------------------------------------------------------------+
-| 3. SHUFFLE SHARDING: Assign k of N workers per tenant -> C(N, k) virtual shards.                        |
-|    N=8, k=2 -> 28 shards; N=16, k=3 -> 560 shards (0.18% total overlap!). Must retry on healthy worker. |
-+---------------------------------------------------------------------------------------------------------+
-| 4. RULES: No cross-cell sync calls · No shared Redis/DB · Progressive wave deploys · Isolate whales.    |
-+---------------------------------------------------------------------------------------------------------+
-| 5. WHEN NOT TO USE: Early startups (< 100 RPS) or tightly coupled global graph workloads.               |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Cell-Based Architecture & Shuffle Sharding — Master Cheat Sheet
+> ### 1. Core Concepts
+> - **Cell:** Share-nothing full-stack unit (`compute + DB + cache + queue`). Blast radius $= 1 / N$.
+> - **Cell Router:** Thin, stateless, $< 2\text{ ms}$ `tenant_id -> cell_id` lookup with **zero** runtime DB calls.
+>
+> ### 2. Shuffle Sharding Math
+> - **Combinations:** $\binom{N}{k}$ virtual shards; full overlap probability $= 1 / \binom{N}{k}$.
+> - **$N=8, k=2$:** $28$ virtual shards ($0\%$ full overlap for $\le 28$ tenants).
+> - **$N=16, k=3$:** $560$ virtual shards ($0.18\%$ overlap). Requires retry on healthy worker!
+>
+> ### 3. Cell Isolation Checklist
+> - [ ] Zero shared DBs, Redis clusters, or sync cross-cell calls on the hot path
+> - [ ] Enforce cell isolation with `NetworkPolicy` / security groups and identical IaC modules
+> - [ ] Deploy in progressive waves (`Cell 01 canary -> bake -> Wave 2 -> Wave 3`)
+> - [ ] Detect skew early and promote "whale" tenants to dedicated cells via live CDC migration
+> - [ ] Replicate auth/directory metadata read-only into each cell
 
 ---
 
@@ -482,7 +565,7 @@ More cells shrink blast radius (1% vs 10%) but increase **bin-packing waste** (i
 
 ## Free PDF Notes
 
-[SD-K-016.pdf](https://backendroadmap.com/notes/system-design/SD-K-016.pdf)
+[SD-K-016.pdf](/notes/system-design/SD-K-016.pdf)
 
 ---
 

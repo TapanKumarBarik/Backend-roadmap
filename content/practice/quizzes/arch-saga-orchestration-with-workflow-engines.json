@@ -1,0 +1,213 @@
+{
+  "title": "Saga Orchestration with Workflow Engines: Temporal & Step Functions",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/12-architecture-patterns/16-saga-orchestration-with-workflow-engines/README.md",
+  "description": "Distributed transactions without 2PC using Sagas, LIFO compensations, Pivot transactions, semantic locks, and deterministic durable execution in Temporal and Step Functions.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is Two-Phase Commit (2PC / XA) generally avoided across microservices?",
+      "options": [
+        { "id": "a", "text": "It holds locks across network boundaries, reduces availability multiplicatively, and is unsupported by external SaaS APIs" },
+        { "id": "b", "text": "It cannot commit a single SQL table" },
+        { "id": "c", "text": "It requires every microservice to be written in Python" },
+        { "id": "d", "text": "It provides eventual consistency instead of ACID" }
+      ],
+      "answer": ["a"],
+      "explanation": "Distributed locks stall all participants whenever one node or network hop slows down, and third-party APIs like Stripe do not speak XA."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which ACID property does a Saga sacrifice compared to a single-database ACID transaction?",
+      "options": [
+        { "id": "a", "text": "Isolation (I)" },
+        { "id": "b", "text": "Durability (D)" },
+        { "id": "c", "text": "Atomicity (via compensation)" },
+        { "id": "d", "text": "Consistency (eventually)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because intermediate local commits are immediately visible to other transactions, Sagas provide ACD without Isolation."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "If steps T1, T2, T3 succeed and T4 fails in a Saga, in what order do compensating transactions execute?",
+      "options": [
+        { "id": "a", "text": "Reverse (LIFO) order: C3, C2, C1" },
+        { "id": "b", "text": "Forward (FIFO) order: C1, C2, C3" },
+        { "id": "c", "text": "Only C1 runs" },
+        { "id": "d", "text": "No compensations run; T1-T3 remain committed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compensations unwind committed steps in reverse order from the point of failure."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is a 'Pivot Transaction' in a Saga?",
+      "options": [
+        { "id": "a", "text": "The point of no return: once it commits, the saga must complete forward rather than rolling back" },
+        { "id": "b", "text": "The first read-only query in a workflow" },
+        { "id": "c", "text": "A compensation that deletes database logs" },
+        { "id": "d", "text": "A database deadlock detector" }
+      ],
+      "answer": ["a"],
+      "explanation": "Steps before the pivot are compensatable; steps after the pivot are retryable until they succeed."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do Sagas mitigate the lack of Isolation (preventing dirty reads or double-spending while a saga is in flight)?",
+      "options": [
+        { "id": "a", "text": "Using semantic locks (e.g., status = 'PENDING') and versioned/reservation records" },
+        { "id": "b", "text": "Disabling primary keys on all tables" },
+        { "id": "c", "text": "Running all microservices on a single thread" },
+        { "id": "d", "text": "Ignoring concurrent requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Semantic locks mark in-flight records as PENDING so concurrent transactions know the state is tentative."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When is Workflow Orchestration (Temporal / AWS Step Functions) preferred over Event Choreography?",
+      "options": [
+        { "id": "a", "text": "When workflows span 3+ services, need durable timers or human approvals, and require centralized rollback visibility" },
+        { "id": "b", "text": "When two services only need fire-and-forget notification with no rollback" },
+        { "id": "c", "text": "When you want to avoid tracking workflow state anywhere" },
+        { "id": "d", "text": "When latency must be under 50 microseconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Orchestrators give single-pane observability, timers, and explicit compensation graphs for complex multi-step flows."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "In Temporal, you should call time.Now(), uuid.New(), and HTTP fetch directly inside the workflow function for best performance.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Workflow code must be 100% deterministic for event-history replay; all I/O and randomness belong in Activities or deterministic workflow helpers."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does a durable workflow engine like Temporal survive a worker process crash mid-saga?",
+      "options": [
+        { "id": "a", "text": "A new worker replays the persisted append-only event history to rebuild state and resumes at the next uncompleted step" },
+        { "id": "b", "text": "It restarts the entire saga from T1 and double-charges the customer" },
+        { "id": "c", "text": "It dumps worker RAM to S3 every 10 ms" },
+        { "id": "d", "text": "It requires manual operator intervention to re-run every step" }
+      ],
+      "answer": ["a"],
+      "explanation": "Completed Activities return their recorded results from event history during replay without re-executing side effects."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why must every Saga Activity and Compensation accept a deterministic idempotency key (e.g., `sagaId:step`)?",
+      "options": [
+        { "id": "a", "text": "Workflow engines guarantee at-least-once Activity execution, so retries must not duplicate charges or refunds" },
+        { "id": "b", "text": "To encrypt payloads at rest" },
+        { "id": "c", "text": "To bypass Temporal's event history" },
+        { "id": "d", "text": "To convert HTTP into gRPC" }
+      ],
+      "answer": ["a"],
+      "explanation": "Network timeouts can cause an Activity to succeed on the server while the worker retries; idempotency keys make retries safe."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A timeout triggers `CancelReservation` while a delayed `ReserveInventory` request is still in flight. How do you prevent a leaked reservation?",
+      "options": [
+        { "id": "a", "text": "Use fencing tokens or write a CANCELLED tombstone for {sagaId} so late ReserveInventory attempts are rejected" },
+        { "id": "b", "text": "Disable timeouts on all Activities" },
+        { "id": "c", "text": "Sleep for 10 minutes before running CancelReservation" },
+        { "id": "d", "text": "Delete the inventory table" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking a saga tombstone or fencing token inside the downstream local transaction prevents late forward requests from winning after cancel."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens if an infinitely looping subscription workflow in Temporal exceeds ~50,000 history events?",
+      "options": [
+        { "id": "a", "text": "History replay degrades or hits hard limits; you should checkpoint state periodically with ContinueAsNew" },
+        { "id": "b", "text": "Temporal automatically deletes the first 40,000 events silently" },
+        { "id": "c", "text": "The workflow switches to 2PC" },
+        { "id": "d", "text": "Nothing; Temporal supports infinite single-execution histories with zero cost" }
+      ],
+      "answer": ["a"],
+      "explanation": "ContinueAsNew starts a fresh execution with the carried-over state and a clean event history."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How should a workflow handle a permanent business error (e.g., `InsufficientFunds`) vs a transient network timeout?",
+      "options": [
+        { "id": "a", "text": "Mark business errors as NonRetryable to trigger immediate compensation; retry transient errors with backoff" },
+        { "id": "b", "text": "Retry InsufficientFunds 1,000 times with exponential backoff" },
+        { "id": "c", "text": "Swallow both errors and mark the saga SUCCEEDED" },
+        { "id": "d", "text": "Crash the worker process on every business error" }
+      ],
+      "answer": ["a"],
+      "explanation": "Retrying deterministic business rejections wastes resources and delays customer feedback; compensate immediately."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you safely deploy a breaking change to Temporal workflow code while thousands of old sagas are still in flight?",
+      "options": [
+        { "id": "a", "text": "Use workflow.GetVersion or Worker Build IDs so old histories replay the old branch and new sagas use the new branch" },
+        { "id": "b", "text": "Terminate all in-flight customer orders before deploying" },
+        { "id": "c", "text": "Edit the workflow code directly without versioning" },
+        { "id": "d", "text": "Truncate the Temporal history database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Versioning preserves deterministic replay for existing executions while rolling out new logic."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A compensating transaction erases the original database row as if the forward transaction never happened.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Compensations are semantic undo actions (such as issuing a refund/credit entry) that preserve audit history."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What should you do if a compensating transaction itself fails after exhausting retries?",
+      "options": [
+        { "id": "a", "text": "Alert operators immediately (dead-letter/manual-intervention queue) because partial state requires reconciliation" },
+        { "id": "b", "text": "Silently ignore the failed compensation and report success" },
+        { "id": "c", "text": "Re-run the failed forward transaction" },
+        { "id": "d", "text": "Restart the API Gateway" }
+      ],
+      "answer": ["a"],
+      "explanation": "Failed compensations leave a saga half-rolled-back and must trigger high-priority alerting and reconciliation."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which AWS Step Functions state type is designed for long-running external callbacks or human approvals?",
+      "options": [
+        { "id": "a", "text": "Wait for Callback with Task Token (.waitForTaskToken)" },
+        { "id": "b", "text": "Pass state" },
+        { "id": "c", "text": "Succeed state" },
+        { "id": "d", "text": "Choice state without transitions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Task tokens pause the state machine durably for up to a year until an external service or human calls SendTaskSuccess/Failure."
+    }
+  ]
+}

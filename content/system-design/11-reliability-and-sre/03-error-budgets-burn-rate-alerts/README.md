@@ -1,15 +1,30 @@
 # Error Budgets & Burn-Rate Alerts: Ship Fast Without Breaking SLOs
 
-> **Prerequisites:** [Lesson 02: SLI vs SLO vs SLA Explained (and How to Pick Good SLIs)](../02-sli-vs-slo-vs-sla-explained/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend/SRE engineers tired of noisy 3 AM false-positive pages, and candidates asked "how do you balance feature velocity with reliability?"  
-> **Free PDF Notes:** [Download SD-K-003.pdf](https://backendroadmap.com/notes/system-design/SD-K-003.pdf)
+<!-- hero: hld -->
+**Track 11: Reliability & SRE · Lesson 3 of 18** · Prerequisites: [Lesson 02: SLI vs SLO vs SLA Explained (and How to Pick Good SLIs)](../02-sli-vs-slo-vs-sla-explained/README.md)
 
-> [!NOTE]
-> **In one line:** An **Error Budget** is $1 - \text{SLO}$—the exact amount of unreliability your users tolerate in a window—which turns reliability from "never break anything" into a spendable resource for shipping features, while **Multi-Window Burn-Rate Alerts** page you only when you are consuming that budget fast enough to threaten the SLO.
+> [!sixty]
+> 1. **Error budget = $1 - \text{SLO}$.** It turns reliability from "never break anything" into a spendable budget that funds deploys, experiments, and controlled risk.
+> 2. **Burn rate measures speed of consumption.** At $1\times$ burn, you exhaust a 28-day budget in 28 days; at $14.4\times$ burn, you consume 2% of the entire month's budget every hour and hit 0% in 46.7 hours.
+> 3. **Page on multi-window burn rates, not static thresholds.** Requiring both a long window and a short window (e.g., `1h >= 14.4x AND 5m >= 14.4x`) suppresses 2-minute blips while paging within minutes of real outages.
+> 4. **Use a 1:12 short-to-long window ratio.** A 5-minute short window paired with a 1-hour long window ensures the alert auto-resolves within minutes once a rollback fixes the issue.
+> 5. **Pre-sign an Error Budget Policy.** Agree with Product beforehand that hitting 0% remaining budget freezes non-reliability feature deploys until reliability recovers.
 
 > [!TIP]
-> **The Golden Rule:** Don't page on static error-rate thresholds (like "error rate > 1% for 5 minutes"). Page on **burn rate** using **multi-window, multi-burn-rate alerts** (e.g., 14.4x burn over 1h AND 5m) so severe outages wake you in minutes while brief harmless blips never wake anyone.
+> **Free PDF Notes:** [Download SD-K-003.pdf](/notes/system-design/SD-K-003.pdf)
+
+## Roadmap
+
+Without an error budget, Product and SRE fight over every deploy; without burn-rate alerting, on-call engineers drown in 3 AM false alarms.
+
+After this lecture you will be able to:
+- Calculate error budgets, burn rates, and time-to-exhaustion from any SLO target and traffic volume.
+- Design multi-window, multi-burn-rate alerting rules (`14.4x` fast-burn pages and `6x`/`1x` slow-burn tiers) with a `1:12` window ratio.
+- Guard low-traffic endpoints against single-request false pages.
+- Enforce an Error Budget Policy across CI/CD canary rollbacks and feature-freeze gates.
+
+> [!key]
+> An Error Budget ($1 - \text{SLO}$) aligns product velocity with reliability by treating allowed failures as a spendable resource, while multi-window burn-rate alerts page engineers only when error consumption threatens the SLO.
 
 ---
 
@@ -58,6 +73,9 @@ Why does a **single-window** alert fail?
 
 > [!WARNING]
 > **Never rely solely on a slow-burn ticket without a fast-burn page.** At $14.4\times$ burn, a 99.9% SLO burns 2% of its entire 28-day budget every single hour; waiting for a 24-hour window means losing nearly half your monthly budget before anyone looks.
+
+> [!model]
+> **The Fuel Tank & Speedometer.** Your **Error Budget** is the fuel tank for a 28-day road trip, and **Burn Rate** is how fast you are draining it. Burning at $1\times$ gets you to day 28 cleanly; burning at $14.4\times$ means you will run dry in under two days unless you hit the brakes immediately.
 
 ---
 
@@ -157,7 +175,8 @@ stateDiagram-v2
 | **What IS allowed during a freeze?** | Bug fixes, P0 security patches, reliability/observability improvements, and automated rollbacks. |
 | **What if a single giant outage wipes out 100% of the budget?** | Freeze non-reliability features, run a blameless postmortem, ship the top action items (e.g., circuit breakers, canary rollback), and wait for the rolling window to recover. |
 
-**When NOT to use burn-rate alerts:** On extremely low-traffic endpoints (e.g., 1 request every 10 minutes), a single failed request yields a 100% error rate ($1000\times$ burn). Add a minimum request-rate guard (e.g., `valid_requests_rate > 1 req/s`) or use synthetic probes.
+> [!pitfall]
+> **Low-traffic endpoints trigger 1000x burn on a single failure.** On a route receiving 1 request every 10 minutes, one failed request equals a 100% error rate. Always pair burn-rate alerts with a minimum request-rate guard or synthetic probes.
 
 ---
 
@@ -479,25 +498,86 @@ A slow leak might cause a $2\times$ burn rate (0.2% errors)—below the $14.4\ti
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Your on-call team gets paged 25 times a month for 2-minute error spikes that self-heal before anyone opens a laptop. How do you fix alert fatigue?**  
+> Replace static single-window alerts with **multi-window burn-rate alerts** (`1h >= 14.4x AND 5m >= 14.4x` for critical pages, `6h >= 6x AND 30m >= 6x` for high-burn pages). A 2-minute blip cannot trip the 1-hour window, eliminating false pages while still detecting total outages in 1–5 minutes.
+
+> [!interview]
+> **Why does Google SRE recommend pairing a long window with a short window at a 1:12 ratio (e.g., 1h and 5m)?**  
+> A single 1-hour window stays elevated for up to an hour after a rollback fixes an outage, causing stale pages. Requiring the 5-minute window to *also* be breaching ensures the alert resolves within 5 minutes of recovery while still filtering out brief sub-minute jitter.
+
+> [!interview]
+> **Product wants to ship a major feature, but the service's error budget is at 0%. What do you do?**  
+> Enforce the pre-agreed **Error Budget Policy**: pause non-reliability feature launches and dedicate engineering capacity to reliability fixes (circuit breakers, canary rollbacks, postmortem action items) until old errors age out of the rolling 28-day window and budget recovers.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Error Budgets & Burn-Rate Alerts Quiz](/practice/quizzes/sre-error-budgets-burn-rate/).
+
+<details>
+<summary><strong>1. For a 99.9% SLO over 28 days with 50,000,000 valid requests, how many bad requests are in the error budget?</strong></summary>
+
+$50{,}000{,}000 \times (1 - 0.999) = 50{,}000$ bad requests.
+</details>
+
+<details>
+<summary><strong>2. If your error budget is 0.1% (99.9% SLO) and your observed error rate is 1.44%, what is your burn rate?</strong></summary>
+
+$1.44\% / 0.1\% = 14.4\times$, which exhausts a 28-day budget in $28 / 14.4 \approx 1.94$ days (consuming ~2% of the budget per hour).
+</details>
+
+<details>
+<summary><strong>3. Why do multi-window burn-rate alerts require BOTH the long window and the short window to exceed the threshold?</strong></summary>
+
+The long window suppresses brief harmless blips (no false pages), while the short window ensures the alert clears quickly as soon as a rollback stops the errors.
+</details>
+
+<details>
+<summary><strong>4. If a 100% outage lasts 2 minutes on a 99.9% SLO, how fast does a `1h & 5m @ 14.4x` rule page?</strong></summary>
+
+At minute 1: $100\% / 60 \approx 1.67\% > 1.44\%$ on the 1h window, and $100\% / 5 = 20\%$ on the 5m window—and it auto-resolves 5 minutes after recovery.
+</details>
+
+<details>
+<summary><strong>5. Why should you pair fast-burn pages (`14.4x`) with a slow-burn ticket (`1x` or `3x`)?</strong></summary>
+
+A subtle 0.2% error leak ($2\times$ burn) will never trigger a $14.4\times$ page, yet it will silently exhaust your monthly budget over 14 days if not caught by a slow-burn ticket.
+</details>
+
+<details>
+<summary><strong>6. What deploys are still permitted when an Error Budget Policy triggers a freeze at 0% budget?</strong></summary>
+
+Reliability improvements, bug fixes, P0 security patches, and automated rollbacks—only non-reliability feature launches are paused.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    ERROR BUDGETS & BURN-RATE ALERTS — MASTER CHEAT SHEET                                |
-+---------------------------------------------------------------------------------------------------------+
-| 1. ERROR BUDGET: B = 1 - SLO. Fuels feature velocity, chaos tests, and safe risk-taking.                |
-+---------------------------------------------------------------------------------------------------------+
-| 2. BURN RATE: r = observed_error_rate / (1 - SLO). Time to exhaustion = Window / r.                     |
-+---------------------------------------------------------------------------------------------------------+
-| 3. MULTI-WINDOW ALERTING (99.9% SLO / 28d):                                                             |
-|    Page:   (1h & 5m) >= 14.4x  [2% budget/hr]  |  (6h & 30m) >= 6x  [5% budget/6h]                      |
-|    Ticket: (1d & 2h) >= 3x     [10% budget/d]  |  (3d & 6h)  >= 1x  [100% in 28d]                       |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SHORT = LONG / 12: Suppresses blips on entry AND auto-resolves fast after rollback.                  |
-+---------------------------------------------------------------------------------------------------------+
-| 5. BUDGET = 0%: Enforce pre-signed Error Budget Policy -> freeze non-reliability deploys.               |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Error Budgets & Burn-Rate Alerts — Master Cheat Sheet
+> ### 1. Core Formulas
+> - **Error Budget:** $B = 1 - \text{SLO}$ (allowed bad events $= N \times (1 - \text{SLO})$).
+> - **Burn Rate:** $r = \frac{\text{observed error rate}}{1 - \text{SLO}}$ ($1\times$ exhausts budget in 28 days).
+> - **Time to Exhaustion:** $T_{\text{exhaust}} = \frac{W}{r}$.
+>
+> ### 2. Multi-Window Burn-Rate Tiers (99.9% SLO / 28d)
+> - **Critical Page:** `(1h & 5m) >= 14.4x` — consumes 2% budget/hr (exhausts in 46.7h).
+> - **High Page:** `(6h & 30m) >= 6x` — consumes 5% budget/6h (exhausts in 4.67d).
+> - **Elevated Ticket:** `(1d & 2h) >= 3x` — consumes 10% budget/day.
+> - **Slow-Burn Ticket:** `(3d & 6h) >= 1x` — catches subtle leaks over 3 days.
+>
+> ### 3. Window & Guard Rules
+> - Keep `short_window = long_window / 12` so alerts resolve fast after rollback.
+> - Add a minimum request-rate guard on low-traffic endpoints to prevent 1-request pages.
+>
+> ### 4. Governance Checklist
+> - [ ] Pre-sign an Error Budget Policy with Product before an outage occurs
+> - [ ] Wire `canary burn rate > 10x` into CI/CD for automated canary rollbacks
+> - [ ] Review alert precision monthly and delete non-actionable pages
 
 ---
 
@@ -511,7 +591,7 @@ A slow leak might cause a $2\times$ burn rate (0.2% errors)—below the $14.4\ti
 
 ## Free PDF Notes
 
-[SD-K-003.pdf](https://backendroadmap.com/notes/system-design/SD-K-003.pdf)
+[SD-K-003.pdf](/notes/system-design/SD-K-003.pdf)
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "Clean Architecture: The Dependency Rule (and When It's Overkill)",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/12-architecture-patterns/14-clean-architecture/README.md",
+  "description": "The Dependency Rule across Clean Architecture's four rings, Dependency Inversion, rich vs anemic entities, Screaming Architecture, and Vertical Slice alternatives.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does The Dependency Rule state in Clean Architecture?",
+      "options": [
+        { "id": "a", "text": "Source-code dependencies may only point inward from outer rings to inner rings" },
+        { "id": "b", "text": "Entities must import the ORM and HTTP framework directly" },
+        { "id": "c", "text": "All layers must share a single global database connection pool" },
+        { "id": "d", "text": "Controllers may only call other controllers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Inner rings (Entities, Use Cases) must never know about or import outer rings (Interface Adapters, Frameworks & Drivers)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the correct order of Clean Architecture's four rings from innermost to outermost?",
+      "options": [
+        { "id": "a", "text": "Entities -> Use Cases -> Interface Adapters -> Frameworks & Drivers" },
+        { "id": "b", "text": "Frameworks & Drivers -> Entities -> Interface Adapters -> Use Cases" },
+        { "id": "c", "text": "Use Cases -> Entities -> Frameworks & Drivers -> Interface Adapters" },
+        { "id": "d", "text": "Controllers -> Services -> Repositories -> Entities" }
+      ],
+      "answer": ["a"],
+      "explanation": "Enterprise Entities sit at Ring 1, Use Cases at Ring 2, Interface Adapters at Ring 3, and Frameworks & Drivers at Ring 4."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does a Ring 2 Use Case send formatted results to a Ring 3 Presenter without importing Ring 3?",
+      "options": [
+        { "id": "a", "text": "Through Dependency Inversion: Ring 2 defines an OutputPort interface that Ring 3 implements" },
+        { "id": "b", "text": "By importing the HTTP framework directly inside the Use Case" },
+        { "id": "c", "text": "By writing the output to a global static variable" },
+        { "id": "d", "text": "By using reflection to inspect Ring 4 classes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dependency Inversion lets runtime control flow outward while compile-time source dependencies point inward."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What distinguishes Ring 1 (Entities) from Ring 2 (Use Cases)?",
+      "options": [
+        { "id": "a", "text": "Entities hold enterprise-wide business rules and invariants; Use Cases orchestrate application-specific workflows" },
+        { "id": "b", "text": "Entities are SQL tables; Use Cases are CSS stylesheets" },
+        { "id": "c", "text": "Entities handle HTTP routing; Use Cases handle TCP sockets" },
+        { "id": "d", "text": "There is no difference; they are the same ring" }
+      ],
+      "answer": ["a"],
+      "explanation": "Entities encapsulate core domain rules reusable across multiple apps, while Use Cases coordinate specific application actions."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is an 'Anemic Domain Model' anti-pattern?",
+      "options": [
+        { "id": "a", "text": "Entities reduced to passive getter/setter bags while all business rules live in procedural Use Case scripts" },
+        { "id": "b", "text": "Entities that enforce their own invariants via methods like loan.Approve()" },
+        { "id": "c", "text": "Using Vertical Slice Architecture for CRUD endpoints" },
+        { "id": "d", "text": "Enforcing import rules with ArchUnit" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rich entities encapsulate invariants and state transitions rather than exposing raw mutable fields."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does 'Screaming Architecture' refer to?",
+      "options": [
+        { "id": "a", "text": "Top-level directories organized by business capabilities (loans/, billing/) rather than technical roles (controllers/, models/)" },
+        { "id": "b", "text": "Throwing uncaught exceptions in every HTTP handler" },
+        { "id": "c", "text": "Naming all interfaces with ALL_CAPS" },
+        { "id": "d", "text": "Logging every SQL query at ERROR level" }
+      ],
+      "answer": ["a"],
+      "explanation": "A codebase's top-level layout should immediately communicate what the business domain does, not which web framework it uses."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why are reflection-based auto-mappers discouraged across Clean Architecture ring boundaries?",
+      "options": [
+        { "id": "a", "text": "They turn compile-time type errors into silent runtime null/zero bugs and add 50-100x CPU/allocation overhead" },
+        { "id": "b", "text": "They cannot run inside Docker containers" },
+        { "id": "c", "text": "They force Entities to import SQL drivers" },
+        { "id": "d", "text": "They only work with GraphQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Explicit compile-time mapping functions catch renamed or missing fields immediately at build time."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In standard REST or gRPC services, you can pragmatically skip formal InputPort/Presenter callback interfaces and have Use Cases return (ResultDTO, error) directly.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Returning a ResultDTO and domain error directly preserves The Dependency Rule while eliminating unnecessary callback boilerplate."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When is full 4-ring Clean Architecture usually overkill?",
+      "options": [
+        { "id": "a", "text": "Simple CRUD services, thin BFFs, or short-lived MVPs with minimal business logic" },
+        { "id": "b", "text": "Complex, long-lived financial or underwriting domains that must outlive framework churn" },
+        { "id": "c", "text": "Systems with strict regulatory invariants shared across multiple delivery channels" },
+        { "id": "d", "text": "Large multi-team domain-heavy backends" }
+      ],
+      "answer": ["a"],
+      "explanation": "For simple CRUD, 4 concentric layers and 4 DTO mappings per endpoint add ceremony without payoff."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is a strong alternative to 4-ring Clean Architecture for CRUD-heavy or feature-focused services?",
+      "options": [
+        { "id": "a", "text": "Vertical Slice Architecture (1-3 cohesive files per feature slice)" },
+        { "id": "b", "text": "A 10-layer enterprise bean hierarchy" },
+        { "id": "c", "text": "Storing all SQL inside HTML templates" },
+        { "id": "d", "text": "Sharing a single mutable global state object" }
+      ],
+      "answer": ["a"],
+      "explanation": "Vertical Slice Architecture groups each feature's handler, validation, and query together, minimizing indirection."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Where does `main()` (the Composition Root and DI wiring) belong in Clean Architecture?",
+      "options": [
+        { "id": "a", "text": "Ring 4: Frameworks & Drivers" },
+        { "id": "b", "text": "Ring 1: Entities" },
+        { "id": "c", "text": "Ring 2: Use Cases" },
+        { "id": "d", "text": "Inside SQL stored procedures" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ring 4 is the outermost glue layer that instantiates DB pools, HTTP routers, and repositories and injects them inward."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which CI tool helps enforce Clean Architecture import boundaries in a Go codebase?",
+      "options": [
+        { "id": "a", "text": "depguard" },
+        { "id": "b", "text": "prettier" },
+        { "id": "c", "text": "nodemon" },
+        { "id": "d", "text": "pg_dump" }
+      ],
+      "answer": ["a"],
+      "explanation": "depguard (Go), ArchUnit (Java/C#), and dependency-cruiser (TS/JS) fail builds if inner rings import outer-ring packages."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In Clean Architecture, a Ring 2 Use Case is allowed to import `net/http` or `express` to read query parameters.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "HTTP frameworks live in Ring 4; Ring 3 controllers parse HTTP requests into plain Input DTOs before invoking Ring 2 Use Cases."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If a Ring 1 Entity throws a `InsufficientCreditError`, how should it become an HTTP `422 Unprocessable Entity`?",
+      "options": [
+        { "id": "a", "text": "The Ring 3 Controller/ErrorMapper catches the typed domain error and maps it to HTTP 422" },
+        { "id": "b", "text": "The Ring 1 Entity sets `res.status(422)` directly" },
+        { "id": "c", "text": "The database driver returns HTTP 422" },
+        { "id": "d", "text": "The Use Case writes raw HTTP headers to stdout" }
+      ],
+      "answer": ["a"],
+      "explanation": "Transport status-code mapping is an Interface Adapter (Ring 3) responsibility."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should Ring 1 Entities avoid ORM annotations/tags when domain complexity is high?",
+      "options": [
+        { "id": "a", "text": "ORM coupling ties domain design to SQL table shapes and drags database dependencies into Ring 1" },
+        { "id": "b", "text": "ORMs do not support primary keys" },
+        { "id": "c", "text": "SQL databases cannot store integers" },
+        { "id": "d", "text": "ORM annotations prevent unit tests from compiling" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping persistence models separate in Ring 3 lets domain Entities model behavior cleanly without SQL schema compromises."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the primary long-term benefit of Clean Architecture for a 10-year enterprise domain?",
+      "options": [
+        { "id": "a", "text": "Business rules survive web framework, ORM, and message-broker churn without rewrites" },
+        { "id": "b", "text": "It guarantees zero database latency" },
+        { "id": "c", "text": "It eliminates the need for integration tests" },
+        { "id": "d", "text": "It reduces the number of files in every feature to 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Isolating policy from volatile technical details protects core business logic across multi-year infrastructure migrations."
+    }
+  ]
+}

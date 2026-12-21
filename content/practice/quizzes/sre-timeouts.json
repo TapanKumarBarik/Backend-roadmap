@@ -1,0 +1,213 @@
+{
+  "title": "Timeouts & Deadline Propagation",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/11-reliability-and-sre/04-timeouts/README.md",
+  "description": "Bounding wait times with connect, read, and end-to-end deadline timeouts, Little's Law pool exhaustion, cancellation propagation, and keep-alive races.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is a slow, hanging dependency often worse than one that crashes immediately with HTTP 500?",
+      "options": [
+        { "id": "a", "text": "A hanging connection pins worker threads, sockets, and DB connections indefinitely via Little's Law (L = λW)" },
+        { "id": "b", "text": "HTTP 500 responses consume more CPU on the client than open sockets" },
+        { "id": "c", "text": "Slow dependencies automatically disable load balancers" },
+        { "id": "d", "text": "Crashed dependencies cannot be retried" }
+      ],
+      "answer": ["a"],
+      "explanation": "A fast 500 frees resources in milliseconds, whereas a silent hang pins concurrency until the thread or connection pool saturates."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the default request timeout of Go's `http.DefaultClient` and Python's `requests.get()`?",
+      "options": [
+        { "id": "a", "text": "Infinite (0 / None)" },
+        { "id": "b", "text": "5 seconds" },
+        { "id": "c", "text": "30 seconds" },
+        { "id": "d", "text": "1 second" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both default to no timeout at all, so a stalled peer can block callers indefinitely unless you configure explicit timeouts."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A service has C = 200 worker threads and receives λ = 500 req/s. If a downstream stalls indefinitely, how long until all 200 threads are exhausted?",
+      "options": [
+        { "id": "a", "text": "0.4 seconds (C / λ)" },
+        { "id": "b", "text": "2.5 seconds" },
+        { "id": "c", "text": "20 seconds" },
+        { "id": "d", "text": "200 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "At 500 new blocked requests per second, 200 threads are completely pinned in 200 / 500 = 0.4 seconds."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Using Little's Law (L = λW), how many concurrent threads are needed at 500 req/s if average response time jumps from 20 ms to 2 s?",
+      "options": [
+        { "id": "a", "text": "1,000 threads (up from 10)" },
+        { "id": "b", "text": "100 threads (up from 10)" },
+        { "id": "c", "text": "250 threads (up from 25)" },
+        { "id": "d", "text": "10,000 threads (up from 100)" }
+      ],
+      "answer": ["a"],
+      "explanation": "L = 500 × 0.02 = 10 normally; when W = 2.0 s, L = 500 × 2.0 = 1,000 concurrent threads."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the difference between a connect timeout and a read timeout?",
+      "options": [
+        { "id": "a", "text": "Connect timeout bounds TCP+TLS handshake; read timeout bounds waiting for response bytes after connecting" },
+        { "id": "b", "text": "Connect timeout is for databases; read timeout is only for DNS" },
+        { "id": "c", "text": "Connect timeout must always be longer than read timeout" },
+        { "id": "d", "text": "Read timeout automatically cancels the remote server's SQL query" }
+      ],
+      "answer": ["a"],
+      "explanation": "Connect timeout fails fast on unreachable hosts (200 ms–1 s), while read timeout caps server processing wait (2–3x p99)."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "When a client closes an HTTP socket due to a client-side timeout, the downstream server automatically aborts its running SQL query.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The server continues 'zombie work' unless it actively monitors cancellation signals (`ctx.Done()`, `CancellationToken`) and sets DB `statement_timeout`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should you propagate *remaining duration* (e.g., 1800 ms) rather than an *absolute UTC timestamp* across services?",
+      "options": [
+        { "id": "a", "text": "NTP clock skew between servers can make an absolute timestamp appear already expired on arrival" },
+        { "id": "b", "text": "HTTP headers cannot transmit timestamps" },
+        { "id": "c", "text": "Remaining duration eliminates network RTT" },
+        { "id": "d", "text": "gRPC only supports integer seconds for timestamps" }
+      ],
+      "answer": ["a"],
+      "explanation": "Relative remaining duration (minus small RTT) is immune to clock drift between machines."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A Payment service has steady-state latency p50 = 40 ms, p99 = 180 ms, p99.9 = 450 ms. What happens if you set its timeout to 100 ms?",
+      "options": [
+        { "id": "a", "text": "You abort >1% of healthy requests and risk triggering a self-inflicted retry storm" },
+        { "id": "b", "text": "You cut p99 latency to 40 ms safely" },
+        { "id": "c", "text": "0% of healthy requests are affected" },
+        { "id": "d", "text": "PostgreSQL automatically indexes the slow queries" }
+      ],
+      "answer": ["a"],
+      "explanation": "Timeouts tighter than steady-state p99/p99.9 kill healthy tail requests; size timeouts slightly above p99.9 (e.g., 600 ms)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What caused the 35-minute site-wide outage in the Go `http.DefaultClient` war story?",
+      "options": [
+        { "id": "a", "text": "Hung `http.Get` calls to a blackholed avatar proxy held Postgres pool connections open indefinitely" },
+        { "id": "b", "text": "Go's garbage collector paused for 35 minutes" },
+        { "id": "c", "text": "The load balancer's idle timeout was set to 60 seconds" },
+        { "id": "d", "text": "TLS certificates expired on S3" }
+      ],
+      "answer": ["a"],
+      "explanation": "Infinite HTTP timeouts combined with holding a DB connection across an external network call exhausted all 100 DB connections in 15 seconds."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should you never hold a database connection or transaction open while making an external HTTP call?",
+      "options": [
+        { "id": "a", "text": "If the external HTTP call stalls, every waiting goroutine/thread pins a scarce DB connection and row locks" },
+        { "id": "b", "text": "HTTP/2 does not allow database connections in the same process" },
+        { "id": "c", "text": "PostgreSQL automatically closes connections during HTTP calls" },
+        { "id": "d", "text": "It doubles the TCP connect timeout" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always release DB connections before calling external APIs so external latency never starves your DB pool."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens when a Load Balancer's idle timeout is 60 s and your backend App Server's keep-alive timeout is 55 s?",
+      "options": [
+        { "id": "a", "text": "Race condition: the app sends TCP FIN at 55 s just as the LB sends a new request, causing sporadic 502 Bad Gateway errors" },
+        { "id": "b", "text": "Requests automatically become 5 seconds faster" },
+        { "id": "c", "text": "The LB switches to UDP automatically" },
+        { "id": "d", "text": "DB `statement_timeout` resets to 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keep the backend server's keep-alive timeout slightly longer than the LB's idle timeout (e.g., 65 s vs 60 s) so the LB closes idle sockets first."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How should you handle an operation that legitimately takes 45 seconds (such as generating a large PDF report)?",
+      "options": [
+        { "id": "a", "text": "Return `202 Accepted` with a job ID, process it on an async queue, and notify via polling or webhook" },
+        { "id": "b", "text": "Raise the API gateway and DB timeouts to 120 seconds" },
+        { "id": "c", "text": "Disable timeouts on that endpoint" },
+        { "id": "d", "text": "Retry the 45-second HTTP request 3 times" }
+      ],
+      "answer": ["a"],
+      "explanation": "Async job queues keep web worker threads free instead of pinning HTTP connections for 45 seconds."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In PostgreSQL, what is the difference between `statement_timeout` and `lock_timeout`?",
+      "options": [
+        { "id": "a", "text": "`statement_timeout` bounds total query execution; `lock_timeout` fails fast if waiting on a table/row lock" },
+        { "id": "b", "text": "`lock_timeout` only applies to Redis" },
+        { "id": "c", "text": "`statement_timeout` disables connection pooling" },
+        { "id": "d", "text": "They are identical aliases" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting a short `lock_timeout` (e.g., 2 s) prevents migrations or contended rows from queuing up all DB connections."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How long can Linux TCP SYN retransmission hang when connecting to a blackholed IP without an explicit connect timeout?",
+      "options": [
+        { "id": "a", "text": "~127 seconds" },
+        { "id": "b", "text": "200 milliseconds" },
+        { "id": "c", "text": "2 seconds" },
+        { "id": "d", "text": "50 milliseconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "OS-level TCP SYN retries back off over ~127 seconds, which is far too slow for interactive APIs—always set a 200 ms–1 s connect timeout."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When using `AbortSignal.timeout(1500)` alongside a `parentSignal` in Node/TypeScript, which helper combines both?",
+      "options": [
+        { "id": "a", "text": "`AbortSignal.any([parentSignal, timeoutSignal])`" },
+        { "id": "b", "text": "`Promise.all([parentSignal, timeoutSignal])`" },
+        { "id": "c", "text": "`setTimeout(1500)`" },
+        { "id": "d", "text": "`http.DefaultClient`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`AbortSignal.any` aborts the fetch immediately if either the parent request cancels or the local 1500 ms budget expires."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "For a serial chain A -> B -> C with retries, the outer deadline should be strictly greater than the sum of inner per-try timeouts.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "If the outer deadline is shorter than inner timeouts, outer callers time out prematurely while inner services keep doing zombie work."
+    }
+  ]
+}

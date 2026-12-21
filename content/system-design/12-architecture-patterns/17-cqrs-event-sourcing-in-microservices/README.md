@@ -1,12 +1,30 @@
 # CQRS & Event Sourcing in Microservices: Queries Across Services
 
-> **Prerequisites:** [Lesson 16: Saga Orchestration with Workflow Engines](../16-saga-orchestration-with-workflow-engines/README.md) · [Lesson 05: Database per Service](../05-database-per-service/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers struggling with cross-service joins, slow read APIs, or audit-heavy domains, and candidates asked "how do you query data across microservices?"  
-> **Free PDF Notes:** [Download SD-L-017.pdf](https://backendroadmap.com/notes/system-design/SD-L-017.pdf)
+<!-- hero: hld -->
+**Track 12: Architecture Patterns · Lesson 17 of 20** · Prerequisites: [Lesson 16: Saga Orchestration with Workflow Engines](../16-saga-orchestration-with-workflow-engines/README.md) · [Lesson 05: Database per Service](../05-database-per-service/README.md) · Estimated Reading Time: 24–28 minutes
 
-> [!NOTE]
-> **In one line:** **CQRS** separates the write model (optimized for validation and consistency) from the read model (denormalized projections optimized for queries). **Event Sourcing** stores state as an immutable append-only log of domain events rather than overwriting current rows—together they power cross-service queries, full audit trails, and time-travel debugging, at the cost of **eventual consistency and schema evolution complexity**.
+> [!sixty]
+> 1. **Use CQRS without Event Sourcing by default.** You can project from a normal relational write DB (via Outbox/CDC) into Elasticsearch, Redis, or a read Postgres view—save Event Sourcing for immutable audit logs or temporal replay.
+> 2. **Eliminate cross-service joins and scatter-gather RPCs.** Database-per-Service blocks SQL `JOIN`s across domains; CQRS maintains denormalized read models updated asynchronously from domain events.
+> 3. **Bound Event Sourcing replay with Snapshots.** Loading an aggregate from event $0$ degrades to $O(N)$; checkpoint snapshots every $K$ events (e.g., $K = 200$) to keep loads $O(K)$.
+> 4. **Guarantee concurrency and idempotency.** Enforce `UNIQUE(aggregate_id, version)` on event writes, track `last_version` on projections, and use `UPSERT` partial merges so out-of-order topics never drop fields.
+> 5. **Plan for schema evolution, rebuilds, and GDPR.** Use Upcasters for old event schemas, blue/green index swaps for zero-downtime projection rebuilds, and crypto-shredding for GDPR "right to be forgotten" on immutable logs.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-L-017.pdf](/notes/system-design/SD-L-017.pdf)
+
+## Roadmap
+
+Database-per-Service gives teams autonomy, but breaks cross-service dashboards that used to be a single SQL `JOIN`. CQRS and Event Sourcing solve asymmetric read/write workloads—when applied with clear consistency and operational guardrails.
+
+After this lecture you will be able to:
+- Separate Command (write) and Query (read) models to eliminate $N+1$ API scatter-gather across microservices.
+- Decide when to pair CQRS with Event Sourcing versus a standard relational write DB + CDC/Outbox.
+- Bound Event Sourcing aggregate load latency with Snapshots and enforce optimistic concurrency via `UNIQUE(aggregate_id, version)`.
+- Handle out-of-order cross-service projections (`UPSERT`), zero-downtime blue/green rebuilds, upcasters, and GDPR crypto-shredding.
+
+> [!key]
+> CQRS separates the write model (optimized for validation and consistency) from denormalized read projections (optimized for cross-service queries), while Event Sourcing stores state as an immutable append-only log of domain events—trading eventual consistency and schema-evolution complexity for query flexibility and full auditability.
 
 > [!TIP]
 > **The Golden Rule:** You can—and usually should—use **CQRS without Event Sourcing** (a relational write DB projecting to Elasticsearch/Redis). Only adopt **Event Sourcing** when you genuinely need an immutable audit log, temporal queries ("state at 3 PM Tuesday"), or event replay—never as a default CRUD replacement.
@@ -103,6 +121,12 @@ An e-commerce platform splits `Orders`, `Customers`, and `Payments` into three s
 ---
 
 ## 5. Compounding & Failure Modes
+
+> [!model]
+> **The Bank-Ledger vs Dashboard Mental Model:** Your bank statement is an **Event Store** (append-only `Deposit` and `Withdrawal` rows—never overwritten). Your mobile app's "Current Balance & Recent Spend" screen is a **CQRS Read Projection** folded from those events for fast reads, lagging by milliseconds.
+
+> [!pitfall]
+> **The Hot-Aggregate & Side-Effect-Replay Traps:** Putting 1,000 req/s of flash-sale writes onto a single `ProductInventory` event stream triggers constant `WrongExpectedVersion` optimistic-concurrency failures (shard into sub-streams or use atomic RDBMS rows). Even worse: calling external HTTP APIs (Stripe/SendGrid) inside a projection handler will re-charge or re-email every customer during a projection rebuild!
 
 | Failure Mode | Mechanism | Impact at Scale |
 | :--- | :--- | :--- |
@@ -554,28 +578,86 @@ If 1,000 requests/sec mutate a single aggregate (e.g., a flash-sale `ProductInve
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Can you use CQRS without Event Sourcing, and when should you?**
+> Yes—and for most microservices, you should. Use a standard relational write DB (PostgreSQL) with the Transactional Outbox or Debezium CDC to project denormalized views into Elasticsearch, Redis, or a read-optimized SQL table. Only add Event Sourcing when you specifically need immutable auditability, temporal ("time-travel") queries, or full event replay.
+
+> [!interview]
+> **How do you handle GDPR "right to be forgotten" deletes in an immutable Event Store?**
+> Never mutate or rewrite the middle of an append-only event log. Instead, use **crypto-shredding**: encrypt PII fields inside events using a per-user encryption key stored in a separate Key Management table; when a user requests deletion, destroy their key so the historical events remain intact for aggregate math while the PII becomes permanently unreadable.
+
+> [!interview]
+> **How do you rebuild a CQRS read projection without taking down production queries, and what happens if two Kafka topics arrive out of order?**
+> Rebuild into a new **blue/green** table or Elasticsearch index while live traffic reads the old one, then swap the alias atomically once caught up. For out-of-order cross-service events (e.g., `OrderPaid` arriving before `OrderCreated`), use **partial `UPSERT` merges** (`INSERT ... ON CONFLICT DO UPDATE`) so neither event overwrites the other's columns with `NULL`—and never call external HTTP APIs during replay.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question CQRS & Event Sourcing Quiz](/practice/quizzes/arch-cqrs-event-sourcing-in-microservices/).
+
+<details>
+<summary><strong>1. What problem does CQRS primarily solve in a Database-per-Service microservices architecture?</strong></summary>
+
+It eliminates distributed SQL `JOIN`s and slow $N+1$ scatter-gather API calls by maintaining a denormalized read projection updated asynchronously from domain events.
+</details>
+
+<details>
+<summary><strong>2. How do Snapshots keep Event Sourcing aggregate load time bounded?</strong></summary>
+
+By saving a checkpoint of the aggregate state every $K$ events (e.g., $K = 200$), so rehydration loads the latest snapshot and replays at most $K$ subsequent events ($O(K)$ instead of $O(N)$).
+</details>
+
+<details>
+<summary><strong>3. How do you enforce optimistic concurrency when appending events to an Event Store?</strong></summary>
+
+Pass the `expected_version` on append and enforce a database constraint `UNIQUE(aggregate_id, version)`; concurrent writers collide with a conflict and must reload/retry.
+</details>
+
+<details>
+<summary><strong>4. Why should a projection handler track `last_processed_version` per aggregate?</strong></summary>
+
+To guarantee **idempotency** across at-least-once broker deliveries and prevent stale duplicate events from corrupting the read view.
+</details>
+
+<details>
+<summary><strong>5. How do you handle breaking schema changes to historical events in an Event Store?</strong></summary>
+
+Use **Upcasters**—pure functions in the read path that transform older event versions (`v1` → `v2`) on the fly during deserialization without mutating immutable stored events.
+</details>
+
+<details>
+<summary><strong>6. What happens if 1,000 concurrent requests/sec mutate the same Event-Sourced aggregate stream?</strong></summary>
+
+Optimistic concurrency (`UNIQUE(aggregate_id, version)`) causes heavy `WrongExpectedVersion` retry storms. Shard the aggregate into sub-streams, serialize through a single-writer actor, or use a standard atomic RDBMS row for high-contention counters.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    CQRS & EVENT SOURCING — MASTER CHEAT SHEET                                           |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CQRS: Split Write (Command/Validation) from Read (Denormalized Projection) to solve cross-service    |
-|    queries without distributed SQL joins or scatter-gather RPCs.                                        |
-+---------------------------------------------------------------------------------------------------------+
-| 2. EVENT SOURCING: Append immutable events instead of overwriting rows. Add Snapshots every K events    |
-|    (e.g., K=200) so load time stays O(K) instead of O(N).                                               |
-+---------------------------------------------------------------------------------------------------------+
-| 3. CONCURRENCY & IDEMPOTENCY: Enforce `UNIQUE(aggregate_id, version)` on writes. Track `last_version`   |
-|    in projections to ignore duplicate deliveries.                                                       |
-+---------------------------------------------------------------------------------------------------------+
-| 4. CROSS-SERVICE ORDERING: Use `UPSERT` partial merges so out-of-order topics never drop updates.       |
-|    Never call external HTTP APIs during projection replay!                                              |
-+---------------------------------------------------------------------------------------------------------+
-| 5. OPS & COMPLIANCE: Blue/green index swaps for zero-downtime rebuilds; Upcasters for schema evolution; |
-|    Crypto-shredding for GDPR on immutable logs; handle read-your-own-writes in UI/API.                  |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] CQRS & Event Sourcing — Master Cheat Sheet
+> ### 1. Core Separation
+> - **CQRS:** Split **Write Model** (Command + invariant validation) from **Read Model** (Denormalized Projection) to solve cross-service queries without distributed joins.
+> - **Event Sourcing:** Store immutable domain events (`OrderCreated`, `OrderPaid`) instead of overwriting rows. **CQRS does NOT require Event Sourcing.**
+>
+> ### 2. Scaling & Concurrency
+> - **Snapshots:** Checkpoint every $K$ events (e.g., $K = 200$) so aggregate load stays $O(K)$ instead of $O(N)$.
+> - **Optimistic Concurrency:** Enforce `UNIQUE(aggregate_id, version)` on writes; avoid hot single-stream contention.
+> - **Idempotency:** Track `last_version` in projections; use `UPSERT` partial merges for out-of-order cross-service topics.
+>
+> ### 3. Operations & Compliance
+> - **Zero-Downtime Rebuilds:** Blue/green projection table or index swap; **never call external HTTP APIs during replay**.
+> - **Schema Evolution:** Use **Upcasters** (`v1 → v2`) on read.
+> - **GDPR:** Use **Crypto-shredding** (destroy per-user encryption key) rather than mutating immutable logs.
+>
+> ### 4. Design Checklist
+> - [ ] Default to CQRS + Outbox/CDC unless immutable audit or temporal replay is required
+> - [ ] Handle read-your-own-writes in UI/API (optimistic UI or version-token polling)
+> - [ ] Enforce `UNIQUE(aggregate_id, version)` on the Event Store
+> - [ ] Keep projection handlers pure and idempotent
 
 ---
 
@@ -590,7 +672,7 @@ If 1,000 requests/sec mutate a single aggregate (e.g., a flash-sale `ProductInve
 
 ## Free PDF Notes
 
-[SD-L-017.pdf](https://backendroadmap.com/notes/system-design/SD-L-017.pdf)
+[SD-L-017.pdf](/notes/system-design/SD-L-017.pdf)
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "Service Mesh Explained: mTLS, Retries & Telemetry",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/12-architecture-patterns/09-service-mesh-explained/README.md",
+  "description": "Control Plane vs Data Plane, East-West mTLS, Ambient Mesh vs sidecars, O(N^2) xDS bloat, retry safety on POSTs, trace header propagation, and PERMISSIVE-to-STRICT migration.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What primary problem does a Service Mesh (Istio, Linkerd, Cilium) solve?",
+      "options": [
+        { "id": "a", "text": "Extracts East-West service-to-service networking (mTLS, retries, timeouts, canary splitting, RED telemetry) into an infrastructure proxy layer" },
+        { "id": "b", "text": "Replaces PostgreSQL with an in-memory key-value store" },
+        { "id": "c", "text": "Eliminates the need for an external API Gateway or WAF" },
+        { "id": "d", "text": "Automatically makes non-idempotent POST endpoints idempotent" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Service Mesh standardizes internal East-West security, traffic control, and observability across polyglot microservices."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do the Control Plane and Data Plane differ in a Service Mesh?",
+      "options": [
+        { "id": "a", "text": "The Data Plane proxies sit in the packet hot path; the Control Plane (istiod) issues certs and pushes xDS configs without touching user packets" },
+        { "id": "b", "text": "The Control Plane proxies every HTTP request while the Data Plane only runs at deploy time" },
+        { "id": "c", "text": "Both run inside the browser" },
+        { "id": "d", "text": "The Data Plane is a SQL database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating control and data planes keeps packet forwarding fast and resilient even if the control plane restarts."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do an API Gateway and a Service Mesh divide responsibilities in a large microservice platform?",
+      "options": [
+        { "id": "a", "text": "API Gateway handles North-South edge traffic (WAF, public JWT, rate limits); Service Mesh handles East-West pod-to-pod traffic (mTLS, canary, telemetry)" },
+        { "id": "b", "text": "Service Mesh handles browser WAF while API Gateway handles pod-to-pod mTLS" },
+        { "id": "c", "text": "They are identical and never used together" },
+        { "id": "d", "text": "API Gateway runs inside every pod as a sidecar" }
+      ],
+      "answer": ["a"],
+      "explanation": "North-South ingress and East-West internal traffic have different security and protocol requirements."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "With a Service Mesh installed, application code no longer needs to forward `traceparent` or `x-request-id` headers from inbound requests to outbound calls.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The sidecar operates outside the app process and cannot correlate which inbound request triggered which outbound call unless app code propagates trace headers."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "You enable Istio in a 1,200-service cluster and Envoy sidecars begin OOMKilling. What is the root cause and fix?",
+      "options": [
+        { "id": "a", "text": "O(N^2) xDS config bloat; fix by scoping egress hosts per namespace with Istio Sidecar CRDs" },
+        { "id": "b", "text": "mTLS certificates are 500 MB each; fix by disabling TLS" },
+        { "id": "c", "text": "Envoy cannot run on Linux; fix by switching to Windows" },
+        { "id": "d", "text": "HTTP/2 uses more RAM than HTTP/1.0; fix by downgrading to HTTP/0.9" }
+      ],
+      "answer": ["a"],
+      "explanation": "By default, Istio pushes routing state for every service in the cluster to every Envoy; Sidecar CRDs restrict egress visibility."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "After turning on automatic mesh retries, customers report duplicate credit-card charges. Why?",
+      "options": [
+        { "id": "a", "text": "The mesh retried a non-idempotent POST /charge after a transient 503/timeout even though the first attempt succeeded" },
+        { "id": "b", "text": "mTLS encrypted the payload twice" },
+        { "id": "c", "text": "Prometheus scraped the payment endpoint" },
+        { "id": "d", "text": "istiod processed the payment directly" }
+      ],
+      "answer": ["a"],
+      "explanation": "Never enable mesh-level retries on non-idempotent POSTs unless idempotency keys are enforced by the service."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you migrate a production Kubernetes cluster to `STRICT` mTLS with zero downtime?",
+      "options": [
+        { "id": "a", "text": "Inject sidecars in PERMISSIVE mode, verify 100% mTLS via telemetry, then switch to STRICT namespace by namespace" },
+        { "id": "b", "text": "Enable STRICT mTLS globally before injecting any sidecars" },
+        { "id": "c", "text": "Restart the entire cluster during business hours" },
+        { "id": "d", "text": "Disable all health checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "PERMISSIVE mode accepts both plaintext and mTLS during the rollout so pods with and without sidecars can still communicate."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens to existing live traffic if the Istio Control Plane (`istiod`) crashes for 10 minutes?",
+      "options": [
+        { "id": "a", "text": "Existing pods keep routing normally using cached xDS config and certs, while new pods/IP updates stall until istiod recovers" },
+        { "id": "b", "text": "All pod-to-pod traffic stops immediately" },
+        { "id": "c", "text": "Envoy downgrades all connections to plaintext" },
+        { "id": "d", "text": "Kubernetes deletes all running pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Data Plane caches xDS state and certificates locally, isolating live traffic from brief Control Plane outages."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does a classic sidecar intercept pod traffic transparently without changing app code?",
+      "options": [
+        { "id": "a", "text": "An initContainer (or CNI/eBPF) configures iptables to redirect inbound/outbound TCP to Envoy ports while excluding Envoy's own UID" },
+        { "id": "b", "text": "It recompiles the application binary at runtime" },
+        { "id": "c", "text": "It modifies DNS to point every service to 8.8.8.8" },
+        { "id": "d", "text": "It runs inside the JVM garbage collector" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pod-level iptables/eBPF rules intercept TCP traffic seamlessly, excluding the proxy's own UID to avoid infinite loops."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is sidecarless Ambient Mesh gaining traction over traditional per-pod Envoy sidecars?",
+      "options": [
+        { "id": "a", "text": "It moves L4 mTLS to a shared per-node DaemonSet (ztunnel) and L7 rules to optional waypoints, cutting RAM ~70% and decoupling proxy upgrades from app restarts" },
+        { "id": "b", "text": "It removes mTLS encryption completely" },
+        { "id": "c", "text": "It runs only on bare-metal servers without Kubernetes" },
+        { "id": "d", "text": "It requires 10x more RAM per pod" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharing per-node ztunnel proxies avoids reserving peak proxy CPU/RAM on every single pod."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why do many teams exclude Redis or PostgreSQL ports from the Service Mesh?",
+      "options": [
+        { "id": "a", "text": "Adding 2 proxy hops (+1–3 ms) to sub-millisecond Redis calls can double or triple latency; native DB TLS is faster" },
+        { "id": "b", "text": "Redis cannot run over TCP" },
+        { "id": "c", "text": "Envoy blocks all port 5432 traffic by law" },
+        { "id": "d", "text": "Databases do not support TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sidecar proxy hops disproportionately hurt ultra-low-latency cache/DB calls."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A company has 8 microservices, all written in Go, and wants mTLS. Should they adopt Istio immediately?",
+      "options": [
+        { "id": "a", "text": "Usually no—Istio's operational complexity and RAM tax outweigh benefits for 8 homogeneous Go services; use Go mTLS, WireGuard/Cilium, or Linkerd" },
+        { "id": "b", "text": "Yes—Istio is mandatory for any cluster with more than 2 services" },
+        { "id": "c", "text": "Yes—because Go has no standard library TLS support" },
+        { "id": "d", "text": "No—never use encryption between internal services" }
+      ],
+      "answer": ["a"],
+      "explanation": "Service meshes shine in large polyglot clusters; small homogeneous teams pay high ops/RAM tax for little gain."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What identity format do Service Meshes like Istio use inside X.509 mTLS certificates?",
+      "options": [
+        { "id": "a", "text": "SPIFFE IDs (e.g., spiffe://cluster.local/ns/prod/sa/orders)" },
+        { "id": "b", "text": "Raw IPv4 addresses only" },
+        { "id": "c", "text": "Git commit hashes" },
+        { "id": "d", "text": "Database table names" }
+      ],
+      "answer": ["a"],
+      "explanation": "SPIFFE workload identities tie mTLS certificates to Kubernetes ServiceAccounts rather than ephemeral pod IPs."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the typical per-hop latency and memory overhead of a classic Envoy sidecar mesh?",
+      "options": [
+        { "id": "a", "text": "+1–3 ms p99 per hop (2 proxy hops) and ~50–150 MB RAM per Envoy sidecar" },
+        { "id": "b", "text": "+500 ms per hop and 4 GB RAM per sidecar" },
+        { "id": "c", "text": "0.0001 ms and 1 KB RAM" },
+        { "id": "d", "text": "Zero latency and zero memory" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every cross-pod call traverses both the client sidecar and server sidecar, adding ~1–3 ms p99 and per-pod memory."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "L7 traffic splitting in a Service Mesh enables weighted canary rollouts (e.g., 95% v1, 5% v2) without modifying application code.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "xDS VirtualService/HTTPRoute rules let the Data Plane shift traffic percentages or route by header dynamically."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What are the 'RED metrics' that a Service Mesh emits uniformly across polyglot services?",
+      "options": [
+        { "id": "a", "text": "Rate, Errors, and Duration (latency histograms)" },
+        { "id": "b", "text": "Retries, Encryption, and Disk" },
+        { "id": "c", "text": "RAM, Egress, and DNS" },
+        { "id": "d", "text": "Replication, Eviction, and Durability" }
+      ],
+      "answer": ["a"],
+      "explanation": "Uniform Rate, Errors, and Duration telemetry lets SREs monitor every service identically regardless of language."
+    }
+  ]
+}

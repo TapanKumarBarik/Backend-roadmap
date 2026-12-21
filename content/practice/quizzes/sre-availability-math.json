@@ -1,0 +1,213 @@
+{
+  "title": "Availability Math: Series vs Parallel & Nines",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/11-reliability-and-sre/01-availability-math/README.md",
+  "description": "Calculating series vs. parallel availability, k-of-n quorums, MTBF/MTTR trade-offs, monthly nines budgets, and common-mode failures.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the formula for time-based availability in terms of MTBF and MTTR?",
+      "options": [
+        { "id": "a", "text": "MTBF / (MTBF + MTTR)" },
+        { "id": "b", "text": "MTTR / (MTBF + MTTR)" },
+        { "id": "c", "text": "MTBF / MTTR" },
+        { "id": "d", "text": "1 - (MTBF / MTTR)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Availability is the fraction of total time (MTBF + MTTR) that the system is operational (MTBF)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a 30-day month (43,200 minutes), how much total downtime does 99.9% ('three nines') allow?",
+      "options": [
+        { "id": "a", "text": "43.2 minutes" },
+        { "id": "b", "text": "4.32 minutes" },
+        { "id": "c", "text": "7.2 hours" },
+        { "id": "d", "text": "25.9 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "0.1% (0.001) of 43,200 minutes equals 43.2 minutes per 30-day month."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How much downtime per 30-day month does 99.99% ('four nines') allow?",
+      "options": [
+        { "id": "a", "text": "4.32 minutes" },
+        { "id": "b", "text": "21.6 minutes" },
+        { "id": "c", "text": "43.2 minutes" },
+        { "id": "d", "text": "25.9 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "0.01% (0.0001) of 43,200 minutes is 4.32 minutes, which is why automated failover is mandatory for four nines."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A checkout pipeline synchronously calls Auth (99.95%), Cart (99.95%), and Payment (99.90%) in series. What is the combined availability?",
+      "options": [
+        { "id": "a", "text": "Approximately 99.80%" },
+        { "id": "b", "text": "Approximately 99.93%" },
+        { "id": "c", "text": "Approximately 99.99%" },
+        { "id": "d", "text": "Approximately 99.95%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Serial dependencies multiply: 0.9995 × 0.9995 × 0.9990 = 0.998001 (99.80%), or ~86.4 minutes down per month."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Adding a new synchronous dependency with 99.9% availability to your critical request path increases overall system availability.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Every mandatory synchronous hop in series multiplies availability by a number less than 1, always lowering end-to-end uptime."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Two independent payment providers each have 99.9% availability and are wired in parallel active-active failover. What is their combined availability?",
+      "options": [
+        { "id": "a", "text": "99.9999% (six nines)" },
+        { "id": "b", "text": "99.9% (three nines)" },
+        { "id": "c", "text": "99.8001%" },
+        { "id": "d", "text": "99.95%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Parallel availability is 1 - (1 - 0.999)^2 = 1 - 0.000001 = 99.9999%, assuming independent failures."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does improving MTTR (e.g., via automated failover) usually beat trying to double MTBF?",
+      "options": [
+        { "id": "a", "text": "Halving MTTR cuts unavailability roughly in half and is far cheaper than building failure-proof hardware" },
+        { "id": "b", "text": "MTTR has no effect on time-based availability" },
+        { "id": "c", "text": "Doubling MTBF reduces availability" },
+        { "id": "d", "text": "Automated failover eliminates all software bugs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unavailability U = MTTR / (MTBF + MTTR). Cutting recovery time from 30 minutes to 30 seconds slashes downtime dramatically."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a common-mode failure?",
+      "options": [
+        { "id": "a", "text": "A single shared fault (like a bad config push or shared DB lock) that disables redundant replicas together" },
+        { "id": "b", "text": "A failure that only affects one pod in one Availability Zone" },
+        { "id": "c", "text": "An asynchronous queue backing up during a consumer deploy" },
+        { "id": "d", "text": "A planned canary rollout to 1% of traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Common-mode failures break the independence assumption behind parallel redundancy math, causing correlated outages."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the lesson's 3-AZ SaaS outage war story, why did 3 active-active AZs suffer a 47-minute 100% outage?",
+      "options": [
+        { "id": "a", "text": "All 3 AZs depended synchronously on a single shared Config/Auth DB hit by a blocking schema migration lock" },
+        { "id": "b", "text": "All 3 AWS Availability Zones lost power simultaneously" },
+        { "id": "c", "text": "DNS TTLs were set to 30 seconds" },
+        { "id": "d", "text": "The team used stateless JWTs instead of database sessions" }
+      ],
+      "answer": ["a"],
+      "explanation": "A shared synchronous primary database created a common-mode SPOF across all three otherwise redundant AZs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why do Raft and etcd clusters use odd node counts (3 or 5) rather than even counts (4)?",
+      "options": [
+        { "id": "a", "text": "A 4-node cluster still only tolerates 1 failure (quorum = 3), the same as 3 nodes, while adding cost and failure surface" },
+        { "id": "b", "text": "Even numbers cannot elect a leader in TCP networks" },
+        { "id": "c", "text": "A 3-node cluster tolerates 2 simultaneous node failures" },
+        { "id": "d", "text": "Odd-numbered clusters never experience network partitions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Quorum is floor(N/2) + 1. Both N=3 (quorum 2) and N=4 (quorum 3) tolerate only 1 node failure."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How can a product page meet a 99.99% SLA while calling a Recommendations service that only has 99.5% availability?",
+      "options": [
+        { "id": "a", "text": "Remove it from the mandatory path via graceful degradation (tight timeout, circuit breaker, cached fallback)" },
+        { "id": "b", "text": "Average the two availabilities to 99.745%" },
+        { "id": "c", "text": "Retry the Recommendations call 10 times synchronously" },
+        { "id": "d", "text": "Move Recommendations into the same database transaction as checkout" }
+      ],
+      "answer": ["a"],
+      "explanation": "Graceful degradation decouples non-critical dependencies so their downtime does not fail the primary user request."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Placing 3 stateless app replicas in the same Availability Zone eliminates all common-mode infrastructure failures.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Replicas in the same AZ share power, cooling, top-of-rack networking, and AZ control planes; spread replicas across independent AZs."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why can time-based availability look like 99.99% while 5% of daily requests fail?",
+      "options": [
+        { "id": "a", "text": "A brief 2-minute outage during peak traffic weights equally in minutes but hits a disproportionate share of requests" },
+        { "id": "b", "text": "Time-based availability ignores HTTP 500 errors" },
+        { "id": "c", "text": "Request-based availability multiplies by MTTR" },
+        { "id": "d", "text": "Load balancers do not log peak-hour traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Time-based uptime treats 3 AM and Black Friday noon identically; user-facing APIs should measure request-based availability."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does inserting a durable asynchronous queue between a producer and consumer change request availability?",
+      "options": [
+        { "id": "a", "text": "Request availability becomes A_producer × A_broker, decoupling it from consumer downtime" },
+        { "id": "b", "text": "It reduces availability to A_producer × A_broker × A_consumer" },
+        { "id": "c", "text": "It eliminates the need for broker redundancy" },
+        { "id": "d", "text": "It guarantees 100% end-to-end availability" }
+      ],
+      "answer": ["a"],
+      "explanation": "The producer only needs the durable broker to accept the message; the consumer can restart or deploy without failing user requests."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "For 10 identical services in series, each with 99.9% availability, what is the approximate system availability?",
+      "options": [
+        { "id": "a", "text": "99.00% (~430 min downtime/month)" },
+        { "id": "b", "text": "99.90% (~43.2 min downtime/month)" },
+        { "id": "c", "text": "99.99% (~4.32 min downtime/month)" },
+        { "id": "d", "text": "95.00%" }
+      ],
+      "answer": ["a"],
+      "explanation": "0.999^10 ≈ 0.990045 (99.0045%), losing nearly a full nine compared to a single service."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does adding a second active-active region sometimes *lower* real-world availability?",
+      "options": [
+        { "id": "a", "text": "Cross-region consensus, replication lag, and split-brain complexity can increase misconfigurations and MTTR" },
+        { "id": "b", "text": "Parallel math stops working across different continents" },
+        { "id": "c", "text": "Multi-region architectures cannot use load balancers" },
+        { "id": "d", "text": "Two regions always cost less than one region" }
+      ],
+      "answer": ["a"],
+      "explanation": "Operational complexity is itself a source of outages; multi-region active-active can hurt availability if split-brain or config errors spike MTTR."
+    }
+  ]
+}

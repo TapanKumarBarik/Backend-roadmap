@@ -1,15 +1,30 @@
 # Monolith vs Microservices: When NOT to Split (Distributed Monolith Trap)
 
-> **Prerequisites:** [Static Stability](../../11-reliability-and-sre/18-static-stability/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers, tech leads, and system design candidates asked "Should we use a monolith or microservices?" or "How do you avoid building a distributed monolith?"  
-> **Free PDF Notes:** [Download SD-L-001.pdf](https://backendroadmap.com/notes/system-design/SD-L-001.pdf)
+<!-- hero: hld -->
+**Track 12: Architecture Patterns · Lesson 1 of 20** · Prerequisites: [Static Stability](../../11-reliability-and-sre/18-static-stability/README.md) · Estimated reading time: 24–28 minutes
 
-> [!NOTE]
-> **In one line:** A **monolith** is a single deployable unit; **microservices** are independently deployable services aligned to business capabilities. Splitting too early—before domain boundaries stabilize—creates a **distributed monolith**: you keep all the tight coupling of a monolith while paying the network latency, partial failure, and operational tax of distributed systems.
+> [!sixty]
+> 1. **Monolith vs. microservices is a deployment and team-topology decision, not a code-cleanliness decision.** A monolith is a single deployable unit; microservices are independently deployable services aligned to business capabilities.
+> 2. **Splitting too early creates a distributed monolith.** You keep all the tight coupling of a monolith while paying the network latency (~3 ms p50 vs ~50 ns in-process), partial failure, and operational tax of distributed systems.
+> 3. **Synchronous microservice chains multiply downtime ($A_{\text{chain}} = a^n$).** Eight synchronous `99.9%` services yield `99.20%` end-to-end availability (~70 hours of downtime/year) and trigger tail-at-scale p99 amplification.
+> 4. **Start with a modular monolith until a concrete trigger forces extraction.** Split only for organizational scaling contention (teams blocking each other's deploys), radical scaling asymmetry (e.g., GPU workers vs I/O API), or compliance isolation.
+> 5. **Escape the distributed monolith with data ownership and async events.** Give each extracted service its own database, evolve APIs via Expand-and-Contract, and move non-critical side effects to async events.
 
 > [!TIP]
-> **The Golden Rule:** Start with a well-structured monolith until **organizational scaling** (independent teams stepping on each other's deploys) or **radical scaling asymmetry** (one hot path needs 50x the CPU/GPU of the rest) forces a split. Never split purely for "clean code"—architecture is a deployment and team-topology decision, not a folder-structure decision.
+> **Free PDF Notes:** [Download SD-L-001.pdf](/notes/system-design/SD-L-001.pdf)
+
+## Roadmap
+
+Choosing between a monolith and microservices is one of the highest-leverage early architectural decisions—and premature splitting is the fastest way to stall a startup.
+
+After this lecture you will be able to:
+- Distinguish a clean modular monolith from a Big Ball of Mud and a distributed monolith.
+- Quantify the network latency, $a^n$ availability, and tail-at-scale p99 cost of synchronous microservice chains.
+- Apply Conway's Law and organizational scaling triggers to decide *when* to extract a service.
+- Use Expand-and-Contract API evolution and asynchronous events to avoid lockstep deployments.
+
+> [!key]
+> A **monolith** is a single deployable unit; **microservices** are independently deployable services aligned to business capabilities. Splitting before domain boundaries stabilize creates a **distributed monolith**—paying network latency, partial failure, and operational overhead without gaining independent deployability.
 
 ---
 
@@ -31,6 +46,12 @@ A 12-person startup builds an e-commerce backend. Someone reads a blog post abou
 1. **Interviewers test judgment, not buzzwords:** Answering "use microservices" for a 10k DAU app is an immediate red flag for over-engineering.
 2. **Every network boundary has a physics tax:** Function calls take nanoseconds; RPCs take milliseconds, serialize payloads, and fail partially.
 3. **The Distributed Monolith is the #1 industry failure mode:** Getting the worst of both worlds (coupling + network overhead) stalls product velocity for years.
+
+> [!model]
+> Think of architecture as **deployment and team topology**, not folder structure. You can have clean module boundaries inside one process (nanosecond calls, local ACID) without paying a network hop between every module.
+
+> [!pitfall]
+> **Splitting for "clean code" before domain boundaries stabilize.** If two services still share a database schema or require lockstep deployments, you haven't built microservices—you've built a distributed monolith.
 
 ---
 
@@ -522,27 +543,82 @@ A *process* is not a single point of failure if you run multiple stateless repli
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **When should a team choose a monolith over microservices?**  
+> Choose a modular monolith when team size is small (under ~25–40 engineers), domain boundaries are still evolving, local ACID transactions simplify correctness, or ops capacity is limited. Only split when team release contention, radical scaling asymmetry (e.g., GPU vs I/O), or compliance isolation demands it.
+
+> [!interview]
+> **What is a distributed monolith and how do you avoid building one?**  
+> A distributed monolith is a set of network-separated services that remain tightly coupled via shared database tables or synchronous lockstep deployments. Avoid it by giving each service exclusive ownership of its database, evolving APIs with Expand-and-Contract, and using async events for cross-service side effects.
+
+> [!interview]
+> **How do 8 synchronous microservices at 99.9% availability affect end-to-end availability and latency?**  
+> End-to-end availability multiplies: $0.999^8 \approx 99.20\%$ (~70 hours of downtime per year), and latency sums across hops while tail latency amplifies ($1 - 0.99^n$ for parallel fan-out). Move non-critical work to async queues and co-locate chatty services.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Monolith vs Microservices Quiz](/practice/quizzes/arch-monolith-vs-microservices/).
+
+<details>
+<summary><strong>1. What defines a distributed monolith?</strong></summary>
+
+Multiple network-separated services that still require lockstep deployments or share the same database tables, combining distributed systems overhead with monolithic coupling.
+</details>
+
+<details>
+<summary><strong>2. Roughly how much slower is a cross-service RPC (~3 ms p50) compared to an in-process function call (~50 ns)?</strong></summary>
+
+About 60,000x slower per hop, plus serialization, network jitter, and partial-failure handling.
+</details>
+
+<details>
+<summary><strong>3. If 8 synchronous services each have 99.9% availability, what is the chain's combined availability?</strong></summary>
+
+$0.999^8 \approx 99.20\%$, which drops from ~8.76 hours/year to ~70 hours/year of downtime.
+</details>
+
+<details>
+<summary><strong>4. Why does parallel fan-out across 15 microservices hurt p99 latency even when calls run concurrently?</strong></summary>
+
+Because the request waits for the slowest of the 15 responses: $1 - 0.99^{15} \approx 14\%$ of requests hit at least one p99 outlier.
+</details>
+
+<details>
+<summary><strong>5. How do you evolve a microservice API without a lockstep deployment?</strong></summary>
+
+Use **Expand-and-Contract**: deploy additive `v1 + v2` support first, migrate consumers independently, and remove `v1` only after telemetry confirms zero `v1` traffic.
+</details>
+
+<details>
+<summary><strong>6. Name a valid trigger for extracting one component out of a healthy monolith.</strong></summary>
+
+Radical hardware/scaling asymmetry (e.g., GPU video transcoding vs lightweight API), independent team release cadence contention, or strict security/compliance isolation (e.g., PCI-DSS).
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  MONOLITH VS MICROSERVICES — MASTER CHEAT SHEET                                         |
-+---------------------------------------------------------------------------------------------------------+
-| 1. DEFINITIONS: Monolith = 1 deployable unit. Microservices = autonomous services + own DBs.            |
-|    Distributed Monolith = network calls + tight coupling (WORST OF BOTH WORLDS).                        |
-+---------------------------------------------------------------------------------------------------------+
-| 2. PHYSICS & MATH:                                                                                      |
-|    - Latency: in-process ~50 ns vs RPC ~3 ms p50 / ~25 ms p99 (60,000x slower per hop).                 |
-|    - Availability: A_chain = a^n. 8 sync services at 99.9% = 99.20% (58.2 hrs downtime/yr).             |
-|    - Tail at Scale: 15 parallel RPCs -> 1 - 0.99^15 = 14% of requests hit a p99 outlier.                |
-+---------------------------------------------------------------------------------------------------------+
-| 3. WHEN TO STAY MONOLITH: Team < 25-40 devs, shifting domain, need local ACID, low ops budget.          |
-+---------------------------------------------------------------------------------------------------------+
-| 4. WHEN TO SPLIT: Team contention (Brooks's Law), radical scaling asymmetry (GPU vs I/O), compliance.   |
-+---------------------------------------------------------------------------------------------------------+
-| 5. ESCAPE THE TRAP: Own DB per service, expand-and-contract APIs, async events for non-critical work.   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Monolith vs Microservices — Master Cheat Sheet
+> ### 1. Core Definitions
+> - **Monolith:** Single deployable unit (binary/container) containing all modules.
+> - **Microservices:** Independently deployable services aligned to business capabilities, each owning its data.
+> - **Distributed Monolith:** Network calls + shared DB or lockstep deploys (worst of both worlds).
+>
+> ### 2. Physics & Reliability Math
+> - **Latency:** In-process call ~50 ns vs RPC ~3 ms p50 / ~25 ms p99 (~60,000x slower per hop).
+> - **Serial Availability:** $A_{\text{chain}} = a^n$ (8 services at `99.9%` = `99.20%`).
+> - **Tail at Scale:** 15 parallel RPCs $\rightarrow$ $1 - 0.99^{15} \approx 14\%$ hit a p99 outlier.
+>
+> ### 3. Decision Checklist
+> - [ ] Keep a modular monolith while team < 25–40 devs or domain boundaries shift weekly
+> - [ ] Split only for team release contention, radical scaling asymmetry, or compliance isolation
+> - [ ] Enforce one database per service and Expand-and-Contract APIs before extracting
+> - [ ] Offload non-critical side effects (emails, analytics) to asynchronous events
 
 ---
 
@@ -557,7 +633,7 @@ A *process* is not a single point of failure if you run multiple stateless repli
 
 ## Free PDF Notes
 
-[SD-L-001.pdf](https://backendroadmap.com/notes/system-design/SD-L-001.pdf)
+[SD-L-001.pdf](/notes/system-design/SD-L-001.pdf)
 
 ---
 

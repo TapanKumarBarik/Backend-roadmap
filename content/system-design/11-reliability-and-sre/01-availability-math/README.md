@@ -1,15 +1,32 @@
 # Availability Math: Series vs Parallel, Nines & Redundancy
 
-> **Prerequisites:** [Lesson 20: Pub/Sub Fan-Out](../../10-messaging/20-pub-sub-fan-out/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and platform engineers designing multi-service architectures, and candidates asked "what is the end-to-end availability of this system?"  
-> **Free PDF Notes:** [Download SD-K-001.pdf](https://backendroadmap.com/notes/system-design/SD-K-001.pdf)
+<!-- hero: hld -->
+**Track 11: Reliability & SRE · Lesson 1 of 18** · Prerequisites: [Lesson 20: Pub/Sub Fan-Out](../../10-messaging/20-pub-sub-fan-out/README.md)
 
-> [!NOTE]
-> **In one line:** **Availability** is the fraction of time (or requests) a system is healthy and serving traffic. Dependencies placed in **series** *multiply* their availabilities—meaning every mandatory hop drags your uptime down—while **parallel** redundancy *multiplies* their failure probabilities, pushing uptime toward 100% until a **common-mode failure** breaks independence.
+> [!sixty]
+> 1. **Series multiplies availability; parallel multiplies failure.** Every mandatory synchronous hop in series lowers uptime ($A_{\text{total}} = \prod A_i$), whereas independent replicas in parallel raise it ($A_{\text{total}} = 1 - \prod(1 - A_i)$).
+> 2. **Cut MTTR before chasing MTBF.** Since $A = \text{MTBF} / (\text{MTBF} + \text{MTTR})$, automating failover to halve recovery time cuts downtime in half—often 10x cheaper than hardening hardware.
+> 3. **Four nines (99.99%) allows 4.32 minutes/month.** Humans cannot wake up, diagnose, and roll back in 4 minutes; automated health checks and failover are mathematically mandatory at $\ge 99.99\%$.
+> 4. **Common-mode failures erase parallel math.** Replicas in the same AZ, sharing one primary database, or receiving the same bad config push fail together, collapsing nine nines back to three.
+> 5. **Eliminate or degrade non-critical hops.** Move emails, analytics, and audit logs to async queues, and wrap optional dependencies in timeouts and fallbacks so they never drag down the critical path.
 
 > [!TIP]
-> **The Golden Rule:** Adding another synchronous dependency in series *always* lowers availability, even if the dependency has 99.9% uptime. To reach "four nines" (99.99%), you cannot rely on a single 99.9% component in the critical path—you must either **remove** it from the synchronous path, **cache/degrade** gracefully, or **replicate** it in parallel across independent failure domains.
+> **Free PDF Notes:** [Download SD-K-001.pdf](/notes/system-design/SD-K-001.pdf)
+
+## Roadmap
+
+In system design interviews and production architecture reviews, you must justify how your topology meets its target nines instead of guessing.
+
+After this lecture you will be able to:
+- Compute end-to-end availability for series chains, parallel replicas, and $k$-of-$n$ consensus quorums.
+- Translate "nines" (99.9%, 99.99%, 99.999%) into monthly downtime budgets and operational MTTR requirements.
+- Identify common-mode failures (shared DBs, same-AZ placement, synchronized deploys) that break independence assumptions.
+- Decouple non-critical dependencies using asynchronous queues and graceful degradation to protect the critical path.
+
+> [!key]
+> Availability is the fraction of time or valid requests a system serves healthily: serial synchronous dependencies multiply availabilities downward, parallel redundancy multiplies failure probabilities downward, and real-world uptime is bounded by your weakest shared component and your MTTR.
+
+<!-- play: availability-nines -->
 
 ---
 
@@ -67,6 +84,9 @@ In a **series** topology, every component is a single point of failure (SPOF). I
 
 > [!WARNING]
 > **Independence is an assumption, not a law of physics.** Parallel math $1 - (1-A)^n$ assumes failures are statistically independent. If all three replicas share a single database, read the same broken feature flag, or receive the same poisoned request ("query of death"), their failures are **correlated** ($P(\text{all fail}) \approx P(\text{one fails})$), and your nine nines collapse to three nines overnight.
+
+> [!model]
+> **Think of series vs. parallel as AND vs. OR gates.** A series chain is an **AND** gate—every single hop must succeed for the request to pass. Parallel replicas form an **OR** gate—only one healthy replica is needed. Every time you add a synchronous microservice call, you add another AND condition to your critical path.
 
 ---
 
@@ -174,7 +194,8 @@ sequenceDiagram
 | **What happens to MTTR during DNS failover?** | Clients and resolvers cache DNS records up to TTL (and sometimes ignore short TTLs), extending effective MTTR. |
 | **Does adding a cache in front of a DB raise availability?** | Only if the cache can serve stale data when the DB is down (graceful degradation); otherwise it's another series dependency. |
 
-**When NOT to chase extra nines:** If your clients' mobile networks have 98% connectivity, spending $2M/year to move your backend from 99.95% to 99.999% yields zero user-visible improvement. Match your nines to the weakest link the user actually perceives.
+> [!pitfall]
+> **Time-based uptime hides peak-hour outages.** A 2-minute outage during peak checkout traffic only dents monthly time-based uptime by 0.005%, yet it can fail 5%+ of daily revenue requests. Always track request-based availability alongside time-based probes.
 
 ---
 
@@ -517,26 +538,87 @@ A durable queue decouples the producer's availability from the consumer's availa
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Your checkout service synchronously calls Auth (99.95%), Cart (99.95%), and Payment (99.9%). Can you promise a 99.9% SLA?**  
+> No. In series, $0.9995 \times 0.9995 \times 0.999 = 99.80\%$, which allows ~86.4 minutes of downtime per month—double the 43.2-minute budget for 99.9%. To hit 99.9% or higher, make Auth verification local (stateless JWTs) and put a second independent payment provider in parallel failover.
+
+> [!interview]
+> **Why does 99.99% availability require automated failover instead of on-call human intervention?**  
+> Four nines allows only **4.32 minutes** of downtime per 30-day month. Waking an engineer from a pager, opening a laptop, diagnosing the root cause, and executing a rollback routinely takes 15–45 minutes, burning months of budget in a single incident.
+
+> [!interview]
+> **You deployed 3 replicas in parallel (`99.9%` each), yet a single bad config push took the whole service down. Why didn't parallel math protect you?**  
+> Parallel redundancy ($1 - (1-A)^n$) assumes statistically independent failures. Pushing the same broken config to all replicas simultaneously creates a **common-mode failure** where failure probability becomes correlated across every replica.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Availability Math Quiz](/practice/quizzes/sre-availability-math/).
+
+<details>
+<summary><strong>1. If 5 independent services each have 99.9% availability and are called synchronously in series, what is the combined availability?</strong></summary>
+
+$0.999^5 \approx 99.501\%$, which corresponds to ~215.6 minutes (3.6 hours) of downtime per 30-day month.
+</details>
+
+<details>
+<summary><strong>2. How much downtime per 30-day month does 99.99% ("four nines") allow?</strong></summary>
+
+$43{,}200 \times 0.0001 = 4.32$ minutes per month (or ~52.6 minutes per year).
+</details>
+
+<details>
+<summary><strong>3. Which improves availability more cheaply in most systems: doubling MTBF or halving MTTR?</strong></summary>
+
+Halving **MTTR** (Mean Time to Recovery) via automated health checks, instant rollbacks, and multi-AZ failover—because reducing recovery from 30 minutes to 15 minutes halves unavailability without re-engineering hardware.
+</details>
+
+<details>
+<summary><strong>4. Why do consensus clusters (Raft, etcd, ZooKeeper) prefer odd node counts like 3 or 5 instead of 4?</strong></summary>
+
+A 4-node cluster still requires a quorum of $\lfloor 4/2 \rfloor + 1 = 3$ nodes, so it only tolerates 1 failure—the exact same fault tolerance as a 3-node cluster—while having an extra node that can fail.
+</details>
+
+<details>
+<summary><strong>5. What is a common-mode failure in a multi-AZ active-active deployment?</strong></summary>
+
+A single shared fault—such as a shared primary database lock, a global bad config push, or a single DNS provider outage—that disables all "redundant" AZ replicas simultaneously.
+</details>
+
+<details>
+<summary><strong>6. How can a product page with a 99.99% target depend on a 99.5% Recommendations service?</strong></summary>
+
+Use **graceful degradation**: wrap the Recommendations call in a tight timeout and circuit breaker, and fall back to cached trending items or omit the widget when it fails.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                        AVAILABILITY MATH — MASTER CHEAT SHEET                                           |
-+---------------------------------------------------------------------------------------------------------+
-| 1. FUNDAMENTAL: A = MTBF / (MTBF + MTTR). Cut MTTR (auto-failover) to slash downtime cheaply.           |
-+---------------------------------------------------------------------------------------------------------+
-| 2. SERIES (AND): A = prod(A_i). Every sync hop lowers uptime. 5 x 99.9% = 99.50% (3.6 hr down/mo).      |
-+---------------------------------------------------------------------------------------------------------+
-| 3. PARALLEL (OR): A = 1 - prod(1 - A_i). 2 x 99.9% = 99.9999% (only if independent!).                   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. NINES BUDGET (30-day month = 43,200 min):                                                            |
-|    99% = 7.2 hr | 99.9% = 43.2 min | 99.95% = 21.6 min | 99.99% = 4.32 min | 99.999% = 25.9 sec         |
-+---------------------------------------------------------------------------------------------------------+
-| 5. ENEMY #1: Common-mode failure (shared DB, bad config push, same AZ) destroys parallel math.          |
-+---------------------------------------------------------------------------------------------------------+
-| 6. PLAYBOOK: Remove non-critical sync calls · Degrade gracefully · Multi-AZ/Region · Auto-failover.     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Availability Math — Master Cheat Sheet
+> ### 1. Fundamental Formula
+> $A = \frac{\text{MTBF}}{\text{MTBF} + \text{MTTR}}$ — cutting **MTTR** via automated failover slashes downtime 10x cheaper than chasing zero failures.
+>
+> ### 2. Series vs. Parallel & Quorum
+> - **Series (AND):** $A_{\text{series}} = \prod A_i$ — every mandatory sync hop lowers uptime (`5 × 99.9% = 99.50%`).
+> - **Parallel (OR):** $A_{\text{parallel}} = 1 - \prod (1 - A_i)$ — `2 × 99.9% = 99.9999%` *only if independent*.
+> - **k-of-n Quorum:** Odd sizes (`N = 3, 5`) maximize fault tolerance per node (`(N-1)/2` failures).
+>
+> ### 3. Monthly Nines Budget (30 days = 43,200 min)
+> - **99% (2 nines):** 7.2 hr/month
+> - **99.9% (3 nines):** 43.2 min/month
+> - **99.95% (3.5 nines):** 21.6 min/month
+> - **99.99% (4 nines):** 4.32 min/month (automated failover mandatory)
+> - **99.999% (5 nines):** 25.9 sec/month (multi-region active-active)
+>
+> ### 4. Architecture Checklist
+> - [ ] Keep synchronous critical-path hops $\le 3$; move email/analytics to async queues
+> - [ ] Degrade non-critical dependencies gracefully (timeouts + cached fallbacks)
+> - [ ] Replicate across independent failure domains (Multi-AZ / Multi-Region)
+> - [ ] Eliminate common-mode failures (staggered canary rollouts, no shared SPOF DB)
 
 ---
 
@@ -551,7 +633,7 @@ A durable queue decouples the producer's availability from the consumer's availa
 
 ## Free PDF Notes
 
-[SD-K-001.pdf](https://backendroadmap.com/notes/system-design/SD-K-001.pdf)
+[SD-K-001.pdf](/notes/system-design/SD-K-001.pdf)
 
 ---
 

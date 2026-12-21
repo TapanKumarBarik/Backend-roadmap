@@ -1,12 +1,30 @@
 # Distributed Tracing Across Microservices: traceparent, Spans & Kafka
 
-> **Prerequisites:** [Lesson 17: CQRS & Event Sourcing in Microservices](../17-cqrs-event-sourcing-in-microservices/README.md) · [Lesson 07: API Gateway Pattern](../07-api-gateway-pattern/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and SRE engineers debugging tail latency across HTTP/gRPC/Kafka hops, and candidates asked "how do you trace a request across 20 microservices?"  
-> **Free PDF Notes:** [Download SD-L-018.pdf](https://backendroadmap.com/notes/system-design/SD-L-018.pdf)
+<!-- hero: hld -->
+**Track 12: Architecture Patterns · Lesson 18 of 20** · Prerequisites: [Lesson 17: CQRS & Event Sourcing in Microservices](../17-cqrs-event-sourcing-in-microservices/README.md) · [Lesson 07: API Gateway Pattern](../07-api-gateway-pattern/README.md) · Estimated Reading Time: 24–28 minutes
 
-> [!NOTE]
-> **In one line:** **Distributed tracing** reconstructs the causal tree of a single request across process, network, and broker boundaries by propagating a W3C **`traceparent`** header (`trace-id`, `parent-span-id`, `flags`). Each service records **spans** (operation name, start/end timestamps, attributes, parent link) and exports them asynchronously to a collector (OpenTelemetry $\to$ Jaeger/Tempo).
+> [!sixty]
+> 1. **Propagate W3C `traceparent` everywhere.** Pass `00-<32hex traceId>-<16hex spanId>-<2hex flags>` across HTTP headers, gRPC metadata, and Kafka record headers to reconstruct the full causal DAG.
+> 2. **Use Span Links for async batch consumers.** When one consumer processes a batch of 100 Kafka messages, link all 100 producer `SpanContext`s as **Span Links** instead of forcing a single parent.
+> 3. **Pair Head Sampling with Tail-Based Sampling.** Sample 1–5% baseline at the edge, and route all spans by `trace_id` (consistent hashing) to OpenTelemetry Collectors that keep **100% of `5xx` errors and slow ($>p_{99}$) traces**.
+> 4. **Never block request threads or trust NTP clocks.** Export spans asynchronously via bounded queues (drop-on-full), and rely on `parent_span_id` causality rather than cross-host wall clocks.
+> 5. **Bridge Metrics, Logs, and Traces.** Stamp `trace_id` + `span_id` on every structured JSON log, and attach **Prometheus Exemplars** to histogram buckets—never put `trace_id` as a Prometheus label.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-L-018.pdf](/notes/system-design/SD-L-018.pdf)
+
+## Roadmap
+
+When a checkout request takes 2.4 seconds across 14 microservices and a Kafka topic, isolated pod logs cannot tell you where the critical path stalled. Distributed tracing turns scattered logs into a single causal waterfall.
+
+After this lecture you will be able to:
+- Parse and propagate the W3C `traceparent` header across HTTP, gRPC, and Kafka message headers.
+- Model async fan-out and batching accurately using Span Parents vs **Span Links**.
+- Design a scalable Head + Tail-Based Sampling pipeline using consistent-hash `trace_id` routing in OpenTelemetry Collectors.
+- Connect Prometheus metrics to traces using **Exemplars** without triggering high-cardinality OOM crashes.
+
+> [!key]
+> Distributed tracing reconstructs the causal DAG of an end-to-end request by propagating a W3C `traceparent` header across process and broker boundaries, recording timed spans, and using tail-based sampling to retain 100% of slow and failing traces at bounded cost.
 
 > [!TIP]
 > **The Golden Rule:** Use **Head Sampling** (e.g., 1%) at the API Gateway for normal traffic, and **Tail-Based Sampling** at the OpenTelemetry Collector to keep **100% of errors and high-latency ($>p_{99}$) traces**—never drop slow or failing traces just because a random coin flip at the edge said `sampled=0`.
@@ -109,6 +127,12 @@ Users report 4-second delays on order confirmation emails.
 ---
 
 ## 5. Compounding & Failure Modes
+
+> [!model]
+> **The Causal Baton Mental Model:** Every incoming request receives a 128-bit `trace_id` baton at the edge. Each hop creates a child `span_id`, passes `traceparent` onward (even inside Kafka headers), and drops a lightweight receipt into an async collector queue—allowing Jaeger/Tempo to assemble the exact critical-path waterfall.
+
+> [!pitfall]
+> **The High-Cardinality Metric & Head-Only Sampling Traps:** Adding `trace_id` as a Prometheus label explodes time-series cardinality and OOM-crashes Prometheus (use **Exemplars** instead). Meanwhile, relying solely on 1% Head Sampling at the API Gateway drops 99% of your `500` errors and $p_{99}$ latency spikes before you ever know they failed.
 
 | Failure Mode | Mechanism | Impact at Scale |
 | :--- | :--- | :--- |
@@ -503,27 +527,86 @@ Prometheus stores a separate time series for every unique label-value combinatio
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is Head-Based Sampling alone insufficient for production debugging, and how does Tail-Based Sampling solve it?**
+> Head sampling flips a coin (e.g., 1% keep) at the API Gateway before knowing whether the request will succeed or fail—meaning 99% of `500` errors and $p_{99}$ latency spikes are discarded. **Tail-Based Sampling** buffers spans in OpenTelemetry Collectors (routed by consistent-hashing `trace_id`) until the trace completes, keeping 100% of errors and slow traces plus a 1–5% healthy baseline.
+
+> [!interview]
+> **How do you propagate trace context across Kafka, and what do you do for a batch consumer?**
+> Thread-local context disappears across a message broker. The Kafka producer explicitly injects `traceparent` into the Kafka record headers, and the consumer extracts it. When a batch consumer processes $N$ messages at once, it cannot have $N$ parents—so it starts a new batch span and attaches all $N$ producer contexts as **Span Links**.
+
+> [!interview]
+> **Why should you never put `trace_id` as a label on a Prometheus metric, and how do you jump from a latency alert to a trace?**
+> Prometheus creates a new time series for every unique label value; millions of `trace_id`s cause immediate OOM crashes. Instead, keep `trace_id` in spans and structured JSON logs, and attach **Prometheus Exemplars** to histogram buckets so clicking a $p_{99}$ spike in Grafana jumps straight to a real `trace_id`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed Tracing Quiz](/practice/quizzes/arch-distributed-tracing-across-microservices/).
+
+<details>
+<summary><strong>1. What are the four fields of a W3C `traceparent` header?</strong></summary>
+
+`version` (`00`), 32-hex `trace-id` (128-bit), 16-hex `parent-id` / `span-id` (64-bit), and 2-hex `trace-flags` (e.g., `01` for sampled).
+</details>
+
+<details>
+<summary><strong>2. Why must OpenTelemetry Collector pools use consistent-hash routing on `trace_id` for Tail-Based Sampling?</strong></summary>
+
+Because all spans belonging to the same `trace_id` across 10+ microservices must land on the **same Collector instance** so it can evaluate the complete trace for errors or high latency.
+</details>
+
+<details>
+<summary><strong>3. What happens if your application blocks the HTTP request thread waiting for a span exporter HTTP call?</strong></summary>
+
+If the telemetry collector slows down or drops packets, your production API tail latency spikes or crashes. Always export asynchronously via a bounded ring buffer that drops spans on full.
+</details>
+
+<details>
+<summary><strong>4. Why can't you rely on wall-clock timestamps across two servers to determine which span happened first?</strong></summary>
+
+NTP clock skew between hosts can make a child span appear to start *before* its parent. Always reconstruct causality from `parent_span_id` links.
+</details>
+
+<details>
+<summary><strong>5. When should you use a Span Link instead of a parent-child relationship?</strong></summary>
+
+In async fan-in or batching (e.g., a Kafka consumer processing 100 messages in one DB batch, or a cron job aggregating queued work).
+</details>
+
+<details>
+<summary><strong>6. How do Metrics, Logs, and Traces complement each other?</strong></summary>
+
+**Metrics** tell you *how often* and *how fast* (aggregated SLIs/alerts), **Traces** show *where* and *why* a specific request stalled across services, and **Logs** (tagged with `trace_id`/`span_id`) give detailed per-line context.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    DISTRIBUTED TRACING — MASTER CHEAT SHEET                                             |
-+---------------------------------------------------------------------------------------------------------+
-| 1. W3C TRACEPARENT: `00-<32hex traceId>-<16hex spanId>-<2hex flags>`.                                   |
-|    Propagate across HTTP headers, gRPC metadata, and Kafka message headers.                             |
-+---------------------------------------------------------------------------------------------------------+
-| 2. ASYNC & BATCHING: Kafka producer injects `traceparent` into record headers; consumer extracts it.    |
-|    For batch consumers (N messages), use **Span Links** instead of a single parent.                     |
-+---------------------------------------------------------------------------------------------------------+
-| 3. SAMPLING: Head sampling (1% at edge) drops 99% of errors. Use **Tail-Based Sampling** (with          |
-|    consistent-hash `trace_id` routing) to keep 100% of errors/slow traces + 1-5% baseline.              |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SAFETY: Never block request threads on span export (bounded queue, drop-on-full).                    |
-|    Never trust cross-host wall clocks (NTP skew); rely on `parent_span_id`.                             |
-+---------------------------------------------------------------------------------------------------------+
-| 5. CORRELATION: Stamp `trace_id` + `span_id` on every structured JSON log; use Metrics Exemplars.       |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Distributed Tracing — Master Cheat Sheet
+> ### 1. W3C `traceparent` & Context Propagation
+> - **Format:** `00-<32hex traceId>-<16hex spanId>-<2hex flags>`
+> - Propagate across **HTTP headers**, **gRPC metadata**, and **Kafka record headers**.
+> - Use **Span Links** (not single parent) when a batch consumer processes $N$ queued messages.
+>
+> ### 2. Sampling Strategy
+> - **Head Sampling (1% at edge):** Drops 99% of errors and slow traces.
+> - **Tail-Based Sampling (at Collector):** Route spans by `hash(trace_id)` to keep **100% of `5xx` errors & $>p_{99}$ traces** + 1–5% baseline.
+>
+> ### 3. Safety & Correlation
+> - **Never block request threads** on span export (use bounded async queue, drop-on-full).
+> - **Never trust cross-host wall clocks** (NTP skew) — use `parent_span_id` for causality.
+> - **Three Pillars:** Stamp `trace_id` + `span_id` on JSON logs; use **Prometheus Exemplars** (never `trace_id` labels!).
+>
+> ### 4. Instrumentation Checklist
+> - [ ] Propagate `traceparent` through every HTTP, gRPC, and Kafka boundary
+> - [ ] Route OpenTelemetry Collectors by `trace_id` for Tail-Based Sampling
+> - [ ] Bound exporter memory/queues so telemetry outages never degrade user traffic
+> - [ ] Link Prometheus histogram spikes to traces via Exemplars
 
 ---
 
@@ -538,7 +621,7 @@ Prometheus stores a separate time series for every unique label-value combinatio
 
 ## Free PDF Notes
 
-[SD-L-018.pdf](https://backendroadmap.com/notes/system-design/SD-L-018.pdf)
+[SD-L-018.pdf](/notes/system-design/SD-L-018.pdf)
 
 ---
 

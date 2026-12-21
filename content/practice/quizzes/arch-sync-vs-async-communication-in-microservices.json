@@ -1,0 +1,211 @@
+{
+  "title": "Sync vs Async Communication in Microservices",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/12-architecture-patterns/06-sync-vs-async-communication-in-microservices/README.md",
+  "description": "REST vs gRPC vs event-driven messaging, async/await vs architectural decoupling, availability multiplication, tail-latency amplification, retry budgets, and idempotency.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "truefalse",
+      "text": "Using `async/await` in Node.js, Python, or Go makes your microservice communication architecturally asynchronous.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`async/await` is non-blocking thread I/O; the caller's request still waits for the downstream HTTP/gRPC reply, preserving temporal and availability coupling."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is gRPC generally preferred over REST/JSON for high-throughput internal microservice-to-microservice calls?",
+      "options": [
+        { "id": "a", "text": "Binary Protobuf framing, strict .proto contracts, and HTTP/2 multiplexing cut payload size and serialization CPU significantly" },
+        { "id": "b", "text": "Browsers natively call gRPC without any proxy" },
+        { "id": "c", "text": "gRPC requires no network connection" },
+        { "id": "d", "text": "gRPC automatically provides distributed transactions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Protobuf binary serialization and persistent multiplexed HTTP/2 connections outperform text JSON on internal hot paths."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Five synchronous microservices in series each have 99.9% availability. What is the combined availability?",
+      "options": [
+        { "id": "a", "text": "99.50%" },
+        { "id": "b", "text": "99.99%" },
+        { "id": "c", "text": "99.90%" },
+        { "id": "d", "text": "95.00%" }
+      ],
+      "answer": ["a"],
+      "explanation": "0.999^5 ≈ 0.9950 (99.50%), turning 43 minutes/month of allowed downtime into ~3.6 hours/month."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A profile page calls 12 microservices in parallel. Each has a 1% chance of a 400 ms p99 outlier. What is the probability the profile page hits at least one slow outlier?",
+      "options": [
+        { "id": "a", "text": "About 11.4%" },
+        { "id": "b", "text": "1.0%" },
+        { "id": "c", "text": "0.1%" },
+        { "id": "d", "text": "99.0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "P(at least one slow) = 1 - 0.99^12 ≈ 11.4%."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In an e-commerce checkout flow, which step should remain synchronous while others move to async events?",
+      "options": [
+        { "id": "a", "text": "Payment card authorization (because checkout must fail immediately if the card is declined)" },
+        { "id": "b", "text": "Sending the receipt email" },
+        { "id": "c", "text": "Updating the analytics warehouse" },
+        { "id": "d", "text": "Incrementing loyalty points" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only operations whose immediate result determines whether the user request succeeds or fails belong on the synchronous path."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why can unrestricted retries across a 3-hop synchronous microservice chain cause a total outage?",
+      "options": [
+        { "id": "a", "text": "Multiplicative retry amplification (3^3 = 27x load) turns a brief brownout into permanent overload" },
+        { "id": "b", "text": "Retries delete database indexes" },
+        { "id": "c", "text": "HTTP/2 forbids more than one retry" },
+        { "id": "d", "text": "Retries reduce network traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use retry budgets (e.g., max 10% retry ratio), exponential backoff + jitter, and retry at only one layer."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "An async Kafka consumer crashes right after charging a customer's wallet but before committing its offset. What prevents a double charge on redelivery?",
+      "options": [
+        { "id": "a", "text": "Checking and recording an idempotency key inside the wallet's database transaction" },
+        { "id": "b", "text": "Switching from Kafka to REST" },
+        { "id": "c", "text": "Disabling consumer restarts" },
+        { "id": "d", "text": "Using a smaller JSON payload" }
+      ],
+      "answer": ["a"],
+      "explanation": "Brokers deliver at-least-once; state-mutating consumers must be idempotent using a unique key checked atomically in the DB."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you provide a synchronous-feeling request-reply UX when the backend processes work asynchronously?",
+      "options": [
+        { "id": "a", "text": "Return 202 Accepted with a job_id/Location header and let the client poll, use WebSockets/SSE, or receive a webhook" },
+        { "id": "b", "text": "Hold the HTTP connection open for 10 minutes" },
+        { "id": "c", "text": "Return 500 Internal Server Error until the job finishes" },
+        { "id": "d", "text": "Remove the message broker" }
+      ],
+      "answer": ["a"],
+      "explanation": "202 Accepted + polling/SSE/webhooks decouples HTTP request timeouts from long-running async work."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the main drawback of publishing 'thin events' (e.g., `{orderId: 123}`) to a message broker?",
+      "options": [
+        { "id": "a", "text": "Consumers must call back synchronously via REST/gRPC to fetch details, re-creating sync coupling and load spikes" },
+        { "id": "b", "text": "Thin events exceed Kafka's maximum message size" },
+        { "id": "c", "text": "Thin events expose all PII in the broker" },
+        { "id": "d", "text": "Thin events cannot carry an orderId" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ten consumers calling back simultaneously on every event creates a thundering herd against the producer."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the main drawback of publishing overly 'fat events' containing every possible field and large blobs?",
+      "options": [
+        { "id": "a", "text": "Larger broker payloads, tighter schema coupling, and potential PII exposure across topics" },
+        { "id": "b", "text": "Consumers have to call the producer back for every field" },
+        { "id": "c", "text": "Brokers cannot store JSON" },
+        { "id": "d", "text": "Events become synchronous" }
+      ],
+      "answer": ["a"],
+      "explanation": "Domain-scoped events with essential immutable fields (plus Claim Check URLs for large blobs) balance both extremes."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens to gRPC over HTTP/2 when a single TCP packet is lost on a lossy cross-region WAN link?",
+      "options": [
+        { "id": "a", "text": "TCP head-of-line blocking stalls all multiplexed HTTP/2 streams on that connection until TCP retransmits" },
+        { "id": "b", "text": "Only the affected RPC stream pauses while others continue unaffected" },
+        { "id": "c", "text": "gRPC automatically switches to UDP" },
+        { "id": "d", "text": "Protobuf compresses the lost packet" }
+      ],
+      "answer": ["a"],
+      "explanation": "HTTP/2 removes application-layer HoL blocking, but TCP-level HoL blocking still stalls the shared TCP socket."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why should gRPC deadlines be propagated from upstream callers to downstream services?",
+      "options": [
+        { "id": "a", "text": "So downstream services abort work once the caller's overall budget has already expired, preventing wasted CPU" },
+        { "id": "b", "text": "To disable timeouts on internal calls" },
+        { "id": "c", "text": "To convert gRPC into REST" },
+        { "id": "d", "text": "To bypass authentication" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deadline propagation prevents zombie work on downstream nodes after the edge client has already timed out."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Event-driven messaging via a broker turns sudden traffic spikes into queue delay rather than immediate 5xx errors.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Brokers act as shock absorbers (load levelling), buffering bursts so consumers process at their sustainable rate."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Where is REST/JSON generally a better choice than gRPC?",
+      "options": [
+        { "id": "a", "text": "Public external APIs, browser clients, and partner webhooks where human readability and universal tooling matter" },
+        { "id": "b", "text": "40,000 RPS internal Python-to-Go hot paths" },
+        { "id": "c", "text": "Bidirectional binary telemetry streaming" },
+        { "id": "d", "text": "Strict schema-enforced internal microservices" }
+      ],
+      "answer": ["a"],
+      "explanation": "REST/JSON is browser-native, debuggable with curl, and requires no `.proto` toolchain for external partners."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do you trace a request that starts with an HTTP call and fans out across Kafka events?",
+      "options": [
+        { "id": "a", "text": "Propagate the W3C `traceparent` header across both RPC calls and broker message headers" },
+        { "id": "b", "text": "Grep timestamps manually across 20 servers" },
+        { "id": "c", "text": "Disable async messaging" },
+        { "id": "d", "text": "Use sequential integer IDs as trace IDs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Passing `traceparent` in Kafka/RabbitMQ headers stitches sync spans and async consumer spans into one distributed trace."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Committing a database row and publishing a Kafka event as two separate uncoordinated calls risks dual-write inconsistency.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "If the process crashes between the DB commit and Kafka publish, the event is lost; use the Transactional Outbox pattern instead."
+    }
+  ]
+}

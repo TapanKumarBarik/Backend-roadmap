@@ -1,15 +1,30 @@
 # Bounded Contexts: How to Find Microservice Boundaries (DDD)
 
-> **Prerequisites:** [Domain-Driven Design Basics](../03-domain-driven-design-basics/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Staff/principal engineers, architects, and system design candidates asked "How do you decide where to draw microservice boundaries?"  
-> **Free PDF Notes:** [Download SD-L-004.pdf](https://backendroadmap.com/notes/system-design/SD-L-004.pdf)
+<!-- hero: hld -->
+**Track 12: Architecture Patterns · Lesson 4 of 20** · Prerequisites: [Domain-Driven Design Basics](../03-domain-driven-design-basics/README.md) · Estimated reading time: 24–28 minutes
 
-> [!NOTE]
-> **In one line:** A **Bounded Context** is an explicit linguistic and architectural boundary within which a domain model (and its Ubiquitous Language) has a single, unambiguous meaning. Trying to force one giant "Canonical Enterprise Model" (e.g., one `Product` or `Order` table shared by Sales, Shipping, and Billing) creates catastrophic coupling—**Bounded Contexts are the true blueprint for microservice boundaries**.
+> [!sixty]
+> 1. **A Bounded Context is an explicit linguistic and architectural boundary.** Within it, a domain model and Ubiquitous Language (e.g., `Product`) have one unambiguous meaning.
+> 2. **Never build a company-wide Canonical Data Model.** A 70-column `Product` shared by Catalog, Fulfillment, and Billing creates an $O(N)$ blast radius where any schema edit breaks other teams.
+> 3. **Bounded Contexts are the true blueprint for microservice boundaries.** Split along behavioral seams discovered via Event Storming (`Catalog`, `Ordering`, `Fulfillment`, `Billing`), never along database nouns/tables.
+> 4. **Use an Anti-Corruption Layer (ACL) to isolate clean domains from messy upstreams.** An ACL translates legacy ERP or third-party schemas into clean local domain types at the context boundary.
+> 5. **Publish versioned contracts (Published Language) and Event-Carried State Transfer.** Downstream contexts maintain local projections instead of making chatty synchronous callbacks.
 
 > [!TIP]
-> **The Golden Rule:** **Don't share a single `User`, `Product`, or `Order` model across the whole company.** Let Sales have its `CatalogItem` (price, photos), Shipping have its `ParcelItem` (weight, dimensions), and Billing have its `LineItem` (tax code, ledger account)—and translate between them explicitly at context boundaries using an **Anti-Corruption Layer (ACL)**.
+> **Free PDF Notes:** [Download SD-L-004.pdf](/notes/system-design/SD-L-004.pdf)
+
+## Roadmap
+
+The hardest question in microservice architecture is *"Where do we draw service boundaries?"* Bounded Contexts replace guesswork and table-per-service anti-patterns with linguistic and behavioral seams.
+
+After this lecture you will be able to:
+- Identify polysemy ("Order" or "Product" meaning different things across teams) to map Bounded Contexts.
+- Choose between Published Language, Anti-Corruption Layer (ACL), Customer-Supplier, Conformist, and Shared Kernel on a Context Map.
+- Quantify why a shared canonical model multiplies cross-team coordination blast radius.
+- Detect misplaced Bounded Context boundaries early via lockstep deploys and chatty bidirectional RPCs.
+
+> [!key]
+> A **Bounded Context** is an explicit boundary within which a domain model and Ubiquitous Language have a single, unambiguous meaning—providing the true behavioral seams for microservice boundaries instead of a fragile company-wide canonical model.
 
 ---
 
@@ -51,6 +66,9 @@ flowchart TD
 | **Customer-Supplier** | Collaborative upstream/downstream | Medium | Two internal teams in the same org |
 | **Conformist** | Downstream adopts upstream model | High | External SaaS where you have zero leverage |
 | **Shared Kernel** | Both teams co-own a shared module | Very High | Only for tiny, stable primitives; avoid for core entities |
+
+> [!model]
+> Think of Bounded Contexts as **embassies with translators**: `Catalog`, `Fulfillment`, and `Billing` each speak their own local language (`CatalogItem` vs `ParcelItem` vs `LineItem`) and communicate at the border via a formal **Published Language** or **Anti-Corruption Layer (ACL)** rather than forcing everyone to share one giant dictionary.
 
 > [!WARNING]
 > **The "Entity-per-Service" Trap:** Never create a `ProductService`, `OrderService`, and `CustomerService` just because those are nouns in your database. A Bounded Context is a **behavioral boundary** (e.g., `Checkout`, `Fulfillment`, `Billing`), not a CRUD wrapper around a single table.
@@ -487,26 +505,81 @@ Three unmistakable symptoms: (1) Two services constantly require **lockstep depl
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is a company-wide Canonical Data Model an anti-pattern in microservices?**  
+> Sharing one 70-column `Product` or `Order` model across $N$ teams gives every schema change a blast radius of $(N-1)\sum f_i$, forcing lockstep deployments and merge conflicts. Bounded Contexts let each team own a focused 10-column model tailored to its exact use case.
+
+> [!interview]
+> **How do you protect a new microservice from a messy 15-year-old legacy ERP?**  
+> Place an **Anti-Corruption Layer (ACL)** in the new service's infrastructure boundary. It translates cryptic legacy payloads (`STAT_CD=01`) into clean local domain objects (`InvoiceCommand`, `Money`) so the legacy schema never leaks into core business logic.
+
+> [!interview]
+> **How do you know you drew a Bounded Context boundary in the wrong place?**  
+> Three telltale signs: (1) two services constantly require **lockstep deployments**, (2) one user action triggers **chatty bidirectional RPCs** back and forth, or (3) you need distributed 2PC or complex Sagas for what should be a single atomic invariant.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Bounded Contexts Quiz](/practice/quizzes/arch-bounded-contexts/).
+
+<details>
+<summary><strong>1. Why does the word "Product" need different models in Catalog, Fulfillment, and Billing?</strong></summary>
+
+Because each context cares about different attributes and invariants (SEO/pricing in Catalog, weight/bin in Fulfillment, tax codes/ledger in Billing); combining them creates a bloated, coupled God Model.
+</details>
+
+<details>
+<summary><strong>2. Is 1 Bounded Context always equal to 1 Microservice?</strong></summary>
+
+No. A Bounded Context is a logical/linguistic boundary; multiple Bounded Contexts can live inside one Modular Monolith early on, as long as they don't split a single Aggregate's invariants.
+</details>
+
+<details>
+<summary><strong>3. When should you use an Anti-Corruption Layer (ACL) vs a Conformist relationship?</strong></summary>
+
+Use **ACL** when the upstream model is legacy, unstable, or uses a mismatched language; use **Conformist** only when the upstream model is clean and translation adds zero value.
+</details>
+
+<details>
+<summary><strong>4. How does `Ordering` prevent `Catalog` price updates from corrupting historical orders?</strong></summary>
+
+`Ordering` stores a point-in-time snapshot of `product_id`, `title`, and `unit_price` inside its `OrderLine` at checkout rather than referencing `Catalog`'s live table.
+</details>
+
+<details>
+<summary><strong>5. What is Event-Carried State Transfer?</strong></summary>
+
+Publishing the relevant changed state inside the event (`OrderPlaced(id, total, items)`) so downstream contexts maintain local projections instead of calling back synchronously.
+</details>
+
+<details>
+<summary><strong>6. Should two teams share a `Customer` npm/PyPI package so they don't duplicate fields?</strong></summary>
+
+No—sharing a business entity creates a Shared Kernel that couples release cycles. Each context should define its own minimal DTO and communicate via Published Language contracts.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    BOUNDED CONTEXTS — MASTER CHEAT SHEET                                                |
-+---------------------------------------------------------------------------------------------------------+
-| 1. DEFINITION: Explicit boundary where a domain model & Ubiquitous Language have 1 unambiguous meaning. |
-|    Same word, different model: "Product" in Catalog (SEO/price) != Fulfillment (weight/bin) != Billing. |
-+---------------------------------------------------------------------------------------------------------+
-| 2. CONTEXT MAPPING PATTERNS:                                                                            |
-|    - Published Language + Open Host: clean versioned events/APIs at boundaries (low coupling).          |
-|    - Anti-Corruption Layer (ACL): translator isolating clean domain from messy legacy/3rd-party models. |
-|    - Customer-Supplier / Conformist / Shared Kernel (keep Shared Kernel tiny: Money, UUID only).        |
-+---------------------------------------------------------------------------------------------------------+
-| 3. BLAST RADIUS MATH: Shared model = (N-1) * sum(f_i) cross-team disruptions.                           |
-|    Bounded contexts isolate internal edits, cutting cross-team coordination by ~10-16x.                 |
-+---------------------------------------------------------------------------------------------------------+
-| 4. GOLDEN RULE: Align microservices to Bounded Contexts (behavioral seams), NEVER database nouns/tables.|
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Bounded Contexts — Master Cheat Sheet
+> ### 1. Core Definition
+> - Explicit boundary where a domain model & Ubiquitous Language have one unambiguous meaning.
+> - `"Product"` in Catalog (SEO/price) $\neq$ Fulfillment (weight/bin) $\neq$ Billing (tax/ledger).
+>
+> ### 2. Context Mapping Patterns
+> - **Published Language + Open Host:** Clean versioned events/APIs at boundaries (low coupling).
+> - **Anti-Corruption Layer (ACL):** Translator isolating clean domain from messy legacy/3rd-party models.
+> - **Customer-Supplier / Conformist / Shared Kernel:** Keep Shared Kernel tiny (`Money`, `UUID` only).
+>
+> ### 3. Blast Radius & Boundaries Checklist
+> - [ ] Align microservices to behavioral Bounded Contexts (never database nouns/tables)
+> - [ ] Avoid company-wide canonical models ($B_{\text{shared}} = (N-1)\sum f_i$)
+> - [ ] Snapshot point-in-time prices/attributes across contexts instead of live cross-context lookups
+> - [ ] Watch for lockstep deploys or chatty bidirectional RPCs—they signal a misplaced boundary
 
 ---
 
@@ -521,7 +594,7 @@ Three unmistakable symptoms: (1) Two services constantly require **lockstep depl
 
 ## Free PDF Notes
 
-[SD-L-004.pdf](https://backendroadmap.com/notes/system-design/SD-L-004.pdf)
+[SD-L-004.pdf](/notes/system-design/SD-L-004.pdf)
 
 ---
 

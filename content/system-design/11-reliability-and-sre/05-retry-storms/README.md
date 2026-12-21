@@ -1,15 +1,32 @@
 # Retry Storms: Backoff, Jitter, Retry Budgets & the 27x Problem
 
-> **Prerequisites:** [Lesson 04: Timeouts: Why One Missing Timeout Takes Down Your Whole Service](../04-timeouts/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers building resilient RPC/HTTP clients, and candidates asked "how do you retry failed requests without causing a cascading retry storm?"  
-> **Free PDF Notes:** [Download SD-K-005.pdf](https://backendroadmap.com/notes/system-design/SD-K-005.pdf)
+<!-- hero: hld -->
+**Track 11: Reliability & SRE · Lesson 5 of 18** · Prerequisites: [Lesson 04: Timeouts: Why One Missing Timeout Takes Down Your Whole Service](../04-timeouts/README.md)
 
-> [!NOTE]
-> **In one line:** Retries heal brief transient glitches, but uncoordinated retries across a multi-tier call graph multiply traffic exponentially (the **27x problem**), turning a 10-second brownout into a permanent self-inflicted DDoS (**metastable failure**) unless bounded by **exponential backoff with jitter**, **retry budgets**, and **single-layer retries**.
+> [!sixty]
+> 1. **Multi-hop retries multiply exponentially.** Across $d$ synchronous hops each retrying $R$ times, leaf traffic amplifies by $(1 + R)^d$—so 2 retries across 3 hops creates a **27x** retry storm.
+> 2. **Retry at one layer only.** Disable automatic SDK retries on internal microservice hops and retry only at the outermost safe boundary.
+> 3. **Use Full Jitter exponential backoff.** Pure exponential backoff creates synchronized thundering-herd waves; `sleep = rand(0, min(cap, base * 2^attempt))` cuts wasted work by >50%.
+> 4. **Enforce a 10%–20% Retry Budget.** Even jittered retries can trap a recovered database in a **metastable failure** loop unless a token-bucket retry budget caps extra load at $1.1\times$–$1.2\times$.
+> 5. **Retry only idempotent, transient failures within deadline.** Never retry `400`/`401`/`403`/`404`, attach an `Idempotency-Key` to `POST` mutations, and abort if backoff exceeds remaining deadline.
 
 > [!TIP]
-> **The Golden Rule:** **Retry at most at one layer** (never at every hop in a microservice chain), always use **Full Jitter** exponential backoff, enforce a **retry budget** (e.g., $\le 10\%$ of total requests), and **only retry idempotent, transient errors** (`503`, `429`, timeouts—never `400` or non-idempotent `POST` without an idempotency key).
+> **Free PDF Notes:** [Download SD-K-005.pdf](/notes/system-design/SD-K-005.pdf)
+
+## Roadmap
+
+Well-meaning automatic retries are one of the most common causes of self-inflicted multi-hour outages in distributed systems.
+
+After this lecture you will be able to:
+- Calculate $(1 + R)^d$ retry amplification and identify how retry loops trap services in **metastable failures**.
+- Compare No-Jitter, Equal Jitter, and Full Jitter exponential backoff under high contention.
+- Implement a 10% token-bucket **Retry Budget** paired with `remaining_deadline` checks and `Retry-After` handling.
+- Enforce single-layer retries and `Idempotency-Key` safety across microservice call chains.
+
+> [!key]
+> Retries heal brief transient blips only when constrained to a single layer, spread out with Full Jitter exponential backoff, capped by a 10%–20% retry budget, and restricted to idempotent transient errors within the remaining deadline.
+
+<!-- play: backoff-jitter -->
 
 ---
 
@@ -67,6 +84,9 @@ Notice the difference:
 
 > [!WARNING]
 > **Never retry when the server is overloaded without a retry budget.** Even with exponential backoff and full jitter, if 100% of clients retry 3 times during an overload, total load still triples ($3\times$) over a longer window. A **retry budget** (e.g., Envoy/Linkerd's 20% retry ratio or Google SRE's 10% token bucket) is the only mechanism that caps aggregate amplification.
+
+> [!model]
+> **The Fire-Exit Bottleneck.** If 1,000 people try to exit a door that fits 200/sec, everyone retrying at once keeps the doorway jammed (**metastable failure**). A **Retry Budget** is the fire marshal capping extra attempts at 10%, while **Full Jitter** spreads arrivals evenly instead of letting everyone push at the exact same second.
 
 ---
 
@@ -164,10 +184,8 @@ sequenceDiagram
 | **What if a server returns `Retry-After: 5` on `429` or `503`?** | Honor the server's `Retry-After` header (if within your deadline) instead of guessing with local backoff. |
 | **What is "hedged requests" vs retries?** | Hedging sends a duplicate speculative request *before* the first fails (e.g., at $p_{95}$ latency) to cut tail latency—safe only for strictly read-only/idempotent calls and must also obey a strict budget ($\le 5\%$). |
 
-**When NOT to retry:**
-1. Non-idempotent writes (`POST /payments`) without an idempotency key.
-2. Client/business errors (`400`, `401`, `403`, `404`, `422`).
-3. When the server is already shedding load (`503` with `Retry-After` exceeding your deadline) or your retry budget is empty.
+> [!pitfall]
+> **Never sleep for `Retry-After` if it exceeds your request deadline.** If a downstream returns `503` with `Retry-After: 30` inside a 2-second user API call, sleeping 30 seconds pins your worker thread and triggers Little's Law exhaustion—fail fast immediately instead.
 
 ---
 
@@ -538,23 +556,85 @@ A **Retry Budget** caps *extra* retry traffic (keeping load at $\le 1.1\times$) 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **A database had a 5-second GC pause an hour ago, yet it is still pinned at 100% CPU and 90% errors. What happened and how do you recover?**  
+> You are stuck in a **metastable failure** driven by a retry storm: incoming traffic plus retries exceeds DB capacity even after the GC pause ended. To recover immediately, shed load at the edge or temporarily disable retries; long-term, enforce single-layer retries, Full Jitter, a 10% retry budget, and a circuit breaker.
+
+> [!interview]
+> **Why is exponential backoff without jitter still dangerous in production?**  
+> Clients that fail at the same instant wait identical intervals (`100 ms`, `200 ms`, `400 ms`) and wake up together in synchronized **thundering herd** waves. **Full Jitter** (`rand(0, min(cap, base * 2^k))`) spreads retries uniformly, cutting total calls and completion time by over 50%.
+
+> [!interview]
+> **How do you safely retry a `POST /payments/charge` request that timed out?**  
+> Attach a client-generated `Idempotency-Key` (UUID). The server stores `(idempotency_key, response)` atomically in its database so if the first attempt actually succeeded before the socket dropped, the retry returns the saved response instead of double-charging.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Retry Storms & Backoff Quiz](/practice/quizzes/sre-retry-storms/).
+
+<details>
+<summary><strong>1. In a 3-hop chain (`A -> B -> C`) where each hop retries 2 times (3 total attempts), how many requests can hit `C` for 1 user click?</strong></summary>
+
+$(1 + 2)^3 = 3^3 = 27$ requests—the **27x problem**.
+</details>
+
+<details>
+<summary><strong>2. What is the formula for Full Jitter exponential backoff?</strong></summary>
+
+`sleep = uniform(0, min(cap, base * 2^attempt))`, which spreads retries across the full interval and avoids synchronized thundering herds.
+</details>
+
+<details>
+<summary><strong>3. How does a 10% token-bucket Retry Budget work?</strong></summary>
+
+Every successful request adds `0.1` tokens (up to a cap) and every retry consumes `1.0` token. When $> 10\%$ of requests fail, the bucket empties and retries fail fast automatically.
+</details>
+
+<details>
+<summary><strong>4. Which HTTP status codes should NEVER be retried?</strong></summary>
+
+Deterministic client errors (`400`, `401`, `403`, `404`, `422`), as well as non-idempotent `POST` mutations lacking an `Idempotency-Key`.
+</details>
+
+<details>
+<summary><strong>5. Your API has 200 ms left in its deadline and backoff computes a 350 ms sleep. What should you do?</strong></summary>
+
+Abort immediately and return the error—never sleep past `remaining_deadline` just to hold a thread idle and guarantee a timeout.
+</details>
+
+<details>
+<summary><strong>6. How do hedged requests differ from retries?</strong></summary>
+
+Hedged requests send a speculative duplicate read at tail latency (e.g., $p_{95}$) *before* the first attempt times out, and must be strictly bounded (e.g., $\le 5\%$ budget) on idempotent reads only.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                         RETRY STORMS — MASTER CHEAT SHEET                                               |
-+---------------------------------------------------------------------------------------------------------+
-| 1. 27x PROBLEM: (1 + R)^d amplification. 2 retries across 3 hops = 3^3 = 27x load on leaf DB.           |
-+---------------------------------------------------------------------------------------------------------+
-| 2. SINGLE-LAYER RULE: Retry at ONE layer only. Disable inner hop SDK auto-retries.                      |
-+---------------------------------------------------------------------------------------------------------+
-| 3. FULL JITTER: sleep = rand(0, min(cap, base * 2^attempt)). Eliminates thundering herd waves.           |
-+---------------------------------------------------------------------------------------------------------+
-| 4. RETRY BUDGET: 10%-20% token bucket. Prevents metastable failures after a brief outage recovers.      |
-+---------------------------------------------------------------------------------------------------------+
-| 5. WHITELIST + DEADLINE: Only retry 429/502/503/504 + idempotent calls; abort if sleep > deadline.      |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Retry Storms — Master Cheat Sheet
+> ### 1. Amplification & Metastability
+> - **$(1 + R)^d$ Law:** 2 retries across 3 hops = $3^3 = 27\times$ leaf load.
+> - **Metastable Failure:** Retry load exceeds recovered server capacity, keeping the outage alive indefinitely.
+>
+> ### 2. Backoff & Jitter
+> - **Pure Exponential:** Synchronized thundering-herd waves (avoid).
+> - **Full Jitter (Best):** `rand(0, min(cap, base * 2^k))` — cuts wasted work by >50%.
+> - **Retry Budget:** 10%–20% token bucket caps total load at $1.1\times$–$1.2\times$.
+>
+> ### 3. Safety Rules
+> - Retry transient errors only (`429`, `502`, `503`, `504`, resets); **never** retry `4xx`.
+> - Require `Idempotency-Key` on retried `POST`/`PATCH` mutations.
+> - Abort immediately if `jitter_sleep >= remaining_deadline`.
+>
+> ### 4. Production Checklist
+> - [ ] Retry at **one layer only**; disable automatic SDK retries on internal RPC hops
+> - [ ] Enforce Full Jitter + 10%–20% Retry Budget on every retryable client
+> - [ ] Honor `Retry-After` only when it fits inside the remaining request deadline
 
 ---
 
@@ -569,7 +649,7 @@ A **Retry Budget** caps *extra* retry traffic (keeping load at $\le 1.1\times$) 
 
 ## Free PDF Notes
 
-[SD-K-005.pdf](https://backendroadmap.com/notes/system-design/SD-K-005.pdf)
+[SD-K-005.pdf](/notes/system-design/SD-K-005.pdf)
 
 ---
 

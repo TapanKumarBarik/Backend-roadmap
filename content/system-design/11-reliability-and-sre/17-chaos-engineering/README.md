@@ -1,12 +1,37 @@
 # Chaos Engineering: Breaking Production on Purpose (Safely)
 
-> **Prerequisites:** [Lesson 16: Cell-Based Architecture](../16-cell-based-architecture/README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** SREs, platform engineers, and system design candidates asked how to validate resilience, timeouts, circuit breakers, and failover mechanisms before real outages expose them.  
-> **Free PDF Notes:** [Download SD-K-017.pdf](https://backendroadmap.com/notes/system-design/SD-K-017.pdf)
+<!-- hero: hld -->
+**Track 11: Reliability & SRE · Lesson 17 of 18** · Prerequisites: [Lesson 16: Cell-Based Architecture](../16-cell-based-architecture/README.md)
 
-> [!NOTE]
-> **In one line:** **Chaos Engineering** is the discipline of experimenting on a distributed system in production (or prod-like environments) by injecting controlled faults to **build confidence in the system's capability to withstand turbulent conditions**—not randomly breaking servers for fun.
+> [!sixty]
+> 1. **Chaos Engineering is scientific, not random destruction.** Start with a measurable **steady-state hypothesis** (e.g., error rate $< 0.05\%$, $p_{99} < 300\text{ ms}$), inject a controlled fault, and verify resilience.
+> 2. **Bound blast radius + automate the kill switch.** Targeting $1\%$ canary traffic with a $10\text{ s}$ automated abort cuts worst-case failed requests by **3,000x** compared to an unbounded $100\%$ test with manual rollback.
+> 3. **Latency injection beats `kill -9`.** Killing pods closes sockets cleanly (`RST`/`FIN`), whereas injecting $300\text{–}2{,}000\text{ ms}$ latency or packet loss exposes missing timeouts, thread-pool starvation, and retry storms.
+> 4. **Always enforce a hard local TTL on faults.** If your chaos controller crashes mid-experiment, target-side TTLs (`60–120 s`) guarantee `tc netem` or proxy faults auto-expire.
+> 5. **Never run chaos on an obvious SPOF or red error budget.** Fix single-instance un-replicated DBs first, and freeze chaos automatically whenever error budget is exhausted.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-K-017.pdf](/notes/system-design/SD-K-017.pdf)
+
+## Roadmap
+
+Timeouts, circuit breakers, and fallbacks rot silently because normal production traffic rarely exercises them. This lesson teaches hypothesis-driven Chaos Engineering: how to bound blast radius, wire automated kill switches and hard TTLs, and turn SEV-1 post-mortems into permanent regression tests.
+
+After this lecture you will be able to:
+- Design a **steady-state hypothesis** and progressive blast radius (`Staging -> Shadow -> 1% Canary -> AZ GameDay`).
+- Quantify worst-case experiment impact ($\text{QPS} \times b \times T_{\text{abort}} \times \Delta e$) and error-budget consumption.
+- Choose high-signal faults (latency injection, packet loss, DNS stalls, grey failures) over naive `kill -9`.
+- Implement automated **kill switches** (`< 10 s` reaction) and target-side **hard TTLs** so faults never get stuck on.
+- Encode every SEV-1 root cause into an automated chaos regression test.
+
+> [!key]
+> **Chaos Engineering** is the discipline of experimenting on a distributed system in production (or prod-like environments) by injecting controlled faults—bounded by a **steady-state hypothesis**, small **blast radius**, and **automated kill switch**—to build confidence that the system withstands turbulent conditions.
+
+> [!model]
+> Think of **Chaos Engineering** like a controlled vaccine rather than a reckless infection: you introduce a tiny, bounded dose (`1%` canary, `120 s` TTL, `10 s` auto-abort) during business hours with engineers watching so your system builds immunity before a 03:00 UTC Black Friday storm.
+
+> [!pitfall]
+> **Running Chaos Monkey on an un-replicated SPOF or without `< 10s` observability.** You don't need a chaos experiment to prove that killing your only database causes a 100% outage—and injecting faults when metrics lag by 2 minutes disables your kill switch.
 
 > [!TIP]
 > **The Golden Rule:** Every chaos experiment must start with a **steady-state hypothesis**, target the **smallest possible blast radius** (e.g., 1% of traffic or 1 canary cell), and have an **automated kill-switch (abort condition)** that halts the fault immediately if customer SLOs degrade.
@@ -505,23 +530,81 @@ Reproduce the exact root-cause trigger (e.g., DNS stall, expired cert, or 2 s de
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is Chaos Engineering, and how do you run it safely in production without causing a SEV-1?**  
+> Chaos Engineering is hypothesis-driven fault injection, not random `kill -9`. To run safely in production: (1) define a measurable **steady-state hypothesis**, (2) gate on a green **error budget**, (3) bound blast radius to a `0.5%–1%` canary or synthetic traffic, (4) attach an **automated kill switch** polling metrics every `5–10 s`, and (5) enforce a **hard local TTL** on the injector so faults auto-expire if the controller crashes.
+
+> [!interview]
+> **Why is injecting 500 ms–2,000 ms of network latency often more valuable than killing a pod?**  
+> Killing a pod closes TCP sockets immediately (`RST`/`FIN`), triggering clean failover. Injecting latency holds connections open, exposing missing client timeouts, thread-pool exhaustion, retry storms, and cascading queue backlogs—the exact failure modes that cause real multi-service outages.
+
+> [!interview]
+> **How do you chaos-test stateful payment or order flows without corrupting real customer money?**  
+> Route **synthetic / shadow test accounts** (`X-Chaos-Test: true`) through production infrastructure with sandboxed payment settlement, or inject faults on idempotent read/cache/failover paths rather than mutating un-reconciled financial ledgers.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Chaos Engineering Quiz](/practice/quizzes/sre-chaos-engineering/).
+
+<details>
+<summary><strong>1. What are the 4 core steps of a Chaos Engineering experiment loop?</strong></summary>
+
+Define **Steady State & Hypothesis** $\to$ Bound **Blast Radius** (`1%` canary) & Inject Fault $\to$ **Monitor SLOs** every `5–10 s` $\to$ **Auto-Abort** (kill switch) on breach or verify & clean up.
+</details>
+
+<details>
+<summary><strong>2. At `10,000 QPS`, how many requests fail if you bound blast radius to `1%` ($b = 0.01$) with a `10 s` auto-abort and $\Delta e = 0.20$?</strong></summary>
+
+$10{,}000 \times 0.01 \times 10 \times 0.20 = \mathbf{200\text{ requests}}$ (versus $600{,}000$ for an unbounded $100\%$ test with a 5-minute manual abort).
+</details>
+
+<details>
+<summary><strong>3. Why should every fault injector enforce a hard local TTL (e.g., 60–120 s)?</strong></summary>
+
+If the central chaos controller crashes or loses network connectivity, a local TTL ensures the injected fault (`tc netem` or proxy delay) automatically expires instead of staying stuck on permanently.
+</details>
+
+<details>
+<summary><strong>4. When should you refuse to run a production chaos experiment?</strong></summary>
+
+During an active incident, when the service's monthly **error budget** is already exhausted/red, when real-time observability lags $> 10\text{ s}$, or to "test" an obvious single point of failure (like killing an un-replicated DB).
+</details>
+
+<details>
+<summary><strong>5. What is a "grey failure" and why is it hard to detect?</strong></summary>
+
+Partial degradation (e.g., 10% packet loss, slow disk I/O, or memory thrashing) where basic `/health` checks still return `200 OK` while customer tail latency explodes.
+</details>
+
+<details>
+<summary><strong>6. What should you do with every SEV-1 post-mortem root cause after fixing it?</strong></summary>
+
+Encode the exact failure trigger (e.g., DNS stall or 2 s dependency delay) as an automated regression test in your chaos suite so it never silently regresses.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                        CHAOS ENGINEERING — MASTER CHEAT SHEET                                           |
-+---------------------------------------------------------------------------------------------------------+
-| 1. LOOP: Steady State -> Hypothesis -> Bound Blast Radius (<=1-2%) -> Inject -> Monitor -> Auto-Abort.  |
-+---------------------------------------------------------------------------------------------------------+
-| 2. SAFETY: Always have (a) real-time metrics (<10s), (b) automated kill switch, (c) hard local TTL.     |
-+---------------------------------------------------------------------------------------------------------+
-| 3. MATH: Max Impact = QPS * Blast_Radius * Abort_Time * Error_Delta. Bounding cuts impact by 1000x+.    |
-+---------------------------------------------------------------------------------------------------------+
-| 4. BEST FAULTS: Latency injection & packet loss expose way more bugs than simple pod kills.             |
-+---------------------------------------------------------------------------------------------------------+
-| 5. NEVER: Run chaos during an active outage, with red error budget, or to "test" an obvious SPOF.       |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Chaos Engineering — Master Cheat Sheet
+> ### 1. The Experiment Loop
+> `Steady State -> Hypothesis -> Bound Blast Radius (<=1-2%) -> Inject -> Monitor (<10s) -> Auto-Abort`
+>
+> ### 2. Safety & Impact Math
+> - **Max Impacted Requests:** $\text{QPS} \times b \times T_{\text{abort}} \times \Delta e$ (canary + kill switch cuts impact by `3,000x`).
+> - **Three Non-Negotiable Guards:** Real-time metrics ($< 10\text{ s}$), automated **kill switch**, and **hard local TTL** (`60–120 s`).
+> - **High-Signal Faults:** Latency injection & packet loss expose far more bugs than `kill -9`.
+>
+> ### 3. Chaos Readiness Checklist
+> - [ ] Write down steady-state SLOs and hypothesis before running any experiment
+> - [ ] Verify error budget is green (cap chaos consumption at $\le 5\%$ of monthly budget)
+> - [ ] Start at `0.5%–2%` canary or synthetic `X-Chaos-Test` traffic during business hours
+> - [ ] Enforce automated kill switch (`< 10s` abort) and target-side hard TTL
+> - [ ] Convert every resolved SEV-1 root cause into a recurring chaos regression test
 
 ---
 
@@ -536,7 +619,7 @@ Reproduce the exact root-cause trigger (e.g., DNS stall, expired cert, or 2 s de
 
 ## Free PDF Notes
 
-[SD-K-017.pdf](https://backendroadmap.com/notes/system-design/SD-K-017.pdf)
+[SD-K-017.pdf](/notes/system-design/SD-K-017.pdf)
 
 ---
 

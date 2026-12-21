@@ -1,15 +1,30 @@
 # Health Checks & Self-Healing: Liveness vs Readiness vs Startup Probes
 
-> **Prerequisites:** [Lesson 08: Graceful Degradation & Fallbacks](../08-graceful-degradation-fallbacks/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and platform engineers running services on Kubernetes, ECS, or load balancers, and candidates asked "what is the difference between liveness, readiness, and startup probes, and how can a bad health check cause a full outage?"  
-> **Free PDF Notes:** [Download SD-K-009.pdf](https://backendroadmap.com/notes/system-design/SD-K-009.pdf)
+<!-- hero: hld -->
+**Track 11: Reliability & SRE · Lesson 9 of 18** · Prerequisites: [Lesson 08: Graceful Degradation & Fallbacks](../08-graceful-degradation-fallbacks/README.md)
 
-> [!NOTE]
-> **In one line:** **Startup probes** protect slow-booting apps during initialization; **readiness probes** control whether a load balancer sends traffic to a pod; and **liveness probes** tell the orchestrator when a wedged process must be restarted to self-heal.
+> [!sixty]
+> 1. **Three probes, three distinct remedies.** **Startup** pauses checks during slow boot; **Readiness** removes a pod from Load Balancer endpoints without restarting it; **Liveness** kills and restarts a wedged process.
+> 2. **Never check Postgres, Redis, or external APIs in `/livez`.** A 12-second database failover will fail every pod's liveness probe simultaneously, triggering a synchronized fleet restart and cold-boot connection storm.
+> 3. **Never fail `/readyz` because of high CPU or load.** Marking overloaded pods unready shifts the same traffic onto fewer remaining pods, causing a cascading fleet collapse—shed load with `429`/`503` instead.
+> 4. **Prevent deploy-time `502`s with `preStop` + graceful `SIGTERM` drain.** Kubelet sends `SIGTERM` in parallel with endpoint removal; fail `/readyz` immediately, sleep 5–10 s for LB propagation, then drain active requests.
+> 5. **Isolate probe endpoints on a dedicated pool or port.** If `/livez` shares the user-traffic worker pool, a traffic spike starves health checks and causes Kubernetes to kill healthy pods.
 
 > [!TIP]
-> **The Golden Rule:** **Never check external dependencies (Postgres, Redis, downstream APIs) inside a Liveness probe.** If Postgres blips for 10 seconds, a dependency-checking liveness probe will restart every pod in your fleet simultaneously—turning a brief DB hiccup into a full-cluster crash loop.
+> **Free PDF Notes:** [Download SD-K-009.pdf](/notes/system-design/SD-K-009.pdf)
+
+## Roadmap
+
+Automated orchestrators like Kubernetes self-heal via probes—but misconfigured health checks are one of the leading causes of self-inflicted cluster-wide outages.
+
+After this lecture you will be able to:
+- Separate `/startupz`, `/readyz`, and `/livez` probes with appropriate local checks, thresholds, and timeouts.
+- Calculate worst-case probe detection time and size `terminationGracePeriodSeconds` for zero-downtime rolling deploys.
+- Explain why dependency-checking liveness probes and overload-failing readiness probes cause cascading fleet collapses.
+- Implement `preStop` endpoint-drain hooks and shallow event-loop/watchdog liveness checks in Go, TypeScript, Python, and C#.
+
+> [!key]
+> Startup, Readiness, and Liveness probes govern distinct pod lifecycle actions: keep Liveness strictly local and dependency-free, never fail Readiness on high load, and pair Readiness with a `preStop` sleep and `SIGTERM` drain for zero-downtime deployments.
 
 ---
 
@@ -62,6 +77,9 @@ stateDiagram-v2
 
 > [!WARNING]
 > **The #1 Health Check Trap: Dependency Checks in Liveness Probes.** If `/livez` runs `SELECT 1` on Postgres and Postgres experiences a 15-second failover, every pod's liveness probe fails simultaneously. Kubernetes kills all pods, wipes their warm caches, and hammers Postgres with cold-boot connection storms when they restart.
+
+> [!model]
+> **Ignition, Traffic Light, and Defibrillator.** Think of **Startup** as the car ignition warming up, **Readiness** as the traffic light controlling whether cars enter a lane, and **Liveness** as the defibrillator that reboots a deadlocked process. You never use a defibrillator just because the road ahead (Postgres) is temporarily congested.
 
 ---
 
@@ -161,7 +179,8 @@ sequenceDiagram
 | **Why does `SIGTERM` race with Load Balancer updates?** | Kubelet sends `SIGTERM` to the container and tells the API server to remove the pod from `Endpoints` **in parallel**. `kube-proxy` or AWS ALB takes 2–5s to reprogram rules, so packets still arrive after `SIGTERM`. |
 | **What should `/readyz` return during `preStop`?** | Immediately flip an atomic `draining = true` flag so `/readyz` returns `503 Service Unavailable`, while keeping the HTTP server alive for `5–10 s` to finish stray requests. |
 | **Should `/readyz` fail when a pod is at 95% CPU?** | **No!** Failing readiness shifts traffic to the remaining pods, overloading them too. Return `200 OK` on `/readyz` and shed excess work with HTTP `503`/`429` at the application layer. |
-| **When NOT to use a Liveness probe?** | For short-lived batch `Job` pods or single-shot workers where restarting mid-task is undesirable, or when a crash already exits the process cleanly (exit code $\ne 0$). |
+> [!pitfall]
+> **Never alias `/startupz`, `/readyz`, and `/livez` to one `/health` endpoint.** Mixing boot checks, traffic-drain flags, and deadlock detection behind a single URL forces compromises that either kill slow-booting pods (`CrashLoopBackOff`) or restart the entire fleet during a brief DB blip.
 
 ---
 
@@ -579,26 +598,84 @@ If `preStop` duration + in-flight request drain exceeds `terminationGracePeriodS
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is the difference between Liveness, Readiness, and Startup probes in Kubernetes, and what happens when each fails?**  
+> **Startup** pauses the other probes during slow boot; failure restarts the container once the boot budget expires. **Readiness** controls load-balancer routing; failure removes the pod IP from `EndpointSlice`s without restarting it. **Liveness** detects wedged/deadlocked processes; failure sends `SIGKILL` and restarts the container.
+
+> [!interview]
+> **During a 12-second RDS failover, all 200 pods of a Payments API restarted simultaneously, causing a 9-minute outage. Why?**  
+> Their `livenessProbe` pointed to `/healthz` which ran `SELECT 1` against Postgres. When RDS paused for 12 s, all 200 pods failed 3 liveness checks at once, Kubelet killed them all, and the 200 concurrent JVM reboots saturated CPU and connection pools. Keep `/livez` strictly local and dependency-free.
+
+> [!interview]
+> **Every rolling deployment causes a 5-second spike of HTTP 502 Bad Gateway errors. How do you eliminate it?**  
+> Kubelet sends `SIGTERM` in parallel with removing the pod from `EndpointSlice`s, so `kube-proxy` or the ALB still routes requests to the pod for 2–5 s. Fix it by failing `/readyz` immediately, adding a `preStop` sleep (`5–10 s`) before closing sockets, and setting `terminationGracePeriodSeconds` larger than `preStop + max_request_duration`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Health Checks & Self-Healing Quiz](/practice/quizzes/sre-health-checks-self-healing/).
+
+<details>
+<summary><strong>1. Which probe removes a pod from Load Balancer endpoints WITHOUT restarting the container?</strong></summary>
+
+The **Readiness probe** (`/readyz`).
+</details>
+
+<details>
+<summary><strong>2. Why should `/livez` NEVER execute `SELECT 1` against Postgres or ping Redis?</strong></summary>
+
+A brief database failover or network hiccup will fail liveness across every pod simultaneously, causing a synchronized fleet restart and cold-boot connection storm.
+</details>
+
+<details>
+<summary><strong>3. What happens if `/readyz` fails when a pod hits 90% CPU during a traffic spike?</strong></summary>
+
+Kubernetes removes those pods from the Service, concentrating the exact same traffic onto fewer remaining pods—triggering a **cascading fleet collapse**. Shed load with `429`/`503` instead.
+</details>
+
+<details>
+<summary><strong>4. With `periodSeconds: 5`, `failureThreshold: 3`, `timeoutSeconds: 2`, and `T_sync = 2 s`, what is the worst-case probe detection time?</strong></summary>
+
+$(3 - 1) \times 5 + 2 + 2 = 14\text{ seconds}$.
+</details>
+
+<details>
+<summary><strong>5. Why do we need a `preStop` sleep (`5–10 s`) before closing the HTTP server on `SIGTERM`?</strong></summary>
+
+Kubelet removes the pod from `Endpoints` asynchronously while sending `SIGTERM`. Waiting 5–10 s lets `kube-proxy`/ALB finish draining traffic before the listening socket closes, preventing `502` errors.
+</details>
+
+<details>
+<summary><strong>6. How can you detect an event-loop deadlock in `/livez` without calling external services?</strong></summary>
+
+Run a lightweight background watchdog/timer in the same event loop that updates an atomic timestamp every second, and have `/livez` fail if `now - last_tick > 5 s`.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                 HEALTH CHECKS & SELF-HEALING — MASTER CHEAT SHEET                                       |
-+---------------------------------------------------------------------------------------------------------+
-| 1. THREE PROBES:                                                                                        |
-|    - Startup (/startupz):   Pauses others during boot. Failure -> restart after boot budget.            |
-|    - Readiness (/readyz):   Controls LB traffic. Failure -> remove IP from Endpoints (NO restart).      |
-|    - Liveness (/livez):     Detects wedged process. Failure -> SIGKILL + restart.                       |
-+---------------------------------------------------------------------------------------------------------+
-| 2. GOLDEN RULE: NEVER check external DBs/Redis/APIs in /livez (causes synchronized restart storms).     |
-+---------------------------------------------------------------------------------------------------------+
-| 3. NEVER FAIL READINESS ON OVERLOAD: Shed load (429/503) in-app; removing pods cascades onto survivors. |
-+---------------------------------------------------------------------------------------------------------+
-| 4. ZERO-DOWNTIME DEPLOY: preStop sleep (5-10s) + fail /readyz + SIGTERM drain < terminationGracePeriod. |
-+---------------------------------------------------------------------------------------------------------+
-| 5. ISOLATE PROBES: Serve /livez & /readyz on a dedicated pool/port so traffic spikes can't starve them. |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Health Checks & Self-Healing — Master Cheat Sheet
+> ### 1. The Three Probes
+> - **Startup (`/startupz`):** Pauses Liveness/Readiness during boot; kills only if boot budget expires.
+> - **Readiness (`/readyz`):** Controls LB routing; failure removes IP from `EndpointSlice`s (NO restart).
+> - **Liveness (`/livez`):** Detects wedged/deadlocked processes; failure triggers `SIGKILL` + restart.
+>
+> ### 2. Golden Rules
+> - **NEVER** check external DBs/Redis/APIs in `/livez` (causes synchronized fleet restarts).
+> - **NEVER** fail `/readyz` on high CPU/load—shed load in-app (`429`/`503`) to avoid cascading collapse.
+> - **ISOLATE** `/livez` and `/readyz` on a dedicated port/pool so traffic spikes can't starve probes.
+>
+> ### 3. Zero-Downtime Rolling Deploy Formula
+> `terminationGracePeriodSeconds >= preStop (5-10s) + max_inflight_request + buffer`
+>
+> ### 4. Production Checklist
+> - [ ] Separate `/startupz`, `/readyz`, and `/livez` endpoints (never alias one `/health`)
+> - [ ] Configure `startupProbe` for slow-booting JVM/ML services instead of huge `initialDelaySeconds`
+> - [ ] Flip `/readyz` to `503` + `preStop` sleep (`5–10 s`) before draining `SIGTERM` connections
 
 ---
 
@@ -613,7 +690,7 @@ If `preStop` duration + in-flight request drain exceeds `terminationGracePeriodS
 
 ## Free PDF Notes
 
-[SD-K-009.pdf](https://backendroadmap.com/notes/system-design/SD-K-009.pdf)
+[SD-K-009.pdf](/notes/system-design/SD-K-009.pdf)
 
 ---
 

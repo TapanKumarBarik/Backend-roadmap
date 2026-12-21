@@ -1,0 +1,211 @@
+{
+  "title": "Database per Service",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/12-architecture-patterns/05-database-per-service/README.md",
+  "description": "Private data ownership, logical schema isolation vs polyglot persistence, API Composition vs CQRS read projections, Sagas, out-of-order events, and BI/CDC pipelines.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the core rule of the Database per Service pattern?",
+      "options": [
+        { "id": "a", "text": "Each microservice's persistent data is private; other services access it only via its API or domain events" },
+        { "id": "b", "text": "All microservices must use the exact same PostgreSQL database engine" },
+        { "id": "c", "text": "Services may freely run cross-service SQL JOINs as long as they are read-only" },
+        { "id": "d", "text": "Every service must run on a separate cloud provider" }
+      ],
+      "answer": ["a"],
+      "explanation": "Database per Service prohibits direct table access by other services, preventing schema and runtime coupling."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "Database per Service requires provisioning a separate physical RDS server for every microservice on day one.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "It requires ownership and access isolation—separate schemas with strict per-service DB roles on one cluster satisfy the rule until scale or engine needs diverge."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which failure happens when `ReportingService` runs heavy `JOIN`s directly against `OrdersService`'s production tables?",
+      "options": [
+        { "id": "a", "text": "Runtime coupling: table locks, CPU spikes, or connection pool exhaustion in Reporting can take down checkout" },
+        { "id": "b", "text": "OrdersService automatically scales faster" },
+        { "id": "c", "text": "ReportingService gets zero latency" },
+        { "id": "d", "text": "Schema migrations become easier" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shared databases remove fault and contention isolation between critical OLTP paths and heavy analytical queries."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Your frontend needs a paginated, searchable table of 'Orders over $100 with Customer Email and Shipping Status' across 3 services. Which pattern fits best?",
+      "options": [
+        { "id": "a", "text": "CQRS Read Projection fed by OrderPlaced, CustomerUpdated, and ShipmentUpdated events" },
+        { "id": "b", "text": "API Composition fetching all orders and all customers into RAM on every page load" },
+        { "id": "c", "text": "A cross-service SQL JOIN" },
+        { "id": "d", "text": "Two-Phase Commit (2PC)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Filtering, sorting, and paginating across multiple services is inefficient with API Composition; a pre-joined CQRS read index handles it in one fast query."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When is API Composition better than a CQRS Read Projection?",
+      "options": [
+        { "id": "a", "text": "For simple, bounded point lookups by ID across 2–3 services (e.g., GET /orders/123) where you want simpler architecture" },
+        { "id": "b", "text": "For full-text search across 10 million records" },
+        { "id": "c", "text": "For heavy BI aggregations across 8 services" },
+        { "id": "d", "text": "When downstream services are offline 50% of the time" }
+      ],
+      "answer": ["a"],
+      "explanation": "API Composition avoids maintaining an extra read database and eventual consistency lag when joining a few records by ID."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is Two-Phase Commit (2PC) generally avoided across microservices?",
+      "options": [
+        { "id": "a", "text": "It is a synchronous blocking protocol that holds DB locks across network round-trips, hurting availability and throughput" },
+        { "id": "b", "text": "It only works with NoSQL databases" },
+        { "id": "c", "text": "It guarantees eventual consistency instead of ACID" },
+        { "id": "d", "text": "It requires Kafka" }
+      ],
+      "answer": ["a"],
+      "explanation": "If the coordinator or a participant crashes mid-2PC, locks remain held and block other transactions."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do microservices maintain consistency when `PlaceOrder` must reserve inventory and charge a card across 3 services?",
+      "options": [
+        { "id": "a", "text": "Use the Saga pattern with local ACID transactions and compensating actions (e.g., Inventory.Release) on failure" },
+        { "id": "b", "text": "Use a global distributed lock across all 3 databases" },
+        { "id": "c", "text": "Let OrdersService directly UPDATE Inventory's and Payment's tables" },
+        { "id": "d", "text": "Skip payment failures" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sagas decompose multi-service writes into local ACID transactions coordinated by events or an orchestrator with compensations."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In a CQRS projection, `ShipmentUpdated` arrives before `OrderPlaced` due to network reordering. How should the projector handle it?",
+      "options": [
+        { "id": "a", "text": "Use idempotent upserts / partial-row creation (`getOrCreate(orderId)`) or buffer/retry missing-parent events" },
+        { "id": "b", "text": "Drop the ShipmentUpdated event permanently" },
+        { "id": "c", "text": "Crash the consumer pod until manual intervention" },
+        { "id": "d", "text": "Disable Kafka partitions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Upsert/partial-row creation lets `ShipmentUpdated` create a partial record that `OrderPlaced` fills in when it arrives."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you mitigate 'read-your-own-writes' lag when a user creates an order and immediately refreshes a CQRS Order History page?",
+      "options": [
+        { "id": "a", "text": "Return the created DTO in the POST response for immediate rendering, or pass a min_version token to the read API" },
+        { "id": "b", "text": "Show a 404 page for 5 seconds" },
+        { "id": "c", "text": "Remove the CQRS projection and share one table" },
+        { "id": "d", "text": "Block the POST request for 10 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Returning the created DTO or checking a version watermark bridges the 20–500 ms CQRS replication lag."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should Data Science and BI teams run analytical queries across `Orders`, `Users`, and `Payments`?",
+      "options": [
+        { "id": "a", "text": "Stream domain events or CDC (Debezium/Kafka) into a dedicated Data Warehouse (BigQuery, Snowflake, ClickHouse)" },
+        { "id": "b", "text": "Point Tableau/Looker directly at the production OLTP Postgres primaries" },
+        { "id": "c", "text": "Have each microservice expose an unpaginated /dump-all-rows endpoint" },
+        { "id": "d", "text": "Merge all microservices back into a Big Ball of Mud" }
+      ],
+      "answer": ["a"],
+      "explanation": "CDC/event streaming into a Data Warehouse keeps analytical workloads completely isolated from OLTP production databases."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is 'Polyglot Persistence' enabled by Database per Service?",
+      "options": [
+        { "id": "a", "text": "Each service chooses the optimal storage engine for its workload (e.g., Postgres for Orders, Redis for Cart, OpenSearch for Catalog)" },
+        { "id": "b", "text": "Writing SQL queries in multiple human languages" },
+        { "id": "c", "text": "Storing every record in three different databases simultaneously by default" },
+        { "id": "d", "text": "Using multiple ORMs on the same shared table" }
+      ],
+      "answer": ["a"],
+      "explanation": "Private data ownership lets each service adopt the database engine that best fits its access patterns."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How should static or slowly changing reference data (like `Currencies` or `Countries`) be shared across 10 microservices?",
+      "options": [
+        { "id": "a", "text": "In-memory caching with a TTL plus event-driven local replication on updates (e.g., CurrencyUpdated)" },
+        { "id": "b", "text": "10 synchronous RPCs on every request" },
+        { "id": "c", "text": "Sharing a global writable table across all 10 services" },
+        { "id": "d", "text": "Hardcoding currency exchange rates in frontend HTML" }
+      ],
+      "answer": ["a"],
+      "explanation": "Local caching + event-driven refresh avoids synchronous hot-path dependencies on reference data."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the safest first step when migrating a monolith's shared database to Database per Service?",
+      "options": [
+        { "id": "a", "text": "Remove cross-module SQL JOINs in code and split tables into separate schemas with distinct DB roles" },
+        { "id": "b", "text": "Immediately drop all foreign keys and hope nothing breaks" },
+        { "id": "c", "text": "Delete the monolith database and rewrite from scratch" },
+        { "id": "d", "text": "Expose raw SQL over HTTP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Enforcing separate schemas and DB roles in the existing cluster proves zero cross-module queries remain before physically migrating data via CDC."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "API Composition can increase end-to-end read latency because the aggregator must wait for the slowest of the parallel service calls.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Parallel fan-out latency equals max(L_i) across called services, and availability multiplies unless degraded fallbacks are used."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is the Transactional Outbox paired with CQRS Read Projections?",
+      "options": [
+        { "id": "a", "text": "To atomically commit state changes and domain events in one local DB transaction without dual-write data loss" },
+        { "id": "b", "text": "To replace the need for indexes on the read database" },
+        { "id": "c", "text": "To enable synchronous 2PC across services" },
+        { "id": "d", "text": "To bypass idempotency checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without an Outbox, writing to the DB and publishing to Kafka separately can fail partway and leave projections permanently out of sync."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "A service's internal database schema is an implementation detail that its team should be able to refactor without breaking other services.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Encapsulating the database behind public APIs and versioned events enables independent schema evolution."
+    }
+  ]
+}

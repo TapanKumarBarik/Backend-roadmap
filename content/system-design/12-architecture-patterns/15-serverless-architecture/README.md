@@ -1,12 +1,30 @@
 # Serverless Architecture: Cold Starts, Limits & When NOT to Use It
 
-> **Prerequisites:** [Lesson 14: Clean Architecture: The Dependency Rule](../14-clean-architecture/README.md) · [Track: Architecture Patterns](../README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers evaluating AWS Lambda / Cloud Run / Cloudflare Workers vs containers, and candidates asked "how do cold starts work, and when should you NOT use serverless?"  
-> **Free PDF Notes:** [Download SD-L-015.pdf](https://backendroadmap.com/notes/system-design/SD-L-015.pdf)
+<!-- hero: hld -->
+**Track 12: Architecture Patterns · Lesson 15 of 20** · Prerequisites: [Lesson 14: Clean Architecture: The Dependency Rule](../14-clean-architecture/README.md) · Estimated Reading Time: 24–28 minutes
 
-> [!NOTE]
-> **In one line:** **Serverless (FaaS + BaaS)** runs stateless event-driven functions on demand with **zero idle cost** and **automatic per-request scaling**, trading away **predictable tail latency (cold starts)**, **long-lived state/connections**, and **steady-state cost efficiency** at high utilization.
+> [!sixty]
+> 1. **Size concurrency with Little's Law.** Since 1 FaaS microVM handles 1 concurrent request, required instances equal $C = \text{RPS} \times \text{duration}$—a spike to 500 RPS at 200 ms needs 100 warm microVMs.
+> 2. **Know your cold-start budget.** V8 Edge Isolates boot in 1–5 ms, Go/Python Firecracker microVMs in 100–350 ms, and JVM/Spring Boot Lambdas in 1–3+ seconds.
+> 3. **Cross-over happens around 25–35% utilization.** Serverless wins on spiky/low-duty-cycle workloads (~$3/mo at 2M req/mo), while always-on containers win at steady high load (~$60/mo vs ~$253/mo at 100M req/mo).
+> 4. **Protect downstream databases.** Never open raw Postgres connections per Lambda invoke; use RDS Proxy, PgBouncer, or HTTP-native stores like DynamoDB, and initialize SDK clients outside the handler.
+> 5. **Know when NOT to use serverless.** Avoid FaaS for steady >30% CPU load, strict `<50 ms` $p_{99}$ SLAs without provisioned concurrency, >15-minute jobs, stateful WebSockets, or >10 GB ML models.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-L-015.pdf](/notes/system-design/SD-L-015.pdf)
+
+## Roadmap
+
+Serverless eliminates idle server bills and OS patching for bursty workloads, yet blind adoption causes cold-start tail-latency spikes, RDS connection storms, and surprise bills at steady scale.
+
+After this lecture you will be able to:
+- Calculate FaaS concurrency and cost break-even points against always-on containers using Little's Law.
+- Compare Firecracker microVMs, Serverless Containers (Cloud Run), and Edge V8 Isolates (Cloudflare Workers).
+- Prevent production pitfalls: RDS connection exhaustion, unawaited background tasks frozen on return, and recursive retry storms.
+- Decide cleanly when to choose serverless vs always-on containers (ECS/Kubernetes).
+
+> [!key]
+> Serverless (FaaS + BaaS) runs stateless event-driven functions on demand with zero idle cost and per-request scaling, trading away predictable tail latency (cold starts), long-lived connections, and steady-state cost efficiency at high utilization.
 
 > [!TIP]
 > **The Golden Rule:** Use serverless for **spiky, event-driven, or low-duty-cycle workloads** (webhooks, S3 thumbnailing, cron jobs, bursty APIs). Switch to **always-on containers (ECS/K8s)** once steady utilization crosses **~25–35%** or when $p_{99}$ latency budgets cannot tolerate 200–1,500 ms cold starts.
@@ -112,6 +130,12 @@ A B2B dashboard uses Java Lambdas (Spring Boot, `InitDuration = 2,400 ms`, `p50 
 ---
 
 ## 5. Compounding & Failure Modes
+
+> [!model]
+> **The One-Slot MicroVM Mental Model:** Unlike a multi-threaded container that multiplexes 500 HTTP requests on one process, each FaaS microVM processes **1 request at a time** and freezes its CPU the instant `return` executes. Every spike in concurrency multiplies microVM boots—and downstream DB connections.
+
+> [!pitfall]
+> **The Connection Storm & Frozen-Callback Traps:** Opening a new Postgres connection inside the Lambda handler exhausts `max_connections` during a 500-invocation burst (always use RDS Proxy / PgBouncer and init SDKs outside the handler). Likewise, firing an unawaited `telemetry.flush()` after returning gets frozen mid-TCP-write when the microVM suspends.
 
 | Failure Mode | Mechanism | Quantitative Impact |
 | :--- | :--- | :--- |
@@ -532,27 +556,85 @@ No—different trade-offs. V8 Isolates have $< 5\text{ ms}$ cold starts and run 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How does a cold start happen in AWS Lambda, and what are the realistic latency numbers?**
+> When no warm microVM is available, the control plane allocates a Firecracker microVM, downloads the deployment artifact, boots the language runtime, and runs module-level `init()` code before invoking your handler. This takes ~1–5 ms on V8 Edge Isolates, ~100–350 ms on Go/Python/Node, and ~1–3+ seconds on JVM/Spring Boot without SnapStart.
+
+> [!interview]
+> **Why do serverless functions frequently take down relational databases during traffic spikes, and how do you prevent it?**
+> Because each concurrent Lambda invocation runs in an isolated microVM with its own connection pool. A burst to 1,000 concurrent Lambdas opens 1,000+ TCP/TLS connections, exhausting Postgres `max_connections`. Fix it by placing **RDS Proxy / PgBouncer** in front of the DB, initializing pools outside the handler, capping batch concurrency, or using HTTP-native stores like DynamoDB.
+
+> [!interview]
+> **When should you NOT use serverless (FaaS) and choose always-on containers instead?**
+> Avoid FaaS when steady utilization exceeds ~25–35% (containers become 3–4x cheaper), when strict `<50 ms` $p_{99}$ SLAs cannot tolerate cold starts, for jobs running longer than 15 minutes, for stateful WebSockets/gRPC streams, or for >10 GB ML inference models.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Serverless Architecture Quiz](/practice/quizzes/arch-serverless-architecture/).
+
+<details>
+<summary><strong>1. Using Little's Law, how many concurrent Lambda microVMs are needed for 500 RPS with 200 ms average duration?</strong></summary>
+
+$C = \lambda \times W = 500 \times 0.2\text{ s} = 100$ concurrent microVMs.
+</details>
+
+<details>
+<summary><strong>2. Why should SDK clients and DB pools be initialized outside the Lambda handler function?</strong></summary>
+
+Module-level initialization runs once per cold start and is reused across subsequent warm invocations on that microVM, saving TLS handshakes and SDK setup time.
+</details>
+
+<details>
+<summary><strong>3. What happens if you fire an async log or metric flush without `await` before returning from a Lambda handler?</strong></summary>
+
+The microVM is immediately frozen by the hypervisor upon handler return, leaving the background socket write stalled or dropped until the next invoke (or lost on eviction).
+</details>
+
+<details>
+<summary><strong>4. How do V8 Edge Isolates (Cloudflare Workers) differ from Firecracker microVMs (AWS Lambda)?</strong></summary>
+
+V8 Isolates share a single runtime process with `<5 ms` cold starts at edge PoPs, but restrict native Linux binaries, RAM (~128 MB), and CPU time; Firecracker microVMs run full Linux binaries up to 10 GB RAM and 15-minute timeouts.
+</details>
+
+<details>
+<summary><strong>5. Around what steady-state utilization does FaaS typically become more expensive than always-on containers?</strong></summary>
+
+Around **25–35% steady utilization** (for example, 100M requests/month costs ~$253 with Lambda + API Gateway vs ~$60 on containers).
+</details>
+
+<details>
+<summary><strong>6. How do you protect a critical synchronous API Lambda from being throttled by a noisy S3 batch-processing Lambda in the same AWS account?</strong></summary>
+
+Configure **Reserved Concurrency** on the critical API Lambda to guarantee its quota, and cap the batch Lambda's maximum concurrency (or SQS event-source `MaximumConcurrency`).
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    SERVERLESS ARCHITECTURE — MASTER CHEAT SHEET                                         |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CONCURRENCY (Little's Law): C = rps * duration. 1 microVM = 1 concurrent request!                    |
-|    Cold start = VM boot + download + runtime + init() (1-5ms V8, 100-350ms Go/Py, 1-3s JVM).           |
-+---------------------------------------------------------------------------------------------------------+
-| 2. COST BREAK-EVEN: Lambda wins for spiky / low-duty-cycle (<25-35% utilization).                       |
-|    2M req/mo = ~$3 (Lambda) vs $60 (containers). 100M req/mo = ~$253 (Lambda+GW) vs $60 (containers).   |
-+---------------------------------------------------------------------------------------------------------+
-| 3. GOLDEN RULES:                                                                                        |
-|    - Init SDKs/DB pools OUTSIDE the handler (reused across warm invokes).                               |
-|    - ALWAYS use RDS Proxy / PgBouncer (or DynamoDB) for DB access.                                      |
-|    - Set Reserved Concurrency on critical APIs; cap batch concurrency.                                  |
-|    - Always await/flush before returning (VM freezes immediately).                                      |
-+---------------------------------------------------------------------------------------------------------+
-| 4. WHEN NOT TO USE: Steady >30% load, strict <50ms p99, >15 min jobs, WebSockets, >10GB ML models.      |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Serverless Architecture — Master Cheat Sheet
+> ### 1. Concurrency & Cold Starts
+> - **Little's Law:** $C = \text{RPS} \times \text{duration}$ (**1 microVM = 1 concurrent request**).
+> - **Cold Start Tiers:** V8 Edge Isolates (**1–5 ms**) · Go/Python/Node Firecracker (**100–350 ms**) · JVM (**1–3 s**).
+>
+> ### 2. Cost Break-Even
+> - **Wins:** Spiky, event-driven, low-duty-cycle workloads (`< 25–35%` utilization; 2M req/mo $\approx \$3$ vs $\$60$).
+> - **Loses:** Steady high-throughput APIs (100M req/mo $\approx \$253$ Lambda+GW vs $\$60$ containers).
+>
+> ### 3. Production Survival Rules
+> - Init SDK clients & DB pools **outside** the handler (reused on warm invokes).
+> - Always put **RDS Proxy / PgBouncer** in front of SQL DBs (or use DynamoDB).
+> - Set **Reserved Concurrency** on critical APIs; cap noisy batch consumers.
+> - Always `await` / flush telemetry before returning (VM freezes immediately).
+>
+> ### 4. When NOT to Use FaaS Checklist
+> - [ ] Steady utilization $> 25\text{–}35\%$ (use ECS / K8s)
+> - [ ] Strict $< 50\text{ ms}$ $p_{99}$ without Provisioned Concurrency
+> - [ ] Long-running jobs $> 15\text{ min}$, WebSockets, or $> 10\text{ GB}$ ML models
 
 ---
 
@@ -567,7 +649,7 @@ No—different trade-offs. V8 Isolates have $< 5\text{ ms}$ cold starts and run 
 
 ## Free PDF Notes
 
-[SD-L-015.pdf](https://backendroadmap.com/notes/system-design/SD-L-015.pdf)
+[SD-L-015.pdf](/notes/system-design/SD-L-015.pdf)
 
 ---
 

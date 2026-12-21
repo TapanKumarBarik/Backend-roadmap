@@ -1,0 +1,213 @@
+{
+  "title": "Multi-Region Architecture: Active-Active, Home Regions & Write Conflicts",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/11-reliability-and-sre/15-multi-region-architecture/README.md",
+  "description": "Fiber RTT physics, Home-Region Pinning vs Multi-Writer Active-Active, Hybrid Logical Clocks, Read-Your-Own-Writes, and regional capacity headroom.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens if you deploy app servers in Europe while leaving the database in Virginia (`us-east-1`)?",
+      "options": [
+        { "id": "a", "text": "Latency gets much worse because every chatty SQL/RPC round-trip crosses the Atlantic (~85 ms each)" },
+        { "id": "b", "text": "Latency drops to 5 ms automatically" },
+        { "id": "c", "text": "Database replication becomes synchronous for free" },
+        { "id": "d", "text": "GDPR data residency is automatically satisfied" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compute and data must be co-located; 10 sequential queries across an 85 ms WAN RTT add ~850 ms of network wait alone."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the approximate speed of light in optical fiber?",
+      "options": [
+        { "id": "a", "text": "~200 km/ms" },
+        { "id": "b", "text": "~3,000 km/ms" },
+        { "id": "c", "text": "~20 km/ms" },
+        { "id": "d", "text": "~1,000 km/ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Light in glass fiber travels at ~200 km/ms (c / 1.5), setting a hard physical floor of ~75–95 ms RTT between US-East and EU-West."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is 'Active-Active Compute with Home-Region Write Pinning' (Read-Local, Write-Home) preferred for 90% of global apps?",
+      "options": [
+        { "id": "a", "text": "It delivers low local read latency (5–15 ms) and GDPR residency while eliminating multi-writer conflicts" },
+        { "id": "b", "text": "It eliminates the need for any cross-region replication" },
+        { "id": "c", "text": "It guarantees 0 ms cross-ocean write latency for traveling users" },
+        { "id": "d", "text": "It runs all regions at 95% CPU utilization" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each tenant has one authoritative home region for writes (zero conflicts) while read replicas serve local reads worldwide."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Multi-Writer Last-Write-Wins (LWW) with physical NTP timestamps is safe for financial account balances and seat inventory.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Concurrent decrements in US and EU silently overwrite each other under LWW, causing lost money or oversold inventory."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In a 2-region Active-Active architecture, what is the maximum safe normal CPU utilization per region?",
+      "options": [
+        { "id": "a", "text": "<= 45–50% per region" },
+        { "id": "b", "text": "80–90% per region" },
+        { "id": "c", "text": "100% per region" },
+        { "id": "d", "text": "70% per region" }
+      ],
+      "answer": ["a"],
+      "explanation": "With N=2 regions, max utilization is (N-1)/N = 50% (<= 45% in practice) so one survivor can absorb 100% of global traffic on failure."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A user updates their profile in London, refreshes, and sees their old profile. What caused this and how do you fix it?",
+      "options": [
+        { "id": "a", "text": "The read hit an async local replica before replication arrived; fix with 5s write-region stickiness or a `write_lsn` token" },
+        { "id": "b", "text": "NTP clock skew deleted the user's account" },
+        { "id": "c", "text": "BGP Anycast dropped the HTTP POST" },
+        { "id": "d", "text": "Synchronous Paxos rolled back the commit" }
+      ],
+      "answer": ["a"],
+      "explanation": "Read-Your-Own-Writes guarantees require pinning reads briefly to the write region or waiting until the local replica catches up to `write_lsn`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does Last-Write-Wins (LWW) using wall-clock NTP timestamps lose data even when writes are not simultaneous?",
+      "options": [
+        { "id": "a", "text": "NTP clock skew (10–100 ms+) can give an earlier write in Region B a higher timestamp than a later write in Region A" },
+        { "id": "b", "text": "NTP uses UDP which drops all database rows" },
+        { "id": "c", "text": "Wall-clock timestamps only work in UTC+0" },
+        { "id": "d", "text": "LWW reverses alphabetical strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "If Region B's clock is 200 ms ahead, its older write wins the timestamp comparison over Region A's newer write."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does a Hybrid Logical Clock (HLC) preserve causal ordering across regions without atomic clocks?",
+      "options": [
+        { "id": "a", "text": "It combines physical time with a logical counter and node ID, advancing the receiver's clock past any incoming remote HLC" },
+        { "id": "b", "text": "It pauses all writes for 500 ms after every commit" },
+        { "id": "c", "text": "It disables NTP on all servers" },
+        { "id": "d", "text": "It routes every read to `us-east-1`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Receiving a remote event with a higher physical time bumps the local HLC's physical/logical components, guaranteeing causal monotonicity."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which architecture is best suited for a global collaborative document editor (like Google Docs)?",
+      "options": [
+        { "id": "a", "text": "Multi-Writer Active-Active using CRDTs or Operational Transformation (OT)" },
+        { "id": "b", "text": "Cold Backup & Restore" },
+        { "id": "c", "text": "Last-Write-Wins (LWW) overwriting the entire document string" },
+        { "id": "d", "text": "Single-region Active-Passive with 4-hour RTO" }
+      ],
+      "answer": ["a"],
+      "explanation": "CRDTs/OT allow users in US and EU to edit locally in ~10 ms and merge concurrent keystrokes mathematically without conflicts."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How can a 3-region Active-Active deployment still suffer a 100% global outage?",
+      "options": [
+        { "id": "a", "text": "Simultaneous global CI/CD config pushes, a shared global control plane, or a poison-pill request crashing every region" },
+        { "id": "b", "text": "Keeping regional CPU utilization below 45%" },
+        { "id": "c", "text": "Using Home-Region Pinning for tenants" },
+        { "id": "d", "text": "Staging rollouts with a 1-hour bake per region" }
+      ],
+      "answer": ["a"],
+      "explanation": "Correlated global changes bypass regional isolation; isolate config planes per region and stage rollouts one region at a time."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Under PACELC, how do DynamoDB Global Tables and Google Spanner differ?",
+      "options": [
+        { "id": "a", "text": "DynamoDB Global Tables is PA/EL (availability + low latency); Spanner is PC/EC (consistency via Paxos + TrueTime)" },
+        { "id": "b", "text": "DynamoDB Global Tables is PC/EC; Spanner is PA/EL" },
+        { "id": "c", "text": "Both are PA/EL with identical LWW semantics" },
+        { "id": "d", "text": "Both refuse writes if any single AZ fails" }
+      ],
+      "answer": ["a"],
+      "explanation": "DynamoDB Global Tables replicates asynchronously with LWW (PA/EL), while Spanner runs synchronous Paxos quorums with TrueTime (PC/EC)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you enforce GDPR ('EU user data must stay in EU') in a multi-region architecture?",
+      "options": [
+        { "id": "a", "text": "Pin EU tenants' DBs, backups, logs, and PII caches to `eu-*` regions, replicating only non-PII routing metadata globally" },
+        { "id": "b", "text": "Replicate all EU PII to `us-east-1` and encrypt it with TLS" },
+        { "id": "c", "text": "Use Multi-Writer LWW across US and EU" },
+        { "id": "d", "text": "Disable HTTPS for non-EU users" }
+      ],
+      "answer": ["a"],
+      "explanation": "Global edge proxies only need `tenant_id -> eu-west-1` (non-PII) to forward EU requests to EU-resident storage."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a 3-region Active-Active deployment, what is the maximum safe normal utilization per region to survive 1 region loss?",
+      "options": [
+        { "id": "a", "text": "66% (i.e., (3 - 1) / 3)" },
+        { "id": "b", "text": "33%" },
+        { "id": "c", "text": "95%" },
+        { "id": "d", "text": "50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Formula: max utilization = (N - 1) / N. With 3 regions, 2 survivors at 100% can carry 3 regions at 66% each."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "If you haven't mastered Single-Region Multi-AZ reliability and staged rollouts, adding Multi-Region Active-Active will automatically make your app more reliable.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Most outages are caused by bad deploys or migrations, which multi-region replicates everywhere unless rollouts and control planes are isolated."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the typical cross-region RTT between US-West and AP-Tokyo?",
+      "options": [
+        { "id": "a", "text": "110–130 ms" },
+        { "id": "b", "text": "1–2 ms" },
+        { "id": "c", "text": "15–20 ms" },
+        { "id": "d", "text": "900–1,200 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Trans-Pacific fiber RTT is ~110–130 ms, making local read replicas essential for responsive UX."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which metric should alert if > 10% in a Home-Region Pinned architecture?",
+      "options": [
+        { "id": "a", "text": "Cross-region proxy ratio (writes routed away from home region, indicating GeoDNS/routing misconfiguration)" },
+        { "id": "b", "text": "Local cache hit ratio" },
+        { "id": "c", "text": "TLS 1.3 handshake percentage" },
+        { "id": "d", "text": "Stateless pod count" }
+      ],
+      "answer": ["a"],
+      "explanation": "A spike in cross-region proxied writes indicates users are hitting the wrong region due to GeoDNS or routing drift."
+    }
+  ]
+}

@@ -1,15 +1,30 @@
 # Sync vs Async Communication in Microservices (REST, gRPC, Events)
 
-> **Prerequisites:** [Lesson 05: Database per Service](../05-database-per-service/README.md) · [Track: Messaging](../../10-messaging/01-why-use-a-message-broker-decoupling-load-levelling-the-costs/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers designing service-to-service APIs, and candidates asked "should these microservices talk via REST, gRPC, or events?"  
-> **Free PDF Notes:** [Download SD-L-006.pdf](https://backendroadmap.com/notes/system-design/SD-L-006.pdf)
+<!-- hero: hld -->
+**Track 12: Architecture Patterns · Lesson 6 of 20** · Prerequisites: [Lesson 05: Database per Service](../05-database-per-service/README.md) · [Track: Messaging](../../10-messaging/01-why-use-a-message-broker-decoupling-load-levelling-the-costs/README.md) · Estimated reading time: 24–28 minutes
 
-> [!NOTE]
-> **In one line:** Synchronous communication (**REST/HTTP, gRPC**) blocks the caller until a response arrives—ideal for immediate reads and strict commands, but couples availability and tail latency. Asynchronous communication (**events/queues via a broker**) decouples services in time and space, trading immediate answers for resilience, load levelling, and eventual consistency.
+> [!sixty]
+> 1. **Synchronous calls (REST, gRPC) couple availability and tail latency.** Chaining 5 services at `99.9%` availability drops end-to-end availability to `99.5%`, and parallel fan-out amplifies p99 outliers.
+> 2. **Asynchronous events decouple services in time and space.** Publishing `OrderPlaced` to Kafka/RabbitMQ turns traffic spikes into queue delay instead of cascading 5xx failures.
+> 3. **Non-blocking `async/await` is NOT asynchronous architecture.** Freeing an OS thread while awaiting an HTTP response still leaves the request temporally coupled to the downstream service.
+> 4. **Match protocol to boundary:** Use **REST/JSON** for external/browser/webhook boundaries, **gRPC + Protobuf** for internal high-QPS RPCs, and **events** for side effects the user doesn't need immediately.
+> 5. **Protect both modes with strict reliability primitives.** Propagate gRPC deadlines, cap retries with retry budgets + jitter, and pair the Transactional Outbox with idempotent consumers.
 
 > [!TIP]
-> **The Golden Rule:** Use **gRPC** for high-throughput internal sync calls, **REST/JSON** at external or polyglot boundaries, and **events** whenever the caller does not need the downstream result to complete the current user request. Never build a distributed monolith out of synchronous chains.
+> **Free PDF Notes:** [Download SD-L-006.pdf](/notes/system-design/SD-L-006.pdf)
+
+## Roadmap
+
+Choosing between REST, gRPC, and event-driven messaging determines whether a downstream hiccup causes a minor queue delay or a full checkout outage.
+
+After this lecture you will be able to:
+- Distinguish thread-level non-blocking I/O (`async/await`) from architectural temporal decoupling (message brokers).
+- Quantify serial availability multiplication and parallel tail-latency amplification across synchronous chains.
+- Choose between REST/JSON, gRPC/Protobuf, and Pub/Sub events for each hop in a workflow.
+- Prevent retry storms, dual-write inconsistencies, and duplicate side effects using deadlines, retry budgets, Outbox, and idempotency keys.
+
+> [!key]
+> **Synchronous communication** (REST, gRPC) blocks until a reply arrives—needed for immediate commands like payment auth, but coupling availability and tail latency—while **asynchronous events** decouple services in time and space via a broker for resilient fan-out.
 
 ---
 
@@ -30,6 +45,12 @@ Consider an e-commerce checkout flow. When a user clicks **Pay Now**, the Order 
 1. **Tail latency amplification:** A synchronous fan-out of 10 services turns a 1% slow tail on each service into a near-certain slow response for the user.
 2. **Availability multiplication:** Chaining synchronous dependencies multiplies failure rates—four 99.9% services in series yield only 99.6% availability.
 3. **Protocol vs architecture:** Interviewers frequently test whether you confuse *non-blocking code* (`async/await`) with *temporal decoupling* (message brokers), and whether you know when gRPC's binary framing beats REST's JSON overhead.
+
+> [!model]
+> Think of **sync calls** like a phone call (both parties must be online and waiting) and **async events** like postal mail / a dropbox (you drop the envelope in the broker and move on immediately). Keep only the critical decision (e.g., card authorization) on the phone call.
+
+> [!pitfall]
+> **Unbounded retries at every hop of a synchronous call chain.** If 3 layers each retry 3 times on a slow downstream dependency, a minor slowdown explodes into $3^3 = 27\times$ traffic and causes a total outage. Use retry budgets and retry only at the outermost edge or leaf.
 
 ---
 
@@ -535,25 +556,80 @@ HTTP/2 eliminates *application-layer* head-of-line blocking by multiplexing many
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Does using `async/await` in Node/Python/Go make a microservice architecture asynchronous?**  
+> No. `async/await` is non-blocking thread I/O—it frees the worker thread while waiting on the socket, but the user request still waits for the downstream HTTP/gRPC response. True architectural asynchrony uses a broker (Kafka, RabbitMQ, SQS) so the caller returns before consumers process the message.
+
+> [!interview]
+> **How do you design a checkout flow that must charge a card, reserve inventory, send an email, and update analytics?**  
+> Keep **Charge Card** synchronous (gRPC with a strict 200–500 ms deadline and idempotency key) because checkout must fail if declined. Commit the order + an `OrderPlaced` Outbox row atomically, then publish to Kafka so Email, Analytics, and non-blocking downstream work run asynchronously.
+
+> [!interview]
+> **Why can retries across a synchronous microservice chain trigger a total outage?**  
+> Multiplicative retry amplification: 3 hops each retrying 3 times turn a brief slowdown at hop 3 into $3^3 = 27\times$ load. Mitigate with **retry budgets** (e.g., cap retries at 10% of requests), exponential backoff + jitter, deadline propagation, and retrying at only one layer.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Sync vs Async Communication Quiz](/practice/quizzes/arch-sync-vs-async-communication-in-microservices/).
+
+<details>
+<summary><strong>1. Why does gRPC typically outperform REST/JSON for internal high-QPS service-to-service calls?</strong></summary>
+
+gRPC uses HTTP/2 multiplexing over persistent connections and binary Protobuf serialization, cutting payload size (~70%) and serialization CPU (3x–5x) while enforcing strict `.proto` schemas.
+</details>
+
+<details>
+<summary><strong>2. If 12 parallel microservice calls each have a 1% chance of hitting a 400 ms p99, what is the chance the overall request is slow?</strong></summary>
+
+$1 - 0.99^{12} \approx 11.4\%$ of requests hit at least one slow outlier.
+</details>
+
+<details>
+<summary><strong>3. How can you give a client a synchronous-feeling experience over an event-driven backend?</strong></summary>
+
+Return `202 Accepted` with a `job_id` / `Location` header, then let the client poll `GET /jobs/{id}`, listen on WebSocket/SSE, or receive a webhook.
+</details>
+
+<details>
+<summary><strong>4. Why must every state-mutating async consumer be idempotent?</strong></summary>
+
+Message brokers provide at-least-once delivery; if a consumer crashes after mutating state and before committing its offset, redelivery will double-apply the operation unless guarded by an idempotency key.
+</details>
+
+<details>
+<summary><strong>5. What is the "thin event" vs "fat event" trade-off?</strong></summary>
+
+Thin events (`{orderId}`) force consumers to call back synchronously (re-creating sync coupling); fat events eliminate callbacks but increase broker payload size and schema/PII coupling.
+</details>
+
+<details>
+<summary><strong>6. What limitation does HTTP/2 multiplexing in gRPC still face on lossy WAN links?</strong></summary>
+
+TCP head-of-line blocking: a single lost TCP packet stalls all multiplexed HTTP/2 streams on that connection until TCP retransmits.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|               SYNC VS ASYNC COMMUNICATION IN MICROSERVICES — MASTER CHEAT SHEET                         |
-+---------------------------------------------------------------------------------------------------------+
-| 1. SYNC (REST / gRPC): Immediate reply needed. Latency adds (seq) or maxes (par); Availability multiplies.|
-|    Tail amplification: P(>=1 slow) = 1 - (1 - p)^n.  5 services @ 99.9% = 99.50% availability.          |
-+---------------------------------------------------------------------------------------------------------+
-| 2. REST vs gRPC: REST/JSON for external/browser/webhooks. gRPC/Protobuf for internal high-QPS & streams.  |
-+---------------------------------------------------------------------------------------------------------+
-| 3. ASYNC (Kafka / RabbitMQ): Decouples time & space. Turns spikes into queue delay, not 5xx failures.    |
-+---------------------------------------------------------------------------------------------------------+
-| 4. NEVER CONFUSE: async/await = non-blocking thread I/O, NOT architectural decoupling.                    |
-+---------------------------------------------------------------------------------------------------------+
-| 5. RELIABILITY: Propagate gRPC deadlines · Use retry budgets + jitter · Transactional Outbox (no dual   |
-|    writes) · Idempotent consumers + DLQ · W3C traceparent across both RPCs and event headers.           |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Sync vs Async Communication — Master Cheat Sheet
+> ### 1. Sync (REST / gRPC)
+> - Use when an immediate reply is required (auth, payment charge, live read).
+> - **Math:** Availability multiplies ($A = \prod a_i$); parallel tail latency amplifies ($1 - (1-p)^n$).
+> - **REST/JSON** for external/browser/webhooks; **gRPC/Protobuf** for internal high-QPS & streaming.
+>
+> ### 2. Async (Kafka / RabbitMQ / SQS)
+> - Decouples time & space; turns traffic spikes into queue lag instead of 5xx cascades.
+> - **Never confuse:** `async/await` = non-blocking thread I/O, NOT architectural decoupling.
+>
+> ### 3. Reliability Checklist
+> - [ ] Propagate gRPC deadlines across hops; cap retries with retry budgets + jitter
+> - [ ] Use Transactional Outbox (zero dual-writes) + idempotent consumers + DLQ
+> - [ ] Propagate W3C `traceparent` across both RPC headers and broker message headers
 
 ---
 
@@ -568,7 +644,7 @@ HTTP/2 eliminates *application-layer* head-of-line blocking by multiplexing many
 
 ## Free PDF Notes
 
-[SD-L-006.pdf](https://backendroadmap.com/notes/system-design/SD-L-006.pdf)
+[SD-L-006.pdf](/notes/system-design/SD-L-006.pdf)
 
 ---
 

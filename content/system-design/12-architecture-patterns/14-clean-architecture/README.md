@@ -1,12 +1,30 @@
 # Clean Architecture: The Dependency Rule (and When It's Overkill)
 
-> **Prerequisites:** [Lesson 13: Hexagonal Architecture (Ports & Adapters)](../13-hexagonal-architecture/README.md) · [Track: Architecture Patterns](../README.md).  
-> **Estimated Reading Time:** 23–27 minutes  
-> **Target Audience:** Backend engineers structuring large domain-heavy services, and candidates asked "what is the Dependency Rule in Clean Architecture, and when does Clean Architecture become over-engineering?"  
-> **Free PDF Notes:** [Download SD-L-014.pdf](https://backendroadmap.com/notes/system-design/SD-L-014.pdf)
+<!-- hero: hld -->
+**Track 12: Architecture Patterns · Lesson 14 of 20** · Prerequisites: [Lesson 13: Hexagonal Architecture (Ports & Adapters)](../13-hexagonal-architecture/README.md) · Estimated Reading Time: 23–27 minutes
 
-> [!NOTE]
-> **In one line:** **Clean Architecture** (Robert C. Martin, 2012) organizes a system into concentric rings—**Entities → Use Cases → Interface Adapters → Frameworks & Drivers**—governed by **The Dependency Rule**: source-code dependencies must only point **inward**, so enterprise business rules never know what database, web framework, or UI exists.
+> [!sixty]
+> 1. **Enforce The Dependency Rule.** Source-code imports point strictly inward across four concentric rings: Frameworks & Drivers (Ring 4) → Interface Adapters (Ring 3) → Use Cases (Ring 2) → Entities (Ring 1).
+> 2. **Invert control without outward imports.** When a Use Case needs to render output or save data, it calls an `OutputPort` or `Repository` interface defined in Ring 2; Ring 3 implements it.
+> 3. **Keep Entities rich, not anemic.** Put domain invariants (`loan.Approve()`) on Ring 1 Entities instead of treating them as passive getter/setter bags while Use Cases hold all the `if` statements.
+> 4. **Skip ceremony where it doesn't pay.** Avoid reflection-based auto-mappers (50–100x slower, silent runtime breakage) and drop `InputPort`/`Presenter` indirection for standard REST/gRPC endpoints.
+> 5. **Know when Clean Architecture is overkill.** For pure CRUD, thin BFFs, or MVPs, use Vertical Slice Architecture (1–3 files per feature) instead of 4 concentric layers.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-L-014.pdf](/notes/system-design/SD-L-014.pdf)
+
+## Roadmap
+
+Clean Architecture protects long-lived enterprise business rules from framework churn—but applied blindly to simple CRUD endpoints, it creates 6-file boilerplate for a single SQL query.
+
+After this lecture you will be able to:
+- Organize code into Clean Architecture's four rings (Entities, Use Cases, Interface Adapters, Frameworks & Drivers) while enforcing The Dependency Rule.
+- Apply Dependency Inversion (`OutputPort` / `Gateway`) so control flows outward while source dependencies point strictly inward.
+- Avoid anemic domain models, reflection auto-mappers, and unnecessary `InputPort`/`Presenter` ceremony.
+- Choose between Clean Architecture, Screaming Architecture, and Vertical Slice Architecture based on domain complexity.
+
+> [!key]
+> Clean Architecture organizes a system into concentric rings—Entities, Use Cases, Interface Adapters, and Frameworks & Drivers—governed by The Dependency Rule so source-code dependencies only point inward and business rules stay independent of databases and web frameworks.
 
 > [!TIP]
 > **The Golden Rule:** Use **Clean Architecture** for complex, long-lived domains where business rules change independently of frameworks. Use **Vertical Slice** or simple **Transaction Script** for CRUD/BFF services—applying 4 concentric layers + 4 DTO mappings to a 200-line CRUD endpoint is architectural cargo-culting.
@@ -105,6 +123,12 @@ An engineering team notices PRs adding a single field to `GET /profile` touch **
 ---
 
 ## 5. Compounding & Failure Modes
+
+> [!model]
+> **The Concentric Policy-vs-Detail Mental Model:** Policy sits in the inner rings (Entities and Use Cases); volatile delivery details (HTTP, SQL, Kafka, ORMs) sit in the outer rings. Outer rings know about inner rings; inner rings never know outer rings exist.
+
+> [!pitfall]
+> **The Cargo-Cult Ceremony & Auto-Mapper Traps:** Wrapping a simple `GET /users/{id}` CRUD query in 4 layers, 4 DTOs, and a reflection auto-mapper trades compile-time safety for silent runtime `null` bugs and 50–100x mapping overhead. Reserve full Clean Architecture for rich, long-lived domains, and use explicit compile-time mappers.
 
 | Failure Mode | Mechanism | Quantitative Impact |
 | :--- | :--- | :--- |
@@ -608,26 +632,88 @@ They convert compile-time type safety into silent runtime failures: renaming a f
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is The Dependency Rule in Clean Architecture, and how does control flow outward without violating it?**
+> The Dependency Rule states that source-code imports may only point inward (Ring 4 → Ring 3 → Ring 2 → Ring 1). When a Use Case (Ring 2) needs to persist data or format output, it calls a `Repository` or `OutputPort` interface defined in Ring 2; Ring 3 implements that interface, so runtime control flows outward while compile-time dependencies point strictly inward.
+
+> [!interview]
+> **When does Clean Architecture become over-engineering, and what should you use instead?**
+> For simple CRUD services, thin BFFs, or short-lived MVPs with minimal domain invariants, 4 concentric layers add 6–10 files of DTO mapping boilerplate per endpoint. Use **Vertical Slice Architecture** (1–3 files per feature slice) or a clean Transaction Script instead.
+
+> [!interview]
+> **Why are reflection-based auto-mappers dangerous across Clean Architecture ring boundaries?**
+> Reflection auto-mappers trade compile-time type safety for silent runtime bugs: renaming a field on a Ring 1 Entity without updating a Ring 3 DTO compiles cleanly and silently maps `null` or `0` in production, while costing 50–100x more CPU/allocations than explicit field-by-field mapping functions.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Clean Architecture Quiz](/practice/quizzes/arch-clean-architecture/).
+
+<details>
+<summary><strong>1. Order Clean Architecture's four rings from innermost to outermost.</strong></summary>
+
+1. Entities (Ring 1) → 2. Use Cases (Ring 2) → 3. Interface Adapters (Ring 3) → 4. Frameworks & Drivers (Ring 4).
+</details>
+
+<details>
+<summary><strong>2. What is an Anemic Domain Model, and how does Clean Architecture avoid it?</strong></summary>
+
+An Anemic Domain Model turns Ring 1 Entities into passive getter/setter data bags while stuffing all rules into Use Cases. Clean Architecture puts enterprise invariants directly on Entities (e.g., `loan.Approve()`).
+</details>
+
+<details>
+<summary><strong>3. What does "Screaming Architecture" mean?</strong></summary>
+
+Top-level directories reflect business capabilities (`loans/apply`, `loans/underwrite`, `billing/`) rather than technical frameworks (`controllers/`, `models/`, `views/`).
+</details>
+
+<details>
+<summary><strong>4. Which pragmatic simplification is recommended for REST/gRPC APIs in Clean Architecture?</strong></summary>
+
+Skip formal `InputPort`/`Presenter` callback interfaces and simply have the Use Case return `(ResultDTO, error)` directly to the controller.
+</details>
+
+<details>
+<summary><strong>5. How do you enforce The Dependency Rule automatically in CI?</strong></summary>
+
+Use architectural boundary linters such as `depguard` (Go), `ArchUnit` (Java/C#), or `dependency-cruiser` / `eslint-plugin-boundaries` (TypeScript/JS).
+</details>
+
+<details>
+<summary><strong>6. What is the difference between Ring 1 (Entities) and Ring 2 (Use Cases)?</strong></summary>
+
+Entities hold enterprise-wide business objects and invariants reusable across applications, while Use Cases orchestrate application-specific workflows and coordinate gateways/repositories.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    CLEAN ARCHITECTURE — MASTER CHEAT SHEET                                              |
-+---------------------------------------------------------------------------------------------------------+
-| 1. THE DEPENDENCY RULE: Source-code imports point strictly INWARD:                                      |
-|    Frameworks & Drivers (R4) -> Interface Adapters (R3) -> Use Cases (R2) -> Entities (R1).             |
-+---------------------------------------------------------------------------------------------------------+
-| 2. RICH ENTITIES: Put invariants (`loan.Approve()`) on Ring 1 Entities, NOT anemic getter/setter bags.  |
-+---------------------------------------------------------------------------------------------------------+
-| 3. PRAGMATIC RULE: Skip `InputPort`/`Presenter` callbacks for REST/gRPC; return `(ResultDTO, error)`.   |
-|    Use explicit compile-time mappers (never reflection auto-mappers).                                   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SCREAMING ARCHITECTURE: Top-level folders = business capabilities (`loans/`, `billing/`), not MVC.   |
-+---------------------------------------------------------------------------------------------------------+
-| 5. WHEN IT'S OVERKILL: Pure CRUD, thin BFFs, MVPs -> use Vertical Slice Architecture instead (1-3 files)|
-|    per feature instead of 6-10 files. Enforce boundaries in CI (`depguard` / `ArchUnit` / `depcruise`). |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Clean Architecture — Master Cheat Sheet
+> ### 1. The Dependency Rule
+> Source-code imports point strictly **INWARD**:
+> `Frameworks & Drivers (R4)` → `Interface Adapters (R3)` → `Use Cases (R2)` → `Entities (R1)`.
+>
+> ### 2. Ring Responsibilities
+> - **R1 Entities:** Rich domain objects & enterprise invariants (`loan.Approve()`), never anemic data bags.
+> - **R2 Use Cases:** Application workflows, Input/Output DTOs, and Gateway/Repository interfaces.
+> - **R3 Interface Adapters:** Controllers, Presenters, and DB repository implementations.
+> - **R4 Frameworks & Drivers:** HTTP server, DB driver (`pgx`), Kafka SDK, and `main()`.
+>
+> ### 3. Pragmatic Rules & Trade-offs
+> - Return `(ResultDTO, error)` for REST/gRPC instead of ceremonial `InputPort`/`Presenter` callbacks.
+> - Use **explicit compile-time mappers**—never reflection auto-mappers.
+> - **Screaming Architecture:** Top-level folders = business capabilities (`loans/`, `billing/`).
+> - **When it's overkill:** Pure CRUD / thin BFFs → use **Vertical Slice Architecture** (1–3 files/feature).
+>
+> ### 4. Architecture Checklist
+> - [ ] Zero outward imports from R1/R2 into R3/R4
+> - [ ] Enforce ring boundaries in CI (`depguard`, `ArchUnit`, `dependency-cruiser`)
+> - [ ] Business invariants live on R1 Entities, not in HTTP controllers
+> - [ ] Skip 4-layer ceremony for simple CRUD endpoints
 
 ---
 
@@ -642,7 +728,7 @@ They convert compile-time type safety into silent runtime failures: renaming a f
 
 ## Free PDF Notes
 
-[SD-L-014.pdf](https://backendroadmap.com/notes/system-design/SD-L-014.pdf)
+[SD-L-014.pdf](/notes/system-design/SD-L-014.pdf)
 
 ---
 

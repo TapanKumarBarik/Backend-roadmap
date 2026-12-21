@@ -1,0 +1,213 @@
+{
+  "title": "Backend-for-Frontend (BFF)",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/12-architecture-patterns/08-backend-for-frontend/README.md",
+  "description": "Client-specific BFFs behind an Edge Gateway, solving over-fetching/under-fetching, Token Handler vs PKCE auth, graceful degradation, and avoiding N+1 RPCs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary purpose of the Backend-for-Frontend (BFF) pattern?",
+      "options": [
+        { "id": "a", "text": "Provide a dedicated composition/adapter service for each distinct user experience (Web, Mobile, TV) to tailor payloads, aggregation, and auth" },
+        { "id": "b", "text": "Store all domain database tables in one shared frontend database" },
+        { "id": "c", "text": "Replace all backend microservices with browser JavaScript" },
+        { "id": "d", "text": "Eliminate TLS termination at the edge" }
+      ],
+      "answer": ["a"],
+      "explanation": "BFFs prevent a single general API Gateway from bloating with client-specific branches and release coupling."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How should you decide how many BFFs to create?",
+      "options": [
+        { "id": "a", "text": "One BFF per distinct user experience / team (e.g., Web, Mobile, TV), not one per OS unless iOS and Android diverge wildly" },
+        { "id": "b", "text": "One BFF per microservice" },
+        { "id": "c", "text": "One BFF per individual UI button" },
+        { "id": "d", "text": "Always separate iOS, Android, iPad, and Watch into 4 identical BFFs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each BFF carries deployment and operational overhead; align them to distinct UX/team boundaries."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In a Gateway + BFF architecture, where do global TLS termination, WAF, and global rate limiting live?",
+      "options": [
+        { "id": "a", "text": "In the Edge API Gateway sitting in front of the BFFs" },
+        { "id": "b", "text": "Duplicated inside every frontend React component" },
+        { "id": "c", "text": "Inside the PostgreSQL database" },
+        { "id": "d", "text": "Nowhere—BFFs disable rate limiting" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Edge API Gateway handles shared edge infrastructure while BFFs handle client-specific presentation and composition."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is 'over-fetching' when a mobile app shares a desktop DTO from a single gateway?",
+      "options": [
+        { "id": "a", "text": "Downloading 40–48 KB of desktop fields when the mobile screen only renders 4–6 KB" },
+        { "id": "b", "text": "Making 6 sequential requests for one screen" },
+        { "id": "c", "text": "Caching static images on a CDN" },
+        { "id": "d", "text": "Using gRPC internally" }
+      ],
+      "answer": ["a"],
+      "explanation": "Over-fetching wastes cellular bandwidth, battery, and JSON parsing time on mobile devices."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Your Web app and Mobile app suddenly display different final checkout prices. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "Domain business logic (discount/tax calculation) was duplicated inside web-bff and mobile-bff and drifted" },
+        { "id": "b", "text": "mobile-bff trimmed unused image URLs" },
+        { "id": "c", "text": "web-bff used HttpOnly cookies" },
+        { "id": "d", "text": "The Edge Gateway terminated TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Domain rules must live in core microservices (e.g., Pricing Service), never duplicated inside BFFs."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does `web-bff` securely handle OAuth2 tokens for a browser SPA using the Token Handler Pattern?",
+      "options": [
+        { "id": "a", "text": "It performs the OAuth2 exchange server-side and issues an HttpOnly, SameSite=Strict, Secure cookie so XSS cannot read JWTs" },
+        { "id": "b", "text": "It stores raw refresh tokens in window.localStorage" },
+        { "id": "c", "text": "It puts the JWT in URL query parameters" },
+        { "id": "d", "text": "It disables HTTPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "HttpOnly cookies keep OAuth tokens out of browser JavaScript memory, protecting against XSS token theft."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "The `Recommendations` service is down. How should `mobile-bff` keep the Mobile Home screen working?",
+      "options": [
+        { "id": "a", "text": "Treat Recommendations as optional with a tight timeout (e.g., 80 ms) + circuit breaker, returning recs: [] and degraded: true" },
+        { "id": "b", "text": "Return 500 Internal Server Error for the entire Home screen" },
+        { "id": "c", "text": "Retry Recommendations 20 times synchronously" },
+        { "id": "d", "text": "Query Recommendations' private database directly" }
+      ],
+      "answer": ["a"],
+      "explanation": "Distinguishing Critical vs Optional dependencies lets the BFF degrade gracefully instead of failing the whole screen."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you prevent an N+1 RPC storm inside a BFF rendering 50 search results?",
+      "options": [
+        { "id": "a", "text": "Expose batch endpoints on downstream services (`BatchGetItems(ids[])`) or use a request-scoped DataLoader" },
+        { "id": "b", "text": "Call GetItem(id) sequentially in a for loop" },
+        { "id": "c", "text": "Make the mobile client call GetItem(id) 50 times" },
+        { "id": "d", "text": "Limit search results to 1 item" }
+      ],
+      "answer": ["a"],
+      "explanation": "Batching turns 50 RPCs into 1, avoiding latency amplification and downstream thread exhaustion."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "A BFF should normally own its own persistent domain database with tables like `orders` and `inventory`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "BFFs are stateless composition layers; at most they use Redis for Web cookie sessions or short-TTL view caching."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In a 500-person org, 20 squads all commit to one `web-bff` and create a bottleneck. What fixes this?",
+      "options": [
+        { "id": "a", "text": "Split by vertical product slice (`web-checkout-bff`, `web-catalog-bff`) or use GraphQL Federation" },
+        { "id": "b", "text": "Merge web-bff and mobile-bff back into one gateway" },
+        { "id": "c", "text": "Allow only 1 deploy per month" },
+        { "id": "d", "text": "Move all logic into browser JavaScript" }
+      ],
+      "answer": ["a"],
+      "explanation": "Vertical slice BFFs or federated subgraphs restore Conway's Law alignment when a single BFF grows too large."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens to tail latency if a BFF fans out in parallel to 10 downstream services, each with a 1% p99 outlier?",
+      "options": [
+        { "id": "a", "text": "About 9.6% of BFF requests hit at least one slow outlier (1 - 0.99^10)" },
+        { "id": "b", "text": "Tail latency disappears completely" },
+        { "id": "c", "text": "Only 0.01% of requests are slow" },
+        { "id": "d", "text": "Latency equals the fastest service" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keep BFF fan-out bounded (<= 5 services), cache semi-static data, or use CQRS read models for complex screens."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When is GraphQL a strong fit for a BFF?",
+      "options": [
+        { "id": "a", "text": "When rapidly evolving UI views query a rich entity graph and frontend teams need declarative field selection without backend PRs" },
+        { "id": "b", "text": "When you need simple CDN edge caching of static GET URLs" },
+        { "id": "c", "text": "When transferring large binary video files" },
+        { "id": "d", "text": "When you only have 1 endpoint returning 2 fields" }
+      ],
+      "answer": ["a"],
+      "explanation": "GraphQL excels at flexible UI field selection, while REST BFFs excel at simple CDN caching and predictable rate limiting."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does a `GET /mobile/v1/bootstrap` endpoint on `mobile-bff` solve under-fetching?",
+      "options": [
+        { "id": "a", "text": "It replaces 6 separate WAN calls from the phone with 1 WAN call and parallel LAN fan-out inside the datacenter" },
+        { "id": "b", "text": "It forces the phone to poll every 100 ms" },
+        { "id": "c", "text": "It sends 6x more JSON fields" },
+        { "id": "d", "text": "It disables HTTP compression" }
+      ],
+      "answer": ["a"],
+      "explanation": "One bootstrap call eliminates multiple cellular round-trips and returns a single trimmed, compressed payload."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does `mobile-bff` typically authenticate mobile app requests?",
+      "options": [
+        { "id": "a", "text": "OAuth2 PKCE + Bearer JWTs stored in the device's secure enclave/keychain" },
+        { "id": "b", "text": "Browser HttpOnly cookies" },
+        { "id": "c", "text": "Hardcoded shared admin passwords" },
+        { "id": "d", "text": "No authentication" }
+      ],
+      "answer": ["a"],
+      "explanation": "Native mobile apps use OAuth2 PKCE and secure keychain storage for Bearer tokens, whereas browsers use HttpOnly cookies."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Conway's Law Alignment in BFF means the Mobile team owns `mobile-bff` and the Web team owns `web-bff`, enabling independent deploys.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Aligning each BFF to its client team removes cross-team release bottlenecks."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is a REST BFF often preferred over GraphQL when strict bandwidth predictability and CDN caching are top priorities?",
+      "options": [
+        { "id": "a", "text": "REST uses cacheable GET URLs with fixed response shapes and avoids GraphQL query-depth DoS risks" },
+        { "id": "b", "text": "REST cannot return JSON" },
+        { "id": "c", "text": "GraphQL cannot run over HTTPS" },
+        { "id": "d", "text": "REST automatically creates database indexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fixed REST endpoints integrate trivially with HTTP `Cache-Control` / CDNs and have predictable server cost."
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "title": "SLI vs SLO vs SLA Explained",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/11-reliability-and-sre/02-sli-vs-slo-vs-sla-explained/README.md",
+  "description": "Distinguishing SLIs, SLOs, and SLAs, formulating good/valid ratios, choosing edge vantage points, and avoiding percentile-averaging traps.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which statement accurately distinguishes SLI, SLO, and SLA?",
+      "options": [
+        { "id": "a", "text": "SLI is the measurement, SLO is the internal target, and SLA is the external legal contract with penalties" },
+        { "id": "b", "text": "SLI is the legal contract, SLO is the metric, and SLA is the internal dashboard" },
+        { "id": "c", "text": "SLI and SLA are identical; SLO is only for databases" },
+        { "id": "d", "text": "SLO is measured per pod, while SLI is averaged across months" }
+      ],
+      "answer": ["a"],
+      "explanation": "SLI answers 'what happened?', SLO answers 'are we happy with it internally?', and SLA defines external commercial consequences."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the canonical Google SRE formula for an SLI?",
+      "options": [
+        { "id": "a", "text": "(Good Events / Valid Events) × 100%" },
+        { "id": "b", "text": "Average Latency / Peak QPS" },
+        { "id": "c", "text": "(Total CPU Used / Total RAM) × 100%" },
+        { "id": "d", "text": "(200 OK Count / Total Pod Restarts)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Expressing every SLI as a ratio of good events to valid events normalizes it to 0–100% and makes aggregation clean."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should your internal SLO always be stricter than your external SLA?",
+      "options": [
+        { "id": "a", "text": "It provides an operational buffer to detect and fix issues before breaching the legal contract and owing credits" },
+        { "id": "b", "text": "SLAs are not allowed to use percentages" },
+        { "id": "c", "text": "It doubles your monthly error budget" },
+        { "id": "d", "text": "It eliminates the need for load balancer health checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "If SLO == SLA, by the time your internal alert fires you have already violated the customer contract."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is an application's `/healthz` endpoint excluded from `valid_events` in an API availability SLI?",
+      "options": [
+        { "id": "a", "text": "High-frequency health probes inflate the denominator with 200 OKs and mask real user error rates" },
+        { "id": "b", "text": "Health probes always return HTTP 500" },
+        { "id": "c", "text": "Prometheus cannot scrape `/healthz` endpoints" },
+        { "id": "d", "text": "Health checks are counted as 4xx client errors" }
+      ],
+      "answer": ["a"],
+      "explanation": "Internal probes do not represent user traffic; including them dilutes real user errors."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "HTTP 4xx client errors (such as 400 Bad Request or 404 Not Found) should normally be counted as server failures in an availability SLI.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "4xx responses indicate client mistakes rather than server outages, though sudden 4xx spikes should be monitored separately."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "An API has 98,000,000 valid requests. 45,000 return 5xx and 35,000 return 200 but exceed the 300 ms latency threshold. What is the composite SLI?",
+      "options": [
+        { "id": "a", "text": "99.9184%" },
+        { "id": "b", "text": "99.9541%" },
+        { "id": "c", "text": "99.8000%" },
+        { "id": "d", "text": "99.9900%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Good events = 98,000,000 - 45,000 - 35,000 = 97,920,000. 97,920,000 / 98,000,000 = 99.9184%."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why did the e-commerce API in the war story report 99.99% availability internally while users suffered 22 minutes of total checkout failure?",
+      "options": [
+        { "id": "a", "text": "The SLI was measured inside app pods, while packets were being dropped upstream by a full `nf_conntrack` table" },
+        { "id": "b", "text": "The database returned 200 OK for failed writes" },
+        { "id": "c", "text": "The team used a 28-day rolling window instead of a calendar month" },
+        { "id": "d", "text": "The SLO was stricter than the SLA" }
+      ],
+      "answer": ["a"],
+      "explanation": "Measuring inside the app misses network, TLS, and ingress failures; always measure SLIs at the edge load balancer or gateway."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does a thresholded latency ratio ('% of requests <= 300 ms') beat average (mean) latency?",
+      "options": [
+        { "id": "a", "text": "Means hide severe tail latency spikes, whereas thresholded ratios capture tail pain and aggregate cleanly" },
+        { "id": "b", "text": "Mean latency cannot be computed in Python or Go" },
+        { "id": "c", "text": "Thresholded ratios ignore HTTP 5xx errors automatically" },
+        { "id": "d", "text": "Mean latency requires a 28-day rolling window" }
+      ],
+      "answer": ["a"],
+      "explanation": "If 99% take 10 ms and 1% take 10,000 ms, the mean is 109 ms (hiding the 10-second tail), while a ratio flags the slow 1%."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "You can compute a cluster-wide p99 latency by averaging the p99 values reported by 10 individual application pods.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Averaging quantiles across pods is mathematically invalid. Merge aligned histogram buckets across pods and compute the ratio or quantile from the sum."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is a rolling 28-day window preferred over a calendar month for internal SLOs?",
+      "options": [
+        { "id": "a", "text": "It always includes 4 full weekly cycles and avoids abrupt month-end resets on the 1st" },
+        { "id": "b", "text": "Calendar months cannot be queried in Prometheus" },
+        { "id": "c", "text": "28 days is required for legal SLA service credits" },
+        { "id": "d", "text": "It doubles the error budget compared to 30 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 28-day rolling window eliminates weekday/weekend skew and prevents an outage on the 31st from resetting to 100% healthy the next morning."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which SLIs are best suited for a batch data/ETL pipeline?",
+      "options": [
+        { "id": "a", "text": "Freshness (age of newest data) and Completeness (% of expected records processed)" },
+        { "id": "b", "text": "HTTP 302 redirect latency and TLS handshake time" },
+        { "id": "c", "text": "Average CPU utilization and pod restart count" },
+        { "id": "d", "text": "Number of `/healthz` probes per minute" }
+      ],
+      "answer": ["a"],
+      "explanation": "Batch pipelines care about whether data arrived on time (freshness) and without missing partitions (completeness), not HTTP request latency."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Your API's steady-state latency is p50 = 45 ms, p95 = 180 ms, p99 = 320 ms. Which latency SLO is realistic?",
+      "options": [
+        { "id": "a", "text": "99% of valid requests <= 500 ms" },
+        { "id": "b", "text": "99% of valid requests <= 100 ms" },
+        { "id": "c", "text": "100% of valid requests <= 45 ms" },
+        { "id": "d", "text": "Mean latency <= 320 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Since steady-state p99 is already 320 ms, a 100 ms p99 target would fail immediately; 500 ms leaves realistic headroom while catching regressions."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is CPU utilization (e.g., 'CPU < 70%') a poor SLI?",
+      "options": [
+        { "id": "a", "text": "It is an infrastructure metric—users don't care about CPU % as long as requests succeed quickly" },
+        { "id": "b", "text": "CPU metrics cannot be collected in Kubernetes" },
+        { "id": "c", "text": "High CPU always means 0% availability" },
+        { "id": "d", "text": "CPU utilization is a legal SLA term" }
+      ],
+      "answer": ["a"],
+      "explanation": "SLIs should measure user-perceived quality (availability, latency, freshness), not internal resource utilization."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens when you apply a strict availability SLI to a low-traffic endpoint receiving only 10 requests/hour?",
+      "options": [
+        { "id": "a", "text": "A single failed request drops hourly availability to 90%, causing noisy false alarms" },
+        { "id": "b", "text": "The endpoint automatically achieves 100% availability" },
+        { "id": "c", "text": "Load balancers stop routing traffic to it" },
+        { "id": "d", "text": "Histogram buckets overflow" }
+      ],
+      "answer": ["a"],
+      "explanation": "Low sample sizes amplify single failures; mitigate with longer evaluation windows, traffic aggregation, or synthetic probes."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When designing Prometheus metrics for a 300 ms latency SLO, what should you configure?",
+      "options": [
+        { "id": "a", "text": "A histogram bucket boundary aligned exactly at `le=\"0.3\"`" },
+        { "id": "b", "text": "A gauge storing the mean latency of the last 5 seconds" },
+        { "id": "c", "text": "A counter that resets every calendar month" },
+        { "id": "d", "text": "A summary quantile computed inside each pod" }
+      ],
+      "answer": ["a"],
+      "explanation": "Aligned histogram buckets let you sum `good` (`le=\"0.3\"`) and `valid` counts accurately across all pods."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "You should promise an external 99.99% SLA for a brand-new service before collecting historical SLI data.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Never commit to an external SLA without 3–6 months of historical SLI data proving the architecture can sustain it."
+    }
+  ]
+}

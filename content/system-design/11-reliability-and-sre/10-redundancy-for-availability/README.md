@@ -1,12 +1,37 @@
 # Redundancy for Availability: Failure Domains, N+2 & Multi-AZ
 
-> **Prerequisites:** [Lesson 09: Health Checks & Self-Healing](../09-health-checks-self-healing/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend, SRE, and cloud architects designing high-availability infrastructure, and candidates asked "why is N+1 redundancy not enough, how do failure domains work, and how do you size a Multi-AZ deployment?"  
-> **Free PDF Notes:** [Download SD-K-010.pdf](https://backendroadmap.com/notes/system-design/SD-K-010.pdf)
+<!-- hero: hld -->
+**Track 11: Reliability & SRE · Lesson 10 of 18** · Prerequisites: [Lesson 09: Health Checks & Self-Healing](../09-health-checks-self-healing/README.md)
 
-> [!NOTE]
-> **In one line:** **Redundancy** eliminates single points of failure by running spare capacity across independent **failure domains** (racks, Availability Zones, regions); **N+2** ensures your system survives both a planned maintenance event and an unexpected failure at the same time.
+> [!sixty]
+> 1. **Failure domains define real redundancy.** Ten replicas on the same host, rack, or Availability Zone (AZ) share correlated power, network, and cooling faults—true redundancy requires spreading replicas across independent failure domains.
+> 2. **Provision N+2, not N+1.** In active fleets, rolling deploys and kernel patching constantly consume 1 unit of capacity; `N+1` leaves zero margin if a node crashes mid-deploy, whereas `N+2` survives both simultaneously.
+> 3. **3 AZs beat 2 AZs on cost and consensus.** Surviving 1 AZ loss at peak load $N$ requires $2N$ capacity across 2 AZs ($100\%$ overhead) but only $1.5N$ across 3 AZs ($50\%$ overhead), while also supporting 3-way Raft/Paxos quorum.
+> 4. **Availability redundancy is not capacity redundancy.** Putting 1 pod in each of 3 AZs when peak load needs 3 pods leaves survivors at $150\%$ load during an AZ outage—size surviving $(Z-1)$ AZs to carry $100\%$ of peak load.
+> 5. **Eliminate hidden single-AZ SPOFs.** A single NAT Gateway, single primary DB without standby, or global config push turns a Multi-AZ deployment into a single failure domain.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-K-010.pdf](/notes/system-design/SD-K-010.pdf)
+
+## Roadmap
+
+Adding more servers does not automatically raise availability if those servers fail together. This lesson shows how to map physical and logical failure domains, size Multi-AZ capacity so surviving zones absorb peak traffic, and avoid the correlated-failure traps that break naive availability math.
+
+After this lecture you will be able to:
+- Distinguish physical and logical failure domains (host, rack, AZ, region, control plane) and spot hidden SPOFs.
+- Justify `N+2` over `N+1` for fleets undergoing continuous rolling deployments.
+- Size Multi-AZ compute capacity using $M_{\text{total}} = Z \cdot \lceil N / (Z-1) \rceil$ and compare 2-AZ vs. 3-AZ overhead.
+- Place consensus quorums (Raft, etcd, ZooKeeper) across $\ge 3$ AZs so a single-zone outage never stalls writes.
+- Apply Topology-Aware Routing and zonal staged rollouts to cut cross-AZ egress while preventing correlated deploy outages.
+
+> [!key]
+> **Redundancy** eliminates single points of failure by running spare capacity across independent **failure domains** (racks, Availability Zones, regions); **N+2** ensures your system survives both a planned maintenance event and an unexpected failure at the same time.
+
+> [!model]
+> Think of **failure domains** like watertight compartments in a ship's hull: putting 10 pumps inside one compartment still sinks the ship if that compartment floods; spreading `1.5N` capacity across 3 sealed AZs guarantees any 2 compartments keep the ship afloat at full speed.
+
+> [!pitfall]
+> **Assuming $1 - (1 - a)^k$ holds in production.** Independent availability math predicts nine nines for three 99.9% replicas, but shared NAT Gateways, bad config pushes, or simultaneous deploys create **correlated failures** that knock out all replicas together.
 
 > [!TIP]
 > **The Golden Rule:** Redundancy inside the *same* failure domain is an illusion. Two database replicas on the same physical host, rack, or Availability Zone share correlated failures—and **N+1** leaves zero margin if a node crashes while another is down for patching.
@@ -493,26 +518,82 @@ Use **Zonal Shift / Chaos GameDays**: shift traffic away from 1 AZ at the load b
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is N+2 redundancy preferred over N+1 in production?**  
+> `N+1` only tolerates a single fault. In active production fleets, planned maintenance—rolling deploys, kernel patching, node drains—constantly consumes 1 unit of capacity, leaving the cluster at `N` with zero margin. `N+2` guarantees the service survives a planned drain and an unexpected node crash simultaneously.
+
+> [!interview]
+> **Why is a 3-AZ deployment more cost-effective than a 2-AZ deployment for surviving a full AZ outage?**  
+> To survive losing 1 AZ at peak load $N$, a 2-AZ setup must hold $N$ capacity in each AZ ($2N$ total, $100\%$ overhead). A 3-AZ setup only needs $\lceil N/2 \rceil$ per AZ ($1.5N$ total, $50\%$ overhead) because the two surviving AZs combine to carry $100\%$ of peak load—and 3 AZs also support a 3-node Raft/etcd quorum without an external witness.
+
+> [!interview]
+> **You deployed 1 pod in each of 3 AZs (`3` pods total), and peak traffic requires 3 pods. What happens when 1 AZ goes dark?**  
+> You have availability redundancy without capacity redundancy: the 2 surviving pods receive $150\%$ of normal traffic and collapse from overload. Always size surviving $(Z-1)$ AZs to handle $100\%$ of peak load (plus deploy headroom), and enforce `topologySpreadConstraints` plus per-AZ NAT Gateways so no hidden zonal SPOF exists.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Redundancy for Availability Quiz](/practice/quizzes/sre-redundancy-for-availability/).
+
+<details>
+<summary><strong>1. What is a failure domain, and why does putting 10 replicas in one rack fail to provide high availability?</strong></summary>
+
+A failure domain is a physical or logical boundary whose components share a common cause of failure (host, rack, AZ, region). All 10 replicas in one rack share the same Top-of-Rack switch and power PDU, so a single hardware fault takes out all 10 simultaneously.
+</details>
+
+<details>
+<summary><strong>2. For peak load $N = 12$ pods and a deploy margin of $+2$ pods across $Z = 3$ AZs, how many pods should you run per AZ?</strong></summary>
+
+Surviving $Z - 1 = 2$ AZs must provide $12 + 2 = 14$ pods, so $\lceil 14 / 2 \rceil = 7$ pods per AZ, or **21 pods total** (compared to 28 total in a 2-AZ deployment).
+</details>
+
+<details>
+<summary><strong>3. Why should a 3-node etcd or Raft cluster never be placed as 2 voters in AZ-A and 1 voter in AZ-B?</strong></summary>
+
+Consensus requires a strict majority ($2$ of $3$ voters). If AZ-A fails, you lose 2 voters at once and the remaining 1 voter in AZ-B cannot form a quorum, halting all writes. Always place 1 voter in each of 3 distinct AZs.
+</details>
+
+<details>
+<summary><strong>4. Why can a Multi-AZ deployment still suffer a 100% outage if all private subnets route through one NAT Gateway in AZ-A?</strong></summary>
+
+The single NAT Gateway is a shared Single Point of Failure (SPOF). When AZ-A goes down, healthy pods in AZ-B and AZ-C lose all outbound internet connectivity to payment, auth, and third-party APIs.
+</details>
+
+<details>
+<summary><strong>5. How does Topology-Aware Routing reduce cloud bills without sacrificing Multi-AZ resilience?</strong></summary>
+
+During normal operation, it routes internal RPCs to endpoints in the same AZ (avoiding cross-AZ data transfer fees of ~$\$0.02/\text{GB}$ round-trip and lowering latency), while automatically spilling over to other AZs if local endpoints degrade.
+</details>
+
+<details>
+<summary><strong>6. Why does the parallel formula $A = 1 - (1 - a)^k$ often overstate real-world availability?</strong></summary>
+
+It assumes failures are statistically independent. In production, correlated failures—bad code deploys, shared control planes, DNS bugs, or thundering-herd restarts—affect all $k$ replicas simultaneously.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                   REDUNDANCY FOR AVAILABILITY — MASTER CHEAT SHEET                                      |
-+---------------------------------------------------------------------------------------------------------+
-| 1. FAILURE DOMAINS: Host < Rack < Availability Zone (AZ) < Region.                                      |
-|    Replicas in the same failure domain share correlated failures (not real redundancy).                 |
-+---------------------------------------------------------------------------------------------------------+
-| 2. N+1 vs N+2: N+1 fails if a crash overlaps with a rolling deploy. N+2 survives both simultaneously.    |
-+---------------------------------------------------------------------------------------------------------+
-| 3. MULTI-AZ MATH: Surviving (Z - 1) AZs must handle 100% of peak load N:                                |
-|    - 2 AZs -> N per AZ = 2N total (100% overhead).                                                      |
-|    - 3 AZs -> N/2 per AZ = 1.5N total (50% overhead + supports 3-way Raft quorum!).                      |
-+---------------------------------------------------------------------------------------------------------+
-| 4. PARALLEL AVAILABILITY: A = 1 - (1 - a)^k  (only holds if failures are independent!).                 |
-+---------------------------------------------------------------------------------------------------------+
-| 5. HIDDEN SPOFs: Per-AZ NAT Gateways, per-AZ LB nodes, PodDisruptionBudgets, zonal staged rollouts.     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Redundancy for Availability — Master Cheat Sheet
+> ### 1. Core Principle
+> Redundancy only works across **independent failure domains** (`Host < Rack < AZ < Region`). Shared power, NAT Gateways, or global deploys create correlated failures that break naive parallel math.
+>
+> ### 2. Capacity & Quorum Rules
+> - **N+1 vs. N+2:** `N+1` leaves zero margin during rolling deploys; **N+2** survives a planned drain and an unexpected failure simultaneously.
+> - **2-AZ Sizing:** $N$ per AZ $= 2N$ total ($100\%$ overhead).
+> - **3-AZ Sizing:** $\lceil N/2 \rceil$ per AZ $= 1.5N$ total ($50\%$ overhead) + supports 3-way Raft/Paxos quorum.
+> - **Parallel Availability:** $A_{\text{parallel}} = 1 - (1 - a)^k$ (only when failures are independent).
+>
+> ### 3. Production Readiness Checklist
+> - [ ] Spread stateless pods across $\ge 3$ AZs with hard `topologySpreadConstraints` (`maxSkew: 1`)
+> - [ ] Size surviving $(Z-1)$ AZs for $100\%$ peak load + `PodDisruptionBudget` deploy headroom
+> - [ ] Eliminate zonal SPOFs (1 NAT Gateway, ingress, and LB node per AZ)
+> - [ ] Place consensus voters (etcd/Raft/DB) 1-per-AZ across $\ge 3$ AZs
+> - [ ] Stage rollouts zonally (`Canary -> AZ-A -> bake -> AZ-B -> AZ-C`) and run quarterly AZ-evacuation GameDays
 
 ---
 
@@ -527,7 +608,7 @@ Use **Zonal Shift / Chaos GameDays**: shift traffic away from 1 AZ at the load b
 
 ## Free PDF Notes
 
-[SD-K-010.pdf](https://backendroadmap.com/notes/system-design/SD-K-010.pdf)
+[SD-K-010.pdf](/notes/system-design/SD-K-010.pdf)
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "Microservice Anti-Patterns: Signs You Built a Distributed Monolith",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/12-architecture-patterns/19-microservice-anti-patterns/README.md",
+  "description": "Diagnosing distributed monoliths, shared databases, lock-step deploys, retry amplification, tail-latency math, and merging back into a Modular Monolith.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What defines a 'Distributed Monolith'?",
+      "options": [
+        { "id": "a", "text": "Separately deployed services that remain tightly coupled in data, release cycles, or synchronous call chains" },
+        { "id": "b", "text": "A single deployable binary with clean internal module boundaries" },
+        { "id": "c", "text": "A microservice that uses PostgreSQL as its private database" },
+        { "id": "d", "text": "An API Gateway routing traffic to two independent teams" }
+      ],
+      "answer": ["a"],
+      "explanation": "A distributed monolith pays full network and operational overhead while retaining monolithic coupling."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the key difference between a Modular Monolith and a Distributed Monolith?",
+      "options": [
+        { "id": "a", "text": "A Modular Monolith has low coupling inside one deployable; a Distributed Monolith has high coupling across many deployables" },
+        { "id": "b", "text": "A Modular Monolith uses HTTP between every function; a Distributed Monolith uses shared RAM" },
+        { "id": "c", "text": "A Distributed Monolith has zero network latency" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "Modular monoliths keep clean boundaries with nanosecond in-process calls instead of brittle network hops."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "If 8 synchronous microservices in a call chain each have 99.9% availability, what is the combined end-to-end availability (a^n)?",
+      "options": [
+        { "id": "a", "text": "99.2% (~5.8 hours of downtime per month)" },
+        { "id": "b", "text": "99.9%" },
+        { "id": "c", "text": "99.999%" },
+        { "id": "d", "text": "92.0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "0.999^8 = 0.992028, which turns three-nines per service into ~5.8 hours of monthly downtime."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Using the retry amplification formula (1 + r)^d, what happens when r = 2 retries are configured at every hop of a d = 4 hop synchronous chain?",
+      "options": [
+        { "id": "a", "text": "An 81x traffic amplification storm hits the deepest service" },
+        { "id": "b", "text": "Traffic increases by only 8x" },
+        { "id": "c", "text": "Retries cancel out and reduce load by 50%" },
+        { "id": "d", "text": "Latency drops to 1 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "(1 + 2)^4 = 3^4 = 81x; retry only at the edge and enforce retry budgets."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A parent service fans out k = 15 parallel calls, each with a 1% chance of hitting p99 latency. What fraction of parent requests hit the p99 tail?",
+      "options": [
+        { "id": "a", "text": "~14% (1 - 0.99^15)" },
+        { "id": "b", "text": "1%" },
+        { "id": "c", "text": "0.01%" },
+        { "id": "d", "text": "99%" }
+      ],
+      "answer": ["a"],
+      "explanation": "The slowest of 15 independent parallel calls dictates parent response time (Tail at Scale)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is sharing a `common-domain-models.jar` across 12 microservices an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "It creates lock-step release coupling where changing one DTO forces all 12 services to rebuild and redeploy" },
+        { "id": "b", "text": "JAR files cannot be imported over Maven" },
+        { "id": "c", "text": "It prevents services from using HTTPS" },
+        { "id": "d", "text": "It eliminates network serialization" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prefer backward-compatible wire contracts (Protobuf/OpenAPI) over shared internal domain libraries."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the 'Entity/CRUD Service' anti-pattern?",
+      "options": [
+        { "id": "a", "text": "Splitting services by database noun (UserService, AddressService) instead of Bounded Context so every workflow touches 5+ services" },
+        { "id": "b", "text": "Giving each Bounded Context its own private database" },
+        { "id": "c", "text": "Using a Bulk API like batchGet" },
+        { "id": "d", "text": "Deploying a Modular Monolith" }
+      ],
+      "answer": ["a"],
+      "explanation": "Splitting by technical noun fragments cohesive business operations across the network."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "OrderService loops over 50 line items and calls CatalogService.GetItem(id) 50 times synchronously. How should you fix this N+1 RPC anti-pattern?",
+      "options": [
+        { "id": "a", "text": "Use a bulk API (batchGetItems) or replicate read-only catalog projections locally via async events/CQRS" },
+        { "id": "b", "text": "Add 3 retries per item inside the loop" },
+        { "id": "c", "text": "Split CatalogService into 50 smaller nano-services" },
+        { "id": "d", "text": "Share CatalogService's database password with OrderService" }
+      ],
+      "answer": ["a"],
+      "explanation": "Batching collapses 50 network round-trips into 1, or CQRS eliminates the synchronous call entirely."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A 12-person engineering team operates 24 microservices (<1 engineer per service). What is the best architectural remedy?",
+      "options": [
+        { "id": "a", "text": "Consolidate nano-services into 2-3 coarse services or a Modular Monolith aligned to team ownership" },
+        { "id": "b", "text": "Split into 48 services so each team owns 4 services" },
+        { "id": "c", "text": "Merge all 24 databases into one shared root user" },
+        { "id": "d", "text": "Remove all automated tests to deploy faster" }
+      ],
+      "answer": ["a"],
+      "explanation": "Conway's Law dictates that service boundaries should match team ownership capacity."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Cyclic service dependencies (A -> B -> C -> A) make it impossible to boot, test, or reason about services in isolation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Cycles create circular failure modes and deployment deadlocks; break cycles with domain events or by merging tightly coupled services."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Where should retries generally be placed in a multi-hop microservice architecture?",
+      "options": [
+        { "id": "a", "text": "At the edge/caller with jittered backoff and retry budgets—never blindly at every intermediate hop" },
+        { "id": "b", "text": "At every single hop with immediate 0 ms retries" },
+        { "id": "c", "text": "Inside database triggers" },
+        { "id": "d", "text": "Infinite retries on HTTP 400 Bad Request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Edge-only retries with retry budgets prevent exponential (1+r)^d retry storms."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the quickest symptom check that two microservices are actually a Distributed Monolith?",
+      "options": [
+        { "id": "a", "text": "They must always be deployed together in a coordinated release or share the same database tables" },
+        { "id": "b", "text": "They communicate over gRPC" },
+        { "id": "c", "text": "They both emit OpenTelemetry traces" },
+        { "id": "d", "text": "They are written in different programming languages" }
+      ],
+      "answer": ["a"],
+      "explanation": "Inability to deploy or migrate schemas independently is the hallmark of a distributed monolith."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you begin decoupling two services that currently share a single PostgreSQL database?",
+      "options": [
+        { "id": "a", "text": "Assign separate DB credentials/schemas, replace cross-table SQL joins with APIs or async CDC/events, then split DB instances" },
+        { "id": "b", "text": "Grant SUPERUSER privileges to both services" },
+        { "id": "c", "text": "Add more foreign keys between the two services' tables" },
+        { "id": "d", "text": "Delete all indexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Enforcing logical schema and credential isolation first stops new cross-service joins before physical DB separation."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Splitting a 10k DAU startup into 15 microservices on day one is recommended to avoid future refactoring.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Domain boundaries are unclear early on; starting with a Modular Monolith (MonolithFirst) lets boundaries stabilize before extraction."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens if Service A calls Service B synchronously, and Service B's database slows down without a circuit breaker or timeout?",
+      "options": [
+        { "id": "a", "text": "Thread/connection exhaustion cascades backward from Service B into Service A, taking down both services" },
+        { "id": "b", "text": "Service A automatically speeds up" },
+        { "id": "c", "text": "The shared database repairs itself" },
+        { "id": "d", "text": "Kafka absorbs the synchronous HTTP threads" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unbounded synchronous waits propagate resource exhaustion upstream across the entire call chain."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which integration style replaces deep synchronous read chains with local, fast queries?",
+      "options": [
+        { "id": "a", "text": "Asynchronous domain events feeding a local CQRS read projection" },
+        { "id": "b", "text": "Adding 4 more synchronous REST hops" },
+        { "id": "c", "text": "Sharing a common-models.jar library" },
+        { "id": "d", "text": "Two-Phase Commit across all services" }
+      ],
+      "answer": ["a"],
+      "explanation": "Async events + local read models decouple both latency and availability from upstream services."
+    }
+  ]
+}

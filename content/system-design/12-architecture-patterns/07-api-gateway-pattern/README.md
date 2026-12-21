@@ -1,15 +1,30 @@
 # API Gateway Pattern: Routing, Aggregation & What Never Goes There
 
-> **Prerequisites:** [Lesson 06: Sync vs Async Communication in Microservices](../06-sync-vs-async-communication-in-microservices/README.md).  
-> **Estimated Reading Time:** 23–27 minutes  
-> **Target Audience:** Backend and platform engineers designing edge ingress, and candidates asked "what belongs in an API Gateway vs inside microservices?"  
-> **Free PDF Notes:** [Download SD-L-007.pdf](https://backendroadmap.com/notes/system-design/SD-L-007.pdf)
+<!-- hero: hld -->
+**Track 12: Architecture Patterns · Lesson 7 of 20** · Prerequisites: [Lesson 06: Sync vs Async Communication in Microservices](../06-sync-vs-async-communication-in-microservices/README.md) · Estimated reading time: 23–27 minutes
 
-> [!NOTE]
-> **In one line:** An **API Gateway** is the single edge entry point for external clients into a microservice backend—handling cross-cutting concerns (**routing, TLS termination, authN/authZ, rate limiting, and light aggregation**) so individual services stay focused on business logic.
+> [!sixty]
+> 1. **An API Gateway is the single hardened North-South edge entry point.** It handles TLS termination, WAF, JWT verification, rate limiting, path routing, and light aggregation so backend services stay focused on domain logic.
+> 2. **Keep the API Gateway thin and stateless.** Never put domain business logic, direct SQL queries, or multi-step Saga orchestration in the gateway—otherwise you recreate an Enterprise Service Bus (ESB) monolith.
+> 3. **Cut mobile latency by turning $N$ WAN hops into 1 WAN + $N$ parallel LAN hops.** A single aggregated gateway endpoint avoids multiple cellular TLS handshakes and cuts latency by 3x+.
+> 4. **Harden security and resilience at the perimeter.** Cache JWKS keys locally, unconditionally strip incoming `X-User-Id` / `X-Roles` headers before re-injecting verified claims, isolate upstreams with bulkheads, and fail-open on general rate limiting if Redis blips.
+> 5. **Keep East-West traffic off the external gateway.** Service-to-service calls should use internal service discovery or a Service Mesh, and when Web/Mobile/Partner needs diverge, split into Backend-for-Frontend (BFF) services.
 
 > [!TIP]
-> **The Golden Rule:** Keep the API Gateway **thin and stateless**. Put edge security, routing, and rate limiting in the gateway; **never** put domain business logic, database queries, or complex multi-step orchestration there—otherwise your gateway becomes a monolithic bottleneck.
+> **Free PDF Notes:** [Download SD-L-007.pdf](/notes/system-design/SD-L-007.pdf)
+
+## Roadmap
+
+Almost every system design interview places an API Gateway at the edge—and then tests whether you know how to scale it, secure it, and keep business logic out of it.
+
+After this lecture you will be able to:
+- Separate responsibilities of an L4/L7 Load Balancer, an API Gateway, and core microservices.
+- Quantify the mobile latency win of turning $N$ WAN round-trips into 1 WAN + parallel LAN fan-out.
+- Harden edge security (JWKS caching, header stripping, body-size limits) and resilience (non-blocking I/O, bulkheads, fail-open throttling).
+- Recognize when a single API Gateway becomes a bottleneck and when to evolve toward BFFs.
+
+> [!key]
+> An **API Gateway** is a thin, stateless L7 edge proxy for external (North-South) traffic that centralizes **routing, TLS, authN/authZ, rate limiting, and light aggregation**—while keeping domain logic, database access, and internal East-West traffic out.
 
 ---
 
@@ -30,6 +45,12 @@ Imagine a mobile app rendering a Product Detail screen. Without an API Gateway, 
 1. **Security boundary:** Exposes a single hardened perimeter (WAF, TLS 1.3, JWT validation, rate limiting) instead of 40 public microservice ports.
 2. **Client-server decoupling:** Internal services can split, merge, or move from REST to gRPC without breaking mobile/web clients.
 3. **Interview boundary test:** Almost every system design interview draws an API Gateway at the edge—interviewers will probe whether you know how to scale it, avoid turning it into a SPOF, and keep business logic out of it.
+
+> [!model]
+> Think of the API Gateway as an **airport security & terminal concourse**: it checks your passport (JWT), enforces baggage limits (payload size & rate limits), and directs you to the right gate (routing)—it never flies the plane (business logic).
+
+> [!pitfall]
+> **Routing internal East-West microservice calls through the external API Gateway.** Sending service-to-service traffic out to the edge gateway wastes hops, doubles latency, and couples internal calls to public WAF/rate-limit rules. Use internal service discovery or a Service Mesh instead.
 
 ---
 
@@ -540,25 +561,80 @@ When Mobile, Web, Smart TV, and Third-Party Partners all demand conflicting payl
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What belongs in an API Gateway, and what must never go there?**  
+> **Belongs:** TLS termination, WAF, JWT/OAuth2 verification, rate limiting, path/header routing, protocol translation (REST $\to$ gRPC), and light read aggregation. **Never:** domain business logic (pricing, discounts), direct database queries, or multi-step Saga orchestration.
+
+> [!interview]
+> **How do you prevent a malicious client from spoofing internal identity headers like `X-User-Id`?**  
+> The gateway must **unconditionally strip** all internal identity headers (`X-User-Id`, `X-Tenant-Id`, `X-Roles`) from incoming external requests before validating the JWT and re-injecting verified claims. Internal services should also enforce mTLS or verify a signed internal token.
+
+> [!interview]
+> **Your API Gateway uses Redis for rate limiting, and Redis goes down for 2 minutes. Should the gateway fail-open or fail-closed?**  
+> For general API rate limiting, **fail-open** with a short timeout (e.g., 15 ms) and an in-memory local token bucket fallback so legitimate users aren't locked out. Only security-critical checks like JWT signature verification should fail-closed.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question API Gateway Pattern Quiz](/practice/quizzes/arch-api-gateway-pattern/).
+
+<details>
+<summary><strong>1. How does an API Gateway differ from an L4/L7 Load Balancer?</strong></summary>
+
+A Load Balancer distributes packets/requests across identical instances of a service; an API Gateway routes to *different* backend services by path/header, verifies JWTs, enforces rate limits, translates protocols, and aggregates responses.
+</details>
+
+<details>
+<summary><strong>2. Why doesn't every API request fail if the Auth Service goes down briefly?</strong></summary>
+
+Stateless JWTs are signed asymmetrically (RS256/EdDSA); the gateway caches the Auth Service's public JWKS keys in memory and verifies tokens locally in sub-millisecond time.
+</details>
+
+<details>
+<summary><strong>3. How do you stop a slow `Reviews` service (15 s) from causing 504s on the unrelated `Checkout` route?</strong></summary>
+
+Use non-blocking I/O, **bulkhead isolation** (separate upstream connection pools), strict per-route timeouts (e.g., 300 ms), and circuit breakers with graceful fallbacks.
+</details>
+
+<details>
+<summary><strong>4. Why should internal microservice-to-microservice (East-West) calls bypass the external API Gateway?</strong></summary>
+
+Routing East-West traffic through the external gateway adds extra hops, wastes edge capacity, and couples internal calls to external edge policies; use internal DNS or a Service Mesh.
+</details>
+
+<details>
+<summary><strong>5. How do you deploy API Gateway routing changes safely without risking a global outage?</strong></summary>
+
+Manage gateway config as code (GitOps) with schema/regex linting in CI, staging tests, and progressive canary rollouts (1% $\to$ 10% $\to$ 50% $\to$ 100%) with automated 5xx rollback.
+</details>
+
+<details>
+<summary><strong>6. When does a single API Gateway become a bottleneck, and what pattern solves it?</strong></summary>
+
+When Web, Mobile, TV, and Partners demand conflicting payload shapes and release cadences from one shared gateway—split the presentation layer into **Backend-for-Frontend (BFF)** services.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    API GATEWAY PATTERN — MASTER CHEAT SHEET                                             |
-+---------------------------------------------------------------------------------------------------------+
-| 1. ROLE: Single stateless edge entry point for North-South traffic (routing, TLS, auth, rate limits).   |
-+---------------------------------------------------------------------------------------------------------+
-| 2. NEVER PUT HERE: Business logic, SQL/DB access, or long-running Sagas (avoid the ESB anti-pattern).   |
-+---------------------------------------------------------------------------------------------------------+
-| 3. LATENCY WIN: Turns N WAN round-trips into 1 WAN + N parallel LAN calls (3x+ faster on mobile).       |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SECURITY: Cache JWKS locally · Strip client X-User-Id headers · Enforce max body size & timeouts.    |
-+---------------------------------------------------------------------------------------------------------+
-| 5. RESILIENCE: Multi-AZ stateless cluster · Non-blocking I/O · Bulkheads · Fail-open rate limiting.     |
-+---------------------------------------------------------------------------------------------------------+
-| 6. EVOLUTION: When Web, Mobile & Partners conflict on one gateway -> split into BFFs (Lesson 08).       |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] API Gateway Pattern — Master Cheat Sheet
+> ### 1. Core Role & Boundaries
+> - **Role:** Single stateless edge entry point for North-South traffic (routing, TLS, auth, rate limits).
+> - **Never put here:** Business logic, SQL/DB access, or long-running Sagas (avoid the ESB anti-pattern).
+>
+> ### 2. Latency & Resilience
+> - **Mobile Win:** Turns $N$ WAN round-trips into 1 WAN + $N$ parallel LAN calls (3x+ faster).
+> - **Resilience:** Multi-AZ stateless cluster $\cdot$ Non-blocking I/O $\cdot$ Bulkheads $\cdot$ Fail-open rate limiting.
+>
+> ### 3. Security & Evolution Checklist
+> - [ ] Cache JWKS keys locally for sub-ms JWT verification
+> - [ ] Strip client-supplied `X-User-Id` / `X-Roles` headers before re-injecting verified claims
+> - [ ] Keep internal East-West traffic on service discovery / Service Mesh (not the edge gateway)
+> - [ ] Split into BFFs when Web, Mobile, and Partners conflict on payload shapes and release cadence
 
 ---
 
@@ -573,7 +649,7 @@ When Mobile, Web, Smart TV, and Third-Party Partners all demand conflicting payl
 
 ## Free PDF Notes
 
-[SD-L-007.pdf](https://backendroadmap.com/notes/system-design/SD-L-007.pdf)
+[SD-L-007.pdf](/notes/system-design/SD-L-007.pdf)
 
 ---
 

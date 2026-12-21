@@ -1,0 +1,211 @@
+{
+  "title": "Domain-Driven Design Basics: Aggregates, Entities & Value Objects",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/12-architecture-patterns/03-domain-driven-design-basics/README.md",
+  "description": "Value Objects vs Entities, Aggregates and Aggregate Roots, ID-only references, optimistic locking, and cross-Aggregate coordination via Domain Events.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What distinguishes a Value Object from an Entity in DDD?",
+      "options": [
+        { "id": "a", "text": "A Value Object has no persistent identity, is immutable, and compares equal when all its attributes match" },
+        { "id": "b", "text": "A Value Object is always stored in its own separate microservice" },
+        { "id": "c", "text": "An Entity cannot have any behavior methods" },
+        { "id": "d", "text": "A Value Object must have a sequential integer primary key" }
+      ],
+      "answer": ["a"],
+      "explanation": "Value Objects (like Money or Address) are defined solely by their attributes and are replaced rather than mutated."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the primary purpose of an Aggregate Root?",
+      "options": [
+        { "id": "a", "text": "Act as the single entry-point Entity guarding the Aggregate's business invariants atomically" },
+        { "id": "b", "text": "Serve as a generic ORM base class with getters and setters" },
+        { "id": "c", "text": "Hold direct object references to every related record in the database" },
+        { "id": "d", "text": "Replace the need for database indexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "External code only mutates an Aggregate through its Root, ensuring invariants cannot be bypassed."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should Aggregates reference other Aggregates by ID only rather than direct object pointers?",
+      "options": [
+        { "id": "a", "text": "To keep Aggregates small, avoid loading huge object graphs, and keep boundaries ready for separate transactions or services" },
+        { "id": "b", "text": "Because programming languages do not support object references" },
+        { "id": "c", "text": "To allow SQL JOINs across microservices" },
+        { "id": "d", "text": "To eliminate primary keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "ID-only references prevent accidental multi-Aggregate mutations in one transaction and keep memory/lock footprints small."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A `BlogPost` can accumulate 50,000 `Comment`s. Should `Comment` live inside the `BlogPost` Aggregate?",
+      "options": [
+        { "id": "a", "text": "No—make Comment its own Aggregate Root holding a postId Value Object" },
+        { "id": "b", "text": "Yes—always nest all child records inside the parent Aggregate" },
+        { "id": "c", "text": "Yes—store all 50,000 comments in a single JSON column and lock it on every write" },
+        { "id": "d", "text": "No—store comments only in browser localStorage" }
+      ],
+      "answer": ["a"],
+      "explanation": "An unbounded child collection creates a God Aggregate with severe lock contention and hydration overhead."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens to optimistic lock collision probability P(collision) ~ 1 - exp(-k * lambda * T_tx) as Aggregate size k grows?",
+      "options": [
+        { "id": "a", "text": "Collision probability increases toward 100% under concurrent traffic" },
+        { "id": "b", "text": "Collision probability drops to zero" },
+        { "id": "c", "text": "Transaction latency becomes independent of lock size" },
+        { "id": "d", "text": "Database indexes stop working" }
+      ],
+      "answer": ["a"],
+      "explanation": "Larger Aggregates (higher k) and longer transactions (higher T_tx) multiply contention and cause frequent optimistic lock retries."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does optimistic locking prevent two concurrent requests from violating an `Order` invariant?",
+      "options": [
+        { "id": "a", "text": "By checking and incrementing a `version` column (`WHERE id = ? AND version = ?`), failing the losing write" },
+        { "id": "b", "text": "By locking the entire database table for 5 seconds" },
+        { "id": "c", "text": "By disabling concurrent HTTP requests on the load balancer" },
+        { "id": "d", "text": "By ignoring the second request silently with 200 OK" }
+      ],
+      "answer": ["a"],
+      "explanation": "Optimistic locking ensures only one concurrent writer succeeds on the same version; the loser retries or returns 409 Conflict."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When an `Order` is submitted, `Inventory` must be decremented and `LoyaltyPoints` added. What is the recommended DDD approach?",
+      "options": [
+        { "id": "a", "text": "Update only the Order Aggregate + Outbox event in one transaction, then update Inventory and LoyaltyPoints asynchronously" },
+        { "id": "b", "text": "Put Order, Inventory, and LoyaltyPoints into one giant Aggregate" },
+        { "id": "c", "text": "Make synchronous HTTP calls inside the Order database transaction" },
+        { "id": "d", "text": "Skip updating Inventory" }
+      ],
+      "answer": ["a"],
+      "explanation": "Updating one Aggregate per transaction and emitting Domain Events keeps transactions fast and decoupled."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Making an external HTTP call inside an Aggregate method while holding a database transaction open is a safe pattern.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Network tail latency holds DB row locks and connections open, risking connection pool exhaustion and cascading timeouts."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is 'Ubiquitous Language' in DDD?",
+      "options": [
+        { "id": "a", "text": "A shared vocabulary used identically by domain experts, code, events, and tests" },
+        { "id": "b", "text": "Using only English for SQL keywords" },
+        { "id": "c", "text": "Replacing domain terms with numeric status flags like StatusFlag = 3" },
+        { "id": "d", "text": "Writing all microservices in the same programming language" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ubiquitous Language eliminates translation errors between product requirements and implementation."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should you enforce a global uniqueness invariant such as unique email across all `User` Aggregates?",
+      "options": [
+        { "id": "a", "text": "Use a database UNIQUE index (`UNIQUE(email)`) as the authoritative guard" },
+        { "id": "b", "text": "Load all User Aggregates into memory on every signup" },
+        { "id": "c", "text": "Put all Users inside a single GlobalUsers Aggregate Root" },
+        { "id": "d", "text": "Check uniqueness only in frontend JavaScript" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single Aggregate cannot enforce set-based uniqueness across all records in memory; a DB unique constraint is authoritative."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Your `Order` Aggregate is clean for writes, but an admin dashboard needs to filter orders joined with customer names. What should you do?",
+      "options": [
+        { "id": "a", "text": "Use a CQRS read path: query a read-only SQL view or denormalized projection directly into lightweight DTOs" },
+        { "id": "b", "text": "Embed the full Customer object inside Order" },
+        { "id": "c", "text": "Hydrate all Order Aggregates in memory and filter them in Python" },
+        { "id": "d", "text": "Disable the admin dashboard" }
+      ],
+      "answer": ["a"],
+      "explanation": "Aggregates are for write-side invariant enforcement; read queries should use lightweight DTO projections."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does a DDD Repository load and persist?",
+      "options": [
+        { "id": "a", "text": "Whole Aggregates via their Aggregate Root" },
+        { "id": "b", "text": "Individual child Value Objects independently of their Root" },
+        { "id": "c", "text": "Raw HTTP request payloads" },
+        { "id": "d", "text": "Cross-service network sockets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Repositories operate at the Aggregate boundary (`OrderRepository.FindByID` / `Save`) so invariants are never bypassed."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "A Value Object has no independent lifecycle or Repository; if stored in a child table, it is still saved and deleted only through its Aggregate Root.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Value Objects are conceptually embedded in their owning Entity and never managed by their own Repository."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which of the following is an example of an 'Anemic Domain Model'?",
+      "options": [
+        { "id": "a", "text": "Data classes with only getters/setters while all business invariants live in external service scripts" },
+        { "id": "b", "text": "An Order Root enforcing credit limits inside `Order.AddItem()`" },
+        { "id": "c", "text": "An immutable Money Value Object validating currency equality on addition" },
+        { "id": "d", "text": "A small Aggregate with a version column" }
+      ],
+      "answer": ["a"],
+      "explanation": "Anemic models separate data from behavior, making it easy for callers to bypass invariants."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a Domain Event in DDD?",
+      "options": [
+        { "id": "a", "text": "An immutable record of a business fact that happened in the past (e.g., `OrderPlaced`)" },
+        { "id": "b", "text": "A mutable command requesting a future change" },
+        { "id": "c", "text": "A database lock timeout error" },
+        { "id": "d", "text": "A UI button click handler" }
+      ],
+      "answer": ["a"],
+      "explanation": "Domain Events are past-tense, immutable facts emitted after an Aggregate state transition."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "A microservice boundary should never split a single Aggregate across two different services.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because an Aggregate is a transactional consistency boundary, splitting one across services breaks atomic invariant enforcement."
+    }
+  ]
+}

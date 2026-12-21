@@ -1,0 +1,215 @@
+{
+  "title": "Static Stability: Surviving Dependency & Control Plane Failures",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/11-reliability-and-sre/18-static-stability/README.md",
+  "description": "Decoupling data planes from control planes, pre-provisioned AZ headroom math, infinite stale-while-error LKG caches, and avoiding bimodal recovery.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What defines a 'statically stable' system?",
+      "options": [
+        { "id": "a", "text": "Its data plane keeps serving traffic normally using pre-provisioned capacity and cached state even when its control plane fails completely" },
+        { "id": "b", "text": "Its code is written in a statically typed language" },
+        { "id": "c", "text": "It never deploys new versions of software" },
+        { "id": "d", "text": "It scales to zero instances whenever traffic drops" }
+      ],
+      "answer": ["a"],
+      "explanation": "Static stability means surviving failures without requiring the control plane (autoscaler, config server, IAM, K8s API) to mutate state."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is relying on autoscaling (HPA / ASG) to survive an Availability Zone outage an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "The regional control plane may be impaired or throttled by everyone scaling at once, and 30–180 s launch times overload surviving AZs" },
+        { "id": "b", "text": "Autoscalers cannot launch pods in `us-east-1`" },
+        { "id": "c", "text": "Autoscaling increases idle compute cost by 200%" },
+        { "id": "d", "text": "Pre-provisioned pods cannot handle HTTP traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "During major AZ/regional events, control planes are heavily contended; surviving AZs must already have live capacity running."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Using U_max <= (N - f) / N, what is the maximum normal per-AZ utilization for static stability across N = 3 AZs (f = 1 AZ loss)?",
+      "options": [
+        { "id": "a", "text": "66.7% (50% overhead)" },
+        { "id": "b", "text": "50.0% (100% overhead)" },
+        { "id": "c", "text": "75.0% (33% overhead)" },
+        { "id": "d", "text": "95.0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "(3 - 1) / 3 = 66.7%, meaning 3 AZs require only 1.5x capacity compared to 2x in a 2-AZ deployment."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "If a data plane has A_d = 99.99% and a control plane has A_c = 99.9%, how does static stability improve end-to-end availability?",
+      "options": [
+        { "id": "a", "text": "From 99.89% (A_d * A_c, ~9.6 hr/yr down) to ~99.99% (~52 min/yr down)—a 10x improvement" },
+        { "id": "b", "text": "It lowers availability to 99.0%" },
+        { "id": "c", "text": "It has zero impact on availability" },
+        { "id": "d", "text": "It doubles control-plane outage duration" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decoupling steady-state serving from control-plane availability removes A_c as a serial dependency."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A service caches IAM public keys (JWKS) with a hard 10-minute TTL that deletes expired entries. The Auth server goes down for 15 minutes. What happens?",
+      "options": [
+        { "id": "a", "text": "At minute 10, all pods evict their cached keys, refreshes fail, and 100% of authenticated traffic crashes simultaneously" },
+        { "id": "b", "text": "Pods automatically switch to unauthenticated access" },
+        { "id": "c", "text": "Pods keep serving indefinitely with zero errors" },
+        { "id": "d", "text": "Only 1% of traffic fails" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hard TTL eviction turns a control-plane blip into a total data-plane outage; always use stale-while-error = infinite."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What should a statically stable config store do when a background refresh from the control plane fails?",
+      "options": [
+        { "id": "a", "text": "Retain and keep serving the Last-Known-Good (LKG) snapshot indefinitely while emitting a staleness alert" },
+        { "id": "b", "text": "Clear the in-memory snapshot and return 503" },
+        { "id": "c", "text": "Crash the pod so Kubernetes restarts it" },
+        { "id": "d", "text": "Retry in a tight 0 ms infinite loop" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stale-while-error keeps the data plane running on LKG state while alerting operators that the control plane is impaired."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does a newly booted pod survive if it starts up *during* a control-plane outage?",
+      "options": [
+        { "id": "a", "text": "It loads a baked-in seed config shipped with the container image (or a statically stable local mirror)" },
+        { "id": "b", "text": "It blocks startup indefinitely until the control plane recovers" },
+        { "id": "c", "text": "It guesses feature flags randomly" },
+        { "id": "d", "text": "It queries neighboring pods' private heap memory" }
+      ],
+      "answer": ["a"],
+      "explanation": "A baked-in seed config prevents crash-looping pods from failing to boot when the control plane is unreachable."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does AWS's Builders' Library warn against Active-Passive across AZs even when standby capacity is pre-provisioned?",
+      "options": [
+        { "id": "a", "text": "Cold caches, cold connection pools, and unexercised paths create bimodal behavior and a cold-start cliff on failover" },
+        { "id": "b", "text": "Active-Passive uses 50% less compute than Active-Active" },
+        { "id": "c", "text": "Load balancers cannot route to passive AZs" },
+        { "id": "d", "text": "Cross-AZ latency is 100 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping all 3 AZs Active-Active ensures every AZ has warm caches, warm pools, and continuously tested routing."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why must background config refresh loops add +/- 20% random jitter?",
+      "options": [
+        { "id": "a", "text": "To prevent thousands of pods from refreshing at the exact same second and DDoSing the recovering control plane" },
+        { "id": "b", "text": "To reduce TLS encryption overhead" },
+        { "id": "c", "text": "To bypass Kubernetes NetworkPolicy" },
+        { "id": "d", "text": "To force cache eviction every 30 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Jitter desynchronizes fleet-wide polling so the control plane isn't hit by a thundering herd."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How is AWS Route53's architecture a classic example of static stability?",
+      "options": [
+        { "id": "a", "text": "Edge DNS servers (data plane) serve from pre-propagated local snapshots even when the Route53 record-editing API (control plane) is impaired" },
+        { "id": "b", "text": "Route53 queries a central SQL database in `us-east-1` on every DNS lookup" },
+        { "id": "c", "text": "Route53 deletes all DNS records if the control plane is unreachable for 5 minutes" },
+        { "id": "d", "text": "Route53 spins up new edge PoPs on every query" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating state mutation (control plane) from state serving (data plane) keeps 100% of existing DNS queries resolving during control-plane outages."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the hidden risk of `stale-while-error = infinite` if a control plane is down for days?",
+      "options": [
+        { "id": "a", "text": "Pods may run with stale firewall rules, stale revoked tokens, or stale dead-node IPs—requiring loud staleness alerts and local data-plane health checks" },
+        { "id": "b", "text": "In-memory pointers use 100x more CPU" },
+        { "id": "c", "text": "It causes immediate 503 errors on the first missed refresh" },
+        { "id": "d", "text": "It disables TCP keepalives" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pair infinite stale-while-error with loud staleness alerts (e.g., age > 10 min) and active local health checks that still drop dead backends."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you test that a service is genuinely statically stable?",
+      "options": [
+        { "id": "a", "text": "Blackhole egress to the control plane (config, feature flags, K8s API), disable autoscaling, drain 1 AZ, and verify 100% SLO compliance" },
+        { "id": "b", "text": "Verify unit tests pass with mocked config files" },
+        { "id": "c", "text": "Scale HPA to 100 pods during normal traffic" },
+        { "id": "d", "text": "Set DNS TTL to 1 second" }
+      ],
+      "answer": ["a"],
+      "explanation": "A control-plane blackhole + AZ drain chaos test proves the data plane needs zero control-plane calls to survive."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Static stability means disabling autoscaling permanently for organic traffic growth.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "You can still autoscale for gradual organic growth; static stability simply means you never *depend* on autoscaling to survive an immediate failure."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How many synchronous control-plane calls per user request should a statically stable data plane make on the hot path?",
+      "options": [
+        { "id": "a", "text": "Zero" },
+        { "id": "b", "text": "One (for feature flags)" },
+        { "id": "c", "text": "Two (for auth and service discovery)" },
+        { "id": "d", "text": "Three" }
+      ],
+      "answer": ["a"],
+      "explanation": "All routing tables, feature-flag rules, and JWKS public keys must be evaluated locally in-process."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When is paying 50% idle headroom for full static stability usually NOT necessary?",
+      "options": [
+        { "id": "a", "text": "Offline batch/analytics ETL jobs that can safely pause if the scheduler/control plane is down" },
+        { "id": "b", "text": "Tier-0 payment APIs" },
+        { "id": "c", "text": "Global edge DNS and load balancers" },
+        { "id": "d", "text": "Core authentication gateways" }
+      ],
+      "answer": ["a"],
+      "explanation": "Non-critical batch workloads can tolerate brief pauses without paying for 50% pre-provisioned idle compute."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How do static stability and cell-based architecture complement each other?",
+      "options": [
+        { "id": "a", "text": "Cells bound blast radius to 1/N of tenants, while static stability ensures the Cell Router and each Cell's data plane survive even if the global control plane fails" },
+        { "id": "b", "text": "They are mutually exclusive patterns" },
+        { "id": "c", "text": "Static stability replaces the need for cells" },
+        { "id": "d", "text": "Cell routers must call the global control plane on every request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Combining both patterns bounds tenant blast radius while keeping every cell and router immune to control-plane outages."
+    }
+  ]
+}

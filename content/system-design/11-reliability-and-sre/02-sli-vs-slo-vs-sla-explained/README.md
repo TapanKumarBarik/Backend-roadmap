@@ -1,15 +1,30 @@
 # SLI vs SLO vs SLA Explained (and How to Pick Good SLIs)
 
-> **Prerequisites:** [Lesson 01: Availability Math: Series vs Parallel, Nines & Redundancy](../01-availability-math/README.md).  
-> **Estimated Reading Time:** 23–27 minutes  
-> **Target Audience:** Backend engineers defining reliability targets, on-call leads tuning dashboards, and candidates asked "how would you measure and guarantee reliability for this service?"  
-> **Free PDF Notes:** [Download SD-K-002.pdf](https://backendroadmap.com/notes/system-design/SD-K-002.pdf)
+<!-- hero: hld -->
+**Track 11: Reliability & SRE · Lesson 2 of 18** · Prerequisites: [Lesson 01: Availability Math: Series vs Parallel, Nines & Redundancy](../01-availability-math/README.md)
 
-> [!NOTE]
-> **In one line:** An **SLI** (Service Level Indicator) is the *measurement* ($\text{good events} / \text{valid events}$), an **SLO** (Service Level Objective) is the internal *target* for that measurement (e.g., $\ge 99.9\%$ over 28 days), and an **SLA** (Service Level Agreement) is the external *legal contract* with financial or service-credit penalties if you miss a looser threshold.
+> [!sixty]
+> 1. **SLI measures, SLO targets, SLA contracts.** An SLI is the observed ratio ($\text{good} / \text{valid}$), an SLO is your internal target over a rolling window, and an SLA is the external legal promise with financial penalties.
+> 2. **Always set your SLO stricter than your SLA.** If your internal SLO equals your customer SLA, by the time an internal alert fires you have already breached the contract and owe service credits.
+> 3. **Express SLIs as good/valid ratios, never averages.** Averages hide tail pain; a thresholded ratio like "% of valid requests $\le 300\text{ ms}$ without `5xx`" captures tail latency and sums cleanly across clusters.
+> 4. **Measure as close to the user as possible.** Measuring inside app pods misses DNS, TLS, and ingress drops—measure at the edge load balancer or API gateway and pair with synthetic probes.
+> 5. **Filter noise out of valid events.** Exclude `/healthz` and `/metrics` probes, and do not count user `4xx` mistakes (`400`, `401`, `404`) as server outages.
 
 > [!TIP]
-> **The Golden Rule:** Measure SLIs as close to the user as possible (load balancer / client edge, not just CPU), express every SLI as a **ratio of good events to valid events**, and always set your **internal SLO tighter than your external SLA** so you have time to react before owing customers money.
+> **Free PDF Notes:** [Download SD-K-002.pdf](/notes/system-design/SD-K-002.pdf)
+
+## Roadmap
+
+Clear reliability targets align engineering, SRE, and product before an outage turns into finger-pointing.
+
+After this lecture you will be able to:
+- Distinguish SLIs, SLOs, and SLAs by owner, audience, and breach consequence.
+- Formulate canonical $\text{good} / \text{valid}$ SLIs for request-driven APIs, data pipelines, storage, and async queues.
+- Choose the right telemetry vantage point (edge LB/gateway vs. in-pod metrics) and filter out `/healthz` and `4xx` noise.
+- Aggregate latency ratios using histogram buckets over rolling 28-day windows instead of invalidly averaging percentiles.
+
+> [!key]
+> An SLI is a user-facing ratio of good events to valid events measured at the edge, an SLO is the stricter internal target that drives engineering decisions, and an SLA is the looser external legal contract backed by service credits.
 
 ---
 
@@ -58,6 +73,9 @@ Notice the strict hierarchy:
 
 > [!WARNING]
 > **Never use your SLA as your SLO.** If your customer SLA is 99.9% and your internal SLO is also 99.9%, the moment your internal alert fires you have *already* breached your legal contract. Always leave headroom (e.g., 99.95% SLO for a 99.9% SLA, or 99.9% SLO for a 99.5% SLA).
+
+> [!model]
+> **The Thermometer, Thermostat, and Lease.** Think of the **SLI** as the thermometer reading, the **SLO** as the thermostat setting that triggers your engineering response, and the **SLA** as the lease penalty if the apartment freezes over. You set the thermostat well above freezing so you never pay the penalty.
 
 ---
 
@@ -145,7 +163,8 @@ sequenceDiagram
 | **Should `4xx` errors count against the SLI?** | Usually no (`400`, `401`, `404` are client mistakes). Exception: sudden spikes in `400`/`401` can indicate a broken client deploy or auth bug—track them separately. |
 | **What about low-traffic endpoints (10 req/hour)?** | One failed health check or single user retry drops availability to 90%. Aggregate low-traffic endpoints or use longer windows / synthetic probes. |
 
-**When NOT to set an aggressive SLO:** Never set a 99.99% SLO for an internal batch job or an MVP prototype. Higher SLOs freeze feature velocity and force expensive multi-AZ/multi-region architecture.
+> [!pitfall]
+> **Never average $p_{99}$ latencies across pods or regions.** Averaging quantiles is mathematically invalid and hides hot-shard pain. Export aligned histogram buckets (e.g., `le="0.3"`), sum the raw `good` and `valid` counts across all instances, and divide once.
 
 ---
 
@@ -499,25 +518,86 @@ Convert $1 - \text{SLO}$ into an **Error Budget** (Lesson 03). While budget rema
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Your application metrics show 100% availability, yet customers are getting 504 timeouts. What went wrong with your SLI?**  
+> Your telemetry vantage point is inside the application pod rather than at the edge. Ingress drops, `nf_conntrack` exhaustion, TLS handshake failures, or load balancer 504s never reach app middleware, making the app look idle and 100% healthy. Measure SLIs at the edge load balancer or API gateway and pair them with external synthetic probes.
+
+> [!interview]
+> **How do you define SLIs for an asynchronous video-transcoding pipeline instead of a synchronous REST API?**  
+> Track three SLIs: (1) **Upload Availability** (`202 Accepted` / valid uploads), (2) **Freshness / End-to-End Latency** (% of videos transcoded within 2 minutes of upload), and (3) **Correctness** (% of jobs completing without corruption or dead-lettering).
+
+> [!interview]
+> **Why should an internal SLO use a rolling 28-day window instead of a calendar month?**  
+> A rolling 28-day window always spans exactly 4 full weeks (4 Mondays through 4 Sundays), eliminating weekday/weekend traffic skew and preventing the calendar-month reset cliff where an outage on the 31st is wiped clean on the 1st.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question SLI, SLO & SLA Quiz](/practice/quizzes/sre-sli-slo-sla/).
+
+<details>
+<summary><strong>1. Which is the external legal contract that triggers service credits if breached?</strong></summary>
+
+The **SLA** (Service Level Agreement). The **SLI** is the metric and the **SLO** is the stricter internal target.
+</details>
+
+<details>
+<summary><strong>2. Why should `/healthz` and `/metrics` requests be excluded from `valid_events`?</strong></summary>
+
+High-frequency internal probes return `200 OK` every few seconds and would artificially inflate your availability ratio, masking real user-facing errors.
+</details>
+
+<details>
+<summary><strong>3. Should client `4xx` errors (like `400 Bad Request` or `404 Not Found`) count as failures in a server availability SLI?</strong></summary>
+
+Usually no—they represent client mistakes rather than server outages, though sudden spikes in `4xx` should be monitored separately to catch broken client deploys.
+</details>
+
+<details>
+<summary><strong>4. Why is a thresholded ratio (`% of requests <= 300ms`) better than mean latency for an SLI?</strong></summary>
+
+Mean latency hides tail spikes (99% at 10 ms + 1% at 10,000 ms averages to 109 ms), whereas a thresholded ratio captures tail pain and aggregates cleanly by summing `good` and `valid` counts across pods.
+</details>
+
+<details>
+<summary><strong>5. Why is measuring SLIs solely inside the application container dangerous?</strong></summary>
+
+If the container crashes, hangs, or packets drop at the load balancer/TLS layer, the app emits zero error metrics and reports 100% uptime during an outage.
+</details>
+
+<details>
+<summary><strong>6. What is a composite SLI?</strong></summary>
+
+A single SLI combining availability and latency—for example, a request is "good" only if `status != 5xx AND latency <= 300 ms`.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                       SLI vs SLO vs SLA — MASTER CHEAT SHEET                                            |
-+---------------------------------------------------------------------------------------------------------+
-| 1. DEFINITIONS: SLI = measurement | SLO = internal target | SLA = external legal contract + penalty.    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. FORMULA: SLI = (Good Events / Valid Events) * 100%. Exclude /healthz; don't penalize user 4xx.       |
-+---------------------------------------------------------------------------------------------------------+
-| 3. VANTAGE POINT: Measure at the Load Balancer / Edge, never solely inside app pods.                    |
-+---------------------------------------------------------------------------------------------------------+
-| 4. THRESHOLDS OVER AVERAGES: Use "% <= 300ms" instead of "mean latency" to capture tail pain.           |
-+---------------------------------------------------------------------------------------------------------+
-| 5. BUFFER RULE: Always set internal SLO > external SLA (e.g., 99.95% SLO for a 99.9% SLA).              |
-+---------------------------------------------------------------------------------------------------------+
-| 6. WINDOWS: Use rolling 28-day windows for SLOs; never average percentiles across pods.                 |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] SLI vs SLO vs SLA — Master Cheat Sheet
+> ### 1. The Hierarchy
+> - **SLI (Indicator):** $\frac{\text{Good Events}}{\text{Valid Events}} \times 100\%$ — what happened.
+> - **SLO (Objective):** Internal target + rolling window (e.g., $\ge 99.9\%$ over 28 days).
+> - **SLA (Agreement):** External legal contract with looser threshold + service credits.
+>
+> ### 2. Golden Rules for Good SLIs
+> - **Vantage Point:** Measure at the Edge Load Balancer / API Gateway + synthetic probes, never solely inside app pods.
+> - **Thresholds over Averages:** Use `% <= 300ms` (aligned histogram buckets) instead of mean latency or averaged $p_{99}$.
+> - **Composite Gate:** Count a request as good only when `status < 500 AND latency <= T_max`.
+>
+> ### 3. Event Filtering & Windows
+> - Exclude `/healthz`, `/metrics`, and scanner/bot noise from `valid_events`.
+> - Exclude user `4xx` errors from server availability (track `4xx` spikes separately).
+> - Use **28-day rolling windows** for SLOs to avoid month-end reset cliffs.
+>
+> ### 4. SLO Design Checklist
+> - [ ] Set internal SLO strictly tighter than external SLA (leave operational headroom)
+> - [ ] Define 2–4 SLIs per critical user journey (Availability, Latency, Freshness/Correctness)
+> - [ ] Verify 3–6 months of historical SLI data before signing an external SLA
 
 ---
 
@@ -532,7 +612,7 @@ Convert $1 - \text{SLO}$ into an **Error Budget** (Lesson 03). While budget rema
 
 ## Free PDF Notes
 
-[SD-K-002.pdf](https://backendroadmap.com/notes/system-design/SD-K-002.pdf)
+[SD-K-002.pdf](/notes/system-design/SD-K-002.pdf)
 
 ---
 

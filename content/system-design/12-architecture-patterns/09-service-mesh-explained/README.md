@@ -1,15 +1,30 @@
 # Service Mesh Explained: mTLS, Retries & Telemetry (Istio, Linkerd)
 
-> **Prerequisites:** [Lesson 08: Backend-for-Frontend (BFF)](../08-backend-for-frontend/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Platform, SRE, and backend engineers running polyglot microservices, and candidates asked "when do you need a Service Mesh vs an API Gateway or client libraries?"  
-> **Free PDF Notes:** [Download SD-L-009.pdf](https://backendroadmap.com/notes/system-design/SD-L-009.pdf)
+<!-- hero: hld -->
+**Track 12: Architecture Patterns · Lesson 9 of 20** · Prerequisites: [Lesson 08: Backend-for-Frontend (BFF)](../08-backend-for-frontend/README.md) · Estimated reading time: 24–28 minutes
 
-> [!NOTE]
-> **In one line:** A **Service Mesh** (Istio, Linkerd, Cilium) is a dedicated infrastructure layer that handles **service-to-service (East-West) networking**—delivering automatic **mTLS encryption, L7 traffic splitting, retries/timeouts, and Golden Signals telemetry**—without changing a single line of application code.
+> [!sixty]
+> 1. **A Service Mesh extracts East-West networking out of app code into infrastructure proxies.** It provides automatic mTLS, L7 canary traffic splitting, timeouts, and RED telemetry across polyglot services.
+> 2. **Separate the Control Plane from the Data Plane.** Data Plane proxies (Envoy, Linkerd2-proxy, or Ambient `ztunnel`) sit in the packet hot path; the Control Plane (`istiod`) issues X.509 certs and pushes xDS configs.
+> 3. **Quantify the sidecar resource and latency tax before adopting.** Sidecar proxies add ~1–3 ms p99 per hop (2 extra proxy hops) and ~25–150 MB RAM per pod—skip Istio for 8 homogeneous Go services.
+> 4. **Never enable mesh-level retries on non-idempotent `POST` endpoints.** Blindly retrying `POST /payments` on transient 503s silently double-charges customers unless idempotency keys are enforced.
+> 5. **You still must forward trace headers in app code.** Sidecar proxies sit outside your process, so your code must propagate W3C `traceparent` / `x-request-id` from inbound requests to outbound calls.
 
 > [!TIP]
-> **The Golden Rule:** Use an **API Gateway** for external North-South edge traffic and a **Service Mesh** for internal East-West traffic—**only** when polyglot teams, zero-trust mTLS compliance, or canary traffic shifting justify the CPU, memory, and operational tax.
+> **Free PDF Notes:** [Download SD-L-009.pdf](/notes/system-design/SD-L-009.pdf)
+
+## Roadmap
+
+Service meshes promise zero-code mTLS, observability, and canary routing—but deploying Istio prematurely is one of the fastest ways to burn cluster RAM and debug `iptables` nightmares.
+
+After this lecture you will be able to:
+- Distinguish Control Plane (`istiod`) from Data Plane (Envoy / `ztunnel`) and North-South API Gateways from East-West Service Meshes.
+- Quantify sidecar latency (+1–3 ms/hop) and memory overhead vs Ambient Mesh (sidecarless) savings.
+- Migrate a cluster to `STRICT` mTLS with zero downtime using `PERMISSIVE` mode.
+- Prevent $O(N^2)$ xDS OOMKills and duplicate-charge retry bugs in production.
+
+> [!key]
+> A **Service Mesh** (Istio, Linkerd, Cilium) is a dedicated infrastructure layer for internal **East-West** service-to-service networking—delivering automatic **mTLS, L7 traffic splitting, and telemetry** without app code changes, justified only when polyglot scale or zero-trust compliance outweighs its latency and RAM tax.
 
 ---
 
@@ -55,6 +70,9 @@ In the classic **sidecar model**, `iptables` (or eBPF) transparently redirects a
 | **Memory overhead** | Minimal | ~50 – 150 MB RAM per Envoy sidecar |
 | **mTLS cert rotation** | Hard; app restarts or custom reloaders | Automatic, zero-downtime via Control Plane |
 | **Operational complexity** | Low infra ops, high library drift | High infra ops (xDS, iptables, upgrades) |
+
+> [!model]
+> Think of a Service Mesh as **armored diplomatic couriers attached to every pod**: your app speaks plain HTTP/gRPC to `localhost`, while the courier (Envoy/`ztunnel`) automatically wraps it in mTLS, records latency metrics, and routes canary weights on the wire.
 
 > [!WARNING]
 > **The #1 Trap — Blindly Enabling Mesh Retries:** If you turn on automatic HTTP retries in Istio/Linkerd for `POST /payments` without idempotency keys, the mesh will silently double-charge customers during transient 503s. **Never enable mesh-level retries on non-idempotent endpoints.**
@@ -443,24 +461,81 @@ Often **no** for latency-sensitive Redis or custom binary protocols. While Envoy
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is the difference between an API Gateway and a Service Mesh, and do you need both?**  
+> An **API Gateway** handles external North-South edge traffic (WAF, public JWT/OAuth, rate limiting, client aggregation). A **Service Mesh** manages internal East-West pod-to-pod traffic (mTLS, internal canary splitting, uniform RED telemetry). Large polyglot platforms often run both.
+
+> [!interview]
+> **Why does a Service Mesh still require application code to forward trace headers like `traceparent`?**  
+> The sidecar proxy runs outside the application process. When Service A receives an inbound request and makes 3 outbound calls, only Service A's code knows which inbound request caused those outbound calls—so it must copy `traceparent` / `x-request-id` onto outbound headers.
+
+> [!interview]
+> **What happens to live traffic if the Istio Control Plane (`istiod`) crashes for 10 minutes?**  
+> Existing connections and pods continue routing normally because the Data Plane (Envoy) caches its xDS config and X.509 certificates locally. However, new pods cannot obtain certs and new routing/IP updates stall until `istiod` recovers.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Service Mesh Explained Quiz](/practice/quizzes/arch-service-mesh-explained/).
+
+<details>
+<summary><strong>1. How do the Control Plane and Data Plane divide work in a Service Mesh?</strong></summary>
+
+The **Data Plane** (Envoy / Linkerd2-proxy / `ztunnel`) sits in the packet hot path to encrypt, route, and measure traffic; the **Control Plane** (`istiod`) issues certificates and pushes xDS configs without touching user packets.
+</details>
+
+<details>
+<summary><strong>2. Why do Envoy sidecars start OOMKilling in a 1,200-service cluster by default?</strong></summary>
+
+By default, every Envoy receives xDS config for all $N$ services ($O(N^2)$ config size); scope `egress` hosts per namespace using Istio `Sidecar` CRDs.
+</details>
+
+<details>
+<summary><strong>3. How do you migrate a production cluster to `STRICT` mTLS with zero downtime?</strong></summary>
+
+Inject sidecars while `PeerAuthentication` is in `PERMISSIVE` mode (accepting plaintext + mTLS), verify 100% mTLS telemetry, then flip namespaces to `STRICT` one by one.
+</details>
+
+<details>
+<summary><strong>4. Why is Ambient Mesh (sidecarless) replacing per-pod sidecars in many clusters?</strong></summary>
+
+Ambient Mesh moves L4 mTLS to a shared per-node `ztunnel` DaemonSet and L7 rules to optional `waypoint` proxies, cutting proxy RAM by ~70% and decoupling proxy upgrades from app restarts.
+</details>
+
+<details>
+<summary><strong>5. Why should latency-sensitive Redis connections often bypass the Service Mesh?</strong></summary>
+
+Adding two proxy hops (+1–3 ms) to sub-millisecond Redis calls can triple latency; teams commonly exclude stateful cache/DB ports or use native TLS directly.
+</details>
+
+<details>
+<summary><strong>6. Should an 8-service homogeneous Go startup adopt Istio for mTLS?</strong></summary>
+
+Usually no—the operational and RAM tax outweighs the benefits at that scale; use a lightweight Go mTLS library, node-level WireGuard/Cilium encryption, or Linkerd if zero-code pod mTLS is strictly required.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    SERVICE MESH EXPLAINED — MASTER CHEAT SHEET                                          |
-+---------------------------------------------------------------------------------------------------------+
-| 1. PURPOSE: Extracts East-West networking (mTLS, retries, timeouts, canary, telemetry) into proxies.    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. ARCHITECTURE: Control Plane (istiod: certs + xDS) + Data Plane (Envoy / Linkerd2-proxy / ztunnel).   |
-+---------------------------------------------------------------------------------------------------------+
-| 3. OVERHEAD: +1-3 ms p99 per hop (2 proxies) · Envoy ~100 MB/pod, Linkerd ~25 MB/pod.                   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. GOLDEN RULES: Gateways = North-South; Mesh = East-West · Never retry non-idempotent POSTs in mesh ·  |
-|    Scope Sidecar egress to stop O(N^2) xDS bloat · Still forward W3C traceparent in app code!           |
-+---------------------------------------------------------------------------------------------------------+
-| 5. mTLS MIGRATION: Deploy sidecars -> PERMISSIVE mode -> verify 0 plaintext -> STRICT mode.             |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Service Mesh Explained — Master Cheat Sheet
+> ### 1. Core Architecture
+> - **Purpose:** Extracts East-West networking (mTLS, retries, timeouts, canary, telemetry) into proxies.
+> - **Planes:** Control Plane (`istiod`: certs + xDS) + Data Plane (Envoy / Linkerd2-proxy / `ztunnel`).
+> - **Overhead:** +1–3 ms p99 per hop (2 proxies); Envoy ~100 MB/pod, Linkerd ~25 MB/pod.
+>
+> ### 2. Golden Rules
+> - API Gateway = **North-South**; Service Mesh = **East-West**.
+> - Never enable mesh retries on non-idempotent `POST` endpoints.
+> - Always forward W3C `traceparent` headers inside application code.
+>
+> ### 3. Operations Checklist
+> - [ ] Migrate to mTLS via `PERMISSIVE` $\to$ verify 0 plaintext $\to$ `STRICT`
+> - [ ] Scope `Sidecar` CRDs per namespace to prevent $O(N^2)$ xDS OOMKills
+> - [ ] Exclude ultra-low-latency Redis/DB ports or use native TLS when proxy hops hurt
 
 ---
 
@@ -475,7 +550,7 @@ Often **no** for latency-sensitive Redis or custom binary protocols. While Envoy
 
 ## Free PDF Notes
 
-[SD-L-009.pdf](https://backendroadmap.com/notes/system-design/SD-L-009.pdf)
+[SD-L-009.pdf](/notes/system-design/SD-L-009.pdf)
 
 ---
 

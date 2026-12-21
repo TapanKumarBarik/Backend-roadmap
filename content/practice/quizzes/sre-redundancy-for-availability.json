@@ -1,0 +1,213 @@
+{
+  "title": "Redundancy for Availability: Failure Domains, N+2 & Multi-AZ",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/11-reliability-and-sre/10-redundancy-for-availability/README.md",
+  "description": "Failure domains, N+1 vs N+2 capacity margins, Multi-AZ capacity sizing, consensus quorum placement, and correlated failure avoidance.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is a failure domain in high-availability system design?",
+      "options": [
+        { "id": "a", "text": "A physical or logical boundary whose components share a common risk of failing together" },
+        { "id": "b", "text": "A DNS domain name reserved exclusively for health checks" },
+        { "id": "c", "text": "The maximum number of pods allowed in a Kubernetes namespace" },
+        { "id": "d", "text": "A circuit breaker state that rejects 100% of traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "A failure domain (host, rack, Availability Zone, or region) groups resources that can fail simultaneously from a single fault such as power, cooling, or networking."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is N+2 redundancy preferred over N+1 in production fleets with continuous deployments?",
+      "options": [
+        { "id": "a", "text": "N+2 survives a planned maintenance drain and an unexpected node failure simultaneously" },
+        { "id": "b", "text": "N+2 eliminates the need for load balancers" },
+        { "id": "c", "text": "N+1 cannot be used with stateless containers" },
+        { "id": "d", "text": "N+2 reduces total cloud compute cost by 50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Planned maintenance (rolling deploys, kernel patching) regularly consumes 1 unit of capacity, leaving an N+1 fleet at N with zero margin if another node crashes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "To survive the loss of 1 Availability Zone at peak load N, how much total capacity is required across 3 AZs vs. 2 AZs?",
+      "options": [
+        { "id": "a", "text": "1.5N total across 3 AZs vs. 2N total across 2 AZs" },
+        { "id": "b", "text": "3N total across 3 AZs vs. 2N total across 2 AZs" },
+        { "id": "c", "text": "1.0N total across 3 AZs vs. 1.5N total across 2 AZs" },
+        { "id": "d", "text": "2N total in both 2-AZ and 3-AZ deployments" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using M = Z * ceil(N / (Z - 1)), 2 AZs require N per AZ (2N total, 100% overhead), whereas 3 AZs require N/2 per AZ (1.5N total, 50% overhead)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "You deploy 1 pod in each of 3 AZs (3 pods total), and peak traffic requires all 3 pods. What happens if 1 AZ goes dark?",
+      "options": [
+        { "id": "a", "text": "The remaining 2 pods receive 150% of normal traffic and overload" },
+        { "id": "b", "text": "The remaining 2 pods automatically double their CPU cores" },
+        { "id": "c", "text": "The load balancer buffers excess requests indefinitely with zero errors" },
+        { "id": "d", "text": "Cross-AZ traffic fees drop to zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "This provides availability redundancy without capacity redundancy; surviving (Z-1) AZs must be sized to carry 100% of peak load."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How should a 3-node etcd or Raft consensus cluster be distributed across Availability Zones?",
+      "options": [
+        { "id": "a", "text": "1 voter in each of 3 distinct AZs" },
+        { "id": "b", "text": "2 voters in AZ-A and 1 voter in AZ-B" },
+        { "id": "c", "text": "All 3 voters in AZ-A with a cold snapshot in AZ-B" },
+        { "id": "d", "text": "2 voters in AZ-A and 0 voters elsewhere" }
+      ],
+      "answer": ["a"],
+      "explanation": "Quorum requires 2 of 3 voters. Placing 1 voter in each of 3 AZs guarantees that losing any single AZ leaves 2 healthy voters and preserves quorum."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Deploying pods across 3 Availability Zones guarantees survival during an AZ outage even if all private subnets route outbound traffic through a single NAT Gateway in AZ-A.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A single NAT Gateway in AZ-A is a hidden Single Point of Failure; if AZ-A fails, pods in AZ-B and AZ-C lose outbound internet connectivity."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Using the parallel availability formula A = 1 - (1 - a)^k, what is the theoretical availability of 3 independent replicas each with a = 0.99?",
+      "options": [
+        { "id": "a", "text": "99.9999% (six nines)" },
+        { "id": "b", "text": "99.99% (four nines)" },
+        { "id": "c", "text": "99.0% (two nines)" },
+        { "id": "d", "text": "97.03%" }
+      ],
+      "answer": ["a"],
+      "explanation": "1 - (1 - 0.99)^3 = 1 - (0.01)^3 = 1 - 0.000001 = 0.999999 (99.9999%), assuming failures are truly independent."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does 1 - (1 - a)^k often overestimate real-world availability?",
+      "options": [
+        { "id": "a", "text": "Correlated failures (bad deploys, shared DNS, shared control planes) break statistical independence" },
+        { "id": "b", "text": "Adding replicas always decreases parallel availability" },
+        { "id": "c", "text": "Availability Zones have 100 ms round-trip latency between them" },
+        { "id": "d", "text": "Kubernetes PodDisruptionBudgets double failure rates" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single buggy config push, shared NAT gateway, or OS kernel bug can knock out all k replicas simultaneously."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "You need 20 pods for peak load across 3 AZs and want to survive 1 AZ loss plus 2 pods draining for a deploy. How many pods total should you run?",
+      "options": [
+        { "id": "a", "text": "33 pods (11 per AZ)" },
+        { "id": "b", "text": "22 pods (7–8 per AZ)" },
+        { "id": "c", "text": "20 pods (6–7 per AZ)" },
+        { "id": "d", "text": "44 pods (22 per AZ)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Surviving 2 AZs must provide 20 + 2 = 22 pods, so ceil(22 / 2) = 11 pods per AZ, which equals 33 pods across 3 AZs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the typical round-trip network latency between Availability Zones in the same cloud region?",
+      "options": [
+        { "id": "a", "text": "0.5–2.0 ms" },
+        { "id": "b", "text": "60–120 ms" },
+        { "id": "c", "text": "500–800 ms" },
+        { "id": "d", "text": "5–10 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Intra-region inter-AZ latency is typically 0.5–2.0 ms, which is fast enough for synchronous database replication."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Kubernetes feature forces the scheduler to distribute pods evenly across Availability Zones?",
+      "options": [
+        { "id": "a", "text": "topologySpreadConstraints with topology.kubernetes.io/zone" },
+        { "id": "b", "text": "HorizontalPodAutoscaler targetCPUUtilizationPercentage" },
+        { "id": "c", "text": "livenessProbe initialDelaySeconds" },
+        { "id": "d", "text": "ConfigMap immutable: true" }
+      ],
+      "answer": ["a"],
+      "explanation": "topologySpreadConstraints with maxSkew: 1 and whenUnsatisfiable: DoNotSchedule prevents the scheduler from packing pods into a single AZ."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does Topology-Aware Routing optimize Multi-AZ microservices?",
+      "options": [
+        { "id": "a", "text": "It prefers same-AZ endpoints during normal operation to save cross-AZ egress fees while spilling over on degradation" },
+        { "id": "b", "text": "It disables all cross-AZ traffic permanently, even during an AZ outage" },
+        { "id": "c", "text": "It forces every pod to run on the same physical host" },
+        { "id": "d", "text": "It replaces database replication with DNS round-robin" }
+      ],
+      "answer": ["a"],
+      "explanation": "Same-AZ routing eliminates ~$0.02/GB round-trip cross-AZ transfer costs and lowers latency while preserving automatic failover across AZs."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Relying purely on Horizontal Pod Autoscaling (HPA) is sufficient to replace pre-provisioned Multi-AZ capacity headroom for Tier-0 services.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Autoscaling takes 2–10 minutes to provision nodes and pull images, and surviving AZs may face cloud capacity exhaustion during a major AZ outage."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does a Kubernetes PodDisruptionBudget (PDB) protect against?",
+      "options": [
+        { "id": "a", "text": "Voluntary evictions (such as node drains or upgrades) dropping healthy replicas below N+2 or minimum availability" },
+        { "id": "b", "text": "Hardware power loss in an Availability Zone" },
+        { "id": "c", "text": "SQL injection attacks against the database" },
+        { "id": "d", "text": "Cross-region BGP route hijacking" }
+      ],
+      "answer": ["a"],
+      "explanation": "A PDB sets minAvailable or maxUnavailable so voluntary maintenance drains cannot evict too many pods simultaneously."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do you prevent a buggy deployment from taking down all 3 AZs at the same time?",
+      "options": [
+        { "id": "a", "text": "Use zonal staged rollouts (Canary -> AZ-A -> bake -> AZ-B -> AZ-C) with automated rollback gates" },
+        { "id": "b", "text": "Deploy to all 3 AZs simultaneously in parallel to minimize rollout time" },
+        { "id": "c", "text": "Disable health checks during deployments" },
+        { "id": "d", "text": "Run all replicas in a single AZ so only one zone can break" }
+      ],
+      "answer": ["a"],
+      "explanation": "Staged zonal rollouts isolate software bugs to a single canary/AZ failure domain before promoting to the rest of the fleet."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is a 'gray AZ failure' and how do cloud architectures mitigate it?",
+      "options": [
+        { "id": "a", "text": "Partial degradation like 30% packet loss in one AZ, mitigated by Zonal Shift or outlier ejection" },
+        { "id": "b", "text": "Scheduled maintenance announced 6 months in advance" },
+        { "id": "c", "text": "A complete power loss where all instances terminate instantly" },
+        { "id": "d", "text": "A database backup that finishes 5 minutes late" }
+      ],
+      "answer": ["a"],
+      "explanation": "During a gray failure, instances appear partially alive; Zonal Shift or outlier ejection routes 100% of traffic out of the degraded AZ."
+    }
+  ]
+}

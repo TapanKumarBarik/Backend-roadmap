@@ -1,15 +1,32 @@
 # Circuit Breaker Pattern: Closed, Open, Half-Open (vs Retries)
 
-> **Prerequisites:** [Lesson 05: Retry Storms: Backoff, Jitter, Retry Budgets & the 27x Problem](../05-retry-storms/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers building fault-tolerant service clients, and candidates asked "how does a circuit breaker differ from retries, and when do you use each?"  
-> **Free PDF Notes:** [Download SD-K-006.pdf](https://backendroadmap.com/notes/system-design/SD-K-006.pdf)
+<!-- hero: hld -->
+**Track 11: Reliability & SRE · Lesson 6 of 18** · Prerequisites: [Lesson 05: Retry Storms: Backoff, Jitter, Retry Budgets & the 27x Problem](../05-retry-storms/README.md)
 
-> [!NOTE]
-> **In one line:** A **Circuit Breaker** is a stateful proxy (`Closed` $\to$ `Open` $\to$ `Half-Open`) that monitors failures and **fails fast in < 1 ms** without calling a broken downstream—preserving caller threads and giving the failing dependency breathing room to recover, whereas **retries** are for brief transient blips.
+> [!sixty]
+> 1. **Fail fast in <1 ms instead of waiting 2 seconds to time out.** When a downstream is dead, an `Open` circuit breaker drops thread concurrency $L = \lambda W$ by orders of magnitude and lets the broken dependency recover.
+> 2. **Three states: `Closed` $\to$ `Open` $\to$ `Half-Open`.** Monitor failures in `Closed`, short-circuit in `Open` for a cooldown window, and admit a capped number of `Half-Open` probes to test recovery.
+> 3. **Retries handle transient blips; circuit breakers handle sustained outages.** Never let a retry loop retry `ErrCircuitOpen`—retries should abort immediately when the breaker opens.
+> 4. **Count slow calls, not just `5xx` errors.** A dependency returning `200 OK` in 1.9 s (just under a 2 s timeout) will exhaust your threads while a naive `5xx`-only breaker stays `Closed`.
+> 5. **Exclude `4xx` errors and cap `Half-Open` probes.** Counting `404`s lets scraper bots trip production, and uncapped `Half-Open` probes cause a thundering herd when the cooldown expires.
 
 > [!TIP]
-> **The Golden Rule:** **Retries** handle *transient* faults ("try again in 100 ms"); **Circuit Breakers** handle *sustained* outages ("stop trying for 30 s and return a fallback"). Never wrap a circuit breaker inside a retry loop in the wrong order—the retry must see the circuit breaker's fast-fail and abort, or the circuit breaker must sit *outside* the retry policy.
+> **Free PDF Notes:** [Download SD-K-006.pdf](/notes/system-design/SD-K-006.pdf)
+
+## Roadmap
+
+Timeouts bound each individual call, and retries handle brief blips—but when a dependency is down for minutes, you need a circuit breaker to stop calling it altogether.
+
+After this lecture you will be able to:
+- Design a `Closed` / `Open` / `Half-Open` circuit breaker with sliding-window thresholds, minimum sample guards, and slow-call detection.
+- Quantify thread-pool relief during an outage using Little's Law ($L = \lambda W$).
+- Compose `Timeout`, `Retry`, and `CircuitBreaker` middleware in the correct order without retrying `ErrCircuitOpen`.
+- Prevent `Half-Open` thundering herds, `Open`/`Closed` flapping, and `4xx`-induced false trips.
+
+> [!key]
+> A Circuit Breaker is a stateful proxy (`Closed` $\to$ `Open` $\to$ `Half-Open`) that detects sustained downstream failures or slowness and short-circuits subsequent calls in under 1 ms with a fallback, protecting caller threads and giving the dependency room to recover.
+
+<!-- play: sd-circuit-breaker -->
 
 ---
 
@@ -56,6 +73,9 @@ stateDiagram-v2
 
 > [!WARNING]
 > **Watch out for the "Slow-Call" blind spot.** If a downstream hangs for 1.9 seconds (just under your 2.0-second timeout) and returns `200 OK`, a naive circuit breaker that only counts `5xx` and timeouts will stay `Closed` while your thread pool saturates! Modern breakers (like Resilience4j) also trip on **slow-call rate** (e.g., $> 50\%$ of calls taking $> 1\text{ s}$).
+
+> [!model]
+> **The Electrical Breaker Box.** Just as a home circuit breaker cuts power to a shorted appliance before the house wiring melts, a software circuit breaker cuts traffic to a failing dependency before your thread pool melts—and only flips back on after a few test probes confirm the fault is gone.
 
 ---
 
@@ -146,10 +166,8 @@ sequenceDiagram
 | **Should circuit breakers be per-pod or distributed (Redis)?** | Almost always **per-pod (in-memory)**. A distributed breaker adds a network hop to every call and creates a Redis SPOF; with $N$ pods, each pod independently trips within seconds at normal traffic. |
 | **What if I have 100 pods and low traffic (e.g., 1 req/min per pod)?** | At very low per-pod QPS, each pod may never hit `min_samples = 20`. Use a time-based window or push health state via a service mesh / control plane. |
 
-**When NOT to use a circuit breaker:**
-1. **Local in-memory operations** or **non-optional core DB calls** where there is *no* meaningful fallback (failing fast just returns `500`—though it still protects thread pools from hanging!).
-2. **Async message consumers** with DLQs/backoff—pausing the consumer or using broker-level backoff is cleaner than throwing away messages.
-3. **Client `4xx` errors:** Never count `400`/`404` as circuit-breaker failures, or a single bad user bot will trip the breaker for everyone!
+> [!pitfall]
+> **Never count `4xx` client errors as circuit-breaker failures.** A single scraper bot hitting nonexistent URLs (`404 Not Found`) will trip your breaker `Open` and trigger fallbacks for every real user while the downstream service is 100% healthy.
 
 ---
 
@@ -623,23 +641,86 @@ If there is no fallback for a primary DB write, an `Open` breaker still returns 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you explain the difference between Retries, Timeouts, and Circuit Breakers in an interview?**  
+> A **Timeout** bounds how long *one* call waits (e.g., 2 s). **Retries** handle *transient* blips by trying again with backoff + jitter. A **Circuit Breaker** tracks failures *across many calls* and stops calling a dead dependency altogether for a cooldown window (failing fast in `< 1 ms` with a fallback) so threads aren't pinned and the dependency can recover.
+
+> [!interview]
+> **500 concurrent requests arrive the exact millisecond an `Open` circuit breaker's cooldown expires. What goes wrong and how do you prevent it?**  
+> Without concurrency control, all 500 requests enter `Half-Open` simultaneously and slam the recovering dependency (**thundering herd**). Guard `Half-Open` with an atomic in-flight counter or semaphore (`halfOpenInFlight <= maxProbes`, e.g. 3–5) so all other callers continue to fast-fail until the probes succeed.
+
+> [!interview]
+> **Should circuit breaker state live in-memory per pod or in a shared Redis cluster?**  
+> **In-memory per pod** is almost always preferred. Putting Redis in the critical path of every RPC adds network latency and introduces a Redis SPOF; under normal traffic, every pod's local breaker trips independently within seconds.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Circuit Breaker Pattern Quiz](/practice/quizzes/sre-circuit-breaker/).
+
+<details>
+<summary><strong>1. What are the three states of a Circuit Breaker?</strong></summary>
+
+`Closed` (normal traffic, monitoring failures), `Open` (tripped, fast-failing locally in `< 1 ms`), and `Half-Open` (allowing a capped number of recovery probes after cooldown).
+</details>
+
+<details>
+<summary><strong>2. At 1,000 req/s, how does an `Open` circuit breaker (0.5 ms fast-fail) compare to a 2.0 s timeout in Little's Law thread usage?</strong></summary>
+
+$L$ drops from $1{,}000 \times 2.0 = 2{,}000$ pinned threads down to $1{,}000 \times 0.0005 = 0.5$ threads—a **4,000x** reduction in concurrency pressure.
+</details>
+
+<details>
+<summary><strong>3. Why must a Circuit Breaker enforce a `min_requests` threshold (e.g., 20 calls) before tripping?</strong></summary>
+
+Without a minimum sample size, a single random failure at low traffic (1/1 = 100% error rate) would trip the breaker unnecessarily.
+</details>
+
+<details>
+<summary><strong>4. What happens if your Retry loop catches `ErrCircuitOpen` and retries it 3 times?</strong></summary>
+
+It wastes CPU and latency banging against an `Open` breaker. Retries must abort immediately when `ErrCircuitOpen` is returned (or the breaker must sit outside the retry loop).
+</details>
+
+<details>
+<summary><strong>5. Why should a Circuit Breaker also trip on slow-call rate (e.g., >50% of calls taking >1 s)?</strong></summary>
+
+A brownout where calls return `200 OK` in 1.9 s (just under a 2.0 s timeout) will exhaust your thread pool while a `5xx`-only breaker stays `Closed`.
+</details>
+
+<details>
+<summary><strong>6. How do you stop a Circuit Breaker from rapidly flapping between `Open` and `Closed`?</strong></summary>
+
+Increase the `Open` cooldown duration and require multiple consecutive successful probes in `Half-Open` (e.g., 3–5 probes) instead of closing on a single lucky request.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                       CIRCUIT BREAKER PATTERN — MASTER CHEAT SHEET                                      |
-+---------------------------------------------------------------------------------------------------------+
-| 1. STATES: CLOSED (monitor) -> OPEN (fast fail < 1ms) -> HALF-OPEN (k probes) -> CLOSED or OPEN.        |
-+---------------------------------------------------------------------------------------------------------+
-| 2. VS RETRIES: Retries = transient blips (adds latency/load). Breaker = sustained outage (0x load).     |
-+---------------------------------------------------------------------------------------------------------+
-| 3. TRIPPING RULES: min_samples >= 20 · count 5xx/timeouts/slow-calls · NEVER count 4xx user errors!     |
-+---------------------------------------------------------------------------------------------------------+
-| 4. HALF-OPEN GUARD: Cap concurrent probes atomically (e.g. 3-5) to prevent recovery thundering herd.    |
-+---------------------------------------------------------------------------------------------------------+
-| 5. COMPOSITION: Never retry ErrCircuitOpen. Pair with timeouts (inner) and bulkheads (Lesson 07).       |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Circuit Breaker Pattern — Master Cheat Sheet
+> ### 1. State Machine
+> - **Closed:** Normal traffic; trips `Open` when `samples >= min_requests` AND `(errors + slow_calls) / samples >= threshold`.
+> - **Open:** Fast-fails in `< 1 ms` with fallback (drops thread usage $L = \lambda W$ by 1,000x+).
+> - **Half-Open:** After cooldown (15–60 s), admits `3–5` capped probes; all succeed $\to$ `Closed`, any fails $\to$ `Open`.
+>
+> ### 2. Retries vs. Circuit Breakers
+> - **Retries:** Transient faults (adds latency + load).
+> - **Circuit Breaker:** Sustained outages (cuts latency to `< 1 ms`, drops downstream load to `~0x`).
+> - **Composition:** Never retry `ErrCircuitOpen`!
+>
+> ### 3. Common Traps
+> - Never count `4xx` user errors (prevents scraper bots from tripping production).
+> - Always enable **slow-call rate** detection alongside `5xx`/timeouts.
+> - Use **per-pod in-memory** breakers (one per downstream), not a shared Redis SPOF.
+>
+> ### 4. Production Checklist
+> - [ ] Cap `Half-Open` concurrent probes atomically (`maxProbes = 3–5`)
+> - [ ] Pair every breaker with a tested fallback (stale cache, default, or graceful omit)
+> - [ ] Alert on `Open` breaker duration so engineers fix the underlying dependency
 
 ---
 
@@ -654,7 +735,7 @@ If there is no fallback for a primary DB write, an `Open` breaker still returns 
 
 ## Free PDF Notes
 
-[SD-K-006.pdf](https://backendroadmap.com/notes/system-design/SD-K-006.pdf)
+[SD-K-006.pdf](/notes/system-design/SD-K-006.pdf)
 
 ---
 

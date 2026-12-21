@@ -1,0 +1,213 @@
+{
+  "title": "Strangler Fig Pattern: Migrate a Monolith with Zero Downtime",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/12-architecture-patterns/11-strangler-fig-pattern/README.md",
+  "description": "Incremental monolith migration using L7 interception proxies, dark-launch shadow traffic, sticky canary routing, loop-free CDC sync, and safe decommissioning.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the core mechanism of the Strangler Fig pattern?",
+      "options": [
+        { "id": "a", "text": "Placing an L7 interception proxy in front of the monolith and migrating one bounded context at a time" },
+        { "id": "b", "text": "Freezing all feature development for 18 months to rebuild the entire system from scratch" },
+        { "id": "c", "text": "Allowing all new microservices to read and write directly to the monolith's database tables" },
+        { "id": "d", "text": "Replacing HTTP endpoints with direct JDBC stored-procedure calls" }
+      ],
+      "answer": ["a"],
+      "explanation": "Strangler Fig routes traffic incrementally through an interception proxy, moving one slice at a time while keeping the legacy system running for un-migrated paths."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which three planes make up a production Strangler Fig migration?",
+      "options": [
+        { "id": "a", "text": "Edge Routing Plane, Parity & Verification Plane, and Data Synchronization Plane" },
+        { "id": "b", "text": "DNS Plane, Bare-Metal Provisioning Plane, and UI Styling Plane" },
+        { "id": "c", "text": "Unit Test Plane, Compiler Plane, and Package Registry Plane" },
+        { "id": "d", "text": "Shared Database Plane, Sticky Session Plane, and Cron Plane" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Strangler Fig migration requires L7 traffic routing, async shadow verification, and CDC/ACL data synchronization."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which domain is the best candidate for the first Strangler Fig slice?",
+      "options": [
+        { "id": "a", "text": "A leaf domain with minimal inbound dependencies and high business change velocity (e.g., Search or Notifications)" },
+        { "id": "b", "text": "The most tightly coupled core ledger or authentication module" },
+        { "id": "c", "text": "A batch job that runs once a year and is scheduled for retirement" },
+        { "id": "d", "text": "Shared database triggers used by every table in the monolith" }
+      ],
+      "answer": ["a"],
+      "explanation": "Starting with a leaf domain lets you battle-test routing, observability, and CDC pipelines with minimal blast radius."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "If a monolith has N = 12 slices and each slice has p = 0.08 probability of a cutover bug, what is the probability of at least one outage in a big-bang rewrite?",
+      "options": [
+        { "id": "a", "text": "63.2% (1 - 0.92^12)" },
+        { "id": "b", "text": "8.0%" },
+        { "id": "c", "text": "0.96%" },
+        { "id": "d", "text": "96.0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Independent defect probabilities compound in a big-bang launch: 1 - (1 - 0.08)^12 = 63.2%."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "During Dark Launch, you should immediately shadow live POST /payments requests to the new service using production payment gateway credentials.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Shadowing unmocked mutations would double-charge customers. Shadow idempotent GETs first, or route shadow POSTs with X-Shadow-Mode: true to sandboxed adapters and an isolated shadow DB."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "During a 10% canary rollout, users create an order and immediately get a 404 on GET /orders/{id}. What is the root cause?",
+      "options": [
+        { "id": "a", "text": "Non-sticky routing combined with 20-150 ms CDC replication lag between New DB and Legacy DB" },
+        { "id": "b", "text": "Envoy L7 proxy overhead exceeding 500 ms per request" },
+        { "id": "c", "text": "The legacy endpoint already returning 410 Gone" },
+        { "id": "d", "text": "Using an Anti-Corruption Layer to translate status codes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without sticky routing on user_id, a user's write hits the new service while their immediate read hits the monolith before CDC replicates the row."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you fix read-your-own-writes 404s during a partial canary rollout?",
+      "options": [
+        { "id": "a", "text": "Use sticky routing (consistent hashing on user_id or tenant_id) so a user stays on one backend version" },
+        { "id": "b", "text": "Disable all HTTP caching headers" },
+        { "id": "c", "text": "Point both services to the exact same legacy database tables" },
+        { "id": "d", "text": "Increase the canary percentage from 10% to 50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consistent hashing on user_id ensures both the write and subsequent read for that user hit the same backend."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens if you run bidirectional CDC between Legacy DB and New DB without filtering?",
+      "options": [
+        { "id": "a", "text": "An infinite write loop that saturates database IOPS within seconds" },
+        { "id": "b", "text": "CDC replication lag drops to 0 ms" },
+        { "id": "c", "text": "The interception proxy automatically disables canary weights" },
+        { "id": "d", "text": "Schemas automatically merge into a single table" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each DB's WAL emits the replicated write back to the other DB endlessly unless filtered by origin_system or a dedicated cdc_sync_user role."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which mechanism prevents infinite WAL loops in bidirectional Debezium CDC?",
+      "options": [
+        { "id": "a", "text": "Tagging rows with origin_system or filtering out events from a dedicated cdc_sync_user DB role" },
+        { "id": "b", "text": "Increasing Kafka partition count to 64" },
+        { "id": "c", "text": "Returning HTTP 410 Gone from the proxy" },
+        { "id": "d", "text": "Disabling TLS termination at Envoy" }
+      ],
+      "answer": ["a"],
+      "explanation": "Debezium Single Message Transforms (SMTs) drop WAL events authored by cdc_sync_user or matching the local origin_system."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is 'ping-pong latency amplification' in a Strangler Fig migration?",
+      "options": [
+        { "id": "a", "text": "The new service calling back into the monolith, which calls another new service, multiplying network hops and failure probability" },
+        { "id": "b", "text": "Bouncing a user between two Envoy proxy zones" },
+        { "id": "c", "text": "Running shadow traffic at 200% of production QPS" },
+        { "id": "d", "text": "Rotating JWT signing keys every 60 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-boundary synchronous callbacks add network latency and compound availability loss (0.999^k); eliminate them with local CDC read projections."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should you NOT let the newly extracted service query the monolith's database tables directly?",
+      "options": [
+        { "id": "a", "text": "It creates a distributed monolith with shared schema coupling and lock/connection-pool contention" },
+        { "id": "b", "text": "SQL queries cannot run over TCP" },
+        { "id": "c", "text": "Envoy cannot route HTTP traffic if two services share a DB" },
+        { "id": "d", "text": "It prevents you from using JWT authentication" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharing tables defeats independent deployability and couples both services to every schema migration and lock spike."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the typical Debezium Postgres CDC replication lag in healthy production pipelines?",
+      "options": [
+        { "id": "a", "text": "20 to 150 ms" },
+        { "id": "b", "text": "0.01 ms" },
+        { "id": "c", "text": "5 to 10 minutes" },
+        { "id": "d", "text": "24 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "WAL-based CDC typically runs in 20-150 ms, which is fast for async sync but still requires sticky routing for immediate read-after-write."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How should authentication and sessions be handled when half the endpoints are on Rails and half are on Go?",
+      "options": [
+        { "id": "a", "text": "Validate sessions/JWTs at the interception proxy (e.g., ext_authz) and forward verified identity headers downstream" },
+        { "id": "b", "text": "Require users to log in separately for Rails and Go endpoints" },
+        { "id": "c", "text": "Copy the Rails Marshal session secret into every Go handler" },
+        { "id": "d", "text": "Disable authentication until all endpoints are migrated" }
+      ],
+      "answer": ["a"],
+      "explanation": "Centralizing auth at the proxy (via JWT or ext_authz) lets both legacy and new services trust verified X-User-ID/X-Roles headers."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Before permanently deleting a legacy endpoint after 100% cutover, what should you do?",
+      "options": [
+        { "id": "a", "text": "Monitor 0 RPS for 14-30 days (covering a billing cycle), then return 410 Gone for 7 days to catch hidden callers" },
+        { "id": "b", "text": "Drop the legacy database tables immediately at minute 1 of 100% cutover" },
+        { "id": "c", "text": "Keep the legacy endpoint running live forever as a backup" },
+        { "id": "d", "text": "Redirect all legacy traffic to 301 Found on the homepage" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 14-30 day drain period plus a 410 Gone phase catches forgotten cron jobs or old mobile clients before archiving and deleting."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "If a monolith is under 20,000 lines of code or clients connect directly to its database over JDBC with no HTTP/RPC boundary, Strangler Fig at an L7 proxy cannot be applied directly.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Small codebases may be cheaper to rewrite cleanly, and direct JDBC/stored-procedure callers bypass L7 proxies unless first wrapped via Branch by Abstraction or an API gateway."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A monolith has 400 Oracle stored procedures called directly by clients. What is the prerequisite step before Strangler Fig can intercept them?",
+      "options": [
+        { "id": "a", "text": "Apply Branch by Abstraction or wrap the calls behind an internal API gateway so they cross an interceptable boundary" },
+        { "id": "b", "text": "Enable Envoy HTTP shadow mirroring on port 1521" },
+        { "id": "c", "text": "Set Debezium CDC lag threshold to 0 ms" },
+        { "id": "d", "text": "Convert Oracle tables to CSV files" }
+      ],
+      "answer": ["a"],
+      "explanation": "An L7 proxy cannot intercept raw SQL stored-procedure calls; you must first introduce an abstraction or API boundary."
+    }
+  ]
+}

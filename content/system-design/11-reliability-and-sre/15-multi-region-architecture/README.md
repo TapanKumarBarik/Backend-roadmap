@@ -1,12 +1,37 @@
 # Multi-Region Architecture: Active-Active, Home Regions & Write Conflicts
 
-> **Prerequisites:** [Lesson 14: Backups & Restore Testing](../14-backups-restore-testing/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Staff/senior backend engineers and system design candidates asked to scale an application globally for low latency or survive an entire cloud region outage.  
-> **Free PDF Notes:** [Download SD-K-015.pdf](https://backendroadmap.com/notes/system-design/SD-K-015.pdf)
+<!-- hero: hld -->
+**Track 11: Reliability & SRE · Lesson 15 of 18** · Prerequisites: [Lesson 14: Backups & Restore Testing](../14-backups-restore-testing/README.md)
 
-> [!NOTE]
-> **In one line:** **Multi-region architecture** distributes your compute and data across geographically separated cloud regions to reduce user latency and survive regional outages—forcing a fundamental trade-off between **cross-region write latency** (consensus) and **write conflicts** (asynchronous multi-writer).
+> [!sixty]
+> 1. **Compute without local data makes latency worse.** Deploying app servers in Europe while leaving the database in Virginia turns chatty N+1 queries into 1,000 ms cross-ocean waterfalls—data and compute must be co-located.
+> 2. **Prefer Read-Local / Write-Home over unconstrained Multi-Writer.** Home-Region Pinning serves reads locally in 5–15 ms and routes writes to one authoritative region per tenant, eliminating write conflicts and meeting GDPR residency.
+> 3. **Never use NTP Last-Write-Wins (LWW) for money or inventory.** Physical clock skew (10–100 ms) lets older writes overwrite newer ones; use Hybrid Logical Clocks (HLC), CRDTs, or global consensus (Spanner/CockroachDB).
+> 4. **Keep 2-region Active-Active utilization at $\le 45\%$.** If both regions run at 70% CPU, losing one shifts 140% load onto the survivor and triggers a cascading collapse.
+> 5. **Isolate global control planes and deployments.** A simultaneous config push to all regions bypasses multi-region isolation and causes a 100% global outage—stage rollouts one region at a time.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-K-015.pdf](/notes/system-design/SD-K-015.pdf)
+
+## Roadmap
+
+Scaling across continents solves two hard problems—speed-of-light user latency and regional outage survival—while introducing a third: distributed write consistency. This lesson breaks down fiber RTT physics, Home-Region Pinning vs. Multi-Writer Active-Active, Hybrid Logical Clocks, and regional capacity headroom.
+
+After this lecture you will be able to:
+- Calculate minimum cross-region round-trip latency from fiber physics ($c_{\text{fiber}} \approx 200\text{ km/ms}$).
+- Compare Active-Passive, Read-Local/Write-Home, Multi-Writer Async (LWW/CRDTs), and Global Consensus (Spanner).
+- Prevent Read-Your-Own-Writes anomalies across async replicas using session stickiness or `write_lsn` tokens.
+- Resolve distributed causal ordering without atomic clocks using Hybrid Logical Clocks (HLC).
+- Enforce the $(N-1)/N$ regional utilization cap and staged regional rollouts so evacuations don't cascade.
+
+> [!key]
+> **Multi-region architecture** distributes compute and data across geographically separated regions to cut latency and survive regional outages—forcing a trade-off between **cross-region write latency** (synchronous consensus) and **write conflicts** (async multi-writer), which **Home-Region Pinning** avoids for most apps.
+
+> [!model]
+> Think of **Home-Region Pinning** like international banking branches: any branch worldwide can read your cached profile locally, but deposits and withdrawals route to your home branch ledger so two branches never simultaneously spend the same balance.
+
+> [!pitfall]
+> **Running 2-region Active-Active at 70% CPU to save money.** Everything looks green until one region goes down—at which point the surviving region immediately hits 140% load and crashes too, turning a single-region outage into a global outage.
 
 > [!TIP]
 > **The Golden Rule:** Avoid **unconstrained multi-writer Active-Active** unless your data model is naturally conflict-free (CRDTs) or you can afford global consensus latency. For 90% of global apps, **Active-Active compute with Home-Region write pinning** (read-local, write-home) delivers low read latency without write conflicts.
@@ -548,25 +573,82 @@ Use strict **Home-Region Pinning** where EU tenants' databases, backups, logs, a
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How would you design a global collaborative document editor vs. a global banking ledger across regions?**  
+> For the document editor, use **Multi-Writer Active-Active** with **CRDTs or Operational Transformation (OT)** so US and EU users edit locally in ~10 ms and merge deterministically. For the banking ledger, use **Home-Region Pinning** (or global consensus like Spanner for cross-region transfers) because LWW/CRDTs cannot safely enforce non-negative balance invariants under concurrent withdrawals.
+
+> [!interview]
+> **A user updates their profile in London, refreshes, and sees their old profile. Why did this happen and how do you fix it?**  
+> The write routed to their home region (`us-east`), while the refresh read from an asynchronous local replica (`eu-west`) before the ~90 ms replication arrived. Fix it with a short-lived **session stickiness cookie** (route reads to the write region for 5 seconds) or a monotonic **`write_lsn` token** so the replica waits or proxies until caught up.
+
+> [!interview]
+> **How can a 3-region Active-Active system still suffer a 100% global outage?**  
+> Shared global control planes and correlated changes: simultaneous CI/CD config pushes across all regions, a shared global DNS/IAM outage, or a "poison pill" request that crashes every region it fails over to. Prevent this with per-region config planes, mandatory regional bake windows, and static stability.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Multi-Region Architecture Quiz](/practice/quizzes/sre-multi-region-architecture/).
+
+<details>
+<summary><strong>1. Why does deploying app servers in Europe while leaving the database in US-East often make latency worse?</strong></summary>
+
+Every sequential SQL query or RPC must cross the Atlantic (~85 ms RTT each). A page making 10 sequential queries spends ~850 ms on WAN round-trips alone.
+</details>
+
+<details>
+<summary><strong>2. What is the maximum normal CPU utilization allowed in a 2-region Active-Active architecture?</strong></summary>
+
+$\le 45\text{–}50\%$ per region ($1 - 1/N$ for $N=2$), so that if one region fails, the surviving region can absorb 100% of global traffic without collapsing at 140% load.
+</details>
+
+<details>
+<summary><strong>3. Why does Last-Write-Wins (LWW) using wall-clock NTP timestamps silently lose data?</strong></summary>
+
+NTP clock skew across regions (10–100 ms+) means a write from a region whose clock is ahead can overwrite a causally *later* write from another region.
+</details>
+
+<details>
+<summary><strong>4. How does a Hybrid Logical Clock (HLC) solve cross-region ordering without atomic clocks?</strong></summary>
+
+An HLC pairs physical time ($pt$) with a logical counter ($l$) and node tie-breaker; on receiving a remote message with a higher timestamp, the receiver advances its HLC past the sender's, preserving causal order.
+</details>
+
+<details>
+<summary><strong>5. How do you satisfy GDPR ("EU user data must stay in EU") in a global system?</strong></summary>
+
+Use strict **Home-Region Pinning** so EU tenants' databases, backups, logs, and PII caches live exclusively in `eu-*` regions, while only non-PII routing metadata (`tenant_id -> eu-west-1`) is replicated globally.
+</details>
+
+<details>
+<summary><strong>6. In PACELC terms, how do DynamoDB Global Tables and Google Spanner differ?</strong></summary>
+
+DynamoDB Global Tables is **PA/EL** (favors Availability under partition and low Latency otherwise via async LWW replication), whereas Spanner is **PC/EC** (favors Consistency via Paxos + TrueTime, paying cross-region write latency).
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                       MULTI-REGION ARCHITECTURE — MASTER CHEAT SHEET                                    |
-+---------------------------------------------------------------------------------------------------------+
-| 1. PHYSICS: Speed of light in fiber ~200 km/ms -> US<->EU RTT ~85 ms. Never run chatty RPCs over WAN.   |
-+---------------------------------------------------------------------------------------------------------+
-| 2. PATTERNS: Active-Passive (DR) · Read-Local/Write-Home (90% of apps) · Multi-Writer (CRDT/LWW) · Paxos|
-+---------------------------------------------------------------------------------------------------------+
-| 3. HEADROOM: In N-region Active-Active, max normal utilization <= (N-1)/N (<= 45% for 2 regions).       |
-+---------------------------------------------------------------------------------------------------------+
-| 4. CONFLICTS: LWW with NTP loses data (use HLC/CRDTs). Never use LWW for money or inventory!            |
-+---------------------------------------------------------------------------------------------------------+
-| 5. CONSISTENCY: Fix Read-Your-Own-Writes with write-region stickiness (5s) or LSN tokens.               |
-+---------------------------------------------------------------------------------------------------------+
-| 6. BLAST RADIUS: Staged regional rollouts (never deploy globally at once) + static edge fallbacks.      |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Multi-Region Architecture — Master Cheat Sheet
+> ### 1. Physics & Topology
+> - **Fiber Speed:** $c_{\text{fiber}} \approx 200\text{ km/ms} \implies$ US $\leftrightarrow$ EU RTT $\approx 75\text{–}95\text{ ms}$.
+> - **Patterns:** Active-Passive (DR) · **Read-Local / Write-Home** (90% of apps) · Multi-Writer (CRDT/HLC) · Global Consensus (Spanner).
+>
+> ### 2. Capacity, Consistency & Conflicts
+> - **Headroom Rule:** Max normal utilization $\le (N - 1)/N$ ($\le 45\%$ for 2-region Active-Active).
+> - **Conflicts:** Never use NTP LWW for money/inventory; use Home-Region Pinning, HLC, CRDTs, or consensus.
+> - **Read-Your-Own-Writes:** 5s write-region session stickiness or monotonic `write_lsn` token.
+>
+> ### 3. Multi-Region Hardening Checklist
+> - [ ] Co-locate read replicas with compute; pin writes to `home_region`
+> - [ ] Cap 2-region Active-Active normal load at $\le 45\%$ and test full regional evacuation
+> - [ ] Replace raw `Date.now()` LWW with Hybrid Logical Clocks (HLC) or version vectors
+> - [ ] Isolate per-region config planes and stage rollouts 1 region at a time with bake windows
+> - [ ] Replicate only non-PII routing metadata globally to preserve GDPR data residency
 
 ---
 
@@ -581,7 +663,7 @@ Use strict **Home-Region Pinning** where EU tenants' databases, backups, logs, a
 
 ## Free PDF Notes
 
-[SD-K-015.pdf](https://backendroadmap.com/notes/system-design/SD-K-015.pdf)
+[SD-K-015.pdf](/notes/system-design/SD-K-015.pdf)
 
 ---
 

@@ -1,15 +1,30 @@
 # Graceful Degradation & Fallbacks: What If the Cache Cluster Dies?
 
-> **Prerequisites:** [Lesson 07: Bulkhead Pattern](../07-bulkhead-pattern/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and SRE engineers designing resilient user experiences, and candidates asked "what happens to your system when Redis, the recommendation engine, or a third-party API goes completely dark?"  
-> **Free PDF Notes:** [Download SD-K-008.pdf](https://backendroadmap.com/notes/system-design/SD-K-008.pdf)
+<!-- hero: hld -->
+**Track 11: Reliability & SRE · Lesson 8 of 18** · Prerequisites: [Lesson 07: Bulkhead Pattern](../07-bulkhead-pattern/README.md)
 
-> [!NOTE]
-> **In one line:** **Graceful degradation** keeps core functionality alive at reduced fidelity when dependencies fail or load spikes, while **fallbacks** provide a safe, bounded alternative response (stale cache, static defaults, or simplified logic) instead of a hard HTTP 500.
+> [!sixty]
+> 1. **Degrade fidelity to preserve core availability.** When non-critical services (ML recommendations, reviews) fail, drop them or serve static defaults so core checkout stays at 99.99%.
+> 2. **Never fall back straight from a dead cache to an unthrottled DB.** With a 99% cache hit rate, a Redis outage amplifies database load by $M_{\text{amp}} = \frac{1}{1 - h} = 100\times$, crashing Postgres within seconds.
+> 3. **Climb the 4-step fallback ladder.** Serve `L1 Fresh` $\to$ `L2 Redis` $\to$ `L1 Stale-if-Error` $\to$ `Token-Bucketed DB + singleflight` $\to$ `Static Default`.
+> 4. **Know what fails open vs. fails closed.** Recommendations, avatars, and non-critical flags can fail-open; authentication, RBAC, and payment authorization must always fail-closed.
+> 5. **Emit `X-Degraded: true` and test fallbacks in GameDays.** An untested fallback rots in production, and silent degradation hides outages from on-call alerts.
 
 > [!TIP]
-> **The Golden Rule:** Never let a non-critical dependency's failure fail a critical user journey—and never implement a fallback that hits the primary database with uncached peak traffic, or your fallback will become the outage.
+> **Free PDF Notes:** [Download SD-K-008.pdf](/notes/system-design/SD-K-008.pdf)
+
+## Roadmap
+
+In a distributed architecture, partial failures are constant—graceful degradation turns potential SEV-1 outages into minor, bounded UX compromises.
+
+After this lecture you will be able to:
+- Quantify cache-failure load amplification ($M_{\text{amp}} = \frac{1}{1 - h}$) and availability gains from decoupling optional dependencies.
+- Build a multi-tier fallback ladder using per-pod **L1 `stale-if-error`**, **`singleflight`**, and **token-bucketed DB protection**.
+- Classify endpoints into **fail-open** vs. **fail-closed** and **Tier-0/1/2** load-shedding priorities.
+- Avoid production fallback traps: cache poisoning with degraded payloads, network-dependent fallbacks, and untested fallback code.
+
+> [!key]
+> Graceful degradation preserves core Tier-0 user journeys at reduced richness when dependencies fail or load spikes, using local, dependency-free fallbacks (L1 stale cache, static defaults) and rate-limited DB protection instead of unthrottled cache-miss stampedes.
 
 ---
 
@@ -75,6 +90,9 @@ Notice the **fallback ladder**:
 
 > [!WARNING]
 > **The #1 Fallback Trap: The "Cache-Miss Stampede" Fallback.** Never treat the primary database as an unthrottled fallback for a dead cache cluster. If Redis absorbs 99% of reads, a Redis outage sends $100\times$ traffic to Postgres, taking down both reads *and* writes. Always gate DB fallbacks with a **concurrency limiter / token bucket** and serve **stale L1/CDN data** first.
+
+> [!model]
+> **Emergency Lighting vs. Rewiring the Grid.** When the main power grid fails, a hospital switches to local battery emergency lights (L1 `stale-if-error` + static defaults) for non-essential hallways while reserving generator capacity (token-bucketed DB) strictly for the operating room (Tier-0 checkout).
 
 ---
 
@@ -171,7 +189,8 @@ sequenceDiagram
 | **Why keep expired entries in L1 memory?** | Memory is cheap; keeping expired entries for an extra `stale_ttl` (e.g., 1 hour) lets you serve `stale-if-error` when Redis or the DB is unreachable. |
 | **How does `singleflight` help during degradation?** | If 500 concurrent requests miss L1 for the same hot key, `singleflight` sends only **1** query to the DB and shares the result across all 500 callers. |
 | **What should a client do on `X-Degraded: true`?** | UI clients can hide optional badges ("Reviews temporarily unavailable") and avoid caching the degraded payload permanently. |
-| **When NOT to use graceful degradation?** | Never degrade financial ledger writes, authentication checks, or idempotency validations—fail closed and return an explicit, retryable error. |
+> [!pitfall]
+> **Never cache a degraded fallback payload with a normal fresh TTL.** If your fallback returns an empty recommendations list or a basic product skeleton, mark it `X-Degraded: true` and bypass L2/CDN caching—otherwise users see broken responses long after the outage ends.
 
 ---
 
@@ -624,27 +643,83 @@ Run **GameDays / fault injection** during low-traffic windows using a canary pod
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Your Redis cluster (99% cache hit rate) dies during peak traffic. Why is falling straight back to Postgres fatal, and how do you design the fallback instead?**  
+> At a 99% hit rate, Redis absorbs 99% of reads—so a Redis outage amplifies database load by $\frac{1}{1 - 0.99} = 100\times$, crashing Postgres in seconds. Instead, use a 4-step ladder: (1) per-pod **L1 `stale-if-error`** cache, (2) **`singleflight`** miss coalescing, (3) a **token-bucketed DB cap** (e.g., $\le 70\%$ of DB max QPS), and (4) a **static skeleton fallback** for excess cold misses.
+
+> [!interview]
+> **How do you decide whether a failing dependency should fail-open or fail-closed?**  
+> **Fail-open** when the feature is non-critical or has a safe local approximation (ML recommendations, reviews, avatars, non-billing feature flags, or falling back to a local per-pod rate limiter). **Fail-closed** whenever correctness, security, or money is at stake (authentication/RBAC, payment authorization, inventory deduction).
+
+> [!interview]
+> **If a service degrades gracefully and still returns HTTP 200, how do you prevent the outage from going unnoticed?**  
+> Emit explicit degradation metrics (`fallback_invocations_total`, `degraded_response_ratio`), attach an `X-Degraded: true` header for tracing and cache-bypass, and alert on degradation SLOs (e.g., page if $> 2\%$ of responses are degraded for $> 5\text{ minutes}$).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Graceful Degradation & Fallbacks Quiz](/practice/quizzes/sre-graceful-degradation/).
+
+<details>
+<summary><strong>1. If Redis serves 99% of reads ($h = 0.99$), by what factor does DB read load jump when Redis dies without protection?</strong></summary>
+
+$M_{\text{amp}} = \frac{1}{1 - 0.99} = 100\times$ normal database read load.
+</details>
+
+<details>
+<summary><strong>2. What is the difference between `stale-while-revalidate` and `stale-if-error`?</strong></summary>
+
+`stale-while-revalidate` optimizes normal latency by serving expired cache while refreshing asynchronously in the background; `stale-if-error` is a resilience directive that serves expired content only when the origin fails (`5xx` or timeout).
+</details>
+
+<details>
+<summary><strong>3. Which endpoints must ALWAYS fail-closed rather than fail-open?</strong></summary>
+
+Authentication/authorization (RBAC), payment authorization/ledger writes, and inventory deduction—never pretend a security check or payment succeeded.
+</details>
+
+<details>
+<summary><strong>4. Why should a fallback function be $O(1)$ and completely free of external network calls?</strong></summary>
+
+During a partial outage or network partition, calling another remote service risks cascading latency or a second failure. Fallbacks must use local memory, static constants, or precomputed defaults.
+</details>
+
+<details>
+<summary><strong>5. How does `singleflight` protect Postgres during a cache outage or recovery?</strong></summary>
+
+If 500 concurrent requests miss L1 for the same hot key at the exact same millisecond, `singleflight` sends only **1** query to Postgres and shares the result across all 500 callers.
+</details>
+
+<details>
+<summary><strong>6. Why do fallbacks frequently fail in real production incidents?</strong></summary>
+
+Because they are rarely exercised in normal traffic (code rot, NPEs), they amplify DB load, or they poison caches by storing degraded payloads under normal TTLs.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    GRACEFUL DEGRADATION & FALLBACKS — MASTER CHEAT SHEET                                |
-+---------------------------------------------------------------------------------------------------------+
-| 1. GOAL: Keep Tier-0 (core) journeys alive at reduced fidelity when dependencies fail or load spikes.   |
-+---------------------------------------------------------------------------------------------------------+
-| 2. CACHE FAILURE MATH: Load amplification M_amp = 1 / (1 - hit_rate).                                   |
-|    At 99% hit rate, dead Redis = 100x DB load -> NEVER fall back straight to an unthrottled DB!         |
-+---------------------------------------------------------------------------------------------------------+
-| 3. FALLBACK LADDER: L1 Fresh -> L2 Redis -> L1 Stale-if-Error -> Token-Bucketed DB -> Static Default.   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. FAIL-OPEN vs FAIL-CLOSED:                                                                            |
-|    - Fail-open: Recs, reviews, avatars, non-critical flags.                                             |
-|    - Fail-closed: Auth/RBAC, payments, inventory deduction.                                             |
-+---------------------------------------------------------------------------------------------------------+
-| 5. GOLDEN RULES: Fallbacks must be O(1) & network-free; never cache degraded data as fresh;             |
-|    emit X-Degraded + metrics; test fallbacks in Chaos GameDays.                                         |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Graceful Degradation & Fallbacks — Master Cheat Sheet
+> ### 1. Cache-Failure Amplification
+> - $M_{\text{amp}} = \frac{1}{1 - h}$ — at $99\%$ hit rate, a dead Redis cluster sends **$100\times$ load** to Postgres.
+> - Never fall back straight to an unthrottled database!
+>
+> ### 2. The 4-Step Fallback Ladder
+> `L1 Fresh` $\to$ `L2 Redis` $\to$ `L1 Stale-if-Error` $\to$ `Token-Bucketed DB + singleflight` $\to$ `Static Default`
+>
+> ### 3. Fail-Open vs. Fail-Closed
+> - **Fail-Open:** Recommendations, reviews, avatars, non-critical feature flags.
+> - **Fail-Closed:** Auth/RBAC, payment authorization, inventory deduction.
+>
+> ### 4. Production Checklist
+> - [ ] Keep fallbacks $O(1)$, local, and free of external network calls
+> - [ ] Emit `X-Degraded: true` + `degraded_response_ratio` metrics (never cache degraded data as fresh)
+> - [ ] Expose dynamic feature-flag kill switches for expensive Tier-2 subsystems
+> - [ ] Test every fallback path regularly in staging Chaos / GameDay drills
 
 ---
 
@@ -659,7 +734,7 @@ Run **GameDays / fault injection** during low-traffic windows using a canary pod
 
 ## Free PDF Notes
 
-[SD-K-008.pdf](https://backendroadmap.com/notes/system-design/SD-K-008.pdf)
+[SD-K-008.pdf](/notes/system-design/SD-K-008.pdf)
 
 ---
 

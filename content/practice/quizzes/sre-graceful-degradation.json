@@ -1,0 +1,213 @@
+{
+  "title": "Graceful Degradation & Fallbacks",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/11-reliability-and-sre/08-graceful-degradation-fallbacks/README.md",
+  "description": "Cache-failure load amplification, L1 stale-if-error ladders, singleflight, token-bucketed DB fallbacks, fail-open vs fail-closed, and Chaos GameDays.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the relationship between graceful degradation and a fallback?",
+      "options": [
+        { "id": "a", "text": "Graceful degradation is keeping core functionality alive at reduced fidelity; a fallback is the specific alternative path used when a dependency fails" },
+        { "id": "b", "text": "Graceful degradation only applies to databases; fallbacks only apply to DNS" },
+        { "id": "c", "text": "A fallback always returns HTTP 500" },
+        { "id": "d", "text": "They are unrelated concepts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fallbacks (stale cache, static defaults) are the concrete mechanisms that enable system-wide graceful degradation."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A Redis cluster normally serves 99% of reads (h = 0.99). If Redis dies and misses fall straight through to Postgres, by what factor does DB read load jump?",
+      "options": [
+        { "id": "a", "text": "100x (1 / (1 - 0.99))" },
+        { "id": "b", "text": "2x" },
+        { "id": "c", "text": "10x" },
+        { "id": "d", "text": "99x" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cache-failure amplification M_amp = 1 / (1 - h). At 99% hit rate, DB traffic jumps 100x—crashing an unthrottled database."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the correct fallback ladder order when L2 Redis times out?",
+      "options": [
+        { "id": "a", "text": "L1 Stale-if-Error -> Token-Bucketed DB (+ singleflight) -> Static Default" },
+        { "id": "b", "text": "Unbounded DB -> L1 Stale-if-Error -> HTTP 500" },
+        { "id": "c", "text": "Retry Redis 20 times -> Unbounded DB" },
+        { "id": "d", "text": "Restart all app pods -> Query DB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Serving stale L1 absorbs most traffic at 0 DB cost, a token bucket protects Postgres, and static defaults handle excess cold misses."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which subsystem should ALWAYS fail-closed when unreachable?",
+      "options": [
+        { "id": "a", "text": "Authentication / RBAC and payment authorization" },
+        { "id": "b", "text": "Personalized ML product recommendations" },
+        { "id": "c", "text": "User profile avatars" },
+        { "id": "d", "text": "Product review star counts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Security, permissions, and financial ledger writes must fail-closed rather than risking unauthorized access or double-charging."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which feature is safe to fail-open during an outage?",
+      "options": [
+        { "id": "a", "text": "ML recommendations widget (fall back to cached Top Sellers or hide the widget)" },
+        { "id": "b", "text": "Admin authorization check" },
+        { "id": "c", "text": "Credit card charge validation" },
+        { "id": "d", "text": "Inventory stock deduction during checkout" }
+      ],
+      "answer": ["a"],
+      "explanation": "Non-critical UI enrichments can fail-open to cached or static defaults so checkout stays at 99.99%."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does `singleflight` help during a cache outage?",
+      "options": [
+        { "id": "a", "text": "It coalesces 500 concurrent misses for the same hot key into 1 single DB query and shares the result" },
+        { "id": "b", "text": "It deletes expired L1 entries immediately" },
+        { "id": "c", "text": "It disables HTTP keep-alive" },
+        { "id": "d", "text": "It forces every request to hit a different DB replica" }
+      ],
+      "answer": ["a"],
+      "explanation": "Singleflight prevents hot-key stampedes against Postgres when L1/L2 misses occur concurrently."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does `stale-while-revalidate` differ from `stale-if-error`?",
+      "options": [
+        { "id": "a", "text": "`stale-while-revalidate` optimizes normal latency via async refresh; `stale-if-error` serves stale data only when the origin returns 5xx or times out" },
+        { "id": "b", "text": "`stale-if-error` only works for POST requests" },
+        { "id": "c", "text": "`stale-while-revalidate` blocks the client until origin responds" },
+        { "id": "d", "text": "They are identical" }
+      ],
+      "answer": ["a"],
+      "explanation": "RFC 5861 defines `stale-while-revalidate` for background latency hiding and `stale-if-error` for origin outage resilience."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "A fallback function should call a secondary remote microservice over HTTP to compute a backup response.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Fallbacks must be O(1), local, and dependency-free (L1 stale cache or static defaults) so they don't fail or add network latency during an outage."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should you attach `X-Degraded: true` and bypass L2/CDN caching when returning a static fallback?",
+      "options": [
+        { "id": "a", "text": "To prevent poisoning caches with degraded payloads long after the outage ends, and to keep degradation visible in monitoring" },
+        { "id": "b", "text": "Because browsers reject HTTP 200 without `X-Degraded: true`" },
+        { "id": "c", "text": "To increase Redis hit rate to 100%" },
+        { "id": "d", "text": "To automatically trigger a pod restart" }
+      ],
+      "answer": ["a"],
+      "explanation": "Caching a degraded empty response under a normal TTL extends the broken UX after the origin recovers."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the Black Friday Redis eviction war story, Redis hit rate was 99.2% (125x amplification). What fixed the Aurora Postgres collapse?",
+      "options": [
+        { "id": "a", "text": "Per-pod L1 LRU cache (30m stale-if-error), `singleflight` + 2,000 QPS DB token bucket, and a kill switch for personalized pricing" },
+        { "id": "b", "text": "Removing all timeouts from Catalog API" },
+        { "id": "c", "text": "Sharing one Postgres pool across Catalog and Checkout" },
+        { "id": "d", "text": "Returning HTTP 500 on all Redis timeouts" }
+      ],
+      "answer": ["a"],
+      "explanation": "L1 stale cache + bounded DB fallback + kill switches kept Checkout at 100% availability during subsequent Redis chaos tests."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "If a centralized Redis rate limiter goes down, what is a practical fail-open fallback?",
+      "options": [
+        { "id": "a", "text": "Switch to a local per-pod in-memory token bucket enforcing approximately `global_limit / num_pods`" },
+        { "id": "b", "text": "Return HTTP 500 for every incoming user request" },
+        { "id": "c", "text": "Query Postgres for every single API request's rate-limit counter" },
+        { "id": "d", "text": "Shut down the API gateway" }
+      ],
+      "answer": ["a"],
+      "explanation": "A local per-pod token bucket protects the backend from single-client floods without blocking all legitimate users."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In priority-based load shedding (T0 Core, T1 Important, T2 Optional), in what order should requests be shed under extreme load?",
+      "options": [
+        { "id": "a", "text": "Shed T2 first, then T1, preserving T0 (Core checkout/login) at 100%" },
+        { "id": "b", "text": "Shed T0 first so T2 analytics keep running" },
+        { "id": "c", "text": "Drop 50% of all tiers randomly" },
+        { "id": "d", "text": "Queue all T2 requests indefinitely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dropping low-priority features (analytics, exports, recommendations) first protects revenue-critical T0 traffic."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you prevent a thundering herd when an empty Redis cluster comes back online?",
+      "options": [
+        { "id": "a", "text": "Use jittered TTLs, `singleflight` per key, and a gradual token-bucketed warm-up" },
+        { "id": "b", "text": "Flush all L1 caches on every pod at the exact same second" },
+        { "id": "c", "text": "Set every key's TTL to exactly 60 seconds with zero jitter" },
+        { "id": "d", "text": "Disable all DB rate limits during recovery" }
+      ],
+      "answer": ["a"],
+      "explanation": "Jittered TTLs, singleflight, and bounded warm-up prevent synchronized DB stampedes on cache recovery."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why do fallback code paths frequently fail in real production incidents?",
+      "options": [
+        { "id": "a", "text": "They are rarely exercised in normal traffic (code rot/NPEs) unless tested in Chaos GameDays" },
+        { "id": "b", "text": "HTTP 200 responses cannot carry fallback JSON" },
+        { "id": "c", "text": "L1 memory caches require a separate Postgres cluster" },
+        { "id": "d", "text": "Feature flags cannot be toggled without redeploying" }
+      ],
+      "answer": ["a"],
+      "explanation": "Untested fallbacks rot silently; fault-injection tests in staging/canary GameDays catch bugs before real outages."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A product page calls Core Catalog (99.99%) and 3 optional enrichers (99.9%, 99.5%, 99.8%) synchronously without fallbacks. What happens when you add fallbacks for the 3 enrichers?",
+      "options": [
+        { "id": "a", "text": "Page availability rises from ~99.19% (5.8 hr down/mo) to 99.99% (4.3 min down/mo)" },
+        { "id": "b", "text": "Page availability drops to 99.00%" },
+        { "id": "c", "text": "Core Catalog availability drops to 99.5%" },
+        { "id": "d", "text": "Availability does not change" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decoupling optional dependencies removes them from the serial availability product, restoring Core Catalog's 99.99% ceiling."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "If a service degrades gracefully and returns HTTP 200, you do not need to emit metrics or alert on `degraded_response_ratio`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Silent degradation masks broken dependencies; always track `fallback_invocations_total` and alert when degradation exceeds SLO thresholds."
+    }
+  ]
+}

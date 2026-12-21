@@ -1,0 +1,213 @@
+{
+  "title": "Bulkhead Pattern & Pool Isolation",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/11-reliability-and-sre/07-bulkhead-pattern/README.md",
+  "description": "Isolating threads, semaphores, DB connection pools, and tenant cells; Little's Law sizing; avoiding oversized queues and HPA connection storms.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary goal of the Bulkhead Pattern?",
+      "options": [
+        { "id": "a", "text": "Partition finite resources into isolated compartments so one slow dependency or noisy tenant cannot sink unrelated endpoints" },
+        { "id": "b", "text": "Speed up slow database queries by adding more indexes" },
+        { "id": "c", "text": "Eliminate the need for timeouts and circuit breakers" },
+        { "id": "d", "text": "Encrypt traffic between microservices" }
+      ],
+      "answer": ["a"],
+      "explanation": "Like watertight compartments in a ship's hull, bulkheads contain blast radius so a failure in one pool doesn't exhaust shared capacity."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does a Bulkhead complement a Circuit Breaker?",
+      "options": [
+        { "id": "a", "text": "A Bulkhead bounds in-flight concurrency at all times, catching slow 'gray failures' before a 5xx-based Circuit Breaker even trips" },
+        { "id": "b", "text": "A Bulkhead replaces the need for Circuit Breakers" },
+        { "id": "c", "text": "A Circuit Breaker limits concurrency while a Bulkhead only counts HTTP 404s" },
+        { "id": "d", "text": "They cannot be used in the same service" }
+      ],
+      "answer": ["a"],
+      "explanation": "Circuit breakers react to failure rates; bulkheads proactively cap concurrency even when a downstream is slow but returning 200 OK."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When should you prefer a Semaphore Bulkhead over a Thread-Pool Bulkhead?",
+      "options": [
+        { "id": "a", "text": "In async/non-blocking runtimes (Go, Node, Tokio, WebFlux) where ~20 ns atomic permits avoid thread-handoff overhead" },
+        { "id": "b", "text": "When calling legacy blocking JDBC drivers that cannot be interrupted on the caller thread" },
+        { "id": "c", "text": "When you want a 10,000-item wait queue" },
+        { "id": "d", "text": "Only for static HTML files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Semaphores have near-zero overhead for async/context-aware I/O, while Thread-Pool bulkheads isolate legacy blocking I/O."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is giving a Thread-Pool Bulkhead a 10,000-item queue an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "Requests sit in the queue past the caller's timeout, wasting heap memory and causing 'ghost work' on the downstream" },
+        { "id": "b", "text": "Queues larger than 100 items are illegal in Java and Go" },
+        { "id": "c", "text": "It makes fast-fail latency 0 ms" },
+        { "id": "d", "text": "It automatically doubles Postgres max_connections" }
+      ],
+      "answer": ["a"],
+      "explanation": "Oversized queues defeat fast-fail; keep queueCapacity tiny (0 to 2x pool size) with maxWaitDuration <= 25–50 ms."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Using Little's Law (L = λW) with a 2x headroom multiplier, how many bulkhead permits should you allocate for 400 req/s at p99 = 25 ms?",
+      "options": [
+        { "id": "a", "text": "20 permits" },
+        { "id": "b", "text": "10 permits" },
+        { "id": "c", "text": "400 permits" },
+        { "id": "d", "text": "2 permits" }
+      ],
+      "answer": ["a"],
+      "explanation": "L = 400 × 0.025 = 10 concurrent slots; with 2x headroom, ceil(10 × 2) = 20 permits."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the global conservation constraint `sum(N_i) <= N_max - N_reserve`, what is `N_reserve` used for?",
+      "options": [
+        { "id": "a", "text": "Health checks (`/healthz`, `/readyz`), metrics scraping, and admin endpoints so overloaded pods aren't killed by K8s" },
+        { "id": "b", "text": "Extra connections for slow batch analytics" },
+        { "id": "c", "text": "Storing 10,000 queued HTTP requests" },
+        { "id": "d", "text": "Bypassing TLS handshakes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reserving ~15% capacity for health/admin endpoints prevents traffic spikes from starving liveness/readiness probes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens if you split 100 threads into 50 tiny micro-pools of 2 threads each?",
+      "options": [
+        { "id": "a", "text": "You destroy statistical multiplexing and cause false rejections on minor 3-request bursts while 98 threads sit idle" },
+        { "id": "b", "text": "Throughput increases by 50x" },
+        { "id": "c", "text": "You eliminate all timeouts" },
+        { "id": "d", "text": "Every endpoint gets 100 threads" }
+      ],
+      "answer": ["a"],
+      "explanation": "Group endpoints into 3–5 coarse-grained criticality tiers (Critical, Standard, Best-Effort, Admin) rather than dozens of micro-pools."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the slow Tax-API war story, why did `/search` and `/login` go down for 42 minutes?",
+      "options": [
+        { "id": "a", "text": "All handlers and `/healthz` shared one 250-thread pool, which blocked on 12-second Tax API calls in 4 seconds" },
+        { "id": "b", "text": "The Tax API returned HTTP 404" },
+        { "id": "c", "text": "Postgres ran out of disk space" },
+        { "id": "d", "text": "The Semaphore Bulkhead was set to 30 concurrent calls" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a bulkhead or isolated `/healthz` pool, Tax API stalls pinned all 250 threads and caused K8s to pull pods out of rotation."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How can Kubernetes Horizontal Pod Autoscaling (HPA) break a per-pod database bulkhead?",
+      "options": [
+        { "id": "a", "text": "Scaling from 10 to 100 pods multiplies a 20-connection per-pod pool into 2,000 connections, crashing Postgres" },
+        { "id": "b", "text": "HPA deletes all semaphore permits during scale-up" },
+        { "id": "c", "text": "HPA sets all timeouts to 0" },
+        { "id": "d", "text": "HPA only scales single-threaded Python apps" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always enforce `maxReplicas * poolSize <= DB max_connections` or place PgBouncer / RDS Proxy in front of the database."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Even when goroutines or async tasks are cheap (~2–8 KB), you still need semaphores/bulkheads to bound downstream concurrency.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Cheap goroutines don't make downstream DB connections, sockets, CPU, or file descriptors infinite."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you prevent a single noisy enterprise tenant from starving other customers on a shared API?",
+      "options": [
+        { "id": "a", "text": "Cap per-tenant concurrency (e.g., <=30% of pool), offload bulk imports to async queues, or isolate large tenants in cells" },
+        { "id": "b", "text": "Increase the shared thread-pool queue to 50,000" },
+        { "id": "c", "text": "Disable timeouts for enterprise tenants" },
+        { "id": "d", "text": "Share one global `http.Client` across all tenants" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tenant and cellular bulkheads bound how much shared capacity any single customer can consume."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why must you still configure a timeout *inside* a Bulkhead compartment?",
+      "options": [
+        { "id": "a", "text": "Without a timeout, hung TCP sockets hold bulkhead permits forever until the compartment is permanently wedged" },
+        { "id": "b", "text": "Timeouts double the bulkhead's `maxConcurrent` limit" },
+        { "id": "c", "text": "Semaphores cannot release permits without a 30-second sleep" },
+        { "id": "d", "text": "Bulkheads only work when timeout = 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "A bulkhead limits concurrency, while a timeout ensures each permit is eventually freed even if the peer hangs."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens when a non-critical Recommendations bulkhead is full (`BulkheadFullException`)?",
+      "options": [
+        { "id": "a", "text": "The caller fast-fails in <1 ms and returns a cheap fallback (e.g., cached popular items)" },
+        { "id": "b", "text": "The entire Checkout endpoint returns HTTP 503" },
+        { "id": "c", "text": "The caller retries 10 times in a tight loop" },
+        { "id": "d", "text": "Kubernetes restarts the pod immediately" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bulkhead rejection triggers an immediate fallback so core user journeys stay healthy."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which metric alerts you that a bulkhead compartment is actively shedding traffic?",
+      "options": [
+        { "id": "a", "text": "`bulkhead_rejected_total`" },
+        { "id": "b", "text": "`kube_pod_disk_bytes`" },
+        { "id": "c", "text": "`dns_lookup_ttl_seconds`" },
+        { "id": "d", "text": "`git_commit_count`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tracking `bulkhead_rejected_total` and `pool_utilization_ratio` helps tune pool sizes before peak events."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When is a bulkhead unnecessary?",
+      "options": [
+        { "id": "a", "text": "In a single-dependency worker (e.g., one Kafka consumer writing to one DB) where poll batch size already bounds concurrency" },
+        { "id": "b", "text": "In an e-commerce API calling Checkout, Search, and ML Recommendations" },
+        { "id": "c", "text": "In a multi-tenant SaaS platform with heavy export endpoints" },
+        { "id": "d", "text": "In a service sharing one Postgres pool between OLTP writes and reporting queries" }
+      ],
+      "answer": ["a"],
+      "explanation": "Single-purpose queue consumers already have natural backpressure via batch/prefetch limits."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Putting `maxWaitDuration = 0–25 ms` on a bulkhead ensures overloaded compartments shed excess load fast rather than queueing past caller deadlines.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Tiny wait durations preserve fast-fail behavior and prevent upstream thread buildup."
+    }
+  ]
+}

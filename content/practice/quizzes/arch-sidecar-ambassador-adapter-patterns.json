@@ -1,0 +1,213 @@
+{
+  "title": "Sidecar, Ambassador & Adapter Patterns",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/12-architecture-patterns/10-sidecar-ambassador-adapter-patterns/README.md",
+  "description": "Comparing Sidecar, Ambassador, and Adapter container patterns, DaemonSet vs Sidecar log shipping, Kubernetes Native Sidecars, and DiskPressure/resource limits.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which co-located container pattern proxies OUTBOUND connections (e.g., Redis sharding or Cloud SQL Auth Proxy) on `localhost` for the main app?",
+      "options": [
+        { "id": "a", "text": "Ambassador" },
+        { "id": "b", "text": "Adapter" },
+        { "id": "c", "text": "DaemonSet" },
+        { "id": "d", "text": "CronJob" }
+      ],
+      "answer": ["a"],
+      "explanation": "An Ambassador acts as an outbound proxy for the main container, hiding sharding, IAM auth, or TLS tunneling."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which pattern translates a legacy app's proprietary XML/TCP stats into a standard Prometheus `/metrics` endpoint?",
+      "options": [
+        { "id": "a", "text": "Adapter" },
+        { "id": "b", "text": "Ambassador" },
+        { "id": "c", "text": "Sidecar" },
+        { "id": "d", "text": "Ingress Controller" }
+      ],
+      "answer": ["a"],
+      "explanation": "An Adapter normalizes the main container's interface/output so external monitoring or consumers see a standard format."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which pattern augments the main container with tasks like tailing logs from a shared `emptyDir` volume or syncing secrets?",
+      "options": [
+        { "id": "a", "text": "Sidecar" },
+        { "id": "b", "text": "Adapter" },
+        { "id": "c", "text": "Ambassador" },
+        { "id": "d", "text": "API Gateway" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Sidecar extends the main container via shared disk or localhost without changing its binary."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do containers inside the same Kubernetes Pod communicate with each other?",
+      "options": [
+        { "id": "a", "text": "Over localhost in a shared network namespace and via shared storage volumes like emptyDir" },
+        { "id": "b", "text": "Through the public Internet via an external API Gateway" },
+        { "id": "c", "text": "Only via Kafka" },
+        { "id": "d", "text": "They cannot share storage or network namespaces" }
+      ],
+      "answer": ["a"],
+      "explanation": "Co-located containers in a Pod share `localhost` and mounted volumes, enabling sub-millisecond IPC."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "You have 1,000 pods writing logs to `stdout`. Should you use a Fluent Bit Sidecar per pod or a DaemonSet per node?",
+      "options": [
+        { "id": "a", "text": "A DaemonSet (1 agent per node) to save ~38+ GB of cluster RAM" },
+        { "id": "b", "text": "A Sidecar in every pod regardless of RAM cost" },
+        { "id": "c", "text": "An Adapter in every pod" },
+        { "id": "d", "text": "Store logs only in container memory forever" }
+      ],
+      "answer": ["a"],
+      "explanation": "A node-level DaemonSet handles stdout logs for all pods on the node; reserve log sidecars for non-stdout files or strict per-tenant isolation."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "During rolling deploys, you lose the last 5 seconds of logs because the sidecar exits at the same time as the app. What fixes this?",
+      "options": [
+        { "id": "a", "text": "Kubernetes Native Sidecars (`initContainers` with `restartPolicy: Always`), which stay alive until after the main container exits" },
+        { "id": "b", "text": "Deleting SIGTERM handlers" },
+        { "id": "c", "text": "Putting sleep(600) in the app" },
+        { "id": "d", "text": "Disabling rolling deploys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Native Sidecars guarantee startup before and shutdown after the main application containers."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Elasticsearch goes down for 20 minutes and suddenly Kubernetes evicts your `Orders` pods. What caused it?",
+      "options": [
+        { "id": "a", "text": "The log-shipping sidecar buffered unsent logs into an unbounded emptyDir, filling node disk and triggering Kubelet DiskPressure evictions" },
+        { "id": "b", "text": "Elasticsearch deleted the Kubernetes Deployment" },
+        { "id": "c", "text": "The Ambassador routed Redis traffic to Elasticsearch" },
+        { "id": "d", "text": "Prometheus scraped /metrics too fast" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always set `emptyDir.sizeLimit` and configure the log shipper to drop/sample low-priority logs when its buffer is full."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What bug happened with Kubernetes `Job` pods when using legacy `containers[]` sidecars?",
+      "options": [
+        { "id": "a", "text": "The sidecar stayed Running after the main Job container exited 0, so the Job never completed" },
+        { "id": "b", "text": "The sidecar deleted the Job's output" },
+        { "id": "c", "text": "The Job ran twice simultaneously" },
+        { "id": "d", "text": "The Job bypassed Kubernetes scheduling" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kubernetes 1.28+ Native Sidecars automatically receive SIGTERM once all main Job containers finish."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does an Ambassador container (like Twemproxy) let an app use a sharded Redis cluster without changing app code?",
+      "options": [
+        { "id": "a", "text": "The app sends Redis commands to localhost:6379, and the Ambassador consistent-hashes keys to the right remote Redis shard" },
+        { "id": "b", "text": "The Ambassador rewrites the app's source code on disk" },
+        { "id": "c", "text": "The Ambassador merges all Redis shards into one container" },
+        { "id": "d", "text": "The app connects directly to every shard IP" }
+      ],
+      "answer": ["a"],
+      "explanation": "The app thinks it's talking to a single local Redis while the Ambassador handles sharding, pooling, and failover."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Putting `orders-svc` and `payments-svc` into the same Kubernetes Pod is a valid use of the Sidecar pattern.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Distinct business microservices scale and deploy independently; bundling them in one Pod couples their lifecycles and resource fate."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens if you omit `resources.limits` on a log-shipping or proxy sidecar?",
+      "options": [
+        { "id": "a", "text": "A burst in log parsing or TLS handshakes can consume node CPU/memory and starve the main application container" },
+        { "id": "b", "text": "Kubernetes refuses to start the main container" },
+        { "id": "c", "text": "The sidecar uses zero CPU and memory" },
+        { "id": "d", "text": "Logs are automatically compressed to 0 bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting explicit CPU/RAM limits on companion containers prevents noisy-neighbor starvation inside the pod/node."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if an `emptyDir` volume uses `medium: Memory` for sharing logs between app and sidecar?",
+      "options": [
+        { "id": "a", "text": "Buffered logs count against the pod's memory cgroup limit, risking OOMKills during downstream outages" },
+        { "id": "b", "text": "Logs persist permanently after node reboot" },
+        { "id": "c", "text": "Logs are stored in S3 automatically" },
+        { "id": "d", "text": "The sidecar cannot read the volume" }
+      ],
+      "answer": ["a"],
+      "explanation": "Memory-backed emptyDir volumes consume pod RAM; bound sizeLimit carefully or use disk-backed emptyDir."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why do platform teams use Sidecar/Ambassador/Adapter containers instead of baking everything into an app library?",
+      "options": [
+        { "id": "a", "text": "Polyglot reuse across Go, Python, Java, and legacy C++ binaries, plus independent upgrades without recompiling app code" },
+        { "id": "b", "text": "Containers have zero memory overhead compared to in-process functions" },
+        { "id": "c", "text": "App binaries cannot open TCP sockets" },
+        { "id": "d", "text": "Libraries cannot be unit tested" }
+      ],
+      "answer": ["a"],
+      "explanation": "One companion container image works identically across every language and even closed-source binaries."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When does attaching sidecars become an architectural anti-pattern?",
+      "options": [
+        { "id": "a", "text": "When every pod carries 4–5 heavy sidecars consuming more RAM/CPU than the application itself, or when two business services share one pod" },
+        { "id": "b", "text": "When an Adapter translates legacy JMX metrics to Prometheus" },
+        { "id": "c", "text": "When an Ambassador handles Cloud SQL IAM auth" },
+        { "id": "d", "text": "When a Native Sidecar flushes custom audit logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sidecar sprawl wastes cluster resources and adds operational complexity; move node-wide duties to DaemonSets or Ambient Mesh where possible."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "All containers in a Kubernetes Pod share the same lifecycle fate on node eviction and are always scheduled onto the same node.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The Pod is the atomic scheduling and eviction unit in Kubernetes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Google's Cloud SQL Auth Proxy running alongside an app container on `localhost:5432` is an example of which pattern?",
+      "options": [
+        { "id": "a", "text": "Ambassador" },
+        { "id": "b", "text": "Adapter" },
+        { "id": "c", "text": "Data Warehouse" },
+        { "id": "d", "text": "Saga Orchestrator" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cloud SQL Auth Proxy brokers outbound DB connections with IAM auth and TLS encryption on behalf of the app."
+    }
+  ]
+}

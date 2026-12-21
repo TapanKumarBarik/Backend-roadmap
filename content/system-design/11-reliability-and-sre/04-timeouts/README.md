@@ -1,15 +1,32 @@
 # Timeouts: Why One Missing Timeout Takes Down Your Whole Service
 
-> **Prerequisites:** [Lesson 03: Error Budgets & Burn-Rate Alerts: Ship Fast Without Breaking SLOs](../03-error-budgets-burn-rate-alerts/README.md).  
-> **Estimated Reading Time:** 23–27 minutes  
-> **Target Audience:** Backend engineers writing HTTP/RPC/DB clients, and candidates asked "how does one slow downstream service cause a cascading outage?"  
-> **Free PDF Notes:** [Download SD-K-004.pdf](https://backendroadmap.com/notes/system-design/SD-K-004.pdf)
+<!-- hero: hld -->
+**Track 11: Reliability & SRE · Lesson 4 of 18** · Prerequisites: [Lesson 03: Error Budgets & Burn-Rate Alerts: Ship Fast Without Breaking SLOs](../03-error-budgets-burn-rate-alerts/README.md)
 
-> [!NOTE]
-> **In one line:** A **timeout** puts a hard upper bound on how long a caller waits for a response. Without one, a stalled downstream dependency pins your threads, goroutines, or database connections indefinitely—turning a localized slowdown into **total thread-pool exhaustion** across your entire service via Little's Law ($L = \lambda W$).
+> [!sixty]
+> 1. **A slow dependency is deadlier than a crashed one.** A fast `500` frees threads in 2 ms; a hanging connection pins threads, sockets, and DB connections indefinitely—exhausting your whole pool via Little's Law ($L = \lambda W$).
+> 2. **Never trust language HTTP client defaults.** Go's `http.DefaultClient` and Python's `requests.get()` default to **infinite** timeouts; always configure explicit connect, read, and total timeouts.
+> 3. **Propagate remaining deadlines across hops.** Pass remaining time budget (e.g., `grpc-timeout` or `X-Request-Deadline`) and check `ctx.Done()` / `statement_timeout` so servers abort zombie work when the caller leaves.
+> 4. **Size timeouts above $p_{99.9}$, not below $p_{99}$.** A timeout tighter than normal tail latency aborts healthy requests and triggers self-inflicted retry storms.
+> 5. **Keep backend keep-alive > load balancer idle timeout.** If the app closes an idle socket before the LB does, in-flight requests race with `FIN` packets and produce sporadic `502 Bad Gateway` errors.
 
 > [!TIP]
-> **The Golden Rule:** **Every** network call (HTTP, gRPC, SQL, Redis, DNS) must have an explicit **connect timeout**, **read/request timeout**, and **end-to-end deadline** propagated across hops—never rely on language defaults (which in Go's `http.DefaultClient`, Python's `requests`, and Node's `http` are often *infinite*).
+> **Free PDF Notes:** [Download SD-K-004.pdf](/notes/system-design/SD-K-004.pdf)
+
+## Roadmap
+
+In distributed systems, unbounded waiting turns a single stalled microservice into a total site-wide outage.
+
+After this lecture you will be able to:
+- Apply Little's Law ($L = \lambda W$) to calculate how fast a missing timeout saturates a thread or connection pool.
+- Configure distinct **connect**, **read/per-try**, and **end-to-end deadline** timeouts in Go, TypeScript, Python, and C#.
+- Propagate remaining relative deadlines across RPC/HTTP hops and into SQL `statement_timeout` / `lock_timeout` to stop zombie work.
+- Prevent `502` keep-alive race conditions and offload long-running (>5 s) work to asynchronous `202 Accepted` queues.
+
+> [!key]
+> Every network and database call must enforce bounded connect, read, and end-to-end deadline timeouts—paired with server-side cancellation—so slow dependencies fail fast instead of pinning worker pools via Little's Law ($L = \lambda W$).
+
+<!-- play: sd-deadline-budget -->
 
 ---
 
@@ -66,6 +83,9 @@ Notice two distinct mechanisms:
 
 > [!WARNING]
 > **A client timeout does NOT automatically stop the server.** When the client closes the socket at `t = 1s`, the downstream server's SQL query or CPU loop keeps running unless the server actively listens for **cancellation signals** (`context.Context` in Go, `CancellationToken` in C#, `AbortSignal` in JS) and aborts its own work.
+
+> [!model]
+> **The Conveyor Belt & Parking Lot.** Think of your worker pool as a 200-car parking lot receiving 500 cars/sec ($\lambda$). If each car parks for 20 ms ($W$), only 10 spots are ever occupied. If a broken exit gate traps cars for 30 seconds, all 200 spots fill in **0.4 seconds** and traffic backs up onto the highway—freezing even unrelated lanes like `/login` and `/healthz`.
 
 ---
 
@@ -170,7 +190,8 @@ sequenceDiagram
 | **Should connect timeout equal read timeout?** | No! Connect timeout should be much shorter (e.g., 300 ms) since TCP/TLS handshake is fast, whereas read timeout covers actual server processing (e.g., 2,000 ms). |
 | **Why must LB idle timeout > App keep-alive timeout (or vice versa)?** | If the app closes an idle pooled connection while the LB/server is simultaneously writing to it, you get intermittent `502 Bad Gateway` / `Connection reset` errors. Keep server idle timeout slightly *longer* than client pool idle timeout. |
 
-**When NOT to use a short timeout:** Long-running batch jobs, large file uploads/downloads, or LLM streaming responses. For those, use **async job queues** (`202 Accepted` + polling/webhooks) or **idle-read timeouts** (reset timer on each received chunk) rather than a short total request timeout.
+> [!pitfall]
+> **Never raise HTTP timeouts to 60 seconds for slow jobs.** Long-running exports, PDF builds, or LLM batch jobs should return `202 Accepted` with a `job_id` and run on an async worker queue—or use idle-read chunk timeouts for streaming—rather than pinning gateway threads.
 
 ---
 
@@ -489,25 +510,84 @@ Timeouts bound *each attempt* ($T_{\text{try}}$); retries multiply total wait ti
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Your service has 200 worker threads at 500 req/s and a non-critical Fraud API stalls silently. Why does `/login` go down in under a second?**  
+> By Little's Law ($L = \lambda W$), if the HTTP client lacks a timeout and hangs for 30+ seconds, all 200 threads are pinned in $200 / 500 = 0.4$ seconds. Because `/login` and `/healthz` share the same worker pool, the entire service becomes unresponsive.
+
+> [!interview]
+> **A client times out at 1 second and retries twice, yet database CPU spikes to 100%. What is happening?**  
+> **Zombie work.** The server is not propagating client cancellation (`ctx.Done()`) into the database (`statement_timeout`). Each 1-second timeout leaves the expensive SQL query running while retries launch two more identical queries, tripling DB load.
+
+> [!interview]
+> **Why should you propagate *remaining duration* (e.g., `1800ms`) rather than an *absolute UTC timestamp* across services?**  
+> NTP clock skew between servers can be hundreds of milliseconds or several seconds. If Server B's clock is ahead of Server A's, an absolute deadline appears already expired on arrival, causing false `504` failures.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Timeouts & Deadlines Quiz](/practice/quizzes/sre-timeouts/).
+
+<details>
+<summary><strong>1. Why is a slow, hanging dependency often worse than a dependency that crashes immediately with `500`?</strong></summary>
+
+A fast `500` frees the caller's thread and socket in milliseconds; a hanging connection pins threads, memory, and DB connections until timeout, saturating the pool via Little's Law ($L = \lambda W$).
+</details>
+
+<details>
+<summary><strong>2. What is the default request timeout of Go's `http.DefaultClient` and Python's `requests.get()`?</strong></summary>
+
+**Infinite** (`0` in Go, `None` in Python `requests`)—which is why production code must always configure explicit connect, read, and total timeouts.
+</details>
+
+<details>
+<summary><strong>3. Using Little's Law ($L = \lambda W$), how many concurrent threads are needed at 500 req/s if latency jumps from 20 ms to 2 s?</strong></summary>
+
+$500 \times 2 = 1{,}000$ concurrent threads (up from $500 \times 0.02 = 10$ threads).
+</details>
+
+<details>
+<summary><strong>4. What happens if your Load Balancer idle timeout is 60 s and your App Server keep-alive timeout is 55 s?</strong></summary>
+
+At 55 s the app sends a `FIN` while the LB may simultaneously forward a request on that socket, causing sporadic `502 Bad Gateway` errors. Always set backend keep-alive longer than LB idle timeout.
+</details>
+
+<details>
+<summary><strong>5. Why should you never set a client timeout shorter than your dependency's steady-state $p_{99}$?</strong></summary>
+
+It will abort $> 1\%$ of healthy requests, and if retries are enabled, those premature aborts can trigger a self-inflicted retry storm.
+</details>
+
+<details>
+<summary><strong>6. How should you handle an operation that legitimately takes 45 seconds (e.g., generating a large PDF report)?</strong></summary>
+
+Return `202 Accepted` with a `job_id`, process it asynchronously via a worker queue, and let the client poll or receive a webhook.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                           TIMEOUTS — MASTER CHEAT SHEET                                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 1. LITTLE'S LAW: L = lambda * W. Unbounded W -> L explodes -> 100% pool exhaustion in < 1 second.       |
-+---------------------------------------------------------------------------------------------------------+
-| 2. NEVER USE DEFAULTS: Go http.DefaultClient & Python requests default to INFINITE timeout.             |
-+---------------------------------------------------------------------------------------------------------+
-| 3. THREE TIMEOUTS: Connect (200ms-1s) + Read (2-3x p99) + End-to-End Deadline (propagated across hops). |
-+---------------------------------------------------------------------------------------------------------+
-| 4. STOP ZOMBIE WORK: Check ctx.Done() / CancellationToken and set DB statement_timeout + lock_timeout.  |
-+---------------------------------------------------------------------------------------------------------+
-| 5. KEEP-ALIVE RULE: Backend keep-alive timeout > Load Balancer idle timeout (prevents 502 races).       |
-+---------------------------------------------------------------------------------------------------------+
-| 6. LONG WORK (> 5s): Don't raise HTTP timeouts; return 202 Accepted and process via async queue.         |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Timeouts — Master Cheat Sheet
+> ### 1. Little's Law & Saturation
+> $L = \lambda W$ — unbounded wait time $W$ causes required concurrency $L$ to explode, exhausting a $C$-thread pool in $C / \lambda$ seconds.
+>
+> ### 2. The Three Timeouts (Never Use Defaults!)
+> - **Connect Timeout (`200 ms – 1 s`):** Bounds TCP + TLS handshake.
+> - **Read / Per-Try Timeout (`2–3× p99`):** Bounds waiting for response bytes (must exceed $p_{99.9}$).
+> - **End-to-End Deadline (`1–5 s`):** Propagated as *remaining duration* across hops (`ctx.WithTimeout`).
+>
+> ### 3. Stopping Zombie Work & Keep-Alive Races
+> - Listen for `ctx.Done()` / `CancellationToken` / `AbortSignal` and set DB `statement_timeout` + `lock_timeout`.
+> - Keep **backend keep-alive > LB idle timeout** (e.g., 65 s vs. 60 s) to avoid `502` races.
+> - Offload >5 s work to async `202 Accepted` queues.
+>
+> ### 4. Production Checklist
+> - [ ] Ban `http.DefaultClient` and `requests.get()` without explicit timeouts in CI/linters
+> - [ ] Release DB connections and locks *before* making outbound HTTP/RPC calls
+> - [ ] Propagate remaining deadline into SQL `statement_timeout`
 
 ---
 
@@ -522,7 +602,7 @@ Timeouts bound *each attempt* ($T_{\text{try}}$); retries multiply total wait ti
 
 ## Free PDF Notes
 
-[SD-K-004.pdf](https://backendroadmap.com/notes/system-design/SD-K-004.pdf)
+[SD-K-004.pdf](/notes/system-design/SD-K-004.pdf)
 
 ---
 

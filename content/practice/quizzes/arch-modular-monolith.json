@@ -1,0 +1,211 @@
+{
+  "title": "Modular Monolith",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/12-architecture-patterns/02-modular-monolith/README.md",
+  "description": "Enforcing module boundaries in a single deployable unit, schema-per-module DB isolation, DTO contracts, in-process event buses, and extraction seams.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does a Modular Monolith differ from a traditional Big Ball of Mud monolith?",
+      "options": [
+        { "id": "a", "text": "It enforces strict business-module boundaries, public-only APIs, and isolated database schemas within one deployable unit" },
+        { "id": "b", "text": "It deploys every module in a separate Kubernetes pod" },
+        { "id": "c", "text": "It bans all SQL databases in favor of in-memory maps" },
+        { "id": "d", "text": "It only organizes files into controllers/ and models/ folders" }
+      ],
+      "answer": ["a"],
+      "explanation": "A modular monolith keeps single-unit deployment while enforcing strict logical and data boundaries between business modules."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the most reliable way to prevent a Modular Monolith from decaying into a Big Ball of Mud?",
+      "options": [
+        { "id": "a", "text": "Enforce import and dependency rules automatically in CI using compiler visibility and fitness tools (e.g., ArchUnit, import-linter)" },
+        { "id": "b", "text": "Ask developers nicely in a README to avoid cross-module imports" },
+        { "id": "c", "text": "Put all modules in a single file" },
+        { "id": "d", "text": "Disable all unit tests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Automated compiler visibility (like Go internal/) and CI architecture tests fail builds immediately on boundary violations."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is passing an ORM entity across a module boundary an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "ORM entities carry session proxies and lazy-loading relationships that can silently query another module's tables" },
+        { "id": "b", "text": "ORM entities cannot be serialized to JSON" },
+        { "id": "c", "text": "ORM entities always double CPU usage" },
+        { "id": "d", "text": "ORM entities prevent using PostgreSQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lazy-loading proxies leak persistence coupling across module boundaries; pass immutable DTOs or primitive IDs instead."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you enforce schema-per-module isolation inside a single PostgreSQL cluster?",
+      "options": [
+        { "id": "a", "text": "Create separate schemas (orders.*, billing.*) with separate DB roles restricted to their own schema, and ban cross-schema JOINs" },
+        { "id": "b", "text": "Put all tables in the public schema with naming prefixes only" },
+        { "id": "c", "text": "Use cross-schema foreign keys everywhere" },
+        { "id": "d", "text": "Share a single superuser DB role across all modules" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separate schemas paired with restricted DB roles make accidental cross-schema queries fail at the database permission layer."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Two modules (`orders` and `customers`) need combined data for a dashboard. What is the clean Modular Monolith approach?",
+      "options": [
+        { "id": "a", "text": "Call CustomersAPI.GetSummaries(ids) in-process and stitch DTOs, or maintain a denormalized read model via CustomerUpdated events" },
+        { "id": "b", "text": "Write a direct SQL JOIN between orders.orders and customers.users" },
+        { "id": "c", "text": "Expose customers' internal repository class publicly" },
+        { "id": "d", "text": "Duplicate the entire customers table manually every night via cron" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using the owning module's public Port API or an event-driven read model preserves schema isolation and future extractability."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "In a Modular Monolith, circular module dependencies (A -> B -> A) should be strictly prohibited.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Circular dependencies prevent independent reasoning, testing, and extraction; break cycles with domain events or dependency inversion."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What belongs in a `shared/` kernel package in a Modular Monolith?",
+      "options": [
+        { "id": "a", "text": "Only stateless technical primitives like Money, UUID, Clock, Logger, and Result types" },
+        { "id": "b", "text": "Core business entities like User, Order, and Invoice" },
+        { "id": "c", "text": "All database migrations and ORM models" },
+        { "id": "d", "text": "Every module's HTTP controllers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Anything with business lifecycle or persistence belongs to one owning module; putting User or Order in shared/ couples every module."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the extraction cost model E = alpha * E_code + beta * E_db, why is eliminating database coupling critical?",
+      "options": [
+        { "id": "a", "text": "Because beta >> alpha: untangling shared tables and cross-JOINs dominates extraction effort" },
+        { "id": "b", "text": "Because code refactoring is impossible once compiled" },
+        { "id": "c", "text": "Because alpha is always zero" },
+        { "id": "d", "text": "Because databases cannot be backed up" }
+      ],
+      "answer": ["a"],
+      "explanation": "Code interfaces are fast to swap to RPCs; untangling shared database schemas and foreign keys is what takes months."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A single `VideoTranscoder` module inside your Modular Monolith saturates CPU and crashes the API. What should you do?",
+      "options": [
+        { "id": "a", "text": "Extract only VideoTranscoder into an independent worker service on high-CPU/GPU nodes, keeping the rest in the Modular Monolith" },
+        { "id": "b", "text": "Split all 12 modules into microservices immediately" },
+        { "id": "c", "text": "Remove all module boundaries" },
+        { "id": "d", "text": "Run video transcoding inside the HTTP request thread" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clean Port/Event seams let you extract only the module with scaling asymmetry while preserving monolith velocity elsewhere."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you handle a transaction spanning two modules if you want strict microservice readiness?",
+      "options": [
+        { "id": "a", "text": "Commit the primary module's change + an Outbox event locally, and let the second module react asynchronously" },
+        { "id": "b", "text": "Use a global lock across all schemas for 10 seconds" },
+        { "id": "c", "text": "Let Module A write directly to Module B's private tables" },
+        { "id": "d", "text": "Skip transactions altogether" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using the Outbox pattern with async domain events decouples module transactions so extraction requires no distributed two-phase commit."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens if you extract a module's compute into a microservice but leave its tables in the monolith's shared database?",
+      "options": [
+        { "id": "a", "text": "You create a distributed monolith with shared-DB coupling" },
+        { "id": "b", "text": "You achieve full independent deployability" },
+        { "id": "c", "text": "Cross-service queries become faster than in-process calls" },
+        { "id": "d", "text": "Schema migrations no longer affect either service" }
+      ],
+      "answer": ["a"],
+      "explanation": "Data ownership must be extracted alongside compute; otherwise both services remain coupled to the same schema."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If 40 engineers work in one Modular Monolith and CI builds take 35 minutes, what is the best first fix?",
+      "options": [
+        { "id": "a", "text": "Use path-filtered / affected-module CI (e.g., Bazel or Nx) with a merge queue before splitting repos" },
+        { "id": "b", "text": "Delete integration tests" },
+        { "id": "c", "text": "Immediately split into 40 microservices" },
+        { "id": "d", "text": "Deploy without running CI" }
+      ],
+      "answer": ["a"],
+      "explanation": "Affected-module CI runs tests only for changed modules and their dependents, restoring fast feedback without microservice overhead."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Go's `internal/` package directory is a compiler-enforced mechanism for hiding module implementation details.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The Go compiler forbids packages outside the parent tree from importing anything under `internal/`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is an 'Extractability Seam' in a Modular Monolith?",
+      "options": [
+        { "id": "a", "text": "An explicit Port interface that can later swap from an in-process call to an HTTP/gRPC client" },
+        { "id": "b", "text": "A global variable shared by all modules" },
+        { "id": "c", "text": "A database trigger linking two schemas" },
+        { "id": "d", "text": "A Dockerfile multi-stage build" }
+      ],
+      "answer": ["a"],
+      "explanation": "A clean Port interface hides whether the implementation is an in-process call today or a network RPC tomorrow."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Simply organizing folders by feature name without compiler or linter rules is enough to maintain a Modular Monolith.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Without automated enforcement, developers will cross module boundaries under time pressure and erode modularity."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which tool enforces architectural module boundaries in Python codebases?",
+      "options": [
+        { "id": "a", "text": "import-linter" },
+        { "id": "b", "text": "ArchUnit (JVM only)" },
+        { "id": "c", "text": "NetArchTest (.NET only)" },
+        { "id": "d", "text": "pg_dump" }
+      ],
+      "answer": ["a"],
+      "explanation": "`import-linter` checks Python import contracts in CI to ensure modules only import allowed public interfaces."
+    }
+  ]
+}

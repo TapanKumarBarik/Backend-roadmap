@@ -1,12 +1,30 @@
 # Strangler Fig Pattern: Migrate a Monolith with Zero Downtime
 
-> **Prerequisites:** [Lesson 10: Sidecar, Ambassador & Adapter Patterns](../10-sidecar-ambassador-adapter-patterns/README.md) · [Track: Architecture Patterns](../README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers planning a monolith-to-microservices or legacy database migration, and candidates asked "how do you replace a live production monolith without a big-bang rewrite?"  
-> **Free PDF Notes:** [Download SD-L-011.pdf](https://backendroadmap.com/notes/system-design/SD-L-011.pdf)
+<!-- hero: hld -->
+**Track 12: Architecture Patterns · Lesson 11 of 20** · Prerequisites: [Lesson 10: Sidecar, Ambassador & Adapter Patterns](../10-sidecar-ambassador-adapter-patterns/README.md) · Estimated Reading Time: 24–28 minutes
 
-> [!NOTE]
-> **In one line:** The Strangler Fig pattern incrementally replaces a legacy monolith by placing an **interception proxy (strangler router)** in front of it, routing one bounded context or endpoint at a time to new services, and **shadowing, dual-writing, and CDC-syncing** data until the old code can be deleted with zero downtime.
+> [!sixty]
+> 1. **Slice, never rewrite in the dark.** Place an L7 interception proxy (Envoy, NGINX, API Gateway) in front of the monolith and migrate one bounded context at a time instead of betting 18 months on a big-bang cutover.
+> 2. **Follow the 4-phase rollout.** Progress each slice through Dark Launch (shadow `GET` traffic), Sticky Canary (1–5% weighted traffic with auto-rollback), 100% Cutover, and Legacy Decommission (`410 Gone` after 14–30 days).
+> 3. **Never share the legacy database.** Give the new service its own DB and replicate data asynchronously via CDC (Debezium + Kafka) through an Anti-Corruption Layer; sharing tables creates a distributed monolith.
+> 4. **Prevent infinite loops and read-your-own-write bugs.** Tag bidirectional CDC rows with `origin_system` or `cdc_sync_user` to drop echoed WAL events, and use sticky routing on `user_id` so users do not hit stale replicas during 20–150 ms CDC lag.
+> 5. **Start with a leaf domain.** Extract low-coupling, high-velocity slices (Search, Notifications, Checkout) first before touching core coupled domains like Auth or Ledger.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-L-011.pdf](/notes/system-design/SD-L-011.pdf)
+
+## Roadmap
+
+Every legacy modernization eventually faces the same dilemma: the monolith slows down every release, yet a full rewrite risks a catastrophic launch-day outage. The Strangler Fig pattern turns a high-risk cutover into a sequence of small, reversible migrations.
+
+After this lecture you will be able to:
+- Design the three planes of a Strangler Fig migration: Edge Routing, Shadow Verification, and CDC Data Synchronization.
+- Quantify incident blast radius and end-to-end latency budgets across interception proxies and monolith callbacks.
+- Prevent bidirectional CDC write loops using `origin_system` / `cdc_sync_user` filters and sticky user routing.
+- Execute a zero-downtime 4-phase cutover from dark launch to safe legacy decommissioning (`410 Gone`).
+
+> [!key]
+> The Strangler Fig pattern incrementally replaces a legacy monolith by placing an L7 interception proxy in front of it, routing one bounded context at a time to new services, and synchronizing data via CDC and Anti-Corruption Layers until the old code can be safely deleted.
 
 > [!TIP]
 > **The Golden Rule:** Never rewrite a monolith in the dark and flip a single switch. Extract **one slice at a time** behind a routing facade, verify parity with **shadow traffic** before cutting over, and keep a **one-click rollback** via traffic weights until the legacy path has zero hits for at least one full billing cycle.
@@ -115,6 +133,12 @@ An e-commerce platform processes $2{,}000\text{ req/s}$ peak, of which $180\text
 ---
 
 ## 5. Compounding & Failure Modes
+
+> [!model]
+> **The Three-Plane Mental Model:** Think of Strangler Fig as three independent planes working together—**Routing** (Envoy/NGINX shifting weights), **Verification** (async shadow traffic diffing responses), and **Data Sync** (Debezium WAL streaming into isolated schemas). If any plane is missing—especially Data Sync—you end up with a shared-database distributed monolith.
+
+> [!pitfall]
+> **The Two Classic Migration Traps:** (1) Letting the new service query the monolith's database directly (creates schema coupling and lock contention), and (2) enabling bidirectional CDC without an `origin_system` filter (triggers an infinite write loop that saturates DB IOPS in seconds).
 
 What happens when teams rush a Strangler Fig migration? Three compounding failure modes dominate production incidents:
 
@@ -622,27 +646,87 @@ You cannot intercept SQL stored-procedure calls at an HTTP proxy. First apply **
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is the Strangler Fig pattern preferred over a big-bang rewrite?**
+> A big-bang rewrite freezes feature work for months and concentrates 100% of defect risk into a single cutover ($P = 1 - (1-p)^N$). Strangler Fig compresses blast radius to one slice at a time, validates parity with shadow traffic before live cutover, and enables 2-second rollback via proxy weights.
+
+> [!interview]
+> **How do you prevent infinite write loops during bidirectional CDC between a legacy DB and a new DB?**
+> Tag every row or transaction with an `origin_system` (`'legacy'` vs `'new'`) or connect the CDC writer using a dedicated DB role (`cdc_sync_user`). Configure the Debezium Single Message Transform (SMT) to drop any WAL event originating from `cdc_sync_user`, and back it with a per-key rate limiter circuit breaker.
+
+> [!interview]
+> **During a 10% canary rollout, users place an order and immediately get a `404` on the order confirmation page. What happened and how do you fix it?**
+> Non-sticky routing collided with 20–150 ms CDC replication lag: `POST /orders` hit the 10% new service (`new_db`), while the immediate `GET /orders/{id}` hit the 90% monolith (`legacy_db`) before CDC replicated the row. Fix it with **sticky routing** (consistent hashing on `user_id`) so a user stays on one backend for the entire slice.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Strangler Fig Pattern Quiz](/practice/quizzes/arch-strangler-fig-pattern/).
+
+<details>
+<summary><strong>1. Which domain should you extract first in a Strangler Fig migration?</strong></summary>
+
+A **leaf domain** with minimal inbound dependencies and high change velocity or distinct scaling needs (e.g., Search, Notifications, PDF generation), rather than deeply coupled core domains like Auth or Ledger.
+</details>
+
+<details>
+<summary><strong>2. Why must shadow traffic for `POST` endpoints use `X-Shadow-Mode: true` and sandbox adapters?</strong></summary>
+
+Because shadowing live `POST` requests against real payment gateways, email providers, or production databases would double-charge customers and send duplicate notifications.
+</details>
+
+<details>
+<summary><strong>3. If a monolith has 12 slices and each has an 8% chance of a cutover bug, what is the big-bang outage probability?</strong></summary>
+
+$1 - (1 - 0.08)^{12} \approx 63.2\%$, compared to bounding each slice's canary exposure to $w \cdot \lambda \cdot T_{\text{detect}}$.
+</details>
+
+<details>
+<summary><strong>4. What happens if your new service makes 3 synchronous callbacks to the monolith on every request?</strong></summary>
+
+You trigger **ping-pong latency amplification**: network hops multiply latency and compound failure probability ($0.999^k$). Replicate needed read-only data locally via CDC instead.
+</details>
+
+<details>
+<summary><strong>5. Why should you keep a legacy route disabled for 14–30 days and return `410 Gone` before deleting code?</strong></summary>
+
+To catch forgotten monthly billing crons, batch jobs, or older mobile app clients before permanently archiving tables and deleting the legacy handler.
+</details>
+
+<details>
+<summary><strong>6. How do you apply Strangler Fig when clients call 400 Oracle stored procedures directly over JDBC?</strong></summary>
+
+You cannot intercept JDBC stored-procedure calls at an L7 HTTP proxy. First apply **Branch by Abstraction** or wrap procedures behind an internal API gateway so traffic crosses a network boundary you can intercept.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    STRANGLER FIG PATTERN — MASTER CHEAT SHEET                                           |
-+---------------------------------------------------------------------------------------------------------+
-| 1. IDEA: Put an L7 Interception Proxy in front of the monolith. Migrate 1 slice at a time.              |
-|    Big-bang risk: 1 - (1-p)^N (12 slices @ 8% = 63.2% outage). Canary risk: w * rps * T_detect.         |
-+---------------------------------------------------------------------------------------------------------+
-| 2. 4 PHASES: Dark Launch (shadow GETs, 0% live) -> Canary (5% sticky) -> Cutover (100%) -> Retire (410).|
-+---------------------------------------------------------------------------------------------------------+
-| 3. DATA SYNC: Never share the legacy DB! Use Debezium CDC + ACL to replicate into New DB.               |
-|    Bidirectional sync MUST filter by `origin_system` or `cdc_sync_user` to prevent infinite WAL loops.  |
-+---------------------------------------------------------------------------------------------------------+
-| 4. STICKY ROUTING: Hash `user_id` so read-after-write hits the same backend (beats CDC lag 20-150 ms).  |
-+---------------------------------------------------------------------------------------------------------+
-| 5. WATCH: Shadow Diff (<0.1%), CDC Lag p99 (<500 ms), Canary Error Delta (<0.05%), Legacy RPS (=0).     |
-+---------------------------------------------------------------------------------------------------------+
-| 6. AVOID: Ping-pong cross-boundary RPCs, shadowing unmocked POSTs, keeping legacy code alive forever.   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Strangler Fig Pattern — Master Cheat Sheet
+> ### 1. Core Idea & Risk Math
+> Place an L7 Interception Proxy (Envoy, NGINX, API Gateway) in front of the monolith and migrate **1 bounded-context slice at a time**.
+> - **Big-bang risk:** $P = 1 - (1 - p)^N$ (12 slices @ 8% = 63.2% outage risk).
+> - **Canary blast radius:** $w \cdot \lambda \cdot T_{\text{detect}}$ (reversible in 2 s via proxy weight).
+>
+> ### 2. The 4-Phase Rollout Ladder
+> - **Phase 1 — Dark Launch:** 0% live traffic; mirror idempotent `GET`s asynchronously (`Shadow Diff < 0.1%`).
+> - **Phase 2 — Canary:** 1–5% **sticky** traffic (`hash(user_id)`) with 30–120 s auto-rollback gates.
+> - **Phase 3 — Cutover:** 100% live traffic on the new service; legacy kept warm as fallback.
+> - **Phase 4 — Retire:** Monitor 0 legacy RPS for 14–30 days → return `410 Gone` → archive & delete.
+>
+> ### 3. Data Sync & Loop Prevention
+> - Never share the legacy DB; replicate via **Debezium CDC + Anti-Corruption Layer**.
+> - Filter bidirectional WAL events by `origin_system` or `cdc_sync_user` to prevent infinite write loops.
+>
+> ### 4. Migration Checklist
+> - [ ] Pick a leaf domain first (low inbound coupling, high business velocity)
+> - [ ] Enable sticky routing on `user_id` to beat 20–150 ms CDC replication lag
+> - [ ] Sandbox external side effects (`X-Shadow-Mode: true`) before shadowing mutations
+> - [ ] Eliminate ping-pong callbacks to the monolith with local CDC read projections
 
 ---
 
@@ -657,7 +741,7 @@ You cannot intercept SQL stored-procedure calls at an HTTP proxy. First apply **
 
 ## Free PDF Notes
 
-[SD-L-011.pdf](https://backendroadmap.com/notes/system-design/SD-L-011.pdf)
+[SD-L-011.pdf](/notes/system-design/SD-L-011.pdf)
 
 ---
 

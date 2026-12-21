@@ -1,12 +1,30 @@
 # Configuration Management: Change Config Without Redeploying
 
-> **Prerequisites:** [Lesson 19: Microservice Anti-Patterns](../19-microservice-anti-patterns/README.md) · [Lesson 10: Sidecar, Ambassador & Adapter Patterns](../10-sidecar-ambassador-adapter-patterns/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and platform engineers building dynamic config, feature flags, and zero-downtime kill switches, and candidates asked "how do you change config across 500 pods without redeploying?"  
-> **Free PDF Notes:** [Download SD-L-020.pdf](https://backendroadmap.com/notes/system-design/SD-L-020.pdf)
+<!-- hero: hld -->
+**Track 12: Architecture Patterns · Lesson 20 of 20** · Prerequisites: [Lesson 19: Microservice Anti-Patterns](../19-microservice-anti-patterns/README.md) · [Lesson 10: Sidecar, Ambassador & Adapter Patterns](../10-sidecar-ambassador-adapter-patterns/README.md) · Estimated Reading Time: 24–28 minutes
 
-> [!NOTE]
-> **In one line:** **Dynamic Configuration Management** decouples runtime behavior (timeouts, rate limits, feature flags, kill switches) from code deployments by storing versioned config in a centralized control plane (etcd, Consul, AWS AppConfig, LaunchDarkly) and propagating updates to pods in seconds—with **schema validation, atomic snapshots, progressive rollouts, and instant rollback**.
+> [!sixty]
+> 1. **Drop MTTR from 15 minutes to 5 seconds.** Dynamic config updates timeouts, rate limits, feature flags, and kill switches at runtime without rebuilding images or restarting pods.
+> 2. **Isolate Control Plane from Data Plane.** Pods must boot and serve traffic even if the config server is 100% down—bake safe defaults into the binary and persist a **Last-Known-Good (LKG)** snapshot on local disk.
+> 3. **Validate, snapshot, and roll out progressively.** Validate schemas and numeric bounds at CI publish-time *and* SDK read-time, swap immutable snapshots atomically (never field-by-field), and roll out in rings (`1% → 10% → 100%`).
+> 4. **Scale config delivery without thundering herds.** Use SSE/gRPC streaming or `ETag` (`304 Not Modified`, ~91x less bandwidth) polling with $\pm 20\%$ jitter.
+> 5. **Keep secrets and migrations out.** Never store raw API keys or DB passwords in plain dynamic config (use Vault / Secrets Manager), and retire old feature flags within 30–60 days.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-L-020.pdf](/notes/system-design/SD-L-020.pdf)
+
+## Roadmap
+
+When a downstream payment gateway stalls during peak traffic, waiting 15 minutes for a rolling pod restart to lower a timeout turns a minor slowdown into a SEV-1. Dynamic configuration gives operators 5-second control—provided bad config can't take down the entire fleet at once.
+
+After this lecture you will be able to:
+- Separate static startup config, dynamic runtime config, feature flags, kill switches, and secrets.
+- Calculate config polling RPS and `ETag` (`304`) bandwidth savings across thousands of pods.
+- Implement the Safety Triad: schema/bounds validation, atomic immutable snapshot swaps, and local disk Last-Known-Good (LKG) fallback.
+- Roll out config changes safely in progressive canary rings (`1% → 10% → 100%`) and prevent feature-flag combinatorial debt.
+
+> [!key]
+> Dynamic Configuration Management decouples runtime behavior (timeouts, rate limits, feature flags, kill switches) from code deployments using a centralized control plane that pushes or serves versioned configs in seconds—protected by schema validation, atomic snapshots, progressive rollouts, and local Last-Known-Good fallback.
 
 > [!TIP]
 > **The Golden Rule:** **Treat configuration changes with the exact same rigor as code deployments.** Validate schemas before publish, roll out progressively (canary 1% $\to$ 10% $\to$ 100%), cache the last-known-good snapshot locally on every pod so control-plane outages never take down the data plane, and **never** use dynamic config to bypass secrets rotation or database migrations.
@@ -104,6 +122,12 @@ During peak traffic, `PaymentGateway` $p_{99}$ jumps from 300 ms to 4,200 ms, ex
 ---
 
 ## 5. Compounding & Failure Modes
+
+> [!model]
+> **The Control-vs-Data Plane Mental Model:** Your Config Server is the **Control Plane**; your 2,000 API pods are the **Data Plane**. If the Control Plane vanishes, the Data Plane must keep booting and serving traffic seamlessly from baked-in defaults + its local disk **Last-Known-Good (LKG)** snapshot.
+
+> [!pitfall]
+> **The Global-Push & Torn-Read Traps:** Pushing an unvalidated regex or `timeout_ms = 0` to 100% of pods simultaneously causes instant fleet-wide outages (always validate schemas + roll out in canary rings). Equally subtle: mutating config fields one-by-one in memory causes **torn reads** (`enabled=true` with old `endpoint=""`); always swap one immutable snapshot pointer atomically.
 
 | Failure Mode | Mechanism | Impact at Scale |
 | :--- | :--- | :--- |
@@ -572,26 +596,85 @@ Unlike simple UI toggles, toggling between two incompatible DB read/write paths 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you ensure 2,000 API pods can still boot and serve traffic if the centralized Config Server is completely down?**
+> Enforce **Control/Data Plane isolation** with a two-tier fallback: (1) every pod caches the last validated config snapshot to local disk (**Last-Known-Good / LKG**), and (2) safe compiled defaults are baked into the binary. On startup or poll failure, pods serve from LKG (or baked defaults if fresh) and retry the config server with jittered backoff.
+
+> [!interview]
+> **Why must config updates swap an immutable snapshot pointer atomically rather than mutating fields one by one?**
+> Updating fields individually causes **torn reads** across concurrent request threads—for example, a request thread sees `feature_enabled = true` paired with an empty or stale `target_url`. Deserializing and validating a full `AppConfig` object and swapping an atomic pointer ensures every request sees a self-consistent config version.
+
+> [!interview]
+> **How do you stop a single bad config push (like `timeout_ms = 0` or an invalid regex) from taking down your entire production fleet?**
+> Combine three guardrails: (1) **Schema & bounds validation** at publish-time (CI/AppConfig validator) and read-time (SDK rejects invalid values and keeps LKG); (2) **Progressive ring rollouts** ($1\% \to 10\% \to 50\% \to 100\%$) with automated health bake windows; and (3) **1-click version rollback**.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Configuration Management Quiz](/practice/quizzes/arch-configuration-management/).
+
+<details>
+<summary><strong>1. Why does `ETag` (`304 Not Modified`) polling save ~91x bandwidth compared to naive polling across 2,000 pods?</strong></summary>
+
+When config changes only ~20 times/day, 99.3% of 30-second polls return a ~200-byte `304` header instead of a 50 KB payload (~3.15 GB/day vs ~288 GB/day).
+</details>
+
+<details>
+<summary><strong>2. Why should pods add $\pm 20\%$ jitter to their config polling interval?</strong></summary>
+
+To prevent a **thundering herd** where all 2,000 pods restart or deploy together and hit the config server at the exact same millisecond.
+</details>
+
+<details>
+<summary><strong>3. What is the difference between a Feature Flag and a Kill Switch?</strong></summary>
+
+A **Feature Flag** targets user segments or percentages for controlled rollouts (`enable_new_search: 10%`); a **Kill Switch** is an emergency dynamic flag that instantly disables a failing or non-critical subsystem (`recommendations.enabled = false`) during an incident.
+</details>
+
+<details>
+<summary><strong>4. Why shouldn't you store raw database passwords or API keys in plain dynamic config?</strong></summary>
+
+Dynamic config stores are often widely readable, cached on local disk/CDN, and logged in diffs. Use dedicated secret managers (HashiCorp Vault, AWS Secrets Manager) with short-lived leases and audit logs.
+</details>
+
+<details>
+<summary><strong>5. How do you avoid testing $2^N$ combinations when a service accumulates 20 boolean feature flags?</strong></summary>
+
+Keep flags short-lived (30–60 day TTL and clean up dead flags), test only **default-off** and **target-on** states in CI, and group mutually exclusive toggles into a single **enum/mode** (`routing_mode = "v1" | "v2" | "shadow"`).
+</details>
+
+<details>
+<summary><strong>6. What is the typical propagation latency of SSE/gRPC streaming vs `ETag` polling?</strong></summary>
+
+SSE/gRPC streaming propagates updates in **$< 500\text{ ms}$** (ideal for kill switches), while `ETag` polling propagates within the poll interval (e.g., 15–60 s) with much simpler CDN/HTTP infrastructure.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    CONFIGURATION MANAGEMENT — MASTER CHEAT SHEET                                        |
-+---------------------------------------------------------------------------------------------------------+
-| 1. DYNAMIC CONFIG = Tune timeouts, rate limits, feature flags & kill switches in seconds (no redeploy). |
-|    NOT for raw secrets (use Vault/Secrets Manager) or DB migrations.                                    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. CONTROL vs DATA PLANE ISOLATION:                                                                     |
-|    Pods MUST boot & serve traffic if Config Server is 100% down -> Baked defaults + Disk LKG cache.     |
-+---------------------------------------------------------------------------------------------------------+
-| 3. SAFETY TRIAD:                                                                                        |
-|    - Validate schemas & bounds at publish-time (CI) AND read-time (SDK).                                |
-|    - Swap whole immutable snapshots atomically (never field-by-field).                                  |
-|    - Roll out progressively (1% canary -> bake -> 100%) with 1-click rollback.                          |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SCALE: Use SSE/gRPC streams or ETag (`304`) polling + ±20% jitter to avoid thundering herds.         |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Configuration Management — Master Cheat Sheet
+> ### 1. Core Purpose & Scope
+> - **Dynamic Config:** Tune timeouts, rate limits, feature flags, and kill switches in **$< 5\text{ s}$** without redeploying.
+> - **Do NOT use for:** Raw secrets (use Vault / Secrets Manager) or schema/DB migrations.
+>
+> ### 2. Control vs. Data Plane Isolation
+> - Pods **must** boot and serve traffic even if the Config Server is 100% down:
+>   **Compiled Defaults** → **Disk LKG (Last-Known-Good) Cache** → **Live Control Plane**.
+>
+> ### 3. The Safety Triad
+> - **Validate:** Check schemas, types, and numeric bounds at publish-time (CI) *and* read-time (SDK).
+> - **Atomic Swap:** Deserialize full immutable config and swap pointer atomically (zero torn reads).
+> - **Progressive Rollout:** Canary rings ($1\% \to 10\% \to 50\% \to 100\%$) with bake time + 1-click rollback.
+>
+> ### 4. Scale & Hygiene Checklist
+> - [ ] Use SSE/gRPC streams ($< 500\text{ ms}$) or `ETag` (`304`) polling + $\pm 20\%$ jitter
+> - [ ] Persist validated snapshots to local disk LKG cache
+> - [ ] Retire temporary feature flags within 30–60 days (or use enums for modes)
+> - [ ] Never store unencrypted secrets in dynamic config
 
 ---
 
@@ -606,7 +689,7 @@ Unlike simple UI toggles, toggling between two incompatible DB read/write paths 
 
 ## Free PDF Notes
 
-[SD-L-020.pdf](https://backendroadmap.com/notes/system-design/SD-L-020.pdf)
+[SD-L-020.pdf](/notes/system-design/SD-L-020.pdf)
 
 ---
 

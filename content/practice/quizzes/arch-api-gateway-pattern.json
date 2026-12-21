@@ -1,0 +1,211 @@
+{
+  "title": "API Gateway Pattern",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/12-architecture-patterns/07-api-gateway-pattern/README.md",
+  "description": "Edge routing, TLS termination, JWT/JWKS verification, rate limiting fail-open vs fail-closed, header stripping, bulkheads, and when to split into BFFs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does an API Gateway differ from a standard L4/L7 Load Balancer?",
+      "options": [
+        { "id": "a", "text": "An API Gateway routes to different microservices by path/header, verifies JWTs, enforces rate limits, translates protocols, and lightly aggregates responses" },
+        { "id": "b", "text": "An API Gateway only balances TCP packets across identical instances" },
+        { "id": "c", "text": "An API Gateway replaces all internal databases" },
+        { "id": "d", "text": "An API Gateway runs exclusively inside the browser" }
+      ],
+      "answer": ["a"],
+      "explanation": "Load balancers distribute traffic across identical instances; API Gateways sit at the edge to apply L7 policies and route to distinct services."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which responsibility must NEVER be placed inside an API Gateway?",
+      "options": [
+        { "id": "a", "text": "Domain business logic (e.g., discount calculation), direct SQL queries, or multi-step Saga orchestration" },
+        { "id": "b", "text": "TLS 1.3 termination and WAF filtering" },
+        { "id": "c", "text": "JWT signature verification" },
+        { "id": "d", "text": "Per-user rate limiting" }
+      ],
+      "answer": ["a"],
+      "explanation": "Putting business logic or DB queries in the gateway turns it into an ESB-style monolithic bottleneck."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does an API Gateway cut latency for a mobile screen that previously made 5 separate API calls?",
+      "options": [
+        { "id": "a", "text": "It turns 5 WAN round-trips into 1 WAN round-trip plus 5 parallel LAN calls over warm internal connections" },
+        { "id": "b", "text": "It disables TLS encryption on the cellular network" },
+        { "id": "c", "text": "It stores the entire database inside the mobile app" },
+        { "id": "d", "text": "It forces the mobile app to make 5 sequential calls" }
+      ],
+      "answer": ["a"],
+      "explanation": "Collapsing multiple slow WAN round-trips into one edge request with fast parallel LAN fan-out dramatically reduces mobile latency."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you prevent a malicious external client from spoofing internal identity headers like `X-User-Id`?",
+      "options": [
+        { "id": "a", "text": "The gateway unconditionally strips internal identity headers from incoming requests before validating the JWT and re-injecting verified claims" },
+        { "id": "b", "text": "Trust whatever X-User-Id header the browser sends" },
+        { "id": "c", "text": "Base64-encode the header name" },
+        { "id": "d", "text": "Disable JWT verification" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stripping untrusted headers at the edge and enforcing mTLS or internal signed tokens prevents header injection."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "If your API Gateway uses Redis for general API rate limiting and Redis goes down for 2 minutes, what should the gateway do?",
+      "options": [
+        { "id": "a", "text": "Fail-open with a fast timeout (e.g., 15 ms) and an in-memory local token bucket fallback so legitimate users aren't blocked" },
+        { "id": "b", "text": "Fail-closed and return 503 to 100% of users" },
+        { "id": "c", "text": "Block every thread for 30 seconds waiting on Redis" },
+        { "id": "d", "text": "Restart all backend microservices" }
+      ],
+      "answer": ["a"],
+      "explanation": "General throttling should fail-open with local fallback so a Redis blip doesn't cause a total site outage; auth checks remain fail-closed."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A slow `Reviews` service (15 s) causes 504 timeouts on the unrelated `Checkout` route at the API Gateway. What fixes this?",
+      "options": [
+        { "id": "a", "text": "Non-blocking I/O, bulkhead isolation (separate upstream pools), strict per-route timeouts, and circuit breakers" },
+        { "id": "b", "text": "Increasing the global timeout to 60 seconds" },
+        { "id": "c", "text": "Sharing one thread pool across all routes" },
+        { "id": "d", "text": "Removing health checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bulkheads and per-route timeouts ensure one degraded upstream cannot exhaust threads/connections needed by healthy routes."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Internal microservice-to-microservice (East-West) calls should be routed through the external API Gateway.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Routing East-West traffic through the North-South gateway adds unnecessary hops, wastes edge capacity, and couples internal calls to edge policies."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why doesn't every API request fail if the Auth Service goes down briefly while using asymmetric JWTs?",
+      "options": [
+        { "id": "a", "text": "The gateway caches the Auth Service's public JWKS keys in memory and verifies JWT signatures locally" },
+        { "id": "b", "text": "The gateway skips authentication whenever Auth Service is down" },
+        { "id": "c", "text": "JWTs are stored in PostgreSQL and queried by the browser" },
+        { "id": "d", "text": "TLS certificates verify user roles automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stateless RS256/EdDSA JWTs can be verified locally in sub-millisecond time using cached public JWKS keys."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you avoid turning the API Gateway itself into a Single Point of Failure (SPOF)?",
+      "options": [
+        { "id": "a", "text": "Deploy it as a stateless, horizontally scaled cluster across multiple Availability Zones behind an L4 Load Balancer" },
+        { "id": "b", "text": "Run one very large gateway instance with 128 vCPUs" },
+        { "id": "c", "text": "Store user sessions in the gateway's local RAM" },
+        { "id": "d", "text": "Disable autoscaling" }
+      ],
+      "answer": ["a"],
+      "explanation": "A stateless multi-AZ gateway cluster behind an L4 LB eliminates single-instance and single-AZ failure modes."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should API Gateway routing changes be deployed safely?",
+      "options": [
+        { "id": "a", "text": "GitOps config-as-code with CI linting, staging tests, and progressive canary rollouts (1% -> 10% -> 50% -> 100%) with 5xx rollback" },
+        { "id": "b", "text": "SSH into production gateways and edit nginx.conf live" },
+        { "id": "c", "text": "Push untested regex rules directly to 100% of traffic" },
+        { "id": "d", "text": "Restart all gateways simultaneously" }
+      ],
+      "answer": ["a"],
+      "explanation": "A bad routing rule at the edge can drop 100% of traffic; GitOps + canary rollouts contain blast radius."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is 'Protocol Translation' at an API Gateway?",
+      "options": [
+        { "id": "a", "text": "Converting external REST/JSON requests from browsers/mobile into internal gRPC/Protobuf calls" },
+        { "id": "b", "text": "Translating English error messages into Spanish" },
+        { "id": "c", "text": "Converting SQL tables into CSV files" },
+        { "id": "d", "text": "Replacing TCP with ICMP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Gateways like Envoy can transcode external JSON/HTTP into internal binary gRPC, decoupling client protocols from internal RPCs."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When does a single general-purpose API Gateway become an architectural bottleneck?",
+      "options": [
+        { "id": "a", "text": "When Web, Mobile, TV, and Partners demand conflicting payload shapes, aggregation logic, and release cadences" },
+        { "id": "b", "text": "When it handles TLS termination" },
+        { "id": "c", "text": "When it routes /v1/orders to orders-svc" },
+        { "id": "d", "text": "When it caches JWKS keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Conflicting client requirements should be split into dedicated Backend-for-Frontend (BFF) services behind the edge gateway."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Security-critical checks like JWT signature verification should fail-closed if verification cannot succeed.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Unlike general rate limiting, authentication/authorization checks must fail-closed to prevent unauthorized access."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is enforcing max request body size at the API Gateway important?",
+      "options": [
+        { "id": "a", "text": "It blocks oversized payload DoS/memory-exhaustion attacks at the perimeter before they reach internal services" },
+        { "id": "b", "text": "It compresses images automatically" },
+        { "id": "c", "text": "It speeds up DNS resolution" },
+        { "id": "d", "text": "It enables SQL JOINs across services" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rejecting oversized payloads at the edge protects downstream services from memory spikes and parser DoS."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which of the following is a classic sign that your API Gateway has turned into an Enterprise Service Bus (ESB) anti-pattern?",
+      "options": [
+        { "id": "a", "text": "Every new product feature requires editing complex business workflows and DB queries inside the gateway" },
+        { "id": "b", "text": "The gateway routes /v1/users to users-svc" },
+        { "id": "c", "text": "The gateway terminates TLS 1.3" },
+        { "id": "d", "text": "The gateway enforces per-API-key rate limits" }
+      ],
+      "answer": ["a"],
+      "explanation": "When domain orchestration lives in the gateway, every team's release bottlenecks on the central gateway."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "An API Gateway decouples clients from internal service refactors, allowing services to split or migrate from REST to gRPC without breaking mobile apps.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because clients only target the stable gateway contract, internal service topology can evolve independently."
+    }
+  ]
+}

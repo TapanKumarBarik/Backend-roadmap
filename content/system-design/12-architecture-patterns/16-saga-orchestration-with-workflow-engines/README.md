@@ -1,12 +1,30 @@
 # Saga Orchestration with Workflow Engines: Temporal & Step Functions
 
-> **Prerequisites:** [Lesson 15: Serverless Architecture](../15-serverless-architecture/README.md) · [Lesson 06: Sync vs Async Communication in Microservices](../06-sync-vs-async-communication-in-microservices/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and staff engineers designing multi-service business transactions (checkout, booking, payouts), and candidates asked "how do you handle distributed transactions without 2PC?"  
-> **Free PDF Notes:** [Download SD-L-016.pdf](https://backendroadmap.com/notes/system-design/SD-L-016.pdf)
+<!-- hero: hld -->
+**Track 12: Architecture Patterns · Lesson 16 of 20** · Prerequisites: [Lesson 15: Serverless Architecture](../15-serverless-architecture/README.md) · [Lesson 06: Sync vs Async Communication](../06-sync-vs-async-communication-in-microservices/README.md) · Estimated Reading Time: 24–28 minutes
 
-> [!NOTE]
-> **In one line:** A **Saga** breaks a distributed transaction into a sequence of local ACID transactions paired with **compensating actions** on failure. A **workflow engine** (Temporal, AWS Step Functions) executes that saga as **durable, replayable code or state machines**, surviving process crashes, network partitions, and days-long waits without distributed locks.
+> [!sixty]
+> 1. **Break distributed transactions into local ACID + LIFO compensations.** A Saga commits each service's local transaction ($T_1 \dots T_n$) and runs semantic undo actions ($C_{n-1} \dots C_1$) on failure—never holding 2PC database locks across services.
+> 2. **Choose Orchestration for 3+ steps or long waits.** Workflow engines (Temporal, AWS Step Functions) give you centralized visibility, durable timers, and deterministic rollback instead of scattered choreography event chains.
+> 3. **Keep Workflow code deterministic; put all I/O in Activities.** Temporal replays event histories after crashes—calling `time.Now()`, `uuid.New()`, or HTTP directly inside workflow code breaks replay.
+> 4. **Design around the missing "I" in ACID.** Sagas provide **ACD** without Isolation; protect in-flight state using semantic locks (`PENDING`), a **Pivot Transaction** (point of no return), and idempotent `sagaId:step` keys.
+> 5. **Guard against history bloat and deployment breaks.** Bound workflow histories (<50k events via `ContinueAsNew`), separate business vs transient errors, and version deploys (`GetVersion` / Build IDs).
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-L-016.pdf](/notes/system-design/SD-L-016.pdf)
+
+## Roadmap
+
+Two-phase commit (2PC) fails across microservices and SaaS APIs, while hand-rolled database state machines rot under partial failures and out-of-order callbacks. Durable workflow engines solve both.
+
+After this lecture you will be able to:
+- Contrast Saga Orchestration vs Choreography and explain why 2PC fails across distributed service boundaries.
+- Structure Compensatable, Pivot, and Retryable transactions while mitigating missing Isolation (semantic locks, fencing tokens).
+- Write deterministic durable workflows in Temporal or AWS Step Functions with idempotent Activities and `ContinueAsNew` bounds.
+- Handle out-of-order cancellation races, non-retryable business errors, and safe in-flight workflow deployments.
+
+> [!key]
+> A Saga replaces distributed 2PC locks with a sequence of local ACID transactions paired with compensating actions on failure, and a durable workflow engine (Temporal or AWS Step Functions) executes that saga as replayable state that survives crashes and multi-day waits.
 
 > [!TIP]
 > **The Golden Rule:** Never hold a database lock across a network boundary. Use **durable orchestration** when a workflow spans 3+ services, needs timeouts/human approvals, or requires deterministic rollback; make every forward step **idempotent** and every compensation **commutatively safe and retryable**.
@@ -117,6 +135,12 @@ A travel platform runs 500 bookings/sec at peak. Step 1 reserves a seat (120 ms)
 ---
 
 ## 5. Compounding & Failure Modes
+
+> [!model]
+> **The Flight-Recorder Replay Mental Model:** A durable workflow engine records every completed step in an append-only event log. If a worker crashes mid-saga, a new worker reads the flight recorder, skips already-committed Activities using their recorded results, and resumes at the exact next line—provided the workflow code itself is 100% deterministic.
+
+> [!pitfall]
+> **The Non-Determinism & Missing-Isolation Traps:** Calling `Date.now()`, `Math.random()`, or raw HTTP inside Temporal workflow code causes `NonDeterministicError` on replay after a crash. Equally dangerous: forgetting that Sagas lack Isolation—without semantic locks (`status = 'PENDING'`) and fencing tokens, concurrent readers see dirty stock or a delayed `Reserve` arrives *after* `Cancel` already ran.
 
 What happens when a downstream dependency slows down from $100\text{ ms}$ to $5\text{ s}$ while the saga engine keeps spawning workflows at $\lambda = 200\text{ sagas/s}$?
 
@@ -558,27 +582,85 @@ This is the classic distributed race. Pass a **fencing token** or check the saga
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why do microservices use Sagas instead of Two-Phase Commit (2PC), and which ACID property do Sagas give up?**
+> 2PC holds row locks across multiple databases while polling participants, causing availability to drop multiplicatively and failing completely with external SaaS APIs (Stripe, Twilio). Sagas commit local ACID transactions immediately and use compensating actions on failure, giving up **Isolation (I)**—which must be mitigated via semantic locks (`PENDING`) and fencing tokens.
+
+> [!interview]
+> **Why must Temporal workflow code be strictly deterministic, and where does non-deterministic I/O belong?**
+> Temporal recovers crashed workers by replaying the workflow's event history log from the beginning. If workflow code calls `time.Now()`, `uuid.New()`, or external HTTP directly, replay produces different control flow and fails with a non-determinism error. All I/O and randomness must live inside **Activities** (whose results are recorded in history), while workflows use engine-provided deterministic `workflow.Now()` / `workflow.SideEffect()`.
+
+> [!interview]
+> **A timeout triggers `CancelReservation` while a delayed `ReserveInventory` request is still in flight. How do you prevent a leaked reservation?**
+> Pass a **fencing token** or check the saga's authoritative status (`WHERE saga_id = ? AND status = 'ACTIVE'`) inside the downstream service's local transaction, and write a `CANCELLED` tombstone for `{sagaId}` so any late-arriving `ReserveInventory` is rejected idempotently.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Saga Orchestration Quiz](/practice/quizzes/arch-saga-orchestration-with-workflow-engines/).
+
+<details>
+<summary><strong>1. In what order do compensating transactions execute when step $T_3$ of a 4-step Saga fails?</strong></summary>
+
+In reverse (**LIFO**) order: $C_2$, then $C_1$.
+</details>
+
+<details>
+<summary><strong>2. What is a Pivot Transaction in a Saga?</strong></summary>
+
+The point of no return (e.g., final irreversible payment capture or wire transfer). Before the pivot, failures trigger compensations; once the pivot commits, all subsequent **Retryable** steps must eventually succeed forward.
+</details>
+
+<details>
+<summary><strong>3. When should you prefer Workflow Orchestration (Temporal/Step Functions) over Event Choreography?</strong></summary>
+
+When a business process spans 3+ services, requires durable timers or human approvals, needs deterministic reverse compensation, or needs single-pane observability into stuck workflows.
+</details>
+
+<details>
+<summary><strong>4. Why must every forward Activity and every Compensation take a deterministic idempotency key like `sagaId:step`?</strong></summary>
+
+Because workflow engines guarantee **at-least-once** Activity execution across retries and worker crashes; idempotency keys prevent double charges or double refunds.
+</details>
+
+<details>
+<summary><strong>5. How do you prevent a long-running Temporal workflow (e.g., a monthly subscription) from hitting the ~50,000-event history limit?</strong></summary>
+
+Use `ContinueAsNew` periodically to checkpoint the current state into a fresh workflow execution with an empty history log.
+</details>
+
+<details>
+<summary><strong>6. How do you deploy new workflow logic without breaking thousands of in-flight sagas running the older code?</strong></summary>
+
+Use workflow versioning (`workflow.GetVersion` or Worker Build IDs) so older histories replay along the old branch while new executions take the new branch.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    SAGA ORCHESTRATION & WORKFLOW ENGINES — MASTER CHEAT SHEET                           |
-+---------------------------------------------------------------------------------------------------------+
-| 1. SAGA = Local ACID transactions T1..Tn + Compensations Cn-1..C1 (LIFO). ACD without Isolation (I).    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. ORCHESTRATION vs CHOREOGRAPHY: Use Workflow Engines (Temporal / Step Functions) for 3+ steps,        |
-|    timers, human approvals, and single-pane visibility.                                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 3. DURABLE EXECUTION: History log checkpoints every step. Replay rebuilds state after crashes.          |
-|    RULE: Workflow code MUST be deterministic; all I/O lives in Activities.                              |
-+---------------------------------------------------------------------------------------------------------+
-| 4. IDEMPOTENCY + ISOLATION: Every activity & compensation takes `sagaId:step`. Use semantic locks       |
-|    (`PENDING`) and Pivot Transactions (irreversible step) to protect data integrity.                    |
-+---------------------------------------------------------------------------------------------------------+
-| 5. OPS LIMITS: Bound history (<50k events via ContinueAsNew), separate business vs transient errors,    |
-|    use GetVersion/BuildIDs for deploys, and alert immediately on stuck compensations.                   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Saga Orchestration & Workflow Engines — Master Cheat Sheet
+> ### 1. Saga Fundamentals
+> - **Saga:** Sequence of local ACID transactions $T_1 \dots T_n$ + LIFO compensations $C_{n-1} \dots C_1$.
+> - **ACID Trade-off:** Provides **ACD** without **Isolation (I)** — guard with semantic locks (`PENDING`).
+> - **Step Taxonomy:** Compensatable (before pivot) → **Pivot** (point of no return) → Retryable (after pivot).
+>
+> ### 2. Orchestration vs. Choreography
+> - **Orchestration (Temporal / Step Functions):** Best for 3+ steps, timers, human approvals, and clear rollback state.
+> - **Choreography:** Best for simple 2-service pub/sub reactions without complex rollback.
+>
+> ### 3. Durable Execution Rules
+> - **Determinism:** Workflow code MUST be deterministic; all I/O, randomness, and wall-clock reads live in **Activities** or `workflow.Now()`.
+> - **Idempotency:** Key every Activity and Compensation with `sagaId:step`; use tombstones/fencing tokens for out-of-order cancel races.
+>
+> ### 4. Production Operations Checklist
+> - [ ] Bound long-lived histories (`< 50k` events) using `ContinueAsNew`
+> - [ ] Classify `NonRetryable` business errors separately from transient network retries
+> - [ ] Gate breaking workflow edits with `GetVersion` or Worker Build IDs
+> - [ ] Alert immediately on stuck or exhausted compensations
 
 ---
 
@@ -593,7 +675,7 @@ This is the classic distributed race. Pass a **fencing token** or check the saga
 
 ## Free PDF Notes
 
-[SD-L-016.pdf](https://backendroadmap.com/notes/system-design/SD-L-016.pdf)
+[SD-L-016.pdf](/notes/system-design/SD-L-016.pdf)
 
 ---
 

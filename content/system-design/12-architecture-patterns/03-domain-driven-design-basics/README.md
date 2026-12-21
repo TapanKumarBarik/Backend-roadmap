@@ -1,15 +1,30 @@
 # Domain-Driven Design Basics: Aggregates, Entities & Value Objects
 
-> **Prerequisites:** [Modular Monolith](../02-modular-monolith/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers modeling complex business rules, and system design candidates asked "How do you enforce invariants without locking the whole database?"  
-> **Free PDF Notes:** [Download SD-L-003.pdf](https://backendroadmap.com/notes/system-design/SD-L-003.pdf)
+<!-- hero: hld -->
+**Track 12: Architecture Patterns · Lesson 3 of 20** · Prerequisites: [Modular Monolith](../02-modular-monolith/README.md) · Estimated reading time: 24–28 minutes
 
-> [!NOTE]
-> **In one line:** **Domain-Driven Design (DDD)** structures code around the business domain using **Value Objects** (immutable attributes defined by value), **Entities** (objects with persistent identity), and **Aggregates** (transactional consistency boundaries guarded by an **Aggregate Root** that enforces invariants atomically).
+> [!sixty]
+> 1. **Value Objects have no identity and are immutable.** Model `Money`, `Email`, and `Address` as Value Objects—replace them instead of mutating fields in place.
+> 2. **Entities have persistent identity over time.** Two `Order` entities with different IDs are distinct even if every other field matches.
+> 3. **An Aggregate is a transactional consistency boundary.** Guarded by a single **Aggregate Root**, it enforces business invariants atomically in one transaction.
+> 4. **Keep Aggregates small and reference other Aggregates by ID only.** Modeling `Customer` with a `List<Order>` creates a "God Aggregate" that causes lock contention and memory bloat.
+> 5. **Update one Aggregate per transaction; coordinate others via Domain Events.** Use optimistic locking (`version`) on the Root and never make network RPCs inside a database transaction.
 
 > [!TIP]
-> **The Golden Rule:** **Design Aggregates as small as possible around true transactional invariants.** An Aggregate is a *consistency boundary*, not a convenient object graph for UI queries. Never reference another Aggregate by direct object pointer—reference it by **ID only**.
+> **Free PDF Notes:** [Download SD-L-003.pdf](/notes/system-design/SD-L-003.pdf)
+
+## Roadmap
+
+Tactical Domain-Driven Design gives you concrete building blocks to enforce complex business invariants without locking your entire database or creating anemic CRUD models.
+
+After this lecture you will be able to:
+- Distinguish Value Objects, Entities, Aggregates, Aggregate Roots, and Domain Events.
+- Design small Aggregates around true transactional invariants rather than UI object graphs.
+- Prevent cross-Aggregate lock contention using ID-only references and optimistic locking.
+- Coordinate cross-Aggregate side effects cleanly using Domain Events and the Outbox pattern.
+
+> [!key]
+> **Domain-Driven Design (DDD)** models business rules using **Value Objects** (immutable attributes), **Entities** (persistent identity), and **Aggregates** (small transactional consistency boundaries guarded by an **Aggregate Root** that enforces invariants atomically).
 
 ---
 
@@ -50,6 +65,9 @@ flowchart TD
 | **Value Object** | No | **Immutable** (replace, don't mutate) | Structural (all fields equal) | Other Value Objects |
 | **Entity** | Yes (`ID`) | Mutable via behavior methods | Identity (`a.ID == b.ID`) | Value Objects, child Entities |
 | **Aggregate Root** | Yes (`ID`) | Mutable via invariant-checking methods | Identity (`a.ID == b.ID`) | Internal Entities/VOs + **IDs** of other Aggregates |
+
+> [!model]
+> Think of an **Aggregate Root** as a **bank vault door**: all deposits, withdrawals, and balance checks must pass through the door (the Root's methods) so the invariant ("balance never goes negative") can never be bypassed by reaching straight into the cash drawers (`OrderLine` rows).
 
 > [!WARNING]
 > **The "God Aggregate" Trap:** Modeling `Customer` as an Aggregate Root that holds a `List<Order>` means adding a single order loads and locks the entire customer and all historical orders! Keep Aggregates small: `Order` references `CustomerID` (a Value Object), never the `Customer` object.
@@ -597,25 +615,83 @@ Network calls have unbounded tail latency ($50\text{ ms}$ to $30\text{ s}$ timeo
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why should Aggregates be kept small and reference other Aggregates by ID only?**  
+> An Aggregate is a transactional lock boundary. Holding direct object references tempts developers to hydrate huge graphs and mutate multiple Aggregates in one transaction, driving optimistic lock contention $1 - e^{-k \lambda T_{\text{tx}}}$ toward 100% and blocking microservice extraction.
+
+> [!interview]
+> **How do you coordinate updates across two Aggregates (e.g., `Order` submitted $\to$ decrement `Inventory`)?**  
+> Mutate **only** the `Order` Aggregate in the local database transaction and persist an `OrderSubmitted` Domain Event in an Outbox table atomically. Async consumers then update `Inventory` in its own transaction (or use a Saga if immediate reservation is required).
+
+> [!interview]
+> **How do you enforce a global uniqueness rule like unique user emails when each `User` is its own Aggregate?**  
+> A single `User` Aggregate cannot check uniqueness across all users in memory. Rely on a database unique constraint (`UNIQUE(email)`) as the authoritative guard, optionally paired with a read check for friendly validation errors.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question DDD Basics Quiz](/practice/quizzes/arch-domain-driven-design-basics/).
+
+<details>
+<summary><strong>1. How do Entities and Value Objects differ in equality semantics?</strong></summary>
+
+Entities compare by persistent **ID** (`a.ID == b.ID`), whereas Value Objects (`Money`, `Address`) have no ID and compare **structurally** by all attribute values.
+</details>
+
+<details>
+<summary><strong>2. Why shouldn't `BlogPost` contain a `List<Comment>` inside the same Aggregate?</strong></summary>
+
+Unbounded child collections create a God Aggregate: adding one comment loads and locks thousands of rows, causing severe contention. Make `Comment` its own Aggregate Root holding a `postId`.
+</details>
+
+<details>
+<summary><strong>3. What role does the Aggregate Root play?</strong></summary>
+
+It is the single entry-point Entity through which all external mutations pass, guaranteeing that business invariants across the Aggregate are checked atomically.
+</details>
+
+<details>
+<summary><strong>4. How do you prevent two concurrent requests from violating an `Order` invariant?</strong></summary>
+
+Use **optimistic locking** with a `version` column on the Aggregate Root (`WHERE id = ? AND version = ?`), failing or retrying the conflicting write.
+</details>
+
+<details>
+<summary><strong>5. Why is making an HTTP call inside an Aggregate transaction dangerous?</strong></summary>
+
+Unbounded network tail latency holds database row locks and connections open, exhausting connection pools and causing cascading timeouts.
+</details>
+
+<details>
+<summary><strong>6. How should complex cross-Aggregate reporting queries be handled in DDD?</strong></summary>
+
+Bypass full Aggregate hydration on the read path (CQRS): query a read-only view or denormalized projection directly into lightweight DTOs.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                DDD TACTICAL PATTERNS — MASTER CHEAT SHEET                                               |
-+---------------------------------------------------------------------------------------------------------+
-| 1. VALUE OBJECT: Immutable, no ID, equality by value (Money, Email, Address). Replace, never mutate.    |
-| 2. ENTITY: Has persistent ID, mutable via behavior methods, equality by ID.                             |
-| 3. AGGREGATE: Transactional consistency boundary guarded by an AGGREGATE ROOT.                          |
-+---------------------------------------------------------------------------------------------------------+
-| 4. GOLDEN RULES (Vaughn Vernon):                                                                        |
-|    - Model true invariants in consistency boundaries (keep Aggregates SMALL).                           |
-|    - Reference other Aggregates by ID ONLY (never object pointers).                                     |
-|    - Update ONE Aggregate per transaction; update others via Domain Events (eventual consistency).      |
-+---------------------------------------------------------------------------------------------------------+
-| 5. CONCURRENCY MATH: P(collision) ~ 1 - exp(-k * lambda * T_tx).                                        |
-|    Smaller Aggregates (k=1) + fast transactions (no RPCs inside tx) = near-zero lock contention.        |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] DDD Tactical Patterns — Master Cheat Sheet
+> ### 1. Core Building Blocks
+> - **Value Object:** Immutable, no ID, equality by value (`Money`, `Email`, `Address`). Replace, never mutate.
+> - **Entity:** Persistent ID, mutable via behavior methods, equality by ID.
+> - **Aggregate:** Transactional consistency boundary guarded by an **Aggregate Root**.
+> - **Repository:** Loads and saves whole Aggregates (never raw child tables).
+>
+> ### 2. Vaughn Vernon's Aggregate Rules
+> - Model true invariants in small consistency boundaries.
+> - Reference other Aggregates by **ID only** (never object pointers).
+> - Update **one Aggregate per transaction**; update others via Domain Events.
+> - Optimistic lock contention grows as $P(\text{collision}) \approx 1 - e^{-k \lambda T_{\text{tx}}}$.
+>
+> ### 3. Modeling Checklist
+> - [ ] Keep Aggregate methods pure and in-memory (zero HTTP/RPC calls inside a DB transaction)
+> - [ ] Attach a `version` column to Aggregate Roots for optimistic concurrency control
+> - [ ] Use CQRS read projections for dashboards instead of loading full Aggregates
 
 ---
 
@@ -630,7 +706,7 @@ Network calls have unbounded tail latency ($50\text{ ms}$ to $30\text{ s}$ timeo
 
 ## Free PDF Notes
 
-[SD-L-003.pdf](https://backendroadmap.com/notes/system-design/SD-L-003.pdf)
+[SD-L-003.pdf](/notes/system-design/SD-L-003.pdf)
 
 ---
 

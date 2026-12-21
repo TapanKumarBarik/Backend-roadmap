@@ -1,12 +1,37 @@
 # Failover Mechanisms: How Long It Takes & What You Lose
 
-> **Prerequisites:** [Lesson 10: Redundancy for Availability](../10-redundancy-for-availability/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend, database, and SRE engineers designing high-availability state and routing, and candidates asked "walk me through what happens step-by-step during a database or regional failover—how long does it take and what can go wrong?"  
-> **Free PDF Notes:** [Download SD-K-011.pdf](https://backendroadmap.com/notes/system-design/SD-K-011.pdf)
+<!-- hero: hld -->
+**Track 11: Reliability & SRE · Lesson 11 of 18** · Prerequisites: [Lesson 10: Redundancy for Availability](../10-redundancy-for-availability/README.md)
 
-> [!NOTE]
-> **In one line:** **Failover** is the process of detecting a failed primary component and shifting traffic or leadership to a standby; its real-world duration is the sum of **detection time, consensus/promotion time, and routing/DNS propagation**, and its risk is **data loss (async lag) or split-brain**.
+> [!sixty]
+> 1. **Failover is a 4-part timeline, not an instant switch.** Total outage duration is $T_{\text{detect}} + T_{\text{promote}} + T_{\text{reroute}} + T_{\text{warmup}}$; skipping any term in capacity math underestimates real downtime.
+> 2. **DNS failover is slower than your TTL.** OS resolvers, browsers, and JVM/Node runtimes often cache DNS past the TTL while connection pools stay pinned to dead IPs—use RDS Proxy, PgBouncer, VIP/Anycast, or smart drivers for sub-20s failover.
+> 3. **Timeouts alone cannot stop split-brain.** A paused primary can wake up after its lease expires and issue stale writes; storage must enforce **monotonic fencing tokens (epochs)** and STONITH isolation.
+> 4. **Async replication trades durability for latency.** During abrupt failover, lost transactions equal $\lambda_{\text{write}} \times L_{\text{repl}}$—meaning cross-region async failover always carries non-zero RPO.
+> 5. **Cold standbys and blind failback cause secondary outages.** Pre-warm standby buffer pools with read traffic, and always resync a recovered old primary as a replica before failing back.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-K-011.pdf](/notes/system-design/SD-K-011.pdf)
+
+## Roadmap
+
+Redundant replicas sit idle unless your runtime can detect a dead primary, elect a safe replacement without split-brain, and move client traffic before timeouts cascade. This lesson breaks down the exact failover timeline, fencing-token math, and client-side traps that turn 20-second DB promotions into 45-minute outages.
+
+After this lecture you will be able to:
+- Budget end-to-end failover duration across detection, promotion/fencing, rerouting, and cache warmup.
+- Calculate expected transaction loss ($\lambda_{\text{write}} \cdot L_{\text{repl}}$) under asynchronous replication.
+- Prevent split-brain writes using quorum elections and monotonic fencing tokens checked at the storage layer.
+- Eliminate DNS caching and stale connection-pool hangs using proxies, `maxConnLifetime`, and topology-aware drivers.
+- Decide when failover should be automatic (intra-region quorum) versus human-confirmed (cross-region async DR).
+
+> [!key]
+> **Failover** is the process of detecting a failed primary component and shifting traffic or leadership to a standby; its real-world duration is the sum of **detection time, consensus/promotion time, routing/DNS propagation, and cache warmup**, and its primary risks are **async data loss** and **split-brain**.
+
+> [!model]
+> Think of **fencing tokens** like numbered hotel keycards: when a new guest checks in, the door lock increments its epoch from `41` to `42`. Even if the previous guest wakes up with keycard `41`, the lock itself rejects the old card at the door.
+
+> [!pitfall]
+> **2-Node Automatic Failover Without a Witness.** With only a primary and a standby (no 3rd arbiter/quorum), a network partition leaves neither node able to distinguish "peer is dead" from "link is partitioned"—forcing either a total write stall or split-brain corruption.
 
 > [!TIP]
 > **The Golden Rule:** Failover is never instantaneous, and **DNS-based failover is always slower than your TTL suggests** due to client/OS resolver caching. For sub-second to few-second failover, use **VIP/Anycast/Load-Balancer health checks** or **smart topology-aware drivers**—and always use **fencing tokens** to prevent split-brain.
@@ -509,25 +534,82 @@ Aurora decouples compute from a shared, multi-AZ distributed storage layer. On f
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Walk through what happens during a database failover—how long does each phase take?**  
+> Failover has four sequential phases: **Detection** ($(F-1)P + T_{\text{to}}$, typically $5\text{–}15\text{ s}$), **Promotion & Fencing** (quorum election, fencing old primary, WAL replay, $5\text{–}20\text{ s}$), **Rerouting** ($1\text{–}5\text{ s}$ via proxy/smart driver or $60\text{–}300\text{ s}+$ via DNS), and **Cache Warmup** (buffer pool repopulation). Total time is the sum of all four.
+
+> [!interview]
+> **Why aren't distributed lock leases alone enough to prevent split-brain?**  
+> A primary can acquire a lease, suffer a long GC pause or network delay, and wake up believing its lease is still valid while another node has already been promoted. To prevent corrupt writes, the storage layer itself must validate a **monotonic fencing token (epoch/term)** and reject any write with an older epoch.
+
+> [!interview]
+> **Your database promoted the standby in 18 seconds, yet your microservices stayed down for 45 minutes. What happened?**  
+> Clients held stale DNS entries (e.g., JVM caching DNS indefinitely) or pooled TCP connections pinned to the dead primary IP without short `maxConnLifetime` or socket timeouts. Placing a connection proxy (RDS Proxy/PgBouncer) in front of the DB and enforcing short `maxLifetime` (`60s`) fixes this.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Failover Mechanisms Quiz](/practice/quizzes/sre-failover-mechanisms/).
+
+<details>
+<summary><strong>1. What are the components of total failover time $T_{\text{failover}}$?</strong></summary>
+
+$T_{\text{failover}} = T_{\text{detect}} + T_{\text{promote}} + T_{\text{reroute}} + T_{\text{warmup}}$.
+</details>
+
+<details>
+<summary><strong>2. If a primary writes $2{,}000\text{ tx/s}$ and cross-region async replication lags by $1.5\text{ s}$, how many committed transactions are lost on an abrupt crash?</strong></summary>
+
+$\lambda_{\text{write}} \times L_{\text{repl}} = 2{,}000 \times 1.5 = \mathbf{3{,}000\text{ transactions}}$.
+</details>
+
+<details>
+<summary><strong>3. Why does a monotonic fencing token prevent split-brain even after a 20-second JVM GC pause?</strong></summary>
+
+When the quorum promotes a new primary, it increments the epoch (e.g., `41 -> 42`). When the paused old primary wakes up and sends a buffered write with `epoch=41`, the storage engine rejects it because `41 < 42`.
+</details>
+
+<details>
+<summary><strong>4. Why is manual (human-in-the-loop) failover often preferred over automatic failover for cross-region async DBs?</strong></summary>
+
+Transient WAN blips can trigger unnecessary cross-region promotions that cause permanent data loss (due to async lag) and complex failback reconciliation.
+</details>
+
+<details>
+<summary><strong>5. How do you prevent a newly promoted standby from collapsing under disk I/O immediately after failover?</strong></summary>
+
+Keep the standby's buffer pool warm by routing read-only queries to it before failover (or use shared-storage architectures like Aurora) so hot pages are already in RAM.
+</details>
+
+<details>
+<summary><strong>6. Why is failback to the original primary dangerous if done blindly?</strong></summary>
+
+The temporary primary accepted new writes during the outage. Switching traffic back without first re-syncing the old primary as a replica overwrites failover-era writes or causes split-brain.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                       FAILOVER MECHANISMS — MASTER CHEAT SHEET                                          |
-+---------------------------------------------------------------------------------------------------------+
-| 1. TIMELINE: T_failover = T_detect + T_promote + T_reroute (+ T_cache_warmup).                          |
-|    - Smart Driver / Proxy: 1-20s   |   VIP / BGP Anycast: 1-10s   |   DNS (TTL=60s): 60-300s+.          |
-+---------------------------------------------------------------------------------------------------------+
-| 2. SPLIT-BRAIN PREVENTION: Quorum (odd voters, 3+ AZs) + Monotonic Fencing Tokens (epoch check at DB).  |
-+---------------------------------------------------------------------------------------------------------+
-| 3. ASYNC DATA LOSS: Lost_tx = write_rate * replication_lag. Sync = 0 loss, pays RTT latency.            |
-+---------------------------------------------------------------------------------------------------------+
-| 4. CLIENT GOTCHAS: JVM/OS DNS caching, infinite TCP timeouts, stale connection pools, cold standby RAM. |
-|    Fix: RDS Proxy/PgBouncer + maxConnLifetime (60s) + idempotent retries + warm read standbys.          |
-+---------------------------------------------------------------------------------------------------------+
-| 5. FAILBACK: Never blindly switch back! Resync old primary as replica first, then controlled cutover.   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Failover Mechanisms — Master Cheat Sheet
+> ### 1. Failover Timeline
+> $$T_{\text{failover}} = T_{\text{detect}} + T_{\text{promote}} + T_{\text{reroute}} + T_{\text{warmup}}$$
+> - **Smart Driver / Proxy:** $1\text{–}20\text{ s}$ | **VIP / BGP Anycast:** $1\text{–}10\text{ s}$ | **DNS (`TTL=60s`):** $60\text{–}300\text{ s}+$
+>
+> ### 2. Split-Brain & Data Loss
+> - **Split-Brain Guard:** Odd-node quorum ($\ge 3$ AZs) + **Monotonic Fencing Tokens** checked at storage + STONITH.
+> - **Async Data Loss:** $\text{Lost Tx} = \lambda_{\text{write}} \cdot L_{\text{repl}}$ (Sync replication $= 0$ loss, pays RTT).
+> - **Failover Flapping:** Prevent with hysteresis ($F \ge 3$ failed probes) and promotion cooldowns.
+>
+> ### 3. Production Hardening Checklist
+> - [ ] Front databases with RDS Proxy / PgBouncer or cluster-aware smart drivers
+> - [ ] Set `maxConnLifetime = 60s`, short TCP `connectTimeout` (`2–5s`), and fix JVM DNS cache TTL
+> - [ ] Enforce monotonic epoch/fencing tokens on all leader-elected storage writes
+> - [ ] Keep standby buffer pools warm via read-only traffic or shared-storage design
+> - [ ] Require replica resync before failback and run quarterly automated failover drills
 
 ---
 
@@ -542,7 +624,7 @@ Aurora decouples compute from a shared, multi-AZ distributed storage layer. On f
 
 ## Free PDF Notes
 
-[SD-K-011.pdf](https://backendroadmap.com/notes/system-design/SD-K-011.pdf)
+[SD-K-011.pdf](/notes/system-design/SD-K-011.pdf)
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "Hexagonal Architecture (Ports & Adapters): Swap Infra, Test Fast",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/12-architecture-patterns/13-hexagonal-architecture/README.md",
+  "description": "Inverting dependencies with Driving and Driven Ports, interchangeable Adapters, Composition Root wiring, UnitOfWork transactions, and Contract Tests.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the central rule of Hexagonal Architecture (Ports & Adapters)?",
+      "options": [
+        { "id": "a", "text": "All dependencies point inward toward the domain/application core, which defines Ports implemented or called by outer Adapters" },
+        { "id": "b", "text": "The domain core must import the SQL driver directly for maximum performance" },
+        { "id": "c", "text": "Every microservice must have exactly 6 API endpoints" },
+        { "id": "d", "text": "Controllers should contain all business validation and SQL queries" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dependency inversion keeps the Hexagon free of framework, DB, and transport imports."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is a Driving (Primary) Adapter?",
+      "options": [
+        { "id": "a", "text": "An external entry point (HTTP handler, gRPC server, Kafka consumer, CLI) that invokes a Driving Port on the core" },
+        { "id": "b", "text": "A PostgreSQL repository implementing a Driven Port" },
+        { "id": "c", "text": "An in-memory hash map used in unit tests" },
+        { "id": "d", "text": "A Stripe payment client called by the domain" }
+      ],
+      "answer": ["a"],
+      "explanation": "Driving adapters sit on the left side and initiate use cases by calling Driving Ports."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is a Driven (Secondary) Adapter?",
+      "options": [
+        { "id": "a", "text": "An infrastructure implementation (Postgres, Redis, Stripe, Kafka producer) of a Port interface defined by the core" },
+        { "id": "b", "text": "An HTTP router that parses JSON request bodies" },
+        { "id": "c", "text": "A domain entity holding business invariants" },
+        { "id": "d", "text": "A CLI flag parser" }
+      ],
+      "answer": ["a"],
+      "explanation": "Driven adapters sit on the right side and are called by the core through Driven Port interfaces."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Hexagonal Architecture literally requires every service to have six distinct interfaces.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Alistair Cockburn used a hexagon to illustrate multiple symmetric ports on a boundary; a service can have 2 or 20 ports."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Where should concrete Adapters be instantiated and plugged into the Hexagon?",
+      "options": [
+        { "id": "a", "text": "In the Composition Root (e.g., main.go or DI startup wiring)" },
+        { "id": "b", "text": "Inside domain entity constructors" },
+        { "id": "c", "text": "Inside SQL migration scripts" },
+        { "id": "d", "text": "Inside unit test assertions only" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Composition Root at the outer edge wires concrete adapters into the core at startup."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you manage atomic multi-repository transactions without leaking *sql.Tx into the Hexagon?",
+      "options": [
+        { "id": "a", "text": "Define a UnitOfWork (RunInTx) Driven Port implemented by the database adapter" },
+        { "id": "b", "text": "Pass *sql.Tx as a parameter on every domain entity method" },
+        { "id": "c", "text": "Disable database transactions and rely on eventual consistency everywhere" },
+        { "id": "d", "text": "Store transactions in HTTP cookies" }
+      ],
+      "answer": ["a"],
+      "explanation": "A UnitOfWork Port lets the core request an atomic unit of work while keeping SQL transaction handles inside the adapter."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is a 'leaky port' in Hexagonal Architecture?",
+      "options": [
+        { "id": "a", "text": "A Port interface whose signature exposes infrastructure types like gorm.Model, *sql.Row, or http.Request" },
+        { "id": "b", "text": "A TCP port left open in a firewall" },
+        { "id": "c", "text": "A Driving Port with more than 3 methods" },
+        { "id": "d", "text": "An in-memory fake that runs in under 1 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exposing ORM or driver types in Port signatures couples the core to that infrastructure and breaks swappability."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you prevent your InMemoryOrderStore fake from diverging from PostgresOrderStore behavior?",
+      "options": [
+        { "id": "a", "text": "Run a shared Contract Test Suite against both the In-Memory fake and the real Postgres adapter" },
+        { "id": "b", "text": "Delete all in-memory tests and only run end-to-end browser tests" },
+        { "id": "c", "text": "Avoid testing unique constraints and rollbacks" },
+        { "id": "d", "text": "Import pgx directly inside the in-memory fake" }
+      ],
+      "answer": ["a"],
+      "explanation": "Contract tests guarantee that fakes and real adapters obey identical edge-case semantics."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which testing speedup is typical when moving domain tests from Dockerized Postgres to in-memory Adapters?",
+      "options": [
+        { "id": "a", "text": "100x to 1,000x faster (e.g., 450 domain tests in ~90 ms vs ~10 s for 50 DB tests)" },
+        { "id": "b", "text": "2x slower due to interface dispatch" },
+        { "id": "c", "text": "Identical runtime because in-memory fakes still boot Docker" },
+        { "id": "d", "text": "10x slower because of Composition Root wiring" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pure in-memory domain tests avoid network, disk, and container startup overhead."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A Kafka consumer reads an OrderRequested event and calls PlaceOrderUseCase. What role does the Kafka consumer play?",
+      "options": [
+        { "id": "a", "text": "Driving (Primary) Adapter" },
+        { "id": "b", "text": "Driven (Secondary) Adapter" },
+        { "id": "c", "text": "Domain Entity" },
+        { "id": "d", "text": "Anti-Corruption Port" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because the Kafka consumer initiates a use case on the core, it is a Driving Adapter."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Your domain core imports 'github.com/gin-gonic/gin' to return a 400 JSON error. What happened?",
+      "options": [
+        { "id": "a", "text": "You violated the Hexagon by leaking an HTTP framework dependency inward into the core" },
+        { "id": "b", "text": "You properly implemented a Driven Port" },
+        { "id": "c", "text": "You created a Composition Root" },
+        { "id": "d", "text": "You improved storage independence" }
+      ],
+      "answer": ["a"],
+      "explanation": "The core should return typed domain errors; the HTTP Driving Adapter maps them to 400/404/409 status codes."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Hexagonal Architecture lets you expose the exact same use case over REST, gRPC, and a CLI without duplicating business logic.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "REST, gRPC, and CLI are simply three Driving Adapters calling the same Driving Port."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When is Hexagonal Architecture usually overkill?",
+      "options": [
+        { "id": "a", "text": "Simple CRUD admin apps or thin data-forwarding services with minimal business logic" },
+        { "id": "b", "text": "Services with complex domain invariants and multiple external integrations" },
+        { "id": "c", "text": "Systems planning to swap message brokers or payment gateways" },
+        { "id": "d", "text": "Teams practicing fast TDD on rich domain models" }
+      ],
+      "answer": ["a"],
+      "explanation": "For trivial CRUD, extra Port/Adapter indirection adds boilerplate without enough domain complexity to justify it."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Hexagonal Architecture, who owns the `OrderRepository` interface definition?",
+      "options": [
+        { "id": "a", "text": "The Hexagon (Domain/Application Core)" },
+        { "id": "b", "text": "The PostgreSQL Adapter package" },
+        { "id": "c", "text": "The HTTP Controller package" },
+        { "id": "d", "text": "The Database Migration tool" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Core defines its own Driven Ports in domain terms; Adapters depend on the Core to implement them."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "You need to migrate from RabbitMQ to Kafka in a Hexagonal service. What changes?",
+      "options": [
+        { "id": "a", "text": "You write a new Kafka Adapter implementing the EventPublisher Port and swap it in the Composition Root" },
+        { "id": "b", "text": "You rewrite all domain entities and use cases" },
+        { "id": "c", "text": "You modify every HTTP Driving Adapter" },
+        { "id": "d", "text": "You delete the Driven Port interface" }
+      ],
+      "answer": ["a"],
+      "explanation": "Swapping infrastructure is isolated to writing a new Adapter and wiring it in main()."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is a common anti-pattern when developers first adopt Ports & Adapters?",
+      "options": [
+        { "id": "a", "text": "Putting business validation inside HTTP controllers or creating 1-method wrapper interfaces for trivial helpers" },
+        { "id": "b", "text": "Using in-memory fakes for fast domain unit tests" },
+        { "id": "c", "text": "Translating domain errors to HTTP status codes in the Driving Adapter" },
+        { "id": "d", "text": "Wiring dependencies in main()" }
+      ],
+      "answer": ["a"],
+      "explanation": "Controllers should only parse/validate transport syntax and invoke Driving Ports; business rules belong in the Core."
+    }
+  ]
+}

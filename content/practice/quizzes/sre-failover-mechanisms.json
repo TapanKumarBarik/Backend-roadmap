@@ -1,0 +1,213 @@
+{
+  "title": "Failover Mechanisms: How Long It Takes & What You Lose",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/11-reliability-and-sre/11-failover-mechanisms/README.md",
+  "description": "End-to-end failover timelines, DNS caching traps, split-brain prevention with monotonic fencing tokens, async RPO loss, and safe failback.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which four phases determine end-to-end database failover duration?",
+      "options": [
+        { "id": "a", "text": "Detection, promotion/fencing, rerouting, and cache warmup" },
+        { "id": "b", "text": "Compilation, linting, container build, and deployment" },
+        { "id": "c", "text": "DNS registration, TLS handshake, sharding, and vacuuming" },
+        { "id": "d", "text": "Backup compression, S3 upload, KMS rotation, and audit" }
+      ],
+      "answer": ["a"],
+      "explanation": "T_failover = T_detect + T_promote + T_reroute + T_warmup; ignoring any phase underestimates real-world outage duration."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is DNS failover with TTL = 30s still unsuitable when you need sub-15-second failover?",
+      "options": [
+        { "id": "a", "text": "OS resolvers, browsers, and runtimes like the JVM often cache DNS past TTL, and existing connection pools stay pinned to the dead IP" },
+        { "id": "b", "text": "DNS records cannot point to IPv4 addresses" },
+        { "id": "c", "text": "Route 53 health checks only run once per hour" },
+        { "id": "d", "text": "DNS failover automatically deletes the standby database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Client/OS DNS caching and long-lived TCP connection pools routinely delay DNS-only failover to 60–300+ seconds or until pod restart."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is 'split-brain' in a database cluster?",
+      "options": [
+        { "id": "a", "text": "Two nodes both believe they are the primary and accept conflicting writes simultaneously" },
+        { "id": "b", "text": "Splitting read queries across two read replicas" },
+        { "id": "c", "text": "Partitioning a table into two shards by tenant ID" },
+        { "id": "d", "text": "Running a database primary in one AZ and a standby in another" }
+      ],
+      "answer": ["a"],
+      "explanation": "Split-brain causes divergent, conflicting writes during a network partition when quorum or fencing is missing."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do monotonic fencing tokens (epochs) prevent split-brain after a long GC pause?",
+      "options": [
+        { "id": "a", "text": "The storage layer tracks the highest epoch and rejects writes carrying an older epoch from a waking zombie primary" },
+        { "id": "b", "text": "They speed up JVM garbage collection to under 1 millisecond" },
+        { "id": "c", "text": "They disable TCP timeouts on the client" },
+        { "id": "d", "text": "They replicate data asynchronously across regions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Even if a paused primary wakes up thinking its lease is valid, storage checks the monotonic epoch and rejects stale writes (e.g., 41 < 42)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A primary database processes 2,000 writes/sec and asynchronous cross-region replication lags by 1.5 seconds. How many committed transactions are lost on an abrupt crash?",
+      "options": [
+        { "id": "a", "text": "Approximately 3,000 transactions" },
+        { "id": "b", "text": "Zero transactions" },
+        { "id": "c", "text": "Approximately 1,333 transactions" },
+        { "id": "d", "text": "Approximately 120,000 transactions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lost Transactions = write_rate * replication_lag = 2,000 * 1.5 = 3,000 transactions."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which mechanism provides the fastest database failover (typically 1–5 seconds) without waiting for DNS propagation?",
+      "options": [
+        { "id": "a", "text": "Cluster-aware smart drivers or a local connection proxy (RDS Proxy / PgBouncer)" },
+        { "id": "b", "text": "DNS CNAME update with a 300-second TTL" },
+        { "id": "c", "text": "Manual Terraform apply during an incident" },
+        { "id": "d", "text": "Nightly EBS snapshot restore" }
+      ],
+      "answer": ["a"],
+      "explanation": "Smart drivers refresh cluster topology directly and proxies like RDS Proxy drain and repoint connections in seconds."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "A distributed lock (such as Redis Redlock) guarantees split-brain safety on its own without storage-side fencing tokens.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A client holding a lock can pause (GC/CPU steal) after its lease expires and write stale data unless the storage layer validates a monotonic fencing token."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is 'failover flapping' and how do you prevent it?",
+      "options": [
+        { "id": "a", "text": "Repeated back-and-forth promotions caused by overly sensitive health checks; prevented with hysteresis (F >= 3) and cooldowns" },
+        { "id": "b", "text": "Compressing WAL logs during failover; prevented by disabling compression" },
+        { "id": "c", "text": "Scaling read replicas up and down; prevented by fixed instance counts" },
+        { "id": "d", "text": "Rotating TLS certificates every 60 seconds; prevented by HTTP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting 1-second probes with threshold=1 triggers constant flip-flops during brief jitter; require F >= 3 consecutive failures and promotion cooldowns."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does a newly promoted standby often suffer a 10x p99 latency spike right after failover?",
+      "options": [
+        { "id": "a", "text": "Its RAM buffer pool is cold, forcing hot queries to hit disk I/O" },
+        { "id": "b", "text": "Fencing tokens encrypt every row on promotion" },
+        { "id": "c", "text": "DNS TTLs double the size of SQL result sets" },
+        { "id": "d", "text": "Synchronous replication turns into asynchronous replication" }
+      ],
+      "answer": ["a"],
+      "explanation": "An idle standby has an empty buffer cache; routing read traffic to it beforehand keeps hot pages warm in RAM."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When is manual (human-in-the-loop) failover often preferred over automatic failover?",
+      "options": [
+        { "id": "a", "text": "Cross-region asynchronous database failover, where false-positive WAN blips cause permanent data loss" },
+        { "id": "b", "text": "Stateless HTTP pod replacement behind an ALB" },
+        { "id": "c", "text": "Intra-region 3-node Raft leader election" },
+        { "id": "d", "text": "BGP Anycast edge PoP failover" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-region async promotion sacrifices unreplicated transactions and complicates failback, so human confirmation avoids accidental triggers on brief WAN jitter."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is 'failback' to the original primary often riskier than the initial failover?",
+      "options": [
+        { "id": "a", "text": "The temporary primary accumulated new writes; switching back without resyncing the old primary as a replica loses data or causes split-brain" },
+        { "id": "b", "text": "Failback requires deleting all S3 backups first" },
+        { "id": "c", "text": "BGP Anycast only routes traffic in one direction" },
+        { "id": "d", "text": "Connection pools refuse to connect to IP addresses they used previously" }
+      ],
+      "answer": ["a"],
+      "explanation": "You must first attach and resync the recovered old primary as a replica of the current primary, then perform a controlled switchover."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does AWS Aurora achieve ~5–15 second failover compared to 60+ seconds on traditional block-replicated Postgres?",
+      "options": [
+        { "id": "a", "text": "Compute is decoupled from a shared multi-AZ distributed storage layer, avoiding large WAL replay or volume reattachment" },
+        { "id": "b", "text": "Aurora disables durability and keeps all tables in volatile RAM" },
+        { "id": "c", "text": "Aurora uses DNS TTL = 0 on all client laptops" },
+        { "id": "d", "text": "Aurora skips fencing and allows both nodes to write concurrently" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because the reader already shares the same distributed storage volume, it only needs to replay recent redo metadata on promotion."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What client connection-pool setting forces periodic DNS re-resolution so apps don't stay pinned to a dead primary IP?",
+      "options": [
+        { "id": "a", "text": "A short maxConnLifetime (e.g., 30–120 seconds) paired with short TCP connectTimeout" },
+        { "id": "b", "text": "Infinite idle timeout with keepalive disabled" },
+        { "id": "c", "text": "Setting maxPoolSize = 1" },
+        { "id": "d", "text": "Disabling TLS verification" }
+      ],
+      "answer": ["a"],
+      "explanation": "Short maxConnLifetime retires old pooled sockets periodically, forcing fresh DNS/endpoint resolution."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A 2-node active-passive database cluster with automatic failover and no 3rd witness/arbiter is safe from split-brain during network partitions.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "With 2 nodes and no 3rd witness, neither side can form a strict majority during a partition, risking split-brain or a total stall."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the detection formula T_detect = (F - 1) * P + T_to, what is T_detect when probe interval P = 5s, threshold F = 3, and timeout T_to = 2s?",
+      "options": [
+        { "id": "a", "text": "12 seconds" },
+        { "id": "b", "text": "15 seconds" },
+        { "id": "c", "text": "7 seconds" },
+        { "id": "d", "text": "30 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "T_detect = (3 - 1) * 5 + 2 = 10 + 2 = 12 seconds."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does STONITH stand for in high-availability clustering?",
+      "options": [
+        { "id": "a", "text": "Shoot The Other Node In The Head—forcibly isolating or powering off an unresponsive primary" },
+        { "id": "b", "text": "Static Topology Node Initialization Threshold" },
+        { "id": "c", "text": "Synchronous Transaction Offset Network Isolation" },
+        { "id": "d", "text": "Standby Table Optimization for Non-Indexed Heaps" }
+      ],
+      "answer": ["a"],
+      "explanation": "STONITH forcibly powers off or isolates a suspected dead primary so it cannot continue writing stale data."
+    }
+  ]
+}

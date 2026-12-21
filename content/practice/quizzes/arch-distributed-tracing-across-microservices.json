@@ -1,0 +1,213 @@
+{
+  "title": "Distributed Tracing Across Microservices: traceparent, Spans & Kafka",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/12-architecture-patterns/18-distributed-tracing-across-microservices/README.md",
+  "description": "W3C traceparent context propagation across HTTP, gRPC, and Kafka, Span Links for batching, Tail-Based Sampling, and Prometheus Exemplars.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the four segments of a W3C `traceparent` header (e.g., `00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01`)?",
+      "options": [
+        { "id": "a", "text": "version (2 hex) - trace-id (32 hex) - parent-id/span-id (16 hex) - trace-flags (2 hex)" },
+        { "id": "b", "text": "protocol - IP address - port - timestamp" },
+        { "id": "c", "text": "service-name - pod-id - user-id - status-code" },
+        { "id": "d", "text": "JWT header - payload - signature - TTL" }
+      ],
+      "answer": ["a"],
+      "explanation": "W3C Trace Context standardizes version, 128-bit trace-id, 64-bit parent-id, and 8-bit flags."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the biggest flaw of relying solely on 1% Head-Based Sampling at the API Gateway?",
+      "options": [
+        { "id": "a", "text": "It drops 99% of 5xx errors and p99 latency spikes because the sampling decision happens before the request runs" },
+        { "id": "b", "text": "It stores 100% of traces in Prometheus" },
+        { "id": "c", "text": "It breaks TLS termination" },
+        { "id": "d", "text": "It forces synchronous span export on every request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Head sampling cannot predict at the edge whether a request will fail or stall downstream."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does Tail-Based Sampling solve the blind spots of Head-Based Sampling?",
+      "options": [
+        { "id": "a", "text": "Collectors buffer spans until the trace finishes, keeping 100% of errors and slow (>p99) traces plus a small healthy baseline" },
+        { "id": "b", "text": "It samples only the client browser's DNS lookup" },
+        { "id": "c", "text": "It deletes all spans that have errors" },
+        { "id": "d", "text": "It runs inside the PostgreSQL query planner" }
+      ],
+      "answer": ["a"],
+      "explanation": "Evaluating after completion lets the collector retain every anomalous trace while keeping storage costs bounded."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why must OpenTelemetry Collectors perform consistent-hash routing on `trace_id` when using Tail-Based Sampling?",
+      "options": [
+        { "id": "a", "text": "All spans for a given trace_id must land on the exact same Collector instance to evaluate the complete trace" },
+        { "id": "b", "text": "To encrypt Kafka message payloads" },
+        { "id": "c", "text": "To synchronize NTP wall clocks across servers" },
+        { "id": "d", "text": "To bypass W3C traceparent headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "If spans from different microservices hit different collectors, no single collector sees the whole trace."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How should trace context be propagated across an asynchronous Kafka topic?",
+      "options": [
+        { "id": "a", "text": "The producer injects `traceparent` into Kafka record headers, and the consumer extracts it before creating child spans" },
+        { "id": "b", "text": "Thread-local variables automatically jump across Kafka brokers" },
+        { "id": "c", "text": "By appending trace_id to the Kafka topic name" },
+        { "id": "d", "text": "Distributed tracing only works over synchronous HTTP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Explicitly serializing traceparent into message headers preserves causality across async queues."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A Kafka batch consumer pulls 100 messages from different producers and writes them in one DB batch. How should it link those 100 traces?",
+      "options": [
+        { "id": "a", "text": "Create a new batch span and attach the 100 producer SpanContexts as Span Links" },
+        { "id": "b", "text": "Set all 100 trace_ids as the single parent_span_id" },
+        { "id": "c", "text": "Drop tracing on all batch consumers" },
+        { "id": "d", "text": "Duplicate the DB write 100 times" }
+      ],
+      "answer": ["a"],
+      "explanation": "Span Links represent many-to-one or fan-in causal relationships without breaking the single-parent tree."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should you NEVER put `trace_id` as a label on a Prometheus metric?",
+      "options": [
+        { "id": "a", "text": "Unbounded high-cardinality labels create millions of time series and OOM-crash Prometheus" },
+        { "id": "b", "text": "Prometheus does not support string labels" },
+        { "id": "c", "text": "It violates the W3C traceparent specification" },
+        { "id": "d", "text": "It slows down Kafka producers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prometheus indexes every unique label-set as a separate time series; high-cardinality IDs belong in spans, logs, and Exemplars."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What feature bridges a Prometheus latency histogram spike directly to a Jaeger/Tempo trace?",
+      "options": [
+        { "id": "a", "text": "Prometheus Exemplars" },
+        { "id": "b", "text": "DNS CNAME records" },
+        { "id": "c", "text": "NTP daemon offsets" },
+        { "id": "d", "text": "SQL foreign keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exemplars attach a sample trace_id to a histogram bucket without creating new metric time series."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Because servers use NTP, you can safely determine parent-child span ordering purely by comparing wall-clock start timestamps across hosts.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "NTP clock skew can make a child span's start timestamp appear earlier than its parent's; causality comes from parent_span_id."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should an application export spans to the local OpenTelemetry Collector?",
+      "options": [
+        { "id": "a", "text": "Asynchronously via a bounded in-memory batch queue that drops spans on overflow rather than blocking request threads" },
+        { "id": "b", "text": "Synchronously before sending the HTTP response to the user" },
+        { "id": "c", "text": "By writing spans into the primary PostgreSQL transaction" },
+        { "id": "d", "text": "With an unbounded queue that grows until the pod OOMs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Observability must never degrade or crash the data plane."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does a `01` flag at the end of a `traceparent` header indicate?",
+      "options": [
+        { "id": "a", "text": "The trace is marked as sampled" },
+        { "id": "b", "text": "The request returned HTTP 500" },
+        { "id": "c", "text": "The trace uses Kafka instead of HTTP" },
+        { "id": "d", "text": "The span is a root span with no children" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bit 0 of trace-flags (0x01) is the sampled flag in W3C Trace Context."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you correlate structured application logs with distributed traces?",
+      "options": [
+        { "id": "a", "text": "Inject `trace_id` and `span_id` into every structured JSON log line" },
+        { "id": "b", "text": "Grep logs by approximate timestamp across 20 pods" },
+        { "id": "c", "text": "Store full log files inside HTTP response headers" },
+        { "id": "d", "text": "Disable logging when tracing is enabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stamping trace_id and span_id lets you filter all logs for one request across every service instantaneously."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a waterfall trace, 4 child spans run sequentially instead of in parallel. What does this reveal?",
+      "options": [
+        { "id": "a", "text": "Critical-path serialization causing additive latency that could be parallelized" },
+        { "id": "b", "text": "That NTP clocks are synchronized" },
+        { "id": "c", "text": "That Prometheus is out of memory" },
+        { "id": "d", "text": "That Head Sampling is set to 100%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Waterfall diagrams immediately expose sequential vs parallel fan-out bottlenecks."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Distributed tracing replaces both Prometheus metrics and structured application logs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Metrics, logs, and traces are complementary: metrics alert on aggregate rates/latencies, traces pinpoint request bottlenecks, and logs provide detailed execution context."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which component typically acts as the vendor-neutral pipeline receiving OTLP spans, running tail sampling, and exporting to Jaeger or Tempo?",
+      "options": [
+        { "id": "a", "text": "OpenTelemetry Collector" },
+        { "id": "b", "text": "PgBouncer" },
+        { "id": "c", "text": "Debezium SMT" },
+        { "id": "d", "text": "Consul KV" }
+      ],
+      "answer": ["a"],
+      "explanation": "The OpenTelemetry Collector decouples application SDKs from trace storage backends and performs centralized sampling/filtering."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If an external API Gateway strips unknown incoming headers, what happens to a client-supplied `traceparent`?",
+      "options": [
+        { "id": "a", "text": "The trace breaks into disconnected fragments unless the gateway preserves or generates and forwards `traceparent`" },
+        { "id": "b", "text": "Kafka automatically reconstructs the missing header" },
+        { "id": "c", "text": "Prometheus Exemplars recreate the parent span" },
+        { "id": "d", "text": "Nothing; traceparent is optional for linking spans" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every proxy, gateway, and queue in the request path must preserve or propagate traceparent to keep the trace unbroken."
+    }
+  ]
+}

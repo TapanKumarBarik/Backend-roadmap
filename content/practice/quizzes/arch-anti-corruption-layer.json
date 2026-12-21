@@ -1,0 +1,211 @@
+{
+  "title": "Anti-Corruption Layer: Keep Legacy Models Out of Your Domain",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/12-architecture-patterns/12-anti-corruption-layer/README.md",
+  "description": "Isolating domain models from legacy schemas and protocol quirks using Ports, Adapters, Facades, Translators, fail-closed validation, and CI boundary enforcement.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary purpose of an Anti-Corruption Layer (ACL)?",
+      "options": [
+        { "id": "a", "text": "To translate external legacy schemas and quirks at the boundary so they never pollute your clean domain model" },
+        { "id": "b", "text": "To share a single database schema across multiple microservices" },
+        { "id": "c", "text": "To encrypt network traffic between Envoy and backend pods" },
+        { "id": "d", "text": "To replace unit tests with manual QA checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "An ACL sits at the boundary and translates foreign models into your domain's ubiquitous language."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which four components typically compose an Anti-Corruption Layer?",
+      "options": [
+        { "id": "a", "text": "Domain Port, Protocol Adapter, Facade, and Pure Translator" },
+        { "id": "b", "text": "Load Balancer, CDN, DNS, and Redis" },
+        { "id": "c", "text": "Shared Kernel, Global Singleton, Active Record, and Cron" },
+        { "id": "d", "text": "Kafka Broker, Zookeeper, Envoy, and Prometheus" }
+      ],
+      "answer": ["a"],
+      "explanation": "The domain defines the Port; the Adapter handles transport; the Facade collapses chatty calls; and the Translator maps DTOs to domain objects."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does an ACL change coupling complexity between M domain modules and K legacy fields?",
+      "options": [
+        { "id": "a", "text": "Reduces it from O(M * K) scattered across modules to O(K) inside one isolated ACL package" },
+        { "id": "b", "text": "Increases it from O(K) to O(M^2 * K)" },
+        { "id": "c", "text": "Eliminates all network latency to the legacy system" },
+        { "id": "d", "text": "Moves all K legacy fields into the domain's database tables" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only the single ACL boundary knows about the K legacy fields; the M domain modules depend only on clean domain types."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the role of the Facade inside an ACL?",
+      "options": [
+        { "id": "a", "text": "Simplifying multiple chatty legacy API/SOAP calls into a single coarse-grained domain operation" },
+        { "id": "b", "text": "Storing passwords in plaintext" },
+        { "id": "c", "text": "Rendering HTML templates for the browser" },
+        { "id": "d", "text": "Bypassing schema validation for faster throughput" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Facade hides multi-step legacy orchestration (e.g., getHeader + getLines + getTax) behind one clean call."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "A 1:1 DTO wrapper that renames CUST_STAT_CD to custStatCode while still passing raw '01' strings into domain business rules qualifies as a proper Anti-Corruption Layer.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "That is a pass-through wrapper. A real ACL translates raw legacy codes into strongly typed domain enums/value objects like SubscriptionStatus.Active."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When is it appropriate to deploy an ACL as a standalone microservice (+2-8 ms hop) instead of an in-process package (~0.1 ms)?",
+      "options": [
+        { "id": "a", "text": "When 3+ independent services need the same legacy translation, or when proprietary legacy SDKs cannot run in your runtime" },
+        { "id": "b", "text": "Always, for every single service in a system" },
+        { "id": "c", "text": "Whenever you want to put core domain business rules inside the ACL" },
+        { "id": "d", "text": "Only when the legacy system has already been deleted" }
+      ],
+      "answer": ["a"],
+      "explanation": "In-process ACLs avoid network latency and extra ops overhead; standalone ACL services are justified for shared multi-client access, incompatible runtimes, or centralized ERP rate limiting."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How should an ACL handle an unrecognized status code (e.g., '99') arriving from an upstream legacy ERP?",
+      "options": [
+        { "id": "a", "text": "Fail closed: reject/quarantine the payload, return a typed error, and fire a contract-drift alert" },
+        { "id": "b", "text": "Silently default it to Active so requests never fail" },
+        { "id": "c", "text": "Pass the raw '99' string into the domain database" },
+        { "id": "d", "text": "Return HTTP 200 OK with an empty body" }
+      ],
+      "answer": ["a"],
+      "explanation": "Silent defaults cause data corruption (e.g., treating a suspended account as active). Failing closed protects domain invariants."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A legacy SOAP API returns HTTP 200 OK with {\"error_code\": \"E_TIMEOUT\"} inside the payload. What should the ACL do?",
+      "options": [
+        { "id": "a", "text": "Detect the embedded error at the boundary and normalize it into a typed domain/transient error" },
+        { "id": "b", "text": "Treat it as a successful response because the HTTP status was 200" },
+        { "id": "c", "text": "Cache the error response for 24 hours" },
+        { "id": "d", "text": "Leak the raw XML/JSON error string to end users" }
+      ],
+      "answer": ["a"],
+      "explanation": "Normalizing transport quirks ensures callers and circuit breakers see accurate failure signals."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Core business rules such as discount eligibility or billing policies should live inside the Anti-Corruption Layer.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The ACL should contain ZERO business logic; it only translates and validates contracts so it can be deleted cleanly when the legacy system is retired."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does an ACL differ from a Shared Kernel?",
+      "options": [
+        { "id": "a", "text": "A Shared Kernel couples teams to common DTOs/schemas, whereas an ACL isolates and translates between incompatible models" },
+        { "id": "b", "text": "A Shared Kernel is always an HTTP proxy, whereas an ACL is always a database trigger" },
+        { "id": "c", "text": "An ACL requires sharing the same Git repository" },
+        { "id": "d", "text": "There is no difference; they are synonyms" }
+      ],
+      "answer": ["a"],
+      "explanation": "In DDD, a Shared Kernel shares a model directly between bounded contexts; an ACL deliberately decouples them."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which tool or mechanism enforces at CI/build time that domain packages never import legacy DTOs?",
+      "options": [
+        { "id": "a", "text": "Compiler package visibility (internal/) and architecture linters like depguard, ArchUnit, or eslint-plugin-boundaries" },
+        { "id": "b", "text": "Disabling TypeScript strict mode" },
+        { "id": "c", "text": "Putting all files in a single flat directory" },
+        { "id": "d", "text": "Increasing JVM heap size" }
+      ],
+      "answer": ["a"],
+      "explanation": "Automated visibility and import-boundary rules prevent accidental leaks of legacy types into domain code."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What should an ACL Translator do with the 40 legacy fields that your new microservice does not need?",
+      "options": [
+        { "id": "a", "text": "Drop them at the boundary and map only the fields required by your domain model" },
+        { "id": "b", "text": "Copy all 40 fields into your domain entities just in case" },
+        { "id": "c", "text": "Store them in global environment variables" },
+        { "id": "d", "text": "Append them to every HTTP response header" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dropping unused fields minimizes surface area and shields your domain from irrelevant upstream schema churn."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is a pure stateless Translator easy to test?",
+      "options": [
+        { "id": "a", "text": "It has no I/O dependencies, so you can run fast unit tests using golden-master legacy payload fixtures" },
+        { "id": "b", "text": "It requires a live mainframe connection for every assertion" },
+        { "id": "c", "text": "It skips all type checking" },
+        { "id": "d", "text": "It only runs in production" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pure mapping functions take raw fixture inputs and produce domain value objects (or typed errors) in microseconds."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A legacy system stores money in cents when CURR_FLG='C' and dollars when CURR_FLG='D'. Where should this normalization happen?",
+      "options": [
+        { "id": "a", "text": "Inside the ACL Translator, producing a canonical Money value object (e.g., minor units + ISO currency)" },
+        { "id": "b", "text": "Inside every downstream controller and SQL report" },
+        { "id": "c", "text": "In the browser's CSS stylesheet" },
+        { "id": "d", "text": "At the DNS resolver" }
+      ],
+      "answer": ["a"],
+      "explanation": "Centralizing unit normalization in the ACL prevents silent 100x monetary bugs across domain services."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the biggest operational benefit of an ACL when you eventually replace LegacyPay with Stripe?",
+      "options": [
+        { "id": "a", "text": "You only write a new Adapter/ACL implementing the existing domain Port, touching zero domain logic" },
+        { "id": "b", "text": "You must rewrite every domain entity and controller" },
+        { "id": "c", "text": "You can delete your unit tests" },
+        { "id": "d", "text": "Stripe automatically adopts LegacyPay's XML schema" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because the domain only depends on its own Port interface, swapping providers is isolated to the boundary adapter."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "An in-process Anti-Corruption Layer typically adds around 0.1 ms of overhead compared to 2-8 ms for a standalone ACL microservice.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "In-memory object mapping takes microseconds to ~0.1 ms, whereas an extra network hop to a standalone ACL service adds 2-8 ms."
+    }
+  ]
+}

@@ -1,12 +1,30 @@
 # Hexagonal Architecture (Ports & Adapters): Swap Infra, Test Fast
 
-> **Prerequisites:** [Lesson 12: Anti-Corruption Layer](../12-anti-corruption-layer/README.md) · [Track: Architecture Patterns](../README.md).  
-> **Estimated Reading Time:** 23–27 minutes  
-> **Target Audience:** Backend engineers structuring microservices for fast unit testing and swappable databases/brokers, and candidates asked "how does Ports & Adapters differ from traditional layered architecture?"  
-> **Free PDF Notes:** [Download SD-L-013.pdf](https://backendroadmap.com/notes/system-design/SD-L-013.pdf)
+<!-- hero: hld -->
+**Track 12: Architecture Patterns · Lesson 13 of 20** · Prerequisites: [Lesson 12: Anti-Corruption Layer](../12-anti-corruption-layer/README.md) · Estimated Reading Time: 23–27 minutes
 
-> [!NOTE]
-> **In one line:** **Hexagonal Architecture** (Ports & Adapters, coined by Alistair Cockburn) places your pure **domain & application logic** at the center, defines technology-agnostic **Ports** (interfaces) at its boundary, and pushes HTTP, gRPC, SQL, Kafka, and Stripe into interchangeable **Adapters** on the outside—so you can test business rules in milliseconds without booting a database.
+> [!sixty]
+> 1. **Point every dependency inward.** The Hexagon (domain + use cases) has zero imports of HTTP, SQL, Kafka, or cloud SDKs; it defines **Ports** (interfaces) and **Adapters** implement or call them.
+> 2. **Separate Driving from Driven.** Driving (primary) adapters on the left (HTTP, gRPC, Kafka consumers, CLI) *call* Driving Ports; Driven (secondary) adapters on the right (Postgres, Redis, Stripe) *implement* Driven Ports.
+> 3. **Run 100–1,000x faster tests.** Hundreds of domain unit tests run against in-memory Adapters in under 100 ms, backed by a smaller Contract Test Suite that verifies both fakes and real DB adapters behave identically.
+> 4. **Keep transactions clean with `UnitOfWork`.** Never leak `*sql.Tx` or `EntityManager` into a Driven Port signature; wrap multi-repository atomicity behind a `RunInTx` Port.
+> 5. **Avoid leaky ports and over-abstraction.** Never put `gorm.Model` or `*sql.Row` in a Port, and skip 1-method wrapper interfaces for trivial CRUD helpers that will never be swapped.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-L-013.pdf](/notes/system-design/SD-L-013.pdf)
+
+## Roadmap
+
+Traditional 3-tier layered architectures couple business logic directly to ORMs, HTTP frameworks, and message brokers—forcing slow Docker-based tests and painful infrastructure migrations. Hexagonal Architecture inverts those dependencies.
+
+After this lecture you will be able to:
+- Distinguish Driving (Primary) Ports/Adapters from Driven (Secondary) Ports/Adapters and wire them at the Composition Root.
+- Design fast test pyramids combining in-memory domain tests (< 5 ms) with shared Contract Tests against real databases.
+- Model atomic multi-step persistence using a `UnitOfWork` (`RunInTx`) Port without leaking SQL transaction handles into the core.
+- Spot leaky ports (`gorm.Model`, `*sql.Row`) and decide when Hexagonal Architecture is overkill.
+
+> [!key]
+> Hexagonal Architecture (Ports & Adapters) places pure domain and application logic at the center, defines technology-agnostic Ports at its boundary, and pushes transport and storage details into interchangeable Adapters so all source-code dependencies point inward.
 
 > [!TIP]
 > **The Golden Rule:** All dependencies point **inward** toward the Hexagon. Your domain defines the `OrderRepository` interface (Outbound Port); Postgres and In-Memory fakes implement it (Outbound Adapters). If your business logic imports `database/sql`, `express`, or `kafka-go`, you broke the Hexagon.
@@ -100,6 +118,12 @@ A team writes `InMemoryOrderStore` for fast unit tests and `PostgresOrderStore` 
 ---
 
 ## 5. Compounding & Failure Modes
+
+> [!model]
+> **The USB-C Port Mental Model:** Your laptop (the Hexagon) defines a standard USB-C Port. Any charger, monitor, or SSD (Adapters) can plug in—as long as it conforms to the Port spec. The laptop never rewires its motherboard when you swap a Samsung SSD for a SanDisk SSD.
+
+> [!pitfall]
+> **The Fake-Divergence & Leaky-Port Traps:** In-memory fakes pass in 2 ms while production breaks if the fake does not enforce the same unique constraints or transactional rollbacks as Postgres—always run a shared **Contract Test Suite** against both. Likewise, returning `*sql.Row` or `gorm.Model` from a Port leaks infrastructure straight back into the core.
 
 | Failure Mode | Mechanism | Quantitative Impact |
 | :--- | :--- | :--- |
@@ -565,26 +589,85 @@ Measure mapping overhead ($p_{99}$ is typically $< 0.5\text{ ms}$ for normal OLT
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How does Hexagonal Architecture differ from traditional 3-tier layered architecture?**
+> In 3-tier architecture (`Controller → Service → Repository → DB`), dependencies flow downward, so the Service depends directly on ORM/DB packages. In Hexagonal Architecture, the **Dependency Inversion Principle** flips the arrow: the Core defines Driven Port interfaces, and the DB Adapter implements them, so the Core has zero infrastructure imports.
+
+> [!interview]
+> **How do you handle database transactions across two repositories without leaking `*sql.Tx` into the Hexagon?**
+> Define a `UnitOfWork` (or `TransactionManager`) Driven Port with a method like `RunInTx(ctx, fn(txPorts))`. The Postgres Adapter begins a SQL transaction, passes tx-scoped repository implementations into the callback, and commits or rolls back—keeping `*sql.Tx` completely invisible to the domain.
+
+> [!interview]
+> **Your in-memory fake passes 450 unit tests in 90 ms, yet production throws a unique-constraint bug. How do you prevent fake divergence?**
+> Run a **shared Contract Test Suite** against both the `InMemoryOrderStore` and `PostgresOrderStore` (via Testcontainers). Both adapters must pass the exact same behavioral assertions for duplicates, not-found errors, optimistic locking, and rollbacks.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Hexagonal Architecture Quiz](/practice/quizzes/arch-hexagonal-architecture/).
+
+<details>
+<summary><strong>1. Why is it called "Hexagonal" Architecture? Does it require exactly 6 sides?</strong></summary>
+
+No. Alistair Cockburn chose a hexagon simply to visualize multiple symmetric ports on the boundary (unlike a flat top-to-bottom stack). A service can have 2 ports or 12 ports.
+</details>
+
+<details>
+<summary><strong>2. Which side is a Kafka consumer that triggers `PlaceOrder`, and which side is a Kafka producer that publishes `OrderPlaced`?</strong></summary>
+
+The Kafka consumer is a **Driving (Primary) Adapter** calling a Driving Port; the Kafka producer is a **Driven (Secondary) Adapter** implementing a Driven Port (`EventPublisher`).
+</details>
+
+<details>
+<summary><strong>3. Where are concrete Adapters wired into the Core?</strong></summary>
+
+At the **Composition Root** (`main.go`, Spring Boot config, or DI container) at application startup—never inside domain entities or use cases.
+</details>
+
+<details>
+<summary><strong>4. Why is putting `gorm.Model` or `ResultSet` in a Repository Port a violation?</strong></summary>
+
+It creates a **leaky port**: the Core becomes coupled to a specific ORM or SQL driver, making it impossible to swap to DynamoDB or an in-memory fake without rewriting domain code.
+</details>
+
+<details>
+<summary><strong>5. How fast can a typical Hexagonal domain test suite run compared to Dockerized DB tests?</strong></summary>
+
+~450 in-memory domain tests run in ~90 ms, compared to ~10 seconds (or minutes) for 50 real database integration/contract tests—giving a 100–1,000x faster feedback loop.
+</details>
+
+<details>
+<summary><strong>6. When is Hexagonal Architecture overkill?</strong></summary>
+
+For simple CRUD admin tools, thin reporting proxies, or short-lived prototypes with almost no domain logic, where the extra Port interfaces add boilerplate without meaningful decoupling benefit.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    HEXAGONAL ARCHITECTURE (PORTS & ADAPTERS) — MASTER CHEAT SHEET                       |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CORE IDEA: Business logic sits in the center (Hexagon) with ZERO framework/DB/HTTP imports.          |
-|    All dependencies point INWARD. Core defines Ports; Adapters implement/call them.                     |
-+---------------------------------------------------------------------------------------------------------+
-| 2. DRIVING (LEFT): HTTP, gRPC, Kafka Consumer, CLI -> call Driving Ports (UseCase interfaces).          |
-|    DRIVEN (RIGHT): Postgres, Redis, Stripe, ACL    -> implement Driven Ports (Store/Gateway interfaces).|
-+---------------------------------------------------------------------------------------------------------+
-| 3. TEST SPEED: 450 in-memory domain tests (~90 ms) + 50 real DB contract tests (~10 s) = fast TDD.      |
-|    Always run a shared Contract Test Suite against BOTH In-Memory Fakes and Real DB Adapters.           |
-+---------------------------------------------------------------------------------------------------------+
-| 4. TRANSACTIONS: Use a `UnitOfWork` Port (`RunInTx`) instead of leaking `*sql.Tx` into the Core.        |
-+---------------------------------------------------------------------------------------------------------+
-| 5. AVOID: Leaky Ports (`gorm.Model`, `*sql.Row`), 1-method helper interfaces, and logic in controllers. |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Hexagonal Architecture (Ports & Adapters) — Master Cheat Sheet
+> ### 1. Core Rule
+> Business logic sits in the center (**Hexagon**) with **zero** framework, DB, or HTTP imports. All dependencies point **inward**; the Core defines **Ports**, and **Adapters** implement or invoke them.
+>
+> ### 2. Driving vs. Driven Symmetry
+> - **Driving (Left):** HTTP, gRPC, Kafka Consumer, CLI → *call* Driving Ports (`UseCase` interfaces).
+> - **Driven (Right):** Postgres, Redis, Stripe, ACL → *implement* Driven Ports (`Store` / `Gateway` interfaces).
+> - **Composition Root:** `main()` wires concrete Adapters into the Core at startup.
+>
+> ### 3. Testing & Transactions
+> - **Fast Pyramid:** 450 in-memory domain tests (~90 ms) + 50 real DB contract tests (~10 s).
+> - **Contract Tests:** Run the exact same behavioral suite against both Fakes and Real DB Adapters.
+> - **Transactions:** Wrap multi-repo atomicity in a `UnitOfWork` (`RunInTx`) Port—never leak `*sql.Tx`.
+>
+> ### 4. Boundary Checklist
+> - [ ] Zero DB, ORM, HTTP, or broker imports inside the domain/application core
+> - [ ] No leaky types (`gorm.Model`, `*sql.Row`, `http.Request`) in Port signatures
+> - [ ] Business rules live in the Core, never in HTTP controllers or SQL adapters
+> - [ ] Shared Contract Test Suite verifies In-Memory Fakes match Real DB behavior
 
 ---
 
@@ -599,7 +682,7 @@ Measure mapping overhead ($p_{99}$ is typically $< 0.5\text{ ms}$ for normal OLT
 
 ## Free PDF Notes
 
-[SD-L-013.pdf](https://backendroadmap.com/notes/system-design/SD-L-013.pdf)
+[SD-L-013.pdf](/notes/system-design/SD-L-013.pdf)
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "Circuit Breaker Pattern",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/11-reliability-and-sre/06-circuit-breaker-pattern/README.md",
+  "description": "Closed/Open/Half-Open state machines, fast-fail Little's Law relief, slow-call detection, Half-Open probe caps, and composition with retries.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the three states of a Circuit Breaker?",
+      "options": [
+        { "id": "a", "text": "Closed, Open, Half-Open" },
+        { "id": "b", "text": "Init, Active, Terminated" },
+        { "id": "c", "text": "Healthy, Degraded, Dead" },
+        { "id": "d", "text": "Sync, Async, Queued" }
+      ],
+      "answer": ["a"],
+      "explanation": "Closed monitors normal calls, Open fast-fails locally during cooldown, and Half-Open tests recovery with capped probes."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the primary difference between Retries and a Circuit Breaker?",
+      "options": [
+        { "id": "a", "text": "Retries handle brief transient blips (adding load/latency); a Circuit Breaker handles sustained outages (failing fast at ~0x downstream load)" },
+        { "id": "b", "text": "Retries are stateful; Circuit Breakers are stateless" },
+        { "id": "c", "text": "Circuit Breakers only work for 4xx client errors" },
+        { "id": "d", "text": "Retries always fail faster than Circuit Breakers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Retries try again after a brief glitch; a Circuit Breaker stops calling a broken service altogether until it recovers."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "At 1,000 req/s, a downstream times out at 2.0 s. When the Circuit Breaker trips Open and fast-fails in 0.5 ms, how does thread usage (L = λW) change?",
+      "options": [
+        { "id": "a", "text": "Drops from 2,000 pinned threads to 0.5 threads (a 4,000x reduction)" },
+        { "id": "b", "text": "Increases from 2,000 to 4,000 threads" },
+        { "id": "c", "text": "Stays at 2,000 threads until cooldown ends" },
+        { "id": "d", "text": "Drops from 10 threads to 5 threads" }
+      ],
+      "answer": ["a"],
+      "explanation": "L = 1000 × 2.0 = 2000 when timing out; L = 1000 × 0.0005 = 0.5 when failing fast locally."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why must a Circuit Breaker enforce a `min_requests` threshold (e.g., 20 calls) before evaluating the failure percentage?",
+      "options": [
+        { "id": "a", "text": "To prevent a single failed call at low traffic (1/1 = 100%) from tripping the breaker unnecessarily" },
+        { "id": "b", "text": "To ensure at least 20 threads are pinned before tripping" },
+        { "id": "c", "text": "Because Redis cannot store counters smaller than 20" },
+        { "id": "d", "text": "To disable Half-Open state" }
+      ],
+      "answer": ["a"],
+      "explanation": "Minimum throughput avoids false trips during low-QPS periods (like 3 AM)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A downstream returns `200 OK` in 1.9 s (just under your 2.0 s timeout), saturating your thread pool without tripping a 5xx-only breaker. What feature fixes this?",
+      "options": [
+        { "id": "a", "text": "Slow-call rate detection (e.g., trip if >50% of calls exceed 1.0 s)" },
+        { "id": "b", "text": "Counting 404 responses as failures" },
+        { "id": "c", "text": "Increasing the timeout to 10 seconds" },
+        { "id": "d", "text": "Disabling Half-Open probes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tracking slow-call rate catches brownouts where responses arrive just before the timeout."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "HTTP 4xx client errors (like `404 Not Found` or `400 Bad Request`) should increment a Circuit Breaker's failure counter.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "As shown in the retail scraper-bot war story, counting 404s lets bad client traffic trip the breaker for all healthy users."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens if your Retry loop catches `ErrCircuitOpen` and retries it 3 times?",
+      "options": [
+        { "id": "a", "text": "It wastes latency/CPU banging against an Open breaker—retries must abort immediately on `ErrCircuitOpen`" },
+        { "id": "b", "text": "It forces the breaker into Closed state immediately" },
+        { "id": "c", "text": "It bypasses the breaker and calls the downstream directly" },
+        { "id": "d", "text": "It resets the cooldown timer to 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Never retry `ErrCircuitOpen`; either abort the retry loop on `ErrCircuitOpen` or place the breaker outside the retry policy."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you prevent a thundering herd when 500 concurrent requests arrive the exact millisecond an `Open` breaker transitions to `Half-Open`?",
+      "options": [
+        { "id": "a", "text": "Cap concurrent `Half-Open` probes atomically (e.g., `maxProbes = 3`) and fast-fail all other requests" },
+        { "id": "b", "text": "Let all 500 requests through for 1 second" },
+        { "id": "c", "text": "Store all 500 requests in an unbounded sleep loop" },
+        { "id": "d", "text": "Disable `Half-Open` and stay `Open` permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "An atomic in-flight probe counter ensures only k test probes hit the recovering dependency."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does allowing only 1 probe in `Half-Open` often cause rapid `Open <-> Closed` flapping?",
+      "options": [
+        { "id": "a", "text": "One lucky request on a half-dead server snaps the breaker Closed, blasting 100% traffic and immediately re-tripping it" },
+        { "id": "b", "text": "1 probe cannot cross a load balancer" },
+        { "id": "c", "text": "It doubles the cooldown timer" },
+        { "id": "d", "text": "It turns `Closed` into `Open` on HTTP 200" }
+      ],
+      "answer": ["a"],
+      "explanation": "Requiring 3–5 consecutive successful probes (plus an adequate cooldown) prevents premature closure."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Where should Circuit Breaker state normally be stored?",
+      "options": [
+        { "id": "a", "text": "In-memory per pod (local), with one breaker instance per downstream dependency" },
+        { "id": "b", "text": "In a single global Redis key shared across all microservices and dependencies" },
+        { "id": "c", "text": "In DNS TXT records" },
+        { "id": "d", "text": "In browser `localStorage`" }
+      ],
+      "answer": ["a"],
+      "explanation": "A shared Redis breaker adds a network hop to every RPC and creates a Redis SPOF; per-pod breakers trip within seconds at normal traffic."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the difference between a client-side Circuit Breaker and load-balancer Outlier Detection?",
+      "options": [
+        { "id": "a", "text": "Outlier detection ejects one bad backend pod from a pool; a Circuit Breaker protects against the entire downstream service failing and triggers fallbacks" },
+        { "id": "b", "text": "Outlier detection only works for SQL databases" },
+        { "id": "c", "text": "Circuit Breakers cannot trigger fallbacks" },
+        { "id": "d", "text": "They are identical" }
+      ],
+      "answer": ["a"],
+      "explanation": "Outlier detection is per-endpoint health ejection at the LB/mesh; a circuit breaker is service-level protection with application fallbacks."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why should you NOT share one global Circuit Breaker across three different downstream services (Auth, Pricing, Recommendations)?",
+      "options": [
+        { "id": "a", "text": "A failure in non-critical Recommendations would trip the breaker for critical Auth and Pricing" },
+        { "id": "b", "text": "Go and TypeScript only allow one breaker per process" },
+        { "id": "c", "text": "It disables `Half-Open` state" },
+        { "id": "d", "text": "It doubles TCP connect timeouts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always isolate one Circuit Breaker per downstream dependency so one flaky service never blocks healthy ones."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens if a `Half-Open` probe fails?",
+      "options": [
+        { "id": "a", "text": "The breaker immediately transitions back to `Open` and resets the cooldown timer" },
+        { "id": "b", "text": "The breaker transitions to `Closed` anyway" },
+        { "id": "c", "text": "The breaker deletes its metrics" },
+        { "id": "d", "text": "The breaker retries the probe 10 times synchronously" }
+      ],
+      "answer": ["a"],
+      "explanation": "Any failed probe in `Half-Open` proves the downstream hasn't recovered yet, returning the breaker to `Open`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why must you still alert on `Open` circuit breakers even when your fallback keeps users happy?",
+      "options": [
+        { "id": "a", "text": "A circuit breaker masks downstream failures; without an alert, the broken dependency may stay unnoticed in degraded mode" },
+        { "id": "b", "text": "Circuit breakers cannot transition out of `Open` without manual intervention" },
+        { "id": "c", "text": "Fallbacks consume 100% of CPU" },
+        { "id": "d", "text": "Open breakers violate HTTP RFCs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Alert when any Tier-1 breaker stays `Open > 2 minutes` so engineers investigate the underlying downstream outage."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a good fallback when the Recommendations Circuit Breaker trips `Open` on an e-commerce product page?",
+      "options": [
+        { "id": "a", "text": "Return a cached 'Popular Items' list or gracefully omit the recommendations widget" },
+        { "id": "b", "text": "Return HTTP 500 for the entire product page" },
+        { "id": "c", "text": "Wait 30 seconds for Recommendations to recover" },
+        { "id": "d", "text": "Restart the product API pod" }
+      ],
+      "answer": ["a"],
+      "explanation": "Graceful degradation keeps the core product page and checkout at 99.99% availability."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "A Circuit Breaker eliminates the need for request timeouts on outbound network calls.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "In `Closed` state, slow or blackholed calls must still time out so they can be counted as failures to trip the breaker."
+    }
+  ]
+}

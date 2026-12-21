@@ -1,12 +1,30 @@
 # Microservice Anti-Patterns: Signs You Built a Distributed Monolith
 
-> **Prerequisites:** [Lesson 18: Distributed Tracing Across Microservices](../18-distributed-tracing-across-microservices/README.md) · [Lesson 01: Monolith vs Microservices](../01-monolith-vs-microservices/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Engineering leads, architects, and candidates asked "what is a distributed monolith, and how do you avoid or fix one?"  
-> **Free PDF Notes:** [Download SD-L-019.pdf](https://backendroadmap.com/notes/system-design/SD-L-019.pdf)
+<!-- hero: hld -->
+**Track 12: Architecture Patterns · Lesson 19 of 20** · Prerequisites: [Lesson 18: Distributed Tracing Across Microservices](../18-distributed-tracing-across-microservices/README.md) · [Lesson 01: Monolith vs Microservices](../01-monolith-vs-microservices/README.md) · Estimated Reading Time: 24–28 minutes
 
-> [!NOTE]
-> **In one line:** A **distributed monolith** happens when you split code into separately deployed processes without decoupling their **data, release cycles, or failure domains**—giving you all the latency, operational cost, and partial-failure complexity of microservices with none of the independent deployability or fault isolation.
+> [!sixty]
+> 1. **Spot the Distributed Monolith.** If services share database tables, require lock-step deploys, or share internal DTO libraries, you have a distributed monolith—paying network/ops tax with zero autonomy.
+> 2. **Respect the math of synchronous chains.** Chaining 8 synchronous calls at 99.9% availability drops end-to-end availability to $0.999^8 = 99.2\%$ (5.8 hours of downtime/month).
+> 3. **Stop retry amplification storms.** Multiplying 2 retries across 4 hops creates $(1+2)^4 = 81\times$ traffic amplification; retry only at the edge and enforce retry budgets.
+> 4. **Eliminate $N+1$ RPCs and entity-noun services.** Don't split `UserService` and `AddressService` by database noun; design around Bounded Contexts and expose bulk APIs (`batchGet`) or CQRS views.
+> 5. **Align service count to team count (Conway's Law).** With fewer than 1 engineer per service, merge nano-services back into 2–3 coarse services or a **Modular Monolith**.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-L-019.pdf](/notes/system-design/SD-L-019.pdf)
+
+## Roadmap
+
+Splitting a monolith too early or along the wrong seams produces the worst of both worlds: distributed network failures paired with monolithic deployment coupling.
+
+After this lecture you will be able to:
+- Diagnose the six hallmark symptoms of a Distributed Monolith (shared DB, lock-step deploys, shared DTO libs, chatty sync chains, entity/noun services, cyclic dependencies).
+- Quantify availability decay ($a^n$), retry amplification ($(1+r)^d$), and parallel tail-latency inflation ($1 - 0.99^k$).
+- Remediate anti-patterns using Database-per-Service, Protobuf wire contracts, bulk APIs, edge-only retry budgets, and async CQRS projections.
+- Decide when to merge over-fragmented nano-services back into a Modular Monolith.
+
+> [!key]
+> A distributed monolith occurs when code is split into separately deployed processes without decoupling data, release cycles, or failure domains—incurring full distributed-systems latency and operational cost while retaining monolithic coupling.
 
 > [!TIP]
 > **The Golden Rule:** If Service A and Service B **must be deployed together** or **share a database schema**, they are not microservices—they are a distributed monolith. Either decouple them via explicit contracts and private data stores, or **merge them back into a Modular Monolith**.
@@ -115,6 +133,12 @@ A team complains that `GET /product/123` takes **420 ms** at $p_{99}$ and fails 
 ---
 
 ## 5. Compounding & Failure Modes
+
+> [!model]
+> **The Multiplicative Tax Mental Model:** Every synchronous network hop you add compounds three failure curves simultaneously: availability ($a^n$), retry storms ($(1+r)^d$), and tail latency ($1 - 0.99^k$). If two services cannot ship or scale independently, the network boundary between them is pure tax.
+
+> [!pitfall]
+> **The Shared-Library & Nano-Service Traps:** Publishing a `common-domain-models.jar` forces every service to redeploy together whenever one DTO changes—use backward-compatible wire contracts (Protobuf/OpenAPI) instead. Similarly, maintaining 25 nano-services with a 12-person team guarantees <1 owner per service and permanent cross-service coupling.
 
 | Anti-Pattern | How It Compounds at Scale |
 | :--- | :--- |
@@ -479,26 +503,87 @@ Sharing domain entities across services couples their internal representations. 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What are the clearest signs that a team has built a Distributed Monolith?**
+> (1) Multiple services reading/writing the same database tables; (2) coordinated lock-step releases across repositories; (3) a shared internal domain DTO library forcing simultaneous upgrades; (4) deep synchronous call chains ($>3$ hops) or cyclic dependencies ($A \to B \to C \to A$); and (5) splitting by entity noun (`UserService`, `AddressService`) instead of Bounded Context.
+
+> [!interview]
+> **What happens mathematically when you chain 8 synchronous microservice calls, each with 99.9% availability and 2 retries per hop?**
+> End-to-end availability drops to $0.999^8 \approx 99.2\%$ (~5.8 hours of downtime/month). Worse, if each layer retries twice during a slowdown, worst-case traffic amplification reaches $(1+2)^4 = 81\times$ across 4 hops, turning a minor brownout into a cascading outage. Fix it by collapsing sync chains via async events/CQRS and enforcing edge-only retries with retry budgets.
+
+> [!interview]
+> **A 12-person startup has 24 microservices and spends half its sprint on deployment coordination. What do you recommend?**
+> Apply Conway's Law and **consolidate into 2–3 coarse services or a Modular Monolith**. With fewer than 1 engineer per service, independent ownership is impossible and CI/CD/Kubernetes overhead dominates product velocity.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Microservice Anti-Patterns Quiz](/practice/quizzes/arch-microservice-anti-patterns/).
+
+<details>
+<summary><strong>1. How does a Modular Monolith differ from a Distributed Monolith?</strong></summary>
+
+A Modular Monolith has *high cohesion and low coupling* inside **one** deployable unit (fast in-process calls); a Distributed Monolith has *high coupling* across **many** network-separated deployables.
+</details>
+
+<details>
+<summary><strong>2. Why is sharing a `common-models.jar` or `shared-dtos` package across 12 services an anti-pattern?</strong></summary>
+
+It creates **binary/release coupling**: changing one internal field forces all 12 services to rebuild and redeploy in lock-step. Use backward-compatible wire contracts (Protobuf/JSON Schema) instead.
+</details>
+
+<details>
+<summary><strong>3. What is the Parallel Tail-Latency formula for $k = 15$ parallel fan-out calls, each with a 1% chance of hitting $p_{99}$?</strong></summary>
+
+$1 - 0.99^{15} \approx 14\%$ of parent requests will suffer a $p_{99}$ tail-latency stall from the slowest child.
+</details>
+
+<details>
+<summary><strong>4. Why should retries be configured at the edge (or with retry budgets) rather than at every hop of a 4-service call chain?</strong></summary>
+
+Because per-hop retries multiply exponentially: $(1 + r)^d$ turns $r=2$ retries across $d=4$ hops into an $81\times$ request storm that crushes recovering downstream services.
+</details>
+
+<details>
+<summary><strong>5. How do you fix `N+1` RPCs when `OrderService` loops over 50 items and calls `CatalogService.GetItem(id)` 50 times?</strong></summary>
+
+Replace the loop with a **bulk API** (`CatalogService.BatchGetItems(ids)`), or replicate read-only catalog summaries locally via async events/CQRS.
+</details>
+
+<details>
+<summary><strong>6. What is the first step to untangle two services that currently share a single PostgreSQL database?</strong></summary>
+
+Enforce separate DB credentials/schemas per service, route cross-domain reads through explicit APIs or async CDC/events, and eventually split into separate Database-per-Service instances.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    MICROSERVICE ANTI-PATTERNS — MASTER CHEAT SHEET                                      |
-+---------------------------------------------------------------------------------------------------------+
-| 1. DISTRIBUTED MONOLITH: Separate deploys + tight coupling = distributed cost with monolith rigidity.   |
-|    Signs: Shared DB, lock-step deploys, shared DTO libs, cyclic calls, N+1 RPCs, >3 sync hops.          |
-+---------------------------------------------------------------------------------------------------------+
-| 2. MATH OF COUPLING:                                                                                    |
-|    - Sync Availability = a^n (0.999^8 = 99.2% = 5.8h downtime/mo)                                       |
-|    - Retry Amplification = (1+r)^d (2 retries across 4 hops = 81x storm)                                |
-|    - Parallel Tail = 1 - 0.99^k (15 parallel calls -> 14% hit p99 tail)                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 3. FIXES: Database-per-Service (separate creds) · Merge nano-services · Async events + CQRS ·           |
-|    Bulk APIs (batchGet) · Edge-only retries / retry budgets · Wire contracts (Protobuf) not shared DTOs.|
-+---------------------------------------------------------------------------------------------------------+
-| 4. GOLDEN RULE: If two services always deploy together, merge them. Start with a Modular Monolith.     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Microservice Anti-Patterns — Master Cheat Sheet
+> ### 1. The Distributed Monolith Trap
+> Separately deployed services with **tight coupling** (data, release, or temporal) = distributed systems tax with monolith rigidity.
+> - **Red Flags:** Shared DB tables · Lock-step deploys · Shared DTO libs · Cyclic calls · $N+1$ RPCs · $>3$ sync hops.
+>
+> ### 2. Coupling & Failure Math
+> - **Sync Availability:** $a^n$ ($0.999^8 = 99.2\% \approx 5.8\text{ h downtime/mo}$).
+> - **Retry Amplification:** $(1+r)^d$ (2 retries across 4 hops $= 81\times$ storm).
+> - **Parallel Tail Latency:** $1 - 0.99^k$ (15 parallel calls $\to 14\%$ hit $p_{99}$).
+>
+> ### 3. Proven Fixes
+> - **Data:** Database-per-Service with separate credentials; async events + CQRS for cross-service reads.
+> - **Contracts:** Backward-compatible wire schemas (Protobuf/OpenAPI), never shared internal DTO libs.
+> - **Traffic:** Bulk APIs (`batchGet`), edge-only retries, and circuit breakers / retry budgets.
+> - **Org Alignment:** Merge nano-services into coarse services or a **Modular Monolith**.
+>
+> ### 4. Audit Checklist
+> - [ ] Can each service deploy independently without coordinating another repo?
+> - [ ] Does every service own private DB credentials and tables?
+> - [ ] Are synchronous call chains $\le 2\text{–}3$ hops with no cycles?
+> - [ ] Is service count aligned with team ownership (Conway's Law)?
 
 ---
 
@@ -513,7 +598,7 @@ Sharing domain entities across services couples their internal representations. 
 
 ## Free PDF Notes
 
-[SD-L-019.pdf](https://backendroadmap.com/notes/system-design/SD-L-019.pdf)
+[SD-L-019.pdf](/notes/system-design/SD-L-019.pdf)
 
 ---
 

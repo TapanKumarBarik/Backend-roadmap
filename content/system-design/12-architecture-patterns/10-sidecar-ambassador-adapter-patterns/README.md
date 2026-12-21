@@ -1,15 +1,30 @@
 # Sidecar, Ambassador & Adapter Patterns (with a Log-Shipping Example)
 
-> **Prerequisites:** [Lesson 09: Service Mesh Explained](../09-service-mesh-explained/README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Backend, platform, and Kubernetes engineers designing multi-container pods, and candidates asked "what is the difference between Sidecar, Ambassador, and Adapter patterns?"  
-> **Free PDF Notes:** [Download SD-L-010.pdf](https://backendroadmap.com/notes/system-design/SD-L-010.pdf)
+<!-- hero: hld -->
+**Track 12: Architecture Patterns · Lesson 10 of 20** · Prerequisites: [Lesson 09: Service Mesh Explained](../09-service-mesh-explained/README.md) · Estimated reading time: 22–26 minutes
 
-> [!NOTE]
-> **In one line:** **Sidecar**, **Ambassador**, and **Adapter** are single-node co-located container patterns that extend an application with cross-cutting capabilities (**logging/syncing**, **outbound proxying**, or **interface normalization**) without modifying the core application binary.
+> [!sixty]
+> 1. **Sidecar, Ambassador, and Adapter are co-located container patterns inside a single Pod.** They share `localhost` and storage volumes to extend an app without modifying its binary.
+> 2. **Know the exact role of each:** **Sidecar** augments the app (log shipping, secret sync), **Ambassador** proxies outbound connections (Redis sharding, Cloud SQL Auth Proxy), and **Adapter** normalizes outputs (legacy XML $\to$ Prometheus `/metrics`).
+> 3. **Prefer a DaemonSet over a log-shipping Sidecar for `stdout` logs.** Running 1,000 Fluent Bit sidecars wastes ~40 GB RAM; 1 DaemonSet agent per node uses ~1.2 GB—reserve sidecars for custom files or per-tenant isolation.
+> 4. **Use Kubernetes Native Sidecars (`initContainers` + `restartPolicy: Always`) for clean lifecycle.** They start before the app, stay alive until the app flushes logs on `SIGTERM`, and exit cleanly when `Job` pods finish.
+> 5. **Bound helper resources and `emptyDir.sizeLimit`.** Unbounded log buffers or missing CPU/RAM limits can trigger node `DiskPressure` evictions or starve the main container.
 
 > [!TIP]
-> **The Golden Rule:** Use a **Sidecar** to *augment* the app (log shipping, config reload), an **Ambassador** to *proxy outbound* connections (sharding, retries, auth), and an **Adapter** to *standardize inbound/outbound* interfaces (legacy metrics → Prometheus). Keep helpers lightweight so they never starve the main app.
+> **Free PDF Notes:** [Download SD-L-010.pdf](/notes/system-design/SD-L-010.pdf)
+
+## Roadmap
+
+Co-located container patterns let platform teams standardize logging, mTLS, sharding, and metrics across Go, Python, Java, and legacy binaries—without touching application source code.
+
+After this lecture you will be able to:
+- Distinguish **Sidecar**, **Ambassador**, and **Adapter** patterns by direction, role, and real-world examples.
+- Decide when to use a per-pod log-shipping **Sidecar** vs a per-node **DaemonSet**.
+- Prevent `SIGTERM` log loss and `Job` hangs using Kubernetes Native Sidecars.
+- Protect main containers from `DiskPressure` evictions and noisy-neighbor CPU/RAM starvation.
+
+> [!key]
+> **Sidecar**, **Ambassador**, and **Adapter** are single-node co-located container patterns that extend an application with **augmentation** (logs/secrets), **outbound proxying** (sharding/TLS), or **interface normalization** (legacy metrics $\to$ Prometheus) without changing the core app binary.
 
 ---
 
@@ -28,6 +43,12 @@ In Kubernetes and modern container orchestrators, a **Pod** groups tightly coupl
 1. **Separation of concerns & polyglot reuse:** Write a log-shipping or secret-rotation sidecar once and attach it to 100 services in any language.
 2. **Legacy modernization:** Wrap unmodifiable third-party or legacy monoliths with an **Adapter** (for observability) or **Ambassador** (for mTLS/sharding) without touching source code.
 3. **Failure & resource isolation:** Companion containers can be resource-capped and updated independently of business logic, though they share the pod's fate on node eviction.
+
+> [!model]
+> Think of the three patterns by direction: a **Sidecar** rides *alongside* the app (shipping logs/secrets), an **Ambassador** speaks *for* the app to the outside world (proxying outbound DB/Redis calls), and an **Adapter** translates the app's dialect so external tools (Prometheus) can read it.
+
+> [!pitfall]
+> **Using an unbounded `emptyDir` volume for a log-shipping sidecar.** If Elasticsearch or Loki goes down for 20 minutes, buffered logs fill the node's ephemeral disk and trigger Kubelet `DiskPressure` pod evictions. Always set `emptyDir.sizeLimit` and drop/sample overflow logs.
 
 ---
 
@@ -466,22 +487,80 @@ When teams put *two distinct business services* in one pod (coupling scaling and
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is the difference between the Sidecar, Ambassador, and Adapter container patterns?**  
+> All three co-locate a helper container with the main app in a Pod: **Sidecar** augments the app (log shipping, secret syncing), **Ambassador** proxies *outbound* calls on the app's behalf (Redis sharding, Cloud SQL Auth Proxy), and **Adapter** normalizes the app's output to a standard format (legacy XML stats $\to$ Prometheus `/metrics`).
+
+> [!interview]
+> **You have 1,000 pods writing logs to `stdout`. Should you use a Sidecar or a DaemonSet?**  
+> Use a **DaemonSet** (1 Fluent Bit agent per node). Running 1,000 sidecars at 40 MB each wastes 40 GB of RAM, whereas 30 node-level DaemonSet pods use ~1.2 GB total. Reserve Sidecars for apps writing custom non-stdout files or needing strict per-tenant isolation.
+
+> [!interview]
+> **During rolling deploys, you lose the last 5 seconds of logs from your app. Why, and how do you fix it?**  
+> Kubernetes sends `SIGTERM` to the app and regular sidecar simultaneously, so the sidecar exits before the app flushes its final logs. Use **Kubernetes Native Sidecars** (`initContainers` with `restartPolicy: Always`), which stay alive until after the main container exits.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Sidecar, Ambassador & Adapter Quiz](/practice/quizzes/arch-sidecar-ambassador-adapter-patterns/).
+
+<details>
+<summary><strong>1. How do containers inside the same Kubernetes Pod communicate?</strong></summary>
+
+They share a network namespace (communicating over `localhost` at sub-millisecond speed) and can mount shared volumes (`emptyDir`) for logs or secrets.
+</details>
+
+<details>
+<summary><strong>2. Give a real-world example of the Ambassador pattern.</strong></summary>
+
+**Cloud SQL Auth Proxy** or **Twemproxy**: the app connects to `localhost:5432` or `localhost:6379`, and the Ambassador handles IAM auth, TLS tunneling, or Redis shard routing.
+</details>
+
+<details>
+<summary><strong>3. How does the Adapter pattern help monitor a closed-source legacy binary with Prometheus?</strong></summary>
+
+Co-locate a lightweight container that polls the legacy binary's proprietary TCP/XML socket over `localhost` and exposes OpenMetrics text on `:9100/metrics`.
+</details>
+
+<details>
+<summary><strong>4. Why did Elasticsearch downtime cause Kubernetes to evict Orders pods with a log-shipping sidecar?</strong></summary>
+
+The sidecar buffered unsent logs into an unbounded `emptyDir` volume, filling node ephemeral storage and triggering Kubelet `DiskPressure` evictions.
+</details>
+
+<details>
+<summary><strong>5. What bug occurred with Kubernetes `Job` pods when using legacy `containers[]` sidecars?</strong></summary>
+
+When the main Job container exited `0`, the regular sidecar stayed `Running` forever so the `Job` never completed—solved by Native Sidecars (`initContainers` + `restartPolicy: Always`).
+</details>
+
+<details>
+<summary><strong>6. When does the Sidecar pattern become an anti-pattern?</strong></summary>
+
+When teams bundle two distinct business microservices into one pod (coupling scaling and deploys) or attach 4–5 heavy sidecars consuming more RAM/CPU than the app itself.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|               SIDECAR, AMBASSADOR & ADAPTER PATTERNS — MASTER CHEAT SHEET                               |
-+---------------------------------------------------------------------------------------------------------+
-| 1. SIDECAR: Augments app (log shipping, secret sync) via shared volume or localhost.                    |
-| 2. AMBASSADOR: Proxies OUTBOUND calls (sharding, Cloud SQL Auth Proxy, retries) on localhost.           |
-| 3. ADAPTER: Normalizes app output to standard format (legacy XML/JMX -> Prometheus /metrics).           |
-+---------------------------------------------------------------------------------------------------------+
-| 4. LOG-SHIPPING RULE: Use DaemonSet (1/node) for stdout; Sidecar only for multi-file or PCI isolation.  |
-+---------------------------------------------------------------------------------------------------------+
-| 5. K8s SAFETY: Use Native Sidecars (initContainers + restartPolicy: Always) for clean startup/shutdown. |
-|    Always bound emptyDir sizeLimit & container CPU/RAM limits so helpers never OOMKill/evict the app.   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Sidecar, Ambassador & Adapter Patterns — Master Cheat Sheet
+> ### 1. The Three Patterns
+> - **Sidecar:** Augments app (log shipping, secret sync) via shared volume or `localhost`.
+> - **Ambassador:** Proxies **outbound** calls (sharding, Cloud SQL Auth Proxy, retries) on `localhost`.
+> - **Adapter:** Normalizes app output to standard format (legacy XML/JMX $\to$ Prometheus `/metrics`).
+>
+> ### 2. Log-Shipping & Pod Rules
+> - Use a **DaemonSet** (1/node) for `stdout` logs; use a **Sidecar** only for multi-file logs or per-tenant isolation.
+> - Never bundle two independent business microservices in the same Pod.
+>
+> ### 3. Kubernetes Safety Checklist
+> - [ ] Use Native Sidecars (`initContainers` + `restartPolicy: Always`) for clean startup/shutdown & `Job` completion
+> - [ ] Set `emptyDir.sizeLimit` so buffered logs never trigger node `DiskPressure` evictions
+> - [ ] Set explicit CPU/RAM `resources.limits` on helpers so they never starve the main container
 
 ---
 
@@ -496,7 +575,7 @@ When teams put *two distinct business services* in one pod (coupling scaling and
 
 ## Free PDF Notes
 
-[SD-L-010.pdf](https://backendroadmap.com/notes/system-design/SD-L-010.pdf)
+[SD-L-010.pdf](/notes/system-design/SD-L-010.pdf)
 
 ---
 

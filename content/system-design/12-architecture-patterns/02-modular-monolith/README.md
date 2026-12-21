@@ -1,15 +1,30 @@
 # Modular Monolith: Why Startups Should Start Here (Not Microservices)
 
-> **Prerequisites:** [Monolith vs Microservices](../01-monolith-vs-microservices/README.md).  
-> **Estimated Reading Time:** 23–27 minutes  
-> **Target Audience:** Startup founding engineers, backend architects, and system design candidates asked "How do you structure a monolith so it doesn't become a Big Ball of Mud?"  
-> **Free PDF Notes:** [Download SD-L-002.pdf](https://backendroadmap.com/notes/system-design/SD-L-002.pdf)
+<!-- hero: hld -->
+**Track 12: Architecture Patterns · Lesson 2 of 20** · Prerequisites: [Monolith vs Microservices](../01-monolith-vs-microservices/README.md) · Estimated reading time: 23–27 minutes
 
-> [!NOTE]
-> **In one line:** A **Modular Monolith** packages the entire application into a **single deployable unit** while enforcing **strict internal module boundaries**—separate code namespaces, public-only APIs/facades, and isolated database schemas. You get microservices-grade modularity and future extractability with monolith-grade speed, ACID transactions, and zero network tax.
+> [!sixty]
+> 1. **A modular monolith gives you microservices-grade boundaries inside one deployable unit.** Code is organized by business capability (`orders/`, `billing/`) with strict public APIs and zero circular dependencies.
+> 2. **Logical boundaries come first; physical network boundaries come later.** If you cannot keep modules decoupled in-process with compiler and CI checks, adding a network hop only creates a slower distributed monolith.
+> 3. **Enforce boundaries mechanically in CI, not by convention.** Use language visibility (`internal/` in Go) and architecture fitness tests (`ArchUnit`, `import-linter`, `eslint-plugin-boundaries`) to fail builds on illegal cross-module imports.
+> 4. **Isolate data with schema-per-module.** Give each module its own PostgreSQL schema and DB role (`orders.*`, `billing.*`), banning cross-schema `JOIN`s and foreign keys so database extraction is mechanical.
+> 5. **Communicate via DTOs/IDs and an in-process event bus.** Never pass ORM entities across module boundaries—lazy-loading proxies silently re-create cross-schema coupling.
 
 > [!TIP]
-> **The Golden Rule:** **Logical boundaries first, physical boundaries later.** If you cannot keep two modules decoupled inside a single process where the compiler can check your rules, putting a network cable between them will only make the mess slower and harder to debug.
+> **Free PDF Notes:** [Download SD-L-002.pdf](/notes/system-design/SD-L-002.pdf)
+
+## Roadmap
+
+Startups need maximum iteration speed without sacrificing long-term extractability. A modular monolith delivers both when its internal seams are enforced automatically.
+
+After this lecture you will be able to:
+- Structure a single deployable codebase into isolated business modules with explicit Public APIs/Ports.
+- Enforce module boundaries and zero circular dependencies using CI fitness functions.
+- Implement schema-per-module database isolation without cross-schema `JOIN`s or foreign keys.
+- Decide when to use local ACID transactions vs an in-process event bus with an outbox.
+
+> [!key]
+> A **Modular Monolith** packages the entire application into a **single deployable unit** while enforcing **strict internal module boundaries**—isolated code namespaces, public-only APIs/facades, and separate database schemas—delivering future extractability with monolith-grade speed and ACID transactions.
 
 ---
 
@@ -31,6 +46,12 @@ Consider two monoliths built by 15-person startups. Startup A puts all models in
 1. **Startups live or die on iteration speed:** Refactoring across modules in one IDE takes seconds; refactoring across 10 repos takes weeks.
 2. **Enables the "Monolith-First" path:** You defer distributed systems complexity (Sagas, network retries, service mesh) until revenue and team size justify it.
 3. **Extraction becomes mechanical:** When a module genuinely needs independent scaling, its data and API seams are already clean.
+
+> [!model]
+> Think of a modular monolith as **watertight compartments in a ship's hull**: everything travels on one vessel (one binary, one deploy), yet each compartment seals its own state and communicates only through explicit hatches (Port interfaces and domain events).
+
+> [!pitfall]
+> **Organizing folders by feature without CI enforcement.** Without compiler visibility rules (`internal/`) or architecture tests (`ArchUnit`, `import-linter`), deadline pressure will inevitably introduce cross-module imports and decay the codebase into a Big Ball of Mud.
 
 ---
 
@@ -588,26 +609,81 @@ Only **stateless technical primitives** (`Money`, `UUID`, `Clock`, `Logger`, `Re
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you prevent a modular monolith from decaying into a Big Ball of Mud?**  
+> Enforce boundaries in CI rather than relying on code review discipline: use language visibility (`internal/` in Go, package-private in Java), fitness tests (`ArchUnit`, `import-linter`, `eslint-plugin-boundaries`) to block internal imports and cycles, and separate PostgreSQL schemas/roles per module.
+
+> [!interview]
+> **How do you handle a query that needs data from two modules (e.g., `orders` and `customers`) without cross-schema `JOIN`s?**  
+> Either call `CustomersAPI.GetSummaries(ids)` in-process and stitch DTOs in memory, or maintain a denormalized read model in `orders` updated asynchronously via `CustomerUpdated` domain events. Never `JOIN` across module schemas.
+
+> [!interview]
+> **Why is passing ORM entities across module boundaries an anti-pattern?**  
+> ORM entities carry database session proxies and lazy-loading relationships. Passing an `OrderEntity` to `Billing` lets `Billing` trigger implicit SQL queries against `orders.*` tables, re-creating hidden data coupling. Always pass immutable DTOs or primitive IDs.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Modular Monolith Quiz](/practice/quizzes/arch-modular-monolith/).
+
+<details>
+<summary><strong>1. What is the key difference between a Modular Monolith and a traditional layered monolith?</strong></summary>
+
+A modular monolith organizes code by business capability with CI-enforced import boundaries and schema-per-module DB isolation, rather than technical layers (`controllers/`, `models/`) sharing all tables.
+</details>
+
+<details>
+<summary><strong>2. Why does schema-per-module use separate PostgreSQL roles per schema?</strong></summary>
+
+To make cross-schema `JOIN`s and foreign keys fail at the database permission layer, preventing accidental data coupling even inside a single PostgreSQL instance.
+</details>
+
+<details>
+<summary><strong>3. What should be placed in a `shared/` kernel package?</strong></summary>
+
+Only stateless technical primitives (`Money`, `UUID`, `Clock`, `Logger`, `Result`), never domain entities with business lifecycles like `User` or `Order`.
+</details>
+
+<details>
+<summary><strong>4. Why does eliminating database coupling matter most for future microservice extraction?</strong></summary>
+
+Because database coupling ($\beta \gg \alpha$ in $E = \alpha E_{\text{code}} + \beta E_{\text{db}}$) dominates extraction cost; once schemas are already separate, extracting a module is mostly swapping an in-process Port for an RPC client.
+</details>
+
+<details>
+<summary><strong>5. How do two modules communicate asynchronously inside a Modular Monolith?</strong></summary>
+
+Via an in-process domain event bus (optionally backed by a transactional Outbox table if microservice extraction or guaranteed delivery is desired).
+</details>
+
+<details>
+<summary><strong>6. When should you extract a module out of a Modular Monolith into its own service?</strong></summary>
+
+When that module exhibits radical scaling/hardware asymmetry (e.g., CPU-heavy video transcoding crashing the API) or requires independent team deployment cadence.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    MODULAR MONOLITH — MASTER CHEAT SHEET                                                |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CORE IDEA: Single deployable unit + strict internal module boundaries + schema-per-module DB.        |
-|    Rule: Logical boundaries first, physical network boundaries later.                                   |
-+---------------------------------------------------------------------------------------------------------+
-| 2. ENFORCEMENT: Compiler visibility (internal/) + CI fitness functions (ArchUnit, import-linter).       |
-|    Zero circular dependencies (A -> B -> A = 0). Zero cross-schema SQL JOINs.                           |
-+---------------------------------------------------------------------------------------------------------+
-| 3. COMMUNICATION: Public Port interfaces (DTOs/IDs only, no ORM entities) + In-Process Event Bus.       |
-+---------------------------------------------------------------------------------------------------------+
-| 4. MATH: Extraction Cost E = alpha * E_code + beta * E_db (beta >> alpha).                              |
-|    Eliminating DB coupling drops extraction effort from ~70 dev-days to < 1 dev-day.                    |
-+---------------------------------------------------------------------------------------------------------+
-| 5. WHEN TO EXTRACT: Only when a module needs independent scaling (GPU/CPU), team autonomy, or security. |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Modular Monolith — Master Cheat Sheet
+> ### 1. Core Idea
+> - **Single deployable unit** + **strict internal module boundaries** + **schema-per-module DB**.
+> - **Rule:** Logical boundaries first, physical network boundaries later.
+>
+> ### 2. Enforcement & Isolation
+> - **Code:** Compiler visibility (`internal/`) + CI fitness functions (`ArchUnit`, `import-linter`, `NetArchTest`).
+> - **Dependencies:** Zero circular dependencies ($A \to B \to A = 0$).
+> - **Database:** Separate schemas (`orders.*`, `billing.*`) and DB roles; zero cross-schema `JOIN`s or FKs.
+> - **Contracts:** Public Port interfaces passing immutable DTOs/IDs only (never ORM entities).
+>
+> ### 3. Extraction Checklist
+> - [ ] Keep `shared/` limited to stateless technical primitives (`Money`, `UUID`, `Clock`)
+> - [ ] Communicate side effects via in-process domain events (or Outbox for durability)
+> - [ ] Extract compute + data ownership together when scaling asymmetry or team contention hits
 
 ---
 
@@ -622,7 +698,7 @@ Only **stateless technical primitives** (`Money`, `UUID`, `Clock`, `Logger`, `Re
 
 ## Free PDF Notes
 
-[SD-L-002.pdf](https://backendroadmap.com/notes/system-design/SD-L-002.pdf)
+[SD-L-002.pdf](/notes/system-design/SD-L-002.pdf)
 
 ---
 

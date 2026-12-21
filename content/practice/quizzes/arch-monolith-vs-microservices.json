@@ -1,0 +1,211 @@
+{
+  "title": "Monolith vs Microservices",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/12-architecture-patterns/01-monolith-vs-microservices/README.md",
+  "description": "Distinguishing clean monoliths, true microservices, and distributed monoliths; network latency and availability math; Conway's Law; and safe extraction triggers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What best defines a 'distributed monolith'?",
+      "options": [
+        { "id": "a", "text": "Multiple network-separated services that remain tightly coupled via shared databases or lockstep deployments" },
+        { "id": "b", "text": "A single binary deployed across multiple Availability Zones behind a load balancer" },
+        { "id": "c", "text": "Autonomous services that communicate exclusively through versioned asynchronous events" },
+        { "id": "d", "text": "A modular monolith that uses schema-per-module in PostgreSQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "A distributed monolith pays the network latency and partial-failure tax of microservices while retaining the tight deployment and data coupling of a monolith."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Approximately how much slower is a typical cross-service RPC (~3 ms p50) compared to an in-process function call (~50 ns)?",
+      "options": [
+        { "id": "a", "text": "About 60,000x slower" },
+        { "id": "b", "text": "About 10x slower" },
+        { "id": "c", "text": "About 100x slower" },
+        { "id": "d", "text": "Roughly the same speed" }
+      ],
+      "answer": ["a"],
+      "explanation": "3 ms = 3,000,000 ns, which is 60,000 times slower than a 50 ns in-process function call, before counting serialization and tail jitter."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A request synchronously chains 8 microservices, each with 99.9% availability. What is the combined chain availability?",
+      "options": [
+        { "id": "a", "text": "99.20% (roughly 70 hours of downtime/year)" },
+        { "id": "b", "text": "99.99% (roughly 52 minutes of downtime/year)" },
+        { "id": "c", "text": "99.90% (the same as a single service)" },
+        { "id": "d", "text": "92.00% (roughly 700 hours of downtime/year)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Serial availability multiplies: 0.999^8 ≈ 0.992027 (99.20%), turning 8.76 hours/year into ~70 hours/year."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A request fans out in parallel to 15 microservices, each with a 1% chance of a slow p99 outlier. What is the probability that the overall request hits at least one slow outlier?",
+      "options": [
+        { "id": "a", "text": "About 14.0%" },
+        { "id": "b", "text": "1.0%" },
+        { "id": "c", "text": "0.01%" },
+        { "id": "d", "text": "50.0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "By Tail at Scale, P(at least one slow) = 1 - 0.99^15 ≈ 14.0%."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "A monolith cannot scale horizontally behind a load balancer.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A stateless monolith can be replicated behind a load balancer just like any microservice; early scaling bottlenecks are usually the database, not the binary."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does Conway's Law state about system architecture?",
+      "options": [
+        { "id": "a", "text": "System architecture tends to mirror the communication structure of the organization that builds it" },
+        { "id": "b", "text": "Every microservice should have at most 200 lines of code" },
+        { "id": "c", "text": "Adding more engineers to a late project always speeds up delivery" },
+        { "id": "d", "text": "Database latency doubles every 18 months" }
+      ],
+      "answer": ["a"],
+      "explanation": "Conway's Law means 1 small team managing 12 microservices drowns in ops overhead, while 100 engineers in one unmodularized repo block each other's releases."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A 12-person startup is building a B2B SaaS product whose domain model changes weekly. Which architecture is the best default?",
+      "options": [
+        { "id": "a", "text": "A Modular Monolith with clear internal module seams" },
+        { "id": "b", "text": "14 domain microservices with a service mesh and Kafka" },
+        { "id": "c", "text": "A Big Ball of Mud with global shared state" },
+        { "id": "d", "text": "One microservice per database table" }
+      ],
+      "answer": ["a"],
+      "explanation": "A modular monolith maximizes iteration speed, keeps ACID transactions local, and avoids distributed systems tax while domain boundaries stabilize."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which of the following is a valid trigger to extract a component out of a healthy monolith?",
+      "options": [
+        { "id": "a", "text": "Radical scaling or hardware asymmetry (e.g., GPU video transcoding vs lightweight I/O API)" },
+        { "id": "b", "text": "Developers want cleaner folder organization" },
+        { "id": "c", "text": "A blog post recommends microservices for modern apps" },
+        { "id": "d", "text": "The monolith has 5,000 lines of code" }
+      ],
+      "answer": ["a"],
+      "explanation": "Valid extraction triggers include radical scaling/hardware asymmetry, team release contention, and strict security/compliance isolation."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you evolve an API contract between two microservices without requiring a lockstep deployment?",
+      "options": [
+        { "id": "a", "text": "Use Expand-and-Contract: support v1 and v2 additively, migrate consumers, then remove v1" },
+        { "id": "b", "text": "Schedule a midnight downtime window and deploy both services simultaneously" },
+        { "id": "c", "text": "Let both services read and write the same database table directly" },
+        { "id": "d", "text": "Hardcode version checks in the load balancer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Expand-and-Contract allows provider and consumers to deploy independently with zero downtime."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Your checkout endpoint synchronously calls 8 services (including email, analytics, and loyalty points) and latency is failing. What is the highest-impact fix?",
+      "options": [
+        { "id": "a", "text": "Move non-immediate side effects (email, analytics, loyalty) to asynchronous events" },
+        { "id": "b", "text": "Split the checkout service into 4 smaller services" },
+        { "id": "c", "text": "Disable timeouts on all internal RPCs" },
+        { "id": "d", "text": "Switch from JSON to XML over HTTP/1.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Removing non-critical synchronous hops from the critical path shrinks the a^n failure surface and cuts end-to-end latency."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True microservices require each service to own its private database rather than sharing mutable tables with other services.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Sharing mutable database tables couples services at the schema level and turns them into a distributed monolith."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which pattern safely migrates a feature from a monolith to a new microservice without downtime?",
+      "options": [
+        { "id": "a", "text": "Strangler Fig pattern with gradual traffic shifting and shadow comparison" },
+        { "id": "b", "text": "Big Bang rewrite with a weekend cutover" },
+        { "id": "c", "text": "Two-phase commit across monolith and microservice" },
+        { "id": "d", "text": "Shared memory IPC across hosts" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Strangler Fig pattern incrementally routes traffic through a proxy/gateway to the new service while validating parity."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens operationally when microservices are sized far smaller than one team per service?",
+      "options": [
+        { "id": "a", "text": "Fixed operational overhead (CI/CD, mTLS, observability, patching) consumes engineering velocity" },
+        { "id": "b", "text": "Network latency drops to zero" },
+        { "id": "c", "text": "Local ACID transactions work across all services automatically" },
+        { "id": "d", "text": "Distributed tracing becomes unnecessary" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every service has a fixed operational floor; too many services per team shifts time from product work to pipeline and infra maintenance."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which statement about a monolith and Single Points of Failure (SPOF) is most accurate?",
+      "options": [
+        { "id": "a", "text": "Running multiple stateless monolith replicas behind a load balancer eliminates the process SPOF, though an unhandled bug can still crash a replica" },
+        { "id": "b", "text": "A monolith can only ever run on one machine" },
+        { "id": "c", "text": "Microservices never experience cascading failures" },
+        { "id": "d", "text": "A monolith cannot use health checks or canary rollouts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stateless replication across AZs removes single-instance SPOFs; canary rollouts and health checks limit blast radius from process crashes."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which of these is an example of compliance isolation justifying a separate service?",
+      "options": [
+        { "id": "a", "text": "Isolating PCI-DSS cardholder vaulting from general application servers" },
+        { "id": "b", "text": "Separating user profile avatars into their own service for cleaner folders" },
+        { "id": "c", "text": "Extracting a utility date-formatter into an HTTP service" },
+        { "id": "d", "text": "Putting every CRUD endpoint in a separate container" }
+      ],
+      "answer": ["a"],
+      "explanation": "Strict regulatory boundaries like PCI-DSS shrink audit scope when isolated into a dedicated, locked-down service."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "The 'Monolith-First' strategy recommends building a modular monolith initially and extracting services only along proven domain seams.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Martin Fowler's Monolith-First pattern defers distributed complexity until domain boundaries and scaling needs are empirically proven."
+    }
+  ]
+}

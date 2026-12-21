@@ -1,0 +1,213 @@
+{
+  "title": "Cell-Based Architecture: Limiting the Blast Radius (+ Shuffle Sharding)",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/11-reliability-and-sre/16-cell-based-architecture/README.md",
+  "description": "Share-nothing cells, thin stateless cell routers, shuffle sharding combinatorics, whale tenant isolation, and progressive wave deployments.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary goal of a cell-based architecture?",
+      "options": [
+        { "id": "a", "text": "Cap the blast radius of any bug, noisy neighbor, or outage to 1/N of customers using share-nothing full-stack cells" },
+        { "id": "b", "text": "Run all tenants on a single shared Redis and PostgreSQL cluster" },
+        { "id": "c", "text": "Eliminate the need for load balancers or routers" },
+        { "id": "d", "text": "Deploy all code changes to 100% of users simultaneously" }
+      ],
+      "answer": ["a"],
+      "explanation": "Partitioning into N independent cells limits catastrophic failures or bad deploys to at most 1/N of tenants."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does a cell differ from database sharding alone?",
+      "options": [
+        { "id": "a", "text": "A cell isolates the entire stack (compute, DB, cache, queue, deploy wave), whereas DB sharding still shares API, cache, and deploy planes" },
+        { "id": "b", "text": "A cell cannot use SQL databases" },
+        { "id": "c", "text": "Database sharding isolates compute pods too" },
+        { "id": "d", "text": "Cells share a single Redis cluster across all shards" }
+      ],
+      "answer": ["a"],
+      "explanation": "DB sharding leaves shared compute, cache, and config planes as 100% global SPOFs; cells isolate every layer."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "With N = 25 equal cells, what is the maximum blast radius of a single-cell failure?",
+      "options": [
+        { "id": "a", "text": "4% (1/25)" },
+        { "id": "b", "text": "25%" },
+        { "id": "c", "text": "50%" },
+        { "id": "d", "text": "100%" }
+      ],
+      "answer": ["a"],
+      "explanation": "B_cell = 1 / N = 1 / 25 = 4%."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "A Cell Router should query a central SQL database on every incoming request to look up `tenant_id -> cell_id`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Querying a central DB on the hot path turns the router into a 100% global SPOF; the router must use local in-memory state or static edge KV."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "With N = 8 workers and shuffle sharding size k = 2, how many distinct virtual shards exist?",
+      "options": [
+        { "id": "a", "text": "28 (C(8, 2))" },
+        { "id": "b", "text": "4" },
+        { "id": "c", "text": "16" },
+        { "id": "d", "text": "64" }
+      ],
+      "answer": ["a"],
+      "explanation": "C(8, 2) = (8 * 7) / 2 = 28 distinct pairs, compared to only 4 disjoint pairs in fixed cells."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In N=8, k=2 shuffle sharding (<= 28 tenants), if one toxic tenant crashes both of its assigned workers, how many other tenants lose BOTH of their workers?",
+      "options": [
+        { "id": "a", "text": "Zero" },
+        { "id": "b", "text": "25% of tenants" },
+        { "id": "c", "text": "50% of tenants" },
+        { "id": "d", "text": "All 28 tenants" }
+      ],
+      "answer": ["a"],
+      "explanation": "Any two distinct 2-worker combinations share at most 1 worker, so every other tenant still has at least 1 healthy worker."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the probability of complete overlap P(total outage) for shuffle sharding with N = 16 workers and k = 3?",
+      "options": [
+        { "id": "a", "text": "About 0.18% (1 / 560)" },
+        { "id": "b", "text": "12.5% (1 / 8)" },
+        { "id": "c", "text": "18.75% (3 / 16)" },
+        { "id": "d", "text": "50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "C(16, 3) = 560 combinations, so P(total outage) = 1 / 560 ≈ 0.18%."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens if a router fails to retry on the remaining (k - 1) workers in a shuffle-sharded fleet?",
+      "options": [
+        { "id": "a", "text": "Shuffle sharding provides zero resilience benefit when one worker in the shard fails" },
+        { "id": "b", "text": "The failed worker heals instantaneously" },
+        { "id": "c", "text": "Blast radius drops to 0% automatically" },
+        { "id": "d", "text": "Tenants are automatically migrated to a new cell" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tenants survive a toxic neighbor crashing Worker 1 only if the client/router fails over to Worker 2 in their k-worker subset."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How should you handle a 'whale' tenant that grows 50x overnight inside a shared cell?",
+      "options": [
+        { "id": "a", "text": "Migrate the whale tenant live (dual-write/CDC + router flip) into its own dedicated cell" },
+        { "id": "b", "text": "Let it exhaust DB connections for the other 499 tenants" },
+        { "id": "c", "text": "Merge all 20 cells back into one giant database" },
+        { "id": "d", "text": "Disable cell routing for that tenant" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dedicated whale cells prevent one massive customer's traffic spikes from degrading hundreds of smaller neighbors."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you safely roll out a risky schema migration across 25 cells?",
+      "options": [
+        { "id": "a", "text": "Use wave deployments: Cell 01 (canary) -> bake -> Wave 2 (10%) -> Wave 3 (100%), halting on error-budget burn" },
+        { "id": "b", "text": "Apply the migration to all 25 cells in parallel to finish faster" },
+        { "id": "c", "text": "Run the migration only on odd-numbered cells" },
+        { "id": "d", "text": "Skip testing and disable monitoring during rollout" }
+      ],
+      "answer": ["a"],
+      "explanation": "Wave deployments catch bugs in Cell 01 (4% blast radius) before touching the other 96% of customers."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How can a cell-based architecture still suffer a 100% global outage?",
+      "options": [
+        { "id": "a", "text": "Shared global Redis/Auth, simultaneous CI/CD config push to all cells, or a Cell Router bug" },
+        { "id": "b", "text": "Using identical IaC templates for every cell" },
+        { "id": "c", "text": "Blocking cross-cell access with Kubernetes NetworkPolicy" },
+        { "id": "d", "text": "Capping each cell at 50k RPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Any shared runtime dependency or correlated global deployment bypasses cell boundaries."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the trade-off between running 100 tiny cells versus 10 larger cells?",
+      "options": [
+        { "id": "a", "text": "More cells shrink blast radius (1% vs 10%) but increase bin-packing waste, baseline DB cost, and operational overhead" },
+        { "id": "b", "text": "100 cells always cost 10x less than 10 cells" },
+        { "id": "c", "text": "100 cells eliminate the need for a Cell Router" },
+        { "id": "d", "text": "10 cells cannot use shuffle sharding" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each cell carries fixed baseline overhead (DB primary/standby, headroom), so most large systems settle on 10–50 cells per region."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you migrate a tenant between cells with minimal or zero downtime?",
+      "options": [
+        { "id": "a", "text": "Dual-write or stream CDC from Source to Target until caught up, briefly drain/pause tenant writes, flip Cell Router, then clean up" },
+        { "id": "b", "text": "Take the entire SaaS offline for 6 hours and run pg_dump" },
+        { "id": "c", "text": "Flip the Cell Router immediately and lose historical rows" },
+        { "id": "d", "text": "Share one database between Source and Target cells permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "CDC/dual-write syncs historical data live so the final router cutover only pauses writes for milliseconds."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Cross-cell synchronous API calls during user requests are recommended in a cell-based architecture.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Synchronous cross-cell calls couple cells together so failures cascade across cell boundaries; keep cross-cell interactions async or edge-routed."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When is cell-based architecture usually NOT worth the complexity?",
+      "options": [
+        { "id": "a", "text": "Early startups (< 100 RPS) or tightly coupled global social graphs where every user queries every other user live" },
+        { "id": "b", "text": "Multi-tenant B2B SaaS with millions of users" },
+        { "id": "c", "text": "Cloud control planes like AWS Route53" },
+        { "id": "d", "text": "Payment processors requiring bounded blast radius" }
+      ],
+      "answer": ["a"],
+      "explanation": "Small-scale apps gain little from cell IaC overhead, and dense global graphs suffer excessive cross-cell fan-out."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which metric indicates a 'leaky cell abstraction'?",
+      "options": [
+        { "id": "a", "text": "Cross-cell traffic ratio > 1%" },
+        { "id": "b", "text": "Cell router latency < 1 ms" },
+        { "id": "c", "text": "Max cell utilization at 55%" },
+        { "id": "d", "text": "Canary deploy wave at 4% of traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Traffic crossing cell boundaries signals hidden coupling between cells that undermines blast-radius isolation."
+    }
+  ]
+}

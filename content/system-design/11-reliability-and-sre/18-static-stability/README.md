@@ -1,12 +1,37 @@
 # Static Stability: Surviving Dependency & Control Plane Failures
 
-> **Prerequisites:** [Lesson 17: Chaos Engineering](../17-chaos-engineering/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Principal/staff engineers, SREs, and system design candidates asked how systems keep serving traffic when control planes, IAM, DNS, or config services go down.  
-> **Free PDF Notes:** [Download SD-K-018.pdf](https://backendroadmap.com/notes/system-design/SD-K-018.pdf)
+<!-- hero: hld -->
+**Track 11: Reliability & SRE · Lesson 18 of 18** · Prerequisites: [Lesson 17: Chaos Engineering](../17-chaos-engineering/README.md)
 
-> [!NOTE]
-> **In one line:** A system is **statically stable** if its **data plane** continues operating normally using pre-provisioned capacity and cached state even when its **control plane** (autoscaler, config service, service discovery, or IAM) fails completely.
+> [!sixty]
+> 1. **Data plane must survive without the control plane.** A statically stable system keeps serving live traffic using pre-provisioned capacity and cached state even when Kubernetes API, autoscalers, IAM, or config servers go down.
+> 2. **Never rely on autoscaling to survive an AZ outage.** When an AZ fails, regional control planes are often impaired or throttled by everyone scaling at once—pre-provision headroom ($\le 66.7\%$ per AZ across 3 AZs) instead.
+> 3. **Use `stale-while-error = infinite` for cached config and JWKS.** Hard TTLs that delete cached rules/keys on refresh failure turn a brief control-plane blip into a 100% data-plane outage.
+> 4. **Avoid bimodal emergency code paths.** Keep all AZs Active-Active with warm caches and serve from the exact same Last-Known-Good (LKG) snapshot in both normal and degraded modes.
+> 5. **Ship baked-in seed configs and add refresh jitter.** Pods restarting during a control-plane outage need a local seed config to boot, and $\pm 20\%$ jitter prevents thundering herds on recovery.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-K-018.pdf](/notes/system-design/SD-K-018.pdf)
+
+## Roadmap
+
+Control planes are stateful, complex, and shared across tenants—so they often fail first during major cloud incidents. This final SRE lesson shows how to decouple your data plane from control-plane mutations using pre-provisioned capacity math, atomic Last-Known-Good (LKG) snapshots, and stale-while-error caching.
+
+After this lecture you will be able to:
+- Separate **data-plane** request serving from **control-plane** mutations so availability is $A_d$ rather than $A_d \times A_c$.
+- Size pre-provisioned capacity across $N$ AZs using $U_{\text{max}} \le (N - f) / N$ (explaining why 3 AZs beat 2 AZs).
+- Implement atomic **Last-Known-Good (LKG)** config/JWKS/routing stores with **infinite stale-while-error** and refresh jitter.
+- Eliminate bimodal emergency paths and cold-start cliffs by keeping all AZs warm and Active-Active.
+- Validate static stability with a "control-plane blackhole" chaos test.
+
+> [!key]
+> A system is **statically stable** if its **data plane** continues operating normally using pre-provisioned capacity and cached Last-Known-Good (LKG) state even when its **control plane** (autoscaler, config service, service discovery, or IAM) fails completely.
+
+> [!model]
+> Think of **static stability** like a submarine running on pre-charged batteries: even if radio contact with HQ (the control plane) is cut, the crew continues navigating smoothly using onboard charts and power—never needing to surface for orders in the middle of a storm.
+
+> [!pitfall]
+> **Hard TTL Expiration on Cached JWKS or Feature Flags.** Caching auth keys or routing tables with a strict 5-minute TTL that *evicts* the entry when refresh fails guarantees that a 6-minute control-plane outage will crash 100% of your data plane simultaneously.
 
 > [!TIP]
 > **The Golden Rule:** **Never require the control plane to act in order to survive a failure.** If your recovery plan depends on spinning up new VMs, calling an autoscaler, querying a central config DB, or pushing new DNS records during an outage, you are **not** statically stable—and you will fail when the control plane itself is impaired.
@@ -493,24 +518,81 @@ Cell-based architecture limits the blast radius of a failure to $1/N$ of tenants
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is Static Stability, and why is relying on autoscaling to survive an AZ outage an anti-pattern?**  
+> Static stability means your **data plane** keeps serving traffic with **zero control-plane calls** during a failure. Relying on autoscaling (HPA / EC2 ASG) to replace lost AZ capacity fails when the regional control plane is itself impaired or throttled by thousands of customers scaling simultaneously, and 30–180 s launch times leave surviving AZs overloaded.
+
+> [!interview]
+> **Your service caches IAM public keys (JWKS) with a strict 10-minute TTL. What happens if the Auth server goes down for 15 minutes, and how do you fix it?**  
+> At minute 10, the strict TTL evicts the cached keys, refreshes fail, and 100% of authenticated requests crash simultaneously. Fix it by retaining the **Last-Known-Good (LKG)** snapshot indefinitely on refresh failure (`stale-while-error = infinite`), emitting a staleness alert instead of deleting valid cached state, and shipping a baked-in seed config for cold starts.
+
+> [!interview]
+> **How do you test that a system is genuinely statically stable?**  
+> Run a **control-plane blackhole** chaos experiment in staging/canary: block egress to the config server, feature-flag service, and Kubernetes API, disable autoscaling, and drain 1 AZ's pods—then verify surviving AZs serve 100% of traffic within SLOs.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Static Stability Quiz](/practice/quizzes/sre-static-stability/).
+
+<details>
+<summary><strong>1. What is the maximum normal per-AZ utilization allowed for static stability across 3 AZs (surviving 1 AZ loss)?</strong></summary>
+
+$U_{\text{max}} \le \frac{3 - 1}{3} = \mathbf{66.7\%}$ (50% capacity overhead, vs. 100% overhead in a 2-AZ deployment).
+</details>
+
+<details>
+<summary><strong>2. Why does static stability improve availability from $A_d \times A_c$ to $\approx A_d$?</strong></summary>
+
+Because decoupling the data plane from synchronous control-plane calls means control-plane outages ($A_c$) no longer take down live request serving ($A_d$).
+</details>
+
+<details>
+<summary><strong>3. What should happen when a background refresh of an LKG config or routing snapshot fails?</strong></summary>
+
+Log/emit a staleness metric and alert, but **keep serving the Last-Known-Good snapshot indefinitely** (`stale-while-error = infinite`) rather than evicting it.
+</details>
+
+<details>
+<summary><strong>4. Why does AWS's Builders' Library warn against Active-Passive across AZs even when spare capacity exists?</strong></summary>
+
+Cold caches, cold connection pools, and unexercised routing paths create **bimodal behavior**—when traffic suddenly shifts to the passive AZ, it suffers a cold-start latency cliff.
+</details>
+
+<details>
+<summary><strong>5. How does a newly booted pod survive if it starts up *during* a control-plane outage?</strong></summary>
+
+Bundle a **baked-in seed config** inside the container image (or read from a statically stable local mirror) so cold starts boot into a valid baseline without needing the control plane.
+</details>
+
+<details>
+<summary><strong>6. Why must background config refresh loops add $\pm 20\%$ random jitter?</strong></summary>
+
+Without jitter, thousands of pods expire and refresh at the exact same second, creating a synchronized thundering herd that DDoSes the recovering control plane.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                           STATIC STABILITY — MASTER CHEAT SHEET                                         |
-+---------------------------------------------------------------------------------------------------------+
-| 1. DEFINITION: Data plane keeps serving with ZERO control-plane calls during failures.                  |
-+---------------------------------------------------------------------------------------------------------+
-| 2. CAPACITY MATH: Survive f AZ losses across N AZs -> max normal util <= (N - f) / N.                   |
-|    2 AZs -> <= 50% (2x cost) | 3 AZs -> <= 66.7% (1.5x cost) | 4 AZs -> <= 75% (1.33x cost).            |
-+---------------------------------------------------------------------------------------------------------+
-| 3. CACHE RULE: Background async refresh + jitter + atomic LKG swap + STALE-WHILE-ERROR = INFINITE.      |
-+---------------------------------------------------------------------------------------------------------+
-| 4. ANTI-PATTERNS: Relying on autoscaling for HA · Hard cache TTL expiry · Hot-path control-plane RPCs.  |
-+---------------------------------------------------------------------------------------------------------+
-| 5. VERIFY: Chaos test by blackholing control-plane egress + draining 1 AZ with autoscaling disabled.    |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Static Stability — Master Cheat Sheet
+> ### 1. Core Definition
+> **Static Stability:** Data plane keeps serving traffic with **zero control-plane mutations** during failures.
+>
+> ### 2. Capacity & Availability Math
+> - **Max Utilization ($f$ lost domains out of $N$):** $U_{\text{max}} \le \frac{N - f}{N}$
+>   - **2 AZs:** $\le 50\%$ ($2\times$ cost) · **3 AZs:** $\le 66.7\%$ ($1.5\times$ cost) · **4 AZs:** $\le 75\%$ ($1.33\times$ cost).
+> - **Availability Gain:** Decouples data plane ($A_d$) from control plane ($A_c$) $\implies A_{\text{static}} \approx A_d$.
+>
+> ### 3. Static Stability Checklist
+> - [ ] Zero synchronous control-plane RPCs (Auth, flags, discovery) on the hot path
+> - [ ] Background refresh with $\pm 20\%$ jitter + atomic **LKG** swap + `stale-while-error = infinite`
+> - [ ] Ship baked-in **seed config** for cold starts during control-plane outages
+> - [ ] Keep all AZs Active-Active (no bimodal emergency fallback paths)
+> - [ ] Chaos-test with control-plane egress blackholed + 1 AZ drained + autoscaling off
 
 ---
 
@@ -525,7 +607,7 @@ Cell-based architecture limits the blast radius of a failure to $1/N$ of tenants
 
 ## Free PDF Notes
 
-[SD-K-018.pdf](https://backendroadmap.com/notes/system-design/SD-K-018.pdf)
+[SD-K-018.pdf](/notes/system-design/SD-K-018.pdf)
 
 ---
 

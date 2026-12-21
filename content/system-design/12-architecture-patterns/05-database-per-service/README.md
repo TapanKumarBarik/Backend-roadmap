@@ -1,15 +1,30 @@
 # Database per Service: Why Microservices Shouldn't Share a Database
 
-> **Prerequisites:** [Bounded Contexts](../04-bounded-contexts/README.md).  
-> **Estimated Reading Time:** 25–28 minutes  
-> **Target Audience:** Backend engineers designing microservice data layers, and system design candidates asked "How do you query across services if each microservice has its own database?"  
-> **Free PDF Notes:** [Download SD-L-005.pdf](https://backendroadmap.com/notes/system-design/SD-L-005.pdf)
+<!-- hero: hld -->
+**Track 12: Architecture Patterns · Lesson 5 of 20** · Prerequisites: [Bounded Contexts](../04-bounded-contexts/README.md) · Estimated reading time: 25–28 minutes
 
-> [!NOTE]
-> **In one line:** **Database per Service** mandates that each microservice's persistent data is **private to that service**—other services may never read or write its tables directly, and must instead go through its **API or domain events**. Sharing a database turns independent microservices into a **schema-coupled distributed monolith** with a single point of contention and failure.
+> [!sixty]
+> 1. **A microservice's database is a private implementation detail, never an integration API.** Other services must access its data only via its public API or domain events.
+> 2. **Sharing a database creates runtime and deployment coupling.** One service's `ALTER TABLE` or heavy analytics query can lock tables and crash unrelated services.
+> 3. **Logical isolation works before dedicated hardware.** Start with separate schemas and per-service DB roles on one cluster, then split to dedicated instances or polyglot engines as scale demands.
+> 4. **Replace SQL `JOIN`s with API Composition or CQRS Read Projections.** Use API Composition for simple 2–3 service ID lookups, and CQRS event-driven projections for searchable, paginated dashboards.
+> 5. **Replace distributed 2PC locks with Sagas and the Transactional Outbox.** Never query operational OLTP databases from BI tools—stream events/CDC into a Data Warehouse.
 
 > [!TIP]
-> **The Golden Rule:** **Private data, public contracts.** A service's database schema is an internal implementation detail—not an integration API. When you need data from multiple services in one view, use **API Composition** (for simple low-fan-out reads) or **CQRS Event-Driven Projections** (for high-throughput or complex joins), and use **Sagas** (not 2PC) for cross-service writes.
+> **Free PDF Notes:** [Download SD-L-005.pdf](/notes/system-design/SD-L-005.pdf)
+
+## Roadmap
+
+Once you split a system into microservices, the hardest problem is no longer compute—it is managing data ownership, cross-service queries, and distributed consistency without sharing tables.
+
+After this lecture you will be able to:
+- Explain why shared-database microservices fail at runtime, schema evolution, and fault isolation.
+- Implement logical DB isolation (separate schemas + RBAC) as a stepping stone to polyglot persistence.
+- Choose between **API Composition** and **CQRS Read Projections** for cross-service queries.
+- Coordinate cross-service writes with **Sagas** and **Transactional Outbox** while handling out-of-order events and read-your-own-writes lag.
+
+> [!key]
+> **Database per Service** mandates that each microservice's persistent data is **private to that service**—accessed externally only through APIs or domain events—using **API Composition**, **CQRS projections**, and **Sagas** instead of cross-service SQL `JOIN`s and distributed 2PC locks.
 
 ---
 
@@ -32,6 +47,12 @@ A team splits a monolith into `OrdersService` and `BillingService`, but keeps bo
 1. **True Independent Deployment:** A team can migrate schemas, add indexes, or switch from SQL to DynamoDB without notifying other teams.
 2. **Fault & Contention Isolation:** A runaway query or connection-pool leak in `Reporting` cannot lock `Orders` tables or exhaust `Orders`'s DB connections.
 3. **Polyglot Persistence:** Each service chooses the optimal engine (ACID SQL for ledger, Redis for sessions, Elastic for full-text search).
+
+> [!model]
+> Think of each service's database like **private local memory inside an object**: external callers can only interact via public methods (APIs) or published notifications (Domain Events)—never by reaching directly into another service's tables.
+
+> [!pitfall]
+> **Using API Composition for paginated, filtered cross-service tables.** Fetching 10,000 rows from three services to filter and paginate in RAM melts memory and multiplies tail latency. Use a CQRS read projection instead.
 
 ---
 
@@ -573,25 +594,80 @@ Static or slowly changing reference data is a prime candidate for **in-memory ca
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you query data that spans multiple microservices if you cannot run a SQL `JOIN`?**  
+> Use **API Composition** (an aggregator/BFF calls 2–3 service APIs in parallel and joins DTOs in RAM) for simple point lookups by ID, or **CQRS Read Projections** (a read service consumes domain events into a pre-joined local store) for complex filtering, sorting, and pagination.
+
+> [!interview]
+> **Does "Database per Service" require a separate RDS cluster for every microservice on day one?**  
+> No—it requires **ownership and access isolation**, not separate physical servers. Start with separate logical databases or separate PostgreSQL schemas with strict per-service RBAC roles on one cluster, and split to dedicated instances when IOPS or engine needs diverge.
+
+> [!interview]
+> **How do you handle "read-your-own-writes" when a user creates an order and immediately refreshes a CQRS Order History page?**  
+> Because CQRS projections have 20–500 ms of replication lag, return the created DTO in the `POST` response for immediate UI rendering, or pass a `min_version` / `event_id` token to the read API so it briefly waits or falls back to the write service.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Database per Service Quiz](/practice/quizzes/arch-database-per-service/).
+
+<details>
+<summary><strong>1. What two forms of coupling does a shared database create between microservices?</strong></summary>
+
+**Runtime coupling** (slow queries, `ALTER TABLE` locks, or connection pool exhaustion in one service break others) and **development coupling** (schema changes require cross-team coordination).
+</details>
+
+<details>
+<summary><strong>2. When is API Composition preferred over a CQRS Read Projection?</strong></summary>
+
+For small, bounded lookups by ID across 2–3 services (e.g., `GET /orders/123`), where maintaining an extra async read database and eventual consistency lag isn't justified.
+</details>
+
+<details>
+<summary><strong>3. Why is Two-Phase Commit (2PC) avoided for cross-service writes?</strong></summary>
+
+2PC is a blocking protocol that holds database locks across network round-trips; a coordinator or participant crash stalls all locked resources and slashes availability.
+</details>
+
+<details>
+<summary><strong>4. How should a CQRS projector handle out-of-order events (e.g., `ShipmentUpdated` arriving before `OrderPlaced`)?</strong></summary>
+
+Use idempotent upserts / partial-row creation (`getOrCreate(orderId)`) so `ShipmentUpdated` creates a placeholder row that `OrderPlaced` later enriches, or buffer/retry missing-parent events.
+</details>
+
+<details>
+<summary><strong>5. How should Data Science / BI teams run analytics across `Orders`, `Users`, and `Payments`?</strong></summary>
+
+Stream domain events or Change Data Capture (Debezium/Kafka) into a dedicated Data Warehouse (BigQuery, Snowflake, ClickHouse)—never query operational OLTP databases directly.
+</details>
+
+<details>
+<summary><strong>6. How should slowly changing reference tables like `Currencies` or `Countries` be shared?</strong></summary>
+
+Via local in-memory caching + event-driven replication (e.g., 1-hour TTL refreshed on `CurrencyUpdated` events), avoiding synchronous RPCs or shared DB tables.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                   DATABASE PER SERVICE — MASTER CHEAT SHEET                                             |
-+---------------------------------------------------------------------------------------------------------+
-| 1. RULE: Each service's DB is PRIVATE. Other services access data ONLY via API or Domain Events.        |
-|    Start with separate schemas + strict DB RBAC roles; split to dedicated servers when scale demands.   |
-+---------------------------------------------------------------------------------------------------------+
-| 2. CROSS-SERVICE READS:                                                                                 |
-|    - API Composition: call 2-3 APIs in parallel & join in RAM (good for ID lookups; bad for pagination).|
-|    - CQRS Projection: consume events into a pre-joined local read DB (fast, resilient, eventual).       |
-+---------------------------------------------------------------------------------------------------------+
-| 3. CROSS-SERVICE WRITES:                                                                                |
-|    - NEVER use 2PC/XA locks. Use Transactional Outbox + Sagas (local ACID + compensating actions).      |
-+---------------------------------------------------------------------------------------------------------+
-| 4. ANALYTICS / BI: Stream events/CDC to a Data Warehouse (BigQuery/Snowflake); never query OLTP DBs.    |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Database per Service — Master Cheat Sheet
+> ### 1. Core Rule
+> - Each service's DB is **private**; others access data only via **API** or **Domain Events**.
+> - Start with separate schemas + strict DB RBAC roles; split to dedicated servers when scale or engine choice demands.
+>
+> ### 2. Cross-Service Reads & Writes
+> - **API Composition:** Call 2–3 APIs in parallel & join in RAM (good for ID lookups; bad for pagination).
+> - **CQRS Projection:** Consume events into a pre-joined local read DB (fast, resilient, eventual consistency).
+> - **Cross-Service Writes:** Never use 2PC/XA locks. Use **Transactional Outbox + Sagas** (local ACID + compensating actions).
+>
+> ### 3. Operations Checklist
+> - [ ] Handle out-of-order events in CQRS projectors via upserts or buffering
+> - [ ] Mitigate read-your-own-writes lag with response DTOs or `min_version` tokens
+> - [ ] Stream CDC/events to a Data Warehouse (BigQuery/Snowflake) for BI—never hit OLTP DBs
 
 ---
 
@@ -606,7 +682,7 @@ Static or slowly changing reference data is a prime candidate for **in-memory ca
 
 ## Free PDF Notes
 
-[SD-L-005.pdf](https://backendroadmap.com/notes/system-design/SD-L-005.pdf)
+[SD-L-005.pdf](/notes/system-design/SD-L-005.pdf)
 
 ---
 

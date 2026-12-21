@@ -1,12 +1,30 @@
 # Anti-Corruption Layer: Keep Legacy Models Out of Your Domain
 
-> **Prerequisites:** [Lesson 11: Strangler Fig Pattern](../11-strangler-fig-pattern/README.md) · [Track: Architecture Patterns](../README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Backend engineers integrating clean domain services with legacy ERPs, mainframes, or third-party APIs, and candidates asked "how do you prevent legacy data models from polluting a new microservice?"  
-> **Free PDF Notes:** [Download SD-L-012.pdf](https://backendroadmap.com/notes/system-design/SD-L-012.pdf)
+<!-- hero: hld -->
+**Track 12: Architecture Patterns · Lesson 12 of 20** · Prerequisites: [Lesson 11: Strangler Fig Pattern](../11-strangler-fig-pattern/README.md) · Estimated Reading Time: 22–26 minutes
 
-> [!NOTE]
-> **In one line:** An **Anti-Corruption Layer (ACL)** is an explicit **translation boundary** (facade + adapter + translator) placed between your clean domain model and an upstream legacy or third-party system so cryptic schemas, status codes, and semantic quirks never leak into your core business logic.
+> [!sixty]
+> 1. **Isolate legacy rot at the boundary.** An Anti-Corruption Layer (ACL) translates cryptic external schemas (`CUST_STAT_CD = "03"`), weird nullability, and embedded `HTTP 200` errors into clean domain types before they enter your core logic.
+> 2. **Collapse coupling from $O(M \cdot K)$ to $O(K)$.** Instead of $M$ domain modules knowing $K$ legacy fields, only one deletable ACL package touches the legacy contract.
+> 3. **Compose Port + Adapter + Facade + Translator.** Your domain defines an outbound Port; the Adapter speaks the legacy transport; the Facade collapses chatty calls; the Translator maps DTOs to value objects.
+> 4. **Fail closed on unknown contracts.** Reject unrecognized status codes or currency flags with explicit quarantine/alerting instead of silently defaulting to `Active` or `USD`.
+> 5. **Default to an in-process ACL (~0.1 ms).** Only extract a standalone ACL microservice (+2–8 ms network hop) when 3+ independent services need the exact same legacy translation.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-L-012.pdf](/notes/system-design/SD-L-012.pdf)
+
+## Roadmap
+
+Extracting a new microservice means nothing if it imports the legacy monolith's cryptic DTOs, status codes, and money-rounding bugs. An Anti-Corruption Layer protects your ubiquitous language and makes the legacy system replaceable.
+
+After this lecture you will be able to:
+- Structure an ACL using the four building blocks: Domain Port, Protocol Adapter, Facade, and Pure Translator.
+- Quantify coupling reduction ($O(M \cdot K) \to O(K)$) and decide between an in-process library ACL and a standalone ACL service.
+- Normalize legacy quirks such as `HTTP 200` embedded error payloads, mixed-unit currency strings, and unknown enum values (fail-closed).
+- Enforce ACL boundaries automatically in CI using package visibility and architectural lint rules (`depguard`, `ArchUnit`, `ESLint`).
+
+> [!key]
+> An Anti-Corruption Layer (ACL) is an explicit translation boundary (facade, adapter, and translator) between your clean domain model and an upstream legacy or third-party system so foreign schemas and semantic quirks never leak into core business logic.
 
 > [!TIP]
 > **The Golden Rule:** Never let an external API's field names (`CUST_STAT_CD = "03"`), nullability quirks, or database types cross your service boundary. Translate **at the edge** into your own ubiquitous language, validate invariants immediately, and isolate the ACL so you can delete it the day the legacy system is retired.
@@ -111,6 +129,12 @@ Your ACL translates `CUST_STAT_CD` (`"01"` → `Active`, `"02"` → `Suspended`,
 ---
 
 ## 5. Compounding & Failure Modes
+
+> [!model]
+> **The Customs Border Mental Model:** Treat the ACL like airport customs. Foreign payloads arrive with strange currencies, expired passports (`HTTP 200` with `error_code`), and extra baggage (unused legacy columns). Customs inspects, converts, or quarantines them at the border—nothing unverified enters the country (your Domain).
+
+> [!pitfall]
+> **The Pass-Through Wrapper & Silent Default Traps:** Renaming `CUST_STAT_CD` to `custStatCode` while still passing `"01"` into domain `if` statements is not an ACL—it is a pass-through wrapper. Worse, defaulting an unknown legacy enum to `Active` causes silent data corruption; always fail closed and quarantine unknown contracts.
 
 How does a poorly designed ACL—or missing ACL—compound into production outages?
 
@@ -646,28 +670,90 @@ Use **record-and-replay golden fixtures**. Capture anonymized real production pa
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How does an Anti-Corruption Layer differ from a Shared Kernel or a simple DTO wrapper?**
+> A Shared Kernel couples two teams to a common library or schema, meaning legacy changes break your domain directly. A simple DTO wrapper only renames fields (`custStatCd` → `custStatCode`) while preserving legacy semantics. An ACL translates foreign models into your own ubiquitous language, validates invariants, normalizes errors, and drops unused fields.
+
+> [!interview]
+> **When should an ACL live in-process versus as a standalone microservice?**
+> Default to an **in-process package** (~0.1 ms overhead, zero extra network hop) when 1–2 services talk to the legacy system. Extract a **standalone ACL service** (+2–8 ms hop) only when 3+ independent services need the same legacy integration, when legacy protocol libraries (e.g., proprietary C++/COBOL SDKs) cannot run in your runtime, or when you need centralized rate limiting/caching in front of a fragile ERP.
+
+> [!interview]
+> **What happens if the upstream legacy ERP adds a new undocumented status code `"09"`? How should the ACL handle it?**
+> The ACL must **fail closed**: reject the unknown value with a typed `UnknownLegacyContractError`, emit a high-priority contract-drift metric/alert, and route async messages to a quarantine/DLQ rather than silently defaulting to `Active` or `Unknown` and corrupting downstream state.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Anti-Corruption Layer Quiz](/practice/quizzes/arch-anti-corruption-layer/).
+
+<details>
+<summary><strong>1. What are the four structural components of an Anti-Corruption Layer?</strong></summary>
+
+1. **Port:** Domain-owned outbound interface.
+2. **Adapter:** Transport implementation (HTTP/SOAP/MQ).
+3. **Facade:** Simplifies chatty multi-step legacy calls into one domain call.
+4. **Translator:** Pure stateless mapper converting legacy DTOs to domain value objects.
+</details>
+
+<details>
+<summary><strong>2. How does an ACL reduce coupling between $M$ domain modules and $K$ legacy fields?</strong></summary>
+
+It collapses coupling from $O(M \cdot K)$ across the entire codebase to $O(K)$ isolated inside one deletable ACL package.
+</details>
+
+<details>
+<summary><strong>3. Why should an ACL contain zero business logic?</strong></summary>
+
+Because business rules (like discount eligibility or refund policies) belong in the Domain Core so they remain testable and survive when the legacy system—and its ACL—are deleted.
+</details>
+
+<details>
+<summary><strong>4. How should an ACL handle a legacy API that returns `HTTP 200 OK` with `{"error_code": "E_TIMEOUT"}` in the body?</strong></summary>
+
+The Adapter/Translator inspects the body at the boundary and maps `E_TIMEOUT` to a typed domain/transient error (`UpstreamTimeoutError`) so retry and circuit-breaker policies trigger properly.
+</details>
+
+<details>
+<summary><strong>5. How do you prevent developers from bypassing the ACL and importing legacy DTOs directly in domain code?</strong></summary>
+
+Enforce package visibility (`internal/` in Go, package-private in Java) and automated CI architecture tests (`depguard`, `ArchUnit`, or `eslint-plugin-boundaries`).
+</details>
+
+<details>
+<summary><strong>6. What is the main downside of making an ACL a standalone microservice too early?</strong></summary>
+
+You pay an extra 2–8 ms network hop, another deployment pipeline, and a potential single point of failure when a 0.1 ms in-process module would have sufficed.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    ANTI-CORRUPTION LAYER (ACL) — MASTER CHEAT SHEET                                     |
-+---------------------------------------------------------------------------------------------------------+
-| 1. PURPOSE: Isolate your clean Domain Model from legacy schemas, cryptic enums, and protocol quirks.    |
-|    Coupling drops from O(M * K) across all modules to O(K) inside one deletable ACL package.            |
-+---------------------------------------------------------------------------------------------------------+
-| 2. COMPONENTS: Port (domain interface) -> Adapter (protocol) -> Facade (parallel calls) -> Translator.  |
-+---------------------------------------------------------------------------------------------------------+
-| 3. TOPOLOGY: Default to in-process (~0.1 ms). Use standalone ACL service (+2-8 ms) only for 3+ clients. |
-+---------------------------------------------------------------------------------------------------------+
-| 4. GOLDEN RULES:                                                                                        |
-|    - Translate at the edge; drop unused legacy fields.                                                  |
-|    - Fail closed on unknown enums/codes; alert on contract drift.                                       |
-|    - Normalize HTTP 200 embedded errors into typed domain errors.                                       |
-|    - ZERO business logic in the ACL.                                                                    |
-+---------------------------------------------------------------------------------------------------------+
-| 5. ENFORCE: Compiler visibility (internal/unexported) + CI rules (depguard/ArchUnit/ESLint) + fixtures. |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Anti-Corruption Layer (ACL) — Master Cheat Sheet
+> ### 1. Core Purpose & Coupling Math
+> Isolate your clean Domain Model from legacy schemas, cryptic enums, and protocol quirks.
+> - **Coupling reduction:** $O(M \cdot K)$ across all domain modules → $O(K)$ inside one deletable ACL package.
+>
+> ### 2. The 4 Building Blocks
+> - **Port:** Domain-owned interface (`CustomerDirectory`).
+> - **Adapter:** Implements the Port over legacy transport (SOAP, REST, MQ).
+> - **Facade:** Collapses chatty legacy calls into one coarse-grained call.
+> - **Translator:** Pure mapper converting raw DTOs to validated domain value objects.
+>
+> ### 3. Topology & Golden Rules
+> - **In-process (~0.1 ms):** Default for 1–2 consumers.
+> - **Standalone service (+2–8 ms):** Only for 3+ consumers, incompatible SDKs, or shared ERP rate-limiting.
+> - **Fail closed** on unknown enums/codes; normalize `HTTP 200` embedded errors.
+>
+> ### 4. Enforcement Checklist
+> - [ ] Translate at the edge and drop unused legacy fields
+> - [ ] Keep **zero business logic** inside the ACL
+> - [ ] Enforce boundary rules in CI (`depguard`, `ArchUnit`, `ESLint`)
+> - [ ] Test translators with golden-master legacy payload fixtures
 
 ---
 
@@ -682,7 +768,7 @@ Use **record-and-replay golden fixtures**. Capture anonymized real production pa
 
 ## Free PDF Notes
 
-[SD-L-012.pdf](https://backendroadmap.com/notes/system-design/SD-L-012.pdf)
+[SD-L-012.pdf](/notes/system-design/SD-L-012.pdf)
 
 ---
 

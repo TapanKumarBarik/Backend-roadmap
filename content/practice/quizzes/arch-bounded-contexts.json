@@ -1,0 +1,211 @@
+{
+  "title": "Bounded Contexts: How to Find Microservice Boundaries",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/12-architecture-patterns/04-bounded-contexts/README.md",
+  "description": "Mapping Bounded Contexts via Ubiquitous Language and Event Storming, Context Maps, Anti-Corruption Layers (ACL), Published Language, and avoiding Canonical Data Models.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is a Bounded Context in Domain-Driven Design?",
+      "options": [
+        { "id": "a", "text": "An explicit linguistic and architectural boundary within which a domain model and Ubiquitous Language have one unambiguous meaning" },
+        { "id": "b", "text": "A single SQL table shared by every microservice in an enterprise" },
+        { "id": "c", "text": "A Kubernetes namespace restriction on CPU/memory" },
+        { "id": "d", "text": "A Git branch naming convention" }
+      ],
+      "answer": ["a"],
+      "explanation": "Inside Catalog, Product means marketing info and price; inside Fulfillment, Product means weight and warehouse bin. Bounded Contexts isolate these models."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is a company-wide Canonical Data Model (one shared 70-column `Product` table/class) an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "Every schema edit has a blast radius across all (N-1) teams, causing lockstep deploys and merge conflicts" },
+        { "id": "b", "text": "SQL databases cannot store more than 10 columns" },
+        { "id": "c", "text": "It prevents using JSON over HTTP" },
+        { "id": "d", "text": "It eliminates the need for API versioning" }
+      ],
+      "answer": ["a"],
+      "explanation": "In a shared model, B_shared = (N - 1) * sum(f_i), multiplying cross-team coordination overhead."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the role of an Anti-Corruption Layer (ACL)?",
+      "options": [
+        { "id": "a", "text": "Translate external or legacy schemas at a context boundary into clean local domain types so external quirks don't leak inward" },
+        { "id": "b", "text": "Encrypt database backups at rest" },
+        { "id": "c", "text": "Share one ORM entity library across all teams" },
+        { "id": "d", "text": "Allow direct SQL queries into a legacy ERP database from domain entities" }
+      ],
+      "answer": ["a"],
+      "explanation": "An ACL sits at the boundary and shields the core domain from messy legacy or third-party data models."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How should microservices be modeled when splitting an e-commerce platform?",
+      "options": [
+        { "id": "a", "text": "Along behavioral Bounded Contexts (Catalog, Ordering, Billing, Fulfillment) discovered via Event Storming" },
+        { "id": "b", "text": "One microservice per database noun/table (ProductService, OrderLineService, AddressService)" },
+        { "id": "c", "text": "One microservice per HTTP verb (GetService, PostService)" },
+        { "id": "d", "text": "One microservice per frontend UI component" }
+      ],
+      "answer": ["a"],
+      "explanation": "Entity-per-service CRUD wrappers create chatty coupling; Bounded Contexts group cohesive behaviors and invariants."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "If `Ordering` and `Catalog` are separate Bounded Contexts, how does `Ordering` prevent a `Catalog` price update from changing past orders?",
+      "options": [
+        { "id": "a", "text": "Ordering stores a point-in-time snapshot of product_id, title, and unit_price on OrderLine at checkout" },
+        { "id": "b", "text": "Catalog is forbidden from ever updating prices" },
+        { "id": "c", "text": "Ordering joins directly against Catalog's live price table" },
+        { "id": "d", "text": "Ordering recalculates all historical orders nightly" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each context owns its own view of data; snapshotting point-in-time prices preserves historical accuracy and autonomy."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "One Bounded Context must always map 1-to-1 to exactly one microservice.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A Bounded Context is a logical boundary; multiple Bounded Contexts can live inside a Modular Monolith early on."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When is a 'Conformist' Context Map relationship appropriate?",
+      "options": [
+        { "id": "a", "text": "When you have no leverage over an upstream API (e.g., Stripe) and its model is already clean enough to adopt directly" },
+        { "id": "b", "text": "When integrating with a cryptic 15-year-old legacy ERP" },
+        { "id": "c", "text": "When two internal teams want to co-own core domain entities" },
+        { "id": "d", "text": "When designing an internal Kafka event schema" }
+      ],
+      "answer": ["a"],
+      "explanation": "Conformist saves translation effort when the upstream model is clean; messy legacy systems require an ACL."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Two teams want to publish a shared `Customer` npm/PyPI package so neither duplicates fields. Why is this risky?",
+      "options": [
+        { "id": "a", "text": "It creates a tight Shared Kernel that couples both teams' release cycles and schema evolution" },
+        { "id": "b", "text": "npm and PyPI cannot host TypeScript or Python classes" },
+        { "id": "c", "text": "It doubles network latency" },
+        { "id": "d", "text": "It prevents unit testing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keep Shared Kernels tiny (stateless primitives like Money or UUID); share contracts via Published Language DTOs/events instead."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is 'Event-Carried State Transfer' between Bounded Contexts?",
+      "options": [
+        { "id": "a", "text": "Publishing the relevant changed state inside the event so downstream contexts build local projections without synchronous callbacks" },
+        { "id": "b", "text": "Sending only an ID in an event so every consumer must call back via REST" },
+        { "id": "c", "text": "Sharing a Redis cluster across all contexts" },
+        { "id": "d", "text": "Running a nightly database dump between services" }
+      ],
+      "answer": ["a"],
+      "explanation": "Event-Carried State Transfer decouples downstream availability from the upstream service at runtime."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which symptom indicates you drew a Bounded Context boundary in the wrong place?",
+      "options": [
+        { "id": "a", "text": "Two services constantly require lockstep deployments and chatty bidirectional RPCs for a single user action" },
+        { "id": "b", "text": "Each service deploys independently multiple times a week" },
+        { "id": "c", "text": "Services communicate via versioned Published Language events" },
+        { "id": "d", "text": "Each context has its own tailored Product model" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lockstep deployments, chatty bidirectional RPCs, and Sagas for a single invariant indicate a split cohesive context."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a 'Published Language' in DDD Context Mapping?",
+      "options": [
+        { "id": "a", "text": "A well-documented, versioned interchange schema (OpenAPI, Protobuf, AsyncAPI) used at a context boundary" },
+        { "id": "b", "text": "A company's internal wiki written in Markdown" },
+        { "id": "c", "text": "The programming language used inside a service" },
+        { "id": "d", "text": "A raw SQL schema dump" }
+      ],
+      "answer": ["a"],
+      "explanation": "Published Language gives multiple downstream consumers a stable, explicit contract with low coupling."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which Context Map relationship has the highest coupling risk for core business entities?",
+      "options": [
+        { "id": "a", "text": "Shared Kernel" },
+        { "id": "b", "text": "Anti-Corruption Layer (ACL)" },
+        { "id": "c", "text": "Published Language + Open Host" },
+        { "id": "d", "text": "Separate Ways" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Shared Kernel requires dual-team coordination on every change to shared code or schemas."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Polysemy in DDD means the same word (like 'Order' or 'Product') legitimately has different meanings and models in different Bounded Contexts.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Recognizing polysemy is how you discover natural Bounded Context seams instead of forcing one giant model."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In a Customer-Supplier relationship between two internal Bounded Contexts:",
+      "options": [
+        { "id": "a", "text": "The downstream team collaborates with the upstream team to negotiate schema additions needed for its workflows" },
+        { "id": "b", "text": "The downstream team has zero influence and must accept breaking changes silently" },
+        { "id": "c", "text": "Both teams share a single database table" },
+        { "id": "d", "text": "Neither team uses versioned contracts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Customer-Supplier models collaborative negotiation between an upstream provider and downstream consumer in the same org."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which workshop technique is commonly used to discover Bounded Contexts and domain events collaboratively?",
+      "options": [
+        { "id": "a", "text": "Event Storming" },
+        { "id": "b", "text": "Load testing with k6" },
+        { "id": "c", "text": "Database normalization to 5NF" },
+        { "id": "d", "text": "DNS round-robin configuration" }
+      ],
+      "answer": ["a"],
+      "explanation": "Event Storming maps domain events, commands, and aggregates on a timeline to reveal natural Bounded Contexts."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "A Bounded Context can contain multiple cohesive Aggregates inside it.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A Bounded Context is larger than a single Aggregate; for example, Ordering may contain Cart, Order, and Promotion Aggregates."
+    }
+  ]
+}

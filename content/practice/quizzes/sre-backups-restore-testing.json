@@ -1,0 +1,213 @@
+{
+  "title": "Backups & Restore Testing: Why a Backup Isn't a Backup Until Restored",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/11-reliability-and-sre/14-backups-restore-testing/README.md",
+  "description": "The 3-2-1-1-0 rule, physical vs logical backups, PITR, WORM immutability, incremental chain math, lazy hydration, and automated canary restores.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the 3-2-1-1-0 backup rule specify?",
+      "options": [
+        { "id": "a", "text": "3 copies, 2 media types, 1 offsite, 1 immutable/air-gapped (WORM), and 0 errors on automated restore tests" },
+        { "id": "b", "text": "3 regions, 2 databases, 1 load balancer, 1 NAT gateway, 0 caches" },
+        { "id": "c", "text": "3 full backups per hour and 0 incremental backups" },
+        { "id": "d", "text": "3 years retention in the same production IAM account" }
+      ],
+      "answer": ["a"],
+      "explanation": "3-2-1-1-0 protects against hardware loss, regional disasters, ransomware deletion, and silent backup rot."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "A nightly backup job returning `exit 0` guarantees that the backup is complete, decryptable, and restorable within your RTO.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Tools can exit 0 despite truncated dumps, missing WAL segments, or deleted KMS keys; only an automated canary restore proves recoverability."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does an incremental backup differ from a differential backup?",
+      "options": [
+        { "id": "a", "text": "Incremental captures changes since the last backup of any type; differential captures all changes since the last full backup" },
+        { "id": "b", "text": "Incremental is always larger than differential" },
+        { "id": "c", "text": "Differential requires replaying every daily backup since day 1" },
+        { "id": "d", "text": "Incremental backups only work for NoSQL databases" }
+      ],
+      "answer": ["a"],
+      "explanation": "Incrementals minimize daily backup size/time but require the full + every incremental to restore; differentials need only the full + latest differential."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why are logical backups (`pg_dump`) unsuitable for a 2 TB database with a 1-hour RTO?",
+      "options": [
+        { "id": "a", "text": "pg_restore must re-execute SQL inserts and rebuild all indexes from scratch, taking 5x–15x longer than physical restore" },
+        { "id": "b", "text": "pg_dump cannot back up tables larger than 10 GB" },
+        { "id": "c", "text": "pg_dump deletes the primary database after running" },
+        { "id": "d", "text": "Logical backups cannot be compressed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Physical backups (`pg_basebackup` + WAL) restore raw data pages at 300–1,000 MB/s without rebuilding indexes."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "With an incremental chain of m = 30 days and per-link corruption probability p = 0.02, what is the probability the full restore succeeds?",
+      "options": [
+        { "id": "a", "text": "About 54.5% (0.98^30)" },
+        { "id": "b", "text": "98.0%" },
+        { "id": "c", "text": "99.9%" },
+        { "id": "d", "text": "100% if stored in S3" }
+      ],
+      "answer": ["a"],
+      "explanation": "P(success) = (1 - 0.02)^30 = 0.545, which is why incremental chains should be capped at K <= 7 days."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you protect backups from attackers who gain production `AdministratorAccess`?",
+      "options": [
+        { "id": "a", "text": "Replicate backups to a separate security account with S3 Object Lock (Compliance Mode / WORM) and append-only prod permissions" },
+        { "id": "b", "text": "Store backups in the same S3 bucket with a different folder prefix" },
+        { "id": "c", "text": "Hide the bucket name in a private Slack channel" },
+        { "id": "d", "text": "Use RAID-1 on the production primary" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-account WORM Compliance Mode prevents even root admins from deleting or shortening retention on backups."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "You restore a 3 TB EBS snapshot in 45 seconds, yet production queries immediately time out with 50 ms disk I/O latency. Why?",
+      "options": [
+        { "id": "a", "text": "Lazy hydration: cloud snapshots attach instantly and fetch blocks on-demand from S3 on first read until pre-warmed" },
+        { "id": "b", "text": "EBS snapshots convert PostgreSQL tables into CSV files" },
+        { "id": "c", "text": "S3 Object Lock throttles CPU cores" },
+        { "id": "d", "text": "WAL replay deletes all B-tree indexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use Fast Snapshot Restore (FSR) or pre-warm the restored volume with `fio`/`dd` before routing live traffic."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens if a single WAL segment is missing in the middle of a PITR archive?",
+      "options": [
+        { "id": "a", "text": "WAL replay halts permanently at the gap; transactions after that missing segment cannot be recovered from that base backup" },
+        { "id": "b", "text": "PostgreSQL automatically skips the gap and continues safely" },
+        { "id": "c", "text": "S3 reconstructs the missing WAL segment from checksums" },
+        { "id": "d", "text": "Only read queries are affected" }
+      ],
+      "answer": ["a"],
+      "explanation": "WAL continuity is strict; alert immediately on any `archive_failed_count > 0` and take a fresh base snapshot after fixing the gap."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should you alert when a backup's size changes by more than +/- 20% compared to its 7-day moving average?",
+      "options": [
+        { "id": "a", "text": "It catches silent truncation, disk-full `/tmp` errors, or empty dumps where the job still exited 0" },
+        { "id": "b", "text": "It automatically compresses the backup by 20%" },
+        { "id": "c", "text": "It speeds up WAL replay" },
+        { "id": "d", "text": "It rotates KMS keys automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Backup size anomalies are an early signal of broken exports or unexpected data growth before a real restore is needed."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does Point-in-Time Recovery (PITR) combine to restore a database to `14:22:07 UTC`?",
+      "options": [
+        { "id": "a", "text": "A physical base snapshot plus continuous archived WAL/binlog segments replayed up to the target timestamp" },
+        { "id": "b", "text": "Two concurrent `pg_dump` files merged with `diff`" },
+        { "id": "c", "text": "A DNS failover record and a Redis cache" },
+        { "id": "d", "text": "A differential backup without transaction logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "PITR restores the last base snapshot and replays WAL records sequentially up to the exact second before accidental corruption."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How can you run automated canary restore tests on PII data without violating GDPR/HIPAA?",
+      "options": [
+        { "id": "a", "text": "Restore inside a locked-down ephemeral enclave with zero human access, run automated assertions, and destroy (or anonymize before dev export)" },
+        { "id": "b", "text": "Email the restored SQL dump to developers for manual inspection" },
+        { "id": "c", "text": "Disable encryption on all backups" },
+        { "id": "d", "text": "Skip restore testing for databases containing PII" }
+      ],
+      "answer": ["a"],
+      "explanation": "Automated checks inside an isolated, zero-human-access enclave verify integrity without exposing PII."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What silent failure happens when an old KMS or GPG key is deleted after key rotation?",
+      "options": [
+        { "id": "a", "text": "Historical backups encrypted with that key become permanently unreadable even though new backups succeed" },
+        { "id": "b", "text": "S3 automatically decrypts all historical backups" },
+        { "id": "c", "text": "WAL replay speeds up by 2x" },
+        { "id": "d", "text": "Existing backups re-encrypt themselves with the new key" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separate KMS key lifecycles from DB lifecycles, enable multi-region keys with deletion protection, and test restores in a clean account."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the risk of rolling a database back via PITR to 14:22:07 UTC when microservices emitted Kafka events and S3 objects after 14:22:07?",
+      "options": [
+        { "id": "a", "text": "Cross-system state divergence (phantom records in Kafka/S3 that no longer exist in the DB)" },
+        { "id": "b", "text": "S3 Object Lock deletes the Kafka cluster" },
+        { "id": "c", "text": "Physical backups convert into logical backups" },
+        { "id": "d", "text": "There is zero risk; Kafka automatically rolls back its topics" }
+      ],
+      "answer": ["a"],
+      "explanation": "External systems must be reconciled with compensating events or idempotency checks as part of Work Recovery Time (WRT)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which CLI tool verifies a physical PostgreSQL backup manifest and file checksums without running a full cluster?",
+      "options": [
+        { "id": "a", "text": "pg_verifybackup" },
+        { "id": "b", "text": "psql --dry-run" },
+        { "id": "c", "text": "dig +short" },
+        { "id": "d", "text": "chronyc tracking" }
+      ],
+      "answer": ["a"],
+      "explanation": "`pg_verifybackup` validates the backup manifest and SHA-256/CRC checksums of a `pg_basebackup` directory."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Production database instances should be granted `s3:DeleteObject` permissions on the backup bucket so they can clean up old snapshots.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Production nodes should only have append-only `PutObject` permissions; lifecycle expiration and cross-account WORM locks handle retention safely."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the 2017-style 5-out-of-5 broken backups war story, why did all five backup mechanisms fail when needed?",
+      "options": [
+        { "id": "a", "text": "None had automated restore testing or alerting, so silent version mismatches, expired S3 creds, and unmonitored cron emails went unnoticed" },
+        { "id": "b", "text": "S3 deleted all buckets after 24 hours" },
+        { "id": "c", "text": "Physical backups were 10x slower than pg_dump" },
+        { "id": "d", "text": "Too many canary restores filled up the network" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unmonitored, untested backup pipelines fail silently over weeks or months until a real incident exposes every gap at once."
+    }
+  ]
+}

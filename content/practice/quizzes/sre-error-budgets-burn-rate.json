@@ -1,0 +1,213 @@
+{
+  "title": "Error Budgets & Burn-Rate Alerts",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/11-reliability-and-sre/03-error-budgets-burn-rate-alerts/README.md",
+  "description": "Calculating error budgets, burn rates, time-to-exhaustion, multi-window alerting (1h/5m at 14.4x), and enforcing Error Budget Policies.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "For an SLO of 99.9% over 28 days with 50,000,000 valid requests, what is the error budget?",
+      "options": [
+        { "id": "a", "text": "50,000 failed requests (0.1%)" },
+        { "id": "b", "text": "5,000 failed requests (0.01%)" },
+        { "id": "c", "text": "500,000 failed requests (1.0%)" },
+        { "id": "d", "text": "0 failed requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Error budget = N × (1 - SLO) = 50,000,000 × 0.001 = 50,000 bad requests."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does a burn rate of 1x mean for a 28-day SLO?",
+      "options": [
+        { "id": "a", "text": "Errors are occurring at the exact steady-state rate that exhausts 100% of the budget in 28 days" },
+        { "id": "b", "text": "The service has 0% errors" },
+        { "id": "c", "text": "The entire 28-day budget will be exhausted in 1 hour" },
+        { "id": "d", "text": "The service is in a mandatory deploy freeze" }
+      ],
+      "answer": ["a"],
+      "explanation": "Burn rate r = observed_error_rate / (1 - SLO). At r = 1, time to exhaustion is W / 1 = 28 days."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "On a 99.9% SLO (error budget = 0.1%), a bad deploy causes a 1.44% error rate. What is the burn rate?",
+      "options": [
+        { "id": "a", "text": "14.4x" },
+        { "id": "b", "text": "1.44x" },
+        { "id": "c", "text": "144x" },
+        { "id": "d", "text": "0.144x" }
+      ],
+      "answer": ["a"],
+      "explanation": "Burn rate = 0.0144 / 0.001 = 14.4x, which consumes ~2% of a 28-day budget every hour."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "At a constant 14.4x burn rate over a 28-day (672-hour) window, how long until the error budget reaches 0%?",
+      "options": [
+        { "id": "a", "text": "46.67 hours (~1.94 days)" },
+        { "id": "b", "text": "14.4 hours" },
+        { "id": "c", "text": "28 days" },
+        { "id": "d", "text": "1 hour" }
+      ],
+      "answer": ["a"],
+      "explanation": "Time to exhaustion = W / r = 672 hours / 14.4 = 46.67 hours."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why do Google SRE burn-rate alerts require BOTH a long window (1h) AND a short window (5m) to breach?",
+      "options": [
+        { "id": "a", "text": "The long window filters out brief blips, while the short window makes the alert resolve quickly after a rollback" },
+        { "id": "b", "text": "Prometheus cannot evaluate a single time window" },
+        { "id": "c", "text": "It doubles the time required to detect a 100% outage" },
+        { "id": "d", "text": "It disables paging during weekends" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-window alerting achieves high precision (no blip pages) and fast reset (clears in 5 minutes once mitigated)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the recommended ratio between the short window and the long window in Google SRE burn-rate alerting?",
+      "options": [
+        { "id": "a", "text": "1:12 (e.g., 5m for 1h, 30m for 6h)" },
+        { "id": "b", "text": "1:1 (e.g., 1h for 1h)" },
+        { "id": "c", "text": "1:100 (e.g., 1m for 100m)" },
+        { "id": "d", "text": "2:1 (short window longer than long window)" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 1:12 ratio avoids sub-minute jitter while ensuring alerts resolve within 5–30 minutes after recovery."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "At 02:00 UTC, a 3-minute DNS blip causes 5% errors (50x burn on a 99.9% SLO) and then recovers. Does `1h >= 14.4x AND 5m >= 14.4x` page?",
+      "options": [
+        { "id": "a", "text": "No—the 5m burn hits 30x, but the 1h burn only reaches 2.5x, so no page fires" },
+        { "id": "b", "text": "Yes—it pages immediately at 02:01 UTC" },
+        { "id": "c", "text": "Yes—it pages at 03:00 UTC" },
+        { "id": "d", "text": "No—because 50x is below the 14.4x threshold" }
+      ],
+      "answer": ["a"],
+      "explanation": "3 minutes of 50x burn averages to (3/60) × 50 = 2.5x over 1 hour, well below 14.4x."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "With `1h >= 14.4x AND 5m >= 14.4x` on a 99.9% SLO, how fast does a 100% total outage trigger a page?",
+      "options": [
+        { "id": "a", "text": "In 1 minute (100% / 60 = 1.67% > 1.44% on 1h, and 20% > 1.44% on 5m)" },
+        { "id": "b", "text": "After 60 minutes" },
+        { "id": "c", "text": "After 46.7 hours" },
+        { "id": "d", "text": "It never pages on a 100% outage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Even a single minute of 100% errors pushes the 1-hour average above 1.44% (16.7x burn) and the 5-minute window to 200x."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why do you pair a fast-burn page (`14.4x`) with a slow-burn ticket (`1x` or `3x`)?",
+      "options": [
+        { "id": "a", "text": "A gradual 0.2% error leak (2x burn) never trips 14.4x but still drains the monthly budget if untracked" },
+        { "id": "b", "text": "Fast-burn pages only work on weekdays" },
+        { "id": "c", "text": "Slow-burn tickets automatically roll back deploys" },
+        { "id": "d", "text": "Slow-burn tickets replace the need for SLIs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Slow leaks won't trigger fast-burn pages; low-urgency tickets catch them during business hours before the budget runs dry."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Ending every month with 100% of your error budget unused is always the optimal engineering outcome.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Hoarding 100% of your error budget often means shipping too slowly or skipping valuable chaos experiments and load tests."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What should happen when a service's remaining error budget hits 0% under an Error Budget Policy?",
+      "options": [
+        { "id": "a", "text": "Freeze non-reliability feature launches and focus sprints on reliability fixes until the rolling budget recovers" },
+        { "id": "b", "text": "Shut down the production service until next month" },
+        { "id": "c", "text": "Lower the external SLA silently" },
+        { "id": "d", "text": "Delete all Prometheus alerting rules" }
+      ],
+      "answer": ["a"],
+      "explanation": "A pre-agreed Error Budget Policy shifts engineering priority from new features to reliability work until budget is restored."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which changes ARE still allowed during an error-budget deploy freeze?",
+      "options": [
+        { "id": "a", "text": "Reliability improvements, bug fixes, P0 security patches, and automated rollbacks" },
+        { "id": "b", "text": "Unflagged experimental product features" },
+        { "id": "c", "text": "Non-urgent UI redesigns" },
+        { "id": "d", "text": "Removing health checks to hide 5xx errors" }
+      ],
+      "answer": ["a"],
+      "explanation": "Freezes block risky non-reliability feature launches while permitting fixes that improve stability or security."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why did static alerting (`5xx_rate > 0.5% for 2 minutes`) fail in the lesson's fintech war story?",
+      "options": [
+        { "id": "a", "text": "Frequent 2-minute self-healing blips caused ~20 pages/month, training on-call engineers to ignore a real 2% leak" },
+        { "id": "b", "text": "PagerDuty could not send alerts faster than 2 minutes" },
+        { "id": "c", "text": "The fintech team had a 100% SLO" },
+        { "id": "d", "text": "Static alerts only fire on HTTP 404 errors" }
+      ],
+      "answer": ["a"],
+      "explanation": "Alert fatigue from noisy static thresholds caused engineers to snooze a genuine outage until the entire budget was exhausted."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you prevent a low-traffic endpoint (e.g., 1 request every 10 minutes) from paging on a single failed request?",
+      "options": [
+        { "id": "a", "text": "Add a minimum request-count guard (e.g., `valid_count >= 100`) or supplement with synthetic probes" },
+        { "id": "b", "text": "Set the SLO to 99.999%" },
+        { "id": "c", "text": "Remove the short window from the alert" },
+        { "id": "d", "text": "Count 500 errors as 200 OK" }
+      ],
+      "answer": ["a"],
+      "explanation": "A minimum sample guard prevents a 1-of-1 failure (100% error rate) from triggering a 1000x burn-rate page."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How can CI/CD pipelines use burn rates during a canary deployment?",
+      "options": [
+        { "id": "a", "text": "Compute the canary's 5-minute burn rate and auto-rollback if it exceeds a threshold like 10x" },
+        { "id": "b", "text": "Wait 28 days before promoting every canary" },
+        { "id": "c", "text": "Deploy to 100% of production first, then check burn rate" },
+        { "id": "d", "text": "Ignore canary errors if the main fleet has budget left" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking canary burn rate catches bad releases in under 5 minutes before they drain the fleet's error budget."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "When old errors age out of a 28-day rolling window and clean traffic replaces them, the remaining error budget naturally recovers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because a rolling window only looks at the last 28 days, past outage errors drop off as 28 days pass, replenishing the budget."
+    }
+  ]
+}

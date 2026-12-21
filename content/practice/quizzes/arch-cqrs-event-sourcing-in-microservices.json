@@ -1,0 +1,211 @@
+{
+  "title": "CQRS & Event Sourcing in Microservices: Queries Across Services",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/12-architecture-patterns/17-cqrs-event-sourcing-in-microservices/README.md",
+  "description": "Cross-service queries with CQRS projections, Event Sourcing snapshots, optimistic concurrency, upcasters, blue/green rebuilds, and GDPR crypto-shredding.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What problem does CQRS primarily solve in a Database-per-Service microservices architecture?",
+      "options": [
+        { "id": "a", "text": "Cross-service queries without distributed SQL JOINs or N+1 scatter-gather API calls" },
+        { "id": "b", "text": "Eliminating the need for TLS certificates between pods" },
+        { "id": "c", "text": "Running a single shared Postgres schema for all services" },
+        { "id": "d", "text": "Replacing HTTP with raw UDP sockets" }
+      ],
+      "answer": ["a"],
+      "explanation": "CQRS builds denormalized read projections asynchronously from domain events so dashboards query one fast store."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "You must adopt Event Sourcing if you want to use CQRS.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Most teams should use CQRS without Event Sourcing: a standard relational write DB projecting via Outbox/CDC to Elasticsearch or a read DB."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When is Event Sourcing genuinely justified?",
+      "options": [
+        { "id": "a", "text": "When you need an immutable audit log, temporal queries ('state at 3 PM Tuesday'), or full event replay" },
+        { "id": "b", "text": "For every simple CRUD user-profile table" },
+        { "id": "c", "text": "When you want zero eventual consistency anywhere" },
+        { "id": "d", "text": "When you want to avoid schema versioning" }
+      ],
+      "answer": ["a"],
+      "explanation": "Event Sourcing adds operational and schema-evolution complexity, so it pays off mainly in audit-heavy or temporal domains."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do Snapshots improve Event Sourcing performance?",
+      "options": [
+        { "id": "a", "text": "By checkpointing aggregate state every K events so loading stays O(K) instead of O(N)" },
+        { "id": "b", "text": "By deleting all historical events after 24 hours" },
+        { "id": "c", "text": "By converting Kafka topics into SQL triggers" },
+        { "id": "d", "text": "By disabling optimistic concurrency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Loading the latest snapshot at version M and replaying only events > M bounds rehydration latency."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How is optimistic concurrency enforced when appending events to an Event Store?",
+      "options": [
+        { "id": "a", "text": "Enforcing a UNIQUE(aggregate_id, version) constraint and checking expected_version on insert" },
+        { "id": "b", "text": "Using a global distributed 2PC lock across all microservices" },
+        { "id": "c", "text": "Overwriting the previous event row in place" },
+        { "id": "d", "text": "Assigning random UUIDs instead of sequential version numbers" }
+      ],
+      "answer": ["a"],
+      "explanation": "If two writers race for version 42 on the same aggregate_id, the UNIQUE constraint rejects the second writer."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does a CQRS projection handler guarantee idempotency against duplicate event deliveries?",
+      "options": [
+        { "id": "a", "text": "Tracking last_processed_version (or event_id) per aggregate and ignoring events with version <= last_processed_version" },
+        { "id": "b", "text": "Dropping every second Kafka message" },
+        { "id": "c", "text": "Rebuilding the entire database on every message" },
+        { "id": "d", "text": "Using HTTP GET instead of Kafka" }
+      ],
+      "answer": ["a"],
+      "explanation": "Version-gated updates make at-least-once consumer retries safe."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "OrderPaid arrives at your projection consumer before OrderCreated because they come from different Kafka topics. How do you prevent data loss?",
+      "options": [
+        { "id": "a", "text": "Use partial UPSERT merges (INSERT ... ON CONFLICT DO UPDATE) so each event populates only its own columns" },
+        { "id": "b", "text": "Discard OrderPaid permanently" },
+        { "id": "c", "text": "Overwrite the entire row with NULLs for missing OrderCreated fields" },
+        { "id": "d", "text": "Pause all Kafka consumers forever" }
+      ],
+      "answer": ["a"],
+      "explanation": "Partial UPSERT merges allow out-of-order cross-service events to converge cleanly without clobbering columns."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "During a CQRS projection rebuild from event offset 0, it is safe for the projection handler to call external HTTP APIs like Stripe or SendGrid.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Replaying historical events through handlers that trigger external side effects would re-charge or re-email customers."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you rebuild a 50-million-row CQRS read projection without causing downtime for live read queries?",
+      "options": [
+        { "id": "a", "text": "Build a blue/green projection table or index in the background, catch up to live offset, and swap the alias atomically" },
+        { "id": "b", "text": "TRUNCATE the live read table and take the site offline for 3 hours" },
+        { "id": "c", "text": "Delete the Event Store" },
+        { "id": "d", "text": "Route all reads to the write database without indexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Blue/green index or table swaps keep production queries fast while the new projection backfills."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you handle an event schema change (e.g., splitting `name` into `firstName` and `lastName`) for millions of already-stored immutable events?",
+      "options": [
+        { "id": "a", "text": "Use an Upcaster on the read path to transform v1 events to v2 in memory during deserialization" },
+        { "id": "b", "text": "Run an UPDATE statement on every historical row in the immutable Event Store" },
+        { "id": "c", "text": "Delete all v1 events" },
+        { "id": "d", "text": "Ignore v1 events during replay" }
+      ],
+      "answer": ["a"],
+      "explanation": "Upcasters preserve event immutability while letting domain code consume only the latest schema version."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you satisfy GDPR 'right to be forgotten' requests in an immutable Event Store?",
+      "options": [
+        { "id": "a", "text": "Crypto-shredding: encrypt PII with a per-user key and delete that key on GDPR request" },
+        { "id": "b", "text": "Refuse GDPR requests because logs are immutable" },
+        { "id": "c", "text": "Store PII in plaintext and hope nobody checks" },
+        { "id": "d", "text": "Drop the entire Kafka cluster" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deleting the per-user encryption key renders historical PII permanently unreadable without altering the append-only log."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A user submits `PlaceOrder` and immediately refreshes their dashboard, but the order isn't visible yet due to 100 ms projection lag. What is this called?",
+      "options": [
+        { "id": "a", "text": "Read-your-own-writes lag under eventual consistency" },
+        { "id": "b", "text": "A 2PC deadlock" },
+        { "id": "c", "text": "A SQL injection vulnerability" },
+        { "id": "d", "text": "Cold-start latency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Asynchronous projections introduce eventual consistency; mitigate with optimistic UI updates or version-token read barriers."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens when 1,000 requests/sec mutate a single Event-Sourced aggregate (e.g., one flash-sale inventory stream)?",
+      "options": [
+        { "id": "a", "text": "Optimistic concurrency causes massive WrongExpectedVersion retry storms" },
+        { "id": "b", "text": "Event Sourcing handles 100,000 concurrent writes on one stream with zero contention" },
+        { "id": "c", "text": "Snapshots automatically parallelize writes" },
+        { "id": "d", "text": "Kafka merges all events into a single row" }
+      ],
+      "answer": ["a"],
+      "explanation": "High write contention on one aggregate stream is a classic ES pitfall; shard into sub-streams or use atomic RDBMS counters."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In CQRS, what is a 'Command'?",
+      "options": [
+        { "id": "a", "text": "An imperative intent to change state (e.g., PlaceOrder) that is validated and may be rejected" },
+        { "id": "b", "text": "A past-tense fact already committed to the Event Store" },
+        { "id": "c", "text": "A read-only SELECT query" },
+        { "id": "d", "text": "A Prometheus metric" }
+      ],
+      "answer": ["a"],
+      "explanation": "Commands express intent and can fail validation; Events record facts that have already happened."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is an Event Store NOT a substitute for a message broker like Kafka?",
+      "options": [
+        { "id": "a", "text": "Event Stores optimize per-aggregate stream appends and optimistic concurrency, while brokers handle fan-out, consumer groups, and cross-service delivery" },
+        { "id": "b", "text": "Event Stores cannot store JSON" },
+        { "id": "c", "text": "Kafka enforces UNIQUE(aggregate_id, version)" },
+        { "id": "d", "text": "Brokers cannot retain messages" }
+      ],
+      "answer": ["a"],
+      "explanation": "Write to the Event Store atomically, then publish to Kafka via Outbox or CDC for downstream projections."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Tracking `aggregate_id` and `version` on a projection lets you detect and handle gaps when an event arrives out of sequence.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Comparing incoming event version against last_processed_version detects duplicates and out-of-order gaps within an aggregate stream."
+    }
+  ]
+}

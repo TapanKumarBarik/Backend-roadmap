@@ -1,12 +1,37 @@
 # Disaster Recovery: Pilot Light vs Warm Standby vs Active-Active
 
-> **Prerequisites:** [Lesson 11: Failover Mechanisms](../11-failover-mechanisms/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Staff/Principal engineers, cloud architects, and candidates asked "how do you design a multi-region Disaster Recovery plan, and how do you choose between Backup & Restore, Pilot Light, Warm Standby, and Active-Active?"  
-> **Free PDF Notes:** [Download SD-K-012.pdf](https://backendroadmap.com/notes/system-design/SD-K-012.pdf)
+<!-- hero: hld -->
+**Track 11: Reliability & SRE · Lesson 12 of 18** · Prerequisites: [Lesson 11: Failover Mechanisms](../11-failover-mechanisms/README.md)
 
-> [!NOTE]
-> **In one line:** **Disaster Recovery (DR)** protects against catastrophic regional or facility-wide failures; the four canonical tiers—**Backup & Restore**, **Pilot Light**, **Warm Standby**, and **Active-Active**—trade steadily higher infrastructure cost and operational complexity for lower **RPO** (data loss) and **RTO** (downtime).
+> [!sixty]
+> 1. **HA is not DR.** Multi-AZ keeps you running through local rack or data-center failures; Disaster Recovery (DR) recovers across distant regions after regional control-plane outages, fiber cuts, or account-wide deletion.
+> 2. **Pick your DR tier from RPO and RTO, not ego.** Backup & Restore (hours, `~1.05x`), Pilot Light (10–30 min, `~1.25x`), Warm Standby (1–10 min, `~1.5x`), and Active-Active (seconds, `~2.0x+`) trade cost directly for recovery speed.
+> 3. **Replication is not a backup.** Cross-region replication copies `DROP TABLE` and ransomware within milliseconds—pair live replication with immutable, WORM-locked backups.
+> 4. **Eliminate hidden primary-region dependencies.** A DR region fails if it still pulls container images, secrets, KMS keys, or Terraform state from the dead primary region.
+> 5. **Untested DR is infinite RTO.** Cloud capacity quotas (`InsufficientInstanceCapacity`) and config drift only surface during live regional evacuation GameDays.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-K-012.pdf](/notes/system-design/SD-K-012.pdf)
+
+## Roadmap
+
+When an entire cloud region goes dark, Multi-AZ redundancy goes down with it. This lesson compares the four canonical Disaster Recovery tiers—Backup & Restore, Pilot Light, Warm Standby, and Active-Active—and shows how to model total risk cost and eliminate hidden cross-region dependencies.
+
+After this lecture you will be able to:
+- Select between Backup & Restore, Pilot Light, Warm Standby, and Active-Active using business RPO/RTO and expected-cost math.
+- Design a DR region with zero runtime or deployment dependencies on the primary region (images, secrets, KMS, IaC state).
+- Combine live cross-region replication with immutable, WORM-locked backups to survive logical corruption and ransomware.
+- Avoid Active-Active write conflicts using home-region pinning, global consensus (Spanner/CockroachDB), or CRDTs.
+- Plan DR capacity reservations and quarterly GameDays so regional evacuation succeeds under load.
+
+> [!key]
+> **Disaster Recovery (DR)** protects against catastrophic regional or site-wide failures; the four canonical tiers—**Backup & Restore**, **Pilot Light**, **Warm Standby**, and **Active-Active**—trade steadily higher infrastructure cost and operational complexity for lower **RPO** (data loss) and **RTO** (downtime).
+
+> [!model]
+> Think of the four DR tiers like backup power for a hospital: **Backup & Restore** is ordering a generator from a warehouse; **Pilot Light** is a generator installed on-site with fuel ready, switched off; **Warm Standby** is a generator idling at 20% load; **Active-Active** is two power grids feeding the building simultaneously.
+
+> [!pitfall]
+> **The Hidden Primary-Region Control-Plane Trap.** Teams replicate their database to `us-west-2`, declare DR "done," and then discover during an `us-east-1` outage that `us-west-2` cannot launch pods because ECR images, Secrets Manager, and Terraform state only live in `us-east-1`.
 
 > [!TIP]
 > **The Golden Rule:** Choose your DR tier strictly from business **RPO** and **RTO** requirements, not engineering ego—and **an untested DR plan is not a DR plan**: if you haven't executed a live regional failover GameDay in the last quarter, assume your RTO is infinite.
@@ -490,27 +515,86 @@ During the outage, the DR region became the source of truth for new writes. When
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you choose between Backup & Restore, Pilot Light, Warm Standby, and Active-Active?**  
+> Start from business **RPO**, **RTO**, and hourly downtime cost: Backup & Restore fits hours-long RTO (`~1.05x` cost); Pilot Light replicates core data live with `0` compute for 10–30 min RTO (`~1.25x`); Warm Standby runs a scaled-down full stack (10–30%) for 1–10 min RTO (`~1.5x`); Active-Active serves live traffic in 2+ regions for sub-minute RTO (`~2.0x+`), justified only when downtime cost exceeds the extra infra and conflict-resolution complexity.
+
+> [!interview]
+> **Why did a company's Pilot Light DR fail during an `us-east-1` outage even though the `us-west-2` DB replica promoted in 4 minutes?**  
+> The DR region had hidden runtime/deploy dependencies on `us-east-1`—such as container registries (ECR), Secrets Manager, KMS keys, or Terraform state. True DR requires replicating all artifacts, secrets, and IaC state cross-region and verifying independence in isolated drills.
+
+> [!interview]
+> **Why is continuous cross-region database replication not a substitute for backups?**  
+> Replication faithfully propagates logical disasters—accidental `DROP TABLE`, bad migrations, or ransomware encryption—to the DR region within seconds. You always need **immutable, WORM-locked backups** (e.g., S3 Object Lock) to roll back to a clean point in time.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Disaster Recovery Quiz](/practice/quizzes/sre-disaster-recovery/).
+
+<details>
+<summary><strong>1. What is the key operational difference between Pilot Light and Warm Standby?</strong></summary>
+
+In **Pilot Light**, only core data (DB replicas, object storage) runs live in the DR region while compute is scaled to `0` until disaster strikes (10–30 min RTO). In **Warm Standby**, a scaled-down copy of the entire stack (e.g., 10–30% compute + DB) runs live 24/7, enabling continuous synthetic tests and 1–10 min RTO.
+</details>
+
+<details>
+<summary><strong>2. Why does Active-Active not automatically eliminate data conflicts?</strong></summary>
+
+Because cross-region RTT is $60\text{–}120\text{ ms}$, asynchronous multi-master replication allows concurrent writes to the same user or key in two regions. You must prevent or resolve conflicts via home-region pinning, global ACID consensus (Spanner/CockroachDB), or CRDTs.
+</details>
+
+<details>
+<summary><strong>3. What risk can cause Pilot Light scale-up to fail even when Terraform scripts and AMIs are 100% ready?</strong></summary>
+
+**Cloud capacity exhaustion (`InsufficientInstanceCapacity`) and vCPU quotas** when thousands of customers evacuate the same primary region into the same neighboring DR region simultaneously.
+</details>
+
+<details>
+<summary><strong>4. Why does expected-cost math often favor Pilot Light over Active-Active when outage probability is $p_{\text{reg}} = 0.25/\text{yr}$?</strong></summary>
+
+Active-Active doubles baseline infrastructure cost every month regardless of whether a regional disaster occurs, whereas Pilot Light keeps incremental DR infra around `25%` while still cutting RTO from hours to ~20 minutes.
+</details>
+
+<details>
+<summary><strong>5. How do you safely test a Warm Standby or Active-Active DR setup in production?</strong></summary>
+
+Run **progressive traffic-shift GameDays** (e.g., Route 53 weighted routing shifting 5% $\to$ 25% $\to$ 100% of live traffic to DR during a monitored window) while keeping the primary ready for instant rollback.
+</details>
+
+<details>
+<summary><strong>6. What happens to unprocessed Kafka/SQS messages in a dead primary region during DR failover?</strong></summary>
+
+Messages sitting only on brokers in the dead region are unreachable until that region recovers. Critical pipelines mirror topics cross-region (e.g., MirrorMaker 2) and use idempotent consumers to handle offset replay gaps.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                        DISASTER RECOVERY — MASTER CHEAT SHEET                                           |
-+---------------------------------------------------------------------------------------------------------+
-| 1. FOUR DR TIERS (Cost & Complexity UP  |  RPO & RTO DOWN):                                             |
-|    - Backup & Restore: Snapshots cross-region; spin up on disaster.  RTO: Hours   | Cost: ~1.05x        |
-|    - Pilot Light:      Live DB replica; compute OFF (0 pods).        RTO: 10-30m  | Cost: ~1.25x        |
-|    - Warm Standby:     Scaled-down live full stack (10-30%).         RTO: 1-10m   | Cost: ~1.5x         |
-|    - Active-Active:    100% live in 2+ regions simultaneously.       RTO: Seconds | Cost: ~2.0-2.5x     |
-+---------------------------------------------------------------------------------------------------------+
-| 2. INDEPENDENCE RULE: Zero runtime/deploy dependency on Primary (replicate ECR, Secrets, KMS, IaC).     |
-+---------------------------------------------------------------------------------------------------------+
-| 3. REPLICATION != BACKUP: Replication copies DROP TABLE & ransomware; keep immutable WORM backups.      |
-+---------------------------------------------------------------------------------------------------------+
-| 4. ACTIVE-ACTIVE DATA: Use Home-Region Pinning, Spanner/CockroachDB, or CRDTs to avoid write conflicts. |
-+---------------------------------------------------------------------------------------------------------+
-| 5. UNTESTED DR = NO DR: Reserve DR capacity quotas and run quarterly live regional failover GameDays.   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Disaster Recovery — Master Cheat Sheet
+> ### 1. The Four DR Tiers
+> | Tier | DR Compute | Typical RPO | Typical RTO | Cost |
+> | :--- | :---: | :---: | :---: | :---: |
+> | **Backup & Restore** | `0%` (provision on demand) | Hours | 2–24 hours | `~1.05x` |
+> | **Pilot Light** | `0%` (live DB/data only) | Sec–Min | 10–30 min | `~1.25x` |
+> | **Warm Standby** | `10–30%` live full stack | Sec–Min | 1–10 min | `~1.5x` |
+> | **Active-Active** | `100%` live in $\ge 2$ regions | `0–5s` | `< 1 min` | `~2.0–2.5x` |
+>
+> ### 2. Core Rules
+> - **Independence:** Zero runtime or deploy calls back to Primary (replicate ECR, secrets, KMS, IaC state).
+> - **Replication $\neq$ Backup:** Keep immutable WORM-locked backups to survive `DROP TABLE` & ransomware.
+> - **Active-Active Data:** Use Home-Region Pinning, global consensus (Spanner/CockroachDB), or CRDTs.
+>
+> ### 3. DR Readiness Checklist
+> - [ ] Replicate container images, AMIs, secrets, KMS keys, and Terraform state to DR region
+> - [ ] Enable S3 Object Lock / Vault Lock on cross-region backups
+> - [ ] Pre-verify DR vCPU/DB quotas and reserve capacity for Tier-0 services
+> - [ ] Automate DR cutover runbooks (zero manual console-clicking)
+> - [ ] Execute quarterly live regional evacuation GameDays and measure actual RTO/RPO
 
 ---
 
@@ -525,7 +609,7 @@ During the outage, the DR region became the source of truth for new writes. When
 
 ## Free PDF Notes
 
-[SD-K-012.pdf](https://backendroadmap.com/notes/system-design/SD-K-012.pdf)
+[SD-K-012.pdf](/notes/system-design/SD-K-012.pdf)
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "Serverless Architecture: Cold Starts, Limits & When NOT to Use It",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/12-architecture-patterns/15-serverless-architecture/README.md",
+  "description": "FaaS concurrency math, cold-start anatomy across V8 isolates and Firecracker microVMs, RDS Proxy protection, cost break-even points, and anti-use-cases.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Using Little's Law (C = RPS * duration), how many concurrent FaaS microVMs are required to serve 500 RPS at 200 ms average duration?",
+      "options": [
+        { "id": "a", "text": "100 concurrent microVMs" },
+        { "id": "b", "text": "2,500 concurrent microVMs" },
+        { "id": "c", "text": "10 concurrent microVMs" },
+        { "id": "d", "text": "500 concurrent microVMs" }
+      ],
+      "answer": ["a"],
+      "explanation": "500 requests/sec * 0.2 seconds = 100 concurrent requests, and each FaaS microVM handles 1 request at a time."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens during an AWS Lambda cold start?",
+      "options": [
+        { "id": "a", "text": "The platform allocates a Firecracker microVM, downloads code, boots the runtime, and runs module-level init() before the handler" },
+        { "id": "b", "text": "The function executes on an already-warm container with zero initialization" },
+        { "id": "c", "text": "RDS Proxy reboots the primary database" },
+        { "id": "d", "text": "The client browser recompiles WebAssembly" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cold starts pay the full microVM + code + runtime + init() penalty when no warm execution environment is idle."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the typical cold-start latency for V8 Edge Isolates (e.g., Cloudflare Workers) compared to JVM/Spring Boot Lambdas?",
+      "options": [
+        { "id": "a", "text": "1-5 ms for V8 Edge Isolates vs 1-3+ seconds for JVM Lambdas" },
+        { "id": "b", "text": "500 ms for V8 Edge Isolates vs 5 ms for JVM Lambdas" },
+        { "id": "c", "text": "Both take ~10 seconds" },
+        { "id": "d", "text": "Neither has any cold start" }
+      ],
+      "answer": ["a"],
+      "explanation": "V8 isolates avoid booting an OS/microVM and heavy classloading, achieving sub-5 ms startup."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should you initialize AWS SDK clients and database pools OUTSIDE the Lambda handler function?",
+      "options": [
+        { "id": "a", "text": "Module-level state is preserved across warm invocations, avoiding repeated TLS/auth setup" },
+        { "id": "b", "text": "Variables inside the handler cannot access environment variables" },
+        { "id": "c", "text": "It eliminates the 15-minute execution timeout" },
+        { "id": "d", "text": "It converts Firecracker microVMs into V8 isolates" }
+      ],
+      "answer": ["a"],
+      "explanation": "Warm invokes reuse the frozen microVM heap, skipping module-level initialization."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why can a sudden traffic spike to serverless functions crash a PostgreSQL database?",
+      "options": [
+        { "id": "a", "text": "Each concurrent microVM opens its own DB connection, exhausting Postgres max_connections" },
+        { "id": "b", "text": "Serverless functions automatically run DROP TABLE on cold starts" },
+        { "id": "c", "text": "Postgres cannot accept connections from cloud IPs" },
+        { "id": "d", "text": "Lambda encrypts SQL queries with an incompatible cipher" }
+      ],
+      "answer": ["a"],
+      "explanation": "1,000 concurrent Lambdas can open 1,000+ connections simultaneously unless mediated by RDS Proxy or PgBouncer."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the recommended way to connect AWS Lambda functions to Amazon RDS PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "Route connections through RDS Proxy or PgBouncer to multiplex many Lambdas over a bounded DB pool" },
+        { "id": "b", "text": "Open and close a new raw TCP connection inside every handler invocation" },
+        { "id": "c", "text": "Set max_connections = 100,000 on a small Postgres instance" },
+        { "id": "d", "text": "Store the entire Postgres table in Lambda environment variables" }
+      ],
+      "answer": ["a"],
+      "explanation": "Connection proxies absorb bursty serverless connection churn while keeping backend Postgres connections bounded."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens if a Lambda handler returns a response while an unawaited background promise is still flushing logs over TCP?",
+      "options": [
+        { "id": "a", "text": "The hypervisor immediately freezes the microVM, stalling or dropping the unawaited work" },
+        { "id": "b", "text": "Lambda automatically keeps the microVM running for 10 more minutes for free" },
+        { "id": "c", "text": "The promise automatically migrates to another AWS region" },
+        { "id": "d", "text": "The HTTP client waits until the background promise finishes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Execution freezes the instant the handler returns; always await/flush before returning."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Around what steady-state CPU/request utilization do always-on containers typically become cheaper than FaaS (Lambda + API Gateway)?",
+      "options": [
+        { "id": "a", "text": "25% to 35% steady utilization" },
+        { "id": "b", "text": "0.1% utilization" },
+        { "id": "c", "text": "99.9% utilization only" },
+        { "id": "d", "text": "FaaS is always cheaper at every traffic level" }
+      ],
+      "answer": ["a"],
+      "explanation": "Above ~25-35% steady utilization, per-request FaaS and API Gateway charges exceed fixed container compute costs."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which workload is a POOR fit for AWS Lambda (FaaS)?",
+      "options": [
+        { "id": "a", "text": "A 45-minute video transcoding job or a steady 10,000 RPS API with strict <20 ms p99 latency" },
+        { "id": "b", "text": "An S3 image-thumbnailer triggered 500 times a day" },
+        { "id": "c", "text": "A bursty webhook processor with 95% idle overnight time" },
+        { "id": "d", "text": "A nightly 2-minute billing reconciliation cron job" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lambda has a 15-minute max timeout, cold-start tail latency, and higher cost at steady high RPS."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Provisioned Concurrency eliminates cold starts by keeping pre-warmed microVMs alive, which reintroduces an idle baseline cost.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Pre-warmed instances avoid cold starts at the expense of paying for idle capacity."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you prevent a noisy S3 batch Lambda from exhausting your account concurrency and starving a critical checkout API Lambda?",
+      "options": [
+        { "id": "a", "text": "Set Reserved Concurrency on the critical API Lambda and cap concurrency on the batch Lambda" },
+        { "id": "b", "text": "Disable Dead Letter Queues on all functions" },
+        { "id": "c", "text": "Increase the batch Lambda's timeout to 15 minutes" },
+        { "id": "d", "text": "Put both functions in the same VPC subnet without NAT" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reserved Concurrency guarantees capacity for critical paths while preventing batch spikes from consuming the shared pool."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is a major limitation of V8 Edge Isolates (like Cloudflare Workers) compared to Firecracker microVMs?",
+      "options": [
+        { "id": "a", "text": "Restricted memory (~128 MB), CPU time limits, and inability to run arbitrary native Linux binaries" },
+        { "id": "b", "text": "They suffer 3-second JVM cold starts" },
+        { "id": "c", "text": "They can only run in a single data center" },
+        { "id": "d", "text": "They require manual EC2 kernel patching" }
+      ],
+      "answer": ["a"],
+      "explanation": "Edge isolates trade full Linux/RAM capabilities for ultra-fast <5 ms startup across global PoPs."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do Serverless Containers (e.g., Google Cloud Run) differ from traditional FaaS (e.g., AWS Lambda)?",
+      "options": [
+        { "id": "a", "text": "They scale 0-to-N on HTTP requests while allowing custom container images and multiple concurrent requests per instance" },
+        { "id": "b", "text": "They cannot scale to zero when idle" },
+        { "id": "c", "text": "They only support Python 3.8" },
+        { "id": "d", "text": "They require managing bare-metal Kubernetes nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cloud Run handles multiple concurrent requests per container instance, reducing cold starts and DB connection fan-out."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Putting a Lambda function that writes to S3 and is triggered by S3 ObjectCreated on the same bucket without prefix/suffix filters can cause an infinite recursive billing loop.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Self-triggering S3/SNS/SQS loops spin up thousands of invocations rapidly unless separated by bucket/prefix or recursion detection."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the maximum execution timeout for a single AWS Lambda invocation?",
+      "options": [
+        { "id": "a", "text": "15 minutes" },
+        { "id": "b", "text": "24 hours" },
+        { "id": "c", "text": "30 seconds" },
+        { "id": "d", "text": "Unlimited" }
+      ],
+      "answer": ["a"],
+      "explanation": "AWS Lambda caps individual invocations at 15 minutes; longer workflows should use Step Functions, Temporal, or containers."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which database model pairs most naturally with high-concurrency FaaS without requiring a connection proxy?",
+      "options": [
+        { "id": "a", "text": "HTTP/REST-based serverless databases like DynamoDB" },
+        { "id": "b", "text": "Single-node SQLite on local container disk" },
+        { "id": "c", "text": "Unpooled stateful PostgreSQL with max_connections=50" },
+        { "id": "d", "text": "In-memory Python dictionaries inside each Lambda" }
+      ],
+      "answer": ["a"],
+      "explanation": "DynamoDB uses stateless HTTPS requests rather than long-lived stateful TCP connection pools."
+    }
+  ]
+}

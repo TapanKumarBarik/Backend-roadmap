@@ -1,0 +1,213 @@
+{
+  "title": "Configuration Management: Change Config Without Redeploying",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/12-architecture-patterns/20-configuration-management/README.md",
+  "description": "Dynamic configuration control/data plane isolation, Last-Known-Good (LKG) caching, atomic snapshots, ETag polling vs streaming, and progressive ring rollouts.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary goal of Dynamic Configuration Management?",
+      "options": [
+        { "id": "a", "text": "Updating runtime parameters (timeouts, rate limits, feature flags, kill switches) in seconds without rebuilding or restarting pods" },
+        { "id": "b", "text": "Replacing CI/CD pipelines for application code" },
+        { "id": "c", "text": "Running database schema migrations on every HTTP request" },
+        { "id": "d", "text": "Storing unencrypted database passwords in Git" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dynamic config cuts incident MTTR from 15-minute rolling restarts to <5-second runtime updates."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does Control Plane vs Data Plane isolation guarantee for configuration management?",
+      "options": [
+        { "id": "a", "text": "Application pods can still boot and serve user traffic even if the centralized Config Server is 100% unreachable" },
+        { "id": "b", "text": "Pods immediately crash if the Config Server restarts" },
+        { "id": "c", "text": "Every user request makes a synchronous RPC to the Config Server" },
+        { "id": "d", "text": "Config changes require a full Kubernetes cluster reboot" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compiled defaults + local disk Last-Known-Good (LKG) cache keep the data plane independent of control-plane availability."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is a Last-Known-Good (LKG) cache?",
+      "options": [
+        { "id": "a", "text": "A local disk/memory snapshot of the latest validated config that a pod uses when the config server is down" },
+        { "id": "b", "text": "A Git branch from 6 months ago" },
+        { "id": "c", "text": "An unvalidated draft config pushed to 100% of pods" },
+        { "id": "d", "text": "A Redis cluster storing user session cookies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Persisting validated snapshots to local disk lets restarted pods recover even during a control-plane outage."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why must pods swap an immutable configuration snapshot atomically rather than mutating individual fields in memory?",
+      "options": [
+        { "id": "a", "text": "To prevent torn reads where a request thread sees a new flag combined with an old URL or timeout" },
+        { "id": "b", "text": "Because JSON cannot represent booleans" },
+        { "id": "c", "text": "To force a garbage collection pause on every read" },
+        { "id": "d", "text": "To bypass schema validation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Swapping a single immutable config pointer guarantees every request observes a self-consistent snapshot."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How much bandwidth does `ETag` (`304 Not Modified`) polling save compared to naive full-payload polling across 2,000 pods polling every 30s?",
+      "options": [
+        { "id": "a", "text": "~91x less bandwidth (~3.15 GB/day vs ~288 GB/day)" },
+        { "id": "b", "text": "2x more bandwidth" },
+        { "id": "c", "text": "0% savings" },
+        { "id": "d", "text": "1,000,000x less bandwidth" }
+      ],
+      "answer": ["a"],
+      "explanation": "When config changes 20 times/day, almost all polls return a tiny ~200-byte 304 response instead of a 50 KB JSON payload."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should pods add +/-20% random jitter to their config polling interval?",
+      "options": [
+        { "id": "a", "text": "To prevent a thundering herd of synchronized polls after a fleet-wide deploy or restart" },
+        { "id": "b", "text": "To make config propagation slower on purpose" },
+        { "id": "c", "text": "To randomize feature flag percentages" },
+        { "id": "d", "text": "To encrypt HTTP headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Jitter spreads polling load smoothly over time instead of spiking the config server every T seconds."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which delivery mechanism achieves sub-500 ms propagation for emergency kill switches?",
+      "options": [
+        { "id": "a", "text": "SSE or gRPC streaming from config relays" },
+        { "id": "b", "text": "60-minute cron jobs" },
+        { "id": "c", "text": "Manual SSH into every pod" },
+        { "id": "d", "text": "Baking values into Dockerfiles" }
+      ],
+      "answer": ["a"],
+      "explanation": "Persistent SSE/gRPC streams push delta invalidations in <500 ms, backed by fallback polling."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you prevent a typo (like `timeout_ms = 0` or an invalid regex) from causing a global fleet outage?",
+      "options": [
+        { "id": "a", "text": "Validate schemas/bounds at publish-time and read-time, and roll out in progressive canary rings (1% -> 10% -> 100%)" },
+        { "id": "b", "text": "Push directly to 100% of pods simultaneously without validation" },
+        { "id": "c", "text": "Disable health checks during config pushes" },
+        { "id": "d", "text": "Restart all databases before updating config" }
+      ],
+      "answer": ["a"],
+      "explanation": "Validation catches malformed values early, and staged rings cap blast radius to 1% during bake time."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Dynamic configuration servers (and CDN-cached config endpoints) are the recommended place to store raw database passwords and API secrets.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Raw secrets belong in Vault or AWS/GCP Secrets Manager with encryption, short-lived leases, and strict IAM audit trails."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens if an SDK receives a config payload that fails local schema validation?",
+      "options": [
+        { "id": "a", "text": "It rejects the bad payload, emits an error metric/alert, and continues serving from its Last-Known-Good (LKG) snapshot" },
+        { "id": "b", "text": "It crashes the pod immediately with panic()" },
+        { "id": "c", "text": "It applies the broken fields anyway" },
+        { "id": "d", "text": "It deletes the local LKG file" }
+      ],
+      "answer": ["a"],
+      "explanation": "Defensive read-time validation ensures corrupt config never overwrites a working LKG state."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a 'Kill Switch' in configuration management?",
+      "options": [
+        { "id": "a", "text": "An emergency dynamic flag that disables a failing or non-critical subsystem (e.g., recommendations) during an incident" },
+        { "id": "b", "text": "A command that terminates all Kubernetes nodes" },
+        { "id": "c", "text": "A static environment variable set at build time" },
+        { "id": "d", "text": "A database DROP TABLE script" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kill switches enable graceful degradation in seconds when a dependency or feature misbehaves."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you manage feature-flag combinatorial explosion (2^N states) as a codebase grows?",
+      "options": [
+        { "id": "a", "text": "Give flags a 30-60 day TTL, delete dead flags, test default-off/target-on in CI, and group related toggles into a single enum" },
+        { "id": "b", "text": "Keep every feature flag forever" },
+        { "id": "c", "text": "Run 2^20 CI jobs on every pull request" },
+        { "id": "d", "text": "Nest 10 independent boolean flags inside every function" }
+      ],
+      "answer": ["a"],
+      "explanation": "Short flag lifetimes and enum modes keep testing tractable and codebases clean."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does 'Config Version Skew > 2 versions for > 5 minutes' indicate in observability?",
+      "options": [
+        { "id": "a", "text": "Stuck or partitioned pods failing to converge on the latest config version" },
+        { "id": "b", "text": "Healthy zero-lag streaming" },
+        { "id": "c", "text": "That ETag caching is working properly" },
+        { "id": "d", "text": "That all pods are running identical config" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monitoring active config versions across the fleet detects pods stuck on stale configs or failing to poll."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why are static Kubernetes ConfigMap environment variables insufficient for emergency incident response?",
+      "options": [
+        { "id": "a", "text": "Environment variables are read once at process startup and require a slow rolling pod restart to take effect" },
+        { "id": "b", "text": "Kubernetes ConfigMaps cannot hold strings" },
+        { "id": "c", "text": "Environment variables cannot be read by Go or Python" },
+        { "id": "d", "text": "ConfigMaps are limited to 1 byte" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rolling restarts across hundreds of pods take minutes and risk capacity dips during peak load."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "When using progressive canary rings (1% -> 10% -> 50% -> 100%), you should wait for an automated health bake window at each ring before promoting.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Bake windows allow error-rate and latency monitors to detect regressions at 1% before wider rollout."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the polling RPS on a config server if N = 2,000 pods poll every T = 30 seconds?",
+      "options": [
+        { "id": "a", "text": "~66.7 RPS" },
+        { "id": "b", "text": "60,000 RPS" },
+        { "id": "c", "text": "2,000 RPS" },
+        { "id": "d", "text": "0.015 RPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "RPS_cfg = N / T = 2,000 / 30 = 66.7 requests per second."
+    }
+  ]
+}
