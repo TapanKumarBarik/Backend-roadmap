@@ -1,0 +1,69 @@
+{
+  "title": "Price Feed (Observer)",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/08-behavioral-patterns-i/README.md",
+  "description": "Write a feed that notifies many listeners, lets one unsubscribe while being notified, and does not let one bad listener starve the rest.",
+  "related": [
+    {
+      "slug": "pricing-strategies",
+      "why": "Also about behaviour behind a small interface, but one chosen algorithm instead of many listeners."
+    },
+    {
+      "slug": "undo-redo-commands",
+      "why": "Also about holding callables and running them later."
+    }
+  ],
+  "statement": "A market feed must tell every listener about every price, with three real-world safeguards. Write `PriceFeed`:\n\n- `subscribe(fn)`: `fn` must be callable (otherwise `ValueError`). Returns an **unsubscribe handle**, a function with no arguments. Calling the handle removes **that subscription** only, and calling it again does nothing.\n- Subscribing the same function twice makes **two subscriptions** (it is called twice per publish); each handle removes only its own.\n- `publish(symbol, cents)` calls `fn(symbol, cents)` for every subscription **in subscription order** and returns a list of the exceptions that listeners raised (in order, empty if none).\n  - It notifies a **snapshot**: a listener that unsubscribes itself (or another) during the notification does not skip anybody in the current publish, and a listener subscribed *during* a publish is first called on the **next** publish.\n  - One listener raising must not stop the others.\n- `count()` returns the number of current subscriptions.\n\n**Examples**\n\n```python\nfeed = PriceFeed()\nseen = []\nunsubscribe = feed.subscribe(lambda s, c: seen.append((s, c)))\nfeed.publish(\"ACME\", 1000)       # []\nunsubscribe()\nfeed.publish(\"ACME\", 1010)       # [], and seen still has one entry\n```",
+  "starter": "class PriceFeed:\n    def __init__(self):\n        ...\n\n    def subscribe(self, fn):\n        ...\n\n    def publish(self, symbol, cents):\n        ...\n\n    def count(self):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nfeed = PriceFeed()",
+    "assert feed.count() == 0 and feed.publish(\"ACME\", 1) == []",
+    "seen = []\noff = feed.subscribe(lambda s, c: seen.append((s, c)))",
+    "assert callable(off) and feed.count() == 1",
+    "assert feed.publish(\"ACME\", 1000) == [] and seen == [(\"ACME\", 1000)]",
+    "off()",
+    "assert feed.count() == 0 and feed.publish(\"ACME\", 1010) == [] and seen == [(\"ACME\", 1000)]",
+    "off()",
+    "assert feed.count() == 0",
+    "for bad in (None, 5, \"fn\", [1]):\n    assert raises(ValueError, feed.subscribe, bad)\norder = []\nfeed = PriceFeed()\nfeed.subscribe(lambda s, c: order.append(\"a\"))\nfeed.subscribe(lambda s, c: order.append(\"b\"))\nfeed.subscribe(lambda s, c: order.append(\"c\"))\nfeed.publish(\"X\", 1)",
+    "assert order == [\"a\", \"b\", \"c\"]",
+    "feed = PriceFeed()\ngot = []\ndef boom(s, c):\n    raise RuntimeError(\"bad listener\")\nfeed.subscribe(lambda s, c: got.append(\"first\"))\nfeed.subscribe(boom)\nfeed.subscribe(lambda s, c: got.append(\"last\"))\nerrors = feed.publish(\"X\", 1)",
+    "assert got == [\"first\", \"last\"] and len(errors) == 1 and isinstance(errors[0], RuntimeError) and str(errors[0]) == \"bad listener\"",
+    "errors = feed.publish(\"X\", 2)",
+    "assert got == [\"first\", \"last\", \"first\", \"last\"] and len(errors) == 1",
+    "feed = PriceFeed()\ntwo = []\ndef zero(s, c):\n    1 / 0\ndef key(s, c):\n    {}[\"x\"]\nfeed.subscribe(zero)\nfeed.subscribe(key)\nerrors = feed.publish(\"X\", 1)",
+    "assert [type(e) for e in errors] == [ZeroDivisionError, KeyError]",
+    "feed = PriceFeed()\ncalls = []\nhandle = []\ndef once(s, c):\n    calls.append((\"once\", c))\n    handle[0]()\nhandle.append(feed.subscribe(once))\nfeed.subscribe(lambda s, c: calls.append((\"after\", c)))\nfeed.publish(\"X\", 1)\nfeed.publish(\"X\", 2)",
+    "assert calls == [(\"once\", 1), (\"after\", 1), (\"after\", 2)] and feed.count() == 1",
+    "feed = PriceFeed()\nlog = []\nhandles = {}\ndef kill_next(s, c):\n    log.append(\"kill\")\n    handles[\"b\"]()\nhandles[\"a\"] = feed.subscribe(kill_next)\nhandles[\"b\"] = feed.subscribe(lambda s, c: log.append(\"b\"))\nfeed.publish(\"X\", 1)",
+    "assert log == [\"kill\", \"b\"]",
+    "feed.publish(\"X\", 2)",
+    "assert log == [\"kill\", \"b\", \"kill\"]",
+    "feed = PriceFeed()\nlate = []\ndef adder(s, c):\n    late.append(\"adder\")\n    feed.subscribe(lambda s2, c2: late.append(\"late\"))\nfeed.subscribe(adder)\nfeed.publish(\"X\", 1)",
+    "assert late == [\"adder\"] and feed.count() == 2",
+    "feed.publish(\"X\", 2)",
+    "assert late == [\"adder\", \"adder\", \"late\"] and feed.count() == 3",
+    "feed = PriceFeed()\nhits = []\ndef listener(s, c):\n    hits.append(c)\nh1 = feed.subscribe(listener)\nh2 = feed.subscribe(listener)",
+    "assert feed.count() == 2",
+    "feed.publish(\"X\", 7)",
+    "assert hits == [7, 7]",
+    "h1()",
+    "assert feed.count() == 1",
+    "feed.publish(\"X\", 8)",
+    "assert hits == [7, 7, 8]",
+    "h1()",
+    "assert feed.count() == 1",
+    "h2()",
+    "assert feed.count() == 0",
+    "other = PriceFeed()\nother_seen = []\nother.subscribe(lambda s, c: other_seen.append(c))\nfeed.publish(\"X\", 9)",
+    "assert other_seen == []"
+  ],
+  "hints": [
+    "Keep `(token, fn)` pairs. The handle removes by token, so two subscriptions of the same function stay independent.",
+    "Iterate over `list(self._subs)`, not `self._subs`, so changes during the loop do not affect the current publish.",
+    "Wrap each call in `try/except Exception` and collect the exceptions to return."
+  ],
+  "solution": "class PriceFeed:\n    def __init__(self):\n        self._subs = []\n        self._next_id = 0\n\n    def subscribe(self, fn):\n        if not callable(fn):\n            raise ValueError(\"a listener must be callable\")\n        token = self._next_id\n        self._next_id += 1\n        self._subs.append((token, fn))\n\n        def unsubscribe():\n            self._subs = [(t, f) for (t, f) in self._subs if t != token]\n\n        return unsubscribe\n\n    def publish(self, symbol, cents):\n        snapshot = list(self._subs)\n        errors = []\n        for _, fn in snapshot:\n            try:\n                fn(symbol, cents)\n            except Exception as e:\n                errors.append(e)\n        return errors\n\n    def count(self):\n        return len(self._subs)\n",
+  "explanation": "Three safeguards, each one a real production bug. **A snapshot** (`list(self._subs)`) is what `publish` iterates, so a listener that unsubscribes during the loop cannot make the loop skip its neighbour, and a listener added during a publish waits for the next one. **Isolation** (`try/except` around each call) means one broken dashboard cannot stop the risk engine from seeing the price; the errors are returned, so nothing is hidden. And a **handle with its own token** removes exactly one subscription, so subscribing the same function twice and unsubscribing once leaves one, instead of removing both by accident.\n\nReturning the unsubscribe handle from `subscribe` is the API-level cure for the lapsed-listener leak: whoever subscribes holds the means to stop, so a closed tab can detach itself."
+}

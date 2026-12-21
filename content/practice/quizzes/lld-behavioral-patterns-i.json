@@ -1,0 +1,441 @@
+{
+  "title": "LLD: behavioral patterns I",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/08-behavioral-patterns-i/README.md",
+  "description": "Strategy vs State, observers that survive unsubscribing, commands with undo and redo, and a template method.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Who chooses the behaviour in the Strategy pattern?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The state machine"
+        },
+        {
+          "id": "b",
+          "text": "The caller, or dependency injection"
+        },
+        {
+          "id": "c",
+          "text": "The base class"
+        },
+        {
+          "id": "d",
+          "text": "The compiler"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Checkout is handed a strategy and only calls it."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the key difference between Strategy and State?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In Strategy the caller picks the behaviour; in State the object moves itself between behaviours"
+        },
+        {
+          "id": "b",
+          "text": "Strategy uses interfaces, State does not"
+        },
+        {
+          "id": "c",
+          "text": "State is only for UI"
+        },
+        {
+          "id": "d",
+          "text": "They are identical"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Same diagram, different arrow."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A declined card in a `PaymentStrategy` should usually be...",
+      "options": [
+        {
+          "id": "a",
+          "text": "An exception from every strategy"
+        },
+        {
+          "id": "b",
+          "text": "Silently ignored"
+        },
+        {
+          "id": "c",
+          "text": "A returned result, because it is a normal outcome"
+        },
+        {
+          "id": "d",
+          "text": "A global flag"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Reserve exceptions for 'we could not ask'; every strategy must report a decline the same way."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does adding a crypto payment rail require in a well-built Strategy design?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Editing Checkout"
+        },
+        {
+          "id": "b",
+          "text": "Editing every existing strategy"
+        },
+        {
+          "id": "c",
+          "text": "A new base class"
+        },
+        {
+          "id": "d",
+          "text": "One new class; Checkout is not edited"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "That is Open/Closed for behaviour."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does a listener that unsubscribes itself make a naive `for fn in subs` skip the next listener?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The list shifts left under the loop's index"
+        },
+        {
+          "id": "b",
+          "text": "Python forbids removing"
+        },
+        {
+          "id": "c",
+          "text": "Listeners run in parallel"
+        },
+        {
+          "id": "d",
+          "text": "The garbage collector runs"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "No error, no warning: an event is silently missed."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the cure for that bug?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sort the list"
+        },
+        {
+          "id": "b",
+          "text": "Iterate a copy of the list"
+        },
+        {
+          "id": "c",
+          "text": "Use a global lock"
+        },
+        {
+          "id": "d",
+          "text": "Call each listener twice"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A snapshot is also what makes subscribing during a notify safe."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should `publish` isolate each listener with try/except?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exceptions are slow"
+        },
+        {
+          "id": "b",
+          "text": "Python requires it"
+        },
+        {
+          "id": "c",
+          "text": "One failing listener must not stop the others from hearing the event"
+        },
+        {
+          "id": "d",
+          "text": "To hide the errors forever"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Collect or log the errors; do not lose them."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does returning an unsubscribe handle from `subscribe` prevent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The lapsed-listener leak"
+        },
+        {
+          "id": "b",
+          "text": "Slow publishes"
+        },
+        {
+          "id": "c",
+          "text": "Duplicate listeners"
+        },
+        {
+          "id": "d",
+          "text": "Type errors"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Whoever subscribes holds the means to stop."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why not hold a lock during the whole `publish` loop?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Locks cannot be released"
+        },
+        {
+          "id": "b",
+          "text": "A slow listener blocks everyone, and a listener that subscribes from inside can deadlock"
+        },
+        {
+          "id": "c",
+          "text": "Python has no locks"
+        },
+        {
+          "id": "d",
+          "text": "It makes the list immutable"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Hold the lock only to copy the list."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When should a command history record a command?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Before `execute`, to be safe"
+        },
+        {
+          "id": "b",
+          "text": "Never"
+        },
+        {
+          "id": "c",
+          "text": "Only on undo"
+        },
+        {
+          "id": "d",
+          "text": "Only after `execute` succeeded"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Otherwise a failed command can later be 'undone'."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What must a new command do to the redo list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Keep it"
+        },
+        {
+          "id": "b",
+          "text": "Clear it"
+        },
+        {
+          "id": "c",
+          "text": "Reverse it"
+        },
+        {
+          "id": "d",
+          "text": "Sort it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Redo would otherwise replay onto a document that has moved on."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does a delete command store the text it removed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Undo must re-insert exactly what `execute` actually removed"
+        },
+        {
+          "id": "b",
+          "text": "Strings are immutable"
+        },
+        {
+          "id": "c",
+          "text": "To save memory"
+        },
+        {
+          "id": "d",
+          "text": "Python requires it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Undo reverses what execute did, not what was asked."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which pattern fits an order that moves NEW -> PAID -> SHIPPED -> CANCELLED?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Strategy"
+        },
+        {
+          "id": "b",
+          "text": "Template Method"
+        },
+        {
+          "id": "c",
+          "text": "State"
+        },
+        {
+          "id": "d",
+          "text": "Observer"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Nobody outside chooses; the order moves itself and each status owns its legal events."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What should an illegal event do in a state machine?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Be ignored"
+        },
+        {
+          "id": "b",
+          "text": "Raise instead of silently corrupting the machine"
+        },
+        {
+          "id": "c",
+          "text": "Reset the machine"
+        },
+        {
+          "id": "d",
+          "text": "Change the state anyway"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`door_closed` while Idle is a bug worth surfacing."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why mark a Template Method's `run` final?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To make it faster"
+        },
+        {
+          "id": "b",
+          "text": "Python requires it"
+        },
+        {
+          "id": "c",
+          "text": "To allow overriding"
+        },
+        {
+          "id": "d",
+          "text": "So subclasses cannot reorder the steps"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The base class owns the order; subclasses own the steps."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is a good sign that a Template Method hierarchy should become Strategy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Many hooks, or jobs that share only one step"
+        },
+        {
+          "id": "b",
+          "text": "It has an abstract method"
+        },
+        {
+          "id": "c",
+          "text": "It has a final method"
+        },
+        {
+          "id": "d",
+          "text": "It has one subclass"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Composition shares steps without a rigid parent."
+    }
+  ]
+}

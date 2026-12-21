@@ -1,0 +1,57 @@
+{
+  "title": "Pricing Strategies",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "lld/08-behavioral-patterns-i/README.md",
+  "description": "Write interchangeable pricing strategies and a Pricer that never names them, so a new discount is a new class and nothing else.",
+  "related": [
+    {
+      "slug": "price-feed-observer",
+      "why": "Also about collaborating objects, for one-to-many instead of one chosen algorithm."
+    },
+    {
+      "slug": "undo-redo-commands",
+      "why": "Also about turning behaviour into objects you can pass around."
+    }
+  ],
+  "statement": "Checkout must price a basket in different ways without a growing `if discount == ...`. Write the **strategies** and the class that uses them. All money is whole cents.\n\nEvery strategy has `apply(subtotal, qty)` and returns the total to pay (a whole number):\n\n- `NoDiscount()`: returns `subtotal`.\n- `PercentOff(percent)`: `percent` is a whole number from 0 to 100, otherwise `ValueError`. Discount is `subtotal * percent // 100` (rounded **down**, so the customer pays the rounding), and the total is `subtotal - discount`.\n- `AmountOff(cents)`: `cents` is a whole number of at least 0, otherwise `ValueError`. Returns `subtotal - cents`, but never less than 0.\n- `BulkPercent(min_qty, percent)`: `min_qty` is a whole number of at least 1 and `percent` follows the `PercentOff` rule (otherwise `ValueError`). When `qty >= min_qty` it behaves like `PercentOff(percent)`; otherwise it returns `subtotal`.\n\n`Pricer(strategy)` holds one strategy (`None` raises `ValueError`):\n\n- `total(unit_cents, qty)`: `unit_cents` a whole number of at least 0, `qty` a whole number of at least 1 (a `bool` is not a number), otherwise `ValueError`. Returns `strategy.apply(unit_cents * qty, qty)`.\n- `set_strategy(strategy)` swaps it (`None` raises `ValueError`).\n- `Pricer` must not mention any strategy class: it only calls `apply`.\n\n**Examples**\n\n```python\npricer = Pricer(NoDiscount())\npricer.total(1000, 3)                     # 3000\npricer.set_strategy(BulkPercent(3, 10))\npricer.total(1000, 3)                     # 2700\n```",
+  "starter": "class NoDiscount:\n    def apply(self, subtotal, qty):\n        ...\n\n\nclass PercentOff:\n    def __init__(self, percent):\n        ...\n\n    def apply(self, subtotal, qty):\n        ...\n\n\nclass AmountOff:\n    def __init__(self, cents):\n        ...\n\n    def apply(self, subtotal, qty):\n        ...\n\n\nclass BulkPercent:\n    def __init__(self, min_qty, percent):\n        ...\n\n    def apply(self, subtotal, qty):\n        ...\n\n\nclass Pricer:\n    def __init__(self, strategy):\n        ...\n\n    def set_strategy(self, strategy):\n        ...\n\n    def total(self, unit_cents, qty):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert NoDiscount().apply(1234, 5) == 1234",
+    "assert PercentOff(10).apply(3000, 3) == 2700",
+    "assert PercentOff(0).apply(999, 1) == 999 and PercentOff(100).apply(999, 1) == 0",
+    "assert PercentOff(15).apply(999, 1) == 999 - 149 and PercentOff(33).apply(100, 1) == 67",
+    "assert PercentOff(50).apply(1, 1) == 1 and PercentOff(50).apply(0, 1) == 0",
+    "for bad in (-1, 101, 5.5, True, \"10\", None):\n    assert raises(ValueError, PercentOff, bad)",
+    "assert AmountOff(500).apply(3000, 3) == 2500 and AmountOff(500).apply(500, 1) == 0 and AmountOff(500).apply(100, 1) == 0",
+    "assert AmountOff(0).apply(700, 1) == 700",
+    "for bad in (-1, 2.5, True, \"5\", None):\n    assert raises(ValueError, AmountOff, bad)\nbulk = BulkPercent(3, 10)",
+    "assert bulk.apply(3000, 3) == 2700 and bulk.apply(2000, 2) == 2000 and bulk.apply(5000, 5) == 4500",
+    "assert BulkPercent(1, 20).apply(1000, 1) == 800",
+    "for bad in ((0, 10), (-1, 10), (1.5, 10), (True, 10), (3, -1), (3, 101), (3, 2.5), (None, 10)):\n    assert raises(ValueError, BulkPercent, *bad)\npricer = Pricer(NoDiscount())",
+    "assert pricer.total(1000, 3) == 3000 and pricer.total(0, 4) == 0",
+    "pricer.set_strategy(BulkPercent(3, 10))",
+    "assert pricer.total(1000, 3) == 2700 and pricer.total(1000, 2) == 2000",
+    "pricer.set_strategy(AmountOff(500))",
+    "assert pricer.total(1000, 3) == 2500",
+    "pricer.set_strategy(PercentOff(25))",
+    "assert pricer.total(1000, 4) == 3000",
+    "class Doubler:\n    def apply(self, subtotal, qty):\n        return subtotal * 2\npricer.set_strategy(Doubler())",
+    "assert pricer.total(10, 3) == 60",
+    "class Recorder:\n    def __init__(self):\n        self.seen = []\n    def apply(self, subtotal, qty):\n        self.seen.append((subtotal, qty))\n        return 1\nrec = Recorder()",
+    "assert Pricer(rec).total(250, 4) == 1 and rec.seen == [(1000, 4)]",
+    "assert raises(ValueError, Pricer, None) and raises(ValueError, pricer.set_strategy, None)",
+    "for bad in ((-1, 1), (1.5, 1), (True, 1), (\"5\", 1), (100, 0), (100, -2), (100, 1.5), (100, True), (100, None)):\n    assert raises(ValueError, pricer.total, *bad)",
+    "assert rec.seen == [(1000, 4)]",
+    "keep = Pricer(NoDiscount())",
+    "assert raises(ValueError, keep.set_strategy, None) and keep.total(10, 2) == 20"
+  ],
+  "hints": [
+    "Give every strategy the same method `apply(subtotal, qty)`; `Pricer` just forwards to it.",
+    "`PercentOff`: `subtotal - subtotal * percent // 100`. Let `BulkPercent` hold a `PercentOff` instead of copying the formula.",
+    "`AmountOff` must never return less than 0."
+  ],
+  "solution": "class NoDiscount:\n    def apply(self, subtotal, qty):\n        return subtotal\n\n\nclass PercentOff:\n    def __init__(self, percent):\n        if type(percent) is not int or not 0 <= percent <= 100:\n            raise ValueError(\"percent must be a whole number from 0 to 100\")\n        self._percent = percent\n\n    def apply(self, subtotal, qty):\n        return subtotal - subtotal * self._percent // 100\n\n\nclass AmountOff:\n    def __init__(self, cents):\n        if type(cents) is not int or cents < 0:\n            raise ValueError(\"cents must be a whole number of at least 0\")\n        self._cents = cents\n\n    def apply(self, subtotal, qty):\n        return max(0, subtotal - self._cents)\n\n\nclass BulkPercent:\n    def __init__(self, min_qty, percent):\n        if type(min_qty) is not int or min_qty < 1:\n            raise ValueError(\"min_qty must be a whole number of at least 1\")\n        self._min_qty = min_qty\n        self._inner = PercentOff(percent)\n\n    def apply(self, subtotal, qty):\n        if qty >= self._min_qty:\n            return self._inner.apply(subtotal, qty)\n        return subtotal\n\n\nclass Pricer:\n    def __init__(self, strategy):\n        if strategy is None:\n            raise ValueError(\"a pricing strategy is required\")\n        self._strategy = strategy\n\n    def set_strategy(self, strategy):\n        if strategy is None:\n            raise ValueError(\"a pricing strategy is required\")\n        self._strategy = strategy\n\n    def total(self, unit_cents, qty):\n        if type(unit_cents) is not int or unit_cents < 0:\n            raise ValueError(\"unit_cents must be a whole number of at least 0\")\n        if type(qty) is not int or qty < 1:\n            raise ValueError(\"qty must be a whole number of at least 1\")\n        return self._strategy.apply(unit_cents * qty, qty)\n",
+  "explanation": "Each pricing rule is a class with one method, and `Pricer` only ever calls `apply`. Adding a rule (a loyalty tier, a coupon) is a **new class**; `Pricer` is closed for modification and open for extension. The test with `Doubler` and `Recorder` is the proof: they are not in the solution at all, yet `Pricer` works with them.\n\n`BulkPercent` **reuses** `PercentOff` instead of repeating the formula, so the rounding rule exists once (DRY from [05](../05-core-design-principles/README.md)). The percent rounds **down** on purpose: `subtotal * percent // 100` is a whole-number floor, so the rule never produces half a cent and the shop never gives away a cent it did not mean to. The strategy is chosen by the **caller** (`set_strategy`), which is the difference from State, where the object moves itself between behaviours."
+}
