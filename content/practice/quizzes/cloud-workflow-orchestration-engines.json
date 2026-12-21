@@ -1,0 +1,213 @@
+{
+  "title": "Workflow Orchestration Engines: Durable Execution with Temporal",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/19-cloud-and-platform/21-workflow-orchestration-engines/README.md",
+  "description": "Durable execution, Event History and Deterministic Replay, Workflow vs Activity separation, ContinueAsNew, Claim-Check payloads, HeartbeatTimeout, and GetVersion.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does a Durable Execution engine (like Temporal) recover a workflow's local variables and call stack after a worker crashes?",
+      "options": [
+        { "id": "a", "text": "It replays the deterministic workflow function from line 1 using cached results from the append-only Event History" },
+        { "id": "b", "text": "It serializes the OS process virtual memory page table to S3 on every line of code" },
+        { "id": "c", "text": "It restarts the entire saga from scratch and re-runs all external HTTP calls" },
+        { "id": "d", "text": "It requires manual operator intervention to edit a PostgreSQL status column" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deterministic Replay reconstructs in-memory state in milliseconds without re-executing already-completed side-effect Activities."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which of the following is FORBIDDEN directly inside Temporal Workflow code?",
+      "options": [
+        { "id": "a", "text": "Calling `time.Now()`, `rand()`, iterating over unsorted Go maps, or making direct HTTP/DB calls" },
+        { "id": "b", "text": "Scheduling an Activity or waiting on a Signal" },
+        { "id": "c", "text": "Calling `workflow.Sleep()`" },
+        { "id": "d", "text": "Branching on the return value of a completed Activity" }
+      ],
+      "answer": ["a"],
+      "explanation": "Non-deterministic operations cause replay to diverge from the recorded Event History, triggering a NonDeterminismError."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why must every Temporal Activity be idempotent?",
+      "options": [
+        { "id": "a", "text": "Activities have at-least-once semantics: a worker may complete a DB write and crash before reporting `ActivityTaskCompleted`" },
+        { "id": "b", "text": "Temporal executes every activity 3 times in parallel by default" },
+        { "id": "c", "text": "Sticky worker caches re-run activities on every replay" },
+        { "id": "d", "text": "Signals automatically re-trigger completed activities" }
+      ],
+      "answer": ["a"],
+      "explanation": "Passing `WorkflowID + ActivityID` as an idempotency key ensures retries after a worker crash never double-charge or duplicate writes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens when a workflow executes `workflow.Sleep(30 days)`?",
+      "options": [
+        { "id": "a", "text": "The workflow is evicted from worker RAM (0 worker memory used) and woken by the server's timer queue 30 days later" },
+        { "id": "b", "text": "A worker thread blocks in `sleep()` for 30 days" },
+        { "id": "c", "text": "Temporal polls the database every 100 ms for 30 days" },
+        { "id": "d", "text": "The workflow is permanently terminated after 24 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "Durable timers are persisted in the server's timer queue, freeing worker memory completely."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A long-running entity workflow polls an external API every minute without resetting its Event History. What happens when it crosses Temporal's ~50,000-event limit?",
+      "options": [
+        { "id": "a", "text": "The Temporal server hard-terminates the workflow execution; you must use `ContinueAsNew` periodically to reset history" },
+        { "id": "b", "text": "Temporal silently deletes the oldest 10,000 events with no effect" },
+        { "id": "c", "text": "The workflow automatically migrates to Kafka" },
+        { "id": "d", "text": "Replay becomes O(1) without sticky caching" }
+      ],
+      "answer": ["a"],
+      "explanation": "Calling `ContinueAsNew` every ~1,000 iterations starts a fresh run with a clean Event History while carrying forward state."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How should you pass a 10 MB PDF document between two Activities in Temporal (which has a 2 MB payload limit)?",
+      "options": [
+        { "id": "a", "text": "Use the Claim-Check pattern: store the PDF in S3/GCS and pass the S3 URI string through the workflow" },
+        { "id": "b", "text": "Split the PDF into 500 workflow signals" },
+        { "id": "c", "text": "Base64-encode it inside a workflow local variable" },
+        { "id": "d", "text": "Disable Event History persistence" }
+      ],
+      "answer": ["a"],
+      "explanation": "Passing S3/GCS references keeps Event History compact and well under payload/history limits."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the purpose of `HeartbeatTimeout` (10–30 s) on a 45-minute ML or video-transcoding Activity?",
+      "options": [
+        { "id": "a", "text": "Detects a crashed worker in seconds (instead of waiting 45 minutes) and lets the activity checkpoint resume progress" },
+        { "id": "b", "text": "Forces the activity to finish in 10 seconds" },
+        { "id": "c", "text": "Bypasses workflow determinism checks" },
+        { "id": "d", "text": "Doubles the 2 MB payload limit" }
+      ],
+      "answer": ["a"],
+      "explanation": "Heartbeats prove liveness and carry progress details so a replacement worker can resume from the last checkpoint."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What causes an 'Unpatched Deploy' replay outage?",
+      "options": [
+        { "id": "a", "text": "Deploying `v2` workflow code that adds or reorders activities without `GetVersion()` / Worker Versioning while `v1` workflows are still open" },
+        { "id": "b", "text": "Adding a new index to an activity's PostgreSQL table" },
+        { "id": "c", "text": "Scaling up the number of stateless activity workers" },
+        { "id": "d", "text": "Using `workflow.Now()` instead of `time.Now()`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always use `GetVersion()` or Worker Versioning and run CI Replay Tests against production histories before deploying."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does 'sticky execution' (sticky worker LRU cache) optimize Temporal replay?",
+      "options": [
+        { "id": "a", "text": "It routes subsequent workflow tasks to the worker that already holds the workflow's state in RAM, making per-step replay O(1)" },
+        { "id": "b", "text": "It pins all workflows permanently to one single worker node with no failover" },
+        { "id": "c", "text": "It skips writing Event History to the database" },
+        { "id": "d", "text": "It disables activity retries" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sticky caching avoids O(S^2) full-history replay during normal execution while still allowing full replay on any worker if the sticky worker dies."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "With 500 workflows/sec and 6 sequential activities per workflow (DB writes/sec ≈ lambda * (2 + 3*S)), roughly how many history shard transactions/sec hit Temporal's persistence DB?",
+      "options": [
+        { "id": "a", "text": "~10,000 shard transactions/sec" },
+        { "id": "b", "text": "~500 transactions/sec" },
+        { "id": "c", "text": "~50 transactions/sec" },
+        { "id": "d", "text": "~1,000,000 transactions/sec" }
+      ],
+      "answer": ["a"],
+      "explanation": "500 * (2 + 3 * 6) = 500 * 20 = 10,000 shard transactions/sec—which is why Temporal partitions state across 512–16,384 history shards."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why must Temporal History shard count (e.g., 512–16,384) be sized carefully at cluster creation?",
+      "options": [
+        { "id": "a", "text": "The number of history shards is fixed at cluster creation and cannot be easily changed later" },
+        { "id": "b", "text": "Each shard can only store 1 workflow total" },
+        { "id": "c", "text": "Shards automatically delete histories after 1 hour" },
+        { "id": "d", "text": "Shards are stored in browser localStorage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Plan shard count for your 3-year peak workflow throughput before initializing the Temporal cluster."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is a Temporal 'Signal' vs a 'Query'?",
+      "options": [
+        { "id": "a", "text": "A Signal mutates/delivers an async event into a running workflow (persisted in history); a Query is a read-only inspection" },
+        { "id": "b", "text": "A Query deletes the workflow; a Signal restarts the server" },
+        { "id": "c", "text": "Both are SQL statements executed against PostgreSQL" },
+        { "id": "d", "text": "Signals bypass Event History completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Signals (e.g., `warehouse_packed` or `human_approved`) are recorded in Event History; Queries inspect current workflow state without mutating it."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When is Kafka a better fit than Temporal?",
+      "options": [
+        { "id": "a", "text": "High-throughput 1M+ msg/sec raw event streaming or telemetry fan-out without per-entity multi-day state machines" },
+        { "id": "b", "text": "A 48-hour payment + warehouse packing saga with reverse compensation" },
+        { "id": "c", "text": "Human-in-the-loop approval workflows lasting 14 days" },
+        { "id": "d", "text": "Multi-step infrastructure provisioning with retries and timeouts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Temporal persists ~4–5 history events per step; use Kafka for ultra-high-throughput raw streaming and Temporal for durable state orchestration."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Running CI Replay Tests against exported production Event Histories catches `NonDeterminismError` bugs before a workflow code change reaches production.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Temporal's WorkflowReplayer verifies that new workflow code replays historical production Event Histories cleanly."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In a Saga pattern inside Temporal, if Step 3 (`AwaitWarehouseSignal`) times out after 48 hours, how does compensation run?",
+      "options": [
+        { "id": "a", "text": "The workflow catches the timeout and executes compensating Activities (`RefundCard`, `ReleaseStock`) in reverse order" },
+        { "id": "b", "text": "Temporal automatically issues a SQL `ROLLBACK` across Stripe and the warehouse DB" },
+        { "id": "c", "text": "The workflow deletes its own Event History" },
+        { "id": "d", "text": "The customer's card is charged a second time" }
+      ],
+      "answer": ["a"],
+      "explanation": "Saga compensation runs explicit reverse-order Activities durably, with full retries and audit trail."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "If a Temporal cluster uses sticky caching, a workflow execution still replays cleanly from Event History if the sticky worker crashes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Sticky caching is purely a performance optimization; another worker seamlessly reconstructs state from the durable Event History."
+    }
+  ]
+}

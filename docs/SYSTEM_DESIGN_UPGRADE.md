@@ -118,4 +118,6 @@ npm run dev
 - [x] **Track 16: `16-search` (12 / 12 modules complete)** — `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 12 new 16-question `srch-*.json` quiz sets.
 - [x] **Track 17: `17-realtime-and-data` (15 / 15 modules complete)** — `kafka-partition-lag` (`07`) interactive widget, `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 15 new 16-question `rt-*.json` quiz sets.
 - [x] **Track 18: `18-multi-tenant-saas` (10 / 10 modules complete)** — `token-bucket` (`05`) interactive widget, `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 10 new 16-question `saas-*.json` quiz sets.
-- [ ] **Track 19: `19-cloud-and-platform` (0 / 23 modules)** — Next up.
+- [x] **Track 19: `19-cloud-and-platform` (23 / 23 modules complete)** — `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 23 new 16-question `cloud-*.json` quiz sets.
+- [x] **Track 20: `20-ai-and-genai-system-design` (39 / 39 modules complete)** — `token-bucket` (`17`) interactive widget, `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 39 new 16-question `ai-*.json` quiz sets.
+- **All 24 `system-design` tracks complete (469 / 469 lessons modernized — 100%).**

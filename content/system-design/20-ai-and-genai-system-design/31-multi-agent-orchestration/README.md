@@ -1,15 +1,30 @@
 # Multi-Agent Orchestration: Supervisors, Handoffs & When It Pays
 
-> **Prerequisites:** [Lesson 30: Agent State and Memory](../30-agent-state-and-memory/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Staff/Senior backend and AI platform engineers designing agentic workflows, and candidates asked "should we split this into multiple agents or keep a single agent?"  
-> **Free PDF Notes:** [Download SD-S-031.pdf](https://backendroadmap.com/notes/system-design/SD-S-031.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 31 of 39** · Prerequisites: [Lesson 30: Agent State and Memory](../30-agent-state-and-memory/README.md) · Estimated Reading Time: 24–28 minutes
 
-> [!NOTE]
-> **In one line:** Multi-agent orchestration splits a complex task across specialized LLM agents—via a central **supervisor**, peer-to-peer **handoffs**, or parallel **scatter-gather**—to bound per-agent context and tool count. You gain modularity and isolated permissions; you pay with **compounding failure rates, $2\times$–$10\times$ token amplification, higher $p_{99}$ latency, and distributed debugging**.
+> [!sixty]
+> 1. **Start with a single agent or deterministic DAG.** Only split into multiple agents when a single agent demonstrably fails due to tool overload (>15–20 tools), conflicting instructions, strict permission boundaries, or parallelizable sub-tasks.
+> 2. **Compare the three topologies.** **Supervisor** (hub-and-spoke) gives strong control at higher serial latency; **Handoff** (peer-to-peer) cuts hops but risks ping-pong cycles; **Scatter-gather** runs independent reads in parallel ($T = t_{\text{plan}} + \max(t_i) + t_{\text{synth}}$).
+> 3. **Hops compound failure downward.** With $p=0.92$ per step across $k=5$ sequential hops, end-to-end reliability collapses to $0.92^5 = 65.9\%$.
+> 4. **Prevent $2.5\times$–$8\times$ token amplification.** Pass compact typed summaries (250–600 tokens) and `artifact_id` references rather than forwarding full raw conversation histories across hops.
+> 5. **Enforce runtime guards in code, not prompts.** Cap `max_hops` (5–8), detect `visited_agents` cycles, enforce per-worker timeouts (10–30 s), and route all writes through a single verified commit layer.
 
 > [!TIP]
-> **The Golden Rule:** Start with a **single agent** (or a deterministic workflow DAG with LLM steps). Only introduce multiple agents when a single agent demonstrably fails due to **tool overload (>15–20 tools)**, **conflicting system instructions**, **strict security/permission boundaries**, or **parallelizable sub-tasks**.
+> **Free PDF Notes:** [Download SD-S-031.pdf](/notes/system-design/SD-S-031.pdf) · **The Golden Rule:** Start with a **single agent** (or a deterministic workflow DAG); multi-agent orchestration is a scaling/isolation tool, not a free intelligence upgrade.
+
+## Roadmap
+
+Multi-agent demos look impressive until five agents enter a ping-pong loop, burn 8× tokens forwarding raw logs, and lose the user's original constraint in a "telephone game" of summaries.
+
+After this lecture you will be able to:
+- Decide objectively when a single agent or DAG beats a multi-agent topology.
+- Compare Supervisor, Peer Handoff, and Parallel Scatter-Gather on latency, reliability ($p^k$), and Token Amplification Factor (TAF).
+- Prevent the "telephone-game effect" using pinned immutable constraints and compact `artifact_id` handoffs.
+- Implement code-level runtime guards (`max_hops`, cycle detection, worker timeouts, and single commit layers).
+
+> [!key]
+> Multi-agent orchestration trades higher token cost ($2\times$–$10\times$), tail latency, and distributed debugging for bounded per-agent tool counts and isolated permissions—paying off only when single-agent tool overload, conflicting rules, security boundaries, or parallelism demand it.
 
 ---
 
@@ -74,6 +89,12 @@ In the **Supervisor** pattern, the coordinator owns the global plan and never le
 ---
 
 ## 3. Mathematical Model: Compounding Error, Latency, and Token Amplification
+
+> [!model]
+> Think of a **Supervisor** as a tech lead delegating to specialists and merging their PRs, a **Peer Handoff** as a hot-potato escalation between on-call engineers, and **Scatter-Gather** as parallel map-reduce across independent read-only workers.
+
+> [!pitfall]
+> **Forwarding full raw message history across every agent handoff.** Naive history forwarding causes $O(k^2)$ token amplification ($4.39\times$ or more) and triggers the "telephone-game effect" where constraints get buried; pass a 250–600 token typed summary plus pinned `immutable_constraints` and `artifact_id` pointers instead.
 
 **End-to-End Success Probability.** If a multi-agent workflow requires $k$ sequential agent steps (routing, handoffs, synthesis), each succeeding with probability $p_i$, and no automated recovery exists between steps:
 
@@ -662,28 +683,84 @@ Test at two layers: (1) **Deterministic unit tests** with mocked agent responses
 
 ---
 
+---
+
+## Interview questions
+
+> [!interview]
+> **An engineer proposes splitting a 6-tool customer support bot into 4 specialized agents. How do you push back?**  
+> With only 6 tools, a single agent (or deterministic workflow DAG) achieves higher reliability (~91% vs 68–83%), lower $p_{95}$ latency (3.4 s vs 5.8–18.6 s), and $2.5\times$–$8\times$ lower token cost. Multi-agent splitting only pays off when a single agent hits tool overload (>15–20 tools), conflicting domain prompts, strict permission/security isolation, or genuinely parallelizable sub-tasks.
+
+> [!interview]
+> **What is the "telephone-game effect" in multi-agent handoffs, and how do you eliminate it?**  
+> When Agent A summarizes a user's constraint (*"refund only if under $50"*) and Agent B paraphrases it again, critical constraints get dropped by the third hop. Eliminate it by keeping a **pinned `immutable_constraints`** object in shared workflow state (never overwritten by agent summaries) and passing compact typed JSON verdicts + `artifact_id` references.
+
+> [!interview]
+> **How do you prevent infinite ping-pong loops and duplicate writes in a multi-agent system?**  
+> Enforce `max_hops` (5–8) and `visited_agents` cycle detection in orchestrator code, bound each worker with a 10–30 s timeout, and restrict worker agents to read/propose while routing all mutating writes through a single verified commit layer with idempotency keys.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Multi-Agent Orchestration Quiz](/practice/quizzes/ai-multi-agent-orchestration/).
+
+<details>
+<summary><strong>1. What are the four valid reasons to move from a single agent to multi-agent orchestration?</strong></summary>
+
+(1) **Tool overload** (>15–20 tools degrading selection accuracy), (2) **conflicting system instructions**, (3) **strict security/permission boundaries** (e.g., isolating HR vs Billing access), and (4) **parallelizable sub-tasks** (scatter-gather).
+</details>
+
+<details>
+<summary><strong>2. If each agent hop has 92% reliability ($p = 0.92$) across $k = 5$ sequential hops, what is the end-to-end success probability?</strong></summary>
+
+$0.92^5 = 65.9\%$—nearly a third of requests fail without intermediate recovery or verification.
+</details>
+
+<details>
+<summary><strong>3. How much faster is a 4-worker parallel scatter-gather ($t_s = 1.1\text{ s}, t_w = 2.4\text{ s}$) than a 4-hop serial supervisor?</strong></summary>
+
+Serial takes $(4+1)(1.1) + 4(2.4) = 15.1\text{ s}$, while parallel scatter-gather takes $1.1 + 2.4 + 1.1 = 4.6\text{ s}$ (**3.28× faster**).
+</details>
+
+<details>
+<summary><strong>4. Why does naive history forwarding cause $O(k^2)$ token amplification?</strong></summary>
+
+Each hop re-sends the growing conversation history $H_0 + i \cdot \Delta H$ plus system prompt $S$; replacing raw history with a 250–600 token typed summary + `artifact_id` keeps growth linear $O(k)$.
+</details>
+
+<details>
+<summary><strong>5. How should mutating side effects be handled in a multi-agent architecture?</strong></summary>
+
+Worker agents should only read and *propose* actions; a single verified commit layer (with RBAC, HITL, and idempotency keys) should execute actual mutations.
+</details>
+
+<details>
+<summary><strong>6. What is a healthy `max_hops` ceiling and per-worker timeout for production multi-agent systems?</strong></summary>
+
+`max_hops = 5–8` and a per-worker timeout of `10–30 s`, paired with `visited_agents` cycle detection in orchestrator code.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  MULTI-AGENT ORCHESTRATION — MASTER CHEAT SHEET                                         |
-+---------------------------------------------------------------------------------------------------------+
-| 1. START SIMPLE: Single agent (<15 tools) or deterministic DAG first. Split only on tool overload,      |
-|    conflicting instructions, permission boundaries, or parallelizable sub-tasks.                        |
-+---------------------------------------------------------------------------------------------------------+
-| 2. TOPOLOGIES:                                                                                          |
-|    - Supervisor (hub-and-spoke): strong control, higher serial latency (k+1 router calls).              |
-|    - Handoff (peer-to-peer): fewer hops, high ping-pong cycle risk.                                     |
-|    - Scatter-gather (parallel): latency = max(t_i) + synth; ideal for independent reads.                |
-+---------------------------------------------------------------------------------------------------------+
-| 3. MATH: P(success) = p^k (0.92^5 = 65.9%). Naive history = O(k^2) tokens; typed summary = O(k).        |
-+---------------------------------------------------------------------------------------------------------+
-| 4. RUNTIME GUARDS (IN CODE, NOT PROMPTS): max_hops (5-8) · visited_agents cycle check · token budget   |
-|    · per-worker timeout (15s) · pinned immutable_constraints · artifact_id for large payloads.          |
-+---------------------------------------------------------------------------------------------------------+
-| 5. MUTATIONS: Workers read/propose; a single verified commit layer writes with idempotency keys.         |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Multi-Agent Orchestration — Master Cheat Sheet
+> ### 1. When to Split (vs Single Agent)
+> - **Stay Single / DAG:** <15 tools, unified instructions, no strict permission split.
+> - **Split:** Tool overload (>15–20), conflicting prompts, hard RBAC isolation, or parallelizable sub-tasks.
+>
+> ### 2. Topologies & Math
+> - **Supervisor (hub-and-spoke):** Strong control, higher serial latency $T_{\text{serial}} = (k+1)t_s + \sum t_{w,i}$.
+> - **Handoff (peer-to-peer):** Fewer hops, high ping-pong cycle risk.
+> - **Scatter-gather (parallel):** $T_{\text{parallel}} = t_{\text{plan}} + \max(t_{w,i}) + t_{\text{synth}}$; best for independent reads.
+> - **Reliability & Cost:** $P(\text{success}) = p^k$ ($0.92^5 = 65.9\%$); Token Amplification = $2.5\times$–$8\times$.
+>
+> ### 3. Production Checklist
+> - [ ] Enforce `max_hops` (5–8), `visited_agents` cycle check, and per-worker timeout (10–30 s) in code
+> - [ ] Pin `immutable_constraints` in workflow state to stop telephone-game drift
+> - [ ] Pass 250–600 token typed summaries + `artifact_id` pointers instead of raw histories
+> - [ ] Keep workers read/propose-only; execute writes in a single verified commit layer
 
 ---
 
@@ -698,7 +775,7 @@ Test at two layers: (1) **Deterministic unit tests** with mocked agent responses
 
 ## Free PDF Notes
 
-[SD-S-031.pdf](https://backendroadmap.com/notes/system-design/SD-S-031.pdf)
+[SD-S-031.pdf](/notes/system-design/SD-S-031.pdf)
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "Chunking Strategies for RAG: Fixed, Structural, Semantic, Parent-Child",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/07-chunking-strategies-for-rag/README.md",
+  "description": "Embed-small retrieve-big parent-child chunking, structural splitting, token sizing, breadcrumb enrichment, and chunk schema migrations.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What core rule does Parent-Child (Small-to-Big) chunking follow?",
+      "options": [
+        { "id": "a", "text": "Embed small child chunks (150-300 tokens) for sharp vector matching, then return their larger parent section (800-1,500 tokens) to the LLM" },
+        { "id": "b", "text": "Embed 40-page documents as single vectors and return 50-token snippets" },
+        { "id": "c", "text": "Split text every 50 characters with zero overlap" },
+        { "id": "d", "text": "Discard parent documents immediately after ingestion" }
+      ],
+      "answer": ["a"],
+      "explanation": "Small child chunks give high embedding specificity while larger parent blocks preserve reasoning context for the LLM."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should chunk sizes always be measured in model tokens rather than raw character counts?",
+      "options": [
+        { "id": "a", "text": "Code, JSON, and tables pack more tokens per character than English prose, risking silent truncation at the embedding model's max token limit" },
+        { "id": "b", "text": "Character counting is not supported in Python" },
+        { "id": "c", "text": "Models only read every fourth character" },
+        { "id": "d", "text": "Tokenization doubles the file size on S3" }
+      ],
+      "answer": ["a"],
+      "explanation": "If a 2,000-character code chunk has 800 tokens and the embedder caps at 512, the trailing 288 tokens are silently dropped."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Parent-Child retrieval, what bug occurs if 4 of your top-5 child hits belong to the same parent section?",
+      "options": [
+        { "id": "a", "text": "Without parent_id deduplication, you pass the same 1,000-token parent block 4 times, wasting context budget" },
+        { "id": "b", "text": "The vector database deletes the parent record" },
+        { "id": "c", "text": "BM25 refuses to return results" },
+        { "id": "d", "text": "The LLM switches to temperature = 1.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Over-fetch child hits (e.g., top-20) and deduplicate by parent_id (keeping highest child score) to pass top-5 unique parents."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which chunking strategy is best suited for structured technical docs, Markdown wikis, and API references?",
+      "options": [
+        { "id": "a", "text": "Structural (Markdown/HTML/AST) splitting on headings, lists, code blocks, and tables" },
+        { "id": "b", "text": "Fixed 200-character splitting" },
+        { "id": "c", "text": "Embedding-based semantic chunking on every sentence" },
+        { "id": "d", "text": "Random line sampling" }
+      ],
+      "answer": ["a"],
+      "explanation": "Structural splitting respects explicit document hierarchy and avoids shredding tables or code blocks."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Embedding-based semantic chunking is recommended for a 5-million-page Confluence wiki that already has HTML/Markdown headings.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Semantic chunking embeds every sentence, inflating ingestion cost and latency 5x-10x with no advantage over deterministic structural splitting."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does prepending a breadcrumb like '[Doc Title > H1 > H2]' (~20 tokens) to every chunk significantly boost recall?",
+      "options": [
+        { "id": "a", "text": "It resolves pronoun and entity ambiguity (e.g., what 'It expires in 30 days' refers to) inside the chunk vector" },
+        { "id": "b", "text": "It shrinks the vector dimension from 1,536 to 64" },
+        { "id": "c", "text": "It bypasses ACL pre-filtering" },
+        { "id": "d", "text": "It disables BM25 indexing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Breadcrumbs anchor orphan sentences to their document and section topic for both dense and BM25 search."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Using N = ceil((L - O) / (C - O)), roughly how much does a 25% chunk overlap increase total chunk count and index size?",
+      "options": [
+        { "id": "a", "text": "~1.33x" },
+        { "id": "b", "text": "4.0x" },
+        { "id": "c", "text": "0.5x" },
+        { "id": "d", "text": "10.0x" }
+      ],
+      "answer": ["a"],
+      "explanation": "With O = 0.25*C, step size is 0.75*C, so 1 / 0.75 = 1.33x chunks, embedding calls, and vector storage."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does Anthropic's 'Contextual Retrieval' improve chunk quality before embedding and BM25 indexing?",
+      "options": [
+        { "id": "a", "text": "An LLM generates a 50-100 token context blurb situating each chunk within the full document (made cheap via prompt caching)" },
+        { "id": "b", "text": "It deletes all headings from the document" },
+        { "id": "c", "text": "It splits documents into 10-token pieces" },
+        { "id": "d", "text": "It removes all stop words from the LLM output" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prepending document-level context to each chunk prevents isolated chunks from losing key entities or timeframes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is 'late chunking' with long-context embedding models?",
+      "options": [
+        { "id": "a", "text": "Running transformer self-attention over the entire document first, then mean-pooling token embeddings per chunk boundary" },
+        { "id": "b", "text": "Chunking documents only after the user logs out" },
+        { "id": "c", "text": "Running BM25 10 minutes after vector search" },
+        { "id": "d", "text": "Truncating documents at 100 tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "Late chunking lets pronouns attend to earlier antecedents across the document before pooling into chunk vectors, without LLM enrichment costs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you safely migrate a production RAG index to a new chunking strategy (e.g., v1 -> v2) with zero downtime?",
+      "options": [
+        { "id": "a", "text": "Replay canonical S3 docs through the v2 chunker into a new index/namespace, evaluate Recall@k in shadow, then swap the alias" },
+        { "id": "b", "text": "Delete all v1 chunks in prod and re-chunk over the weekend" },
+        { "id": "c", "text": "Mix v1 and v2 chunks in the same parent_id map" },
+        { "id": "d", "text": "Re-crawl all external SaaS APIs from scratch" }
+      ],
+      "answer": ["a"],
+      "explanation": "Canonical Markdown in S3 enables clean offline backfills into a v2 index followed by an atomic alias flip."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does embedding a 40-page manual as a single vector produce poor RAG retrieval?",
+      "options": [
+        { "id": "a", "text": "Averaging dozens of unrelated topics into one fixed vector dilutes similarity for any specific question" },
+        { "id": "b", "text": "40-page vectors require 40x more dimensions" },
+        { "id": "c", "text": "Cosine similarity only works on single words" },
+        { "id": "d", "text": "Vector databases reject vectors from PDFs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Signal-to-noise ratio drops when too many distinct topics are compressed into one vector."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Splitting a Markdown table or Python function mid-block destroys structured facts and code semantics.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Boundary integrity is critical: keep tables, lists, and code functions intact or repeat table headers on splits."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "After shrinking chunk size from 800 tokens to 150 tokens, your RAG answer accuracy dropped. What is the most likely culprit?",
+      "options": [
+        { "id": "a", "text": "Chunks became too small without parent expansion or breadcrumb headers, stripping necessary surrounding context" },
+        { "id": "b", "text": "150-token chunks exceeded the 128k LLM context window" },
+        { "id": "c", "text": "Vector databases cannot index 150-token chunks" },
+        { "id": "d", "text": "BM25 stops working below 500 tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tiny standalone chunks lose context unless paired with parent-child retrieval or breadcrumb/contextual enrichment."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When is embedding-based semantic chunking actually worth its extra compute cost?",
+      "options": [
+        { "id": "a", "text": "Unformatted raw text dumps or long audio transcripts with no headings or paragraph structure" },
+        { "id": "b", "text": "Cleanly formatted OpenAPI YAML specs" },
+        { "id": "c", "text": "Source code repositories with AST parsers" },
+        { "id": "d", "text": "HTML documentation with H1/H2/H3 tags" }
+      ],
+      "answer": ["a"],
+      "explanation": "When no structural markers exist, cosine drops between adjacent sentence embeddings can detect topic shifts."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In Parent-Child retrieval, where are the full 800-1,500 token parent blocks typically stored?",
+      "options": [
+        { "id": "a", "text": "In a fast KV/document store (e.g., Postgres, DynamoDB, Redis, or S3) keyed by parent_id" },
+        { "id": "b", "text": "Inside the HTTP User-Agent header" },
+        { "id": "c", "text": "As unindexed comments in DNS" },
+        { "id": "d", "text": "Inside the LLM's temperature parameter" }
+      ],
+      "answer": ["a"],
+      "explanation": "Child chunks in the vector DB store a parent_id pointer so the serving layer can fetch unique parent blocks in a single batch lookup."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens if you pass 10 bloated 1,500-token chunks (15,000 tokens) into every RAG prompt?",
+      "options": [
+        { "id": "a", "text": "TTFT and input token cost spike while 'lost in the middle' degrades answer precision" },
+        { "id": "b", "text": "TTFT drops to 1 millisecond" },
+        { "id": "c", "text": "Output token pricing becomes free" },
+        { "id": "d", "text": "Hallucinations drop to 0% automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bloated RAG context hurts both latency/cost and LLM attention focus."
+    }
+  ]
+}

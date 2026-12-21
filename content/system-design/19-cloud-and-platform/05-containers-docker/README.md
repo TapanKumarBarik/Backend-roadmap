@@ -1,15 +1,37 @@
 # Containers & Docker: Images, Layers, Multi-Stage Builds vs VMs
 
-> **Prerequisites:** [Lesson 04: Well-Architected Frameworks: The Six Pillars and a Pre-Launch Review](../04-well-architected-frameworks/README.md).  
-> **Estimated Reading Time:** 23–27 minutes  
-> **Target Audience:** Backend engineers packaging services for production, and candidates asked "how do containers actually work under the hood compared to VMs, and how do you shrink and secure images?"  
-> **Free PDF Notes:** [Download SD-V-005.pdf](https://backendroadmap.com/notes/system-design/SD-V-005.pdf)
+<!-- hero: hld -->
+**Track 19: Cloud & Platform · Lesson 5 of 23** · Prerequisites: [Lesson 04: Well-Architected Frameworks: The Six Pillars and a Pre-Launch Review](../04-well-architected-frameworks/README.md)
 
-> [!NOTE]
-> **In one line:** A **container** is not a lightweight VM—it is an ordinary Linux process isolated by **namespaces** (what it can see), constrained by **cgroups** (what it can use), and packaged as an immutable **OCI image** of copy-on-write **layers**. Using **multi-stage builds** separates heavy build toolchains from minimal runtime images, shrinking image size by 80–95%, speeding up autoscaling pulls, and cutting CVE attack surface.
+> [!sixty]
+> 1. **A container is an isolated Linux process, not a VM.** It shares the host kernel and uses **namespaces** for visibility isolation (`pid`, `net`, `mnt`) and **cgroups** for CPU/memory resource limits.
+> 2. **Multi-stage builds shrink images by 80–95%.** Compile in an SDK stage (`golang:1.23`), copy only the binary into `distroless` or `slim`, cutting pull latency and eliminating shell/package CVEs.
+> 3. **Order Dockerfile layers from least-changed to most-changed.** Place OS packages and lockfiles before `COPY . .` so CI reuses cached dependency layers.
+> 4. **Never bake secrets into image layers or run as `root`.** Deleting a secret in a later `RUN` step leaves it intact in the lower read-only layer; always use `USER nonroot` and runtime secret mounts.
+> 5. **Containers are not a hard security boundary for untrusted code.** Because containers share the host kernel, run untrusted multi-tenant code inside microVMs (Firecracker, Kata) or gVisor.
 
 > [!TIP]
-> **The Golden Rule:** Always build production containers with **multi-stage Dockerfiles** into **distroless or minimal bases**, run as a **non-root user**, order layers from least-frequently changed to most-frequently changed for cache hits, and remember that containers share the **host Linux kernel**—so use VMs/microVMs (Firecracker) when running untrusted multi-tenant code.
+> **Free PDF Notes:** [Download SD-V-005.pdf](/notes/system-design/SD-V-005.pdf)
+
+## Roadmap
+
+Understanding how containers work at the Linux kernel level—and how OCI image layers affect build speed, autoscaling pull time, and security—separates production-ready packaging from fragile Dockerfiles.
+
+After this lecture you will be able to:
+- Explain containers vs VMs in terms of Linux namespaces, cgroups, shared kernels, and hypervisors.
+- Author multi-stage Dockerfiles targeting `distroless` non-root images to cut size and CVE count.
+- Structure Dockerfile instructions for optimal layer caching and OverlayFS copy-on-write sharing.
+- Diagnose cgroup OOMKills (exit code 137) and shell-form `PID 1` `SIGTERM` drain failures.
+- Decide when shared-kernel containers are unsafe and require microVMs (Firecracker) or gVisor.
+
+> [!key]
+> A **container** is a Linux process isolated by **namespaces** (visibility) and **cgroups** (resource limits) sharing the host kernel, packaged as copy-on-write **OCI image layers** where **multi-stage builds** strip build toolchains for fast, minimal, non-root runtime images.
+
+> [!model]
+> Think of a **VM** as a standalone house with its own foundation, plumbing, and roof (guest OS kernel), while **containers** are apartments in one building sharing the foundation and plumbing (host Linux kernel) behind locked doors (namespaces) and utility meters (cgroups).
+
+> [!pitfall]
+> **Using shell-form `CMD my-app` instead of exec-form `CMD ["./my-app"]`.** Shell-form wraps the binary in `/bin/sh -c`, which often fails to forward `SIGTERM` to your app—causing Kubernetes pods to hang for 30 seconds before getting `SIGKILL`ed (exit 137) on every deploy.
 
 ---
 
@@ -462,24 +484,82 @@ The Docker daemon runs as `root` on the host. Any process that can talk to `dock
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do containers differ from Virtual Machines under the hood?**  
+> A VM runs a full separate guest OS kernel on virtualized hardware via a hypervisor, giving strong kernel isolation at the cost of higher RAM overhead and slower boot. A container is a normal Linux process sharing the **host kernel**, isolated by **namespaces** (visibility of PIDs, network, mounts) and constrained by **cgroups** (CPU/memory quotas).
+
+> [!interview]
+> **Why do multi-stage builds and `distroless` images matter in production?**  
+> Multi-stage builds compile in a full SDK stage and copy only the artifact into a minimal runtime image (`distroless`), shrinking images by 80–95% (e.g., 1.1 GB $\rightarrow$ 18 MB). Smaller images pull faster during autoscaling, and `distroless` removes `sh`, `curl`, and package managers—eliminating OS CVEs and attacker living-off-the-land tools.
+
+> [!interview]
+> **What does container exit code 137 indicate, and how does `free -m` mislead apps inside containers?**  
+> Exit code `137 = 128 + 9 (SIGKILL)` usually indicates the **cgroup OOM killer** terminated the process for exceeding its memory limit (or a graceful-shutdown timeout). Classic `/proc/meminfo` (`free -m`) reports *host* RAM rather than the cgroup limit unless the runtime is cgroup-aware, which historically caused JVM/Node apps to over-allocate heap and get OOMKilled.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Containers & Docker Quiz](/practice/quizzes/cloud-containers-docker/).
+
+<details>
+<summary><strong>1. Which two Linux kernel primitives provide container visibility isolation and resource limits?</strong></summary>
+
+**Namespaces** (visibility: `pid`, `net`, `mnt`, `ipc`, `uts`, `user`) and **cgroups** (resource limits: CPU, memory, I/O).
+</details>
+
+<details>
+<summary><strong>2. If you `COPY .env` in one Dockerfile `RUN`/`COPY` step and `RUN rm .env` in the next, is the secret gone from the image?</strong></summary>
+
+**No.** Image layers are immutable and append-only; the `.env` file remains fully extractable in the lower layer. Use BuildKit secret mounts or runtime env/secret injection.
+</details>
+
+<details>
+<summary><strong>3. Why is `distroless` often preferred over `alpine` for Go, Java, or Python C-extension production images?</strong></summary>
+
+`distroless` omits any shell/package manager (smaller CVE surface) and uses standard `glibc` rather than `alpine`'s `musl` libc, avoiding subtle DNS and C-extension compatibility bugs.
+</details>
+
+<details>
+<summary><strong>4. How does OverlayFS store 50 containers running from the same 100 MB base image on one host?</strong></summary>
+
+It mounts the read-only `lowerdir` image layers **once** (sharing disk blocks and OS page cache) and gives each container a private copy-on-write `upperdir` only for modified files.
+</details>
+
+<details>
+<summary><strong>5. Why should you never mount `/var/run/docker.sock` inside an untrusted or application container?</strong></summary>
+
+Anyone with access to `docker.sock` can instruct the root Docker daemon to launch a privileged container mounting the host `/` filesystem, giving instant root access to the host.
+</details>
+
+<details>
+<summary><strong>6. When should you choose microVMs (Firecracker / Kata) or gVisor instead of standard Docker containers?</strong></summary>
+
+When executing **untrusted multi-tenant code** (like serverless functions or user-submitted code sandboxes), because standard containers share the host Linux kernel.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|               CONTAINERS & DOCKER (Images, Layers, Multi-Stage vs VMs) — MASTER CHEAT SHEET             |
-+---------------------------------------------------------------------------------------------------------+
-| 1. UNDER THE HOOD: Container = Host Kernel + Namespaces (visibility) + cgroups (CPU/RAM limits).        |
-|    VM = Hypervisor + Guest Kernel (stronger untrusted isolation, slower boot, higher RAM overhead).     |
-+---------------------------------------------------------------------------------------------------------+
-| 2. MULTI-STAGE BUILDS: Compile in SDK stage -> copy binary to distroless/slim (80-95% smaller, 0 shell).|
-+---------------------------------------------------------------------------------------------------------+
-| 3. LAYER CACHING: Order least-changed -> most-changed (OS -> lockfiles -> install -> COPY . .).         |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SECURITY: Never run as root (`USER nonroot`). Never `COPY` secrets (`rm` leaves them in lower layer).|
-+---------------------------------------------------------------------------------------------------------+
-| 5. LIFECYCLE: Use exec-form `CMD ["..."]` for SIGTERM (143) drain; watch for cgroup OOMKill (Exit 137). |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Containers & Docker — Master Cheat Sheet
+> ### 1. Containers vs. VMs
+> - **Container:** Host Linux kernel + **Namespaces** (visibility) + **cgroups** (CPU/RAM limits).
+> - **VM / MicroVM:** Hypervisor + separate guest kernel (stronger boundary for untrusted code).
+> - **OverlayFS:** Shared read-only `lowerdir` layers + per-container copy-on-write `upperdir`.
+>
+> ### 2. Dockerfile & Runtime Best Practices
+> - **Multi-Stage Builds:** Compile in SDK image $\rightarrow$ copy binary to `distroless` (80–95% smaller).
+> - **Layer Order:** Least-changed (OS, lockfiles, `install`) $\rightarrow$ most-changed (`COPY . .`).
+> - **Signals & OOM:** Use exec-form `CMD ["./app"]` for `SIGTERM` (143); watch cgroup OOMKill (137).
+>
+> ### 3. Production Security Checklist
+> - [ ] Run as non-root (`USER nonroot`) with read-only root filesystem where possible
+> - [ ] Never `COPY` secrets into image layers (use runtime secrets or BuildKit `--mount=type=secret`)
+> - [ ] Never mount `/var/run/docker.sock` into application containers
+> - [ ] Pin base image digests/versions and scan for CVEs in CI
 
 ---
 
@@ -494,7 +574,7 @@ The Docker daemon runs as `root` on the host. Any process that can talk to `dock
 
 ## Free PDF Notes
 
-[SD-V-005.pdf](https://backendroadmap.com/notes/system-design/SD-V-005.pdf)
+[SD-V-005.pdf](/notes/system-design/SD-V-005.pdf)
 
 ---
 

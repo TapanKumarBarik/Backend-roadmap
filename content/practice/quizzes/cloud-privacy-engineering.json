@@ -1,0 +1,213 @@
+{
+  "title": "Privacy Engineering: PII Classification, Masking, Minimisation & Consent",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/19-cloud-and-platform/17-privacy-engineering/README.md",
+  "description": "PII vault isolation, crypto-shredding for immutable backups, HMAC-SHA256 pseudonymization, k-anonymity against linkage attacks, log redaction, and consent enforcement.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary architectural benefit of isolating raw PII inside a single encrypted PII Vault?",
+      "options": [
+        { "id": "a", "text": "Downstream services, Kafka, and data lakes only handle opaque tokens, centralizing access control and deletion" },
+        { "id": "b", "text": "It allows microservices to log raw emails in plaintext safely" },
+        { "id": "c", "text": "It eliminates the need for TLS encryption in transit" },
+        { "id": "d", "text": "It disables GDPR 30-day erasure requirements" }
+      ],
+      "answer": ["a"],
+      "explanation": "When raw PII stays in one vault, analytics and event streams never store sensitive fields directly."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does crypto-shredding satisfy GDPR Right-to-be-Forgotten across 90-day immutable database backups and S3 Parquet files?",
+      "options": [
+        { "id": "a", "text": "Each user's PII is encrypted with a per-user DEK; deleting that DEK renders all backups/archives unreadable in < 5 ms" },
+        { "id": "b", "text": "A background job rewrites 90 days of immutable snapshots every time one user deletes their account" },
+        { "id": "c", "text": "Backups are deleted globally every 24 hours" },
+        { "id": "d", "text": "Users are forbidden from deleting accounts if backups exist" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deleting the 32-byte per-user key makes encrypted payloads unrecoverable without mutating immutable storage."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is plain unsalted `SHA-256(phone_number)` NOT valid anonymization?",
+      "options": [
+        { "id": "a", "text": "There are only ~10^10 10-digit phone numbers, so an attacker can precompute a rainbow table on one GPU in minutes" },
+        { "id": "b", "text": "SHA-256 is reversible with a simple base64 decode" },
+        { "id": "c", "text": "SHA-256 produces different hashes for the same phone number" },
+        { "id": "d", "text": "Phone numbers cannot be encoded in UTF-8" }
+      ],
+      "answer": ["a"],
+      "explanation": "Low-entropy inputs require HMAC-SHA256 with a secret KMS-managed pepper or random vault tokens."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "According to Latanya Sweeney's classic result, what percentage of the US population is uniquely identified by just `(5-digit ZIP, gender, full DOB)`?",
+      "options": [
+        { "id": "a", "text": "87%" },
+        { "id": "b", "text": "5%" },
+        { "id": "c", "text": "25%" },
+        { "id": "d", "text": "0.1%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Removing `name` and `email` is not enough; quasi-identifiers must be generalized to achieve k-anonymity (k >= 5–10)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you mitigate linkage/re-identification attacks on an analytics export?",
+      "options": [
+        { "id": "a", "text": "Generalize quasi-identifiers (e.g., DOB -> Birth Decade, 5-digit ZIP -> 3-digit ZIP) to enforce k >= 5–10" },
+        { "id": "b", "text": "Keep exact GPS coordinates and second-level timestamps" },
+        { "id": "c", "text": "Replace `email` with `SHA-256(email)`" },
+        { "id": "d", "text": "Export `SELECT *` from the OLTP database directly to BI" }
+      ],
+      "answer": ["a"],
+      "explanation": "Generalizing quasi-identifiers increases equivalence class size k by orders of magnitude."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should PII never appear in `GET` query strings (e.g., `/reset?email=alice@acme.com`)?",
+      "options": [
+        { "id": "a", "text": "Query parameters are logged in plaintext by browsers, CDNs, load balancers, and APM tools" },
+        { "id": "b", "text": "HTTP GET requests cannot be encrypted with TLS" },
+        { "id": "c", "text": "JSON parsers crash on `@` symbols" },
+        { "id": "d", "text": "GET URLs are limited to 16 characters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use POST request bodies or opaque tokens instead of putting PII in URLs."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is 'Zombie PII' (backup resurrection)?",
+      "options": [
+        { "id": "a", "text": "Restoring a DB backup after a user was deleted silently brings their deleted PII back into production" },
+        { "id": "b", "text": "Storing `birth_year` instead of full DOB" },
+        { "id": "c", "text": "Using AES-256-GCM envelope encryption" },
+        { "id": "d", "text": "Masking emails as `***@acme.com` in logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Crypto-shredding or replaying an erasure ledger after backup restore prevents deleted users from resurrecting."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Roughly how much storage does a per-user wrapped DEK key table require for 50,000,000 users (~64 bytes per row)?",
+      "options": [
+        { "id": "a", "text": "~3.2 GB" },
+        { "id": "b", "text": "~3.2 TB" },
+        { "id": "c", "text": "~500 GB" },
+        { "id": "d", "text": "~32 MB" }
+      ],
+      "answer": ["a"],
+      "explanation": "50,000,000 * 64 bytes ≈ 3.2 GB, easily fitting in memory/SSD."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the standard GDPR legal SLA for completing a user's erasure (DSAR) request?",
+      "options": [
+        { "id": "a", "text": "30 days (with engineering targets typically < 24 hours)" },
+        { "id": "b", "text": "365 days" },
+        { "id": "c", "text": "5 years" },
+        { "id": "d", "text": "10 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "GDPR Article 17 sets a 30-day window; automated crypto-shredding completes in seconds to hours."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should a marketing email worker enforce user consent?",
+      "options": [
+        { "id": "a", "text": "Check `consent_flags` just-in-time (propagation lag < 5 min) before calling `PIIVault.Detokenize`" },
+        { "id": "b", "text": "Cache user consent in a 24-hour local worker dictionary" },
+        { "id": "c", "text": "Store raw emails in every Kafka message and ignore opt-outs" },
+        { "id": "d", "text": "Only check consent once a year" }
+      ],
+      "answer": ["a"],
+      "explanation": "Just-in-time consent checks prevent emailing users after they opt out."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How can an ML model trained on anonymized text or user sequences still leak PII?",
+      "options": [
+        { "id": "a", "text": "Via memorization and membership inference attacks on rare outliers; mitigate with deduplication, NER scrubbing, and DP-SGD" },
+        { "id": "b", "text": "Because GPUs store raw SQL tables in VRAM permanently" },
+        { "id": "c", "text": "ML models automatically query the PII Vault at inference time" },
+        { "id": "d", "text": "Because k-anonymity decrypts AES-256 keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deduplication, PII scrubbing, and Differentially Private SGD (DP-SGD) protect against model memorization."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is 'data minimisation' in practice?",
+      "options": [
+        { "id": "a", "text": "Collecting only fields strictly needed for the purpose (e.g., `birth_year` instead of full DOB) with bounded retention TTLs" },
+        { "id": "b", "text": "Compressing `SELECT *` dumps with gzip before storing them forever" },
+        { "id": "c", "text": "Disabling all application logging" },
+        { "id": "d", "text": "Putting every column in a single JSONB blob" }
+      ],
+      "answer": ["a"],
+      "explanation": "If you never collect or retain unnecessary PII, it cannot be leaked or breached."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why should shared service SDKs include automatic log-redaction middleware?",
+      "options": [
+        { "id": "a", "text": "So even unhandled exceptions or struct dumps automatically mask `email`, `ssn`, and `authorization` before hitting stdout" },
+        { "id": "b", "text": "To speed up database index scans" },
+        { "id": "c", "text": "To replace HTTPS with HTTP" },
+        { "id": "d", "text": "To disable Kubernetes readiness probes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Structural SDK redaction prevents accidental developer `log.info(req)` leaks."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A user's statutory tax/AML invoice records can be separated from erasable profile PII under legal-hold rules while still honoring GDPR erasure for marketing and profile data.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Separating erasable PII from statutory legal-hold records ensures both GDPR compliance and financial/tax audit compliance."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should schema fields be tagged with sensitivity classifications (e.g., `@pii(tier=\"RESTRICTED\")`) in Protobuf or JSON Schema?",
+      "options": [
+        { "id": "a", "text": "So CI checks, log redactors, and data catalogs can automatically enforce masking and access policies" },
+        { "id": "b", "text": "Because SQL databases reject untagged columns" },
+        { "id": "c", "text": "To make JSON payloads smaller on the wire" },
+        { "id": "d", "text": "To allow BI users to run `SELECT *` on restricted tables" }
+      ],
+      "answer": ["a"],
+      "explanation": "Schema-level classification turns privacy from manual reviews into automated policy enforcement."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Putting `email` as a Kafka partition key is safe as long as the Kafka message value is encrypted.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Kafka keys are often unencrypted in broker metadata, monitoring tools, and consumer offset logs—use opaque `user_id` UUIDs as keys."
+    }
+  ]
+}

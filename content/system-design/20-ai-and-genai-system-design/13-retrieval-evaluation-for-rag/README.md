@@ -1,15 +1,34 @@
 # Retrieval Evaluation for RAG: Golden Sets, Recall@k, MRR & LLM Judges
 
-> **Prerequisites:** [Lesson 12: Query Transformation in RAG](../12-query-transformation-in-rag/README.md) · [Lesson 11: Hybrid Retrieval & Reranking](../11-hybrid-retrieval-reranking/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** ML/backend engineers shipping RAG to production, and candidates asked "how do you know if changing your chunking or embedding model actually improved your RAG system?"  
-> **Free PDF Notes:** [Download SD-S-013.pdf](https://backendroadmap.com/notes/system-design/SD-S-013.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 13 of 39** · Prerequisites: [Lesson 12: Query Transformation in RAG](../12-query-transformation-in-rag/README.md) · [Lesson 11: Hybrid Retrieval & Reranking](../11-hybrid-retrieval-reranking/README.md)
 
-> [!NOTE]
-> **In one line:** **RAG evaluation** separates **retrieval** (did we find the right chunks?) from **generation** (did the LLM answer faithfully from those chunks?), measuring retrieval deterministically with **Recall@k, MRR, and NDCG@k** on a curated **golden dataset**, and scaling qualitative checks with calibrated **LLM-as-a-Judge** metrics (Context Precision, Context Recall, Faithfulness).
+> [!sixty]
+> 1. **Separate Retrieval evaluation from Generation evaluation.** Retrieval Recall@k is the hard upper bound on RAG accuracy—an LLM cannot faithfully cite a chunk it never received.
+> 2. **Run $0 deterministic IR metrics on every PR in CI.** Recall@50 ($\ge 0.90$) gates Stage 1, while MRR@10 and NDCG@5 gate Stage 2 in seconds without LLM judge costs.
+> 3. **Anchor golden sets to immutable `(doc_id, text_span)`—never mutable `chunk_id`s.** Anchoring to `chunk_id` breaks your entire evaluation dataset the moment you change chunk size or overlap.
+> 4. **Include ~15% unanswerable queries and check statistical significance.** Use paired bootstrap resampling on 150–300+ stratified queries before shipping small deltas.
+> 5. **Calibrate LLM-as-a-Judge against human labels ($\kappa \ge 0.75$) before trusting it.** Mitigate position bias by swapping `(A, B)`/`(B, A)` pairs and verbosity bias via atomic-claim faithfulness checks.
 
 > [!TIP]
-> **The Golden Rule:** Never judge a RAG system solely by reading 5 cherry-picked answers ("vibe-checking"). Build a stratified 100–500 query **golden set** first, gate every PR on **Recall@k** (for Stage 1) and **NDCG@k / MRR** (for Stage 2), and calibrate any LLM judge against human labels ($\kappa \ge 0.75$) before trusting it in CI.
+> **Free PDF Notes:** [Download SD-S-013.pdf](/notes/system-design/SD-S-013.pdf)
+
+## Roadmap
+
+"Vibe-checking" 5 sample prompts hides regressions in exact-code queries, multi-hop questions, and unanswerable prompts until users hit them in production.
+
+After this lecture you will be able to:
+- Separate Retrieval metrics (Recall@k, MRR, NDCG@k) from Generation metrics (Faithfulness, Answer Relevance) in CI/CD.
+- Construct a durable 150–300+ query golden dataset anchored to `(doc_id, span)` with stratified slices and unanswerable cases.
+- Use paired bootstrap resampling to verify whether a +3% Recall@k improvement is real signal or sample noise.
+- Design a two-tier CI/CD gate: $0 IR metrics on every PR, and calibrated LLM-as-a-Judge suites nightly/on release.
+- Mitigate LLM judge position bias, verbosity bias, and snapshot drift.
+
+> [!key]
+> **RAG evaluation** separates **retrieval** (did we find the right chunks?) from **generation** (did the LLM answer faithfully from those chunks?), measuring retrieval deterministically with **Recall@k, MRR, and NDCG@k** on a curated **golden dataset**, and scaling qualitative checks with calibrated **LLM-as-a-Judge** metrics (Context Precision, Context Recall, Faithfulness).
+
+> [!model]
+> **Mental Model — Two-Tier Quality Gate:** Deterministic IR metrics (`Recall@50`, `NDCG@5`) are your fast, free unit tests running on every commit; calibrated LLM-as-a-Judge suites (RAGAS-style Context Recall & Atomic Faithfulness) are your deeper nightly integration tests.
 
 ---
 
@@ -593,23 +612,90 @@ Not without checking statistical significance. On $N=60$ queries, a $+3\%$ delta
 Track **All-Evidence Recall@k** (a query only passes if *every* required document in $G_q$ appears in top-$k$, i.e., $G_q \subseteq R_{q,k}$) in addition to standard fractional Recall@k, because missing even one hop makes the final answer incomplete.
 </details>
 
+> [!pitfall]
+> **Common Pitfall — Mutable `chunk_id` Anchors & Uncalibrated Judges:** Pinning golden answers to `chunk_id` invalidates the entire eval suite as soon as you tune chunk sizes. Likewise, trusting an uncalibrated LLM judge with 95% Faithfulness can mask **Context Recall** failures where the model faithfully summarizes a wrong or outdated chunk.
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you integrate RAG evaluation into CI/CD without spending \$50 per PR on LLM judges?**  
+> Split evaluation into two tiers: run fast, \$0 deterministic IR metrics (**Recall@50**, **MRR@10**, **NDCG@5**) on every PR in ~10 seconds, and run the slower, paid **LLM-as-a-Judge** suite (Context Precision, Context Recall, Faithfulness) nightly or on release candidates.
+
+> [!interview]
+> **Why can Recall@5 drop when you increase chunk overlap, even if Recall@50 goes up?**  
+> Higher overlap produces near-duplicate chunks that fill the top-5 slots with the same passage, pushing other distinct relevant documents out of top-5. Deduplication/MMR and Stage-2 cross-encoder reranking fix this.
+
+> [!interview]
+> **How do you evaluate multi-hop RAG questions where two separate documents are both required?**  
+> Track **All-Evidence Recall@k** ($G_q \subseteq R_{q,k}$, passing only if *every* required document appears in top-$k$) alongside standard fractional Recall@k, because missing even one hop makes the final answer incomplete.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Retrieval Evaluation for RAG Quiz](/practice/quizzes/ai-retrieval-evaluation-for-rag/).
+
+<details>
+<summary><strong>1. Why must Retrieval be evaluated separately from Generation in RAG?</strong></summary>
+
+Without separating them, you cannot tell whether a bad answer came from the retriever missing the right chunk (Retrieval Recall failure) or the LLM ignoring/hallucinating over a chunk it received (Faithfulness failure).
+</details>
+
+<details>
+<summary><strong>2. What is the difference between MRR and NDCG@k?</strong></summary>
+
+MRR measures $1/\text{rank}$ of only the *first* relevant hit (binary relevance), whereas NDCG@k evaluates position-discounted ranking quality across *all* top-$k$ slots with graded relevance (e.g., 0, 1, 2, 3).
+</details>
+
+<details>
+<summary><strong>3. Why should golden datasets anchor ground truth to `(doc_id, text_span)` instead of `chunk_id`?</strong></summary>
+
+`chunk_id`s change whenever you modify chunk size, overlap, or parser logic; `(doc_id, text_span)` remains stable so you can compare chunking strategies apples-to-apples.
+</details>
+
+<details>
+<summary><strong>4. A new retriever improves Recall@10 from 0.82 to 0.85 on 60 queries. Should you ship it immediately?</strong></summary>
+
+Not yet—on $N=60$ queries, a $+3\%$ delta is within the $\sim \pm 4.5\%$ standard error. Run paired bootstrap resampling on 200–300+ queries to confirm the 95% CI excludes zero.
+</details>
+
+<details>
+<summary><strong>5. How do you mitigate Position Bias and Verbosity Bias in LLM-as-a-Judge?</strong></summary>
+
+For pairwise A/B judging, evaluate both `(A, B)` and `(B, A)` and require consistent wins; for pointwise faithfulness, decompose the answer into atomic claims and score each claim `Supported / Unsupported` against context.
+</details>
+
+<details>
+<summary><strong>6. Why should ~15% of your golden dataset consist of unanswerable queries?</strong></summary>
+
+To verify that your reranker abstention threshold and prompt instructions properly refuse out-of-scope questions rather than hallucinating from weakly matching chunks.
+</details>
+
 ---
 
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    RETRIEVAL EVALUATION FOR RAG — MASTER CHEAT SHEET                                    |
-+---------------------------------------------------------------------------------------------------------+
-| 1. SEPARATE RETRIEVAL FROM GENERATION: Recall@K is the ceiling; Faithfulness checks LLM grounding.      |
-| 2. DETERMINISTIC IR METRICS ($0, CI on every PR):                                                       |
-|    - Stage 1: Recall@50 (>= 0.90)  - Stage 2: MRR@10 & NDCG@5 (position + graded relevance).            |
-| 3. GOLDEN SET RULES: 150-300+ queries · Stratified slices + 15% unanswerable · Anchor to (doc_id, span) |
-|    NEVER anchor to mutable chunk_id! Use paired bootstrap CI before shipping small deltas.              |
-| 4. LLM-AS-A-JUDGE (Nightly/Release): Context Precision, Context Recall, Atomic-Claim Faithfulness.      |
-|    Pin model snapshot · Swap A/B order (position bias) · Calibrate vs human labels (kappa >= 0.75).     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Retrieval Evaluation for RAG — Master Cheat Sheet
+> ### 1. Separate Retrieval from Generation
+> - **Retrieval Ceiling:** An LLM cannot cite a document it never received; measure Retrieval independently first.
+> - **Deterministic IR (\$0, Every PR):** Stage 1 = `Recall@50 >= 0.90`; Stage 2 = `MRR@10` & `NDCG@5`.
+>
+> ### 2. Golden Set Design
+> - **Size & Slices:** 150–300+ stratified queries including ~15% unanswerable prompts; use **All-Evidence Recall@k** for multi-hop.
+> - **Stable Anchors:** Anchor ground truth to `(doc_id, text_span)`—never mutable `chunk_id`s.
+> - **Significance:** Run paired bootstrap resampling (95% CI) before shipping small metric deltas.
+>
+> ### 3. LLM-as-a-Judge (Nightly / Release)
+> - **Metrics:** Context Precision, Context Recall, and Atomic-Claim Faithfulness.
+> - **Calibration:** Pin model snapshot, swap `(A, B)`/`(B, A)` order for position bias, and verify $\kappa \ge 0.75$ vs human labels.
+>
+> ### 4. Production Eval Checklist
+> - [ ] Gate every PR on \$0 Recall@50 and NDCG@5 regressions
+> - [ ] Never rely on BLEU/ROUGE or 5-prompt manual "vibe-checking"
+> - [ ] Decompose Faithfulness into atomic factual claims to defeat verbosity bias
+> - [ ] Deduplicate/rerank when chunk overlap pushes duplicates into top-5
 
 ---
 
@@ -624,7 +710,7 @@ Track **All-Evidence Recall@k** (a query only passes if *every* required documen
 
 ## Free PDF Notes
 
-[SD-S-013.pdf](https://backendroadmap.com/notes/system-design/SD-S-013.pdf)
+[SD-S-013.pdf](/notes/system-design/SD-S-013.pdf)
 
 ---
 

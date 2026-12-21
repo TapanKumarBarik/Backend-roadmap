@@ -1,12 +1,31 @@
 # Tenant-Aware RAG: Isolation with Per-Tenant Indexes and Filters
 
-> **Prerequisites:** [Lesson 14: RAG Index Freshness](../14-rag-index-freshness/README.md) · [Lesson 10: Metadata Filtering in RAG](../10-metadata-filtering-in-rag/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Staff/principal engineers designing multi-tenant B2B SaaS AI platforms, and candidates asked "how do you isolate tenant data in a vector database without going broke on RAM or leaking data across customers?"  
-> **Free PDF Notes:** [Download SD-S-015.pdf](https://backendroadmap.com/notes/system-design/SD-S-015.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 15 of 39** · Prerequisites: [Lesson 14: RAG Index Freshness](../14-rag-index-freshness/README.md) · [Lesson 10: Metadata Filtering in RAG](../10-metadata-filtering-in-rag/README.md) · [Track: AI & GenAI System Design](../README.md)
 
-> [!NOTE]
-> **In one line:** **Tenant-aware RAG** enforces strict **zero-leakage data isolation** and **noisy-neighbor protection** across multi-tenant corpora by choosing along the isolation spectrum—from **shared index + mandatory `tenant_id` filter**, to **tenant-partitioned HNSW sub-indexes (payload-indexed / shard-keyed)**, to **dedicated per-tenant indexes**—and enforcing `tenant_id` + ACLs server-side from verified JWT claims.
+> [!sixty]
+> 1. **Never rely on prompts for tenant isolation.** Prompt instructions are advisory; `tenant_id` and user ACLs must be extracted server-side from verified JWT claims and enforced inside the retrieval query.
+> 2. **Global HNSW + post-filtering fails small tenants.** If a tenant owns $0.01\%$ of vectors ($p_t = 10^{-4}$), global `topK = 50` yields zero hits $(1 - p_t)^{50} = 99.5\%$ of the time—use tenant-partitioned HNSW or pre-filtering.
+> 3. **Separate collections per SMB tenant bankrupts RAM.** Fixed per-index overhead ($15\text{–}50\text{ MB}$/collection) wastes hundreds of gigabytes across 5,000+ small tenants; use a tiered hybrid model.
+> 4. **Partition every cache layer by tenant and ACL.** Semantic, embedding, and reranker caches keyed only by query hash cause cross-tenant leaks; prefix keys with `(tenant_id, acl_hash, index_version)`.
+> 5. **Isolate ingestion queues to stop noisy neighbors.** Fair-share per-tenant queues and rate limits prevent one enterprise bulk backfill from starving SMB incremental updates.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-S-015.pdf](/notes/system-design/SD-S-015.pdf)
+
+## Roadmap
+
+Multi-tenant RAG platforms must guarantee zero cross-tenant data leakage while keeping per-tenant memory overhead and tail latency bounded across both tiny SMBs and massive enterprise whales.
+
+After this lecture you will be able to:
+- Choose along the three-tier isolation spectrum (shared + filter, tenant-partitioned HNSW, dedicated per-tenant index/cluster).
+- Quantify fixed per-collection RAM overhead and post-filter zero-hit probability $(1 - p_t)^K$ for small tenants.
+- Implement defense-in-depth retrieval combining JWT `TenantContext`, DB-proxy filter enforcement, user-level ACLs, and post-query assertions.
+- Partition semantic/embedding caches and ingestion queues to prevent cross-tenant leaks and noisy-neighbor starvation.
+- Migrate growing tenants from shared to dedicated indexes with zero downtime via dual-write and atomic routing flips.
+
+> [!key]
+> **Tenant-aware RAG** enforces zero-leakage isolation and noisy-neighbor protection using a **tiered topology**—**tenant-partitioned HNSW sub-graphs** for SMBs and **dedicated indexes/clusters** for enterprise whales—backed by server-side JWT `tenant_id` + ACL enforcement and `(tenant_id, acl_hash, index_version)` cache partitioning.
 
 > [!TIP]
 > **The Golden Rule:** Never trust a `tenant_id` sent in a client JSON body, and never spin up 10,000 separate HNSW collections on day one. Use a **tiered isolation model**: shared **tenant-partitioned** index for SMB/long-tail tenants (with server-injected `tenant_id` filters + payload-indexed HNSW) and **dedicated indexes/clusters** only for Enterprise/regulated whales.
@@ -52,8 +71,11 @@ flowchart TD
 | **Noisy Neighbor Risk** | High (shared CPU/IOPS/compaction) | Medium (shard-level isolation possible) | Zero (isolated compute & storage) |
 | **Max Tenants per Cluster** | 100,000+ | 10,000–50,000 | 50–500 |
 
-> [!WARNING]
+> [!pitfall]
 > **The #1 Trap: Global HNSW + Post-Filtering for Small Tenants.** Suppose Tenant X has 200 chunks inside a 2,000,000-chunk global HNSW index (selectivity $0.01\%$). If you run global ANN `topK = 50` and *then* filter `tenant_id == X`, almost all 50 global neighbors belong to larger tenants—leaving Tenant X with **0 results**! Always use **tenant-partitioned HNSW sub-graphs** or **single-stage filtered HNSW (ACORN / pre-filter bitmap)**, never post-filtering.
+
+> [!model]
+> **Four-Layer Isolation Boundary:** Never rely on a single check. Enforce isolation at (1) **API Gateway** (extract `tenant_id` + `acl_groups` from verified JWT), (2) **SDK/Proxy** (reject queries missing `TenantContext`), (3) **Vector/BM25 Engine** (partitioned HNSW + mandatory filter), and (4) **Post-Query Guard** (`assert doc.tenant_id == ctx.tenant_id` before prompt assembly).
 
 ---
 
@@ -572,26 +594,82 @@ In a shared BM25 index, Inverse Document Frequency (IDF) is computed across *all
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does global HNSW with post-filtering fail for small tenants, and how does tenant-partitioned HNSW fix it?**  
+> In a global HNSW graph where a small tenant holds fraction $p_t$ of vectors (e.g., $p_t = 2 \times 10^{-5}$), fetching global `topK = 50` and filtering afterward yields zero tenant hits with probability $(1 - p_t)^K \approx 99.9\%$. Tenant-partitioned HNSW (e.g., Qdrant `m = 0, payload_m = 16, is_tenant: true`) builds disconnected per-tenant HNSW sub-graphs inside one shared collection, eliminating both empty-result starvation and per-collection RAM overhead.
+
+> [!interview]
+> **How do you prevent a semantic cache from causing a cross-tenant data leak when the vector DB itself is strictly isolated?**  
+> If a semantic cache matches query embeddings globally (`cosine > 0.95`), Tenant B asking the same question as Tenant A receives Tenant A's cached answer. Always namespace every cache layer (Redis, semantic cache, reranker cache) by `(tenant_id, acl_group_hash, index_version)`.
+
+> [!interview]
+> **How do you migrate a growing SMB tenant from a shared partitioned index to a dedicated enterprise cluster with zero downtime?**  
+> Provision the dedicated cluster, enable dual-writing of live CDC updates for that `tenant_id` to both shared and dedicated indexes, backfill historical chunks into the dedicated cluster, atomically flip the tenant's routing entry (`tier: smb -> enterprise`), and then delete/tombstone the tenant's data from the shared index.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Tenant-Aware RAG Quiz](/practice/quizzes/ai-tenant-aware-rag/).
+
+<details>
+<summary><strong>1. Why shouldn't you create 5,000 separate vector collections for 5,000 SMB tenants?</strong></summary>
+
+Each collection allocates fixed metadata, segment buffers, and file handles ($M_{\text{fixed}} \approx 15\text{–}50\text{ MB}$), wasting $75\text{–}250\text{ GB}$ of RAM on empty overhead and destabilizing cluster state.
+</details>
+
+<details>
+<summary><strong>2. Where must `tenant_id` and `user_acl` come from in a multi-tenant RAG API?</strong></summary>
+
+Server-side from a verified JWT/OIDC token in auth middleware—never from the client-supplied JSON request body.
+</details>
+
+<details>
+<summary><strong>3. Why is `tenant_id` filtering alone insufficient for enterprise internal RAG?</strong></summary>
+
+Without document-level `acl_groups` filtering, an intern in the same company (`tenant_id = acme`) could retrieve confidential HR, legal, or executive documents.
+</details>
+
+<details>
+<summary><strong>4. What is the advantage of a dedicated per-tenant index during GDPR offboarding?</strong></summary>
+
+You can execute `DROP COLLECTION` (instant physical deletion with zero tombstones or compaction lag) instead of scanning and compacting a shared index.
+</details>
+
+<details>
+<summary><strong>5. How do you stop one enterprise tenant's 1M-PDF backfill from delaying SMB incremental edits?</strong></summary>
+
+Use fair-share per-tenant ingestion queues (or separate `whale_backfill` vs `smb_realtime` topics) and per-tenant ingestion rate limits.
+</details>
+
+<details>
+<summary><strong>6. What subtle side-channel exists in a shared BM25 index across tenants?</strong></summary>
+
+Shared Inverse Document Frequency (IDF) statistics are computed across all tenants; dedicated per-tenant BM25 indexes eliminate even term-rarity probing.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    TENANT-AWARE RAG — MASTER CHEAT SHEET                                                |
-+---------------------------------------------------------------------------------------------------------+
-| 1. THREE-TIER TOPOLOGY:                                                                                 |
-|    - Shared + Filter (high blast radius)  - Partitioned HNSW / Namespaces (best SMB default)            |
-|    - Dedicated Index / Cluster (Enterprise whales, BYOK, EU/US data residency).                         |
-+---------------------------------------------------------------------------------------------------------+
-| 2. NEVER POST-FILTER GLOBAL HNSW: Small tenants (0.01% of corpus) suffer 99.9% zero-hit failures!       |
-|    Use tenant-partitioned HNSW sub-graphs (payload_m > 0, m = 0) or pre-filtered ANN.                   |
-+---------------------------------------------------------------------------------------------------------+
-| 3. DEFENSE IN DEPTH: JWT auth -> TenantContext SDK -> DB filter (tenant_id + ACLs) -> Post-query assert.|
-|    NEVER trust tenant_id from request body; NEVER rely on LLM system prompts for isolation.             |
-+---------------------------------------------------------------------------------------------------------+
-| 4. CACHE & NOISY NEIGHBORS: Partition ALL caches by (tenant_id, acl_hash, index_ver).                   |
-|    Use fair-share ingestion queues + per-tenant rate limits so whales never starve SMBs.                |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Tenant-Aware RAG — Master Cheat Sheet
+> ### 1. Three-Tier Isolation Spectrum
+> - **Shared + Filter:** Lowest overhead, highest bug blast radius; requires pre-filtering/ACORN.
+> - **Tenant-Partitioned HNSW (SMB Default):** `m = 0, payload_m = 16` or namespaces; 1 collection, per-tenant sub-graphs.
+> - **Dedicated Index / Cluster (Enterprise):** $> 500\text{k–}1\text{M}$ chunks, BYOK/CMK, EU/US residency, instant `DROP COLLECTION`.
+>
+> ### 2. Defense-in-Depth Security
+> - **Auth:** Extract `tenant_id` + `acl_groups` from verified JWT into `TenantContext` (never trust request body).
+> - **Query & Cache:** Enforce `tenant_id` + `acl_groups` at DB proxy; prefix ALL caches with `(tenant_id, acl_hash, index_ver)`.
+> - **Final Guard:** Run post-retrieval `assert chunk.tenant_id == ctx.tenant_id` before prompt assembly.
+>
+> ### 3. Operations & Scale Checklist
+> - [ ] Never post-filter global HNSW for small tenants ($P(\text{zero hits}) \approx (1 - p_t)^K$)
+> - [ ] Separate `whale_backfill` and `smb_realtime` ingestion queues with per-tenant rate limits
+> - [ ] Alert SEV-0 on any cross-tenant leak or missing-filter DB proxy rejection ($> 0$)
+> - [ ] Promote growing tenants via dual-write $\rightarrow$ backfill $\rightarrow$ atomic routing flip $\rightarrow$ shared purge
 
 ---
 
@@ -606,7 +684,7 @@ In a shared BM25 index, Inverse Document Frequency (IDF) is computed across *all
 
 ## Free PDF Notes
 
-[SD-S-015.pdf](https://backendroadmap.com/notes/system-design/SD-S-015.pdf)
+[SD-S-015.pdf](/notes/system-design/SD-S-015.pdf)
 
 ---
 

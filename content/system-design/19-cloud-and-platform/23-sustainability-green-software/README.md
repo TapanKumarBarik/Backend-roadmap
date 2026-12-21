@@ -1,12 +1,28 @@
 # Sustainability & Green Software: Carbon-Aware Computing
 
-> **Prerequisites:** [Lesson 22: Distributed Job Scheduling: Leader Election, Delayed Jobs & Idempotency](../22-distributed-job-scheduling/README.md) · [Lesson 15: Cost-Aware Architecture](../15-cost-aware-architecture/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Staff/principal engineers, cloud architects, and FinOps/GreenOps leads designing carbon-aware batch pipelines, multi-region compute placement, and energy-efficient backends.  
-> **Free PDF Notes:** [Download SD-V-023.pdf](https://backendroadmap.com/notes/system-design/SD-V-023.pdf)
+<!-- hero: hld -->
+**Track 19: Cloud & Platform · Lesson 23 of 23** · Prerequisites: [Lesson 22: Distributed Job Scheduling: Leader Election, Delayed Jobs & Idempotency](../22-distributed-job-scheduling/README.md), [Lesson 15: Cost-Aware Architecture](../15-cost-aware-architecture/README.md)
 
-> [!NOTE]
-> **In one line:** **Green Software Engineering** reduces the carbon emissions of software using the **Software Carbon Intensity (SCI)** model—combining **energy efficiency** (fewer CPU/GPU cycles per unit of work), **hardware efficiency** (higher utilisation, fewer idle servers), and **carbon awareness** (running flexible workloads **when** and **where** the electrical grid is cleanest). You gain **15–60% lower operational emissions and lower cloud spend**; you pay with **scheduler complexity, cross-region data egress/residency trade-offs, and SLA slack management**.
+> [!sixty]
+> 1. **Measure software carbon with SCI (ISO/IEC 21031).** $\text{SCI} = ((E \cdot I) + M) / R$ tracks operational energy ($E_{\text{IT}} \cdot \text{PUE}$), marginal grid carbon intensity ($I$), and hardware embodied carbon ($M$) per functional unit $R$.
+> 2. **Consolidate idle capacity first.** An idle server still burns 30–50% of peak power—bin-packing 1,000 10%-utilized VMs onto 200 VMs at 50% utilization cuts operational energy 2.5–3x and embodied carbon 5x.
+> 3. **Shift flexible batch jobs in time and space.** Moving deferrable ML/CI/ETL runs from fossil evening peaks ($520\text{ g/kWh}$) to solar/wind windows ($140\text{ g/kWh}$) cuts SCI by **67%** with zero code changes; clean hydro regions (`ca-central-1`, `eu-north-1`) offer up to 30x lower $I$ than coal grids.
+> 4. **Mind data gravity and embodied carbon.** Never ship 10 TB of ETL data across regions just to save 2 kg $\text{CO}_2$, and don't upgrade hardware every 18 months for a 5% CPU gain when embodied carbon ($M \approx 1{,}200\text{ kgCO}_2\text{eq}$) dominates.
+> 5. **Prevent carbon-window thundering herds.** Always enforce a hard SLA deadline fallback and add jitter across the top-$k$ cleanest grid slots so every tenant doesn't slam the exact same 15-minute solar peak.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-V-023.pdf](/notes/system-design/SD-V-023.pdf)
+
+## Roadmap
+
+After this lecture you will be able to:
+- Calculate Software Carbon Intensity ($\text{SCI} = ((E \cdot I) + M)/R$) including PUE and amortized embodied carbon.
+- Apply the three Green Software levers: energy efficiency, hardware efficiency (bin-packing, ARM/Graviton), and carbon awareness.
+- Design carbon-aware temporal and spatial schedulers with hard SLA fallbacks, jitter, and demand shaping.
+- Avoid common GreenOps traps such as idle server power floors, carbon-window thundering herds, and egress-blind spatial shifting.
+
+> [!key]
+> **Green Software Engineering** reduces the carbon emissions of software using the **Software Carbon Intensity (SCI)** model—combining **energy efficiency** (fewer CPU/GPU cycles per unit of work), **hardware efficiency** (higher utilisation, fewer idle servers), and **carbon awareness** (running flexible workloads **when** and **where** the electrical grid is cleanest). You gain **15–60% lower operational emissions and lower cloud spend**; you pay with **scheduler complexity, cross-region data egress/residency trade-offs, and SLA slack management**.
 
 > [!TIP]
 > **The Golden Rule:** **Optimise Utilisation First, Then Shift in Time and Space.** An idle server still draws 30–50% of its peak power—so consolidating 15%-utilised VMs (or serverless scale-to-zero) cuts both **energy and embodied carbon**, while shifting flexible batch jobs to low-carbon grid windows cuts **grid carbon intensity** without rewriting application code.
@@ -95,6 +111,9 @@ Suppose a nightly ML batch job runs on 1 dedicated server ($\text{TE} = 1{,}200{
 
 **Result:** A **67% reduction in SCI** with zero changes to the ML model—simply by shifting the start time to a clean grid window.
 
+> [!model]
+> **FinOps and GreenOps Share the Same Lever:** Idle compute, over-provisioned nodes, and chatty serialization burn both cloud dollars and carbon. High utilization, ARM/Graviton efficiency, and deferrable batch shifting optimize cost and SCI simultaneously.
+
 ---
 
 ## 4. Metrics & Percentiles
@@ -121,6 +140,9 @@ During a high-carbon grid peak ($I > 500\text{ g/kWh}$), a streaming platform sw
 | **Carbon-Window Thundering Herd** | Every tenant's scheduler waits for the exact same cleanest 15-min slot | Massive burst at `13:00` causes spot-instance preemption, autoscaling thrash, and job failures |
 | **Ignoring Embodied Carbon ($M$)** | Upgrading servers every 18 months for a 5% CPU efficiency gain | Manufacturing emissions ($M$) dwarf operational savings ($E \cdot I$) on clean grids |
 | **Egress-Blind Spatial Shifting** | Moving a 10 TB ETL job across regions to save 2 kg $\text{CO}_2$ | Network transit + replication energy + $900 egress bill wipe out the compute gain |
+
+> [!pitfall]
+> **Carbon-Window Thundering Herd:** If every tenant's carbon-aware scheduler targets the exact same cleanest 15-minute solar window (e.g., `13:00 UTC`), Spot capacity dries up, preemptions spike, and autoscalers thrash. Always jitter start times across the top-$k$ cleanest windows and keep a hard SLA deadline fallback.
 
 ---
 
@@ -510,25 +532,84 @@ They often complement each other (surplus renewable hours frequently correlate w
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does consolidating 1,000 VMs at 10% CPU onto 200 VMs at 50% CPU save far more carbon than just the CPU cycles?**  
+> Servers are not energy-proportional: an idle VM/host still draws **30–50% of peak power** (memory, fans, PSU losses). Consolidating cuts idle operational energy by **2.5–3x** AND eliminates 80% of physical servers' **embodied carbon** ($M \approx 1{,}200\text{ kgCO}_2\text{eq}$ per server).
+
+> [!interview]
+> **How do you build a carbon-aware batch scheduler without missing customer SLAs or causing thundering herds?**  
+> Attach a hard `sla_deadline` to every deferrable job (e.g., ML retraining, CI, ETL). Query regional grid intensity forecasts (`ElectricityMaps` / `WattTime`), pick randomly with jitter from the top-$k$ cleanest windows before `sla_deadline`, and force immediate execution if `now + job_duration >= sla_deadline`.
+
+> [!interview]
+> **When does spatial shifting (moving a batch job to a cleaner region like `eu-north-1`) backfire?**  
+> When data gravity dominates: shipping 10 TB of raw ETL data across regions to save 2 kg of compute $\text{CO}_2$ incurs ~$900 in cross-region egress fees, network transit energy, and potential GDPR data-residency violations. Move compute only when data is already local or lightweight.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Sustainability & Green Software Quiz](/practice/quizzes/cloud-sustainability-green-software/).
+
+<details>
+<summary><strong>1. What does each term in $\text{SCI} = ((E \cdot I) + M) / R$ represent?</strong></summary>
+
+$E$ is energy consumed ($E_{\text{IT}} \cdot \text{PUE}$ in kWh), $I$ is marginal grid carbon intensity ($\text{gCO}_2\text{eq/kWh}$), $M$ is amortized hardware embodied carbon, and $R$ is the functional unit (e.g., 1,000 requests or 1 batch).
+</details>
+
+<details>
+<summary><strong>2. Why is an idle server at 10% CPU so wasteful in Green Software Engineering?</strong></summary>
+
+Servers draw 30–50% of peak TDP even at 10% CPU, and reserve 100% of their allocated embodied carbon ($M$). Consolidation and scale-to-zero eliminate both wastes.
+</details>
+
+<details>
+<summary><strong>3. How much can shifting a batch job from a 520 g/kWh evening peak to a 140 g/kWh solar window reduce SCI?</strong></summary>
+
+In the lesson's worked example, SCI drops from `4.09` to `1.35 gCO2eq/batch`—a **67% reduction** with zero application code changes.
+</details>
+
+<details>
+<summary><strong>4. What is "Demand Shaping" in green software?</strong></summary>
+
+Gracefully degrading non-critical features during dirty-grid peaks ($I > 500\text{ g/kWh}$)—such as deferring 4K thumbnail generation or defaulting autoplay previews to 480p—to cut peak power draw without breaking core SLOs.
+</details>
+
+<details>
+<summary><strong>5. Why can replacing servers every 18 months for a 5% CPU efficiency gain actually *increase* total carbon?</strong></summary>
+
+Manufacturing a server emits ~1,000–1,500 $\text{kgCO}_2\text{eq}$ of embodied carbon ($M$). On clean grids, shortening hardware lifespan from 4–5 years to 18 months causes $M$ to dwarf the tiny 5% operational savings.
+</details>
+
+<details>
+<summary><strong>6. How do Spot instances interact with carbon-aware temporal shifting?</strong></summary>
+
+They often align (surplus renewable hours correlate with spare compute and lower prices), *except* when many schedulers crowd the same solar peak, raising Spot preemption rates—which checkpointed, idempotent jobs handle cleanly.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    SUSTAINABILITY & GREEN SOFTWARE — MASTER CHEAT SHEET                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 1. SCI FORMULA (ISO 21031): SCI = ((E * I) + M) / R   [E = E_IT * PUE; I = marginal gCO2/kWh].          |
-+---------------------------------------------------------------------------------------------------------+
-| 2. THREE LEVERS: Energy efficiency (code/cache) + Hardware efficiency (bin-pack/ARM) + Carbon awareness.|
-+---------------------------------------------------------------------------------------------------------+
-| 3. IDLE POWER TRAP: Servers burn 30-50% peak power at 10% CPU -> consolidate & scale-to-zero first!     |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SHIFTING: Temporal (delay batch to clean hours) & Spatial (clean regions, mind data gravity/egress). |
-+---------------------------------------------------------------------------------------------------------+
-| 5. SAFETY: Always enforce a hard SLA deadline fallback + jitter across top-k clean slots.               |
-+---------------------------------------------------------------------------------------------------------+
-| 6. EMBODIED CARBON (M): ~1,200 kgCO2eq/server -> higher utilisation + longer hardware life cuts M.      |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Sustainability & Green Software — Master Cheat Sheet
+> ### 1. SCI Formula (ISO/IEC 21031)
+> $$\text{SCI} = \frac{(E \cdot I) + M}{R} \quad \text{where } E = E_{\text{IT}} \cdot \text{PUE},\; M = \text{TE} \cdot \frac{\text{Time}_{\text{used}}}{\text{Lifespan}} \cdot \frac{\text{vCPU}_{\text{used}}}{\text{vCPU}_{\text{total}}}$$
+>
+> ### 2. Three Levers
+> - **Energy efficiency:** Fewer CPU/GPU cycles per unit (caching, Protobuf, efficient code).
+> - **Hardware efficiency:** Consolidate 10%-utilized VMs (idle draw = 30–50% peak!), ARM/Graviton (30–60% less energy/vCPU), extend server life.
+> - **Carbon awareness:** Temporal shifting (clean hours) + Spatial shifting (clean grids like `ca-central-1` / `eu-north-1`).
+>
+> ### 3. Guardrails & Trade-Offs
+> - **Data gravity:** Never ship TBs across regions just for cleaner CPU; respect GDPR residency.
+> - **Demand shaping:** Defer non-critical background rendering during dirty-grid peaks.
+>
+> ### 4. GreenOps Implementation Checklist
+> - [ ] Consolidate idle clusters (`p50 < 25%`) and enable scale-to-zero on non-prod/serverless
+> - [ ] Attach hard `sla_deadline` fallbacks + jitter across top-$k$ clean windows
+> - [ ] Track SCI ($\text{gCO}_2\text{eq}/R$) and energy/request alongside unit cloud cost
+> - [ ] Checkpoint deferrable Spot batch jobs to survive renewable-peak preemptions
 
 ---
 
@@ -543,7 +624,7 @@ They often complement each other (surplus renewable hours frequently correlate w
 
 ## Free PDF Notes
 
-[SD-V-023.pdf](https://backendroadmap.com/notes/system-design/SD-V-023.pdf)
+[SD-V-023.pdf](/notes/system-design/SD-V-023.pdf)
 
 ---
 

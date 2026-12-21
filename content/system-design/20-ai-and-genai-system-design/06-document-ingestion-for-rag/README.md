@@ -1,15 +1,34 @@
 # Document Ingestion for RAG: Connectors, Parsing & Incremental Sync
 
-> **Prerequisites:** [Lesson 05: RAG Architecture Explained](../05-rag-architecture-explained/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and AI platform engineers building enterprise RAG pipelines, and candidates asked "how do you ingest millions of PDFs, Notion pages, and Jira tickets and keep the vector index fresh?"  
-> **Free PDF Notes:** [Download SD-S-006.pdf](https://backendroadmap.com/notes/system-design/SD-S-006.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 6 of 39** · Prerequisites: [Lesson 05: RAG Architecture Explained](../05-rag-architecture-explained/README.md)
 
-> [!NOTE]
-> **In one line:** Document ingestion is the **ETL pipeline of RAG**—extracting raw files via source connectors, parsing unstructured formats (PDFs, tables, HTML, OCR) into clean canonical text, and running **incremental change-data-capture (CDC) syncs** so edits and deletions propagate in seconds without re-indexing the entire corpus.
+> [!sixty]
+> 1. **Your vector database is a derived index, never the source of truth.** Store raw bytes and canonical parsed Markdown/JSON in object storage (S3) so you can re-chunk or re-embed without re-crawling SaaS APIs.
+> 2. **80% of RAG accuracy bugs are parsing bugs.** Layout-aware parsers that preserve reading order, headings, and multi-page tables prevent the "Garbage In, Garbage Out" ceiling.
+> 3. **Use event-driven CDC + periodic cursor sweeps—never `updated_at > last_sync` alone.** Webhooks deliver second-level freshness, overlap windows handle clock skew, and periodic reconciliation propagates hard deletes (tombstones).
+> 4. **Two-level SHA-256 hashing eliminates redundant work.** Hash raw bytes before parsing and canonical text before chunking/embedding so metadata-only or CSS edits skip expensive GPU embedding.
+> 5. **Harden ingestion against poison PDFs and SaaS rate limits.** Stream pages in memory-capped subprocesses, route repeated failures to a DLQ, and enforce per-tenant token buckets honoring `429 Retry-After`.
 
 > [!TIP]
-> **The Golden Rule:** Treat **object storage + canonical Markdown/JSON** as your source of truth, not the vector database. If you separate **connector sync** (fetching bytes + ACLs), **layout-aware parsing**, and **content-hash deduplication**, you can re-chunk or re-embed later without re-crawling external APIs.
+> **Free PDF Notes:** [Download SD-S-006.pdf](/notes/system-design/SD-S-006.pdf)
+
+## Roadmap
+
+A RAG system is only as fresh, accurate, and secure as its ingestion ETL pipeline—stale policies or leaked deleted files are ingestion failures, not LLM failures.
+
+After this lecture you will be able to:
+- Architect an event-driven incremental ingestion pipeline using webhooks, cursor syncs, overlap windows, and tombstones.
+- Apply two-level content-hash deduplication (raw bytes + canonical text) to cut parsing and embedding costs.
+- Route documents through tiered parsing (HTML/MD $\to$ fast CPU PDF $\to$ layout ML $\to$ page-level OCR/VLM) without blowing GPU budgets.
+- Execute zero-downtime document updates using versioned upserts before deleting stale chunk versions.
+- Isolate poison-pill files and respect per-tenant SaaS rate limits using claim-check queues, `RLIMIT_AS`, and DLQs.
+
+> [!key]
+> Document ingestion is the **ETL pipeline of RAG**—extracting raw files via source connectors, parsing unstructured formats (PDFs, tables, HTML, OCR) into clean canonical text, and running **incremental change-data-capture (CDC) syncs** so edits and deletions propagate in seconds without re-indexing the entire corpus.
+
+> [!model]
+> **Mental Model — Claim-Check + Derived Index:** Keep raw files and canonical Markdown in S3 as the durable ledger, pass lightweight S3 URIs (claim checks) through Kafka/SQS, and treat the vector + BM25 index as a rebuildable read replica.
 
 ---
 
@@ -592,27 +611,89 @@ Level 1 hashes raw file bytes before parsing; Level 2 hashes canonical parsed Ma
 Page-by-page parsing splits a multi-page table into disconnected fragments without column headers. Layout-aware parsers detect consecutive pages where a table ends at the bottom margin and another begins at the top margin with matching column geometry, merging them into one logical table (or repeating the header row on each split).
 </details>
 
+> [!pitfall]
+> **Common Pitfall — Naive `updated_at` Polling & Global OCR:** Relying on `updated_at > last_sync` misses hard deletes and in-flight transactions due to clock skew, while routing all PDFs to VLM/OCR instead of a fast CPU pre-flight check multiplies ingestion cost 20x+.
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is `WHERE updated_at > last_sync` insufficient for incremental RAG document sync?**  
+> First, clock skew and uncommitted in-flight transactions cause documents written right around `last_sync` to be permanently skipped. Second, hard deletions disappear from the source table and never match `updated_at > last_sync`. Use monotonic CDC tokens/webhooks, a 1–5 minute overlap window with SHA-256 dedup, and periodic active-ID reconciliation for tombstones.
+
+> [!interview]
+> **How do you prevent a malformed 500 MB PDF from crash-looping your ingestion workers?**  
+> Enforce max file-size/page-count caps at download, pass S3 claim-check URIs through the queue rather than raw bytes, process pages in streaming batches inside memory-capped (`RLIMIT_AS`) and time-bounded subprocesses, and route files exceeding 2–3 retries to a Dead-Letter Queue (DLQ).
+
+> [!interview]
+> **How do you update a document's chunks in the vector index without causing partial/missing results during re-indexing?**  
+> Upsert the new chunks tagged with a new `doc_version_id` first, then delete chunks matching `(doc_id, version != new_version_id)`—or flip an active version pointer—so queries never observe an empty gap between delete and insert.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Document Ingestion for RAG Quiz](/practice/quizzes/ai-document-ingestion-for-rag/).
+
+<details>
+<summary><strong>1. Why should S3 (raw bytes + canonical Markdown) be the source of truth instead of the vector database?</strong></summary>
+
+Vector databases store lossy chunks and embeddings; keeping canonical parsed text in S3 lets you re-chunk or migrate embedding models without re-crawling rate-limited SaaS APIs.
+</details>
+
+<details>
+<summary><strong>2. What is the difference between Level 1 and Level 2 content hashing?</strong></summary>
+
+Level 1 hashes raw file bytes to skip parsing; Level 2 hashes canonical parsed text to skip chunking and embedding when metadata, timestamps, or HTML CSS changed without altering text.
+</details>
+
+<details>
+<summary><strong>3. When should a PDF page be routed to expensive OCR or a Vision LLM?</strong></summary>
+
+Only after a fast CPU pre-flight check (`PyMuPDF`/`pdfium`) detects scanned/image-heavy pages (e.g., `< 50` extracted characters, `> 80%` image coverage, or CID-font garbling).
+</details>
+
+<details>
+<summary><strong>4. Why does the Claim-Check pattern matter in ingestion queues like Kafka or SQS?</strong></summary>
+
+Passing an S3 URI instead of a 50 MB PDF payload keeps broker messages small (well under Kafka/SQS size limits) and avoids memory pressure on queue consumers.
+</details>
+
+<details>
+<summary><strong>5. How do you handle SaaS API rate limits (like Google Drive or Notion) across many enterprise tenants?</strong></summary>
+
+Use per-tenant token buckets keyed by OAuth app/user, honor `429 Retry-After` with jittered backoff, and separate interactive webhook queues from background backfill queues.
+</details>
+
+<details>
+<summary><strong>6. How do layout-aware parsers prevent multi-page PDF tables from breaking?</strong></summary>
+
+They detect consecutive pages where a table ends at the bottom margin and continues at the top margin with matching column geometry, merging them or repeating header rows across splits.
+</details>
+
 ---
 
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                        DOCUMENT INGESTION FOR RAG — MASTER CHEAT SHEET                                  |
-+---------------------------------------------------------------------------------------------------------+
-| 1. SOURCE OF TRUTH: Raw bytes + Canonical Markdown/JSON in S3, NOT the vector database.                 |
-+---------------------------------------------------------------------------------------------------------+
-| 2. INCREMENTAL SYNC: Webhooks (seconds) + Periodic Cursor Sweep (hours) + Overlap Window + Tombstones.  |
-+---------------------------------------------------------------------------------------------------------+
-| 3. TWO-LEVEL HASHING: SHA-256(raw) skips parsing; SHA-256(canonical text) skips chunking & embedding.   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. TIERED PARSING: HTML/MD -> Fast CPU PDF -> Layout ML (tables/columns) -> Page-level OCR/VLM.         |
-+---------------------------------------------------------------------------------------------------------+
-| 5. SAFE UPDATES: Claim-check S3 URI in queue; upsert with new version_id, then delete old versions.     |
-+---------------------------------------------------------------------------------------------------------+
-| 6. HARDENING: Subprocess memory/time caps, per-tenant rate limits (429 backoff), and DLQ for poison PDFs.|
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Document Ingestion for RAG — Master Cheat Sheet
+> ### 1. Source of Truth & Two-Level Hashing
+> - **Canonical Store:** Raw files + parsed Markdown/JSON in S3, **never** the vector DB alone.
+> - **Two-Level SHA-256:** Hash raw bytes to skip parsing; hash canonical text to skip chunking and embedding.
+>
+> ### 2. Incremental Sync & Safe Updates
+> - **CDC + Sweep:** Webhooks (seconds) + periodic cursor sweep (hours) + 1–5 min overlap window + tombstone reconciliation.
+> - **Zero-Gap Upsert:** Upsert chunks with new `doc_version_id` first, then delete older versions for that `doc_id`.
+>
+> ### 3. Tiered Parsing Pipeline
+> - **Cascade:** Native HTML/MD $\to$ Fast CPU PDF (`PyMuPDF`) $\to$ Layout ML (tables/columns) $\to$ Page-level OCR/VLM fallback.
+> - **Tables:** Preserve reading order and merge cross-page tables or repeat header rows.
+>
+> ### 4. Hardening & Rate-Limit Checklist
+> - [ ] Pass S3 claim-check URIs in Kafka/SQS rather than raw file blobs
+> - [ ] Parse PDFs in streaming page batches inside `RLIMIT_AS` memory/time-capped subprocesses
+> - [ ] Route poison-pill documents to a DLQ after 2–3 failed deliveries
+> - [ ] Enforce per-tenant token buckets and honor `429 Retry-After` with jittered backoff
 
 ---
 
@@ -627,7 +708,7 @@ Page-by-page parsing splits a multi-page table into disconnected fragments witho
 
 ## Free PDF Notes
 
-[SD-S-006.pdf](https://backendroadmap.com/notes/system-design/SD-S-006.pdf)
+[SD-S-006.pdf](/notes/system-design/SD-S-006.pdf)
 
 ---
 

@@ -1,15 +1,30 @@
 # AI Reliability: Timeouts, Retries, Fallback Models, Circuit Breakers
 
-> **Prerequisites:** [Lesson 36: Observability for LLM Apps](../36-observability-for-llm-apps/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and AI platform engineers building resilient LLM gateways, and candidates asked "how do you keep an AI product up when OpenAI/Anthropic rate-limits or degrades?"  
-> **Free PDF Notes:** [Download SD-S-037.pdf](https://backendroadmap.com/notes/system-design/SD-S-037.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 37 of 39** · Prerequisites: [Lesson 36: Observability for LLM Apps](../36-observability-for-llm-apps/README.md) · Estimated Reading Time: 24–28 minutes
 
-> [!NOTE]
-> **In one line:** LLM providers fail differently from databases—they have 5–60 s tails, strict **RPM/TPM rate limits (429)**, and silent quality degradation. Reliable AI systems pair **TTFT-aware timeouts** and **jittered retries** with **token-aware circuit breakers**, **hedged/fallback model routing**, and **graceful degradation**.
+> [!sixty]
+> 1. **Split timeouts into connect (1 s), TTFT (2–5 s), and total stream (30–60 s).** Never wait 60 s for a stalled connection; fail fast on TTFT before worker pools saturate.
+> 2. **Two independent providers turn 99.5% into 99.9975%.** By $A_{\text{chain}} = 1 - \prod (1 - A_i)$, cross-provider fallback (OpenAI $\leftrightarrow$ Anthropic $\leftrightarrow$ self-hosted) cuts downtime from 3.6 hours/month to 1.1 minutes/month.
+> 3. **Cap sync retries at 1–2 with Full Jitter + Retry Budget ($\le 10\%$).** Blind 3× synchronous retries during an outage multiply load and concurrency 45× (Little's Law), OOMing gateways—and never retry non-idempotent tool calls.
+> 4. **Use TTFT-aware Circuit Breakers.** Trip `Open` when error or TTFT timeout rate exceeds 30% over 20–50 calls, route immediately to fallback models for 15–60 s, then probe in `Half-Open`.
+> 5. **Enforce both RPM and TPM token buckets with bulkheads.** Isolate `priority=interactive` (70% TPM reserved) from `priority=batch` so 100K-token batch jobs never starve chat users with `429`s.
 
 > [!TIP]
-> **The Golden Rule:** Never retry a 30-second LLM timeout blindly with a 3-attempt synchronous loop—that turns a 30 s blip into a 90 s hang and exhausts your worker pool. Fail fast on TTFT, honor `Retry-After`, and fail over across providers or smaller models.
+> **Free PDF Notes:** [Download SD-S-037.pdf](/notes/system-design/SD-S-037.pdf) · **The Golden Rule:** Never retry a 30-second LLM timeout blindly with a 3-attempt synchronous loop—fail fast on TTFT, honor `Retry-After`, and fail over across independent providers or smaller models.
+
+## Roadmap
+
+LLM APIs fail with 30–60 s hangs, dual RPM/TPM `429` rate limits, and correlated regional outages that will topple any microservice using classic 200 ms RPC timeouts and naive retry loops.
+
+After this lecture you will be able to:
+- Configure three-tier LLM timeouts (connect, TTFT, total stream) and jittered retry budgets.
+- Calculate multi-provider availability ($A_{\text{chain}}$), Little's Law retry-storm concurrency ($L = \lambda W$), and hedged request cost (<5%).
+- Design a `Closed -> Open -> Half-Open` circuit breaker paired with cross-provider and semantic-cache fallbacks.
+- Prevent TPM starvation using weighted token buckets and interactive vs batch priority bulkheads.
+
+> [!key]
+> Reliable AI gateways pair TTFT-aware timeouts, jittered retry budgets, and circuit breakers with cross-provider fallback chains and TPM-isolated bulkheads—surviving upstream brownouts without retry storms or worker-pool exhaustion.
 
 ---
 
@@ -74,6 +89,12 @@ An **AI Gateway** sits between your application services and external/internal m
 ---
 
 ## 3. Mathematical Model: Availability, Retry Storms & Hedging Cost
+
+> [!model]
+> Think of **TTFT timeouts + circuit breakers** like an electrical ground-fault interrupter: instead of letting a degraded provider hold 18,000 open connections until your gateway melts down, it trips in seconds and flips traffic to a backup generator.
+
+> [!pitfall]
+> **Using `gpt-4o` on OpenAI with `gpt-4o` on Azure in the same region as your "fallback", or retrying an entire agent turn.** Same-model/same-region fallbacks suffer correlated outages, and retrying an entire agent turn after a post-tool LLM timeout executes `charge_credit_card()` twice. Always use cross-provider/cross-tier fallbacks and retry only stateless LLM calls.
 
 **Series vs. Parallel Availability.** If your app depends on a single LLM provider with availability $A_1 = 99.5\%$ (3.6 hours downtime/month), your AI feature availability is capped at $99.5\%$. With $k$ independent providers in a fallback chain ($A_1 = 99.5\%$, $A_2 = 99.5\%$):
 
@@ -580,25 +601,84 @@ Implement **weighted TPM token buckets** and **priority bulkheads** at the AI Ga
 
 ---
 
+---
+
+## Interview questions
+
+> [!interview]
+> **Why do naive 3-attempt synchronous retries crash an AI gateway during an LLM provider brownout?**  
+> By Little's Law ($L = \lambda \cdot W$), when provider timeouts stretch $W$ from 2 s to 30 s and 2 retries triple $\lambda$ from 200 to 600 req/s, open connections jump from 400 to **18,000 (45× spike)**, OOMing the gateway. Fix it with a 2–5 s **TTFT timeout**, max 1–2 jittered retries capped by a $\le 10\%$ retry budget, and a **circuit breaker** that trips `Open` within seconds.
+
+> [!interview]
+> **How do you cut $p_{99}$ TTFT tail latency using hedged requests without doubling your LLM bill?**  
+> Fire a backup request to a secondary provider *only* if the primary's TTFT exceeds a high threshold $\tau$ (e.g., $p_{95}$ TTFT = 1.2 s), and cancel the slower request as soon as the first token arrives. Because only $p_{\text{hedge}} = 0.05$ of requests trigger a hedge, extra cost is **$< 5\%$** while $p_{99}$ tails drop dramatically.
+
+> [!interview]
+> **A batch summarization job (100K-token prompts) keeps causing `429` errors for interactive chat users. How do you isolate them?**  
+> Standard HTTP RPM limiters ignore token size. Implement **weighted TPM token buckets** and **priority bulkheads** at the AI Gateway: reserve ~70% of global TPM for `priority=interactive` with per-tenant caps, and route `priority=batch` to a separate queue or provider Batch API (50% cheaper).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question AI Reliability Quiz](/practice/quizzes/ai-ai-reliability/).
+
+<details>
+<summary><strong>1. Why should an LLM gateway configure a 2–5 s TTFT timeout separately from a 30–60 s total stream timeout?</strong></summary>
+
+A valid long generation can take 30 s to finish streaming, whereas a stalled connection fails to emit even its first token. A 2–5 s TTFT timeout fails fast on hung connections without killing healthy long streams.
+</details>
+
+<details>
+<summary><strong>2. With two independent LLM providers each at 99.5% availability, what is the combined chain availability?</strong></summary>
+
+$A_{\text{chain}} = 1 - (1 - 0.995)^2 = \mathbf{99.9975\%}$ (dropping downtime from 3.6 hours/month to 1.1 minutes/month).
+</details>
+
+<details>
+<summary><strong>3. What is the danger of retrying an entire agent turn when the LLM fails *after* executing a tool?</strong></summary>
+
+If the agent already called `charge_credit_card()` and the final summarization LLM call timed out, retrying the whole turn executes the payment twice; retries must wrap only stateless LLM calls, and tools need idempotency keys.
+</details>
+
+<details>
+<summary><strong>4. When does a Circuit Breaker transition from `Closed` to `Open`, and what happens while `Open`?</strong></summary>
+
+It trips `Open` when error or TTFT timeout rate exceeds ~30% over a 20–50 request window. While `Open` (15–60 s cooldown), requests immediately route to the fallback chain without waiting on the failing provider.
+</details>
+
+<details>
+<summary><strong>5. How much extra cost does hedging at the $p_{95}$ TTFT threshold add?</strong></summary>
+
+Since only 5% ($p_{\text{hedge}} = 0.05$) of requests exceed $p_{95}$ TTFT and the loser is cancelled after prefill, extra cost is **$< 5\%$**.
+</details>
+
+<details>
+<summary><strong>6. What is the final fallback tier when *all* external LLM providers are unreachable?</strong></summary>
+
+Graceful degradation: serve a **semantic cache** hit, **extractive RAG snippets** (citations without synthesis), or a deterministic template response.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    AI RELIABILITY — MASTER CHEAT SHEET                                                  |
-+---------------------------------------------------------------------------------------------------------+
-| 1. TIMEOUTS: Split into connect (1s), TTFT (2-5s), total stream (45s). Never one 60s hang.              |
-+---------------------------------------------------------------------------------------------------------+
-| 2. AVAILABILITY: Dual independent providers: 1 - (1 - 0.995)^2 = 99.9975% (1.1 min/mo downtime).        |
-+---------------------------------------------------------------------------------------------------------+
-| 3. RETRIES: Max 1-2 sync retries with Full Jitter + Retry Budget (<=10%). Never retry side effects.     |
-+---------------------------------------------------------------------------------------------------------+
-| 4. CIRCUIT BREAKER: Closed -> Open (>30% errors/TTFT timeouts) -> Half-Open (probe after 30s).          |
-+---------------------------------------------------------------------------------------------------------+
-| 5. RATE LIMITS: Enforce both RPM and TPM token buckets; isolate interactive vs. batch with bulkheads.   |
-+---------------------------------------------------------------------------------------------------------+
-| 6. FALLBACKS: Cross-provider (OpenAI -> Anthropic -> Self-hosted) -> Semantic Cache / Extractive RAG.   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] AI Reliability — Master Cheat Sheet
+> ### 1. Timeouts & Availability Math
+> - **3-Tier Timeouts:** Connect (1 s) $\cdot$ TTFT (2–5 s) $\cdot$ Total Stream (30–60 s).
+> - **Dual-Provider Availability:** $A_{\text{chain}} = 1 - (1 - 0.995)^2 = 99.9975\%$ (1.1 min/mo downtime).
+> - **Little's Law ($L = \lambda W$):** 30 s hangs + 2 retries = 45× connection spike without circuit breakers.
+>
+> ### 2. Retries, Hedging & Rate Limits
+> - **Retries:** Max 1–2 sync retries with Full Jitter, honor `Retry-After`, $\le 10\%$ retry budget; never retry side effects.
+> - **Hedging:** Fire backup at $p_{95}$ TTFT (1.2 s) $\rightarrow$ $<5\%$ cost overhead.
+> - **Rate Limits:** Enforce both **RPM and TPM** token buckets; keep 25–30% headroom; bulkhead `interactive` (70% TPM) vs `batch`.
+>
+> ### 3. Production Checklist
+> - [ ] Trip Circuit Breaker `Open` at $>30\%$ error/TTFT-timeout rate over 20–50 calls; probe `Half-Open` after 15–60 s
+> - [ ] Use truly independent fallbacks (cross-provider: OpenAI $\rightarrow$ Anthropic $\rightarrow$ self-hosted, then semantic cache/extractive RAG)
+> - [ ] Never retry non-idempotent tool executions on LLM timeout
+> - [ ] Respect hard tenant region-pinning rules (EU $\rightarrow$ EU) when failing over
 
 ---
 
@@ -613,7 +693,7 @@ Implement **weighted TPM token buckets** and **priority bulkheads** at the AI Ga
 
 ## Free PDF Notes
 
-[SD-S-037.pdf](https://backendroadmap.com/notes/system-design/SD-S-037.pdf)
+[SD-S-037.pdf](/notes/system-design/SD-S-037.pdf)
 
 ---
 

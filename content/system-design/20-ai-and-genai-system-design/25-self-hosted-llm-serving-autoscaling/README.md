@@ -1,12 +1,31 @@
 # Self-Hosted LLM Serving & Autoscaling: vLLM, GPUs, KEDA and Cold Starts
 
-> **Prerequisites:** [Lesson 24: AI Gateway Architecture](../24-ai-gateway-architecture/README.md) · [Track: AI and GenAI System Design](../README.md).  
-> **Estimated Reading Time:** 25–28 minutes  
-> **Target Audience:** Infrastructure and ML platform engineers running self-hosted open-weights models (Llama, Qwen, Mistral) on Kubernetes, and candidates asked "how do you autoscale GPU LLM pods without 5-minute cold starts?"  
-> **Free PDF Notes:** [Download SD-S-025.pdf](https://backendroadmap.com/notes/system-design/SD-S-025.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 25 of 39** · Prerequisites: [Lesson 24: AI Gateway Architecture](../24-ai-gateway-architecture/README.md) · [Track: AI & GenAI System Design](../README.md)
 
-> [!NOTE]
-> **In one line:** Self-hosted LLM serving runs inference engines like **vLLM** or **TGI/SGLang** on GPU nodes, scaling replicas with **KEDA** on engine-level metrics (`vllm:num_requests_waiting`, KV-cache utilization) rather than CPU/GPU %. You gain **50–80% lower cost at high utilization**, **data residency**, and **no external rate limits**; you pay with **30–300 second GPU cold starts**, **VRAM capacity ceilings**, and **idle GPU burn**.
+> [!sixty]
+> 1. **Never autoscale vLLM on CPU or VRAM %.** CPU sits at 5–15% and vLLM pre-allocates 90% of VRAM on startup; scale KEDA on **`vllm:num_requests_waiting`** and **`vllm:gpu_cache_usage_perc`**.
+> 2. **Crush 3-minute GPU cold starts down to ~20 seconds.** Eliminate node boot (85s), image pull (50s), and weight download (60s) using warm node pools, pre-baked AMIs, and local NVMe `safetensors` streaming.
+> 3. **Self-hosting beats APIs only above ~30–40% GPU utilization.** Cost/1M tokens scales inversely with utilization ($C_{\text{GPU}} / (3{,}600 \cdot u \cdot R_{\text{tok/s}}) \times 10^6$); idle GPUs overnight destroy ROI.
+> 4. **Use prefix-aware routing + chunked prefill.** Consistent-hash routing preserves KV prefix caches across pods, while `--enable-chunked-prefill` stops 32K-token prompts from stalling active decodes.
+> 5. **Pair asymmetric KEDA scaling with AI Gateway spillover.** Scale up aggressively, use a 300–600s `cooldownPeriod` to stop thrashing, and spill overflow traffic to serverless APIs during boot.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-S-025.pdf](/notes/system-design/SD-S-025.pdf)
+
+## Roadmap
+
+Running open-weights models (`Llama-3-70B`, `Qwen-2.5-32B`) on Kubernetes GPU clusters cuts inference costs by 50–80% at high volume and enforces VPC data residency—but breaks standard K8s HPA and exposes 3-minute cold-start cliffs.
+
+After this lecture you will be able to:
+- Select the right KEDA autoscaling signals (`vllm:num_requests_waiting`, `vllm:gpu_cache_usage_perc`) and explain why CPU/VRAM/`GPU_UTIL` fail.
+- Calculate VRAM KV capacity ($M_{\text{KV}} = N_{\text{GPU}} M_{\text{VRAM}} - P \cdot B - M_{\text{overhead}}$), break-even cost/1M tokens, and cold-start queue depth.
+- Cut 195-second GPU cold starts to ~20 seconds using warm pools, pre-baked AMIs, and NVMe `safetensors` streaming.
+- Prevent prefill-decode interference, scale-down thrashing, and KV-cache preemption death spirals.
+- Multiplex multiple fine-tuned LoRA adapters on one base deployment and spill traffic to cloud APIs during spikes.
+
+> [!key]
+> **Self-hosted LLM autoscaling** uses **KEDA** on `vllm:num_requests_waiting` and `vllm:gpu_cache_usage_perc` (never CPU/VRAM %), slashes cold starts from ~195s to ~20s via **warm pools + pre-baked AMIs + NVMe weight streaming**, and protects tail latency with **prefix-aware routing**, **chunked prefill**, and **API spillover**.
 
 > [!TIP]
 > **The Golden Rule:** Never autoscale LLM pods on CPU or raw `nvidia_smi` GPU utilization—continuous batching keeps GPU compute near 90% even with 1 request, and CPU sits near 5%. Scale on **queued requests** (`num_requests_waiting`) and **KV-cache saturation**, and always pair autoscaling with **warm standby or fast weight-streaming** to survive cold starts.
@@ -70,8 +89,11 @@ flowchart TD
 | **`vllm:num_requests_waiting`** | Direct count of requests blocked waiting for KV-cache/scheduler slot | **Best primary signal** |
 | **`vllm:gpu_cache_usage_perc`** | Actual fraction of KV-cache blocks occupied by active sequences | **Best leading indicator** |
 
-> [!WARNING]
+> [!pitfall]
 > **Round-Robin Load Balancing Destroys Prefix Caching:** If you put a naive round-robin load balancer in front of 8 vLLM pods, every pod sees only 1/8th of the traffic for a shared 4K-token system prompt, cutting prefix KV-cache hit rates and increasing TTFT. Use **consistent-hashing / prefix-aware routing** (based on the first 256–512 tokens) in your AI Gateway!
+
+> [!model]
+> **Three-Stage Cold-Start Pipeline:** A GPU pod boot isn't one delay—it's three serial bottlenecks: **Node Provisioning (85s)** + **Container Image Pull (50s)** + **Weight Loading (60s)**. You can't fix cold starts by tuning vLLM flags alone; you must attack all three stages with warm node pools, pre-baked AMIs, and local NVMe `safetensors` streaming.
 
 ---
 
@@ -536,26 +558,82 @@ Use **multi-LoRA serving** in vLLM (`--enable-lora`): keep one shared quantized 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does standard Kubernetes HPA (CPU/Memory) and raw `DCGM_FI_DEV_GPU_UTIL` fail for autoscaling vLLM?**  
+> vLLM offloads math to the GPU (leaving CPU at 5–15%) and pre-allocates 90% of VRAM on startup (making memory look flat at 90%). Meanwhile, `GPU_UTIL` only measures whether *at least one* CUDA kernel is active—so a single decoding request can report 90% `GPU_UTIL`. Scale KEDA on **`vllm:num_requests_waiting`** and **`vllm:gpu_cache_usage_perc`** instead.
+
+> [!interview]
+> **Your 70B FP8 pod takes 3 minutes to cold-start and traffic spikes 2x every morning at 9 AM. How do you prevent timeouts?**  
+> Layer three defenses: (1) **Scheduled pre-warming** (KEDA cron scaling up at 8:55 AM), (2) **cold-start compression** (warm node pool + pre-baked AMI + local NVMe `safetensors` streaming, cutting boot from 195s to ~20s), and (3) **AI Gateway spillover** routing excess requests to a serverless API while new pods finish booting.
+
+> [!interview]
+> **Streaming users report stuttering (high TPOT) whenever someone submits a 20K-token document summary. How do you fix it?**  
+> Long prompt prefills are compute-bound and monopolize the GPU scheduler for hundreds of milliseconds, stalling active decode users. Enable **`--enable-chunked-prefill`** in vLLM to interleave prefill chunks with decode steps, or adopt **prefill-decode disaggregation** at high scale.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Self-Hosted LLM Serving & Autoscaling Quiz](/practice/quizzes/ai-self-hosted-llm-serving-autoscaling/).
+
+<details>
+<summary><strong>1. Which two Prometheus metrics should drive KEDA autoscaling for vLLM?</strong></summary>
+
+`vllm:num_requests_waiting` (queued requests waiting for a slot) and `vllm:gpu_cache_usage_perc` (leading indicator of KV-cache saturation before preemption begins at ~85%+).
+</details>
+
+<details>
+<summary><strong>2. How much KV-cache VRAM remains on 2x H100 (160 GB) serving Llama-3-70B in FP8 (70B * 1B) with 8 GB overhead?</strong></summary>
+
+$160 - 70 - 8 = 82\text{ GB}$ available for active KV-cache blocks.
+</details>
+
+<details>
+<summary><strong>3. What are the three serial phases of a 195-second GPU pod cold start, and how do you cut them to ~20s?</strong></summary>
+
+Cloud GPU VM provisioning (85s $\rightarrow$ warm node pool), 18 GB CUDA image pull (50s $\rightarrow$ pre-baked AMI), and 70 GB weight download/load (60s $\rightarrow$ local NVMe RAID-0 + parallel `safetensors` streaming).
+</details>
+
+<details>
+<summary><strong>4. Why does a short KEDA `cooldownPeriod` (e.g., 30s) cause scale-down thrashing on GPU clusters?</strong></summary>
+
+Because GPU pods take 20–180s to boot; killing a pod during a brief 30s lull forces an expensive cold start on the very next traffic wave. Use `cooldownPeriod: 300–600s`.
+</details>
+
+<details>
+<summary><strong>5. What happens when `vllm:gpu_cache_usage_perc` hits 100% under load?</strong></summary>
+
+vLLM cannot allocate new KV blocks and **preempts** running requests (swapping KV to CPU RAM or evicting/recomputing), causing a severe throughput and latency collapse.
+</details>
+
+<details>
+<summary><strong>6. How can you serve 20 fine-tuned customer LoRA adapters without dedicating 20 separate GPU deployments?</strong></summary>
+
+Use **multi-LoRA serving** (`--enable-lora`), keeping one shared quantized base model in VRAM and dynamically loading small (50–200 MB) LoRA adapters into an LRU cache per request.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    SELF-HOSTED LLM SERVING & AUTOSCALING — MASTER CHEAT SHEET                           |
-+---------------------------------------------------------------------------------------------------------+
-| 1. SCALING SIGNALS: Scale KEDA on vllm:num_requests_waiting + gpu_cache_usage_perc (NEVER CPU/VRAM %).  |
-+---------------------------------------------------------------------------------------------------------+
-| 2. COLD STARTS: Node (85s) + Image (50s) + Weights (60s) = 195s -> Cut to ~20s via Warm Pool +          |
-|    Pre-baked AMI + Local NVMe safetensors streaming.                                                    |
-+---------------------------------------------------------------------------------------------------------+
-| 3. SPIKE PROTECTION: Scheduled cron pre-warming + AI Gateway spillover to serverless API during boot.   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. ROUTING & SCHEDULING: Prefix-aware consistent hashing (KV locality) + --enable-chunked-prefill.      |
-+---------------------------------------------------------------------------------------------------------+
-| 5. ECONOMICS: Cost/1M = (GPU_$/hr / (3600 * util * tok/s)) * 1e6. Need >30-40% util to beat APIs.       |
-+---------------------------------------------------------------------------------------------------------+
-| 6. STABILITY: Asymmetric scale-up/down (cooldownPeriod 300-600s); FP8/AWQ halves VRAM & boosts decode.  |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Self-Hosted LLM Serving & Autoscaling — Master Cheat Sheet
+> ### 1. KEDA Signals & Economics
+> - **Scale On:** `vllm:num_requests_waiting` (>5) and `vllm:gpu_cache_usage_perc` (>75–85%). Never CPU, VRAM %, or `GPU_UTIL`.
+> - **VRAM Budget:** $M_{\text{KV}} = N_{\text{GPU}} M_{\text{VRAM}} - P \cdot B - M_{\text{overhead}}$ (FP8/AWQ halves weights vs FP16).
+> - **Break-Even:** $\text{Cost/1M} = \frac{C_{\text{GPU}}}{3{,}600 \cdot u \cdot R_{\text{tok/s}}} \times 10^6$ — need $>30\text{–}40\%$ utilization to beat APIs.
+>
+> ### 2. Crushing Cold Starts (195s $\rightarrow$ 20s)
+> - **Node (85s $\rightarrow$ 0s):** Warm GPU node pool / Karpenter buffer.
+> - **Image (50s $\rightarrow$ 2s):** Pre-bake CUDA + vLLM image onto node AMI.
+> - **Weights (60s $\rightarrow$ 18s):** Local NVMe RAID-0 + parallel `safetensors` streamer (`Run:ai`).
+>
+> ### 3. Production Stability Checklist
+> - [ ] Use prefix-aware consistent hashing in AI Gateway (never round-robin across vLLM pods)
+> - [ ] Enable `--enable-chunked-prefill` so 20K-token prompts don't stall active decodes
+> - [ ] Configure asymmetric KEDA scaling (`cooldownPeriod: 300–600s`, `minReplicas >= 1`) + API spillover
+> - [ ] Use `--enable-lora` multi-LoRA serving to multiplex fine-tuned adapters on one base model
 
 ---
 
@@ -570,7 +648,7 @@ Use **multi-LoRA serving** in vLLM (`--enable-lora`): keep one shared quantized 
 
 ## Free PDF Notes
 
-[SD-S-025.pdf](https://backendroadmap.com/notes/system-design/SD-S-025.pdf)
+[SD-S-025.pdf](/notes/system-design/SD-S-025.pdf)
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "AI Data Privacy & Compliance: Retention, Regions & PII Redaction",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/39-ai-data-privacy-compliance/README.md",
+  "description": "Zero Data Retention (ZDR), hard data residency region-pinning, hybrid Regex+NER PII redaction and Token Vaulting, ACL-isolated RAG, and GDPR Right-to-Erasure.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a Zero Data Retention (ZDR) enterprise LLM agreement guarantee?",
+      "options": [
+        { "id": "a", "text": "Prompts and completions are processed in RAM only, never written to disk logs, and never used for model training" },
+        { "id": "b", "text": "Prompts are stored for 30 days for abuse monitoring" },
+        { "id": "c", "text": "HTTPS encryption is disabled" },
+        { "id": "d", "text": "All tenants share one global semantic cache" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consumer APIs often retain prompts for 30 days; ZDR ensures zero disk persistence and zero training."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "Using HTTPS/TLS encryption in transit is sufficient on its own to make an external LLM API call GDPR and HIPAA compliant.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "TLS does not prevent 30-day server retention, training on prompts, or illegal cross-border data transfers."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "An EU banking tenant pins region='eu-central-1'. During an Azure Sweden brownout, what must the reliability router do?",
+      "options": [
+        { "id": "a", "text": "Fail over only to another EU endpoint (e.g., AWS Bedrock Frankfurt or EU self-hosted vLLM), never to us-east-1" },
+        { "id": "b", "text": "Fail over to us-east-1 to keep availability at 99.99%" },
+        { "id": "c", "text": "Send unredacted data to a consumer endpoint" },
+        { "id": "d", "text": "Disable region pinning during outages" }
+      ],
+      "answer": ["a"],
+      "explanation": "Region pinning is a hard legal constraint; cross-region fallback > 0 triggers a reportable GDPR breach."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the 100K req/day worked example (25,000 PII entities/day), how does Hybrid Regex + NER compare to Regex-only?",
+      "options": [
+        { "id": "a", "text": "98.5% recall (375 residual/day) in ~18 ms vs 72% recall (7,000 leaked/day) for Regex-only" },
+        { "id": "b", "text": "Regex-only has 99.9% recall" },
+        { "id": "c", "text": "Hybrid NER adds 5 seconds of latency" },
+        { "id": "d", "text": "Both leak 7,000 entities/day" }
+      ],
+      "answer": ["a"],
+      "explanation": "Regex misses unstructured names and addresses; distilled NER (Presidio/GLiNER) boosts recall to 98.5% at ~3% TTFT overhead."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does Pseudonymization (Token Vault) differ from irreversible PII redaction?",
+      "options": [
+        { "id": "a", "text": "It replaces PII with reversible tokens (<PERSON_1>) in a short-TTL in-memory vault so authorized responses can be re-hydrated" },
+        { "id": "b", "text": "It permanently deletes the user's account" },
+        { "id": "c", "text": "It stores raw SSNs in plaintext Prometheus labels" },
+        { "id": "d", "text": "It asks the LLM to encrypt the SSN" }
+      ],
+      "answer": ["a"],
+      "explanation": "An ephemeral Redis Token Vault (60-300 s TTL) keeps raw PII out of external LLMs while preserving personalized UX."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Your AI Gateway scrubs PII before calling OpenAI, yet raw SSNs still appear in Datadog. Why?",
+      "options": [
+        { "id": "a", "text": "Earlier HTTP ingress middleware logged the raw request body before the gateway's PII scrubber ran" },
+        { "id": "b", "text": "OpenAI sent the SSNs directly to Datadog" },
+        { "id": "c", "text": "TLS decrypted the logs inside the browser" },
+        { "id": "d", "text": "Vector DBs push logs to Datadog automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "PII scrubbing must occur at the earliest ingress before HTTP access loggers or OTel spans capture payloads."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which stores must be purged to fulfill a GDPR Art. 17 Right-to-Erasure request within 30 days?",
+      "options": [
+        { "id": "a", "text": "Postgres/SQL chat history, Vector DB embeddings/chunks, Redis semantic cache, and S3 trace logs" },
+        { "id": "b", "text": "Only the Postgres users table" },
+        { "id": "c", "text": "Only browser localStorage" },
+        { "id": "d", "text": "Only the DNS cache" }
+      ],
+      "answer": ["a"],
+      "explanation": "Embeddings and semantic caches retain user data and must be included in automated cascading deletes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should dense embeddings in a vector DB be encrypted at rest and deleted on GDPR erasure even without raw text?",
+      "options": [
+        { "id": "a", "text": "Dense embeddings can be partially inverted back into sensitive source text (embedding inversion attacks)" },
+        { "id": "b", "text": "Embeddings contain plaintext passwords by default" },
+        { "id": "c", "text": "Vector DBs run SQL injection on unencrypted floats" },
+        { "id": "d", "text": "Encryption makes cosine similarity 10x faster" }
+      ],
+      "answer": ["a"],
+      "explanation": "Embedding inversion can reconstruct sensitive phrases, so vectors are personal data under GDPR."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you prevent cross-tenant semantic cache poisoning?",
+      "options": [
+        { "id": "a", "text": "Include tenant_id and user_acl_hash in every semantic cache key" },
+        { "id": "b", "text": "Use a global cache keyed only by prompt embedding" },
+        { "id": "c", "text": "Set cache TTL to 30 days" },
+        { "id": "d", "text": "Disable ACLs on the vector DB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scoping cache keys by tenant and ACL hash prevents User B from receiving User A's confidential cached answer."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the recommended TTL for an in-memory Redis Token Vault storing PII mappings?",
+      "options": [
+        { "id": "a", "text": "60-300 seconds (auto-expires right after the stream finishes)" },
+        { "id": "b", "text": "7 years" },
+        { "id": "c", "text": "30 days" },
+        { "id": "d", "text": "Infinite" }
+      ],
+      "answer": ["a"],
+      "explanation": "Short TTLs minimize the window during which reversible PII mappings exist in RAM."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What should compliance audit logs record (for 1-7 years) vs never record?",
+      "options": [
+        { "id": "a", "text": "Record who, when, model, and policy_applied; never record raw PII" },
+        { "id": "b", "text": "Record full unredacted prompts and SSNs" },
+        { "id": "c", "text": "Record nothing at all" },
+        { "id": "d", "text": "Record only HTTP 200 status" }
+      ],
+      "answer": ["a"],
+      "explanation": "Metadata-only audit trails satisfy compliance auditors without creating a secondary PII leak."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What alert thresholds are recommended for 'cross-region fallback count' and 'ACL filter bypasses'?",
+      "options": [
+        { "id": "a", "text": "> 0 (any single occurrence is a critical violation/P0)" },
+        { "id": "b", "text": "> 5%" },
+        { "id": "c", "text": "> 1,000/day" },
+        { "id": "d", "text": "Never alert" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both cross-region leaks and missing tenant ACL predicates are zero-tolerance compliance/security bugs."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Fine-tuning an LLM on raw customer PII makes GDPR Right-to-Erasure trivial because you can delete individual rows from model weights.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "You cannot reliably un-learn individual user PII from neural network weights without full retraining; keep PII in RAG/DBs."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the typical CPU latency of Hybrid Regex + NER PII redaction, and how fast is ONNX?",
+      "options": [
+        { "id": "a", "text": "10-30 ms on CPU, 3-8 ms with ONNX" },
+        { "id": "b", "text": "500-1,000 ms on CPU" },
+        { "id": "c", "text": "5 seconds" },
+        { "id": "d", "text": "0 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "10-30 ms CPU (or 3-8 ms ONNX) is negligible compared to a 400+ ms LLM TTFT."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What minimum PII detection recall should you alert on in your gateway eval set?",
+      "options": [
+        { "id": "a", "text": "< 98% on structured PII (SSN/CC) or < 95% on NER entities" },
+        { "id": "b", "text": "< 50%" },
+        { "id": "c", "text": "< 10%" },
+        { "id": "d", "text": "Never evaluate recall" }
+      ],
+      "answer": ["a"],
+      "explanation": "High recall prevents residual PII from leaking to external endpoints or telemetry."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the maximum legal deadline for completing a GDPR Right-to-Erasure request?",
+      "options": [
+        { "id": "a", "text": "30 days max (with internal SLOs often < 24 hours)" },
+        { "id": "b", "text": "5 years" },
+        { "id": "c", "text": "365 days" },
+        { "id": "d", "text": "No deadline" }
+      ],
+      "answer": ["a"],
+      "explanation": "Automating cascading deletes across SQL, Vector DB, Redis, and S3 keeps erasure well within the 30-day legal limit."
+    }
+  ]
+}

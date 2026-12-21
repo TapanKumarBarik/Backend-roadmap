@@ -1,0 +1,211 @@
+{
+  "title": "Containers & Docker: Images, Layers, Multi-Stage Builds vs VMs",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/19-cloud-and-platform/05-containers-docker/README.md",
+  "description": "Linux namespaces and cgroups, OverlayFS layers, multi-stage Dockerfiles, distroless vs alpine, exit code 137, and container security.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which two Linux kernel features make a container possible without a hypervisor?",
+      "options": [
+        { "id": "a", "text": "Namespaces (visibility isolation) and cgroups (resource limits)" },
+        { "id": "b", "text": "Hyper-V and KVM guest kernels" },
+        { "id": "c", "text": "NAT Gateways and Security Groups" },
+        { "id": "d", "text": "etcd and CoreDNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Containers share the host Linux kernel; namespaces isolate what processes can see and cgroups cap CPU, memory, and I/O."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "Each Linux container runs its own separate, isolated Linux kernel inside the host.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "VMs run separate guest kernels via a hypervisor; standard containers share the host Linux kernel."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the primary benefit of a multi-stage Dockerfile?",
+      "options": [
+        { "id": "a", "text": "Separating heavy build toolchains from a minimal runtime image, shrinking size by 80-95% and reducing CVEs" },
+        { "id": "b", "text": "Giving each container its own guest OS kernel" },
+        { "id": "c", "text": "Bypassing cgroup memory limits" },
+        { "id": "d", "text": "Allowing containers to run as root safely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compiling in an SDK stage and copying only the binary to distroless/slim drastically cuts pull time and attack surface."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How should Dockerfile instructions be ordered to maximize CI layer cache hits?",
+      "options": [
+        { "id": "a", "text": "Least-frequently changed (OS packages, lockfiles, dependency install) before most-frequently changed (COPY . .)" },
+        { "id": "b", "text": "COPY . . first, then install dependencies" },
+        { "id": "c", "text": "Randomize order on every build" },
+        { "id": "d", "text": "Combine everything into a single COPY . . layer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Any change invalidates that layer and all subsequent layers; putting source code copy last preserves dependency cache."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "If you COPY a .env secret file in one Dockerfile layer and delete it with RUN rm .env in the next layer, the secret is completely removed from the final image.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "OCI image layers are immutable; deleting a file in a later layer only adds a whiteout marker, leaving the secret readable in the lower layer."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does container exit code 137 (128 + 9) typically indicate in production?",
+      "options": [
+        { "id": "a", "text": "The process was terminated with SIGKILL, most commonly by the cgroup OOM killer or a shutdown timeout" },
+        { "id": "b", "text": "A clean graceful shutdown on SIGTERM" },
+        { "id": "c", "text": "A missing Dockerfile ENTRYPOINT" },
+        { "id": "d", "text": "An expired TLS certificate" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exit code 137 = 128 + 9 (SIGKILL), usually triggered when memory exceeds the cgroup limit."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why do many production teams prefer distroless over alpine base images?",
+      "options": [
+        { "id": "a", "text": "Distroless omits shells/package managers (fewer CVEs) and uses glibc rather than musl libc" },
+        { "id": "b", "text": "Distroless includes gcc, curl, and bash for easier debugging" },
+        { "id": "c", "text": "Alpine cannot run inside Kubernetes" },
+        { "id": "d", "text": "Distroless provides hardware VM isolation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Distroless reduces living-off-the-land tools and avoids musl libc DNS/C-extension quirks."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does OverlayFS handle 50 containers on one host sharing the same 100 MB base image?",
+      "options": [
+        { "id": "a", "text": "It mounts the read-only base layers (lowerdir) once and shares disk blocks and page cache, copying only modified files per container" },
+        { "id": "b", "text": "It duplicates 100 MB x 50 = 5 GB of base files on disk" },
+        { "id": "c", "text": "It prevents any container from writing temporary files" },
+        { "id": "d", "text": "It runs 50 separate hypervisors" }
+      ],
+      "answer": ["a"],
+      "explanation": "OverlayFS uses Copy-on-Write: read-only lowerdir layers are shared across all containers, while writes go to each container's upperdir."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should you use exec-form CMD [\"./app\"] instead of shell-form CMD ./app in a Dockerfile?",
+      "options": [
+        { "id": "a", "text": "Exec-form runs your app as PID 1 so it receives SIGTERM directly for graceful shutdown" },
+        { "id": "b", "text": "Shell-form runs the container as non-root automatically" },
+        { "id": "c", "text": "Exec-form disables cgroup memory limits" },
+        { "id": "d", "text": "Shell-form is required for multi-stage builds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shell-form wraps the command in /bin/sh -c, which often does not forward SIGTERM to child processes, causing 30s SIGKILL delays."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is mounting /var/run/docker.sock inside a production application container dangerous?",
+      "options": [
+        { "id": "a", "text": "It lets the container instruct the root Docker daemon to mount the host / filesystem and gain full host root" },
+        { "id": "b", "text": "It slows down OverlayFS DNS lookups" },
+        { "id": "c", "text": "It disables HTTP keep-alive" },
+        { "id": "d", "text": "It causes exit code 143 on startup" }
+      ],
+      "answer": ["a"],
+      "explanation": "Access to docker.sock is equivalent to passwordless root access on the host machine."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When running untrusted multi-tenant code (such as user-submitted code execution), why are standard Docker containers insufficient?",
+      "options": [
+        { "id": "a", "text": "Containers share the host Linux kernel, so a kernel exploit can compromise the host; use microVMs (Firecracker) or gVisor" },
+        { "id": "b", "text": "Containers cannot limit CPU with cgroups" },
+        { "id": "c", "text": "Containers have no network namespaces" },
+        { "id": "d", "text": "Docker images cannot run Python" }
+      ],
+      "answer": ["a"],
+      "explanation": "A shared kernel is a wider attack surface; Firecracker microVMs or gVisor provide stronger isolation."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why did older JVM or Node runtimes sometimes get OOMKilled inside containers with 512 MiB limits on a 64 GB host?",
+      "options": [
+        { "id": "a", "text": "Reading /proc/meminfo reported the host's 64 GB RAM instead of the 512 MiB cgroup limit, causing oversized heap allocation" },
+        { "id": "b", "text": "OverlayFS allocates 64 GB per container" },
+        { "id": "c", "text": "Namespaces hide CPU cores from the JVM" },
+        { "id": "d", "text": "Distroless doubles JVM heap usage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Runtimes must be cgroup-aware (reading /sys/fs/cgroup memory limits) rather than /proc/meminfo."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which Linux namespace isolates what processes a container can see (making the container entrypoint appear as PID 1)?",
+      "options": [
+        { "id": "a", "text": "pid namespace" },
+        { "id": "b", "text": "net namespace" },
+        { "id": "c", "text": "uts namespace" },
+        { "id": "d", "text": "cgroups" }
+      ],
+      "answer": ["a"],
+      "explanation": "The pid namespace gives the container its own process ID tree starting at PID 1."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Shrinking a container image from 1.1 GB to 18 MB improves Kubernetes autoscaling speed because new nodes pull and extract the image much faster.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Cold node scale-out requires pulling image layers over the network; smaller images cut startup time from ~45s to ~1-2s."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which Dockerfile instruction ensures the container process does not execute as uid 0 (root)?",
+      "options": [
+        { "id": "a", "text": "USER nonroot (or a numeric non-zero UID)" },
+        { "id": "b", "text": "EXPOSE 8080" },
+        { "id": "c", "text": "WORKDIR /app" },
+        { "id": "d", "text": "FROM scratch" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting USER nonroot drops root privileges inside the container."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What exit code corresponds to a process exiting due to SIGTERM (128 + 15)?",
+      "options": [
+        { "id": "a", "text": "143" },
+        { "id": "b", "text": "137" },
+        { "id": "c", "text": "0" },
+        { "id": "d", "text": "1" }
+      ],
+      "answer": ["a"],
+      "explanation": "128 + 15 (SIGTERM) = 143, whereas 128 + 9 (SIGKILL) = 137."
+    }
+  ]
+}

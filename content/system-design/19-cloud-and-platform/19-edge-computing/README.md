@@ -1,12 +1,28 @@
 # Edge Computing: CDN Edge Functions, Personalisation & Their Limits
 
-> **Prerequisites:** [Lesson 18: Data Governance & Lineage](../18-data-governance-lineage/README.md) · [Lesson 02: Regions, Availability Zones & Edge](../02-regions-availability-zones-edge/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and staff engineers designing low-latency global APIs, A/B testing, auth at the edge, or deciding what should run at a PoP vs an origin region.  
-> **Free PDF Notes:** [Download SD-V-019.pdf](https://backendroadmap.com/notes/system-design/SD-V-019.pdf)
+<!-- hero: hld -->
+**Track 19: Cloud & Platform · Lesson 19 of 23** · Prerequisites: [Lesson 18: Data Governance & Lineage](../18-data-governance-lineage/README.md), [Lesson 02: Regions, Availability Zones & Edge](../02-regions-availability-zones-edge/README.md)
 
-> [!NOTE]
-> **In one line:** Edge computing runs lightweight, stateless or edge-KV-backed code in **300+ Points of Presence (PoPs)** milliseconds from the user (using V8 isolates or WebAssembly rather than heavy containers). You gain **dramatically lower TTFB, origin offload, and zero-cold-start routing/personalisation**; you pay with **strict CPU/memory budgets, eventual consistency on edge state, and a "hairpin" latency trap** if every edge request still calls a distant origin database.
+> [!sixty]
+> 1. **Physics sets a hard latency floor.** Light in fiber travels at ~204 km/ms; a 10,850 km Tokyo-to-Virginia path has a ~138 ms physical RTT floor (~180 ms real-world), whereas a local Edge PoP responds in 5–25 ms.
+> 2. **V8 isolates and Wasm replace container cold starts.** Edge functions boot in < 5 ms by sharing one OS process across tenants, but enforce tight caps (~128 MB RAM, 10–50 ms active CPU).
+> 3. **Avoid the "hairpin" anti-pattern at all costs.** If an edge function makes 3 sequential calls back to an origin DB (`3 × 160 ms = 515 ms`), it is **2.67x slower** than running the API directly at the origin (193 ms).
+> 4. **Run local-data logic at the edge; keep ACID writes at the origin.** JWT verification, bot/WAF filtering, geo-routing, A/B bucketing, and HTML shell streaming belong at the edge; chatty joins and strongly consistent writes belong in regional origin clusters.
+> 5. **Guard the origin from 200-PoP thundering herds.** Pair Edge PoPs with an Origin Shield (request coalescing), `stale-while-revalidate`, and `Surrogate-Key` instant purges so expired hot keys never stampede your database.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-V-019.pdf](/notes/system-design/SD-V-019.pdf)
+
+## Roadmap
+
+After this lecture you will be able to:
+- Calculate physical fiber RTT floors and compare expected latency for origin-only, healthy edge, and hairpinning architectures.
+- Decide which workloads belong in Edge Isolates/Wasm (auth, bot filtering, A/B bucketing, shell streaming) vs regional origin compute (ACID writes, heavy CPU).
+- Mitigate edge failure modes including 200-PoP cache stampedes, stale security revocations, isolate OOMs, and origin TLS connection exhaustion.
+- Design compliant global edge routing using Origin Shielding, `Surrogate-Key` purges, and geo-fenced PoP pinning.
+
+> [!key]
+> Edge computing runs lightweight, stateless or edge-KV-backed code in **300+ Points of Presence (PoPs)** milliseconds from the user (using V8 isolates or WebAssembly rather than heavy containers). You gain **dramatically lower TTFB, origin offload, and zero-cold-start routing/personalisation**; you pay with **strict CPU/memory budgets, eventual consistency on edge state, and a "hairpin" latency trap** if every edge request still calls a distant origin database.
 
 > [!TIP]
 > **The Golden Rule:** Run **compute that needs local or replicated data** at the edge (JWT verification, geo-routing, A/B bucketing, HTML shell streaming, bot filtering). Keep **write-heavy, strongly consistent, or origin-DB-bound logic** in the regional origin—otherwise the edge just adds a hop before the same transatlantic round trip.
@@ -97,6 +113,9 @@ Suppose $L_{\text{edge}} = 10\text{ ms}$, $\text{RTT}_{\text{e}\to\text{o}} = 16
 
 The hairpin edge deployment is **2.67x slower** than just running the API at the origin!
 
+> [!model]
+> **Data Gravity Dictates Compute Placement:** Edge compute only wins when hit ratio $h$ is high or the response is computed from local/replicated state (JWTs, Edge KV, HTML shells). Every uncached sequential call back to a distant origin multiplies the transoceanic RTT penalty.
+
 ---
 
 ## 4. Metrics & Percentiles
@@ -127,6 +146,9 @@ Consider a global product launch with 100,000 req/s distributed across 200 PoPs,
 | **Stale Security State** | Revoked JWT / banned user cached at PoPs for 60 s | Attacker retains access for up to 60 s across 300 PoPs unless push-purged or checked via short-lived tokens |
 | **CPU Exhaustion via Regex / JSON** | Large payload parsed in 128 MB isolate | Single 20 MB JSON body triggers V8 OOM, crashing all in-flight requests sharing that isolate |
 | **Origin Connection Exhaustion** | Each PoP opens fresh TLS connections to origin | 200 PoPs × 100 workers = 20,000 concurrent TLS handshakes overwhelm origin ALB/DB |
+
+> [!pitfall]
+> **The 200-PoP Cache Stampede:** If a popular Edge KV/cache key expires simultaneously across 200 PoPs, 10,000+ concurrent edge workers can slam your origin database at once. Always place a regional **Origin Shield** with request collapsing and `stale-while-revalidate` between Edge PoPs and your origin.
 
 ---
 
@@ -606,25 +628,84 @@ Read replicas help reads, but writes still must travel to the single primary (or
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **A team moves their REST API to Cloudflare Workers / Edge Functions, and p95 latency actually gets *worse* (515 ms vs 193 ms). Why?**  
+> They fell into the **hairpinning anti-pattern**: the edge function makes $k$ sequential `fetch()` calls back to an origin database in `us-east-1` (`160 ms` RTT each way). Running the API directly at the origin avoids multiple cross-ocean round trips.
+
+> [!interview]
+> **What belongs at the Edge vs in a Regional Origin?**  
+> **Edge:** TLS/HTTP3 termination, JWT signature verification, bot/WAF filtering, geo-routing, A/B experiment bucketing, coarse-key caching, and static HTML shell streaming (ESI). **Origin:** ACID database writes, multi-table joins, heavy CPU work (`bcrypt`, video transcoding), and large payload buffering (>128 MB isolate RAM cap).
+
+> [!interview]
+> **Why don't read replicas in 10 global regions automatically solve edge write latency?**  
+> Read replicas only accelerate reads; writes must still route to the single primary (or pay cross-region consensus RTT in Spanner/CockroachDB). Moreover, async replication introduces read-your-own-writes anomalies unless you pass LSN/session tokens to route recent writers back to the primary.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Edge Computing Quiz](/practice/quizzes/cloud-edge-computing/).
+
+<details>
+<summary><strong>1. Why is ~138 ms the physical minimum RTT between Tokyo and Virginia (~10,850 km)?</strong></summary>
+
+Light in silica fiber travels at $c_{\text{fiber}} \approx 204\text{ km/ms}$; with routing stretch $\gamma \approx 1.3$, $\text{RTT}_{\min} = 2 \times 1.3 \times 10{,}850 / 204 \approx 138.3\text{ ms}$ (~170–185 ms with queuing/TLS).
+</details>
+
+<details>
+<summary><strong>2. What are the typical cold-start, RAM, and active CPU limits of a V8 Isolate edge function?</strong></summary>
+
+Cold start: **0–5 ms**; RAM cap: **~128 MB**; active CPU cap: **10–50 ms** (excluding I/O wait).
+</details>
+
+<details>
+<summary><strong>3. How does Origin Shielding protect your origin database from 200 Edge PoPs?</strong></summary>
+
+An Origin Shield acts as a single regional L2 cache tier between the 200+ edge PoPs and your origin, collapsing/coalescing concurrent cache misses into one origin fetch.
+</details>
+
+<details>
+<summary><strong>4. Why shouldn't you rely on a 60-second Edge KV TTL for user ban or JWT revocation checks?</strong></summary>
+
+Eventual consistency (1–60 s propagation lag) leaves a window where a revoked user can still access the service at other PoPs unless you push-purge or use short-lived tokens/origin checks for sensitive actions.
+</details>
+
+<details>
+<summary><strong>5. How do you handle GDPR EU data-residency requirements when using a global Anycast CDN?</strong></summary>
+
+Use geo-fenced regional edge tiers (e.g., EU-only PoP pinning) so regulated payloads are only processed and logged inside EU PoPs and forwarded to an EU origin.
+</details>
+
+<details>
+<summary><strong>6. What happens if an edge function buffers a 20 MB JSON request body in a 128 MB V8 isolate?</strong></summary>
+
+Parsing/buffering multi-MB payloads inside a shared 128 MB isolate risks V8 OOM crashes that can terminate all in-flight requests sharing that isolate; always stream bodies instead.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    EDGE COMPUTING — MASTER CHEAT SHEET                                                  |
-+---------------------------------------------------------------------------------------------------------+
-| 1. PHYSICS: Fiber ~204 km/ms -> 10,000 km = ~130-180 ms RTT floor. Edge PoP = 5-25 ms RTT.              |
-+---------------------------------------------------------------------------------------------------------+
-| 2. RUNTIME: V8 Isolates / Wasm -> <5 ms cold start, 128 MB RAM cap, 10-50 ms active CPU cap.            |
-+---------------------------------------------------------------------------------------------------------+
-| 3. HAIRPIN TRAP: k sequential edge->origin DB calls = k * 160 ms. Worse than origin-only!               |
-+---------------------------------------------------------------------------------------------------------+
-| 4. GOOD AT EDGE: TLS/HTTP3, JWT verify, bot/WAF, A/B bucketing, coarse-key caching, HTML streaming.     |
-+---------------------------------------------------------------------------------------------------------+
-| 5. BAD AT EDGE: ACID writes, chatty DB joins, heavy CPU (bcrypt/video), multi-MB body buffering.        |
-+---------------------------------------------------------------------------------------------------------+
-| 6. SCALE CONTROLS: Origin Shield (request coalescing), Surrogate-Key purge, stale-while-revalidate.     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Edge Computing — Master Cheat Sheet
+> ### 1. Physics & Runtime Limits
+> - **Fiber RTT floor:** $c_{\text{fiber}} \approx 204\text{ km/ms}$ $\implies$ 10,000 km = ~130–180 ms RTT; local Edge PoP = 5–25 ms.
+> - **V8 Isolates / Wasm:** `< 5 ms` cold start, `~128 MB` RAM cap, `10–50 ms` active CPU cap.
+>
+> ### 2. Hairpinning vs Good Edge Math
+> $$E[L] = L_{\text{edge}} + (1 - h)(k \cdot \text{RTT}_{\text{e}\to\text{o}} + L_{\text{origin}})$$
+> - $k \ge 2$ sequential origin calls per miss makes edge **slower** than origin-only.
+>
+> ### 3. Placement Matrix
+> - **Good at Edge:** TLS/HTTP3, JWT verify, bot/WAF, A/B bucketing, coarse-key cache, HTML shell streaming.
+> - **Bad at Edge:** ACID writes, chatty DB joins, heavy CPU (`bcrypt`/video), multi-MB body buffering.
+>
+> ### 4. Scale & Compliance Checklist
+> - [ ] Keep origin subrequests $\le 1$ per edge request (zero sequential hairpinning)
+> - [ ] Deploy Origin Shield (request coalescing), `stale-while-revalidate`, and `Surrogate-Key` purges
+> - [ ] Never store strongly consistent balances/inventory in Edge KV (1–60 s eventual consistency)
+> - [ ] Use EU-only PoP pinning / regional edge tiers for strict data-residency workloads
 
 ---
 
@@ -639,7 +720,7 @@ Read replicas help reads, but writes still must travel to the single primary (or
 
 ## Free PDF Notes
 
-[SD-V-019.pdf](https://backendroadmap.com/notes/system-design/SD-V-019.pdf)
+[SD-V-019.pdf](/notes/system-design/SD-V-019.pdf)
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "LLM Application Architecture: From Demo Chatbot to Production",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/01-llm-application-architecture/README.md",
+  "description": "Separating online serving from offline evals, AI gateways, semantic caching, Little's Law concurrency, SSE streaming, and guardrails.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What primarily separates a production LLM architecture from a demo chatbot wrapper?",
+      "options": [
+        { "id": "a", "text": "Wrapping the model in an AI gateway, prompt registry, retrieval pipeline, semantic cache, guardrails, and offline/online evals" },
+        { "id": "b", "text": "Using a longer system prompt inside the frontend React component" },
+        { "id": "c", "text": "Switching from REST to GraphQL for all LLM requests" },
+        { "id": "d", "text": "Disabling timeouts so long generations always complete" }
+      ],
+      "answer": ["a"],
+      "explanation": "Model quality is only ~20% of production reliability; the surrounding serving and evaluation infrastructure prevents outages, runaway costs, and silent regressions."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which two planes should be separated in a production LLM system?",
+      "options": [
+        { "id": "a", "text": "The online serving plane (gateway, cache, guardrails, streaming) and the offline data/eval plane (ingestion, embeddings, golden evals)" },
+        { "id": "b", "text": "The CSS rendering plane and the DNS resolution plane" },
+        { "id": "c", "text": "The GPU kernel plane and the BIOS firmware plane" },
+        { "id": "d", "text": "The billing invoice plane and the user login plane" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating latency-sensitive online serving from heavy offline indexing and evaluation prevents batch jobs from starving live user traffic."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why do production LLM apps stream responses over Server-Sent Events (SSE)?",
+      "options": [
+        { "id": "a", "text": "Users experience Time to First Token (~300-800 ms) instead of waiting 5-15 seconds for full completion" },
+        { "id": "b", "text": "SSE eliminates token pricing from LLM providers" },
+        { "id": "c", "text": "SSE guarantees deterministic JSON output without schema validation" },
+        { "id": "d", "text": "SSE bypasses AI gateway rate limits" }
+      ],
+      "answer": ["a"],
+      "explanation": "Streaming dramatically improves perceived latency by flushing tokens as they are decoded, even though total generation time stays similar."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "By Little's Law (L = lambda * W), how many concurrent worker slots do 40 RPS of 10-second LLM calls occupy?",
+      "options": [
+        { "id": "a", "text": "400 concurrent slots" },
+        { "id": "b", "text": "4 concurrent slots" },
+        { "id": "c", "text": "40 concurrent slots" },
+        { "id": "d", "text": "4,000 concurrent slots" }
+      ],
+      "answer": ["a"],
+      "explanation": "L = 40 req/s * 10 s = 400 concurrent in-flight slots, which quickly exhausts synchronous worker pools."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Running 10-second LLM API calls inside synchronous Gunicorn worker processes is safe at moderate traffic because HTTP connections are cheap.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Synchronous workers block for the entire 10-second duration; even modest RPS exhausts the worker pool and takes down unrelated endpoints."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Where should lightweight PII redaction and prompt-injection checks run relative to the semantic cache?",
+      "options": [
+        { "id": "a", "text": "Before the semantic cache lookup" },
+        { "id": "b", "text": "Only after the semantic cache misses" },
+        { "id": "c", "text": "Only in an offline nightly batch job" },
+        { "id": "d", "text": "Inside the browser after rendering the response" }
+      ],
+      "answer": ["a"],
+      "explanation": "Running PII and injection checks before the cache prevents caching raw PII or serving cached answers to prompt-injection probes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which metric best measures perceived responsiveness for a streaming chat endpoint?",
+      "options": [
+        { "id": "a", "text": "Time to First Token (TTFT)" },
+        { "id": "b", "text": "HTTP 200 status percentage" },
+        { "id": "c", "text": "Database connection pool size" },
+        { "id": "d", "text": "Container image pull time" }
+      ],
+      "answer": ["a"],
+      "explanation": "TTFT measures how quickly the user sees the first token appear; total generation time matters less when tokens stream smoothly."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How should timeouts be configured on a streaming LLM gateway?",
+      "options": [
+        { "id": "a", "text": "Separate a tight TTFT timeout (e.g., 2-3 s) from a longer total stream timeout (e.g., 30-60 s)" },
+        { "id": "b", "text": "Use a single 500 ms total request timeout for the entire completion" },
+        { "id": "c", "text": "Disable all timeouts to avoid cutting off long answers" },
+        { "id": "d", "text": "Only set a timeout on DNS resolution" }
+      ],
+      "answer": ["a"],
+      "explanation": "A stalled upstream model fails fast on the TTFT timeout, while healthy long generations are allowed to finish within the total stream timeout."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the cost equation C_req = (1 - h) * (N_in * c_in + N_out * c_out), what does 'h' represent?",
+      "options": [
+        { "id": "a", "text": "The cache hit rate (exact + semantic cache)" },
+        { "id": "b", "text": "The HTTP header overhead" },
+        { "id": "c", "text": "The hallucination rate" },
+        { "id": "d", "text": "The number of H100 GPUs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every cache hit avoids calling the upstream LLM, reducing effective per-request spend by factor (1 - h)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you apply output guardrails when streaming tokens over SSE?",
+      "options": [
+        { "id": "a", "text": "Buffer a sliding lookahead window (20-50 tokens) for fast deterministic checks and run heavy semantic checks asynchronously" },
+        { "id": "b", "text": "Wait until the entire response finishes, breaking streaming completely" },
+        { "id": "c", "text": "Skip output guardrails whenever SSE is enabled" },
+        { "id": "d", "text": "Ask the user's browser to run a local LLM classifier" }
+      ],
+      "answer": ["a"],
+      "explanation": "A sliding lookahead buffer catches PII/regex violations before flushing while preserving low-latency streaming; async checks can abort the stream if needed."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "An HTTP 200 response from an LLM API guarantees that the answer is factually grounded and matches your downstream JSON schema.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "LLM failures are often semantic: hallucinations, broken JSON, or silent model regressions still return HTTP 200."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What combination of controls stops a single tenant or runaway agent loop from draining your LLM budget?",
+      "options": [
+        { "id": "a", "text": "Per-tenant Redis token/dollar quotas, hard max_tokens per call, and orchestrator max_steps limits" },
+        { "id": "b", "text": "Raising temperature to 1.5 and removing retry limits" },
+        { "id": "c", "text": "Storing API keys in client-side localStorage" },
+        { "id": "d", "text": "Disabling semantic caching" }
+      ],
+      "answer": ["a"],
+      "explanation": "Gateway quotas cap tenant spend, max_tokens bounds single-call output cost, and max_steps halts infinite agent loops."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If Provider A has 99.0% availability and Provider B has 99.0% availability, what is the theoretical availability with automatic multi-provider fallback: 1 - (1 - a1)(1 - a2)?",
+      "options": [
+        { "id": "a", "text": "99.99%" },
+        { "id": "b", "text": "99.00%" },
+        { "id": "c", "text": "98.01%" },
+        { "id": "d", "text": "99.50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "1 - (0.01 * 0.01) = 0.9999 (99.99%), assuming independent failure modes across providers."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why do blind client retries on upstream HTTP 429 responses cause SEV-1 outages?",
+      "options": [
+        { "id": "a", "text": "Retries multiply request volume against an already rate-limited provider, creating a self-inflicted retry storm" },
+        { "id": "b", "text": "HTTP 429 responses permanently delete the prompt registry" },
+        { "id": "c", "text": "Retries automatically switch the model to temperature = 0" },
+        { "id": "d", "text": "429 responses corrupt the TLS certificate" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use circuit breakers, respect Retry-After headers, apply jittered backoff, and fail over to a secondary provider or degraded mode."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do you guarantee an LLM response can be parsed reliably by downstream microservices?",
+      "options": [
+        { "id": "a", "text": "Use provider Structured Outputs (JSON Schema), validate with Pydantic/Zod, and allow a bounded 1-retry repair loop" },
+        { "id": "b", "text": "Ask the model politely in ALL CAPS to return valid JSON" },
+        { "id": "c", "text": "Use regex to extract arbitrary text without validation" },
+        { "id": "d", "text": "Retry infinitely until JSON.parse succeeds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Constrained decoding plus strict schema validation and a bounded repair retry handles edge cases without infinite loops."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which cost optimization routes simple classification or FAQ queries to a small model while reserving frontier models for complex reasoning?",
+      "options": [
+        { "id": "a", "text": "Tiered model routing" },
+        { "id": "b", "text": "Sync Gunicorn pooling" },
+        { "id": "c", "text": "Unbounded retry loops" },
+        { "id": "d", "text": "Disabling prefix caching" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tiered routing paired with semantic caching routinely cuts production LLM spend by 60% or more."
+    }
+  ]
+}

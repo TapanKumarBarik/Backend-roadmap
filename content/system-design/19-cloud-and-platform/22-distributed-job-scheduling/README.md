@@ -1,12 +1,28 @@
 # Distributed Job Scheduling: Leader Election, Delayed Jobs & Idempotency
 
-> **Prerequisites:** [Lesson 21: Workflow Orchestration Engines: Durable Execution with Temporal](../21-workflow-orchestration-engines/README.md) · [Lesson 09: Distributed Consensus & Leader Election](../../09-distributed-systems/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers designing cron-at-scale, delayed notifications/retries, billing runs, or replacing single-node cron daemons with fault-tolerant distributed schedulers.  
-> **Free PDF Notes:** [Download SD-V-022.pdf](https://backendroadmap.com/notes/system-design/SD-V-022.pdf)
+<!-- hero: hld -->
+**Track 19: Cloud & Platform · Lesson 22 of 23** · Prerequisites: [Lesson 21: Workflow Orchestration Engines: Durable Execution with Temporal](../21-workflow-orchestration-engines/README.md), [Lesson 09: Distributed Consensus & Leader Election](../../09-distributed-systems/README.md)
 
-> [!NOTE]
-> **In one line:** A **Distributed Job Scheduler** executes millions of recurring (`cron`) or one-off delayed jobs reliably across a fleet of nodes without missing runs on crash or double-firing during network partitions. You gain **high availability, horizontal worker scaling, and precise delayed execution**; you pay with **split-brain/duplicate-trigger hazards (solved via fencing tokens + idempotency) and hot-partition contention on time-ordered queues**.
+> [!sixty]
+> 1. **Never rely on leader election alone for exactly-once execution.** A stop-the-world GC pause or network partition can leave two nodes believing they are leader during the lease overlap window—pair **monotonic fencing tokens** with **idempotent handlers** keyed by `(job_id, scheduled_fire_time)`.
+> 2. **Separate cron control planes from high-volume delay queues.** Leader-elected cron handles low-volume calendar schedules, while millions of ad-hoc delayed timers (`now + 15m`) require sharded delay queues (Postgres `SKIP LOCKED`, Redis `ZSET`s, or hierarchical timing wheels).
+> 3. **Hash-shard by `job_id % P`, never by `run_at` timestamp.** Partitioning by `date_trunc('hour', run_at)` sends 100% of `:00` jobs to one hot shard while all other shards sit idle.
+> 4. **Use `FOR UPDATE SKIP LOCKED` and visibility timeouts.** `SKIP LOCKED` lets 32+ workers claim batches without blocking on row locks, while a `lease_until` visibility timeout re-queues jobs if a worker OOM-kills mid-flight.
+> 5. **Defend against `:00` thundering herds and retry storms.** Add deterministic jitter to top-of-hour crons, enforce exponential backoff + full jitter on failures, and use UTC internal clocks everywhere to avoid DST double/skipped runs.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-V-022.pdf](/notes/system-design/SD-V-022.pdf)
+
+## Roadmap
+
+After this lecture you will be able to:
+- Explain why lease-based leader election fails under GC pauses and how monotonic fencing tokens + idempotency prevent double execution.
+- Size and shard a high-throughput delayed job queue (Little's Law RAM estimation, `job_id % P` sharding, and `FOR UPDATE SKIP LOCKED` polling).
+- Recover from crashed zombie workers using `lease_until` visibility timeouts and worker heartbeats.
+- Prevent hot-shard `:00` spikes, retry storms, and Daylight Saving Time anomalies in distributed cron systems.
+
+> [!key]
+> A **Distributed Job Scheduler** executes millions of recurring (`cron`) or one-off delayed jobs reliably across a fleet of nodes without missing runs on crash or double-firing during network partitions. You gain **high availability, horizontal worker scaling, and precise delayed execution**; you pay with **split-brain/duplicate-trigger hazards (solved via fencing tokens + idempotency) and hot-partition contention on time-ordered queues**.
 
 > [!TIP]
 > **The Golden Rule:** **Never rely on leader election alone for exactly-once job execution.** A paused GC/network partition can leave two nodes believing they are leader; always pair **lease-based locking + monotonic fencing tokens** with **idempotent job handlers** keyed by `(job_id, scheduled_fire_time)`.
@@ -87,6 +103,9 @@ $$\text{RAM} = 36{,}000{,}000 \times 120\text{ B} \approx 4.32\text{ GB}$$
 
 Sharding across $P = 16$ independent Redis/DB partitions yields **2.25M jobs (~270 MB) and 1,250 inserts/sec per shard**—comfortably within single-core limits.
 
+> [!model]
+> **Lease + Fencing + Idempotency:** Leases provide **liveness** (failover when a leader dies), fencing tokens (`token_B > token_A`) provide **storage-level exclusion** against zombie leaders, and idempotency keys `(job_id, scheduled_fire_time)` guarantee **safe execution** even if a worker crashes after completing side effects.
+
 ---
 
 ## 4. Metrics & Percentiles
@@ -117,6 +136,9 @@ A SaaS app runs 5,000 delayed webhook deliveries/sec using 8 time-bucketed Postg
 | **Hot Time-Bucket Partition** | Partitioning by `date_trunc('hour', run_at)` puts all 09:00 jobs on 1 shard | 1 shard hits 100% CPU while 15 other shards sit idle |
 | **Zombie Worker / Lost Heartbeat** | Worker claims job, sets `state='RUNNING'`, then OOM-kills | Job stays `RUNNING` forever unless a `lease_until` / visibility timeout re-queues it |
 | **Retry Storm on Downstream Outage** | 100k jobs fail at 09:00 and all retry at 09:01 in lockstep | Permanent self-inflicted DDoS unless exponential backoff + full jitter is applied |
+
+> [!pitfall]
+> **The Hot Time-Bucket Shard:** Partitioning a delay queue by `date_trunc('hour', run_at)` routes every `09:00` job onto a single database/Redis shard while 15 other shards sit idle. Always shard by `hash(job_id) % P` and keep a local `run_at` index inside each shard.
 
 ---
 
@@ -578,25 +600,84 @@ Enforce a per-job **Concurrency Policy**: `Forbid` (skip or queue the new run un
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Two scheduler nodes both think they are leader after a 15-second JVM GC pause exceeds a 10-second etcd lease. How do you prevent double-billing?**  
+> Lease TTLs alone cannot prevent split-brain during GC pauses. Require the lock/lease service to issue a **monotonically increasing fencing token** on every lease acquisition (`token_B > token_A`), pass that token to the downstream DB (`WHERE last_token < incoming_token`), and enforce an **idempotency key** `(job_id, scheduled_fire_time)` in the billing handler.
+
+> [!interview]
+> **How do you scale a delayed job queue to 20,000 jobs/second with a 30-minute average delay?**  
+> By Little's Law, $N_{\text{pending}} = 20{,}000 \times 1{,}800 = 36\text{M}$ active jobs (~4.32 GB in Redis `ZSET`s). Shard across $P = 16$ independent partitions keyed by `hash(job_id) % P` (never by `run_at`), use atomic Lua `ZRANGEBYSCORE + ZREM` or Postgres `FOR UPDATE SKIP LOCKED` with `lease_until` visibility timeouts, and route claimed jobs to stateless worker pools.
+
+> [!interview]
+> **A recurring cron job from 02:00 is still running at 02:05 when the next trigger fires. How do you handle overlapping runs?**  
+> Enforce an explicit per-job **Concurrency Policy** in the job registry: `Forbid` (skip or queue until the active `run_id` finishes—safest for billing/ETL), `Replace` (cancel the hung run and start the new one), or `Allow` (run concurrently if stateless).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed Job Scheduling Quiz](/practice/quizzes/cloud-distributed-job-scheduling/).
+
+<details>
+<summary><strong>1. Why does a Redis/etcd lease TTL alone fail to guarantee at-most-once cron triggering?</strong></summary>
+
+If Node A experiences a stop-the-world GC pause or network partition longer than $T_{\text{lease}}$, Node B acquires the lease while Node A wakes up still believing it is leader—creating a split-brain overlap window.
+</details>
+
+<details>
+<summary><strong>2. What does `FOR UPDATE SKIP LOCKED` do in a PostgreSQL-backed job queue?</strong></summary>
+
+It lets multiple polling workers skip rows currently locked by other workers and immediately claim the next available `PENDING` rows, preventing lock contention and duplicate claims.
+</details>
+
+<details>
+<summary><strong>3. Why should a delay queue NEVER be sharded by `date_trunc('hour', run_at)`?</strong></summary>
+
+All jobs scheduled for the same hour (especially `:00` crons) land on a single hot shard while other shards sit idle. Shard by `hash(job_id) % P` instead.
+</details>
+
+<details>
+<summary><strong>4. If a worker claims a job, sets `state = 'RUNNING'`, and OOM-kills, how does the scheduler recover it?</strong></summary>
+
+Via a `lease_until` **visibility timeout** (strictly greater than $p_{99}$ job duration, or extended by worker heartbeats); once `lease_until < NOW()`, a sweeper resets the job to `PENDING`.
+</details>
+
+<details>
+<summary><strong>5. Using Little's Law, how many pending jobs exist at $\lambda = 20{,}000\text{ jobs/s}$ with average delay $D = 1{,}800\text{ s}$?</strong></summary>
+
+$N_{\text{pending}} = 20{,}000 \times 1{,}800 = 36{,}000{,}000$ jobs (~4.32 GB in Redis `ZSET`s at ~120 B/entry).
+</details>
+
+<details>
+<summary><strong>6. How do you prevent Daylight Saving Time (DST) transitions from skipping or double-running `02:30` daily crons?</strong></summary>
+
+Run all internal scheduler clocks and `run_at` timestamps in **UTC** (never local wall-clock time) and use server/DB `NOW()` rather than worker wall clocks.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    DISTRIBUTED JOB SCHEDULING — MASTER CHEAT SHEET                                      |
-+---------------------------------------------------------------------------------------------------------+
-| 1. TWO PATTERNS: Leader-elected cron (control plane) vs Sharded delay queue (millions of timers).       |
-+---------------------------------------------------------------------------------------------------------+
-| 2. SPLIT-BRAIN DEFENSE: Lease TTL alone fails on GC pauses -> use Monotonic Fencing Tokens + Idempotency|
-+---------------------------------------------------------------------------------------------------------+
-| 3. ATOMIC CLAIMING: Postgres `FOR UPDATE SKIP LOCKED` or Redis Lua `ZRANGEBYSCORE + ZREM`.              |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SHARDING: Hash by `job_id % P`, NEVER by `run_at` timestamp (avoids :00 hot-shard meltdowns).        |
-+---------------------------------------------------------------------------------------------------------+
-| 5. CRASH RECOVERY: `lease_until` visibility timeout + worker heartbeats reclaim dead-worker jobs.       |
-+---------------------------------------------------------------------------------------------------------+
-| 6. SCALE HYGIENE: UTC internal clocks, deterministic jitter on :00 crons, exponential backoff + DLQ.    |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Distributed Job Scheduling — Master Cheat Sheet
+> ### 1. Two Patterns
+> - **Leader-Elected Cron:** Low-volume calendar control plane (`TTL / 3` lease renewal).
+> - **Sharded Delay Queue:** Millions of ad-hoc timers (`hash(job_id) % P`, `SKIP LOCKED` or Redis `ZSET` / Timing Wheel).
+>
+> ### 2. Split-Brain & Sizing Math
+> - **Overlap window:** $\max(0, T_{\text{pause}} + T_{\text{drift}} - T_{\text{lease}})$ $\implies$ require **Fencing Tokens + Idempotency Key `(job_id, scheduled_fire_time)`**.
+> - **Little's Law:** $N_{\text{pending}} = \lambda \cdot D$ (20k/s × 30 min = 36M jobs $\approx$ 4.32 GB RAM).
+>
+> ### 3. Atomic Claim & Recovery
+> - **Postgres:** `WHERE state='PENDING' AND run_at <= NOW() ORDER BY run_at LIMIT 100 FOR UPDATE SKIP LOCKED`.
+> - **Crash recovery:** `lease_until` visibility timeout (`> p99` duration) + heartbeats reclaim zombie jobs.
+>
+> ### 4. Scale Hygiene Checklist
+> - [ ] Shard by `job_id % P`, NEVER by `run_at` timestamp
+> - [ ] Use UTC clocks and DB `NOW()` everywhere; add deterministic jitter to `:00` crons
+> - [ ] Enforce per-job Concurrency Policy (`Forbid` / `Replace` / `Allow`)
+> - [ ] Apply exponential backoff + full jitter + Dead-Letter Queue (DLQ) on failures
 
 ---
 
@@ -611,7 +692,7 @@ Enforce a per-job **Concurrency Policy**: `Forbid` (skip or queue the new run un
 
 ## Free PDF Notes
 
-[SD-V-022.pdf](https://backendroadmap.com/notes/system-design/SD-V-022.pdf)
+[SD-V-022.pdf](/notes/system-design/SD-V-022.pdf)
 
 ---
 

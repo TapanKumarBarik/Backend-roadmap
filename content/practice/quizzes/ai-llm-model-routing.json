@@ -1,0 +1,215 @@
+{
+  "title": "LLM Model Routing: Routers, Cascades & Fallbacks to Cut Cost 50%",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/22-llm-model-routing/README.md",
+  "description": "Predictive routers vs model cascades vs fallbacks, cascade break-even math, p99 tail latency traps, deterministic verifiers, and shadow traffic calibration.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does a predictive router differ from a model cascade?",
+      "options": [
+        { "id": "a", "text": "A predictive router picks one model upfront before inference; a cascade calls a cheap model first and escalates to a frontier model if a verifier fails" },
+        { "id": "b", "text": "A predictive router always calls two models sequentially" },
+        { "id": "c", "text": "A cascade only triggers on HTTP 429 errors" },
+        { "id": "d", "text": "They are identical names for round-robin load balancing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Predictive routing makes a single <10 ms upfront decision; cascading runs the small model first and pays 2x latency on escalations."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why can't you stream tokens directly to the user in a model cascade?",
+      "options": [
+        { "id": "a", "text": "Once small-model tokens are flushed over SSE, you cannot un-stream them if the verifier rejects the answer and escalates" },
+        { "id": "b", "text": "Frontier models do not support SSE streaming" },
+        { "id": "c", "text": "HTTP/2 forbids cascading" },
+        { "id": "d", "text": "Small models cannot emit UTF-8 tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cascades must buffer the small model's output before verification, hurting TTFT—making predictive routers better for streaming chat."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the cost break-even condition for a 2-tier cascade (small cost C_S, frontier cost C_L, escalation rate alpha)?",
+      "options": [
+        { "id": "a", "text": "alpha < 1 - C_S / C_L" },
+        { "id": "b", "text": "alpha > 1 + C_S / C_L" },
+        { "id": "c", "text": "alpha = C_S * C_L" },
+        { "id": "d", "text": "alpha must be 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Expected cost C_S + alpha * C_L < C_L simplifies directly to alpha < 1 - C_S / C_L."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A cascade has alpha = 0.20 and cuts average cost by 75%, yet your p99 latency SLO fails. Why?",
+      "options": [
+        { "id": "a", "text": "All requests from p80 to p99 are escalated and pay T_S + T_L sequentially, making p99 slower than always calling the frontier model" },
+        { "id": "b", "text": "The predictive router took 50 ms" },
+        { "id": "c", "text": "The small model is slower than the frontier model" },
+        { "id": "d", "text": "Circuit breakers halved the TCP window" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because 20% of requests pay both T_S and T_L, p95 and p99 tail latency are dominated by the sum T_S + T_L."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "You need to cut cost by 50% on a real-time streaming chat app with a 600 ms TTFT SLO. Which architecture should you pick?",
+      "options": [
+        { "id": "a", "text": "A predictive router (Tier-1 heuristics + <10 ms quantized classifier) so streaming starts immediately" },
+        { "id": "b", "text": "A 3-stage buffered cascade" },
+        { "id": "c", "text": "Running both small and frontier models on every request and picking the shorter one" },
+        { "id": "d", "text": "Batch API with 24h turnaround" }
+      ],
+      "answer": ["a"],
+      "explanation": "A predictive router adds <10 ms overhead and streams tokens immediately from the chosen model."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does raw token `logprob` from a small model fail as a cascade verifier?",
+      "options": [
+        { "id": "a", "text": "RLHF-tuned small models are poorly calibrated and assign high probability to fluent hallucinations, while valid synonyms have high entropy" },
+        { "id": "b", "text": "Logprobs are only available for output tokens > 10,000" },
+        { "id": "c", "text": "Logprobs require a separate GPU cluster" },
+        { "id": "d", "text": "Logprobs are always 0.0 for JSON" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deterministic structural verifiers (JSON Schema, SQL AST/EXPLAIN, unit tests) are far more reliable than raw small-model logprobs."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In an automated SQL-generation cascade, what is the best zero-LLM verifier before escalating to the frontier model?",
+      "options": [
+        { "id": "a", "text": "Parse the SQL AST and run `EXPLAIN` (or dry-run against the schema catalog)" },
+        { "id": "b", "text": "Ask the small model 'Are you sure from 1 to 10?'" },
+        { "id": "c", "text": "Check if the SQL string is longer than 50 characters" },
+        { "id": "d", "text": "Run `DROP TABLE` to test permissions" }
+      ],
+      "answer": ["a"],
+      "explanation": "AST parsing and `EXPLAIN` deterministically catch syntax and schema errors in milliseconds with zero LLM cost."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What signals can a Tier-1 heuristic router evaluate in <0.5 ms before running an ML classifier?",
+      "options": [
+        { "id": "a", "text": "Input token count, presence of `tools`, `response_format: json_schema`, tenant SLA tier, and complexity regexes" },
+        { "id": "b", "text": "Running a 70B LLM-as-a-judge" },
+        { "id": "c", "text": "Executing a full RAG vector search" },
+        { "id": "d", "text": "Waiting for user thumbs-down feedback" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deterministic metadata and token-length checks route obvious cases in sub-millisecond time at zero compute cost."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you detect silent quality rot when 75% of traffic is routed to a small model?",
+      "options": [
+        { "id": "a", "text": "Mirror 1–2% shadow traffic asynchronously to the frontier model and score pairs with an LLM-as-a-judge" },
+        { "id": "b", "text": "Rely solely on user thumbs-down clicks" },
+        { "id": "c", "text": "Monitor HTTP 200 status codes" },
+        { "id": "d", "text": "Assume small models never hallucinate" }
+      ],
+      "answer": ["a"],
+      "explanation": "Users rarely report plausible-sounding wrong answers; 1–2% shadow evaluation surfaces high-regret prompt clusters."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does routing traffic across 5 different models hurt prompt-prefix KV caching?",
+      "options": [
+        { "id": "a", "text": "It fragments your prefix cache 5 ways, lowering hit rates on shared system prompts; keep routed tiers to ~2 (`small` and `frontier`)" },
+        { "id": "b", "text": "Providers ban prefix caching if you use more than 1 model" },
+        { "id": "c", "text": "Redis cannot store keys for 5 models" },
+        { "id": "d", "text": "Small models do not have attention layers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Concentrating traffic into 2 main tiers keeps each tier's prompt prefix cache warm."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When primary provider OpenAI returns `429` spikes, how should a fallback chain avoid wasting a retry round-trip on every request?",
+      "options": [
+        { "id": "a", "text": "Use a sliding-window circuit breaker (e.g., trip for 30s when 429s > 5%) to route directly to the secondary provider" },
+        { "id": "b", "text": "Retry OpenAI 5 times synchronously without jitter before trying Provider B" },
+        { "id": "c", "text": "Return HTTP 404 to all users" },
+        { "id": "d", "text": "Disable timeouts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Circuit breakers short-circuit failing providers during cooldowns so traffic fails over immediately without extra latency."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "With C_S = $0.001, C_L = $0.020, and a predictive router sending p = 0.65 of queries to the small model, what is the cost per 1,000 requests?",
+      "options": [
+        { "id": "a", "text": "$7.65 (61.75% savings vs $20.00)" },
+        { "id": "b", "text": "$20.00" },
+        { "id": "c", "text": "$1.00" },
+        { "id": "d", "text": "$13.65" }
+      ],
+      "answer": ["a"],
+      "explanation": "0.65 * $0.001 + 0.35 * $0.020 = $0.00065 + $0.00700 = $0.00765 per request ($7.65 per 1,000)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How can you train a learned router (like RouteLLM) without hand-labeling 100,000 internal prompts?",
+      "options": [
+        { "id": "a", "text": "Combine public arena preference datasets with your own shadow-mode logs scored by an LLM-as-a-judge" },
+        { "id": "b", "text": "Train on random Gaussian noise" },
+        { "id": "c", "text": "Use only HTTP status codes as labels" },
+        { "id": "d", "text": "Route based on prompt character length modulo 2" }
+      ],
+      "answer": ["a"],
+      "explanation": "Preference datasets + shadow-mode judge scores train a win-rate classifier that traces the quality-cost Pareto curve."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In a model routing system, 'fallback' and 'cost routing' serve the exact same purpose.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Cost routing optimizes unit economics on healthy traffic; fallbacks protect availability/SLAs during 429s, 5xx errors, or timeouts."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does an alert on `Cascade Escalation Rate (alpha) > 0.50` indicate?",
+      "options": [
+        { "id": "a", "text": "Over half of requests are paying double latency (T_S + T_L) for diminishing cost savings—recalibrate or switch to a predictive router" },
+        { "id": "b", "text": "100% of queries are answered by the small model" },
+        { "id": "c", "text": "Prefix cache hit rate is 99%" },
+        { "id": "d", "text": "No frontier model calls are occurring" }
+      ],
+      "answer": ["a"],
+      "explanation": "High escalation rates erode both savings and tail latency, signaling that the small model is mismatched to the traffic."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which metric best catches a router that sends too many hard queries to a cheap model, causing users to re-prompt repeatedly?",
+      "options": [
+        { "id": "a", "text": "Cost per Successful Task (and multi-turn retry/re-prompt rate)" },
+        { "id": "b", "text": "Raw small-model route share (p) alone" },
+        { "id": "c", "text": "DNS lookup latency" },
+        { "id": "d", "text": "Total HTTP 200 count" }
+      ],
+      "answer": ["a"],
+      "explanation": "If cheap-model errors force users to retry or escalate, Cost per Successful Task rises even when per-call cost looks low."
+    }
+  ]
+}

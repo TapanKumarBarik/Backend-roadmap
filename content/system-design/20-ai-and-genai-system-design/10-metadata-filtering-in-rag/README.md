@@ -1,15 +1,34 @@
 # Metadata Filtering in RAG: ACLs, Pre- vs Post-Filtering & Partitioning
 
-> **Prerequisites:** [Lesson 09: Vector Databases](../09-vector-databases/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and security engineers building multi-tenant enterprise RAG, and candidates asked "how do you enforce document-level permissions (ACLs) and metadata filters in vector search without breaking recall or leaking data?"  
-> **Free PDF Notes:** [Download SD-S-010.pdf](https://backendroadmap.com/notes/system-design/SD-S-010.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 10 of 39** · Prerequisites: [Lesson 09: Vector Databases](../09-vector-databases/README.md)
 
-> [!NOTE]
-> **In one line:** Metadata filtering restricts vector search by tenant, date, or **Access Control Lists (ACLs)** so users only retrieve authorized, relevant chunks. Naive **post-filtering** fails catastrophically on selective filters (returning 0 results), while **inline filtered-HNSW**, **inverted bitmap pre-filtering**, and **physical tenant partitioning** preserve both security and Recall@k.
+> [!sixty]
+> 1. **Never enforce permissions in the LLM prompt—enforce them in the retrieval query.** Relying on `"only answer if authorized"` leaks private data via timing, context inclusion, and prompt injection.
+> 2. **Post-filtering collapses Recall@k on selective filters.** By $P(0\text{ hits}) = (1 - s)^k$, a $0.2\%$ selective filter with $k=20$ returns zero results $96.1\%$ of the time.
+> 3. **Use exact SIMD scan for tiny filters and single-stage Filtered HNSW for larger ones.** Under ~20k matching rows, pre-filter via bitmap and scan exact vectors (100% recall); above that, use single-stage Filtered HNSW / `pgvector 0.8+ iterative_scan` so non-matching nodes act as graph bridges.
+> 4. **Stamp group IDs (`group:finance`) on chunks, not flattened user IDs.** Resolving `user -> groups` at query time enables instant offboarding without re-embedding or rewriting millions of chunks.
+> 5. **Combine coarse vector DB filters with oversampled ReBAC checks when using Zanzibar/SpiceDB.** Filter by `tenant_id` in the vector DB, oversample $3\times\text{–}5\times$, and call bulk authorization before passing top-$k$ to the LLM.
 
 > [!TIP]
-> **The Golden Rule:** **Never rely on the LLM prompt ("only answer if the user has access") for security.** Enforce `tenant_id` and `acl_principals` inside the **retrieval query** itself, and use **partitioning / namespaces** for hard multi-tenant isolation.
+> **Free PDF Notes:** [Download SD-S-010.pdf](/notes/system-design/SD-S-010.pdf)
+
+## Roadmap
+
+In enterprise RAG, a single missed `tenant_id` or ACL filter is a SEV-0 data breach, while naive filtering collapses search recall on selective queries.
+
+After this lecture you will be able to:
+- Quantify why post-filtering fails on selective metadata predicates using $P(0\text{ hits}) = (1 - s)^k$.
+- Choose between bitmap pre-filtering + exact scan, single-stage Filtered HNSW (ACORN / `pgvector iterative_scan`), and physical tenant partitioning.
+- Model early-binding group ACLs vs late-binding ReBAC (Zanzibar/SpiceDB) for instant offboarding without re-embedding.
+- Handle org-wide / public documents cleanly using `is_public` flags instead of 50,000-element ACL arrays.
+- Verify tenant isolation continuously in production using synthetic cross-tenant canary probes.
+
+> [!key]
+> Metadata filtering restricts vector search by tenant, date, or **Access Control Lists (ACLs)** so users only retrieve authorized, relevant chunks. Naive **post-filtering** fails catastrophically on selective filters (returning 0 results), while **inline filtered-HNSW**, **inverted bitmap pre-filtering**, and **physical tenant partitioning** preserve both security and Recall@k.
+
+> [!model]
+> **Mental Model — Doors Before Hallways, Not After:** Post-filtering lets a search agent grab the 20 closest books in the entire library and then confiscates any book the user isn't cleared to read—often leaving an empty desk. Filtered-HNSW and bitmap pre-filtering lock restricted rooms *before* selecting the top-20 books.
 
 ---
 
@@ -568,28 +587,89 @@ Never put 50,000 `user_id`s in `acl_principals`. Use a boolean `is_public = true
 Maintain synthetic canary documents for Tenant A and Tenant B (and `group:restricted`) in production. Run a continuous black-box probe every minute querying as Tenant A for Tenant B's unique canary phrase; any hit triggers an immediate SEV-0 page and circuit-breaks the RAG endpoint.
 </details>
 
+> [!pitfall]
+> **Common Pitfall — Pre-0.8 `pgvector` Post-Filtering & Massive User Arrays:** On `pgvector < 0.8`, `WHERE tenant_id = X ORDER BY embedding <=> $1 LIMIT 10` post-filters the global top-`ef_search` (40) rows and can return 0 rows; upgrade to `0.8+` with `hnsw.iterative_scan`. Also never stuff 50,000 `user_id`s into `acl_principals`—use `is_public = true` or group IDs.
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does post-filtering break recall on selective filters, and why does naive pre-filtering break HNSW?**  
+> Post-filtering finds global top-$k$ and discards non-matching rows, returning 0 hits with probability $(1 - s)^k$. Conversely, naive pre-filtering that forbids traversing non-matching nodes fragments the HNSW graph into disconnected islands at low selectivity (e.g., 0.5%). Single-stage Filtered HNSW (ACORN / `pgvector iterative_scan`) traverses non-matching nodes as bridges while only returning matching hits.
+
+> [!interview]
+> **When a user is removed from `group:finance`, how fast is their RAG access revoked?**  
+> Within seconds—with zero vector DB re-embedding—provided chunks store group IDs (`group:finance`) rather than flattened `user_id` lists, and the RAG gateway resolves the user's current groups from the IdP/Redis at query time.
+
+> [!interview]
+> **How do you combine fine-grained Zanzibar/SpiceDB ReBAC permissions with vector search without post-filter starvation?**  
+> Store coarse filters (`tenant_id`, `workspace_id`, `visibility`) in the vector DB, oversample candidates $3\times\text{–}5\times$ (e.g., fetch top-50), and call SpiceDB `CheckBulkPermissions` on those 50 `doc_id`s before passing top-10 to the LLM.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Metadata Filtering in RAG Quiz](/practice/quizzes/ai-metadata-filtering-in-rag/).
+
+<details>
+<summary><strong>1. Why is enforcing document permissions in the LLM system prompt insecure?</strong></summary>
+
+The restricted text is already in the prompt context, making it vulnerable to prompt injection, partial leakage, and timing side-channels.
+</details>
+
+<details>
+<summary><strong>2. With filter selectivity $s = 0.2\%$ and global $k = 20$, what is the probability of post-filtering returning zero results?</strong></summary>
+
+$P(0\text{ hits}) = (1 - 0.002)^{20} \approx 96.1\%$ chance of returning zero hits.
+</details>
+
+<details>
+<summary><strong>3. When is pre-filtering via an inverted/bitmap index followed by an exact SIMD scan optimal?</strong></summary>
+
+When the filter narrows the candidate set below ~20,000 rows—exact SIMD brute-force over those rows takes `< 2 ms` and gives 100% recall.
+</details>
+
+<details>
+<summary><strong>4. Why should chunks store `group:finance` rather than a flattened list of 50,000 `user_id`s?</strong></summary>
+
+Flattened user lists bloat payload indexes and require rewriting millions of chunks whenever an employee joins or leaves a team; group IDs allow instant offboarding at the IdP/gateway layer.
+</details>
+
+<details>
+<summary><strong>5. How did `pgvector 0.8.0` fix the post-filter 0-row problem on `WHERE ... ORDER BY embedding <=> $1 LIMIT 10`?</strong></summary>
+
+By adding `hnsw.iterative_scan`, which continues scanning deeper into the HNSW graph until `LIMIT` matching rows are collected.
+</details>
+
+<details>
+<summary><strong>6. How can you continuously verify multi-tenant ACL isolation in production?</strong></summary>
+
+Seed synthetic canary documents for Tenant A and Tenant B and run a minute-by-minute black-box probe querying as Tenant A for Tenant B's unique canary phrase—paging SEV-0 immediately if any hit returns.
+</details>
+
 ---
 
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                     METADATA FILTERING & ACLs IN RAG — MASTER CHEAT SHEET                               |
-+---------------------------------------------------------------------------------------------------------+
-| 1. GOLDEN RULE: Enforce tenant_id & ACLs in the RETRIEVAL QUERY, never in the LLM system prompt.        |
-+---------------------------------------------------------------------------------------------------------+
-| 2. POST-FILTER TRAP: P(0 hits) = (1 - s)^k. At s=0.2%, k=20 fails 96.1% of the time!                    |
-+---------------------------------------------------------------------------------------------------------+
-| 3. EXECUTION MODES: <20k matching rows -> Pre-filter + Exact SIMD Scan (100% recall).                   |
-|                     >=20k matching rows -> Single-stage Filtered HNSW / pgvector iterative_scan.        |
-+---------------------------------------------------------------------------------------------------------+
-| 4. GROUP ACLs: Stamp group IDs on chunks; resolve user->groups at query time (instant offboarding).     |
-+---------------------------------------------------------------------------------------------------------+
-| 5. MULTI-TENANCY: Physical partitions for large enterprise tenants; shared + filter for long tail.      |
-+---------------------------------------------------------------------------------------------------------+
-| 6. IN-PLACE UPDATES: Update acl_principals metadata in-place without re-embedding the vector.           |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Metadata Filtering & ACLs in RAG — Master Cheat Sheet
+> ### 1. Security & Post-Filter Math
+> - **Golden Rule:** Enforce `tenant_id` and ACLs in the **retrieval query**, never in the LLM system prompt.
+> - **Post-Filter Trap:** $P(0\text{ hits}) = (1 - s)^k$; at $s=0.2\%, k=20$, post-filtering fails **96.1%** of the time.
+>
+> ### 2. Execution Modes by Selectivity
+> - **< 20k matching rows:** Inverted/bitmap pre-filter + exact SIMD scan (100% recall, `< 2 ms`).
+> - **$\ge$ 20k matching rows:** Single-stage Filtered HNSW (ACORN) or `pgvector 0.8+ iterative_scan`.
+>
+> ### 3. ACLs & Multi-Tenancy
+> - **Group ACLs:** Tag chunks with `group:*` IDs + `is_public` flag; resolve `user -> groups` at query time for instant offboarding.
+> - **Zanzibar / ReBAC:** Coarse vector filter + $3\times\text{–}5\times$ oversampling + bulk `CheckPermissions`.
+>
+> ### 4. Production Isolation Checklist
+> - [ ] Partition large enterprise tenants into dedicated namespaces or physical shards
+> - [ ] Update `acl_principals` metadata in-place without re-embedding vectors
+> - [ ] Never flatten 50,000 `user_id`s onto chunk payloads
+> - [ ] Run continuous cross-tenant canary probes to catch ACL regressions immediately
 
 ---
 
@@ -604,7 +684,7 @@ Maintain synthetic canary documents for Tenant A and Tenant B (and `group:restri
 
 ## Free PDF Notes
 
-[SD-S-010.pdf](https://backendroadmap.com/notes/system-design/SD-S-010.pdf)
+[SD-S-010.pdf](/notes/system-design/SD-S-010.pdf)
 
 ---
 

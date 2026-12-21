@@ -1,0 +1,211 @@
+{
+  "title": "Kubernetes Core Objects: Pod, Deployment, Service, Ingress",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/19-cloud-and-platform/06-kubernetes-core-objects/README.md",
+  "description": "Pods, Deployments, ReplicaSets, ClusterIP Services, Ingress/Gateway API, liveness vs readiness probes, zero-downtime rolling updates, and L4 gRPC pinning.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the smallest deployable compute unit in Kubernetes?",
+      "options": [
+        { "id": "a", "text": "A Pod (1+ co-located containers sharing a network namespace and IP)" },
+        { "id": "b", "text": "A ClusterIP Service" },
+        { "id": "c", "text": "An Ingress resource" },
+        { "id": "d", "text": "A ReplicaSet" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Pod wraps one or more tightly coupled containers that share localhost networking and storage volumes."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "If a bare Pod (not managed by a Deployment or StatefulSet) is on a node that crashes, Kubernetes automatically recreates it on another node.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Bare Pods have no controller; only Deployments/ReplicaSets/StatefulSets reschedule replacement Pods."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In what order does an external HTTPS request traverse Kubernetes objects to reach an app container?",
+      "options": [
+        { "id": "a", "text": "Client -> Cloud LB -> Ingress / Gateway -> Service (EndpointSlice) -> Ready Pod" },
+        { "id": "b", "text": "Client -> Pod -> Service -> Ingress -> Cloud LB" },
+        { "id": "c", "text": "Client -> ReplicaSet -> Deployment -> Pod -> Ingress" },
+        { "id": "d", "text": "Client -> etcd -> kube-scheduler -> Pod" }
+      ],
+      "answer": ["a"],
+      "explanation": "External traffic enters via Cloud LB and L7 Ingress, which routes to backend Pods associated with the target Service."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should you NEVER check downstream database connectivity inside a Pod's livenessProbe?",
+      "options": [
+        { "id": "a", "text": "A brief DB blip causes kubelet to restart all Pods simultaneously into a CrashLoopBackOff outage" },
+        { "id": "b", "text": "livenessProbe cannot make HTTP requests" },
+        { "id": "c", "text": "livenessProbe deletes the Service VIP" },
+        { "id": "d", "text": "readinessProbe already restarts the container" }
+      ],
+      "answer": ["a"],
+      "explanation": "livenessProbe should only check local process deadlock (/livez); dependency checks belong in readinessProbe (/readyz) to remove traffic without killing Pods."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does readinessProbe control when it fails?",
+      "options": [
+        { "id": "a", "text": "The Pod is removed from its Service's EndpointSlice so it stops receiving traffic without being restarted" },
+        { "id": "b", "text": "The Pod is immediately deleted and replaced" },
+        { "id": "c", "text": "The entire Deployment is rolled back" },
+        { "id": "d", "text": "The node is cordoned" }
+      ],
+      "answer": ["a"],
+      "explanation": "Failing readiness marks the Pod NotReady, pulling it out of load-balancer rotation until it recovers."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "During a rolling update, why does adding a preStop: sleep 5 lifecycle hook eliminate 502 Bad Gateway errors?",
+      "options": [
+        { "id": "a", "text": "It gives kube-proxy and load balancers time to remove the Pod from EndpointSlices before SIGTERM closes listening sockets" },
+        { "id": "b", "text": "It speeds up container image pulls by 5 seconds" },
+        { "id": "c", "text": "It skips readinessProbe on new Pods" },
+        { "id": "d", "text": "It doubles the Deployment replica count" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pod termination and EndpointSlice propagation happen asynchronously in parallel; preStop sleep absorbs that propagation race."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "You scale a gRPC Deployment from 2 Pods to 10 Pods behind a ClusterIP Service, but the original 2 Pods still handle 90% of CPU. Why?",
+      "options": [
+        { "id": "a", "text": "ClusterIP load-balances at L4 (per TCP connection), pinning long-lived HTTP/2 gRPC connections to the original 2 Pods" },
+        { "id": "b", "text": "Kubernetes only routes to 2 Pods per Service" },
+        { "id": "c", "text": "gRPC disables EndpointSlice updates" },
+        { "id": "d", "text": "Pods 3-10 have no IP addresses" }
+      ],
+      "answer": ["a"],
+      "explanation": "L4 balancing distributes new TCP connections, not individual HTTP/2 streams; use an L7 service mesh or headless Service + client-side LB."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does Kubernetes' level-triggered reconciliation loop survive control-plane restarts mid-rollout?",
+      "options": [
+        { "id": "a", "text": "Controllers continuously compare desired state in etcd against actual cluster state rather than relying on one-shot imperative steps" },
+        { "id": "b", "text": "Pods store the entire cluster state in local RAM" },
+        { "id": "c", "text": "Reconciliation freezes all Deployments for 24 hours on crash" },
+        { "id": "d", "text": "kube-proxy runs the Deployment controller" }
+      ],
+      "answer": ["a"],
+      "explanation": "Level-triggered loops re-observe current vs desired state upon restart and converge cleanly."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why can default ndots: 5 in Kubernetes Pod DNS cause 4-8x extra CoreDNS queries for external domains like api.stripe.com?",
+      "options": [
+        { "id": "a", "text": "Any domain with fewer than 5 dots is treated as relative first, trying cluster search suffixes before the real FQDN" },
+        { "id": "b", "text": "ndots: 5 limits DNS responses to 5 bytes" },
+        { "id": "c", "text": "CoreDNS rejects domains with 2 dots" },
+        { "id": "d", "text": "ndots: 5 disables UDP DNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lowering ndots to 2 or appending a trailing dot (api.stripe.com.) avoids unnecessary cluster-suffix lookups."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens during a Deployment rollout with maxUnavailable: 0 if the new Pods never pass readinessProbe?",
+      "options": [
+        { "id": "a", "text": "The rollout pauses with 0% capacity loss because old Pods are never terminated until new Pods are Ready" },
+        { "id": "b", "text": "Kubernetes deletes all old Pods anyway after 10 seconds" },
+        { "id": "c", "text": "The ClusterIP Service routes to the unready Pods" },
+        { "id": "d", "text": "The cluster auto-deletes the Deployment" }
+      ],
+      "answer": ["a"],
+      "explanation": "maxUnavailable: 0 protects 100% of existing capacity; after progressDeadlineSeconds the rollout is marked failed."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the trade-off of maxSurge: 0, maxUnavailable: 1 compared to maxSurge: 1, maxUnavailable: 0?",
+      "options": [
+        { "id": "a", "text": "It uses zero extra cluster capacity during rollout, at the cost of temporarily reducing available capacity by 1 Pod" },
+        { "id": "b", "text": "It doubles cluster capacity during rollout" },
+        { "id": "c", "text": "It skips readinessProbe" },
+        { "id": "d", "text": "It cannot be used with Deployments" }
+      ],
+      "answer": ["a"],
+      "explanation": "maxSurge: 0 terminates an old Pod before starting a new one—useful when nodes/IPs are tight, but reduces capacity mid-rollout."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do Services and Deployments loosely bind to the Pods they manage?",
+      "options": [
+        { "id": "a", "text": "Via Labels on Pods and Label Selectors on Services/Deployments" },
+        { "id": "b", "text": "By hardcoding Pod IP addresses in the Service YAML" },
+        { "id": "c", "text": "By matching container image hashes only" },
+        { "id": "d", "text": "By SSHing into each worker node" }
+      ],
+      "answer": ["a"],
+      "explanation": "Labels and selectors decouple Services and Deployments from ephemeral Pod names and IPs."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "A ClusterIP Service assigns a stable virtual IP and internal DNS name (e.g., orders-svc.prod.svc.cluster.local) for pods inside the cluster.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "ClusterIP provides stable internal service discovery across ephemeral Pod lifecycles."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which Kubernetes resource provides L7 HTTP/HTTPS routing (hostnames, paths, TLS termination) to backend Services?",
+      "options": [
+        { "id": "a", "text": "Ingress (or Gateway API HTTPRoute)" },
+        { "id": "b", "text": "ReplicaSet" },
+        { "id": "c", "text": "DaemonSet" },
+        { "id": "d", "text": "ConfigMap" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ingress and Gateway API handle L7 HTTP routing and TLS termination."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which object does a Deployment create and manage under the hood to perform rolling updates and keep revision history for rollbacks?",
+      "options": [
+        { "id": "a", "text": "ReplicaSet" },
+        { "id": "b", "text": "Ingress" },
+        { "id": "c", "text": "NetworkPolicy" },
+        { "id": "d", "text": "PersistentVolumeClaim" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Deployment manages old and new ReplicaSets, shifting replica counts during rollouts and rollbacks."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "When two containers run inside the same Pod, they can communicate with each other over localhost because they share a network namespace.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "All containers in a Pod share the same IP, port space, and localhost interface (e.g., app + sidecar proxy)."
+    }
+  ]
+}

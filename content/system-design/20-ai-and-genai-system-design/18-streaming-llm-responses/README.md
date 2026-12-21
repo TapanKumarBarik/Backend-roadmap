@@ -1,12 +1,31 @@
 # Streaming LLM Responses: SSE, FastAPI StreamingResponse & Cancellation
 
-> **Prerequisites:** [Lesson 17: Rate Limits & Quotas for LLM APIs](../17-rate-limits-quotas-for-llm-apis/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and full-stack engineers building real-time AI chat/copilot APIs, and candidates asked "how do you stream LLM tokens to clients and handle disconnects/buffering?"  
-> **Free PDF Notes:** [Download SD-S-018.pdf](https://backendroadmap.com/notes/system-design/SD-S-018.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 18 of 39** · Prerequisites: [Lesson 17: Rate Limits & Quotas for LLM APIs](../17-rate-limits-quotas-for-llm-apis/README.md) · [Track: AI & GenAI System Design](../README.md)
 
-> [!NOTE]
-> **In one line:** Streaming LLM responses over **Server-Sent Events (SSE)** decouples **Time to First Token (TTFT)** from total generation time—dropping perceived wait from 15 seconds to ~400 ms—provided your gateway disables **reverse-proxy buffering**, sends **keepalive heartbeats**, and propagates **client cancellation** upstream to stop burning GPU tokens.
+> [!sixty]
+> 1. **SSE decouples TTFT from total generation time.** Users read at ~5–6 tokens/sec; streaming over `text/event-stream` drops perceived wait from 10–15 seconds to ~400 ms TTFT.
+> 2. **Disable proxy buffering and compression on every hop.** Set `X-Accel-Buffering: no` and `Cache-Control: no-cache, no-transform` so Nginx/Envoy/CDNs don't buffer a 2 KB response until the stream ends.
+> 3. **Streaming holds connections open for $T_{\text{total}}$ seconds.** By Little's Law ($L = \lambda \cdot T_{\text{total}}$), 80 req/s over 10s streams needs ~835 open sockets—requiring async event-loop I/O and HTTP/2 multiplexing.
+> 4. **Propagate client cancellation upstream immediately.** Detecting `AbortSignal` / `is_disconnected()` and closing the upstream LLM socket stops GPU decode billing on the remaining 50–90% of tokens.
+> 5. **Send `: keepalive\n\n` every 10s and emit `event: error` on mid-stream crashes.** Heartbeats beat 60s ALB idle timeouts during long reasoning pauses, and SSE error events handle failures after HTTP `200 OK` headers are sent.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-S-018.pdf](/notes/system-design/SD-S-018.pdf)
+
+## Roadmap
+
+Streaming LLM responses shifts backend architecture from short request-response RPCs to long-lived async pipelines where proxy buffering, connection concurrency, and abort propagation determine both UX and token cost.
+
+After this lecture you will be able to:
+- Choose between SSE, WebSockets, gRPC streaming, and NDJSON for LLM token delivery.
+- Size async worker concurrency using Little's Law ($L = \lambda \cdot T_{\text{total}}$) and enable HTTP/2 to bypass browser 6-connection caps.
+- Configure unbuffered reverse-proxy headers (`X-Accel-Buffering: no`) and 10-second `: keepalive\n\n` heartbeats.
+- Propagate downstream client disconnects upstream to cancel decode and reconcile partial token usage.
+- Handle mid-stream errors after HTTP `200 OK` and run sentence-buffered PII guardrails without breaking streaming.
+
+> [!key]
+> Production LLM streaming uses **async SSE (`text/event-stream`) over HTTP/2** with **proxy buffering disabled**, **10s keepalive heartbeats**, **immediate upstream cancellation** on client disconnect, and **final-chunk usage reconciliation**.
 
 > [!TIP]
 > **The Golden Rule:** Streaming is not just `stream=True` on the SDK. You must disable buffering at every hop (`X-Accel-Buffering: no`, `Cache-Control: no-cache`), propagate `AbortSignal` / `context.Context` / `is_disconnected()` to close the upstream LLM socket immediately on user cancel, and reconcile token usage from the final SSE event.
@@ -71,8 +90,11 @@ sequenceDiagram
 | **gRPC Server Streaming** | Server $\rightarrow$ Client (HTTP/2) | Internal microservices | Manual | Gateway-to-model-worker internal hops |
 | **Chunked NDJSON** | Server $\rightarrow$ Client (HTTP) | Yes | Manual | CLI tools & backend-to-backend streams |
 
-> [!WARNING]
+> [!pitfall]
 > **Reverse-proxy buffering is the #1 streaming bug in production.** Nginx defaults to `proxy_buffering on` (waiting for 4–8 KB before flushing to the client). A 500-token LLM response is only ~2 KB! Without `X-Accel-Buffering: no` (and disabling gzip compression on `text/event-stream`), Nginx buffers the entire response and flushes it all at once when the stream ends—completely defeating streaming.
+
+> [!model]
+> **Long-Lived Pipe Mental Model:** Unlike a 20 ms REST call, an SSE stream is a 10-second open pipe from `LLM -> Gateway -> Proxy -> Browser`. If any hop buffers bytes, stalls without heartbeats, or fails to close the upstream end when the browser hangs up, either the user sees nothing or you pay for tokens nobody reads.
 
 ---
 
@@ -611,25 +633,81 @@ Either: (1) Use **NDJSON / line-delimited JSON** where each complete object is f
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why do tokens sometimes appear all at once in production even when `stream=True` works locally?**  
+> Reverse proxies (Nginx, Envoy, Cloudflare) and compression middleware (gzip/brotli) buffer small response chunks until a 4–8 KB buffer fills. Because a 500-token answer is only ~2 KB, the proxy holds the entire response until the stream closes. Fix it by setting `X-Accel-Buffering: no`, `Cache-Control: no-cache, no-transform`, and disabling compression on `text/event-stream`.
+
+> [!interview]
+> **A user clicks "Stop Generating" 1 second into a 1,500-token response. How do you stop paying for the remaining tokens?**  
+> The browser triggers `AbortController.abort()` on `fetch()`, closing its socket. Your gateway detects the disconnect (`is_disconnected()` in FastAPI or `r.Context().Done()` in Go) and immediately cancels the upstream `httpx`/`http.Client` request, closing the provider socket so decode stops—while saving the partial message and counting emitted tokens in a `finally` block.
+
+> [!interview]
+> **Once HTTP `200 OK` and 20 tokens are sent, the upstream LLM crashes. How do you signal failure to the client?**  
+> You cannot retroactively change the HTTP status code to `500`. Catch the upstream error in your stream generator, emit a structured SSE error frame (`event: error\ndata: {"code":"upstream_failed","retryable":true}\n\n`), and close the stream so the frontend can render an inline retry prompt.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Streaming LLM Responses Quiz](/practice/quizzes/ai-streaming-llm-responses/).
+
+<details>
+<summary><strong>1. Why is SSE preferred over WebSockets for standard LLM text streaming?</strong></summary>
+
+LLM generation per turn is unidirectional (server $\rightarrow$ client), so SSE over standard HTTP/2 works cleanly with load balancers, CDNs, and firewalls without stateful WebSocket upgrades.
+</details>
+
+<details>
+<summary><strong>2. Why can't most LLM web apps use the browser's native `EventSource` API?</strong></summary>
+
+`EventSource` only supports `GET` requests and cannot send `Authorization` headers or a JSON `POST` body; apps use `fetch()` + `ReadableStream` instead.
+</details>
+
+<details>
+<summary><strong>3. At 80 req/s and 10.43s average stream duration, how many concurrent open connections must your servers hold?</strong></summary>
+
+By Little's Law, $L = 80 \times 10.43 \approx 835$ concurrent open connections—which crashes a small sync thread pool but fits easily on async event loops (`uvicorn`/Go).
+</details>
+
+<details>
+<summary><strong>4. How do you prevent AWS ALB (60s idle timeout) from killing a stream while a reasoning model thinks for 70 seconds?</strong></summary>
+
+Emit an SSE comment frame (`: keepalive\n\n`) every 10 seconds when no upstream token arrives; SSE parsers ignore comments while the idle timer resets.
+</details>
+
+<details>
+<summary><strong>5. Why does HTTP/1.1 break a UI that opens 6+ parallel streaming LLM panels?</strong></summary>
+
+Browsers limit HTTP/1.1 to 6 concurrent TCP connections per domain, blocking the 7th request (even `/save` or `/auth`); HTTP/2 multiplexes 100+ streams over one connection.
+</details>
+
+<details>
+<summary><strong>6. How can you run a PII redaction guardrail on a streaming response without ruining streaming UX?</strong></summary>
+
+Hold back a small sliding-window buffer (e.g., 15–25 tokens or to the word/sentence boundary) to inspect complete entities like SSNs/emails before flushing safe text downstream.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  STREAMING LLM RESPONSES (SSE & CANCELLATION) — MASTER CHEAT SHEET                      |
-+---------------------------------------------------------------------------------------------------------+
-| 1. LATENCY: TTFT = Net + Prefill (~400 ms). Total = TTFT + (N_out - 1) * TPOT (~20 ms/tok).             |
-|    Concurrency = arrival_rate * Total_duration (Little's Law) -> MUST use async I/O, not sync threads.  |
-+---------------------------------------------------------------------------------------------------------+
-| 2. REQUIRED HEADERS: Content-Type: text/event-stream | Cache-Control: no-cache, no-transform            |
-|                      X-Accel-Buffering: no (prevents Nginx/Envoy buffering & gzip stall).               |
-+---------------------------------------------------------------------------------------------------------+
-| 3. RESILIENCE: Send `: keepalive\n\n` every 10s (beats 60s ALB timeout). Use HTTP/2 (avoids 6-conn cap). |
-|    On mid-stream failure after HTTP 200, emit `event: error\ndata: {...}\n\n`.                          |
-+---------------------------------------------------------------------------------------------------------+
-| 4. CANCELLATION: Propagate client abort (AbortSignal / r.Context() / is_disconnected()) to upstream     |
-|    HTTP socket immediately; reconcile partial tokens & save partial message in `finally`.               |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Streaming LLM Responses — Master Cheat Sheet
+> ### 1. Latency & Concurrency Math
+> - **Total Duration:** $T_{\text{total}} = \text{TTFT} + (N_{\text{out}} - 1) \cdot \text{TPOT}$ (~400 ms TTFT + ~20 ms/tok).
+> - **Little's Law:** $L_{\text{concurrent}} = \lambda \cdot T_{\text{total}}$ — always use async event-loop I/O + HTTP/2 multiplexing.
+>
+> ### 2. Required Headers & Resilience
+> - **Unbuffered SSE:** `Content-Type: text/event-stream`, `Cache-Control: no-cache, no-transform`, `X-Accel-Buffering: no`.
+> - **Keepalives:** Emit `: keepalive\n\n` every 10s to beat 60s ALB/CDN idle timeouts.
+> - **Mid-Stream Errors:** Emit `event: error\ndata: {...}\n\n` (you cannot change HTTP `200 OK` post-flush).
+>
+> ### 3. Cancellation & Billing Checklist
+> - [ ] Use `fetch()` + `ReadableStream` with `AbortController` (not `EventSource`)
+> - [ ] Propagate `is_disconnected()` / `r.Context().Done()` to cancel the upstream LLM socket immediately
+> - [ ] Request `stream_options: {"include_usage": true}` and count streamed tokens locally in `finally`
+> - [ ] Buffer 15–25 tokens (word/sentence boundary) if running streaming PII/safety redaction
 
 ---
 
@@ -644,7 +722,7 @@ Either: (1) Use **NDJSON / line-delimited JSON** where each complete object is f
 
 ## Free PDF Notes
 
-[SD-S-018.pdf](https://backendroadmap.com/notes/system-design/SD-S-018.pdf)
+[SD-S-018.pdf](/notes/system-design/SD-S-018.pdf)
 
 ---
 

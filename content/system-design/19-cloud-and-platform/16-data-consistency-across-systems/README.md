@@ -1,12 +1,28 @@
 # Data Consistency Across Systems: Dual Writes, CDC & Reconciliation
 
-> **Prerequisites:** [Lesson 15: Cost-Aware Architecture](../15-cost-aware-architecture/README.md) · [Transactional Outbox & CDC](../../09-distributed-systems/20-idempotent-consumers/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and data platform engineers keeping OLTP databases, search indexes, caches, and data warehouses in sync, and candidates asked "how do you avoid dual-write bugs across heterogenous stores?"  
-> **Free PDF Notes:** [Download SD-V-016.pdf](https://backendroadmap.com/notes/system-design/SD-V-016.pdf)
+<!-- hero: hld -->
+**Track 19: Cloud & Platform · Lesson 16 of 23** · Prerequisites: [Lesson 15: Cost-Aware Architecture](../15-cost-aware-architecture/README.md), [Transactional Outbox & CDC](../../09-distributed-systems/20-idempotent-consumers/README.md)
 
-> [!NOTE]
-> **In one line:** Writing to two independent systems (e.g., Postgres and Elasticsearch/Kafka) in the same request (**dual writes**) inevitably causes silent divergence on partial failures or races. Reliable cross-system consistency combines **single-source-of-truth commits** (via **Transactional Outbox** or **Change Data Capture (CDC)**) with **idempotent consumers** and **automated reconciliation**.
+> [!sixty]
+> 1. **Never dual-write across independent datastores.** Writing to Postgres and Elasticsearch/Kafka in one handler without an atomic log guarantees silent divergence on partial failures and concurrent races (`R * p_fail * D`).
+> 2. **Commit once, propagate via Outbox or CDC.** Write domain state to a single ACID database and stream changes downstream using either the **Transactional Outbox** pattern or **log-based Change Data Capture (CDC)** (e.g., Debezium tailing Postgres WAL).
+> 3. **Guard against out-of-order replays with monotonic versions.** At-least-once delivery means consumers will see duplicates and reordered events—enforce `WHERE target.version < incoming.version` and handle `DELETE` tombstones explicitly.
+> 4. **Protect the primary database from dead CDC consumers.** A stalled Debezium connector holds open a replication slot and can fill the primary's disk with retained WAL; always set `max_slot_wal_keep_size`.
+> 5. **Always run periodic anti-entropy reconciliation.** Even CDC pipelines hit schema bugs or missed tombstones; run bucketed hash/checksum diffs against a read replica with a 5-minute grace window to detect and repair drift.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-V-016.pdf](/notes/system-design/SD-V-016.pdf)
+
+## Roadmap
+
+After this lecture you will be able to:
+- Explain why application-level dual writes inevitably cause silent data divergence and why distributed 2PC fails across heterogeneous stores.
+- Compare Transactional Outbox vs log-based CDC (Debezium + WAL) and choose the right pattern for your service.
+- Design idempotent downstream sinks using monotonic version/LSN guards and explicit `DELETE` tombstone handling.
+- Protect primary OLTP databases from replication-slot WAL bloat and build safe anti-entropy reconciliation jobs with grace windows.
+
+> [!key]
+> Writing to two independent systems (e.g., Postgres and Elasticsearch/Kafka) in the same request (**dual writes**) inevitably causes silent divergence on partial failures or races. Reliable cross-system consistency combines **single-source-of-truth commits** (via **Transactional Outbox** or **Change Data Capture (CDC)**) with **idempotent consumers** and **automated reconciliation**.
 
 > [!TIP]
 > **The Golden Rule:** **Never dual-write across two systems without an atomic log.** Commit to one system of record, stream changes via **CDC** or an **Outbox**, make downstream consumers **idempotent**, and always run a **periodic reconciliation job**—because even CDC pipelines eventually hit bugs or schema drift.
@@ -96,6 +112,9 @@ $$\text{Scan Bandwidth} = \frac{N \cdot b}{T_{\text{recon}}}$$
 
 For $N = 100{,}000{,}000$ rows using `(id, version, updated_at)` ($b = 32\text{ bytes}$ = $3.2\text{ GB}$), scanning in $T_{\text{recon}} = 600\text{ s}$ (10 minutes) requires only **$5.33\text{ MB/s}$**—easily handled by a read replica without impacting primary traffic.
 
+> [!model]
+> **Single Source of Truth + Ordered Log:** Treat one ACID store as the authoritative commit log. Downstream search indexes, caches, and warehouses are **derived materialized views** fed by an ordered stream (Outbox/CDC) and healed by periodic anti-entropy diffs.
+
 ---
 
 ## 4. Metrics & Percentiles
@@ -122,6 +141,9 @@ An order service processes 1,000 writes/s. It writes to Postgres (`orders` table
 | **Tombstone / DELETE loss** | Sink ignores Kafka `null` (tombstone) or `op: "d"` events | Deleted users/products remain searchable forever ("zombie records") |
 | **Schema evolution mismatch** | Engineer adds a `NOT NULL` column or renames a field without Schema Registry compatibility | CDC consumer crashes on every new event; lag spikes to hours |
 | **Reconciliation storms** | Naive recon compares live mutable rows at $T_0$ and repairs at $T_1$ while writes are in-flight | Overwrites fresh writes with stale snapshots ("false-positive repair") |
+
+> [!pitfall]
+> **The Unbounded Replication Slot Trap:** If a Debezium CDC connector crashes and stays down for 6 hours on a busy Postgres primary (50 MB/s write rate), an uncapped replication slot retains **1.08 TB of WAL** until the primary disk hits 100% and crashes production. Always configure `max_slot_wal_keep_size`.
 
 ---
 
@@ -573,26 +595,83 @@ You don't have actual CDC data loss—you have a **reconciliation race condition
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why do application-level dual writes (Postgres + Elasticsearch) still fail even if you wrap both in retries?**  
+> Retries cannot fix two fundamental issues: (1) if the process crashes or is `SIGKILL`ed after committing to Postgres but before Elasticsearch responds, the second write is lost forever; (2) concurrent requests A and B can commit to Postgres in order `A -> B` while arriving at Elasticsearch in order `B -> A`, leaving the search index permanently stale.
+
+> [!interview]
+> **How do you choose between the Transactional Outbox pattern and log-based CDC (Debezium)?**  
+> **Transactional Outbox** gives you explicit, domain-level event schemas decoupled from internal table layouts and works without exposing DB WAL privileges, at the cost of an extra `outbox` table write and poller/relay. **Log-based CDC** requires zero application code changes and captures every committed row with low latency, but couples downstream consumers to DB schema changes and requires careful WAL slot monitoring (`max_slot_wal_keep_size`).
+
+> [!interview]
+> **A reconciliation job keeps flagging 200 "mismatched" rows every hour, yet when you inspect them 10 seconds later, they match. Why?**  
+> Your reconciliation job is scanning rows that are actively in flight (within the ~1.3 s CDC lag window) without a **grace window** (e.g., `updated_at < NOW() - INTERVAL '5 minutes'`), or comparing timestamps with mismatched precision/timezones.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Data Consistency Across Systems Quiz](/practice/quizzes/cloud-data-consistency-across-systems/).
+
+<details>
+<summary><strong>1. With 500,000 writes/day and a 0.02% dual-write failure rate, how many records diverge over 30 days?</strong></summary>
+
+$E[\text{Drift}(30)] = 500{,}000 \times 0.0002 \times 30 = 3{,}000$ corrupted records per month.
+</details>
+
+<details>
+<summary><strong>2. Why doesn't 2-Phase Commit (2PC) solve Postgres + Redis + Elasticsearch consistency?</strong></summary>
+
+Heterogeneous non-XA stores (Redis, Elasticsearch, Kafka) do not share a compatible XA coordinator protocol, and 2PC blocks availability whenever a participant or coordinator stalls.
+</details>
+
+<details>
+<summary><strong>3. How does a downstream sink prevent an out-of-order Kafka replay from overwriting newer state?</strong></summary>
+
+By enforcing a monotonic version or LSN guard: `INSERT ... ON CONFLICT DO UPDATE WHERE target.version < excluded.version` (or Elasticsearch `version_type=external`), treating stale `409 Conflict` responses as safe no-op acks.
+</details>
+
+<details>
+<summary><strong>4. What happens if a Debezium replication slot stalls on PostgreSQL without `max_slot_wal_keep_size`?</strong></summary>
+
+PostgreSQL retains every WAL segment since the last confirmed LSN, eventually filling the primary's disk and crashing the database.
+</details>
+
+<details>
+<summary><strong>5. Why do deleted products sometimes stay searchable forever in Elasticsearch ("zombie records")?</strong></summary>
+
+The CDC sink ignores Kafka `null` tombstone messages or `op: "d"` delete events instead of issuing a corresponding `DELETE` to the search index.
+</details>
+
+<details>
+<summary><strong>6. How can a user experience read-your-own-writes consistency when CDC lag to Elasticsearch is ~1.3 seconds?</strong></summary>
+
+Return the mutated entity directly in the write API response, or temporarily route that user's reads to the primary OLTP database for a short window (e.g., 5 seconds) after a mutation.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    DATA CONSISTENCY ACROSS SYSTEMS — MASTER CHEAT SHEET                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 1. NEVER DUAL-WRITE: Partial failures + concurrent races guarantee silent divergence (R * p * D).       |
-+---------------------------------------------------------------------------------------------------------+
-| 2. SINGLE COMMIT + LOG: Commit to 1 ACID DB -> propagate via Transactional Outbox or Log-Based CDC.     |
-+---------------------------------------------------------------------------------------------------------+
-| 3. IDEMPOTENCY: At-least-once delivery requires monotonic version/LSN guards:                           |
-|    UPDATE ... WHERE target.version < incoming.version. Handle DELETE tombstones explicitly!             |
-+---------------------------------------------------------------------------------------------------------+
-| 4. PROTECT THE PRIMARY: Always set max_slot_wal_keep_size so a dead CDC consumer never fills DB disk.   |
-+---------------------------------------------------------------------------------------------------------+
-| 5. RECONCILIATION: Run periodic anti-entropy diffs on a read replica with a 5-min grace window.         |
-+---------------------------------------------------------------------------------------------------------+
-| 6. READ-YOUR-OWN-WRITES: Return mutated data in API response or route user's reads to primary for 5s.   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Data Consistency Across Systems — Master Cheat Sheet
+> ### 1. Core Rule
+> Never dual-write across independent stores. Commit to **1 ACID system of record** and propagate changes via **Transactional Outbox** or **Log-Based CDC**.
+>
+> ### 2. Drift & Lag Math
+> - **Dual-write drift:** $E[\text{Drift}(D)] = R \cdot p_{\text{fail}} \cdot D$ (tiny failure rates compound into thousands of broken records).
+> - **CDC lag:** $L_{\text{cdc}} = t_{\text{wal}} + t_{\text{poll}} + t_{\text{kafka}} + t_{\text{sink}} + t_{\text{refresh}} \approx 1.3\text{ s}$.
+>
+> ### 3. Idempotency & Tombstones
+> - **Monotonic guard:** `UPDATE ... WHERE target.version < incoming.version` (never blind `balance += 100`!).
+> - **Deletes:** Explicitly handle Kafka `null` tombstones and `op: "d"` events to avoid zombie records.
+>
+> ### 4. Operational Guardrails Checklist
+> - [ ] Set `max_slot_wal_keep_size` in Postgres so a dead CDC consumer never fills primary disk
+> - [ ] Enforce Schema Registry compatibility checks so column changes don't crash sinks
+> - [ ] Run periodic anti-entropy reconciliation on a read replica with a 5-minute grace window
+> - [ ] Handle read-your-own-writes via API response payload or 5 s primary-read pinning
 
 ---
 
@@ -607,7 +686,7 @@ You don't have actual CDC data loss—you have a **reconciliation race condition
 
 ## Free PDF Notes
 
-[SD-V-016.pdf](https://backendroadmap.com/notes/system-design/SD-V-016.pdf)
+[SD-V-016.pdf](/notes/system-design/SD-V-016.pdf)
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "LLM Fundamentals for System Design: Tokens, Context, Temperature, Latency",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/20-ai-and-genai-system-design/02-llm-fundamentals-for-system-design/README.md",
+  "description": "Tokenization, prefill vs decode physics, TTFT and TPOT, KV-cache memory math, prefix caching, and sampling parameters.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Approximately how many English characters or words does 1 BPE token represent on average?",
+      "options": [
+        { "id": "a", "text": "~4 characters or ~0.75 words" },
+        { "id": "b", "text": "~20 characters or ~4 words" },
+        { "id": "c", "text": "Exactly 1 character" },
+        { "id": "d", "text": "~100 bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "English prose averages ~4 characters (~0.75 words) per token, while dense code or JSON averages ~3 characters per token."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which inference phase processes all input tokens in parallel and sets Time to First Token (TTFT)?",
+      "options": [
+        { "id": "a", "text": "Prefill phase (compute-bound)" },
+        { "id": "b", "text": "Decode phase (memory-bandwidth-bound)" },
+        { "id": "c", "text": "Tokenization phase" },
+        { "id": "d", "text": "Garbage collection phase" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prefill runs a parallel forward pass over all prompt tokens to build the KV cache and emit the first token, making it compute-bound (FLOPs)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is the decode phase typically memory-bandwidth-bound rather than compute-bound?",
+      "options": [
+        { "id": "a", "text": "It generates one token per step while reading model weights and the KV cache from GPU HBM every step" },
+        { "id": "b", "text": "It processes all output tokens in a single parallel matrix multiply" },
+        { "id": "c", "text": "It stores tokens on magnetic hard drives" },
+        { "id": "d", "text": "It runs exclusively on the client browser CPU" }
+      ],
+      "answer": ["a"],
+      "explanation": "Autoregressive decoding has low arithmetic intensity: each step loads gigabytes of weights and KV tensors from HBM just to produce 1 token."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why do LLM APIs typically price output tokens 3x-5x higher than input tokens?",
+      "options": [
+        { "id": "a", "text": "Sequential decode ties up GPU memory bandwidth and KV cache HBM much longer per token than parallel prefill" },
+        { "id": "b", "text": "Output tokens use UTF-32 encoding instead of UTF-8" },
+        { "id": "c", "text": "Input tokens are never processed by the transformer" },
+        { "id": "d", "text": "Output tokens require manual human review" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decode throughput per GPU-second is far lower than prefill throughput, and each request holds KV cache memory throughout decode."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What primarily bottlenecks concurrent batch size on self-hosted LLM GPUs before compute FLOPs?",
+      "options": [
+        { "id": "a", "text": "KV cache memory footprint in GPU HBM" },
+        { "id": "b", "text": "JSON serialization speed in Python" },
+        { "id": "c", "text": "DNS lookup latency" },
+        { "id": "d", "text": "System prompt temperature" }
+      ],
+      "answer": ["a"],
+      "explanation": "Long-context requests can each occupy 1-2+ GiB of KV cache in HBM, forcing schedulers to pause or evict requests when HBM fills."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How should you order sections of a prompt to maximize KV prefix-cache hit rates?",
+      "options": [
+        { "id": "a", "text": "Static system instructions and tool schemas first; dynamic user context, timestamps, and query last" },
+        { "id": "b", "text": "Request ID and current timestamp on line 1, followed by system instructions" },
+        { "id": "c", "text": "Randomize section order on every call" },
+        { "id": "d", "text": "Place the user query before the system prompt" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prefix caching requires an exact token-by-token match from token 0; any dynamic field at the start invalidates the entire prefix."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "You enabled prefix caching and observe a 0% hit rate. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "A dynamic variable like a timestamp or request_id was placed at the beginning of the system prompt" },
+        { "id": "b", "text": "temperature was set to 0" },
+        { "id": "c", "text": "SSE streaming was enabled" },
+        { "id": "d", "text": "max_tokens was set to 512" }
+      ],
+      "answer": ["a"],
+      "explanation": "Even a single changing token at the start of the prompt breaks the prefix hash from token 0 onward."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does finish_reason == 'length' indicate on an LLM response?",
+      "options": [
+        { "id": "a", "text": "Generation was truncated because it hit the max_tokens limit before finishing naturally" },
+        { "id": "b", "text": "The model completed its answer cleanly" },
+        { "id": "c", "text": "The response was blocked by a safety filter" },
+        { "id": "d", "text": "The prefix cache returned a full hit" }
+      ],
+      "answer": ["a"],
+      "explanation": "When finish_reason is 'length', JSON or code outputs are often cut off mid-token and must not be parsed blindly."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which temperature setting is recommended for deterministic backend extraction, JSON, and SQL generation?",
+      "options": [
+        { "id": "a", "text": "temperature = 0" },
+        { "id": "b", "text": "temperature = 0.8" },
+        { "id": "c", "text": "temperature = 1.5" },
+        { "id": "d", "text": "temperature = 2.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "temperature = 0 selects greedy (highest-probability) tokens, minimizing variance for structured backend tasks."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Setting temperature = 0 guarantees 100% bit-for-bit identical outputs across all cloud API requests.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Non-associative floating-point addition across varying GPU batch sizes and MoE routing can flip near-tied logits even at T = 0."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why shouldn't you dump a 500k-token codebase into a 1M-token context window on every query instead of using RAG?",
+      "options": [
+        { "id": "a", "text": "High per-query input cost, multi-second prefill TTFT, and 'lost in the middle' recall degradation" },
+        { "id": "b", "text": "Context windows only accept images, not text" },
+        { "id": "c", "text": "RAG is required by HTTP/2 specifications" },
+        { "id": "d", "text": "500k tokens disables SSE streaming" }
+      ],
+      "answer": ["a"],
+      "explanation": "Paying for and prefilling 500k tokens per query is slow and expensive, and irrelevant tokens distract attention from key facts."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How should LLM API rate-limit capacity be sized?",
+      "options": [
+        { "id": "a", "text": "In both Tokens Per Minute (TPM) and Requests Per Minute (RPM), accounting for burst factors" },
+        { "id": "b", "text": "In Requests Per Second (RPS) only" },
+        { "id": "c", "text": "By CPU core count on the frontend server" },
+        { "id": "d", "text": "By average TCP packet size" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because token lengths vary by 100x across requests, providers enforce both RPM and TPM quotas."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In T_total = T_0 + N_in / R_prefill + N_out / R_decode, which term is usually the largest for a 500-token prompt and 400-token answer?",
+      "options": [
+        { "id": "a", "text": "N_out / R_decode, because decode rate is much slower than prefill rate" },
+        { "id": "b", "text": "N_in / R_prefill, because prefill is sequential" },
+        { "id": "c", "text": "T_0 network handshake, which takes 15 seconds" },
+        { "id": "d", "text": "Tokenization time on the client" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prefill processes thousands of tokens per second in parallel, while sequential decode typically runs at tens of tokens per second."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does speculative decoding speed up generation without altering output quality?",
+      "options": [
+        { "id": "a", "text": "A small draft model proposes k tokens that the target model verifies in one parallel forward pass" },
+        { "id": "b", "text": "It skips attention layers on every even token" },
+        { "id": "c", "text": "It truncates output at 50 tokens" },
+        { "id": "d", "text": "It caches user passwords in KV memory" }
+      ],
+      "answer": ["a"],
+      "explanation": "Verifying k draft tokens in parallel turns memory-bandwidth-bound decode into compute-bound verification while preserving the exact target distribution."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "PagedAttention (used in vLLM) reduces KV-cache memory waste by allocating KV blocks non-contiguously like OS virtual memory pages.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "PagedAttention eliminates internal fragmentation from pre-allocating max-length contiguous KV buffers, increasing batch concurrency."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If an endpoint has fast TTFT (300 ms) but takes 18 seconds to finish a response, which knob reduces total generation time most directly?",
+      "options": [
+        { "id": "a", "text": "Lowering max_tokens / encouraging conciseness (reducing N_out) or using a faster-decoding model" },
+        { "id": "b", "text": "Removing 100 tokens from the system prompt" },
+        { "id": "c", "text": "Enabling prefix caching only" },
+        { "id": "d", "text": "Increasing temperature to 1.2" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fast TTFT means prefill is healthy; long total time is caused by decode (N_out / R_decode)."
+    }
+  ]
+}

@@ -1,15 +1,30 @@
 # Human-in-the-Loop AI: Approvals, Confidence Thresholds & Review Queues
 
-> **Prerequisites:** [Lesson 31: Multi-Agent Orchestration](../31-multi-agent-orchestration/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Staff/Senior backend engineers building AI workflows with financial, legal, or mutating actions, and candidates asked "how do you safely put an LLM in charge of real-world actions?"  
-> **Free PDF Notes:** [Download SD-S-032.pdf](https://backendroadmap.com/notes/system-design/SD-S-032.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 32 of 39** · Prerequisites: [Lesson 31: Multi-Agent Orchestration](../31-multi-agent-orchestration/README.md) · Estimated Reading Time: 24–28 minutes
 
-> [!NOTE]
-> **In one line:** Human-in-the-Loop (HITL) AI gates high-risk or low-confidence AI decisions behind **explicit approval workflows**, **calibrated confidence thresholds**, and **durable review queues**. You gain bounded blast radius and auditability; you pay with **asynchronous latency, human staffing costs, queue backlogs, and reviewer alert fatigue**.
+> [!sixty]
+> 1. **Gate by blast radius first, calibrated confidence second.** Tier 3 irreversible/high-dollar actions (`>$250`, `DELETE`, wire transfers) *always* require HITL even if model confidence is 99.9%.
+> 2. **Never trust raw LLM confidence.** Models are notoriously overconfident on hallucinations; calibrate probabilities (temperature scaling / isotonic regression) against a held-out validation set and monitor Expected Calibration Error (ECE).
+> 3. **Never block an HTTP thread waiting for a human.** Persist a durable checkpoint, return `202 Accepted`, push a structured diff to a review queue, and resume asynchronously on webhook/UI decision.
+> 4. **Size reviewer staffing with Little's Law ($\rho < 0.85$).** If escalation rate doubles from 5% to 10% with fixed reviewers, utilization $\rho \to 1.0$ and $p_{95}$ queue wait explodes $10\times$.
+> 5. **Prevent rubber-stamping and stale resumes.** Show highlighted diffs + evidence (15–30 s/item), enforce 24–72 h TTL expiration (never auto-approve on timeout), and use atomic CAS + idempotency keys on resume.
 
 > [!TIP]
-> **The Golden Rule:** Gate actions by **blast radius (reversibility $\times$ dollar/data impact)** first, and **calibrated confidence** second. Never hold an HTTP connection open waiting for a human—checkpoint the agent's state durably and resume asynchronously.
+> **Free PDF Notes:** [Download SD-S-032.pdf](/notes/system-design/SD-S-032.pdf) · **The Golden Rule:** Gate actions by **blast radius (reversibility $\times$ dollar/data impact)** first and **calibrated confidence** second, and always checkpoint durably for async human review.
+
+## Roadmap
+
+Putting probabilistic LLMs in charge of financial, legal, or mutating workflows requires a control plane that bounds blast radius without drowning human reviewers in alert fatigue.
+
+After this lecture you will be able to:
+- Design a three-tier Policy + Calibrated Confidence gating architecture.
+- Optimize confidence thresholds $\tau$ by balancing mistake cost ($C_{\text{err}}$) against review cost ($C_{\text{rev}}$).
+- Size human review queues using Little's Law ($\rho = \frac{\Lambda \cdot r}{c \cdot \mu} < 0.85$) to avoid queue blowups.
+- Implement safe async resume with atomic CAS, TTL expiration, idempotency keys, and rubber-stamping telemetry.
+
+> [!key]
+> Human-in-the-Loop (HITL) AI pairs deterministic blast-radius policy gates and calibrated confidence thresholds with durable async checkpoints and capacity-bounded review queues—protecting irreversible actions while feeding human overrides back into evals.
 
 ---
 
@@ -81,6 +96,12 @@ A production HITL architecture separates **deterministic policy checks** (dollar
 ---
 
 ## 3. Mathematical Model: Expected Cost Optimization & Queueing Capacity
+
+> [!model]
+> Think of the **Policy Gate** as a hard physical circuit breaker (trips unconditionally above $250 or on `DELETE`) and the **Confidence Gate** as an adjustable dimmer switch ($\tau$) tuned to minimize total mistake + review cost.
+
+> [!pitfall]
+> **Using raw LLM self-reported confidence ("I am 99% sure") or auto-approving expired HITL items.** Uncalibrated models are confidently wrong, and auto-approving after a 48-hour TTL turns a human outage into silent unauthorized mutations.
 
 **Optimal Confidence Threshold ($\tau$).** Suppose an AI classifier processes $N$ tasks/day. For a given threshold $\tau$:
 - Fraction $A(\tau)$ is auto-executed with error rate $e_{\text{auto}}(\tau)$, each mistake costing $C_{\text{err}}$.
@@ -711,26 +732,82 @@ Log every `(input, model_output, calibrated_conf, human_decision, human_edit)` t
 
 ---
 
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you decide which AI actions run automatically vs pause for human approval?**  
+> Apply a two-stage gate: first, a deterministic **Policy Gate** based on blast radius (reversibility $\times$ dollar/data impact)—Tier 0/1 read-only or cheap reversible actions auto-run, while Tier 3 irreversible/high-value actions (`>$250`, `DELETE`, wire transfers) *always* require HITL. Second, for Tier 2 medium-risk actions, check a **calibrated confidence threshold** ($p_{\text{cal}} \ge \tau$), escalating uncertain cases to an async review queue.
+
+> [!interview]
+> **Your review queue $p_{95}$ wait time suddenly jumps 10× after a minor prompt update. What happened and how do you diagnose it?**  
+> By Little's Law ($\rho = \frac{\Lambda \cdot r}{c \cdot \mu}$), a small drop in calibrated confidence can double the escalation rate $r$ (e.g., 5% $\to$ 10%), pushing reviewer utilization $\rho$ from 0.45 toward 1.0 where queue wait explodes nonlinearly. Check escalation rate $r$, Expected Calibration Error (ECE) after the prompt deploy, and scale reviewers or recalibrate $\tau$.
+
+> [!interview]
+> **How do you detect and prevent reviewer "rubber-stamping" in an HITL system?**  
+> Monitor **human override rate** (healthy is 5–25%; $<2\%$ with $<2\text{ s}$ review time signals blind clicking) and inject periodic golden trap items. Prevent fatigue by showing concise structured diffs + highlighted evidence (15–30 s/item) instead of 5,000-token raw logs, and feed every `Reject`/`Edit` back into evals and fine-tuning.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Human-in-the-Loop AI Quiz](/practice/quizzes/ai-human-in-the-loop-ai/).
+
+<details>
+<summary><strong>1. Why must the deterministic Policy Gate always run before the Confidence Gate?</strong></summary>
+
+Because an LLM can be 99.9% confident on a hallucinated or prompt-injected `$50,000` wire transfer. Deterministic blast-radius rules (dollar caps, `DELETE` blocks) must never be overridden by model confidence.
+</details>
+
+<details>
+<summary><strong>2. In the invoice worked example ($\Lambda=2{,}000$/hr, $C_{\text{err}}=\$400$, $C_{\text{rev}}=\$1.50$), why is $\tau=0.94$ (22% escalated) 74% cheaper than $\tau=0.85$ (10% escalated)?</strong></summary>
+
+Raising $\tau$ from 0.85 to 0.94 cuts `e_auto` from 1.5% to 0.3%, slashing expensive $\$400$ auto-errors enough to drop total hourly cost from $\$11{,}260/\text{hr}$ to $\$2{,}884/\text{hr}$.
+</details>
+
+<details>
+<summary><strong>3. With $\lambda = 440$ reviews/hr and each reviewer handling $\mu = 30$/hr, how many reviewers $c$ are needed to keep utilization $\rho \le 0.85$?</strong></summary>
+
+$c \ge \frac{440}{0.85 \times 30} = 17.25 \implies \mathbf{18\text{ reviewers}}$.
+</details>
+
+<details>
+<summary><strong>4. What metrics indicate reviewer rubber-stamping?</strong></summary>
+
+A human override rate dropping below **2%** paired with average review duration under **2 seconds** per item.
+</details>
+
+<details>
+<summary><strong>5. What must happen when a human clicks "Approve" 4 hours after an HITL pause?</strong></summary>
+
+The resume handler must perform an **atomic CAS** (`status='PENDING'` and matching `state_hash`), verify the checkpoint hasn't exceeded its **24–72 h TTL**, and execute the tool with a deterministic `idempotency_key` (`wf_id + step_id`).
+</details>
+
+<details>
+<summary><strong>6. What is Expected Calibration Error (ECE), and when should $\tau$ be re-calibrated?</strong></summary>
+
+ECE measures the gap between predicted confidence and actual empirical accuracy (alert if $>0.05$). Re-fit $\tau$ via temperature scaling or isotonic regression whenever the model, prompt, or RAG corpus changes.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    HUMAN-IN-THE-LOOP AI — MASTER CHEAT SHEET                                            |
-+---------------------------------------------------------------------------------------------------------+
-| 1. TWO GATES: Policy Gate (deterministic blast radius: irreversibility, $$ cap) ALWAYS runs before      |
-|    Confidence Gate (calibrated score >= tau). Never trust raw LLM "I am 99% sure".                      |
-+---------------------------------------------------------------------------------------------------------+
-| 2. NEVER BLOCK SYNC: Checkpoint state durably -> return 202 Accepted -> enqueue diff -> resume async.   |
-+---------------------------------------------------------------------------------------------------------+
-| 3. RESUME SAFETY: Atomic CAS (status='PENDING' + state_hash) + TTL expiry (never auto-approve!) +       |
-|    deterministic idempotency_key (wf_id + step_id).                                                     |
-+---------------------------------------------------------------------------------------------------------+
-| 4. QUEUE MATH: rho = (Lambda * escalation_rate) / (c * mu) < 0.85.                                      |
-|    Optimal tau minimizes: AutoErrorRate*MistakeCost + EscalationRate*ReviewCost.                        |
-+---------------------------------------------------------------------------------------------------------+
-| 5. WATCH FOR: Rubber-stamping (override <2%, <2s/item) · Queue blowup (rho -> 1) · Uncalibrated ECE.    |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Human-in-the-Loop AI — Master Cheat Sheet
+> ### 1. Two-Stage Gate
+> - **Stage 1 — Policy Gate (Deterministic):** Blast radius = reversibility $\times$ impact. Tier 3 (`>$250`, `DELETE`, external wire) **always** requires HITL regardless of confidence.
+> - **Stage 2 — Confidence Gate (Calibrated):** Auto-execute Tier 2 only if $p_{\text{cal}} \ge \tau$ (calibrated via temperature scaling/isotonic regression, never raw LLM "99% sure").
+>
+> ### 2. Queue & Cost Math
+> - **Optimal $\tau^*$:** Minimizes $N [A(\tau)e_{\text{auto}}(\tau)C_{\text{err}} + (1 - A(\tau))(C_{\text{rev}} + e_{\text{hum}}C_{\text{err}})]$.
+> - **Queue Stability:** $\rho = \frac{\Lambda \cdot r}{c \cdot \mu} < 0.85$ (leave 15–30% headroom).
+>
+> ### 3. Production Checklist
+> - [ ] Never block HTTP threads; checkpoint durably, return `202 Accepted`, and resume async
+> - [ ] Resume with atomic CAS (`status='PENDING'`, `state_hash`), `idempotency_key`, and 24–72 h TTL (never auto-approve on expiry)
+> - [ ] Show structured diffs + evidence (15–30 s/item) and alert on rubber-stamping (override $<2\%$, $<2\text{ s}$/item)
+> - [ ] Promote human `Reject`/`Edit` decisions into golden eval datasets and fine-tuning pipelines
 
 ---
 
@@ -745,7 +822,7 @@ Log every `(input, model_output, calibrated_conf, human_decision, human_edit)` t
 
 ## Free PDF Notes
 
-[SD-S-032.pdf](https://backendroadmap.com/notes/system-design/SD-S-032.pdf)
+[SD-S-032.pdf](/notes/system-design/SD-S-032.pdf)
 
 ---
 

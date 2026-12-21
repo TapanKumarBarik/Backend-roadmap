@@ -1,15 +1,34 @@
 # Vector Databases: pgvector vs Managed vs Search Engines, HNSW & Scale
 
-> **Prerequisites:** [Lesson 08: Embedding Generation at Scale](../08-embedding-generation-at-scale/README.md).  
-> **Estimated Reading Time:** 25–30 minutes  
-> **Target Audience:** Backend and platform engineers choosing a vector store, and candidates asked "would you use pgvector, Pinecone/Qdrant, or Elasticsearch—and how does HNSW scale?"  
-> **Free PDF Notes:** [Download SD-S-009.pdf](https://backendroadmap.com/notes/system-design/SD-S-009.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 9 of 39** · Prerequisites: [Lesson 08: Embedding Generation at Scale](../08-embedding-generation-at-scale/README.md)
 
-> [!NOTE]
-> **In one line:** Vector databases trade **exact $O(N)$ brute-force search** for **Approximate Nearest Neighbor (ANN)** indexes like **HNSW** ($O(\log N)$ latency, ~95–99% recall) or **DiskANN/IVF-PQ**. Your choice between **pgvector**, **dedicated vector DBs** (Qdrant, Milvus, Pinecone), and **search engines** (OpenSearch/Elasticsearch) hinges on **scale, memory budget, hybrid search needs, and operational simplicity**.
+> [!sixty]
+> 1. **Start with `pgvector` (`halfvec`) under ~5M–10M vectors if you already run Postgres.** You get transactional ACID consistency with your app tables and zero new infrastructure to operate.
+> 2. **Move to a dedicated vector DB (Qdrant, Milvus, Pinecone) or DiskANN at 50M+ vectors.** Uncompressed HNSW for 100M 1,536-dim vectors needs ~800+ GB of RAM; spilling HNSW out of RAM causes a 50x–100x latency cliff.
+> 3. **Know the three HNSW tuning knobs.** `M` (16–32) sets graph degree and RAM overhead, `efConstruction` (128+) sets build quality, and `efSearch` (64+) trades query-time latency for Recall@k.
+> 4. **HNSW deletes leave tombstone holes that degrade graph navigability.** Compact or vacuum indexes when dead-node ratio exceeds ~15%, and size shards to 5M–15M vectors for fast rebuilds.
+> 5. **Benchmark QPS vs p99 latency at fixed Recall@10 ($\ge 0.95$), never latency alone.** Compare against exact brute-force $k$-NN using your real dimensions, write churn, and metadata filters.
 
 > [!TIP]
-> **The Golden Rule:** **Start with pgvector if you are under ~5M–10M vectors and already run Postgres** (transactional consistency + zero new infra). Move to a **dedicated vector DB or search engine** when you outgrow single-node RAM, need sub-20 ms $p_{99}$ at 50M+ vectors, or require heavy hybrid BM25 + vector filtering.
+> **Free PDF Notes:** [Download SD-S-009.pdf](/notes/system-design/SD-S-009.pdf)
+
+## Roadmap
+
+Choosing and sizing a vector store is a classic memory-vs-recall-vs-ops trade-off—getting it wrong either saddles a small team with unnecessary distributed systems or triggers an OOM cliff at 50M vectors.
+
+After this lecture you will be able to:
+- Choose cleanly between `pgvector`, dedicated vector databases, DiskANN/IVF-PQ, and search engines (OpenSearch/Elasticsearch).
+- Calculate HNSW RAM requirements ($N \cdot (D \cdot \text{bytes} + 2.2 M \cdot 4) \cdot 1.15$) and avoid the disk-spill latency cliff.
+- Tune `M`, `efConstruction`, and `efSearch` to hit target Recall@10 ($\ge 0.95$) within p99 latency SLOs.
+- Mitigate HNSW delete tombstones, `pgvector` index build bottlenecks, and selective-filter graph disconnection.
+- Benchmark vector databases fairly under realistic dimensions, concurrent writes, and metadata filters.
+
+> [!key]
+> Vector databases trade **exact $O(N)$ brute-force search** for **Approximate Nearest Neighbor (ANN)** indexes like **HNSW** ($O(\log N)$ latency, ~95–99% recall) or **DiskANN/IVF-PQ**. Your choice between **pgvector**, **dedicated vector DBs** (Qdrant, Milvus, Pinecone), and **search engines** (OpenSearch/Elasticsearch) hinges on **scale, memory budget, hybrid search needs, and operational simplicity**.
+
+> [!model]
+> **Mental Model — Express Highways vs Local Streets (HNSW):** HNSW builds a multi-layer skip-list graph: top layers take long-range express jumps across vector space to land near the target neighborhood, and the dense bottom layer walks local streets to find the exact nearest neighbors in $O(\log N)$ hops.
 
 ---
 
@@ -545,28 +564,91 @@ HNSW build time grows as $O(N \log N)$ and slows dramatically if the graph excee
 Never benchmark latency alone—always plot **QPS vs $p_{99}$ latency at fixed Recall@10 (e.g., $\ge 0.95$)** against exact brute-force $k$-NN, using *your* real vector dimensions, realistic concurrent writes/deletes, and realistic metadata filters.
 </details>
 
+> [!pitfall]
+> **Common Pitfall — The HNSW RAM Cliff & Unfair Benchmarks:** Letting an HNSW index exceed available RAM forces random NVMe page faults during graph traversal, causing a 50x–100x latency spike. Never trust vendor benchmarks that report QPS without fixing `Recall@10 >= 0.95` and realistic metadata filters.
+
+---
+
+## Interview questions
+
+> [!interview]
+> **When do you choose `pgvector`, a dedicated vector DB (Qdrant/Milvus/Pinecone), or Elasticsearch/OpenSearch?**  
+> Use `pgvector` (`halfvec`) under ~5M–10M vectors when you already run Postgres and want ACID joins with ACLs/metadata. Use a dedicated vector DB for 10M–500M+ vectors needing horizontal sharding, quantization, and sub-20 ms p99. Use Elasticsearch/OpenSearch when heavy BM25 lexical search, aggregations, and faceted filtering are first-class alongside vectors.
+
+> [!interview]
+> **How does DiskANN achieve near-HNSW latency at 100M–1B vectors without holding all FP32 vectors in RAM?**  
+> DiskANN keeps compressed Product-Quantized (PQ) codes in RAM for fast graph distance approximations, and co-locates each node's full FP32 vector *together with its adjacency list* on NVMe SSDs so rescoring requires minimal NVMe IOs.
+
+> [!interview]
+> **Why does HNSW recall drop sharply when you apply a 1%-selective metadata filter?**  
+> Post-filtering finds global top-$k$ and discards non-matching items (returning fewer than $k$ results), whereas naive pre-filtering disconnects the HNSW graph so traversal gets stuck in local minima. Mitigate with filtered-HNSW/ACORN traversal or tenant partitioning.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Vector Databases & HNSW Quiz](/practice/quizzes/ai-vector-databases/).
+
+<details>
+<summary><strong>1. Why does exact brute-force $k$-NN fail at 100M 1,536-dim vectors?</strong></summary>
+
+Exact $k$-NN is $O(N \cdot D)$—scanning 600 GB of vectors per query takes seconds and saturates CPU/memory bandwidth, whereas HNSW achieves $O(\log N)$ latency at 95–99% recall.
+</details>
+
+<details>
+<summary><strong>2. What do the three core HNSW parameters (`M`, `efConstruction`, `efSearch`) control?</strong></summary>
+
+`M` controls bi-directional graph links per node (RAM & build time), `efConstruction` controls index build quality, and `efSearch` controls query-time candidate beam width (latency vs Recall@k).
+</details>
+
+<details>
+<summary><strong>3. What happens when an HNSW index outgrows physical RAM and spills to disk?</strong></summary>
+
+Random graph hops trigger random NVMe page faults on every step, causing a **50x–100x p99 latency spike**.
+</details>
+
+<details>
+<summary><strong>4. Why do frequent deletes degrade an HNSW index over time?</strong></summary>
+
+Deletes leave tombstone holes that break graph shortcuts and reduce recall; you must compact or vacuum once the dead-node ratio exceeds ~15%.
+</details>
+
+<details>
+<summary><strong>5. How do you speed up `pgvector` HNSW index builds on millions of rows?</strong></summary>
+
+Bulk-load data via `COPY` *before* creating the index, use `halfvec` (FP16), raise `maintenance_work_mem` (e.g., 8–16 GB) so the graph stays in RAM during build, and increase `max_parallel_maintenance_workers`.
+</details>
+
+<details>
+<summary><strong>6. What is the only fair way to benchmark two vector databases?</strong></summary>
+
+Measure **QPS vs p99 latency at a fixed Recall@10 (e.g., $\ge 0.95$)** against exact $k$-NN, using your real vector dimensions, concurrent write/delete churn, and metadata filters.
+</details>
+
 ---
 
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                        VECTOR DATABASES & HNSW — MASTER CHEAT SHEET                                     |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CHOICE RULE: <5-10M vectors + Postgres -> pgvector (halfvec). 10M-500M+ -> Dedicated Vector DB.      |
-|    Heavy BM25 + Aggregations -> Elasticsearch / OpenSearch.                                             |
-+---------------------------------------------------------------------------------------------------------+
-| 2. HNSW MATH: RAM ~ N * (D * bytes + 2.2*M*4) * 1.15. Query ~ efSearch * log(N) * D.                    |
-+---------------------------------------------------------------------------------------------------------+
-| 3. GOLDEN KNOBS: M=16-32 (graph links), efConstruction=128 (build), efSearch=64 (query latency/recall). |
-+---------------------------------------------------------------------------------------------------------+
-| 4. RAM CLIFF: HNSW spilling to disk causes a 50x-100x latency spike. Use FP16 / INT8 / BQ + rescore.    |
-+---------------------------------------------------------------------------------------------------------+
-| 5. CHURN & DELETES: HNSW deletes leave tombstones; compact/vacuum when dead-node ratio > 15%.           |
-+---------------------------------------------------------------------------------------------------------+
-| 6. BENCHMARKING: Always compare QPS & p99 latency at a fixed Recall@10 >= 0.95 against exact k-NN.      |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Vector Databases & HNSW — Master Cheat Sheet
+> ### 1. Engine Selection Rule
+> - **< 5M–10M vectors + Postgres:** `pgvector` (`halfvec`) for ACID joins and zero new ops.
+> - **10M–500M+ vectors:** Dedicated Vector DB (Qdrant, Milvus, Pinecone) or DiskANN.
+> - **Heavy BM25 + Aggregations:** OpenSearch / Elasticsearch.
+>
+> ### 2. HNSW Sizing & Knobs
+> - **RAM Formula:** $\text{RAM} \approx N \cdot (D \cdot \text{bytes} + 2.2 \cdot M \cdot 4) \cdot 1.15$.
+> - **Golden Knobs:** `M = 16–32` (links/RAM), `efConstruction = 128` (build), `efSearch = 64` (query recall/latency).
+> - **Shard Size:** Keep shards at 5M–15M vectors so rebuilds and snapshots stay fast.
+>
+> ### 3. Failure Modes & Disk Scaling
+> - **RAM Cliff:** HNSW spilling to disk causes 50x–100x latency spikes $\to$ use FP16 (`halfvec`), INT8, BQ + rescore, or DiskANN.
+> - **Delete Tombstones:** Compact/vacuum when dead-node ratio > 15%.
+>
+> ### 4. Production Vector DB Checklist
+> - [ ] Benchmark QPS vs p99 latency at fixed `Recall@10 >= 0.95` against exact $k$-NN
+> - [ ] Load bulk data via `COPY` before building `pgvector` HNSW with high `maintenance_work_mem`
+> - [ ] Route large enterprise tenants to dedicated shards/collections
+> - [ ] Monitor RAM headroom and dead-node tombstone ratio continuously
 
 ---
 
@@ -581,7 +663,7 @@ Never benchmark latency alone—always plot **QPS vs $p_{99}$ latency at fixed R
 
 ## Free PDF Notes
 
-[SD-S-009.pdf](https://backendroadmap.com/notes/system-design/SD-S-009.pdf)
+[SD-S-009.pdf](/notes/system-design/SD-S-009.pdf)
 
 ---
 

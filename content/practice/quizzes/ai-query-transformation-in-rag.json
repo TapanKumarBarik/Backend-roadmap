@@ -1,0 +1,213 @@
+{
+  "title": "Query Transformation in RAG: Condensation, Multi-Query, HyDE",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/12-query-transformation-in-rag/README.md",
+  "description": "Conversational condensation, intent-routed Multi-Query expansion, HyDE dense-only boundaries, Step-Back prompting, and timeout fallbacks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is query condensation mandatory for multi-turn conversational RAG?",
+      "options": [
+        { "id": "a", "text": "Follow-up turns contain pronouns ('that', 'EU') that stateless vector and BM25 indexes cannot resolve without prior turn context" },
+        { "id": "b", "text": "Vector databases only accept queries longer than 50 words" },
+        { "id": "c", "text": "Condensation encrypts the user's message" },
+        { "id": "d", "text": "BM25 cannot index lowercase text" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rewriting follow-ups into standalone queries resolves coreferences before retrieval."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many prior conversation turns should typically be passed to the condensation model?",
+      "options": [
+        { "id": "a", "text": "Only the last 2-4 turns (or a compact entity summary)" },
+        { "id": "b", "text": "All 100 turns of the user's lifetime history" },
+        { "id": "c", "text": "Zero prior turns" },
+        { "id": "d", "text": "Only turn 1 from last month" }
+      ],
+      "answer": ["a"],
+      "explanation": "Most pronouns resolve within the last 1-2 turns; limiting history keeps condensation fast and cheap."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is HyDE (Hypothetical Document Embeddings)?",
+      "options": [
+        { "id": "a", "text": "Generating a short hypothetical ideal answer with an LLM and embedding that synthetic text for dense vector search" },
+        { "id": "b", "text": "Hiding documents from the vector index" },
+        { "id": "c", "text": "Compressing HNSW edges to 1-bit" },
+        { "id": "d", "text": "Splitting a query into 10 BM25 regexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "HyDE bridges the vocabulary gap between short user questions and longer answer passages in embedding space."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "You should pass the synthetic HyDE document to both BM25 and the cross-encoder reranker for maximum accuracy.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Use HyDE for dense search only. BM25 and the cross-encoder reranker must always score the real/condensed user query."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When should HyDE NEVER be used?",
+      "options": [
+        { "id": "a", "text": "On queries containing exact error codes, SKUs, CLI flags, dates, or specific numbers" },
+        { "id": "b", "text": "On broad conceptual 'how does X work' questions" },
+        { "id": "c", "text": "When user symptom phrasing differs from runbook phrasing" },
+        { "id": "d", "text": "When dense search is enabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "The LLM may hallucinate plausible-looking wrong error codes or dates, pulling the dense vector off-target."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should Multi-Query and HyDE be gated behind a lightweight intent router?",
+      "options": [
+        { "id": "a", "text": "To avoid adding 100-400 ms LLM latency and 3x-4x index fan-out QPS on simple exact-ID or single-hop queries" },
+        { "id": "b", "text": "Because HNSW cannot run more than 1 query per minute" },
+        { "id": "c", "text": "To disable condensation on multi-turn chats" },
+        { "id": "d", "text": "Because routers eliminate the need for embeddings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Routing skips expensive transformations when a raw/condensed query already suffices."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Multi-Query + RRF, why should the original (or condensed) query receive a 1.5x-2.0x weight compared to generated variants?",
+      "options": [
+        { "id": "a", "text": "To anchor the fused ranking on exact user intent and prevent semantic drift from generated synonyms" },
+        { "id": "b", "text": "Because RRF divides by zero without a 1.5x weight" },
+        { "id": "c", "text": "To discard all generated variants" },
+        { "id": "d", "text": "To double the output token price" }
+      ],
+      "answer": ["a"],
+      "explanation": "Weighting the original query prevents paraphrased variants from drifting away from what the user actually asked."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What should happen if the query-transformation LLM service spikes to 5 seconds latency?",
+      "options": [
+        { "id": "a", "text": "Enforce a strict 250-300 ms timeout and fall back to searching with the raw user query" },
+        { "id": "b", "text": "Block the user for 5 seconds on every search" },
+        { "id": "c", "text": "Return HTTP 503 for all RAG endpoints" },
+        { "id": "d", "text": "Retry the rewriter 5 times sequentially" }
+      ],
+      "answer": ["a"],
+      "explanation": "Degrading to the raw query keeps search available with slightly lower multi-turn recall rather than failing completely."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which transformation splits 'Compare Kafka vs SQS pricing at 10k msg/s' into ['Kafka pricing', 'SQS pricing']?",
+      "options": [
+        { "id": "a", "text": "Query Decomposition" },
+        { "id": "b", "text": "HyDE" },
+        { "id": "c", "text": "Step-Back Prompting" },
+        { "id": "d", "text": "Length Bucketing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Query decomposition breaks multi-hop or comparison prompts into independent parallel sub-queries."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is Step-Back Prompting used for in RAG?",
+      "options": [
+        { "id": "a", "text": "Abstracting a hyper-specific error or edge case into a broader foundational principle query" },
+        { "id": "b", "text": "Deleting the previous chat turn" },
+        { "id": "c", "text": "Rolling back the vector database" },
+        { "id": "d", "text": "Reducing chunk size by 50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Step-back queries retrieve high-level architecture or policy rules that explain a specific symptom."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How can you run both Condensation and Multi-Query expansion without paying two sequential LLM round-trips?",
+      "options": [
+        { "id": "a", "text": "Merge them into a single structured JSON call on a fast 8B/mini model" },
+        { "id": "b", "text": "Run them on a 405B model sequentially" },
+        { "id": "c", "text": "Run condensation after LLM generation" },
+        { "id": "d", "text": "Use regex to generate paraphrases" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single structured JSON output from a fast small model produces both the condensed query and variants in ~100-200 ms."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does SPLADE offer compared to LLM-based query expansion?",
+      "options": [
+        { "id": "a", "text": "Learned sparse term expansion in ~10 ms via a BERT MLM head, though it cannot resolve pronouns or multi-hop logic" },
+        { "id": "b", "text": "Full multi-turn conversation memory" },
+        { "id": "c", "text": "Zero-latency PDF OCR" },
+        { "id": "d", "text": "Automatic SQL schema migration" }
+      ],
+      "answer": ["a"],
+      "explanation": "SPLADE handles synonym expansion cleanly at low latency, while pronouns and decomposition still require an LLM/seq2seq rewriter."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is 'HyDE Drift Rate' in offline RAG evaluation?",
+      "options": [
+        { "id": "a", "text": "The fraction of queries where HyDE lowers Recall@10 compared to using the raw query" },
+        { "id": "b", "text": "The GPU clock speed drift over 24 hours" },
+        { "id": "c", "text": "The rate at which embeddings grow in dimension" },
+        { "id": "d", "text": "The number of SSE tokens dropped per second" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tracking HyDE Drift Rate by query slice ensures HyDE is only enabled where it actually improves recall."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If each of m independent query variants has recall probability p, what is the theoretical combined recall?",
+      "options": [
+        { "id": "a", "text": "1 - (1 - p)^m" },
+        { "id": "b", "text": "p / m" },
+        { "id": "c", "text": "p^m" },
+        { "id": "d", "text": "1 - p" }
+      ],
+      "answer": ["a"],
+      "explanation": "Parallel diverse variants increase the chance that at least one formulation hits the target chunk."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Query transformation can fix retrieval failures when the target document was never indexed or parsed properly.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Rewriting a query 5 ways still fails if the underlying document is missing, stale, or shredded during chunking."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In a HyDE pipeline, how long should the synthetic hypothetical answer typically be?",
+      "options": [
+        { "id": "a", "text": "60-120 tokens (a concise, chunk-sized paragraph)" },
+        { "id": "b", "text": "4,000 tokens" },
+        { "id": "c", "text": "2 tokens" },
+        { "id": "d", "text": "10,000 tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping the hypothetical answer to 60-120 tokens keeps pre-retrieval decode fast and matches typical chunk length."
+    }
+  ]
+}

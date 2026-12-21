@@ -1,0 +1,215 @@
+{
+  "title": "Asynchronous LLM Inference: Job Queues, Priority Lanes & Batch APIs",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/19-asynchronous-llm-inference/README.md",
+  "description": "202 Accepted async job queues, priority lanes (P0-P3), Provider Batch APIs, drain-time math, VisibilityTimeout + atomic claims, and checkpointing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When should an LLM workload be moved off synchronous HTTP onto an asynchronous job queue?",
+      "options": [
+        { "id": "a", "text": "When tasks exceed ~15 seconds (risking 30–60s ALB timeouts), run multi-step agent loops, or execute in bulk" },
+        { "id": "b", "text": "Only when responses are shorter than 10 tokens" },
+        { "id": "c", "text": "Never—always hold HTTP connections open for 5 minutes" },
+        { "id": "d", "text": "Only when using HTTP/2" }
+      ],
+      "answer": ["a"],
+      "explanation": "Holding HTTP open past 15–30s risks gateway timeouts and duplicate retries on browser refresh; async queues decouple execution from HTTP."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What HTTP status code and payload should an asynchronous LLM submission endpoint return?",
+      "options": [
+        { "id": "a", "text": "`202 Accepted` with `{job_id, status_url}` and a `Location` header after durable persistence and enqueue" },
+        { "id": "b", "text": "`200 OK` with an empty JSON object before saving the job" },
+        { "id": "c", "text": "`504 Gateway Timeout` until the job completes" },
+        { "id": "d", "text": "`301 Moved Permanently`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`202 Accepted` tells the client the request was validated and durably queued, returning in <50 ms."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "FastAPI `BackgroundTasks` or an untracked Go goroutine is safe for durable, paid multi-minute LLM jobs in Kubernetes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "In-process background tasks live only in pod RAM and are silently killed during rolling deploys (`SIGTERM`), scale-downs, or OOMs."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What two major benefits do Provider Batch APIs (JSONL upload, 24h SLA) provide?",
+      "options": [
+        { "id": "a", "text": "A 50% flat cost discount and a separate high-capacity quota pool that consumes zero real-time TPM" },
+        { "id": "b", "text": "Sub-100 ms TTFT streaming over SSE" },
+        { "id": "c", "text": "Automatic SQL database migrations" },
+        { "id": "d", "text": "100% free output tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "Batch APIs halve token costs and isolate offline workloads from your interactive P0 TPM quota."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Your deployment has 2,000,000 TPM, interactive P0 chat uses 1,200,000 TPM, and 1,500 contracts (16,000 tokens each) arrive in P1. How long will P1 take to drain without impacting P0?",
+      "options": [
+        { "id": "a", "text": "(1,500 * 16,000) / 800,000 = 30 minutes" },
+        { "id": "b", "text": "1.5 minutes" },
+        { "id": "c", "text": "300 minutes" },
+        { "id": "d", "text": "12 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "Spare TPM is 2.0M - 1.2M = 800k TPM (50 contracts/min), so 1,500 contracts drain in 30 minutes with zero P0 degradation."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "An SQS queue has a 30s `VisibilityTimeout`, but an async LLM agent job takes 75s. What happens and how do you fix it?",
+      "options": [
+        { "id": "a", "text": "SQS redelivers the job at 30s causing double LLM billing; fix by setting `VisibilityTimeout >= 3x p99` (or heartbeating) AND using an atomic DB claim (`queued -> running`)" },
+        { "id": "b", "text": "SQS deletes the job automatically at 30s" },
+        { "id": "c", "text": "Set `VisibilityTimeout = 1s` to speed up workers" },
+        { "id": "d", "text": "Disable SQS retries completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Combining long/heartbeated VisibilityTimeout with `UPDATE jobs SET status='running' WHERE id=$1 AND status='queued'` prevents duplicate execution."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A worker crashes *after* receiving the LLM response for step 3 of 5, but *before* committing the final result. How do you avoid paying for steps 1–3 again?",
+      "options": [
+        { "id": "a", "text": "Checkpoint each step's output in S3/Redis keyed by `(job_id, step_index)` so retries resume at step 4" },
+        { "id": "b", "text": "Re-run steps 1–5 from scratch on every retry" },
+        { "id": "c", "text": "Skip steps 4 and 5 and return step 3" },
+        { "id": "d", "text": "Store checkpoints only in the crashed worker's local RAM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Durable step checkpointing makes multi-step agent jobs resumable and avoids re-paying for completed LLM calls."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you cancel an async LLM job (`DELETE /v1/jobs/{id}`) that is already mid-execution on a worker?",
+      "options": [
+        { "id": "a", "text": "Mark `status='cancelling'` in DB and publish `cancel:{job_id}` on Redis Pub/Sub so the worker aborts its `context.Context` / `httpx` call" },
+        { "id": "b", "text": "Restart the entire Kubernetes cluster" },
+        { "id": "c", "text": "Wait 24 hours for the job to finish" },
+        { "id": "d", "text": "Delete the SQS queue" }
+      ],
+      "answer": ["a"],
+      "explanation": "Redis Pub/Sub (or checking a cancellation flag between steps) lets workers abort in-flight LLM calls immediately."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why must a Batch API post-processor parse *both* `output_file_id` and `error_file_id`?",
+      "options": [
+        { "id": "a", "text": "Individual lines can fail (`context_length_exceeded`, policy filter) even when the batch completes; joining by `custom_id` lets you retry/DLQ failed items" },
+        { "id": "b", "text": "`error_file_id` contains the billing invoice" },
+        { "id": "c", "text": "`output_file_id` only contains failed items" },
+        { "id": "d", "text": "Batch APIs always fail 100% of lines if 1 line fails" }
+      ],
+      "answer": ["a"],
+      "explanation": "Batch jobs can partially succeed; ignoring `error_file_id` silently drops failed rows."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "You have 200,000 nightly eval test cases to run via a Batch API capped at 50,000 lines per file. What should you do?",
+      "options": [
+        { "id": "a", "text": "Shard into 4 JSONL files of 50,000 lines each with deterministic `custom_id`s and submit all 4 batches" },
+        { "id": "b", "text": "Run all 200,000 synchronously over HTTP" },
+        { "id": "c", "text": "Drop 150,000 test cases" },
+        { "id": "d", "text": "Concatenate 4 prompts into a single JSONL line" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharding within per-file line/size limits (typically ~100–200 MB or 50k lines) with deterministic `custom_id`s scales batch processing cleanly."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How should large PDFs (e.g., 20 MB) be passed to async LLM workers?",
+      "options": [
+        { "id": "a", "text": "Upload the PDF to S3/GCS via pre-signed URL and pass only `{job_id, s3_uri}` in the queue message" },
+        { "id": "b", "text": "Base64-encode the 20 MB PDF directly inside the SQS/Kafka message" },
+        { "id": "c", "text": "Pass the PDF bytes in a URL query string" },
+        { "id": "d", "text": "Store the PDF in a Redis Pub/Sub channel" }
+      ],
+      "answer": ["a"],
+      "explanation": "Message brokers have small payload limits (e.g., 256 KB in SQS); pass object-storage pointers instead of raw blobs."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you enforce backpressure when `P1` async queue `estimated_drain_seconds` exceeds its 2-minute SLA?",
+      "options": [
+        { "id": "a", "text": "Shed `P2` bulk traffic to 0, spill to secondary regions/PAYG, or return `503 Service Unavailable` with `Retry-After` to new `P1` submissions" },
+        { "id": "b", "text": "Accept unlimited jobs and let `P1` latency silently degrade to 4 hours" },
+        { "id": "c", "text": "Delete all `P0` interactive chat connections" },
+        { "id": "d", "text": "Turn off the Dead-Letter Queue" }
+      ],
+      "answer": ["a"],
+      "explanation": "Explicit backpressure protects interactive SLAs and gives callers actionable retry timing instead of silent queue bloat."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What belongs in the Dead-Letter Queue (DLQ) for an async LLM pipeline?",
+      "options": [
+        { "id": "a", "text": "Poison-pill jobs that exhausted max retries (e.g., corrupted PDF or persistent context-length overflow)" },
+        { "id": "b", "text": "Every successful `P0` chat message" },
+        { "id": "c", "text": "Only `202 Accepted` responses" },
+        { "id": "d", "text": "All Batch API `.jsonl` files before submission" }
+      ],
+      "answer": ["a"],
+      "explanation": "A DLQ isolates unprocessable poison-pill jobs so they don't loop forever and block healthy jobs."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why should an async submission endpoint accept an `Idempotency-Key` header?",
+      "options": [
+        { "id": "a", "text": "So client network retries or double-clicks return the existing `job_id` instead of enqueuing and billing duplicate LLM jobs" },
+        { "id": "b", "text": "To bypass JWT authentication" },
+        { "id": "c", "text": "To double the TPM quota" },
+        { "id": "d", "text": "To force synchronous execution" }
+      ],
+      "answer": ["a"],
+      "explanation": "Idempotency keys (`INSERT ... ON CONFLICT DO NOTHING`) prevent duplicate job creation on client retries."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which polling pattern avoids hammering your status API while waiting for a 60-second async job?",
+      "options": [
+        { "id": "a", "text": "Exponential backoff polling (1s -> 2s -> 5s) or push notifications via WebSocket/SSE/webhook" },
+        { "id": "b", "text": "Tight `while (true)` polling every 10 ms" },
+        { "id": "c", "text": "Polling once every 24 hours for a 60-second job" },
+        { "id": "d", "text": "Re-POSTing the job creation endpoint every second" }
+      ],
+      "answer": ["a"],
+      "explanation": "Backoff polling or push channels (SSE/WebSocket/webhook) keep status-check QPS low while delivering timely completion updates."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does a non-zero 'Duplicate execution rate' metric on async LLM workers usually indicate?",
+      "options": [
+        { "id": "a", "text": "Queue `VisibilityTimeout` is shorter than job runtime or atomic DB claiming is missing" },
+        { "id": "b", "text": "Prefix caching is working properly" },
+        { "id": "c", "text": "Batch API discount is active" },
+        { "id": "d", "text": "Zero DLQ depth" }
+      ],
+      "answer": ["a"],
+      "explanation": "If jobs run longer than `VisibilityTimeout` without heartbeats or atomic DB claims, multiple workers execute the same job simultaneously."
+    }
+  ]
+}

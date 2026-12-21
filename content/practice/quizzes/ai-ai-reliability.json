@@ -1,0 +1,213 @@
+{
+  "title": "AI Reliability: Timeouts, Retries, Fallback Models, Circuit Breakers",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/37-ai-reliability/README.md",
+  "description": "TTFT-aware timeouts, jittered retries and Little's Law retry storms, cross-provider availability math, circuit breakers, hedged requests, and TPM bulkheads.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is a separate 2-5 second TTFT timeout better than a single 60-second total request timeout for streaming LLMs?",
+      "options": [
+        { "id": "a", "text": "It fails fast on stalled connections within 2-5 s while still allowing healthy long streams 30-60 s to finish" },
+        { "id": "b", "text": "It forces every response to finish in 2 seconds" },
+        { "id": "c", "text": "It disables SSE streaming" },
+        { "id": "d", "text": "It doubles the provider's TPM limit" }
+      ],
+      "answer": ["a"],
+      "explanation": "TTFT timeouts catch hung connections early without prematurely aborting valid long generations."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "With two independent LLM providers each having 99.5% availability, what is the theoretical chain availability?",
+      "options": [
+        { "id": "a", "text": "99.9975% (1.1 minutes/month downtime)" },
+        { "id": "b", "text": "99.5%" },
+        { "id": "c", "text": "99.0%" },
+        { "id": "d", "text": "100.0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "A_chain = 1 - (1 - 0.995)^2 = 1 - 0.000025 = 99.9975%."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Using Little's Law (L = lambda * W), what happens when normal 2 s calls (200 req/s) hit 30 s timeouts with 2 retries (600 req/s)?",
+      "options": [
+        { "id": "a", "text": "Open connections spike 45x from 400 to 18,000, exhausting worker pools and OOMing gateways" },
+        { "id": "b", "text": "Open connections drop by 50%" },
+        { "id": "c", "text": "Open connections stay at 400" },
+        { "id": "d", "text": "Provider latency automatically recovers" }
+      ],
+      "answer": ["a"],
+      "explanation": "600 req/s * 30 s = 18,000 concurrent connections vs 400 normal connections."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the recommended maximum number of synchronous retries and retry budget?",
+      "options": [
+        { "id": "a", "text": "1-2 retries with Full Jitter and a <= 10% retry budget" },
+        { "id": "b", "text": "10 immediate retries with zero jitter" },
+        { "id": "c", "text": "5 synchronous retries ignoring Retry-After" },
+        { "id": "d", "text": "Unlimited retries" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounding sync retries + jitter + retry budgets prevents retry storms against struggling providers."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Using gpt-4o on OpenAI as primary and gpt-4o on Azure in the same region guarantees zero correlated outages.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Same-region or shared-model-weight rollouts can fail together; use true cross-provider (OpenAI -> Anthropic -> self-hosted) or cross-tier fallbacks."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When does a Circuit Breaker transition from Closed to Open in the lesson's reference design?",
+      "options": [
+        { "id": "a", "text": "When error or TTFT timeout rate exceeds 30% over a window of 20-50 requests" },
+        { "id": "b", "text": "After a single 429 error" },
+        { "id": "c", "text": "Only when 100% of requests fail for 1 hour" },
+        { "id": "d", "text": "Every 5 minutes regardless of errors" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 20-50 request window at >30% error/timeout rate trips in seconds while ignoring isolated blips."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens in the Half-Open state of a Circuit Breaker?",
+      "options": [
+        { "id": "a", "text": "After a 15-60 s cooldown, a few probe requests test the primary; 3 consecutive successes close the breaker, any failure re-opens it" },
+        { "id": "b", "text": "100% of traffic is immediately sent back to the failing provider" },
+        { "id": "c", "text": "All requests are rejected with HTTP 500" },
+        { "id": "d", "text": "The gateway restarts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Half-Open safely probes recovery without unleashing a thundering herd."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does a hedged request cut p99 TTFT without doubling costs?",
+      "options": [
+        { "id": "a", "text": "It fires a backup request only when primary TTFT exceeds p95 (affecting ~5% of requests) and cancels the loser on first token" },
+        { "id": "b", "text": "It sends every request to 3 providers from t=0" },
+        { "id": "c", "text": "It disables streaming" },
+        { "id": "d", "text": "It halves the model weights" }
+      ],
+      "answer": ["a"],
+      "explanation": "Triggering at p95 bounds extra cost to <5% while slashing p99 tail latency."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why can 50 document-summarization jobs (100K tokens each) cause 429 errors for 10,000 lightweight chat users?",
+      "options": [
+        { "id": "a", "text": "They exhaust the shared TPM (Tokens Per Minute) quota in seconds even if RPM looks low" },
+        { "id": "b", "text": "They use too many TCP ports" },
+        { "id": "c", "text": "Chat users ignore HTTP 200" },
+        { "id": "d", "text": "Summarization disables TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "LLM providers enforce both RPM and TPM; isolate interactive vs batch traffic with weighted TPM token buckets and bulkheads."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should an AI Gateway allocate TPM capacity between interactive chat and batch summarization?",
+      "options": [
+        { "id": "a", "text": "Reserve ~70% of global TPM for priority=interactive with per-tenant caps, and route priority=batch to a separate queue or Batch API" },
+        { "id": "b", "text": "Give 100% of TPM to batch jobs first" },
+        { "id": "c", "text": "Remove all rate limiters" },
+        { "id": "d", "text": "Use RPM-only limiting" }
+      ],
+      "answer": ["a"],
+      "explanation": "Priority bulkheads protect interactive SLOs while batch jobs use leftover or 50%-cheaper Batch APIs."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "If an agent calls charge_credit_card() and the subsequent LLM call times out, retrying the entire agent turn is safe without idempotency keys.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Retrying the whole turn would charge the card twice; retry only stateless LLM calls and protect tools with idempotency keys."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How much RPM/TPM headroom should you maintain below provider quotas to absorb traffic bursts without 429s?",
+      "options": [
+        { "id": "a", "text": "25-30% headroom" },
+        { "id": "b", "text": "0% headroom" },
+        { "id": "c", "text": "1% headroom" },
+        { "id": "d", "text": "99% headroom" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping a 25-30% buffer absorbs microbursts before triggering 429 rate limits."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What should an AI app serve if *every* primary and fallback LLM provider is simultaneously down?",
+      "options": [
+        { "id": "a", "text": "Graceful degradation via Semantic Cache hits, extractive RAG snippets, or deterministic templates" },
+        { "id": "b", "text": "Hang for 120 seconds and crash with 502" },
+        { "id": "c", "text": "Return raw Python stack traces" },
+        { "id": "d", "text": "Retry 100 times synchronously" }
+      ],
+      "answer": ["a"],
+      "explanation": "Extractive RAG or semantic cache fallbacks preserve partial utility even during total LLM outages."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What alert threshold is recommended for 'Retry amplification factor' (total upstream attempts / client requests)?",
+      "options": [
+        { "id": "a", "text": "> 1.15" },
+        { "id": "b", "text": "> 5.0" },
+        { "id": "c", "text": "> 10.0" },
+        { "id": "d", "text": "< 1.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Amplification above 1.15 indicates excessive retries or an un-tripped failing upstream."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When receiving an HTTP 429 with a Retry-After header, what should the gateway do?",
+      "options": [
+        { "id": "a", "text": "Honor Retry-After (or shed/route to a secondary provider) rather than hammering immediately" },
+        { "id": "b", "text": "Ignore Retry-After and retry in 1 ms" },
+        { "id": "c", "text": "Double the prompt length" },
+        { "id": "d", "text": "Disable circuit breakers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Honoring Retry-After or failing over immediately avoids extending rate-limit penalties."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What should trigger an alert on 'Fallback invocation rate'?",
+      "options": [
+        { "id": "a", "text": "> 5% sustained traffic served by secondary/degraded models" },
+        { "id": "b", "text": "0.01% fallback traffic" },
+        { "id": "c", "text": "Only 100% fallback traffic" },
+        { "id": "d", "text": "Never alert on fallbacks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sustained >5% fallback indicates primary degradation, quota exhaustion, or a misconfigured TTFT timeout."
+    }
+  ]
+}

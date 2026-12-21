@@ -1,15 +1,30 @@
 # AI Data Privacy & Compliance: Retention, Regions & PII Redaction
 
-> **Prerequisites:** [Lesson 38: Fine-Tuning vs RAG vs Prompting](../38-fine-tuning-vs-rag-vs-prompting/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend, security, and platform engineers shipping enterprise AI features, and candidates asked "how do you prevent an LLM app from leaking PII or violating GDPR/HIPAA?"  
-> **Free PDF Notes:** [Download SD-S-039.pdf](https://backendroadmap.com/notes/system-design/SD-S-039.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 39 of 39** · Prerequisites: [Lesson 38: Fine-Tuning vs RAG vs Prompting](../38-fine-tuning-vs-rag-vs-prompting/README.md) · Estimated Reading Time: 24–28 minutes
 
-> [!NOTE]
-> **In one line:** Enterprise AI compliance rests on four controls: **zero-retention inference agreements (ZDR)** so prompts aren't logged or trained on, **data residency routing** (EU/US regional endpoints), **bidirectional PII redaction/pseudonymization** at the AI Gateway, and **permission-aware RAG** with tenant isolation.
+> [!sixty]
+> 1. **Enforce Zero Data Retention (ZDR) contracts.** Consumer LLM APIs may retain prompts for 30 days for abuse/training; enterprise ZDR guarantees RAM-only processing with zero disk persistence.
+> 2. **Treat region-pinning as a hard constraint, not a soft preference.** If an EU banking tenant pins `eu-central-1`, reliability failovers must stay inside the EU (e.g., Azure Sweden $\rightarrow$ AWS Bedrock Frankfurt $\rightarrow$ EU vLLM), never `us-east-1`.
+> 3. **Scrub PII at earliest ingress with Regex + NER (~18 ms).** Hybrid Presidio/GLiNER detection achieves 98.5%+ recall (vs 72% for regex alone); use an ephemeral in-memory Token Vault (60–300 s TTL) if responses need re-hydration.
+> 4. **Isolate RAG and semantic caches by `(tenant_id, acl_hash)`.** Pre-filter vector queries by `tenant_id` and `user_acl`, encrypt vectors at rest, and never share semantic caches across tenants or roles.
+> 5. **Automate GDPR Right-to-Erasure across every store.** Cascade deletes across Postgres, Vector DB, Redis semantic cache, and S3 trace logs within 30 days—and never fine-tune on user PII.
 
 > [!TIP]
-> **The Golden Rule:** Once PII enters a third-party LLM log or a shared vector index without ACLs, you cannot reliably "delete" it on demand. Scrub PII *before* the prompt leaves your VPC, enforce ZDR contracts, and isolate every RAG query by `tenant_id` and `user_acl`.
+> **Free PDF Notes:** [Download SD-S-039.pdf](/notes/system-design/SD-S-039.pdf) · **The Golden Rule:** Once PII enters a third-party LLM log or an un-scoped vector index, you cannot reliably delete it—scrub PII *before* prompts leave your VPC, enforce ZDR, and isolate every RAG query by `tenant_id` and `user_acl`.
+
+## Roadmap
+
+Enterprise AI adoption stalls on three security questions: *"Do you train on our data? Where is it processed? Can you delete it on demand?"*—and answering them requires architectural controls, not just HTTPS encryption.
+
+After this lecture you will be able to:
+- Combine the four enterprise AI compliance pillars: ZDR, hard regional routing, bidirectional PII redaction/vaulting, and ACL-isolated RAG.
+- Quantify residual PII leakage ($N_{\text{pii}} \cdot (1 - R_{\text{det}})$) and redaction latency overhead (~18 ms).
+- Design region-pinned reliability fallbacks that never violate GDPR cross-border transfer rules.
+- Architect automated GDPR Art. 17 cascading erasure across SQL, Vector DBs, Redis caches, and pseudonymized OTel traces.
+
+> [!key]
+> Enterprise AI privacy & compliance rests on four hard controls—Zero Data Retention (ZDR) endpoints, strict regional routing, earliest-ingress Regex+NER PII redaction/vaulting, and ACL-isolated RAG with automated GDPR cascading erasure.
 
 ---
 
@@ -72,6 +87,12 @@ A **Privacy-Preserving AI Gateway** enforces compliance centrally so individual 
 ---
 
 ## 3. Mathematical Model: Redaction Latency, Recall & Leakage Risk
+
+> [!model]
+> Think of **ZDR + Region Pinning** as a sealed armored transport route (staying strictly inside EU borders with zero stops) and **Gateway PII Redaction** as stripping sensitive names/SSNs into ephemeral tokens *before* anything even boards the truck.
+
+> [!pitfall]
+> **Failing over an EU-pinned tenant to `us-east-1` during an outage, or scrubbing PII *after* HTTP logging middleware.** Cross-region failover keeps availability green while triggering a reportable GDPR breach, and logging raw HTTP bodies to Datadog before the AI Gateway scrubs them defeats PII redaction entirely.
 
 **End-to-End Privacy Overhead.** Adding a local PII scanner + Token Vault lookup adds latency $T_{\text{redact}}$ and $T_{\text{rehydrate}}$:
 
@@ -534,25 +555,83 @@ Use **pseudonymized trace logging**: run PII redaction/pseudonymization *before*
 
 ---
 
+---
+
+## Interview questions
+
+> [!interview]
+> **Does using HTTPS/TLS and an Enterprise LLM API key automatically make an AI feature GDPR and HIPAA compliant?**  
+> No. Encryption in transit doesn't prevent a provider from retaining prompts for 30 days, training on them, or processing EU data on US servers. You need (1) a contractual **Zero Data Retention (ZDR)** / BAA agreement, (2) **hard region-pinning** (EU $\rightarrow$ EU endpoints only), (3) **earliest-ingress PII redaction**, and (4) **ACL-isolated RAG** with automated GDPR Art. 17 erasure.
+
+> [!interview]
+> **During an Azure Sweden outage, your reliability router fails EU banking traffic over to `us-east-1` to preserve 99.99% availability. What went wrong?**  
+> Region-pinning is a **hard legal constraint**, not a soft latency preference. Routing EU data to the US without consent/SCCs is a reportable GDPR breach. Fallback chains must stay strictly within the legal boundary (e.g., Azure Sweden $\rightarrow$ AWS Bedrock Frankfurt $\rightarrow$ EU self-hosted vLLM).
+
+> [!interview]
+> **How do you debug bad LLM answers in production without logging raw customer PII to Datadog or OpenTelemetry?**  
+> Use **pseudonymized trace logging**: run Regex + NER PII redaction at the earliest ingress *before* emitting OTel spans, and log only the scrubbed prompt (`<PERSON_1>`), retrieved `doc_ids` (not raw chunk text), `prompt_version`, and `model_snapshot`. Keep any Token Vault mapping in ephemeral in-memory Redis (60–300 s TTL).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question AI Data Privacy & Compliance Quiz](/practice/quizzes/ai-ai-data-privacy-compliance/).
+
+<details>
+<summary><strong>1. What is Zero Data Retention (ZDR) in enterprise LLM APIs?</strong></summary>
+
+A contractual guarantee that prompts and completions are processed strictly in RAM, never written to disk logs, and never used for model training (vs 30-day default retention on consumer APIs).
+</details>
+
+<details>
+<summary><strong>2. Why is Regex alone insufficient for PII redaction compared to Hybrid Regex + NER (Presidio/GLiNER)?</strong></summary>
+
+Regex catches structured patterns (SSNs, credit cards) at ~72% overall recall, leaking 7,000 of 25,000 daily PII entities; adding distilled NER raises recall to **98.5%** in only **~18 ms** on CPU.
+</details>
+
+<details>
+<summary><strong>3. What is the difference between irreversible PII redaction and pseudonymization (Token Vault)?</strong></summary>
+
+**Redaction** permanently replaces PII with `[PERSON]`; **pseudonymization** swaps PII for reversible tokens (`<PERSON_1>`) stored in an ephemeral vault (60–300 s TTL) so authorized users or tools can re-hydrate the final response.
+</details>
+
+<details>
+<summary><strong>4. Why must GDPR Right-to-Erasure (Art. 17) cascade beyond PostgreSQL?</strong></summary>
+
+User data also persists in **Vector DB embeddings** (which are vulnerable to embedding inversion attacks), **Redis semantic caches**, and **S3 trace logs**—all must be purged within 30 days.
+</details>
+
+<details>
+<summary><strong>5. How does cross-tenant semantic cache poisoning occur, and how do you prevent it?</strong></summary>
+
+Caching answers by prompt embedding similarity alone lets User B hit User A's confidential answer; always key semantic caches by `(tenant_id, user_acl_hash, query_embedding)`.
+</details>
+
+<details>
+<summary><strong>6. Where in the request lifecycle must PII scrubbing happen to prevent observability log leaks?</strong></summary>
+
+At the **earliest ingress** (API/AI Gateway)—*before* HTTP request loggers, Datadog/Splunk middleware, or OpenTelemetry spans record the payload.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    AI DATA PRIVACY & COMPLIANCE — MASTER CHEAT SHEET                                    |
-+---------------------------------------------------------------------------------------------------------+
-| 1. FOUR PILLARS: ZDR (no disk/training) + Region Pinning + Bidirectional PII Redaction + ACL RAG.       |
-+---------------------------------------------------------------------------------------------------------+
-| 2. PII GATEWAY: Regex + NER (Presidio/GLiNER) -> 98.5%+ recall in ~18ms. Token Vault (short TTL) if     |
-|    rehydration needed. Never rely on LLM prompt instructions to protect PII.                            |
-+---------------------------------------------------------------------------------------------------------+
-| 3. REGION PINNING: Hard constraint! Reliability fallbacks must stay inside the legal region (EU -> EU). |
-+---------------------------------------------------------------------------------------------------------+
-| 4. RAG & CACHE: Pre-filter vector DB by (tenant_id, acl_groups). Key semantic cache by tenant+acl_hash. |
-+---------------------------------------------------------------------------------------------------------+
-| 5. GDPR ERASURE: Cascade delete across SQL DB + Vector DB + Redis Cache + S3 Traces (never fine-tune    |
-|    on user PII so you never have to un-learn weights).                                                  |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] AI Data Privacy & Compliance — Master Cheat Sheet
+> ### 1. The Four Compliance Pillars
+> 1. **Zero Data Retention (ZDR):** RAM-only inference; 0-day disk retention, zero training.
+> 2. **Hard Region Pinning:** EU $\rightarrow$ EU fallback chains only; cross-region fallback count must be **0**.
+> 3. **Bidirectional PII Gateway:** Hybrid Regex + NER (98.5%+ recall in ~18 ms) + ephemeral Token Vault (60–300 s TTL).
+> 4. **ACL-Isolated RAG & Cache:** Vector DB pre-filter `(tenant_id, acl_groups)` + semantic cache keyed by `(tenant_id, acl_hash)`.
+>
+> ### 2. Leakage & Latency Math
+> - **Residual Leakage:** $E[\text{Leaked}] = N_{\text{pii}} \cdot (1 - R_{\text{det}})$ (98.5% recall + ZDR cuts exposure orders of magnitude at ~3% TTFT overhead).
+>
+> ### 3. Production Checklist
+> - [ ] Scrub PII at earliest ingress *before* OTel spans or HTTP access logs
+> - [ ] Enforce 100% ZDR endpoints and 0 cross-region fallbacks in production
+> - [ ] Automate GDPR Art. 17 cascading deletes across SQL DB, Vector DB, Redis cache, and S3 traces within 30 days
+> - [ ] Never fine-tune model weights on raw user PII
 
 ---
 
@@ -567,7 +646,7 @@ Use **pseudonymized trace logging**: run PII redaction/pseudonymization *before*
 
 ## Free PDF Notes
 
-[SD-S-039.pdf](https://backendroadmap.com/notes/system-design/SD-S-039.pdf)
+[SD-S-039.pdf](/notes/system-design/SD-S-039.pdf)
 
 ---
 

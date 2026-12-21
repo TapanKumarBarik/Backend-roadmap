@@ -1,0 +1,211 @@
+{
+  "title": "LLM Latency Optimization: TTFT, Quantisation & Speculative Decoding",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/20-ai-and-genai-system-design/27-llm-latency-optimization/README.md",
+  "description": "End-to-end LLM latency decomposition (TTFT vs TPOT), prefix caching, W4A16 vs FP8 quantization, Tensor Parallelism AllReduce overhead, and lossless speculative decoding.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which formula accurately decomposes end-to-end LLM request latency (TTLT)?",
+      "options": [
+        { "id": "a", "text": "T_queue + T_prefill(N_in) + (N_out - 1) * T_decode(B)" },
+        { "id": "b", "text": "N_in * T_decode + T_prefill" },
+        { "id": "c", "text": "T_queue + N_out * T_prefill" },
+        { "id": "d", "text": "T_allreduce / B + N_in" }
+      ],
+      "answer": ["a"],
+      "explanation": "E2E latency equals queue wait plus prefill time (producing the first token, TTFT) plus (N_out - 1) decode steps (TPOT)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is the decode phase (TPOT) typically memory-bandwidth-bound rather than compute-bound at low batch sizes?",
+      "options": [
+        { "id": "a", "text": "Each generated token requires reading all model weights and KV cache from HBM with minimal arithmetic reuse" },
+        { "id": "b", "text": "GPUs disable Tensor Cores during autoregressive sampling" },
+        { "id": "c", "text": "Tokenization on the CPU takes longer than GPU matrix multiplication" },
+        { "id": "d", "text": "Prefill writes the weights to disk after the first token" }
+      ],
+      "answer": ["a"],
+      "explanation": "At small batch sizes, each decode step performs a matrix-vector-like operation that streams gigabytes of weights and KV cache from HBM per token."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which optimization primarily reduces Time To First Token (TTFT) rather than Time Per Output Token (TPOT)?",
+      "options": [
+        { "id": "a", "text": "Prompt / prefix caching with static system prompts placed first" },
+        { "id": "b", "text": "Speculative decoding with a 1B draft model" },
+        { "id": "c", "text": "W4A16 weight quantization" },
+        { "id": "d", "text": "Increasing SSE flush frequency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prefix caching reuses precomputed KV blocks for matching prompt prefixes, skipping redundant prefill compute and cutting TTFT."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Placing a per-request timestamp or user_id at the very beginning of the system prompt maximizes KV prefix cache hit rates.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Prefix caching hashes KV blocks sequentially from token 0; dynamic values at the start invalidate the entire prefix hash for every request."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When is W4A16 (AWQ/GPTQ INT4) quantization generally preferred over W8A8 (FP8)?",
+      "options": [
+        { "id": "a", "text": "At low batch sizes (B <= 8) where decode is HBM-bandwidth-bound and shrinking weights 3.5x reduces GPU count" },
+        { "id": "b", "text": "When running at batch size B = 128 on H100 GPUs with native FP8 Tensor Cores" },
+        { "id": "c", "text": "When you want zero change to model weights in memory" },
+        { "id": "d", "text": "Only during offline training, never during inference" }
+      ],
+      "answer": ["a"],
+      "explanation": "W4A16 cuts weight bytes read per decode step by ~3.5x and can fit a 70B model onto 1-2 GPUs, avoiding Tensor Parallel AllReduce overhead at low batch."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the typical quality retention and speedup of FP8 (W8A8) quantization on NVIDIA H100 GPUs?",
+      "options": [
+        { "id": "a", "text": "~1.6-1.9x faster with ~99.8% quality retention vs BF16" },
+        { "id": "b", "text": "10x faster with 50% quality loss" },
+        { "id": "c", "text": "Slower than BF16 due to dequantization overhead" },
+        { "id": "d", "text": "Only works for batch size B = 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "H100 and Ada GPUs have native FP8 Tensor Cores that accelerate both prefill and decode by ~1.6-1.9x with minimal accuracy drift."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Lossless speculative decoding using rejection sampling alters the mathematical output probability distribution of the target model.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Rejection sampling plus adjusted residual resampling mathematically guarantees the exact same token distribution as running the target model alone."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In speculative decoding, if the draft model proposes gamma=5 tokens with acceptance probability alpha=0.80, what is the expected number of tokens emitted per verification cycle (including the bonus token)?",
+      "options": [
+        { "id": "a", "text": "3.69 tokens" },
+        { "id": "b", "text": "1.20 tokens" },
+        { "id": "c", "text": "6.00 tokens" },
+        { "id": "d", "text": "0.80 tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "E[tokens] = (1 - 0.8^6) / (1 - 0.8) = 0.737856 / 0.2 = 3.69 tokens per target verification pass."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When should an inference server automatically disable speculative decoding?",
+      "options": [
+        { "id": "a", "text": "When acceptance rate alpha drops below ~0.55 or batch size B exceeds the compute ridge point (e.g., B > 16-24)" },
+        { "id": "b", "text": "Whenever SSE streaming is enabled" },
+        { "id": "c", "text": "When generating structured JSON or code" },
+        { "id": "d", "text": "When prefix caching hit rate exceeds 80%" }
+      ],
+      "answer": ["a"],
+      "explanation": "At low acceptance or high batch size, verifying gamma+1 tokens per request saturates GPU compute and increases TPOT."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why can high Tensor Parallelism (e.g., TP=4 over PCIe) degrade TPOT for a 70B model?",
+      "options": [
+        { "id": "a", "text": "Each decode step incurs 2 AllReduce barriers per layer (~160 barriers/token), adding network latency" },
+        { "id": "b", "text": "Tensor Parallelism disables the KV cache" },
+        { "id": "c", "text": "TP=4 forces the model to run in FP32" },
+        { "id": "d", "text": "It doubles the number of output tokens generated" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every transformer layer requires two AllReduce synchronizations per token; over slower interconnects, barrier latency eats into HBM bandwidth gains."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What TTFT and decode speed targets generally feel 'instant' and faster than human reading speed for interactive chat or IDE autocomplete?",
+      "options": [
+        { "id": "a", "text": "TTFT < 250 ms and decode > 40 tokens/sec" },
+        { "id": "b", "text": "TTFT < 3,000 ms and decode > 5 tokens/sec" },
+        { "id": "c", "text": "TTFT < 10 s and decode > 2 tokens/sec" },
+        { "id": "d", "text": "TTFT = 0 ms and decode = 1,000 tokens/sec" }
+      ],
+      "answer": ["a"],
+      "explanation": "Humans perceive <250 ms TTFT as instant, read at ~5-8 tok/s, and perceive >40 tok/s as instantaneous streaming."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "An IDE copilot has TTFT=110 ms and TPOT=7.5 ms. What is its end-to-end latency for generating 120 output tokens?",
+      "options": [
+        { "id": "a", "text": "1,002.5 ms" },
+        { "id": "b", "text": "900.0 ms" },
+        { "id": "c", "text": "1,110.0 ms" },
+        { "id": "d", "text": "1,850.0 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "T_E2E = 110 + (120 - 1) * 7.5 = 110 + 892.5 = 1,002.5 ms."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the primary correctness risk of using an unconstrained semantic cache in front of an LLM?",
+      "options": [
+        { "id": "a", "text": "Queries with different entities (e.g., 'cancel order #102' vs '#103') may collide on embedding similarity" },
+        { "id": "b", "text": "Semantic caches always increase TTFT by 5x" },
+        { "id": "c", "text": "They prevent SSE streaming from working" },
+        { "id": "d", "text": "They require INT4 quantization on the client browser" }
+      ],
+      "answer": ["a"],
+      "explanation": "Vector similarity can match distinct entity IDs or tenants unless strict metadata and entity-extraction guards are enforced."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does chunked prefill improve p99 TPOT for concurrent streaming users?",
+      "options": [
+        { "id": "a", "text": "It splits huge incoming prompts into smaller chunks interleaved with decode steps so long prefills don't stall active streams" },
+        { "id": "b", "text": "It deletes half of the user's prompt tokens" },
+        { "id": "c", "text": "It forces all users to share a single output stream" },
+        { "id": "d", "text": "It moves the KV cache to CPU RAM permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without chunked prefill, a 32k-token prefill monopolizes the GPU for seconds, causing p99 ITL spikes for every other streaming user."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In a multi-step agent making 10 sequential LLM calls, saving 1 second per call saves roughly 10 seconds of end-to-end user latency.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Sequential agent turns compound linearly, so latency optimizations on each LLM call multiply across the workflow."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does a model cascade do to optimize both latency and cost?",
+      "options": [
+        { "id": "a", "text": "Routes simple queries to a fast 8B model and escalates only low-confidence or complex queries to a 70B+ model" },
+        { "id": "b", "text": "Runs 8B, 70B, and 405B models in parallel on every request and concatenates their outputs" },
+        { "id": "c", "text": "Converts FP16 weights to FP32 during peak traffic" },
+        { "id": "d", "text": "Disables KV caching for short prompts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cascading handles easy requests at 8B speed/cost and reserves expensive 70B+ capacity for hard tasks."
+    }
+  ]
+}

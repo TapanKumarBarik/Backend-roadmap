@@ -1,15 +1,30 @@
 # LLM Evaluation Pipelines: LLM-as-Judge, Faithfulness & CI Gates
 
-> **Prerequisites:** [Lesson 34: Prompt Injection & Data Leakage](../34-prompt-injection-data-leakage/README.md).  
-> **Estimated Reading Time:** 25–28 minutes  
-> **Target Audience:** Staff/Senior backend and AI platform engineers shipping continuous prompt/model updates, and candidates asked "how do you test an LLM system in CI/CD and prevent silent regressions?"  
-> **Free PDF Notes:** [Download SD-S-035.pdf](https://backendroadmap.com/notes/system-design/SD-S-035.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 35 of 39** · Prerequisites: [Lesson 34: Prompt Injection & Data Leakage](../34-prompt-injection-data-leakage/README.md) · Estimated Reading Time: 25–28 minutes
 
-> [!NOTE]
-> **In one line:** An LLM evaluation pipeline replaces "vibes-based" prompt tweaking with a tiered automated harness—combining **deterministic assertions**, **RAG faithfulness/groundedness checks**, and **debiased LLM-as-Judge** scoring—gated by **statistical thresholds in CI/CD** and calibrated against human labels.
+> [!sixty]
+> 1. **Replace vibes with a 4-tier eval pyramid.** Combine deterministic code/schema checks ($0, <10 ms), the **RAG Triad** (Context Recall, Faithfulness, Answer Relevance), debiased **LLM-as-Judge**, and **human calibration** (Cohen's $\kappa \ge 0.70$).
+> 2. **Decompose RAG failures with the Triad.** If Context Recall drops while Faithfulness stays high, the retriever/chunker broke—not the generation prompt.
+> 3. **Debias every LLM-as-Judge.** Unanchored 1–10 scales cluster at 7–9, and pairwise judges prefer Option A 55–65% of the time; use binary Pass/Fail rubrics, `temperature=0`, and position-swapping `(A,B)` + `(B,A)`.
+> 4. **Use a two-tier CI gate.** A 50–150 case PR smoke suite (1–3 min) catches broken schemas and $>12\%$ drops, while a 1,000–2,000 case nightly suite has the statistical power to catch 2–3% regressions.
+> 5. **Prevent golden-set overfitting.** Gate per critical slice (billing, safety) rather than global averages, and continuously refresh held-out evals from production traces and HITL rejections.
 
 > [!TIP]
-> **The Golden Rule:** Never run an LLM-as-Judge without **calibrating it against human ground truth** (Cohen's $\kappa \ge 0.7$), and never trust a 30-example eval set to catch a 3% regression—size your CI and nightly suites to the effect size you actually need to detect.
+> **Free PDF Notes:** [Download SD-S-035.pdf](/notes/system-design/SD-S-035.pdf) · **The Golden Rule:** Never run an LLM-as-Judge without **calibrating it against human ground truth** ($\kappa \ge 0.70$), and size your CI and nightly suites to the effect size $\Delta$ you actually need to detect.
+
+## Roadmap
+
+Without automated regression gates, every prompt tweak, embedding upgrade, or model swap is a blind production experiment where silent accuracy drops surface days later in customer support tickets.
+
+After this lecture you will be able to:
+- Build a four-tier LLM evaluation harness from deterministic assertions to calibrated LLM-as-Judge.
+- Use the RAG Triad (Context Recall, Faithfulness, Answer Relevance) to isolate retrieval vs generation regressions.
+- Eliminate position, verbosity, and self-preference biases in LLM judges and validate alignment with Cohen's $\kappa$.
+- Size PR smoke suites vs nightly statistical regression suites using power/sample-size math.
+
+> [!key]
+> LLM evaluation pipelines replace manual spot-checking with deterministic checks, RAG Triad decomposition, and human-calibrated, position-swapped LLM-as-Judge gates split across fast PR smoke suites and statistically powered nightly runs.
 
 ---
 
@@ -81,6 +96,12 @@ The pipeline splits evaluation into **fast deterministic assertions** (free, zer
 ---
 
 ## 3. Mathematical Model: Faithfulness, Judge Agreement, and Sample Size
+
+> [!model]
+> Think of the **PR smoke suite** (~100 cases) like unit/integration tests that catch broken builds in 2 minutes, and the **nightly suite** (~1,500+ cases) like load/soak testing that catches subtle 2–3% statistical regressions.
+
+> [!pitfall]
+> **Using a 50-example eval set to gate 3% accuracy regressions or averaging scores across slices.** A 50-example test can only detect $\Delta \ge 17\%$ collapses, and global averages hide a 20% regression on a critical `billing` or `safety` slice. Always stratify and gate per critical slice.
 
 **Faithfulness (Claim-Level Groundedness).** Decompose an LLM answer $A$ into $N_c$ atomic factual claims $\{c_1, \dots, c_{N_c}\}$ and verify each against the retrieved context $C$:
 
@@ -628,26 +649,84 @@ Use **reference-free metrics** on sampled live traffic: deterministic schema/lat
 
 ---
 
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you test an LLM/RAG system in CI/CD when valid outputs have infinite phrasing variations?**  
+> Use a tiered evaluation pyramid: (1) run fast deterministic assertions (JSON schema, tool names, regex, latency) on every PR, (2) evaluate RAG with the **RAG Triad** (Context Recall, Faithfulness, Answer Relevance), and (3) run a **debiased LLM-as-Judge** calibrated against 200–300 human labels ($\kappa \ge 0.70$). Split CI into a ~100-case PR smoke gate (1–3 min) and a ~1,500-case nightly suite for 2–3% statistical power.
+
+> [!interview]
+> **RAG accuracy drops from 89% to 81% after a deploy. How do you know whether to fix the prompt or the retriever?**  
+> Inspect the **RAG Triad** metrics: if **Context Recall** dropped (e.g., $0.92 \to 0.74$) while **Faithfulness** stayed high ($0.94$), the LLM isn't hallucinating—the retriever/chunker stopped fetching the right chunks. If Context Recall stayed high but Faithfulness dropped, the generation prompt or model is hallucinating beyond the retrieved context.
+
+> [!interview]
+> **What biases affect LLM-as-Judge, and how do you neutralize them?**  
+> Judges suffer from **position bias** (picking Option A ~60% of the time), **verbosity bias** (rewarding padded fluff), and **self-preference bias** (over-rating their own model family). Neutralize them by using binary Pass/Fail anchored rubrics (never 1–10), running pairwise comparisons in both `(A,B)` and `(B,A)` order (marking flips as ties), pinning `temperature=0`, and using a distinct judge model family.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question LLM Evaluation Pipelines Quiz](/practice/quizzes/ai-llm-evaluation-pipelines/).
+
+<details>
+<summary><strong>1. What are the three metrics of the RAG Triad?</strong></summary>
+
+**Context Relevance / Context Recall** (did the retriever fetch the right facts?), **Faithfulness / Groundedness** (are all answer claims supported by the retrieved context?), and **Answer Relevance** (does the answer actually address the user's question?).
+</details>
+
+<details>
+<summary><strong>2. Why is Cohen's $\kappa \ge 0.70$ preferred over raw accuracy when calibrating an LLM judge?</strong></summary>
+
+When 90% of examples are `PASS`, a lazy judge that always outputs `PASS` gets 90% raw accuracy. Cohen's $\kappa = \frac{p_o - p_e}{1 - p_e}$ adjusts for chance agreement.
+</details>
+
+<details>
+<summary><strong>3. How many examples are needed in a suite to detect a 3% ($\Delta = 0.03$) regression from a 90% baseline at 95% confidence and 80% power?</strong></summary>
+
+$n \approx \frac{(1.96 + 0.84)^2 \cdot 2(0.90)(0.10)}{0.03^2} = \mathbf{1{,}568\text{ examples}}$, which is why a 50-example PR smoke test cannot replace a nightly suite.
+</details>
+
+<details>
+<summary><strong>4. How does position-swap debiasing work in pairwise A/B evaluation?</strong></summary>
+
+Run the judge twice—once as `(A, B)` and once as `(B, A)`. Only declare a winner if both orders agree; if the winner flips, record a **Tie**.
+</details>
+
+<details>
+<summary><strong>5. What is "golden set contamination" and how do you prevent it?</strong></summary>
+
+Over-optimizing prompts for the same static 80 test questions until eval hits 99% while real user quality drops. Prevent it by maintaining a held-out test split and refreshing evals from sampled production traces and HITL rejections.
+</details>
+
+<details>
+<summary><strong>6. How do you evaluate live production traffic where no ground-truth reference answers exist?</strong></summary>
+
+Use **reference-free metrics**: deterministic schema/PII/latency checks on 100% of traffic, plus async NLI/LLM Faithfulness and Answer Relevance on a 1–5% sample, correlated with implicit user signals (thumbs down, retries, abandonment).
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  LLM EVALUATION PIPELINES — MASTER CHEAT SHEET                                          |
-+---------------------------------------------------------------------------------------------------------+
-| 1. EVAL PYRAMID: Deterministic Code/Schema ($0, <10ms) -> RAG Triad (Context Recall + Faithfulness +   |
-|    Answer Relevance) -> Debiased LLM-as-Judge -> Human Calibration (Cohen's kappa >= 0.70).             |
-+---------------------------------------------------------------------------------------------------------+
-| 2. DEBIASING JUDGES: Use binary/anchored rubrics (never raw 1-10) + position-swap (A,B) and (B,A)       |
-|    (flips = TIE) + pin model version & temperature=0.                                                   |
-+---------------------------------------------------------------------------------------------------------+
-| 3. TWO-TIER CI: PR Smoke (~100 cases, 2 min, catches schema & >12% breaks) + Nightly Suite (~1,500+     |
-|    cases, catches 2-3% statistical regressions).                                                        |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SLICE STRATIFICATION: Never average away regressions; gate per critical slice (billing, safety).     |
-+---------------------------------------------------------------------------------------------------------+
-| 5. FLYWHEEL: Sample prod traces + HITL rejections -> refresh held-out golden set to avoid overfitting.  |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] LLM Evaluation Pipelines — Master Cheat Sheet
+> ### 1. The 4-Tier Eval Pyramid
+> 1. **Deterministic Assertions ($0, <10 ms):** JSON schema, tool name/args, regex, latency.
+> 2. **RAG Triad:** Context Recall ($<0.85$ = retriever bug) + Faithfulness ($\frac{\text{supported claims}}{N_c} < 0.90$ = hallucination) + Answer Relevance.
+> 3. **Debiased LLM-as-Judge:** Binary/anchored rubrics, `temperature=0`, position-swap `(A,B)` & `(B,A)` (flips = tie).
+> 4. **Human Calibration:** 200–300 stratified labels; require Cohen's $\kappa \ge 0.70$.
+>
+> ### 2. Two-Tier CI Gate & Sample Size
+> - **PR Smoke Suite:** 50–150 cases (1–3 min, $\$0.20\text{–}\$2.00$); catches broken schemas and $>12\%$ drops.
+> - **Nightly Suite:** 1,000–2,000 cases ($n \approx 1{,}568$ for $\Delta=3\%$ at $p=0.90$).
+>
+> ### 3. Production Checklist
+> - [ ] Gate per critical slice (billing, safety, multilingual), never just global averages
+> - [ ] Re-calibrate judge $\kappa$ whenever the judge model or rubric changes
+> - [ ] Run reference-free Faithfulness checks asynchronously on 1–5% of live traffic
+> - [ ] Refresh held-out golden sets from production traces and HITL `Reject`/`Edit` events
 
 ---
 
@@ -662,7 +741,7 @@ Use **reference-free metrics** on sampled live traffic: deterministic schema/lat
 
 ## Free PDF Notes
 
-[SD-S-035.pdf](https://backendroadmap.com/notes/system-design/SD-S-035.pdf)
+[SD-S-035.pdf](/notes/system-design/SD-S-035.pdf)
 
 ---
 

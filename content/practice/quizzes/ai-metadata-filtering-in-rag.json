@@ -1,0 +1,213 @@
+{
+  "title": "Metadata Filtering in RAG: ACLs, Pre- vs Post-Filtering & Partitioning",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/10-metadata-filtering-in-rag/README.md",
+  "description": "Enforcing tenant_id and ACLs in retrieval queries, post-filtering recall collapse, Filtered HNSW, bitmap pre-filtering, and ReBAC oversampling.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "truefalse",
+      "text": "Adding an instruction in the LLM system prompt ('Only answer using documents the user is authorized to read') is sufficient for enterprise RAG security.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Once restricted chunks enter the prompt context, they can be extracted via prompt injection, partial leakage, or timing channels. Enforce ACLs in the retrieval query."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "With filter selectivity s = 0.2% and global ANN top-k = 20, what is the probability that post-filtering returns zero results?",
+      "options": [
+        { "id": "a", "text": "~96.1%, because (1 - 0.002)^20 = 0.9607" },
+        { "id": "b", "text": "0.2%" },
+        { "id": "c", "text": "50.0%" },
+        { "id": "d", "text": "0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Post-filtering discards non-matching candidates after ANN top-k, causing severe recall collapse on selective predicates."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does naive strict pre-filtering (blocking traversal of non-matching nodes) hurt HNSW recall at 0.5% selectivity?",
+      "options": [
+        { "id": "a", "text": "Blocking 99.5% of edges fragments the HNSW graph into disconnected islands, trapping search in local minima" },
+        { "id": "b", "text": "It doubles the vector dimension" },
+        { "id": "c", "text": "It switches cosine similarity to BM25" },
+        { "id": "d", "text": "It deletes the Roaring bitmap" }
+      ],
+      "answer": ["a"],
+      "explanation": "Single-stage Filtered HNSW (ACORN / iterative_scan) traverses non-matching nodes as bridges while only scoring/returning matching nodes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When is bitmap pre-filtering followed by an exact SIMD brute-force vector scan the optimal strategy?",
+      "options": [
+        { "id": "a", "text": "When the metadata filter narrows candidates to fewer than ~20,000 rows" },
+        { "id": "b", "text": "When 50 million rows match the filter" },
+        { "id": "c", "text": "When no metadata filter is applied at all" },
+        { "id": "d", "text": "Only when vectors are stored as CSV strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "An exact SIMD scan over < 20k vectors finishes in under ~2 ms with 100% recall and zero graph-disconnection issues."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why did pgvector versions prior to 0.8.0 sometimes return 0 rows for `WHERE tenant_id = X ORDER BY embedding <=> $1 LIMIT 10`?",
+      "options": [
+        { "id": "a", "text": "HNSW fetched global top ef_search (40) neighbors first and applied the SQL WHERE filter afterward" },
+        { "id": "b", "text": "Postgres does not support WHERE clauses with UUIDs" },
+        { "id": "c", "text": "LIMIT 10 is invalid in SQL" },
+        { "id": "d", "text": "halfvec disables tenant_id indexing" }
+      ],
+      "answer": ["a"],
+      "explanation": "pgvector 0.8.0 introduced hnsw.iterative_scan = strict_order to keep scanning deeper until LIMIT matching rows are found."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you enable instant access revocation (within seconds) when an employee is removed from `group:finance`?",
+      "options": [
+        { "id": "a", "text": "Stamp group IDs (group:finance) on chunks and resolve the user's live groups from the IdP/Redis at query time" },
+        { "id": "b", "text": "Flatten all 10,000 user_ids onto every chunk and re-embed on every org change" },
+        { "id": "c", "text": "Run a weekly cron job to rebuild the HNSW index" },
+        { "id": "d", "text": "Ask the user to clear their browser cache" }
+      ],
+      "answer": ["a"],
+      "explanation": "Group-based ACLs decouple group membership from chunk payloads, blocking revoked users on the very next query."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How should you represent an org-wide document shared with 50,000 employees on chunk metadata?",
+      "options": [
+        { "id": "a", "text": "Use a boolean is_public = true (or org_wide = true) flag alongside acl_principals" },
+        { "id": "b", "text": "Store an array of all 50,000 user_ids inside every chunk's payload" },
+        { "id": "c", "text": "Duplicate the chunk 50,000 times, once per user" },
+        { "id": "d", "text": "Omit tenant_id completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Querying `tenant_id = X AND (is_public = true OR acl_principals IN user_groups)` keeps payload indexes small and fast."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you combine an external Zanzibar/SpiceDB ReBAC authorization check with vector search without post-filter starvation?",
+      "options": [
+        { "id": "a", "text": "Apply coarse filters (tenant_id, workspace_id) in the vector DB, oversample 3x-5x (e.g., 50 hits), then call bulk CheckPermissions" },
+        { "id": "b", "text": "Fetch top-5 globally with no tenant filter and filter in Python" },
+        { "id": "c", "text": "Disable SpiceDB checks for vector search" },
+        { "id": "d", "text": "Run SpiceDB inside the embedding model" }
+      ],
+      "answer": ["a"],
+      "explanation": "Coarse index filtering + oversampling + bulk ReBAC filtering balances fresh fine-grained authz with reliable top-k yield."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the key advantage of physical tenant partitioning (dedicated collections/namespaces) for large enterprise tenants?",
+      "options": [
+        { "id": "a", "text": "Zero noisy-neighbor graph pollution, strict blast-radius isolation, and instant tenant offboarding/deletion" },
+        { "id": "b", "text": "It eliminates the need for embedding models" },
+        { "id": "c", "text": "It turns cosine similarity into exact regex" },
+        { "id": "d", "text": "It makes 100k small tenants faster to query globally" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dedicated partitions isolate massive tenants while shared pre-filtered collections serve the long tail of smaller tenants."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Updating a document's `acl_principals` metadata in a modern vector DB requires re-embedding the chunk text.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The chunk text and vector didn't change; modern vector DBs support in-place payload/metadata updates."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How can you continuously test multi-tenant ACL isolation in production without risking real customer data?",
+      "options": [
+        { "id": "a", "text": "Seed synthetic canary docs for Tenant A and Tenant B and run a 1-minute black-box probe querying Tenant A for Tenant B's phrase" },
+        { "id": "b", "text": "Wait for customers to report data leaks" },
+        { "id": "c", "text": "Disable ACL filters on staging only" },
+        { "id": "d", "text": "Print all tenant vectors to stdout" }
+      ],
+      "answer": ["a"],
+      "explanation": "Any hit on a cross-tenant synthetic canary triggers an immediate SEV-0 page and circuit-breaks the RAG endpoint."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does 'early-binding ACLs' mean in RAG?",
+      "options": [
+        { "id": "a", "text": "Denormalizing acl_principals onto every chunk payload at ingestion time so the vector query filters them directly" },
+        { "id": "b", "text": "Checking permissions after the LLM finishes streaming" },
+        { "id": "c", "text": "Authenticating users before they open the browser" },
+        { "id": "d", "text": "Hardcoding admin passwords in the prompt" }
+      ],
+      "answer": ["a"],
+      "explanation": "Early-binding embeds principal/group IDs in the index for fast pre-filtering, while late-binding calls an external authz service post-retrieval."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a Roaring Bitmap pre-filter, what does the index maintain for metadata fields like `dept` or `tenant_id`?",
+      "options": [
+        { "id": "a", "text": "Compressed bitsets mapping each metadata value to matching internal document/chunk IDs for fast boolean AND/OR" },
+        { "id": "b", "text": "Full copies of the original PDFs" },
+        { "id": "c", "text": "LLM prompt templates" },
+        { "id": "d", "text": "TCP socket descriptors" }
+      ],
+      "answer": ["a"],
+      "explanation": "Inverted bitmap indexes compute allowed ID sets in microseconds before vector scoring."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the primary risk of 'late-binding ACLs' when a user has access to only 2% of documents?",
+      "options": [
+        { "id": "a", "text": "Post-filter starvation: most retrieved top-M candidates may fail the external authz check, leaving too few chunks" },
+        { "id": "b", "text": "Stale group permissions" },
+        { "id": "c", "text": "Re-embedding on every query" },
+        { "id": "d", "text": "Higher GPU VRAM usage in the embedder" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without coarse pre-filtering and sufficient oversampling, late-binding suffers from post-filter starvation."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which pgvector setting enables iterative HNSW scanning in version 0.8+?",
+      "options": [
+        { "id": "a", "text": "hnsw.iterative_scan = strict_order (or relaxed_order)" },
+        { "id": "b", "text": "enable_seqscan = off" },
+        { "id": "c", "text": "temperature = 0" },
+        { "id": "d", "text": "hnsw.post_filter = true" }
+      ],
+      "answer": ["a"],
+      "explanation": "hnsw.iterative_scan continues traversing the HNSW graph beyond ef_search until LIMIT matching rows are found."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which metadata field should ALWAYS be indexed and included in every multi-tenant RAG retrieval query?",
+      "options": [
+        { "id": "a", "text": "tenant_id" },
+        { "id": "b", "text": "font_family" },
+        { "id": "c", "text": "browser_user_agent" },
+        { "id": "d", "text": "llm_temperature" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mandatory tenant_id filtering (or physical tenant partitioning) is the foundation of multi-tenant RAG isolation."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Distributed Job Scheduling: Leader Election, Delayed Jobs & Idempotency",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/19-cloud-and-platform/22-distributed-job-scheduling/README.md",
+  "description": "Leader election leases, monotonic fencing tokens, sharded delay queues, FOR UPDATE SKIP LOCKED, visibility timeouts, and concurrency policies.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does a lease-based leader election (e.g., 10 s etcd/Redis TTL) NOT guarantee at-most-once cron execution by itself?",
+      "options": [
+        { "id": "a", "text": "A stop-the-world GC pause or partition longer than 10 s lets Node B acquire a lease while Node A still thinks it is leader" },
+        { "id": "b", "text": "etcd deletes all keys every 60 seconds" },
+        { "id": "c", "text": "Cron expressions cannot be parsed by distributed nodes" },
+        { "id": "d", "text": "PostgreSQL rejects connections from leader nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Overlap Window = max(0, T_pause + T_drift - T_lease); fencing tokens and idempotency keys are required for safety."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does a monotonic fencing token protect downstream storage from a zombie leader waking up after a GC pause?",
+      "options": [
+        { "id": "a", "text": "The storage layer rejects any write whose fencing token is smaller than the highest token already seen" },
+        { "id": "b", "text": "It kills the JVM garbage collector on all nodes" },
+        { "id": "c", "text": "It doubles the Redis ZSET memory limit" },
+        { "id": "d", "text": "It converts cron jobs into synchronous HTTP GET requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because token_B > token_A, any stale request carrying token_A is atomically rejected by the database."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What should be used as the idempotency key for a recurring cron job?",
+      "options": [
+        { "id": "a", "text": "`(job_id, scheduled_fire_time)`" },
+        { "id": "b", "text": "A random UUID generated inside the worker on every attempt" },
+        { "id": "c", "text": "The worker's local IP address" },
+        { "id": "d", "text": "The current microsecond wall-clock timestamp when the worker starts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keying on `(job_id, scheduled_fire_time)` ensures both a split-brain leader and a retry map to the exact same idempotency record."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "By Little's Law, if producers schedule 20,000 delayed jobs/sec with an average delay of 1,800 seconds (30 min), how many pending jobs are stored simultaneously?",
+      "options": [
+        { "id": "a", "text": "36,000,000 jobs (~4.32 GB in Redis ZSETs)" },
+        { "id": "b", "text": "20,000 jobs" },
+        { "id": "c", "text": "1,800 jobs" },
+        { "id": "d", "text": "360,000,000 jobs" }
+      ],
+      "answer": ["a"],
+      "explanation": "N_pending = lambda * D = 20,000 * 1,800 = 36,000,000 jobs."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How should a high-throughput delay queue be sharded across P = 16 partitions?",
+      "options": [
+        { "id": "a", "text": "By `hash(job_id) % P`, with a local `run_at` index on each shard" },
+        { "id": "b", "text": "By `date_trunc('hour', run_at) % P`" },
+        { "id": "c", "text": "Put all jobs on Shard 0 and use Shards 1–15 only for backups" },
+        { "id": "d", "text": "By worker hostname" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharding by `run_at` creates massive hot-shard meltdowns at `:00` boundaries; hashing `job_id` distributes load evenly."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the key benefit of `FOR UPDATE SKIP LOCKED` in a PostgreSQL-backed job queue?",
+      "options": [
+        { "id": "a", "text": "Concurrent workers skip rows locked by other workers and claim disjoint batches without blocking" },
+        { "id": "b", "text": "It disables ACID durability for faster inserts" },
+        { "id": "c", "text": "It automatically deletes failed jobs without a DLQ" },
+        { "id": "d", "text": "It synchronizes NTP clocks across all workers" }
+      ],
+      "answer": ["a"],
+      "explanation": "`SKIP LOCKED` turns PostgreSQL into an efficient multi-worker queue without lock-wait pileups."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A worker claims a job, sets `state = 'RUNNING'`, and OOM-kills 3 seconds later. What prevents the job from staying stuck forever?",
+      "options": [
+        { "id": "a", "text": "A `lease_until` visibility timeout (exceeding p99 job duration) or worker heartbeat expiration that re-queues the job" },
+        { "id": "b", "text": "`FOR UPDATE SKIP LOCKED` holds the row lock across process crashes forever" },
+        { "id": "c", "text": "The load balancer restarts the job automatically" },
+        { "id": "d", "text": "Redis ZSETs automatically re-insert finished jobs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Visibility timeouts (`lease_until`) allow a sweeper to safely reclaim jobs from dead workers."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens if `visibility_timeout` is set to 10 seconds while p99 job execution time is 45 seconds (with no heartbeats)?",
+      "options": [
+        { "id": "a", "text": "Healthy slow jobs expire their visibility lease and get claimed and executed twice concurrently" },
+        { "id": "b", "text": "Jobs run 4.5x faster" },
+        { "id": "c", "text": "The database drops the `jobs` table" },
+        { "id": "d", "text": "Schedule drift drops to 0 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Visibility timeout must exceed p99 job duration, or long jobs must extend their lease via heartbeats."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How often should a leader renew its lease (e.g., 15-second TTL)?",
+      "options": [
+        { "id": "a", "text": "Every `TTL / 3` (e.g., every 5 seconds)" },
+        { "id": "b", "text": "Every `TTL * 2` (every 30 seconds)" },
+        { "id": "c", "text": "Once every 24 hours" },
+        { "id": "d", "text": "Only after the lease expires" }
+      ],
+      "answer": ["a"],
+      "explanation": "Renewing at `TTL / 3` tolerates transient network blips without losing the lease prematurely."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should all internal scheduler clocks and `run_at` timestamps use UTC and DB/server `NOW()`?",
+      "options": [
+        { "id": "a", "text": "To avoid Daylight Saving Time (DST) skipped/double runs and worker NTP clock skew (10–100 ms)" },
+        { "id": "b", "text": "Because UTC runs 10x faster in SQL indexes" },
+        { "id": "c", "text": "Because Redis ZSETs reject UTC timestamps" },
+        { "id": "d", "text": "To disable timezone formatting in the UI" }
+      ],
+      "answer": ["a"],
+      "explanation": "Local wall clocks jump forward/backward on DST changes, causing 02:30 jobs to skip or fire twice."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "100,000 webhook jobs fail at 09:00 due to a downstream outage and all schedule a retry at 09:01. How do you prevent a self-inflicted DDoS retry storm?",
+      "options": [
+        { "id": "a", "text": "Use exponential backoff with full jitter and cap retries into a Dead-Letter Queue (DLQ)" },
+        { "id": "b", "text": "Retry immediately in a tight `while(true)` loop" },
+        { "id": "c", "text": "Disable all visibility timeouts" },
+        { "id": "d", "text": "Move all 100,000 jobs to a single-node Linux crontab" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exponential backoff + full jitter spreads retries smoothly over time."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What Concurrency Policy is safest for a daily billing or ETL cron whose previous run is still executing when the next trigger arrives?",
+      "options": [
+        { "id": "a", "text": "`Forbid` (skip or queue the new run until the active `run_id` finishes)" },
+        { "id": "b", "text": "`Allow` (run multiple overlapping billing runs concurrently)" },
+        { "id": "c", "text": "Kill the primary database" },
+        { "id": "d", "text": "Disable fencing tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Forbid` prevents overlapping mutations on the same billing/ETL tables."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is a Hierarchical Timing Wheel (like Kafka Purgatory) useful for millions of delayed timers?",
+      "options": [
+        { "id": "a", "text": "It inserts and expires timers in O(1) amortized time rather than O(log N) heap/skip-list operations" },
+        { "id": "b", "text": "It stores timers on tape drives" },
+        { "id": "c", "text": "It eliminates the need for idempotency keys" },
+        { "id": "d", "text": "It replaces PostgreSQL ACID transactions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Timing wheels bucket timers into cascading rings for O(1) insertion and tick advancement."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Adding deterministic jitter (e.g., `hash(tenant_id) % 300s`) to `:00` midnight/hourly crons smooths out thundering-herd CPU spikes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Spreading `:00` triggers across a 5-minute window prevents synchronized load spikes across databases and workers."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does a sudden spike in 'Duplicate Execution Rate' (idempotency-key conflicts caught at workers) usually indicate?",
+      "options": [
+        { "id": "a", "text": "Lease thrashing, split-brain leader overlap, or visibility timeouts shorter than job duration" },
+        { "id": "b", "text": "Optimal cluster health" },
+        { "id": "c", "text": "Zero pending jobs in the delay queue" },
+        { "id": "d", "text": "Reduced NTP clock skew" }
+      ],
+      "answer": ["a"],
+      "explanation": "Idempotency keys save correctness, while the conflict metric alerts you to underlying lease or timeout misconfiguration."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "A distributed job scheduler is the right replacement for Temporal when you need a 6-step payment saga with 48-hour human signals and reverse compensations.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Schedulers trigger work at time T; multi-step stateful sagas with signals and compensations belong in a durable workflow engine like Temporal."
+    }
+  ]
+}

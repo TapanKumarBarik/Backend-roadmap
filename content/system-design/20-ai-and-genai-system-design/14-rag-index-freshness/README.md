@@ -1,12 +1,31 @@
 # RAG Index Freshness: Incremental Updates, Deletions & Tombstones
 
-> **Prerequisites:** [Lesson 13: Retrieval Evaluation for RAG](../13-retrieval-evaluation-for-rag/README.md) · [Lesson 07: Vector Indexes: HNSW, IVF, PQ](../09-vector-databases/README.md).  
-> **Estimated Reading Time:** 23–27 minutes  
-> **Target Audience:** Distributed systems and AI data-pipeline engineers designing live RAG ingestion, and candidates asked "how do you keep a vector + BM25 index fresh when documents are edited or deleted without rebuilding the whole index?"  
-> **Free PDF Notes:** [Download SD-S-014.pdf](https://backendroadmap.com/notes/system-design/SD-S-014.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 14 of 39** · Prerequisites: [Lesson 13: Retrieval Evaluation for RAG](../13-retrieval-evaluation-for-rag/README.md) · [Lesson 09: Vector Databases](../09-vector-databases/README.md) · [Track: AI & GenAI System Design](../README.md)
 
-> [!NOTE]
-> **In one line:** **RAG index freshness** keeps vector (HNSW/IVF) and lexical (BM25) indexes synchronized with live source-of-truth mutations via **content-hash chunk diffing**, **atomic delete-before-insert (or versioned) upserts**, **tombstone bitmaps** for soft deletes, and **periodic compaction** to reclaim HNSW graph health and storage.
+> [!sixty]
+> 1. **Incremental CDC beats nightly rebuilds.** Hashing each chunk's text and metadata skips 40–85% of unchanged chunks during edits, cutting embedding compute by an order of magnitude.
+> 2. **Prevent ghost chunks with versioned upserts.** When a document shrinks from 10 chunks to 7, upserting `v_new` first and tombstoning all `(doc_id, version < v_new)` eliminates stale orphan chunks with zero search downtime.
+> 3. **Never delete HNSW nodes in-place.** In-place graph rewiring fragments small-world navigation; vector databases use **tombstone bitmaps** to hide deleted IDs at query time ($< 1\text{ ms}$) and purge them in background compaction.
+> 4. **Route deletes onto a priority fast lane.** Security and GDPR deletions must bypass slow embedding queues and tombstone `doc_id` across both Vector DB and BM25 in under 5 seconds.
+> 5. **Compact before tombstone latency compounds.** Because `efSearch` scales as $1 / (1 - \delta)$, trigger rate-limited background compaction once the segment tombstone ratio $\delta$ reaches 15–20%.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-S-014.pdf](/notes/system-design/SD-S-014.pdf)
+
+## Roadmap
+
+Live RAG corpora change continuously through document edits, deletions, and embedding model upgrades, requiring synchronization without full-index rebuilds.
+
+After this lecture you will be able to:
+- Design an event-driven incremental CDC pipeline with content-hash chunk diffing.
+- Eliminate ghost chunks and out-of-order overwrites using monotonic `doc_version` guards and versioned upserts.
+- Model HNSW tombstone traversal overhead ($\text{efSearch}_{\text{eff}} \approx \text{efSearch}_{\text{base}} / (1 - \delta)$) and schedule rate-limited compaction.
+- Separate security/GDPR deletions onto a sub-5-second fast lane across dual Vector + BM25 indexes.
+- Execute zero-downtime embedding model migrations with Blue-Green index aliases and dual-writing.
+
+> [!key]
+> **RAG index freshness** keeps vector (HNSW/IVF) and lexical (BM25) indexes synchronized with live source mutations via **content-hash chunk diffing**, **versioned upserts** (`v_new` before tombstoning `v_old`), **tombstone bitmaps** for instant delete exclusion, and **throttled background compaction** when $\delta \ge 15\text{–}20\%$.
 
 > [!TIP]
 > **The Golden Rule:** Never run a nightly full-corpus re-embed at scale, and never leave orphan chunks behind when a document shrinks from 12 chunks to 8. Key chunks deterministically by `(doc_id, version)` or content hash, mark old chunks with **tombstones** for instant search exclusion, and compact HNSW segments asynchronously.
@@ -59,13 +78,16 @@ Notice the two-speed design:
 - **Fast Path (Seconds):** Tombstones immediately hide deleted/superseded chunks from search results (using a roaring bitmap / deleted-ID filter during HNSW traversal), and new chunks are appended to a writable delta segment or live index.
 - **Slow Path (Minutes/Hours):** Background compaction merges segments, physically purges tombstoned vectors, and rebuilds clean HNSW sub-graphs without blocking reads.
 
+> [!model]
+> **Two-Speed Index Sync:** Think of tombstones as a **logical visibility mask** (sub-millisecond bitset check at query time) and compaction as **physical garbage collection** (async segment merge). Decoupling visibility from physical graph rewiring gives you instant deletes without stalling search queries.
+
 | Operation | Naive Approach | Production Approach | Failure Avoided |
 | :--- | :--- | :--- | :--- |
 | **Document Edit** | Re-embed all chunks, upsert `chunk_0..N` | Diff chunk hashes; upsert new + tombstone old `doc_id` chunks | Ghost chunks & wasted embedding cost |
 | **Document Delete** | Nightly full rebuild | Immediate tombstone bitset + async compaction | Serving deleted/revoked data for 24h |
 | **Bulk Re-index** | Overwrite live index in-place | Dual-write / Blue-Green index alias swap | Partial/mixed embedding versions during migration |
 
-> [!WARNING]
+> [!pitfall]
 > **The #1 Trap: Out-of-Order Ingestion Events.** If `Edit(v1)` is retried from a dead-letter queue *after* `Edit(v2)` already succeeded, `v1` silently overwrites `v2`! Always attach a monotonic `doc_version` (or `updated_at` timestamp) to every event and reject writes where `incoming_version <= stored_version`.
 
 ---
@@ -611,21 +633,82 @@ Rate-limit compaction IOPS/CPU, stagger compaction across shards so only one seg
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why shouldn't you delete nodes in-place from an HNSW graph, and how do tombstones affect search latency?**  
+> HNSW is a multi-layer proximity graph where nodes act as routing hops; in-place removal requires expensive local rewiring and degrades graph connectivity. Instead, vector databases mark deleted IDs in a **tombstone bitset** and skip them at query time. Because only $(1 - \delta)$ of visited nodes are valid when tombstone ratio is $\delta$, `efSearch` must scale by $1/(1 - \delta)$ to preserve recall, so you must trigger rate-limited background compaction once $\delta \ge 15\text{–}20\%$.
+
+> [!interview]
+> **How do you prevent "ghost chunks" and search downtime when a document is edited and shrinks from 12 chunks to 8?**  
+> Never overwrite only `chunk_0..7` (which leaves `chunk_8..11` alive) and never delete `v_old` before `v_new` is ready (which creates a search blackout). Instead, attach a monotonic `doc_version`, embed and upsert `v_new` first, and then tombstone all chunks matching `(doc_id, version < v_new)`.
+
+> [!interview]
+> **A user deletes a confidential file and expects it unsearchable within 5 seconds, but your embedding queue has a 20-minute backlog. How do you meet the SLA?**  
+> Route `DELETE` events onto a **dedicated high-priority fast lane** that bypasses chunking and embedding completely. The delete worker immediately issues a metadata-filter tombstone (`doc_id = X`) to both the Vector DB and BM25 engine in under 2 seconds.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question RAG Index Freshness Quiz](/practice/quizzes/ai-rag-index-freshness/).
+
+<details>
+<summary><strong>1. Why does content-hash chunk diffing dramatically reduce embedding cost on document edits?</strong></summary>
+
+Most edits touch only a few paragraphs; hashing `(chunk_text + metadata)` lets the worker skip re-embedding the 40–85% of chunks whose hashes match the existing version.
+</details>
+
+<details>
+<summary><strong>2. If an HNSW segment has a tombstone ratio $\delta = 0.50$, roughly how much must `efSearch` expand to maintain recall?</strong></summary>
+
+By $\frac{1}{1 - 0.50} = 2\times$, roughly doubling traversal work and query latency until compaction purges the tombstones.
+</details>
+
+<details>
+<summary><strong>3. What happens if an ingestion worker retries `Edit(v1)` from a DLQ after `Edit(v2)` has already been committed?</strong></summary>
+
+Without a monotonic version guard (`if incoming_version <= stored_version: drop`), `v1` overwrites `v2` and regresses the index to stale content.
+</details>
+
+<details>
+<summary><strong>4. Why is using `content_hash` alone as the global vector primary key dangerous across documents?</strong></summary>
+
+Two different documents can share identical boilerplate paragraphs; deleting one document would delete the shared vector ID and corrupt the other document's results. Always namespace keys by `(tenant_id, doc_id, version, chunk_index)`.
+</details>
+
+<details>
+<summary><strong>5. How do you upgrade an embedding model across 50M chunks without mixing incompatible vector spaces?</strong></summary>
+
+Provision a **Blue-Green index**, backfill the 50M chunks offline while dual-writing live CDC updates to both indexes, verify retrieval quality on a golden set, and atomically swap the search alias.
+</details>
+
+<details>
+<summary><strong>6. What causes a "compaction I/O storm" in a sharded vector database, and how do you prevent it?</strong></summary>
+
+When many shards cross the tombstone threshold simultaneously (e.g., after a bulk delete) and rebuild HNSW graphs at once, saturating CPU and disk IOPS. Prevent it by rate-limiting compaction concurrency (1 segment at a time per node) and isolating compaction CPU pools.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    RAG INDEX FRESHNESS — MASTER CHEAT SHEET                                             |
-+---------------------------------------------------------------------------------------------------------+
-| 1. INCREMENTAL CDC: Webhook/Kafka -> hash-diff chunks -> embed ONLY changed chunks (80x+ savings).      |
-| 2. ZERO GHOST CHUNKS: Upsert v_new FIRST, then tombstone all (doc_id, version < v_new).                 |
-|    Reject out-of-order events with monotonic version guard (incoming_ver <= stored_ver).                |
-| 3. DELETE FAST-LANE: Bypass embedding queue; tombstone by doc_id in < 5s for security/GDPR deletes.     |
-| 4. TOMBSTONES & COMPACTION: Tombstones hide deleted vectors instantly; efSearch scales as 1/(1-delta).  |
-|    Compact asynchronously when tombstone ratio > 15-20% (throttle CPU/IOPS!).                           |
-| 5. MODEL UPGRADES: Never mix embeddings in 1 index -> Blue-Green index + dual-write + alias swap.       |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] RAG Index Freshness — Master Cheat Sheet
+> ### 1. Incremental Ingestion & Versioned Upserts
+> - **CDC + Hash Diffing:** Process only changed/deleted docs via Kafka/webhooks; skip unchanged chunks (40–85% savings).
+> - **Zero Ghost Chunks:** Upsert `(doc_id, v_new)` first, then tombstone all `(doc_id, version < v_new)`.
+> - **Monotonic Guard:** Reject out-of-order retries where `incoming_version <= stored_version`.
+>
+> ### 2. Tombstones, Compaction & Dual-Index Sync
+> - **Delete Fast Lane:** Bypass embedding queues for `DELETE` events; tombstone in Vector DB + BM25 in $< 5\text{ s}$.
+> - **Tombstone Math:** $\text{efSearch}_{\text{eff}} \approx \text{efSearch}_{\text{base}} / (1 - \delta)$; compact when $\delta \ge 15\text{–}20\%$.
+> - **Model Upgrades:** Never mix embedding spaces; use Blue-Green index + dual-write + atomic alias swap.
+>
+> ### 3. Production Checklist
+> - [ ] Namespace chunk IDs by `(tenant_id, doc_id, version, chunk_index)` (never raw `content_hash`)
+> - [ ] Update both Vector DB and BM25 via an idempotent outbox/workflow with periodic reconciliation
+> - [ ] Throttle background compaction to 1 segment at a time per node to protect $p_{99}$ search latency
+> - [ ] Alert on Freshness Lag $p_{95}$, Tombstone Ratio ($\delta > 0.20$), and non-zero DLQ depth
 
 ---
 
@@ -640,7 +723,7 @@ Rate-limit compaction IOPS/CPU, stagger compaction across shards so only one seg
 
 ## Free PDF Notes
 
-[SD-S-014.pdf](https://backendroadmap.com/notes/system-design/SD-S-014.pdf)
+[SD-S-014.pdf](/notes/system-design/SD-S-014.pdf)
 
 ---
 

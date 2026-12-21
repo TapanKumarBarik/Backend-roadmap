@@ -1,15 +1,37 @@
 # Kubernetes Core Objects: Pod, Deployment, Service, Ingress
 
-> **Prerequisites:** [Lesson 05: Containers & Docker: Images, Layers, Multi-Stage Builds vs VMs](../05-containers-docker/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers deploying services on Kubernetes, and candidates asked "trace what happens from an external HTTPS request to a Pod, and how zero-downtime rolling updates work."  
-> **Free PDF Notes:** [Download SD-V-006.pdf](https://backendroadmap.com/notes/system-design/SD-V-006.pdf)
+<!-- hero: hld -->
+**Track 19: Cloud & Platform · Lesson 6 of 23** · Prerequisites: [Lesson 05: Containers & Docker: Images, Layers, Multi-Stage Builds vs VMs](../05-containers-docker/README.md)
 
-> [!NOTE]
-> **In one line:** Kubernetes is a **declarative reconciliation loop**: you declare desired state in YAML, and controllers continuously drive cluster state toward it. A **Pod** wraps 1+ co-located containers sharing a network/IP; a **Deployment** manages ReplicaSets for declarative rolling updates; a **Service** gives ephemeral Pods a stable virtual IP and DNS name; and an **Ingress** (or Gateway API) routes external L7 HTTP/HTTPS traffic into Services.
+> [!sixty]
+> 1. **Kubernetes is a level-triggered reconciliation loop.** Controllers continuously compare desired state in `etcd` against actual cluster state, recovering cleanly from control-plane restarts.
+> 2. **Never run bare Pods in production.** Wrap Pods in a **Deployment** (managing ReplicaSets for rolling updates and rollbacks) or a **StatefulSet** for stateful workloads.
+> 3. **Services decouple callers from ephemeral Pod IPs.** A `ClusterIP` Service provides a stable virtual IP and DNS name backed by `EndpointSlice` entries for `Ready` Pods.
+> 4. **Zero-downtime rollouts require `readinessProbe` + `preStop` sleep.** `readinessProbe` gates new Pods until warm; `preStop: sleep 5` lets `kube-proxy`/ALB remove terminating Pods before `SIGTERM` closes sockets.
+> 5. **`ClusterIP` is L4 TCP—it pins long-lived gRPC/HTTP/2 connections.** Scaling a gRPC Deployment from 2 to 10 Pods won't rebalance existing clients without an L7 mesh (Envoy/Linkerd) or headless Service + client LB.
 
 > [!TIP]
-> **The Golden Rule:** Never create bare Pods directly in production—always wrap them in a **Deployment** (or StatefulSet), expose them via a **Service** (`ClusterIP` internally) + **Ingress** (externally), and configure **`readinessProbe`** + **`preStop` sleep** so traffic drains cleanly during rolling updates.
+> **Free PDF Notes:** [Download SD-V-006.pdf](/notes/system-design/SD-V-006.pdf)
+
+## Roadmap
+
+Tracing a production HTTPS request from a user's browser through Ingress, Service, and Pod—and knowing why rolling updates drop packets without proper probes and drain hooks—is essential for running Kubernetes reliably.
+
+After this lecture you will be able to:
+- Trace the full Kubernetes request path (`Client -> Cloud LB -> Ingress/Gateway -> Service -> Pod`).
+- Explain how level-triggered reconciliation loops make `Deployment` and `ReplicaSet` controllers self-healing.
+- Separate `livenessProbe` (local process health) from `readinessProbe` (dependency/traffic readiness) to prevent cascading restarts.
+- Configure zero-downtime rolling updates (`maxUnavailable: 0`, `preStop` sleep, `SIGTERM` drain).
+- Diagnose L4 connection pinning on HTTP/2/gRPC Services and `ndots: 5` CoreDNS latency amplification.
+
+> [!key]
+> Kubernetes is a **declarative reconciliation loop** where **Deployments** manage ephemeral **Pods** via ReplicaSets, **Services** provide stable L4 virtual IPs/DNS across `Ready` Pods, and **Ingress / Gateway API** routes external L7 HTTP/HTTPS traffic.
+
+> [!model]
+> Think of a **Deployment** as a thermostat set to 72°F (desired replica count = 4), a **Pod** as an ephemeral worker bee, a **Service** as the company's single phone number that only rings employees currently at their desks (`Ready`), and **Ingress** as the front-desk receptionist routing `/orders` and `/billing` to the right extension.
+
+> [!pitfall]
+> **Checking downstream database connectivity inside `livenessProbe`.** If Postgres blips for 5 seconds, every Pod fails its `livenessProbe` simultaneously, causing `kubelet` to restart the entire fleet into a `CrashLoopBackOff` outage even after Postgres recovers. Put dependency checks in `readinessProbe` only.
 
 ---
 
@@ -467,23 +489,83 @@ The rollout **pauses safely without causing an outage**: the new ReplicaSet's Po
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Trace what happens when an external HTTPS request hits `https://api.example.com/orders` on Kubernetes.**  
+> DNS resolves to the Cloud Load Balancer, which forwards to the **Ingress Controller** (or Gateway API proxy). The Ingress terminates TLS, matches host/path rules to `orders-svc`, and routes directly to a healthy backend Pod IP listed in the Service's `EndpointSlice` (bypassing `kube-proxy` or using `ClusterIP` VIP).
+
+> [!interview]
+> **Why do rolling updates sometimes cause brief `502 Bad Gateway` errors, and how do you make them zero-downtime?**  
+> Two race conditions occur: (1) new Pods receive traffic before warming up (`readinessProbe` missing/too permissive), and (2) `kubelet` sends `SIGTERM` to an old Pod in parallel with `EndpointSlice` removal, so `kube-proxy`/ALB keeps routing packets to a closed socket. Fix with `maxUnavailable: 0`, a strict `readinessProbe`, and a `preStop: sleep 5` hook before `SIGTERM`.
+
+> [!interview]
+> **You scale a gRPC Deployment from 2 Pods to 10 Pods, but the original 2 Pods still take 90% of CPU. Why?**  
+> `ClusterIP` Services load-balance at **L4 (per TCP connection)**. Because gRPC multiplexes requests over long-lived HTTP/2 TCP connections, existing clients stay pinned to the first 2 Pods. Fix with an L7 service mesh (Envoy/Linkerd) or a headless Service (`clusterIP: None`) + client-side gRPC load balancing.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Kubernetes Core Objects Quiz](/practice/quizzes/cloud-kubernetes-core-objects/).
+
+<details>
+<summary><strong>1. Why should you never deploy bare Pods directly in production?</strong></summary>
+
+A bare Pod has no controller; if its node crashes or drains, the Pod is permanently lost and never rescheduled.
+</details>
+
+<details>
+<summary><strong>2. What is the difference between `livenessProbe` and `readinessProbe`?</strong></summary>
+
+`livenessProbe` restarts a deadlocked container (keep it local-only, never check DBs); `readinessProbe` removes an unready Pod from Service `EndpointSlice`s without killing it.
+</details>
+
+<details>
+<summary><strong>3. What happens during a rolling update with `maxUnavailable: 0` if the new Pod's `readinessProbe` fails forever?</strong></summary>
+
+The rollout **pauses safely with 0% capacity loss**: old Pods stay running because `maxUnavailable: 0` forbids terminating them until new Pods become `Ready`.
+</details>
+
+<details>
+<summary><strong>4. Why does `ndots: 5` in Pod `/etc/resolv.conf` amplify CoreDNS queries for `api.stripe.com`?</strong></summary>
+
+`api.stripe.com` has only 2 dots (<5), so Kubernetes tries 4+ cluster search suffixes (`*.ns.svc.cluster.local`, etc.) before resolving it as an external FQDN.
+</details>
+
+<details>
+<summary><strong>5. Why does a `preStop: sleep 5` hook eliminate `502` errors during Pod termination?</strong></summary>
+
+It gives `kube-proxy` and external load balancers a few seconds to propagate `EndpointSlice` removal and stop sending new connections before the app receives `SIGTERM`.
+</details>
+
+<details>
+<summary><strong>6. Why are Kubernetes controllers resilient to control-plane crashes mid-rollout?</strong></summary>
+
+They use **level-triggered reconciliation** (comparing desired state in `etcd` with actual state) rather than edge-triggered imperative scripts.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|               KUBERNETES CORE OBJECTS (Pod, Deployment, Service, Ingress) — MASTER CHEAT SHEET          |
-+---------------------------------------------------------------------------------------------------------+
-| 1. REQUEST PATH: Client -> Cloud LB -> Ingress (L7 TLS/Path) -> Service (ClusterIP VIP) -> Ready Pods.  |
-+---------------------------------------------------------------------------------------------------------+
-| 2. WORKLOADS: Never bare Pods. Use Deployment (stateless, ReplicaSets) or StatefulSet (ordered + PVC).  |
-+---------------------------------------------------------------------------------------------------------+
-| 3. PROBES: livenessProbe = local-only (/livez). readinessProbe = deps (/readyz). Never check DB in live!|
-+---------------------------------------------------------------------------------------------------------+
-| 4. ZERO-DOWNTIME ROLLOUT: maxUnavailable: 0 + preStop: sleep 5 (endpoint propagation) + SIGTERM drain.  |
-+---------------------------------------------------------------------------------------------------------+
-| 5. L4 vs L7 GOTCHA: ClusterIP is L4 TCP (pins HTTP/2 & gRPC!). Use L7 mesh or headless + client LB.     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Kubernetes Core Objects — Master Cheat Sheet
+> ### 1. Core Objects & Request Path
+> - **Request Path:** `Client -> Cloud LB -> Ingress/Gateway (L7 TLS/Path) -> Service (ClusterIP VIP) -> Ready Pods`.
+> - **Pod:** 1+ containers sharing network (`localhost`) & volumes; ephemeral IP.
+> - **Deployment:** Declarative controller managing ReplicaSets for rolling updates & rollbacks.
+> - **Service (`ClusterIP` / `LB`):** Stable VIP + DNS backed by `EndpointSlice`s.
+>
+> ### 2. Probes & Rolling Updates
+> - **`livenessProbe`:** Local health only (`/livez`) — restarts stuck container.
+> - **`readinessProbe`:** Warmup & dependency check (`/readyz`) — gates Service traffic.
+> - **Zero-Downtime:** `maxUnavailable: 0` + `preStop: sleep 5` + graceful `SIGTERM` drain.
+>
+> ### 3. Production Checklist
+> - [ ] Never run bare Pods; always use Deployment or StatefulSet
+> - [ ] Never check external DBs in `livenessProbe` (use `readinessProbe`)
+> - [ ] Use L7 proxy/mesh or headless Service for HTTP/2 and gRPC load balancing
+> - [ ] Tune `ndots: 2` (or trailing dot) to avoid CoreDNS query amplification
 
 ---
 
@@ -498,7 +580,7 @@ The rollout **pauses safely without causing an outage**: the new ReplicaSet's Po
 
 ## Free PDF Notes
 
-[SD-V-006.pdf](https://backendroadmap.com/notes/system-design/SD-V-006.pdf)
+[SD-V-006.pdf](/notes/system-design/SD-V-006.pdf)
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "RAG Index Freshness: Incremental Updates, Deletions & Tombstones",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/14-rag-index-freshness/README.md",
+  "description": "Event-driven incremental CDC, content-hash chunk diffing, ghost chunk prevention, HNSW tombstones, compaction thresholds, and Blue-Green model migrations.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What causes 'ghost chunks' in a live RAG vector index when a document is edited?",
+      "options": [
+        { "id": "a", "text": "The edited document shrinks (e.g., from 10 chunks to 7) and the worker only upserts chunks 0..6 without deleting 7..9" },
+        { "id": "b", "text": "The embedding model returns NaN vectors for empty paragraphs" },
+        { "id": "c", "text": "BM25 and HNSW use different tokenizers for English text" },
+        { "id": "d", "text": "Kafka partitions rebalance during a consumer restart" }
+      ],
+      "answer": ["a"],
+      "explanation": "If you overwrite chunk_0..6 in-place when a document shrinks, stale chunks 7..9 remain in the index forever and get retrieved as ghost citations."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why do production vector databases (Qdrant, Milvus, Lucene) use tombstones instead of deleting nodes in-place from an HNSW graph?",
+      "options": [
+        { "id": "a", "text": "In-place HNSW node removal requires expensive local rewiring and fragments small-world graph navigation" },
+        { "id": "b", "text": "HNSW graphs are stored in read-only GPU VRAM that cannot be modified" },
+        { "id": "c", "text": "Tombstones automatically re-embed the remaining chunks with higher precision" },
+        { "id": "d", "text": "Vector databases do not support metadata filtering without tombstones" }
+      ],
+      "answer": ["a"],
+      "explanation": "HNSW nodes act as routing hops; tombstones (lightweight bitsets) hide deleted vectors in <1 ms at query time and defer physical graph rebuilding to background compaction."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "If an HNSW segment has a tombstone ratio delta = 0.25, roughly how does effective efSearch scale to preserve recall?",
+      "options": [
+        { "id": "a", "text": "efSearch_eff ≈ efSearch_base / (1 - 0.25) = 1.33x" },
+        { "id": "b", "text": "efSearch_eff ≈ efSearch_base * 0.25" },
+        { "id": "c", "text": "efSearch_eff drops to 1 regardless of k" },
+        { "id": "d", "text": "efSearch_eff scales quadratically as 1 / delta^2" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because only (1 - delta) of visited HNSW nodes are valid, the search must visit ~1/(1 - delta) times as many candidates to collect k non-deleted results."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "At what segment tombstone ratio should background HNSW compaction typically be triggered?",
+      "options": [
+        { "id": "a", "text": "15%–20%" },
+        { "id": "b", "text": "0.1%–0.5%" },
+        { "id": "c", "text": "80%–90%" },
+        { "id": "d", "text": "Only once per year during maintenance windows" }
+      ],
+      "answer": ["a"],
+      "explanation": "Triggering compaction at 15%–20% tombstones balances RAM/latency degradation against the CPU and disk IOPS cost of rebuilding HNSW segments."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In a 1M-chunk corpus where 2% of documents change daily and 40% of chunks inside edited docs are unchanged, how many chunks does content-hash diffing embed per day?",
+      "options": [
+        { "id": "a", "text": "12,000 chunks/day (an 83.3x reduction vs full rebuild)" },
+        { "id": "b", "text": "20,000 chunks/day" },
+        { "id": "c", "text": "400,000 chunks/day" },
+        { "id": "d", "text": "1,000,000 chunks/day" }
+      ],
+      "answer": ["a"],
+      "explanation": "1,000,000 * 0.02 * (1 - 0.40) = 12,000 changed chunks per day, compared to 1,000,000 for a nightly full re-embed."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "When updating a document from v1 to v2, you should delete all v1 chunks first and then begin chunking and embedding v2.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Deleting v1 before v2 is committed creates a search blackout window where the document disappears completely. Upsert v2 first, then tombstone (doc_id, version < v2)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A Kafka dead-letter queue retries a failed Edit(v1) event after Edit(v2) was already committed. How do you prevent data regression?",
+      "options": [
+        { "id": "a", "text": "Store a monotonic doc_version per document and reject writes where incoming_version <= stored_version" },
+        { "id": "b", "text": "Disable Kafka retries and drop all failed messages" },
+        { "id": "c", "text": "Use random UUIDs for every chunk and keep all versions searchable" },
+        { "id": "d", "text": "Increase efSearch on the HNSW index" }
+      ],
+      "answer": ["a"],
+      "explanation": "A monotonic doc_version (or source ETag/timestamp) guard makes ingestion idempotent and immune to out-of-order DLQ replays."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Your embedding queue has a 20-minute backlog, but GDPR/security deletions must take effect within 5 seconds. What is the correct architecture?",
+      "options": [
+        { "id": "a", "text": "Route DELETE events to a dedicated priority fast lane that bypasses chunking/embedding and tombstones by doc_id immediately" },
+        { "id": "b", "text": "Scale up GPU embedding workers by 100x to drain the edit backlog in 5 seconds" },
+        { "id": "c", "text": "Flush the entire vector index and rebuild from S3" },
+        { "id": "d", "text": "Instruct the LLM system prompt to ignore deleted document titles" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deletes do not require GPU embedding; a dedicated priority topic/worker can tombstone doc_id in both Vector DB and BM25 in under 2 seconds."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is using raw content_hash alone as the global vector primary key dangerous?",
+      "options": [
+        { "id": "a", "text": "Two different documents or tenants with identical boilerplate text share the same hash, so deleting one deletes the other's chunk" },
+        { "id": "b", "text": "SHA-256 hashes cannot be stored in vector databases" },
+        { "id": "c", "text": "Content hashing doubles the dimensionality of the embedding vector" },
+        { "id": "d", "text": "It forces HNSW to run linear brute-force search" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always namespace vector IDs by (tenant_id, doc_id, version, chunk_index) while using content_hash only to detect whether re-embedding is needed."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you upgrade 50M chunks from an old embedding model to a new incompatible embedding model with zero downtime?",
+      "options": [
+        { "id": "a", "text": "Provision a Blue-Green index, backfill offline while dual-writing live CDC events, validate recall, and atomically swap the alias" },
+        { "id": "b", "text": "Overwrite vectors in-place in the existing index over 3 days" },
+        { "id": "c", "text": "Average the old and new embedding vectors during queries" },
+        { "id": "d", "text": "Delete the live index and take the RAG service offline for 6 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "Vectors from different models live in incompatible geometric spaces and cannot be mixed in one index; Blue-Green + dual-write + alias swap guarantees zero-downtime migration."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What causes a 'Vector + BM25 Split-Brain' during incremental RAG updates?",
+      "options": [
+        { "id": "a", "text": "The ingestion worker updates the Vector DB and crashes before updating Elasticsearch/BM25 (or vice versa)" },
+        { "id": "b", "text": "The embedding model generates 1536-dimensional vectors instead of 768" },
+        { "id": "c", "text": "Too many users query the same document simultaneously" },
+        { "id": "d", "text": "BM25 uses TF-IDF instead of cosine similarity" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because Vector DB and BM25 don't share 2PC transactions, partial failures leave them out of sync unless wrapped in an idempotent outbox/workflow plus periodic reconciliation."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you prevent background HNSW compaction from causing a p99 search latency spike?",
+      "options": [
+        { "id": "a", "text": "Rate-limit compaction IOPS/CPU, stagger to one segment per node at a time, or compact off-replica" },
+        { "id": "b", "text": "Run compaction simultaneously on all shards every 5 minutes" },
+        { "id": "c", "text": "Disable tombstones and never compact" },
+        { "id": "d", "text": "Set efSearch to 1 during compaction" }
+      ],
+      "answer": ["a"],
+      "explanation": "Simultaneous HNSW rebuilds across shards saturate CPU and disk IOPS; throttling concurrency and isolating compaction pools protects p99 query latency."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Upserting v2 before tombstoning v1 can briefly expose both v1 and v2 chunks for a few milliseconds unless deduplicated by doc_id or an active_version filter.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Between the v2 upsert and the v1 tombstone write, both versions exist briefly; keeping that window sub-100 ms or filtering by active_version prevents duplicate citations."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which metric best alerts you that your chunker is unstable or producing non-deterministic chunk boundaries?",
+      "options": [
+        { "id": "a", "text": "A sudden drop in Chunk Content-Hash Cache Hit Rate during minor edits" },
+        { "id": "b", "text": "An increase in GPU clock speed" },
+        { "id": "c", "text": "A decrease in HTTP 200 status codes" },
+        { "id": "d", "text": "A drop in TLS handshake latency" }
+      ],
+      "answer": ["a"],
+      "explanation": "If a 1-line edit shifts every subsequent chunk boundary, content hashes fail to match and Chunk Cache Hit Rate plummets."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the end-to-end freshness lag formula T_fresh = T_cdc + T_queue + T_parse+embed + T_index_commit, which term typically dominates for large PDF edits?",
+      "options": [
+        { "id": "a", "text": "T_parse+embed (document parsing and GPU/API embedding)" },
+        { "id": "b", "text": "T_index_commit (bitset update)" },
+        { "id": "c", "text": "DNS lookup time" },
+        { "id": "d", "text": "TCP SYN-ACK handshake" }
+      ],
+      "answer": ["a"],
+      "explanation": "Parsing complex PDFs and batch-embedding chunks is orders of magnitude slower than CDC emission or index commit."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does a non-zero 'Ghost Chunk Rate' in periodic audit queries indicate?",
+      "options": [
+        { "id": "a", "text": "Broken deletion or version-tombstoning logic allowing stale/deleted doc_ids to appear in search results" },
+        { "id": "b", "text": "Optimal HNSW graph compression" },
+        { "id": "c", "text": "100% cache hit rate on Redis" },
+        { "id": "d", "text": "Zero ingestion DLQ depth" }
+      ],
+      "answer": ["a"],
+      "explanation": "Audit queries should never return chunks from deleted documents or superseded versions; any non-zero rate indicates broken tombstone/delete propagation."
+    }
+  ]
+}

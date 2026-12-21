@@ -1,0 +1,211 @@
+{
+  "title": "Infrastructure as Code: Terraform State, Plan/Apply, Modules & Drift",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/19-cloud-and-platform/11-infrastructure-as-code/README.md",
+  "description": "Terraform/OpenTofu remote state and locking, blast-radius stack splitting, lifecycle guards, cleartext state secrets, and drift detection.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the role of terraform.tfstate in Terraform/OpenTofu?",
+      "options": [
+        { "id": "a", "text": "Mapping HCL resource addresses to real cloud resource IDs and metadata so Terraform can compute diffs" },
+        { "id": "b", "text": "Continuously reconciling Kubernetes pods every 15 seconds" },
+        { "id": "c", "text": "Encrypting all AWS Console clicks automatically" },
+        { "id": "d", "text": "Compiling Go binaries into Docker images" }
+      ],
+      "answer": ["a"],
+      "explanation": "State tracks which real cloud resources correspond to your HCL declarations and enables dependency ordering and deletion detection."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why must Terraform remote state backends support distributed state locking?",
+      "options": [
+        { "id": "a", "text": "To prevent two concurrent apply runs from overwriting each other and corrupting state or duplicating resources" },
+        { "id": "b", "text": "To speed up Docker layer caching" },
+        { "id": "c", "text": "To disable terraform plan" },
+        { "id": "d", "text": "To allow manual edits in the AWS Console without drift" }
+      ],
+      "answer": ["a"],
+      "explanation": "State locking acts as a distributed mutex during state-mutating operations."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Marking a Terraform variable or output with sensitive = true prevents Terraform from storing that secret in cleartext inside terraform.tfstate.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "sensitive = true only redacts CLI stdout; secrets are still written in cleartext inside state JSON, so KMS encryption and strict bucket IAM are mandatory."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does the symbol -/+ indicate in terraform plan output?",
+      "options": [
+        { "id": "a", "text": "Destroy and replace (an immutable attribute changed, forcing recreation)" },
+        { "id": "b", "text": "In-place tag update with zero downtime" },
+        { "id": "c", "text": "Read-only data source lookup" },
+        { "id": "d", "text": "No changes detected" }
+      ],
+      "answer": ["a"],
+      "explanation": "-/+ means Terraform will destroy the existing resource and create a replacement—dangerous for databases if unnoticed."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you prevent a pull request from accidentally deleting a production RDS database in Terraform?",
+      "options": [
+        { "id": "a", "text": "Combine lifecycle { prevent_destroy = true }, CI OPA/Conftest checks rejecting delete plans on DBs, and senior approval on data stacks" },
+        { "id": "b", "text": "Store terraform.tfstate on a single developer's laptop" },
+        { "id": "c", "text": "Run terraform apply -auto-approve on every commit" },
+        { "id": "d", "text": "Set sensitive = true on the DB identifier" }
+      ],
+      "answer": ["a"],
+      "explanation": "Defense-in-depth with prevent_destroy, policy-as-code plan checks, and stack isolation blocks accidental destruction."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should you split a monolithic Terraform configuration into layered stacks (network -> data -> compute -> app) of <=250 resources?",
+      "options": [
+        { "id": "a", "text": "To shrink blast radius, speed up plan/apply runs, and isolate high-risk stateful resources from frequent app changes" },
+        { "id": "b", "text": "Because Terraform cannot create more than 250 resources in AWS" },
+        { "id": "c", "text": "To avoid using remote state" },
+        { "id": "d", "text": "To eliminate VPCs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Small, layered stacks ensure an app-layer mistake cannot touch VPCs or RDS databases and keep plans fast."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the difference between create_before_destroy = true and Terraform's default replacement behavior?",
+      "options": [
+        { "id": "a", "text": "Default destroys first then creates (downtime); create_before_destroy provisions the replacement first before deleting the old resource" },
+        { "id": "b", "text": "create_before_destroy skips terraform plan" },
+        { "id": "c", "text": "Default never destroys resources" },
+        { "id": "d", "text": "create_before_destroy disables state locking" }
+      ],
+      "answer": ["a"],
+      "explanation": "create_before_destroy minimizes downtime during immutable replacements (when unique naming like name_prefix is used)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you safely refactor a resource's HCL address (e.g., moving it into a module) without destroying the live cloud resource?",
+      "options": [
+        { "id": "a", "text": "Add a moved { from = ... to = ... } block in HCL" },
+        { "id": "b", "text": "Delete the state file and start over" },
+        { "id": "c", "text": "Set prevent_destroy = false" },
+        { "id": "d", "text": "Use -target on every apply forever" }
+      ],
+      "answer": ["a"],
+      "explanation": "The moved block updates the state mapping declaratively during plan/apply without recreating the infrastructure."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What exit code does `terraform plan -detailed-exitcode` return when configuration drift is detected?",
+      "options": [
+        { "id": "a", "text": "2" },
+        { "id": "b", "text": "0" },
+        { "id": "c", "text": "1" },
+        { "id": "d", "text": "137" }
+      ],
+      "answer": ["a"],
+      "explanation": "0 = no diff, 1 = error, 2 = non-empty diff (drift or pending changes)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When should you NOT use Terraform?",
+      "options": [
+        { "id": "a", "text": "High-frequency Kubernetes app deploys (use GitOps), in-VM OS config (use Packer), or dynamic autoscaling counts" },
+        { "id": "b", "text": "Provisioning VPCs, subnets, and Security Groups" },
+        { "id": "c", "text": "Provisioning managed RDS databases and S3 buckets" },
+        { "id": "d", "text": "Bootstrapping EKS/GKE clusters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Terraform excels at declarative cloud infrastructure, not high-frequency app releases or dynamic runtime replica counts."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens if terraform apply crashes halfway through creating 10 resources?",
+      "options": [
+        { "id": "a", "text": "Terraform saves partial state for succeeded resources; the next plan/apply creates only what is missing (replacing tainted ones)" },
+        { "id": "b", "text": "Terraform automatically rolls back all 6 succeeded resources" },
+        { "id": "c", "text": "The cloud provider deletes the entire VPC" },
+        { "id": "d", "text": "Terraform permanently locks the AWS account" }
+      ],
+      "answer": ["a"],
+      "explanation": "Terraform is not transactional across cloud APIs; it persists partial progress and converges on the next apply."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Terraform continuously watches your AWS/GCP account 24/7 and automatically reverts manual console edits within seconds.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Terraform only runs when invoked (CLI or CI); continuous 24/7 reconciliation is a property of GitOps agents or cloud compliance controllers."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why do teams use lifecycle { ignore_changes = [desired_count] } on ECS/autoscaling resources?",
+      "options": [
+        { "id": "a", "text": "So Terraform does not reset autoscaled capacity back to the initial count on every infrastructure apply" },
+        { "id": "b", "text": "To disable state encryption" },
+        { "id": "c", "text": "To allow overlapping VPC CIDRs" },
+        { "id": "d", "text": "To skip Security Group creation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Runtime autoscalers own live replica counts; ignore_changes prevents Terraform from fighting them."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does Declarative IaC (Terraform) differ from Imperative scripting (Bash + AWS CLI)?",
+      "options": [
+        { "id": "a", "text": "Declarative specifies the desired end state and computes the DAG diff; imperative scripts run fixed steps that break if re-run" },
+        { "id": "b", "text": "Imperative scripts maintain remote state locks automatically" },
+        { "id": "c", "text": "Declarative IaC cannot create IAM roles" },
+        { "id": "d", "text": "Imperative scripts generate terraform plan diffs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Declarative engines compute idempotent state transitions from current state to desired state."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is 'configuration drift' in IaC?",
+      "options": [
+        { "id": "a", "text": "Divergence between declared Terraform code/state and actual live cloud resources (e.g., from manual console hotfixes)" },
+        { "id": "b", "text": "Upgrading Terraform from 1.8 to 1.9" },
+        { "id": "c", "text": "Splitting a monolith into modules" },
+        { "id": "d", "text": "Running terraform fmt" }
+      ],
+      "answer": ["a"],
+      "explanation": "Out-of-band console or CLI changes create drift that can be silently overwritten by the next apply unless reconciled."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Enabling versioning on your remote state S3/GCS bucket lets you recover if state is accidentally corrupted or overwritten.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Object versioning provides a safety net to restore prior state snapshots."
+    }
+  ]
+}

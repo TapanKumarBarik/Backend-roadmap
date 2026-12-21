@@ -1,0 +1,215 @@
+{
+  "title": "Rate Limits & Quotas for LLM APIs: TPM, Backoff and Load Spreading",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/17-rate-limits-quotas-for-llm-apis/README.md",
+  "description": "Two-dimensional RPM/TPM quotas, max_tokens reservation math, full-jitter backoff, Retry-After region failover, and priority-lane load spreading.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is RPM (Requests Per Minute) alone insufficient for rate-limiting LLM APIs?",
+      "options": [
+        { "id": "a", "text": "A 50-token call and a 50,000-token RAG call both count as 1 RPM, yet consume 1,000x different GPU compute and memory" },
+        { "id": "b", "text": "LLM APIs do not support HTTP status codes" },
+        { "id": "c", "text": "RPM only applies to UDP traffic" },
+        { "id": "d", "text": "Every LLM request uses the exact same number of tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "Payload size varies by orders of magnitude, so providers enforce TPM (and often separate Input TPM and Output TPM) alongside RPM."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "With RPM_max = 5,000, TPM_max = 1,000,000, avg_input = 1,500, and max_tokens = 4,096, what is your effective RPM ceiling?",
+      "options": [
+        { "id": "a", "text": "1,000,000 / (1,500 + 4,096) ≈ 178.7 req/min" },
+        { "id": "b", "text": "5,000 req/min" },
+        { "id": "c", "text": "1,000,000 / 1,500 ≈ 666.7 req/min" },
+        { "id": "d", "text": "4,096 req/min" }
+      ],
+      "answer": ["a"],
+      "explanation": "Providers deduct input_tokens + max_tokens at request start, so over-sizing max_tokens slashes achievable concurrency."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does a gateway token-bucket limiter recover wasted capacity when actual output is 300 tokens instead of max_tokens = 4,096?",
+      "options": [
+        { "id": "a", "text": "Tighten max_tokens per endpoint (e.g., 500) and refund (max_tokens - actual_output) back to the Redis bucket post-flight" },
+        { "id": "b", "text": "Set max_tokens = 0 on every request" },
+        { "id": "c", "text": "Disable TPM tracking and retry on 429" },
+        { "id": "d", "text": "Pad every prompt with 4,000 spaces" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reserving tight bounds pre-flight and reconciling/refunding unused output tokens post-flight can triple effective RPM."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why can you still hit `HTTP 429` when your 1-minute average TPM is only 40% of your 1M TPM quota?",
+      "options": [
+        { "id": "a", "text": "Providers enforce sub-minute refill windows (1M TPM = 16.7k tok/sec), so a 400k-token burst in 500 ms overflows the instantaneous bucket" },
+        { "id": "b", "text": "Providers randomly drop 40% of requests" },
+        { "id": "c", "text": "TLS handshakes consume TPM quota" },
+        { "id": "d", "text": "HTTP 429 means invalid API key" }
+      ],
+      "answer": ["a"],
+      "explanation": "Token buckets refill continuously at TPM/60 per second; micro-bursts exceed short-window capacity unless smoothed by a client/gateway pacer."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the formula for exponential backoff with full jitter on attempt a?",
+      "options": [
+        { "id": "a", "text": "sleep = Uniform(0, min(cap, base * 2^a))" },
+        { "id": "b", "text": "sleep = base * 2^a (deterministic)" },
+        { "id": "c", "text": "sleep = 0 ms for all attempts" },
+        { "id": "d", "text": "sleep = cap / (a + 1)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Full jitter spreads retries uniformly across [0, min(cap, base * 2^a)], preventing synchronized retry waves."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "During an interactive user request, Region A returns `429` with `Retry-After: 30`. What should your LLM gateway do?",
+      "options": [
+        { "id": "a", "text": "Mark Region A in cooldown for 30s in Redis and immediately fail over the request to Region B or a fallback model" },
+        { "id": "b", "text": "Sleep the user's HTTP thread for 30 seconds and retry Region A" },
+        { "id": "c", "text": "Ignore Retry-After and retry Region A 10 times in 100 ms" },
+        { "id": "d", "text": "Shut down the API gateway pod" }
+      ],
+      "answer": ["a"],
+      "explanation": "Blocking an interactive request for 30s breaches latency SLOs; treat Retry-After as a deployment-level circuit breaker."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which HTTP status codes should an LLM gateway fail fast on instead of retrying?",
+      "options": [
+        { "id": "a", "text": "400 (bad schema/context exceeded), 401/403 (auth), and 404 (invalid model)" },
+        { "id": "b", "text": "429 (Too Many Requests)" },
+        { "id": "c", "text": "503 (Service Unavailable) and 529 (Overloaded)" },
+        { "id": "d", "text": "502 (Bad Gateway) and 504 (Gateway Timeout)" }
+      ],
+      "answer": ["a"],
+      "explanation": "4xx client/auth/schema errors will never succeed on retry and only waste latency and quota; retry 429 and 5xx/529."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Your peak demand is 5.4M TPM, and a single PAYG region caps at 2M TPM. How do you size multi-region load spreading?",
+      "options": [
+        { "id": "a", "text": "Spread load across 4 regions (8M TPM total = 67.5% utilization), leaving headroom for single-region failover" },
+        { "id": "b", "text": "Use 1 region and hope 429s resolve themselves" },
+        { "id": "c", "text": "Use 2 regions (4M TPM total) at 135% utilization" },
+        { "id": "d", "text": "Rotate DNS TTLs every 24 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "Regional deployments have independent TPM quotas; targeting <= 75% aggregate utilization preserves failover headroom."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you stop nightly batch enrichment jobs from causing 429 errors for live interactive chat users?",
+      "options": [
+        { "id": "a", "text": "Use priority lanes in the gateway reserving 75–80% of TPM for interactive traffic (or move batch to the Batch API)" },
+        { "id": "b", "text": "Give batch workers higher retry counts than interactive users" },
+        { "id": "c", "text": "Run batch jobs on the same FIFO queue without rate limits" },
+        { "id": "d", "text": "Disable interactive chat at night" }
+      ],
+      "answer": ["a"],
+      "explanation": "Priority lanes partition quota so interactive P0 traffic preempts background P2 batch jobs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does 'PTU + PAYG spillover' mean in enterprise LLM architectures?",
+      "options": [
+        { "id": "a", "text": "Serve steady baseline traffic on reserved Provisioned Throughput Units (PTU) and overflow traffic spikes to Pay-As-You-Go (PAYG) regions" },
+        { "id": "b", "text": "Only use PAYG for baseline and never reserve capacity" },
+        { "id": "c", "text": "Run inference on CPU when GPUs hit 429" },
+        { "id": "d", "text": "Drop all requests above PTU capacity" }
+      ],
+      "answer": ["a"],
+      "explanation": "PTUs give predictable, guaranteed throughput at high utilization, while PAYG absorbs bursty peaks without over-provisioning PTUs."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the main risk of falling back from GPT-4o to a different vendor or tiny model on `429`?",
+      "options": [
+        { "id": "a", "text": "Prompt/schema drift (tool-calling syntax differences) and quality regression on complex reasoning" },
+        { "id": "b", "text": "HTTP headers cannot be sent to a second provider" },
+        { "id": "c", "text": "Redis keys stop expiring" },
+        { "id": "d", "text": "Tokens become free on the fallback model" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prefer same-model multi-region failover first; when using cross-model fallback, validate prompts and JSON schemas against the fallback model in CI."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Once output tokens have already been streamed to a client over SSE, your gateway can still transparently retry a mid-stream error from scratch without affecting the UI.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Flushed SSE tokens are already rendered in the user's UI; only retry transparently before the first token arrives, or emit an SSE error event."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does a 'Retry amplification factor' > 1.15 indicate?",
+      "options": [
+        { "id": "a", "text": "A retry storm where failed calls are multiplying upstream load and keeping rate-limit buckets exhausted" },
+        { "id": "b", "text": "15% higher prefix cache hit rate" },
+        { "id": "c", "text": "Optimal load balancing across 3 regions" },
+        { "id": "d", "text": "Zero 429 responses" }
+      ],
+      "answer": ["a"],
+      "explanation": "Retry amplification (total upstream attempts / unique user requests) above 1.15 signals excessive retries compounding congestion."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do providers like Anthropic treat cache-read input tokens with respect to ITPM limits?",
+      "options": [
+        { "id": "a", "text": "Cache-read tokens often do not count (or count at a reduced rate) toward ITPM, multiplying effective throughput 3x–5x" },
+        { "id": "b", "text": "Cache-read tokens count 10x toward OTPM" },
+        { "id": "c", "text": "Cache-read tokens are banned on paid tiers" },
+        { "id": "d", "text": "Cache-write tokens are completely free of ITPM limits" }
+      ],
+      "answer": ["a"],
+      "explanation": "Warm prefix cache hits bypass full prefill compute and can dramatically increase usable ITPM, though cache-write tokens still count fully."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How can 30 stateless API pods implement distributed TPM limiting without a Redis round-trip for every tiny local check?",
+      "options": [
+        { "id": "a", "text": "Lease local token batches (e.g., 20k tokens at a time) from a central Redis token bucket via atomic Lua scripts" },
+        { "id": "b", "text": "Store independent counters in each pod's local Python dict with no coordination" },
+        { "id": "c", "text": "Run a single-threaded SQLite lock across all 30 pods" },
+        { "id": "d", "text": "Disable rate limiting above 10 pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "Batch-leasing tokens from Redis preserves global TPM accuracy while cutting Redis network overhead under high QPS."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which response headers from an LLM provider should a gateway inspect to maintain real-time deployment health?",
+      "options": [
+        { "id": "a", "text": "`x-ratelimit-remaining-tokens`, `x-ratelimit-remaining-requests`, and `retry-after`" },
+        { "id": "b", "text": "`x-powered-by` and `etag`" },
+        { "id": "c", "text": "`content-disposition` and `accept-language`" },
+        { "id": "d", "text": "`set-cookie` and `strict-transport-security`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rate-limit remaining headers and `retry-after` give the gateway exact feedback to steer weighted routing away from saturated deployments."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Embedding Generation at Scale: Models, Batching & Re-Embedding Migrations",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/08-embedding-generation-at-scale/README.md",
+  "description": "GPU length-bucketing, dynamic token batching, query vs backfill isolation, Matryoshka truncation, quantization rescoring, and zero-downtime migrations.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "truefalse",
+      "text": "It is safe to store vectors from two different embedding models (or two versions of a model) in the same vector index and query across them.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Different models produce incompatible geometric vector spaces; cosine similarity across different spaces is mathematically meaningless."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does sorting chunks by token length (length bucketing) before GPU batching increase throughput by 5x-15x?",
+      "options": [
+        { "id": "a", "text": "It minimizes padding tokens wasted when short chunks are batched with long chunks" },
+        { "id": "b", "text": "It reduces the dimensionality of the model weights" },
+        { "id": "c", "text": "It skips the transformer attention layers" },
+        { "id": "d", "text": "It converts FP32 into CSV text" }
+      ],
+      "answer": ["a"],
+      "explanation": "Batches pad every sequence to the longest item in the batch; bucketing similar lengths cuts padding waste from ~70% to ~10%."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why must live query embedding be isolated from bulk ingestion backfill workers?",
+      "options": [
+        { "id": "a", "text": "Live user queries need < 25 ms p99 latency and must not queue behind millions of bulk backfill chunks" },
+        { "id": "b", "text": "Query vectors use a different mathematical formula than document vectors" },
+        { "id": "c", "text": "Backfill workers only run on CPUs without network access" },
+        { "id": "d", "text": "Redis cannot cache query embeddings if backfill is running" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separate GPU pools or API TPM quotas protect online search tail latency from batch spikes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the standard zero-downtime playbook for migrating 50M vectors to a new embedding model?",
+      "options": [
+        { "id": "a", "text": "Create index_v2 -> dual-write live edits & deletes -> offline backfill from S3 -> shadow eval -> atomic alias swap" },
+        { "id": "b", "text": "Overwrite vectors in-place inside index_v1 over 3 days" },
+        { "id": "c", "text": "Take the search API offline for 48 hours while re-embedding" },
+        { "id": "d", "text": "Average the v1 and v2 vectors together" }
+      ],
+      "answer": ["a"],
+      "explanation": "Blue-green index migration with dual-write and an atomic alias swap avoids mixed-space corruption and search downtime."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you prevent a slow offline backfill worker from overwriting a fresher live dual-write during migration?",
+      "options": [
+        { "id": "a", "text": "Guard upserts with a monotonic doc_version (or updated_at) conditional check and emit tombstones to both v1 and v2" },
+        { "id": "b", "text": "Pause all user document edits for a week" },
+        { "id": "c", "text": "Disable deletes during migration" },
+        { "id": "d", "text": "Run backfill before creating index_v2" }
+      ],
+      "answer": ["a"],
+      "explanation": "Conditional version checks stop stale S3 snapshots from clobbering newer live updates."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does Matryoshka Representation Learning (MRL) allow you to do with 3,072-dim embeddings?",
+      "options": [
+        { "id": "a", "text": "Truncate to the first 512 or 256 dimensions with minimal accuracy loss, shrinking index RAM 6x-12x" },
+        { "id": "b", "text": "Store text inside the vector without a database" },
+        { "id": "c", "text": "Skip chunking documents completely" },
+        { "id": "d", "text": "Mix two different embedding models in one index" }
+      ],
+      "answer": ["a"],
+      "explanation": "MRL packs the most important semantic information into the earliest dimensions so prefix truncation works cleanly."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you recover the ~5-10% recall lost when using 1-bit binary quantization (32x RAM reduction)?",
+      "options": [
+        { "id": "a", "text": "Oversample top-50 candidates using fast binary vectors in RAM, then rescore those 50 with full FP32 vectors from NVMe" },
+        { "id": "b", "text": "Set temperature = 0 on the embedding model" },
+        { "id": "c", "text": "Multiply binary vectors by 1,000" },
+        { "id": "d", "text": "Disable cosine similarity" }
+      ],
+      "answer": ["a"],
+      "explanation": "Oversampling + FP32 rescoring achieves near-FP32 recall while keeping only compact quantized vectors in RAM."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does chunk-level SHA-256 deduplication reduce embedding costs when documents are edited?",
+      "options": [
+        { "id": "a", "text": "Only chunks whose text hash changed are re-embedded; unchanged chunks reuse existing vectors" },
+        { "id": "b", "text": "It compresses FP32 floats into SHA-256 hashes for search" },
+        { "id": "c", "text": "It deletes the document from S3" },
+        { "id": "d", "text": "It merges all chunks into one vector" }
+      ],
+      "answer": ["a"],
+      "explanation": "If 1 paragraph in a 50-page doc is edited, ~98% of chunks remain identical and skip embedding."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens if you L2-normalize vectors during ingestion to use fast Inner Product (IP) kernels, but forget to normalize query vectors?",
+      "options": [
+        { "id": "a", "text": "Dot product no longer equals cosine similarity, skewing rankings and hurting recall" },
+        { "id": "b", "text": "Inner Product becomes 10x more accurate" },
+        { "id": "c", "text": "Vector DB RAM usage doubles" },
+        { "id": "d", "text": "The index automatically switches to BM25" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cosine similarity equals dot product only when both vectors have unit L2 norm."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is 'asymmetric retrieval' in embedding models like E5 or Nomic?",
+      "options": [
+        { "id": "a", "text": "Using distinct prefixes like 'query: ' for search queries and 'passage: ' for document chunks" },
+        { "id": "b", "text": "Using 1,536 dims for queries and 256 dims for documents" },
+        { "id": "c", "text": "Running queries on GPU and documents on disk" },
+        { "id": "d", "text": "Returning different top-k counts per user" }
+      ],
+      "answer": ["a"],
+      "explanation": "Asymmetric models are trained with role prefixes so short questions align with longer document passages."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How should you handle a chunk that exceeds the embedding model's max token limit?",
+      "options": [
+        { "id": "a", "text": "Enforce a pre-embedding token-count assertion and split oversized chunks upstream rather than allowing silent truncation" },
+        { "id": "b", "text": "Let the embedding API silently drop the tail of the chunk" },
+        { "id": "c", "text": "Pad the chunk with 10,000 spaces" },
+        { "id": "d", "text": "Convert the chunk to lowercase only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Silent truncation causes missing facts in the second half of a chunk to become invisible to vector search."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How much RAM does 10 million 1,536-dim FP32 vectors require for raw vector data alone (10M * 1536 * 4 bytes)?",
+      "options": [
+        { "id": "a", "text": "~61.4 GB" },
+        { "id": "b", "text": "~6.1 MB" },
+        { "id": "c", "text": "~614 GB" },
+        { "id": "d", "text": "~6 TB" }
+      ],
+      "answer": ["a"],
+      "explanation": "10,000,000 * 1,536 * 4 bytes = 61,440,000,000 bytes (~61.4 GB), before HNSW graph overhead."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the role of Redis in the online query-embedding path?",
+      "options": [
+        { "id": "a", "text": "Caching embeddings of frequent/repeated user queries to save API latency and cost" },
+        { "id": "b", "text": "Training new transformer weights online" },
+        { "id": "c", "text": "Parsing PDFs in the browser" },
+        { "id": "d", "text": "Storing 500 GB of FP32 corpus vectors as an HNSW replacement" }
+      ],
+      "answer": ["a"],
+      "explanation": "Query distributions follow a Zipfian curve; caching top repeated query vectors cuts embedder load and latency."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Dynamic batching groups requests up to a maximum total token budget (e.g., 16k tokens) rather than a fixed row count.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Token-budget batching prevents GPU OOMs when a batch happens to contain mostly long chunks."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should every vector record carry an `embedding_model_id` metadata field?",
+      "options": [
+        { "id": "a", "text": "For auditability, debugging recall regressions, and preventing accidental cross-model mixing" },
+        { "id": "b", "text": "To make cosine similarity 10x faster" },
+        { "id": "c", "text": "Because JSON requires it" },
+        { "id": "d", "text": "To disable quantization" }
+      ],
+      "answer": ["a"],
+      "explanation": "Explicit model provenance ensures you always know which embedding space produced each vector."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How much RAM reduction does Scalar Quantization (FP32 -> INT8) provide?",
+      "options": [
+        { "id": "a", "text": "4x reduction with < 1-2% recall loss" },
+        { "id": "b", "text": "32x reduction with 50% recall loss" },
+        { "id": "c", "text": "2x increase in RAM" },
+        { "id": "d", "text": "No RAM change" }
+      ],
+      "answer": ["a"],
+      "explanation": "FP32 (4 bytes) to INT8 (1 byte) shrinks raw vector storage 4x with minimal accuracy impact."
+    }
+  ]
+}

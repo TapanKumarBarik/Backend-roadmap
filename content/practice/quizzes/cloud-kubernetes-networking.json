@@ -1,0 +1,211 @@
+{
+  "title": "Kubernetes Networking: CNI, Services, Ingress & NetworkPolicies",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/19-cloud-and-platform/10-kubernetes-networking/README.md",
+  "description": "CNI flat pod networking, iptables vs IPVS vs Cilium eBPF, EndpointSlices, NetworkPolicy zero-trust rules, CoreDNS ndots, and VPC CNI IPAM.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What core guarantee does the Kubernetes Network Model require from any CNI plugin?",
+      "options": [
+        { "id": "a", "text": "Every pod gets a unique IP address and can communicate with any other pod across nodes without NAT" },
+        { "id": "b", "text": "All pods on a node share the same IP address and use host port mapping (-p)" },
+        { "id": "c", "text": "Pods can only communicate through public load balancers" },
+        { "id": "d", "text": "Pod-to-pod traffic is blocked by default across all namespaces" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kubernetes assumes a flat pod IP space where pods reach each other directly without NAT."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "By default in Kubernetes (before any NetworkPolicy is created), all pod-to-pod traffic across namespaces is allowed.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Kubernetes networking is default-allow until a NetworkPolicy selects a pod; production namespaces should apply a default-deny policy."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does legacy iptables kube-proxy degrade past ~1,000-2,000 Services?",
+      "options": [
+        { "id": "a", "text": "iptables uses O(N) sequential rule evaluation and rewrites the entire rule table on every endpoint change" },
+        { "id": "b", "text": "iptables only supports UDP traffic" },
+        { "id": "c", "text": "iptables limits each pod to 10 requests per second" },
+        { "id": "d", "text": "iptables disables EndpointSlices" }
+      ],
+      "answer": ["a"],
+      "explanation": "Linear rule traversal and full-table reloads spike CPU and packet latency as Services and endpoints grow."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does Cilium eBPF eliminate iptables and conntrack overhead for ClusterIP Services?",
+      "options": [
+        { "id": "a", "text": "It hooks connect()/sendmsg() syscalls at socket creation and translates ClusterIP to PodIP in O(1) via a BPF hash map" },
+        { "id": "b", "text": "It routes all internal traffic through an external Cloud Load Balancer" },
+        { "id": "c", "text": "It disables pod IP addresses" },
+        { "id": "d", "text": "It converts all TCP traffic to DNS queries" }
+      ],
+      "answer": ["a"],
+      "explanation": "Socket-level eBPF load balancing performs O(1) hash map lookups without per-packet iptables NAT."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why did Kubernetes replace Endpoints with EndpointSlices?",
+      "options": [
+        { "id": "a", "text": "Sharding endpoints into chunks of ~100 IPs avoids pushing multi-megabyte updates to every node on every pod restart" },
+        { "id": "b", "text": "Endpoints could not store IPv4 addresses" },
+        { "id": "c", "text": "EndpointSlices replace CoreDNS" },
+        { "id": "d", "text": "Endpoints only worked with NodePort Services" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single Endpoints object scaled poorly for large Services (e.g., 5,000 pods); EndpointSlices keep API server fan-out incremental."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "You apply a default-deny egress NetworkPolicy in a namespace and outbound service calls immediately fail with DNS timeouts. What did you forget?",
+      "options": [
+        { "id": "a", "text": "An explicit egress rule allowing UDP/TCP port 53 to CoreDNS pods in kube-system" },
+        { "id": "b", "text": "An inbound NodePort rule on port 30000" },
+        { "id": "c", "text": "Setting externalTrafficPolicy: Local" },
+        { "id": "d", "text": "Adding a PersistentVolumeClaim" }
+      ],
+      "answer": ["a"],
+      "explanation": "Default-deny egress blocks DNS lookups to CoreDNS unless port 53 (UDP & TCP) is explicitly permitted."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the trade-off of setting externalTrafficPolicy: Local on a LoadBalancer Service?",
+      "options": [
+        { "id": "a", "text": "Preserves real client source IP and avoids an extra node hop, but can unbalance traffic if nodes hold uneven pod counts" },
+        { "id": "b", "text": "Encrypts all traffic with mTLS automatically" },
+        { "id": "c", "text": "Doubles CoreDNS cache size" },
+        { "id": "d", "text": "Allows overlapping VPC CIDRs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Nodes with 0 pods fail LB health checks, and a node with 1 pod receives the same LB weight as a node with 5 pods."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why can pods under AWS VPC CNI get stuck in Pending/ContainerCreating even when nodes have ample CPU and RAM?",
+      "options": [
+        { "id": "a", "text": "Each pod consumes a real VPC IP from the node's ENIs, exhausting per-instance ENI/IP caps or subnet IPs" },
+        { "id": "b", "text": "AWS VPC CNI blocks all pods with Guaranteed QoS" },
+        { "id": "c", "text": "CoreDNS deletes pod IPs every 60 seconds" },
+        { "id": "d", "text": "Ingress controllers forbid more than 10 pods per cluster" }
+      ],
+      "answer": ["a"],
+      "explanation": "Smaller EC2 instances have low ENI IP limits (e.g., t3.medium = 17 pod IPs) unless prefix delegation or larger subnets/instances are used."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What NodePort range does Kubernetes allocate by default?",
+      "options": [
+        { "id": "a", "text": "30000-32767" },
+        { "id": "b", "text": "80-443" },
+        { "id": "c", "text": "1024-65535" },
+        { "id": "d", "text": "5000-5100" }
+      ],
+      "answer": ["a"],
+      "explanation": "NodePort Services expose a static port in 30000-32767 on every cluster node."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do most Ingress / Gateway API controllers route L7 requests to backend Pods?",
+      "options": [
+        { "id": "a", "text": "They watch EndpointSlices directly and proxy straight to healthy Pod IPs, bypassing kube-proxy VIPs" },
+        { "id": "b", "text": "They always route through NodePort 30000" },
+        { "id": "c", "text": "They query etcd directly for container images" },
+        { "id": "d", "text": "They forward packets via NAT Gateway" }
+      ],
+      "answer": ["a"],
+      "explanation": "Direct Pod IP routing enables L7 load balancing (HTTP/2, gRPC, canary weights) without L4 kube-proxy pinning."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which two optimizations reduce CoreDNS load and external DNS lookup latency in high-QPS clusters?",
+      "options": [
+        { "id": "a", "text": "NodeLocal DNSCache and lowering ndots from 5 to 2 (or using trailing dots)" },
+        { "id": "b", "text": "Switching to iptables kube-proxy and raising ndots to 10" },
+        { "id": "c", "text": "Disabling EndpointSlices" },
+        { "id": "d", "text": "Using BestEffort QoS on CoreDNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "NodeLocal DNSCache caches DNS on each node (avoiding conntrack/UDP hops), and ndots: 2 skips unnecessary cluster search suffixes."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "A Kubernetes NetworkPolicy operates at Layer 7 (HTTP paths and JWT headers) natively in core Kubernetes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Core Kubernetes NetworkPolicies are L3/L4 (pod/namespace selectors, IP blocks, ports). L7 policies require Cilium/Istio/Gateway API."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens when the Linux conntrack table fills up on a busy Kubernetes node?",
+      "options": [
+        { "id": "a", "text": "New packets and connections are silently dropped, causing intermittent timeouts and 503s" },
+        { "id": "b", "text": "Kubernetes automatically doubles node RAM" },
+        { "id": "c", "text": "kube-scheduler evicts all Guaranteed pods" },
+        { "id": "d", "text": "CoreDNS switches to TCP port 443" }
+      ],
+      "answer": ["a"],
+      "explanation": "conntrack exhaustion drops packets silently; eBPF kube-proxy replacement and NodeLocal DNSCache dramatically reduce conntrack entries."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which Service type creates an internal virtual IP reachable only from within the cluster?",
+      "options": [
+        { "id": "a", "text": "ClusterIP" },
+        { "id": "b", "text": "LoadBalancer" },
+        { "id": "c", "text": "NodePort" },
+        { "id": "d", "text": "ExternalName" }
+      ],
+      "answer": ["a"],
+      "explanation": "ClusterIP is the default Service type for internal cluster communication."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Once any NetworkPolicy selects a pod for ingress, all other ingress traffic to that pod not explicitly allowed by a policy is denied.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "NetworkPolicies are additive allow-lists; once a pod is selected in a direction (Ingress or Egress), unselected traffic is denied."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is Kubernetes Gateway API designed to succeed?",
+      "options": [
+        { "id": "a", "text": "The legacy Ingress API, offering role-oriented, expressive L4/L7 routing (HTTPRoute, traffic splitting, headers)" },
+        { "id": "b", "text": "StatefulSets and PersistentVolumeClaims" },
+        { "id": "c", "text": "kube-scheduler" },
+        { "id": "d", "text": "cgroups and Linux namespaces" }
+      ],
+      "answer": ["a"],
+      "explanation": "Gateway API standardizes advanced L4/L7 routing without vendor-specific Ingress annotations."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "LLM Evaluation Pipelines: LLM-as-Judge, Faithfulness & CI Gates",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/20-ai-and-genai-system-design/35-llm-evaluation-pipelines/README.md",
+  "description": "Deterministic assertions, RAG Triad (Context Recall, Faithfulness, Answer Relevance), debiased LLM-as-Judge, Cohen's kappa calibration, and two-tier CI sample sizing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do traditional exact-match unit tests (assert output == expected) fail for most LLM features?",
+      "options": [
+        { "id": "a", "text": "Valid natural-language answers vary infinitely in phrasing, so semantic/claim-level and schema checks are needed" },
+        { "id": "b", "text": "Python does not support string equality" },
+        { "id": "c", "text": "LLMs always return identical tokens even at temperature 1.0" },
+        { "id": "d", "text": "Unit tests cannot run in CI/CD" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deterministic assertions still handle JSON schemas and tool args, while semantic/RAG checks handle free-form text."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A RAG answer makes 5 atomic claims: 4 are supported by the retrieved chunks and 1 is an ungrounded assumption. What is its Faithfulness score?",
+      "options": [
+        { "id": "a", "text": "0.80 (4/5)" },
+        { "id": "b", "text": "1.00" },
+        { "id": "c", "text": "0.20" },
+        { "id": "d", "text": "0.50" }
+      ],
+      "answer": ["a"],
+      "explanation": "Faithfulness = (claims entailed by retrieved context) / (total claims) = 4 / 5 = 0.80."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "After an infra change, overall RAG accuracy drops from 89% to 81%. Context Recall drops 0.92 -> 0.74 while Faithfulness stays at 0.94. Where is the bug?",
+      "options": [
+        { "id": "a", "text": "The retriever/chunking/embedding pipeline stopped fetching the right documents" },
+        { "id": "b", "text": "The LLM is hallucinating wildly" },
+        { "id": "c", "text": "The system prompt tone is too verbose" },
+        { "id": "d", "text": "The SSE stream buffer is too small" }
+      ],
+      "answer": ["a"],
+      "explanation": "High Faithfulness + low Context Recall isolates the failure to retrieval rather than generation."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is Cohen's kappa (target >= 0.70) preferred over raw accuracy when calibrating an LLM-as-Judge against human labels?",
+      "options": [
+        { "id": "a", "text": "Kappa adjusts for chance agreement, which skews raw accuracy when pass rates are imbalanced (e.g., 90% PASS)" },
+        { "id": "b", "text": "Kappa is always 1.0 regardless of errors" },
+        { "id": "c", "text": "Raw accuracy requires 100,000 human labels" },
+        { "id": "d", "text": "Kappa measures GPU utilization" }
+      ],
+      "answer": ["a"],
+      "explanation": "kappa = (p_o - p_e) / (1 - p_e) prevents a trivial majority-class predictor from looking well-aligned."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "On 200 human-labeled answers, Judge and Human agree on 178 (p_o = 0.89), with chance agreement p_e = 0.62. What is Cohen's kappa?",
+      "options": [
+        { "id": "a", "text": "0.711 (passes >= 0.70 bar)" },
+        { "id": "b", "text": "0.890" },
+        { "id": "c", "text": "0.270" },
+        { "id": "d", "text": "0.500" }
+      ],
+      "answer": ["a"],
+      "explanation": "kappa = (0.89 - 0.62) / (1 - 0.62) = 0.27 / 0.38 = 0.711."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is 'position bias' in pairwise A/B LLM-as-Judge evaluation, and how do you neutralize it?",
+      "options": [
+        { "id": "a", "text": "The judge favors Option A ~55-65% of the time; neutralize by swapping (A,B) and (B,A) and calling flips a Tie" },
+        { "id": "b", "text": "The judge only reads the last token; neutralize by setting temperature=1.5" },
+        { "id": "c", "text": "The judge refuses to score short answers; neutralize by padding prompts" },
+        { "id": "d", "text": "The judge prefers JSON over text" }
+      ],
+      "answer": ["a"],
+      "explanation": "Position-swap debiasing cancels ordering preference at 2x judge cost."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Asking an LLM judge to rate outputs on an unanchored 1-10 scale produces cleaner, less noisy CI signals than binary Pass/Fail criteria.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Unanchored 1-10 scales cluster noisily around 7-9; binary Pass/Fail per rubric dimension is far more reproducible."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is 'verbosity bias' in LLM-as-Judge?",
+      "options": [
+        { "id": "a", "text": "Judges systematically score longer, padded answers higher than concise, accurate answers" },
+        { "id": "b", "text": "Judges crash when outputs exceed 10 words" },
+        { "id": "c", "text": "Judges always pick the shorter response" },
+        { "id": "d", "text": "Judges only evaluate system prompts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without explicit conciseness penalties or anchored rubrics, judges reward rambling responses."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "To detect a 3% regression (Delta = 0.03) from a 90% baseline at 95% confidence and 80% power, roughly how many examples are needed?",
+      "options": [
+        { "id": "a", "text": "~1,568 examples" },
+        { "id": "b", "text": "30 examples" },
+        { "id": "c", "text": "50 examples" },
+        { "id": "d", "text": "100,000 examples" }
+      ],
+      "answer": ["a"],
+      "explanation": "n ~ (1.96 + 0.84)^2 * 2 * 0.90 * 0.10 / 0.03^2 = 1,568 examples."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why do teams use a two-tier CI gate (PR smoke suite + nightly suite)?",
+      "options": [
+        { "id": "a", "text": "A 50-150 case PR suite runs in 1-3 min to catch broken schemas/>12% drops, while a 1,000-2,000 case nightly suite catches 2-3% regressions" },
+        { "id": "b", "text": "PR smoke suites are only for CSS styling" },
+        { "id": "c", "text": "Nightly suites run without any assertions" },
+        { "id": "d", "text": "To avoid running deterministic checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Two-tier gating balances developer velocity on PRs with statistical power overnight."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What temperature should be set on an LLM-as-Judge in CI?",
+      "options": [
+        { "id": "a", "text": "0.0 (greedy) to minimize eval variance across CI runs" },
+        { "id": "b", "text": "1.2 for creative grading" },
+        { "id": "c", "text": "0.9" },
+        { "id": "d", "text": "Random per request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Greedy decoding (temperature=0.0) plus pinned model snapshots keeps CI judge variance low."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is 'self-preference bias' in LLM evaluation?",
+      "options": [
+        { "id": "a", "text": "A judge model (e.g., GPT-4o) systematically over-rates outputs from its own model family by 5-10%" },
+        { "id": "b", "text": "A model prefers shorter prompts" },
+        { "id": "c", "text": "Users prefer streaming over batch responses" },
+        { "id": "d", "text": "Evaluators prefer local SQLite over Postgres" }
+      ],
+      "answer": ["a"],
+      "explanation": "Avoid judging a model exclusively with itself when comparing across different model families."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "If your global average eval score stays at 92%, you can safely ignore a 20% accuracy drop on the 'billing' slice.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Global averages mask severe regressions in high-stakes slices; always stratify and gate per critical slice."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you prevent 'golden set contamination' (overfitting prompts to a static 80-question test)?",
+      "options": [
+        { "id": "a", "text": "Keep a held-out eval split and continuously refresh datasets from sampled prod traces and HITL rejections" },
+        { "id": "b", "text": "Use the exact same 20 questions forever" },
+        { "id": "c", "text": "Delete all production logs" },
+        { "id": "d", "text": "Disable human calibration" }
+      ],
+      "answer": ["a"],
+      "explanation": "Continuous data flywheels and held-out splits catch overfitting before production users see it."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do you monitor output quality on live production traffic where ground-truth labels don't exist?",
+      "options": [
+        { "id": "a", "text": "100% deterministic schema/latency/PII checks + async reference-free Faithfulness/Relevance on a 1-5% sample + implicit user signals" },
+        { "id": "b", "text": "Run 50-example manual checks once a year" },
+        { "id": "c", "text": "Block every live user response for 10 seconds to run 3 judges inline" },
+        { "id": "d", "text": "Check HTTP 200 status only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Async reference-free sampling plus implicit signals (thumbs down, retries) gives continuous production visibility without adding latency."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How many stratified human-labeled items are typically needed to calibrate an LLM-as-Judge?",
+      "options": [
+        { "id": "a", "text": "200-300 stratified items" },
+        { "id": "b", "text": "5 items" },
+        { "id": "c", "text": "50,000 items" },
+        { "id": "d", "text": "0 items" }
+      ],
+      "answer": ["a"],
+      "explanation": "200-300 stratified samples provide a reliable estimate of Cohen's kappa whenever the judge model or rubric changes."
+    }
+  ]
+}

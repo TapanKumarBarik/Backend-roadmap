@@ -1,0 +1,215 @@
+{
+  "title": "AI Gateway Architecture: Quotas, Routing, PII & Cost Attribution",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/24-ai-gateway-architecture/README.md",
+  "description": "AI Gateway data plane vs control plane, Virtual Keys, Estimate-Reserve-Reconcile TPM quotas, streaming PII re-hydration, and ClickHouse chargeback.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why isn't a standard API Gateway (like NGINX or AWS API Gateway) sufficient for production LLM traffic?",
+      "options": [
+        { "id": "a", "text": "Standard gateways limit by RPS/bytes, not TPM/dollars, and cannot parse SSE token chunks, redact/re-hydrate PII, or run semantic caching" },
+        { "id": "b", "text": "Standard gateways cannot terminate TLS" },
+        { "id": "c", "text": "NGINX does not support HTTP POST requests" },
+        { "id": "d", "text": "AWS API Gateway only works with GraphQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "An AI Gateway is an LLM-native L7 proxy understanding token streams, prompt payloads, virtual keys, and cross-vendor failover."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What are Virtual Keys in an AI Gateway?",
+      "options": [
+        { "id": "a", "text": "Gateway-issued internal credentials mapped to team/tenant budgets, TPM caps, and allowed models, keeping raw vendor `sk-...` keys isolated" },
+        { "id": "b", "text": "SSH keys for GPU nodes" },
+        { "id": "c", "text": "Public OpenAI keys committed to frontend JavaScript" },
+        { "id": "d", "text": "Redis cache keys for embeddings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Virtual keys enable instant vendor-key rotation, per-team chargeback, and model allowlists without exposing upstream secrets."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does 'Estimate-Reserve-Reconcile' enforce TPM quotas on streaming LLM responses?",
+      "options": [
+        { "id": "a", "text": "Atomically deduct `T_in + min(max_tokens, default_out)` in Redis Lua pre-flight, then credit back unused tokens at stream EOF" },
+        { "id": "b", "text": "Buffer the entire LLM stream in RAM before checking quotas" },
+        { "id": "c", "text": "Count HTTP requests only and ignore token counts" },
+        { "id": "d", "text": "Reconcile quotas once per month via CSV" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pre-flight reservation prevents concurrent streams from blowing TPM caps, while post-flight refund recovers unused capacity."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A request has 3,000 input tokens and `max_tokens = 2,000`, and the model streams 450 output tokens. How many tokens does the gateway refund at EOF?",
+      "options": [
+        { "id": "a", "text": "5,000 - 3,450 = 1,550 tokens" },
+        { "id": "b", "text": "3,000 tokens" },
+        { "id": "c", "text": "450 tokens" },
+        { "id": "d", "text": "0 tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "It reserved 3,000 + 2,000 = 5,000 tokens and actually consumed 3,000 + 450 = 3,450 tokens, so 1,550 tokens are credited back."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you re-hydrate `<EMAIL_1>` in an SSE stream if the LLM emits `<EMA` in chunk 1 and `IL_1>` in chunk 2?",
+      "options": [
+        { "id": "a", "text": "Hold a tiny per-stream lookahead buffer (<=16 bytes) whenever an unclosed `<` appears near chunk end until `>` arrives or max length is exceeded" },
+        { "id": "b", "text": "Buffer the entire 2,000-token response before sending byte 1" },
+        { "id": "c", "text": "Skip re-hydration and show `<EMAIL_1>` to the user" },
+        { "id": "d", "text": "Store the customer's raw SSN in a global public Redis key" }
+      ],
+      "answer": ["a"],
+      "explanation": "A <=16-byte `<...>` lookahead buffer adds 0 ms on normal text while seamlessly re-hydrating split placeholders."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Your AI Gateway's Redis cluster goes down for 90 seconds. What is the most resilient fallback behavior?",
+      "options": [
+        { "id": "a", "text": "Fail open with degraded per-pod in-memory token buckets (`global_limit / num_pods`) while paging on-call" },
+        { "id": "b", "text": "Fail closed and return HTTP 500 for 100% of company AI traffic" },
+        { "id": "c", "text": "Disable all quotas permanently" },
+        { "id": "d", "text": "Write every quota check to S3 synchronously" }
+      ],
+      "answer": ["a"],
+      "explanation": "Degraded local token buckets preserve 99.99% gateway availability while still blocking runaway loops."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why must cost attribution and audit logging be asynchronous in an AI Gateway?",
+      "options": [
+        { "id": "a", "text": "Synchronous DB/ClickHouse inserts on the hot path add tail latency and couple AI availability to the analytics store" },
+        { "id": "b", "text": "Kafka does not support JSON" },
+        { "id": "c", "text": "Async logging makes LLM tokens 50% cheaper" },
+        { "id": "d", "text": "Providers forbid logging HTTP status codes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stream SSE chunks immediately and emit usage events asynchronously to Kafka/ClickHouse after EOF."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A client aborts an SSE stream mid-generation before the provider emits a final `usage` frame. How does the gateway bill accurately?",
+      "options": [
+        { "id": "a", "text": "Count output tokens incrementally as chunks stream through the gateway so aborted streams are still reconciled" },
+        { "id": "b", "text": "Bill the tenant $0 for aborted streams" },
+        { "id": "c", "text": "Keep the upstream stream running for 10 minutes after client disconnect" },
+        { "id": "d", "text": "Charge the full `max_tokens` reservation permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "Counting streamed output chunks locally ensures accurate tenant attribution even when upstream `usage` chunks are cut off."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you keep AI Gateway overhead under 15 ms at 10,000 RPS?",
+      "options": [
+        { "id": "a", "text": "Cache virtual-key policies in pod RAM, combine RPM+TPM+budget checks in 1 Redis Lua script (~1.5 ms), and use HTTP/2 upstream pooling" },
+        { "id": "b", "text": "Query Postgres on every request for virtual key permissions" },
+        { "id": "c", "text": "Open a new TLS connection to OpenAI for every request" },
+        { "id": "d", "text": "Run a 70B LLM guardrail synchronously on every prompt" }
+      ],
+      "answer": ["a"],
+      "explanation": "Zero-blocking hot-path design (pod-RAM config + 1-RTT Lua + regex-before-NER + HTTP/2 pooling) keeps overhead around ~9 ms."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you reconcile gateway chargeback logs against the actual monthly invoice from OpenAI or Anthropic?",
+      "options": [
+        { "id": "a", "text": "Store `(model_snapshot, input_tokens, cached_tokens, output_tokens, pricing_version)` in ClickHouse and run daily reconciliation against the provider's Usage API" },
+        { "id": "b", "text": "Store only a rounded dollar float per day" },
+        { "id": "c", "text": "Divide the monthly invoice equally by number of teams" },
+        { "id": "d", "text": "Never compare gateway logs with vendor invoices" }
+      ],
+      "answer": ["a"],
+      "explanation": "Raw token counts + snapshot/pricing version let you audit drift from aborted streams or pricing updates."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "One B2B tenant's buggy batch script floods your shared 2M TPM OpenAI key, causing 429s for 199 other tenants. What gateway control stops this?",
+      "options": [
+        { "id": "a", "text": "Hierarchical per-tenant TPM caps (e.g., 50K TPM/tenant) + priority lanes shedding batch traffic first" },
+        { "id": "b", "text": "Removing all rate limits on the gateway" },
+        { "id": "c", "text": "Giving every tenant the raw OpenAI org key" },
+        { "id": "d", "text": "Disabling SSE streaming" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-tenant caps isolate the noisy neighbor with `429 Retry-After` while protecting all other tenants."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "An AI Gateway should persist the outbound PII placeholder mapping (`<EMAIL_1> -> alice@corp.com`) in permanent analytics logs for debugging.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Keep the PII mapping strictly in request-scoped RAM and discard it at EOF; logging unredacted PII maps defeats compliance."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does an alert on `PII Redaction Trigger Rate` spiking suddenly usually indicate?",
+      "options": [
+        { "id": "a", "text": "An upstream application stopped sanitizing user inputs or began sending raw customer records" },
+        { "id": "b", "text": "Redis Lua scripts are running too fast" },
+        { "id": "c", "text": "Upstream provider pricing decreased" },
+        { "id": "d", "text": "Prefix cache hit rate reached 95%" }
+      ],
+      "answer": ["a"],
+      "explanation": "A spike in PII triggers is an early security signal that an upstream service is leaking unmasked sensitive data."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "On `claude-3.5-sonnet` ($3.00/M in, $0.30/M cached, $15.00/M out), a request uses 1,000 uncached input, 2,000 cached input, and 450 output tokens. What is C_req?",
+      "options": [
+        { "id": "a", "text": "$0.01035" },
+        { "id": "b", "text": "$0.05000" },
+        { "id": "c", "text": "$0.00103" },
+        { "id": "d", "text": "$0.10350" }
+      ],
+      "answer": ["a"],
+      "explanation": "(1,000 * 3.00 + 2,000 * 0.30 + 450 * 15.00) / 1,000,000 = (3,000 + 600 + 6,750) / 1,000,000 = $0.01035."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is the AI Gateway's target availability typically >= 99.99%?",
+      "options": [
+        { "id": "a", "text": "Because it sits on the critical path of all company AI traffic—a gateway outage breaks every AI feature simultaneously" },
+        { "id": "b", "text": "Because Redis requires 99.99% uptime to store strings" },
+        { "id": "c", "text": "Because SSE only works at 99.99% uptime" },
+        { "id": "d", "text": "Because OpenAI requires 99.99% client uptime" }
+      ],
+      "answer": ["a"],
+      "explanation": "Centralizing egress creates a shared choke point, so stateless multi-AZ replicas and fail-open fallbacks are essential."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which two planes cleanly separate an AI Gateway's responsibilities?",
+      "options": [
+        { "id": "a", "text": "Data Plane (hot-path auth, quotas, PII, caching, routing, SSE proxy) and Control Plane (virtual keys, policy config, chargeback ledgers)" },
+        { "id": "b", "text": "DNS Plane and SMTP Plane" },
+        { "id": "c", "text": "CSS Plane and SQL Plane" },
+        { "id": "d", "text": "Training Plane and BIOS Plane" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decoupling the ultra-low-latency streaming Data Plane from the async Control Plane keeps TTFT overhead under 15 ms."
+    }
+  ]
+}

@@ -1,15 +1,30 @@
 # Observability for LLM Apps: Tracing, Tokens, Cost & OpenTelemetry GenAI
 
-> **Prerequisites:** [Lesson 35: LLM Evaluation Pipelines](../35-llm-evaluation-pipelines/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and AI platform engineers instrumenting production LLM pipelines, and candidates asked "how do you debug, monitor, and control costs in an LLM system?"  
-> **Free PDF Notes:** [Download SD-S-036.pdf](https://backendroadmap.com/notes/system-design/SD-S-036.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 36 of 39** · Prerequisites: [Lesson 35: LLM Evaluation Pipelines](../35-llm-evaluation-pipelines/README.md) · Estimated Reading Time: 24–28 minutes
 
-> [!NOTE]
-> **In one line:** LLM observability extends distributed tracing, metrics, and structured logging with **semantic telemetry**—tracking prompt/completion tokens, Time to First Token (TTFT), inter-token latency, retrieval quality, tool-call trees, and per-tenant dollar cost using **OpenTelemetry GenAI semantic conventions**.
+> [!sixty]
+> 1. **`HTTP 200 OK` does not mean your LLM succeeded.** A `200` SSE stream can still hallucinate, abort mid-stream without `[DONE]`, burn 50k tokens in a loop, or stall 9 s on TTFT.
+> 2. **Instrument every stage with OpenTelemetry GenAI (`gen_ai.*`) spans.** Propagate W3C `traceparent` across retrieval, rerank, prompt render, LLM call, and tool execution, with `stream_options: {"include_usage": true}`.
+> 3. **Separate TTFT from TPOT and track prompt cache hits.** If a prompt refactor accidentally moves a dynamic timestamp to line 1, cache hit rate drops to 0% and TTFT $p_{95}$ spikes while HTTP 200 stays at 99.98%.
+> 4. **Enforce the Prometheus cardinality rule.** Never put `user_id`, `tenant_id`, or raw prompts in Prometheus metric labels; put high-cardinality IDs in OTel Traces/ClickHouse and keep metrics aggregated by `model`/`feature`.
+> 5. **Use tail-based sampling and PII scrubbing.** Keep 100% of error, slow, and high-cost traces and 1–5% of healthy traces; redact PII *before* export and offload >4 KB prompt bodies to S3/GCS.
 
 > [!TIP]
-> **The Golden Rule:** HTTP 200 OK does not mean your LLM succeeded. Instrument every span with `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.request.model`, and a `trace_id` propagated from the API gateway through retrieval, reranking, tool calls, and async evaluators.
+> **Free PDF Notes:** [Download SD-S-036.pdf](/notes/system-design/SD-S-036.pdf) · **The Golden Rule:** HTTP `200 OK` is blind to LLM failures—instrument every span with `gen_ai.usage.*` tokens, TTFT/TPOT, `finish_reason`, and `trace_id` across the entire pipeline.
+
+## Roadmap
+
+Traditional APM tells you `POST /v1/chat/completions` returned `200 OK`, while hiding silent prompt-cache misses, mid-stream SSE aborts, and runaway agent token bills until the monthly invoice arrives.
+
+After this lecture you will be able to:
+- Instrument RAG and agent pipelines using OpenTelemetry GenAI (`gen_ai.*`) semantic conventions.
+- Decompose streaming latency ($T_{\text{retrieve}} + \text{TTFT} + (N_{\text{out}}-1)\cdot\text{TPOT}$) and per-request token cost with prompt-cache discounts.
+- Detect mid-stream SSE failures, quadratic agent cost spikes, and silent prompt-cache regressions in minutes.
+- Design scalable telemetry pipelines with tail-based sampling, `memory_limiter`, and PII-scrubbed body offloading.
+
+> [!key]
+> LLM observability extends distributed tracing with OpenTelemetry GenAI semantic telemetry—tracking TTFT, TPOT, cached/input/output tokens, `finish_reason`, and per-tenant cost across retrieval and tool spans while using tail-based sampling and PII redaction to protect collectors and privacy.
 
 ---
 
@@ -74,6 +89,12 @@ In production, telemetry splits into two planes:
 ---
 
 ## 3. Mathematical Model: Streaming Latency, Cost & Sampling Error
+
+> [!model]
+> Think of **Prometheus metrics** as your car's dashboard gauges (low-cardinality aggregate speed, burn rate, TTFT $p_{95}$) and **OpenTelemetry Traces** as the black-box flight recorder (capturing exact `tenant_id`, retrieved `chunk_ids`, and tool spans for replay).
+
+> [!pitfall]
+> **Logging full 128K-token prompts inside every OTel span or putting `tenant_id` in Prometheus labels.** At 500 RPS, 500 KB bodies generate 250 MB/s and OOM your OTel Collector in seconds, while high-cardinality Prometheus labels crash time-series storage. Offload >4 KB bodies to S3 and keep `tenant_id` in traces/ClickHouse.
 
 **Streaming Latency Decomposition.** Total end-to-end request duration $T_{\text{total}}$ for a RAG call generating $N_{\text{out}}$ tokens is:
 
@@ -610,25 +631,82 @@ Enable the `memory_limiter` processor to shed spans before OOM, strip/offload la
 
 ---
 
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is standard HTTP APM insufficient for monitoring a streaming RAG/agent application?**  
+> In SSE streaming, `200 OK` is sent *before* the first token. If the model crashes at token 140, HTTP metrics still report `200`, and APM cannot tell you whether a 6 s response was spent in embedding, vector search, prefill (TTFT), or decode (TPOT)—nor can it detect a silent prompt-cache miss or runaway token bill. You need OTel GenAI spans tracking `TTFT`, `TPOT`, `gen_ai.usage.*` tokens, `finish_reason`, and explicit `llm_stream_aborted_total` error counters.
+
+> [!interview]
+> **At 14:10 UTC, HTTP 200 stays at 99.98%, yet hourly LLM spend jumps +34% and TTFT $p_{95}$ jumps from 480 ms to 1,350 ms. What happened?**  
+> A prompt refactor likely placed a dynamic variable (like a timestamp or `request_id`) near the start of the system prompt, invalidating KV prefix caching. Tracking `gen_ai.usage.cache_read_input_tokens` and prompt cache hit rate catches the drop from ~68% to 0% within minutes instead of waiting for the monthly invoice.
+
+> [!interview]
+> **How do you prevent OTel Collectors from OOMing or leaking PII when tracing 500 RPS of LLM traffic?**  
+> (1) Scrub/redact PII at the edge gateway *before* creating OTel spans, (2) offload large prompt/completion bodies (>4 KB) to S3/GCS and store only the URI in the span, (3) enable the OTel `memory_limiter` processor and bounded `BatchSpanProcessor` queues, and (4) use **tail-based sampling** behind a `trace_id`-aware load balancer (keep 100% of errors/slow/high-cost traces, 1–5% of healthy traces).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Observability for LLM Apps Quiz](/practice/quizzes/ai-observability-for-llm-apps/).
+
+<details>
+<summary><strong>1. Why can an SSE LLM endpoint log HTTP `200 OK` even when the generation crashed halfway through?</strong></summary>
+
+Because HTTP headers (`200 OK`) are flushed before the first streamed token; mid-stream failures require emitting an OTel span status `ERROR` and incrementing `llm_stream_aborted_total` if `[DONE]` or a valid `finish_reason` is missing.
+</details>
+
+<details>
+<summary><strong>2. In the 500K req/day worked example, how much monthly spend does prompt caching ($N_{\text{cached}} = 2{,}500$ at 50% discount) save?</strong></summary>
+
+It saves **$\$1{,}562.50/\text{day}$ ($\approx \$46{,}875/\text{month}$)** by cutting the input cost of the cached 2,500-token prefix in half.
+</details>
+
+<details>
+<summary><strong>3. Why should `user_id` or `tenant_id` never be used as Prometheus metric labels?</strong></summary>
+
+High-cardinality labels cause Prometheus time-series cardinality explosion and OOMs; put `user_id` and `tenant_id` on OTel Traces/ClickHouse and aggregate Prometheus metrics by `model` and `feature`.
+</details>
+
+<details>
+<summary><strong>4. What does `finish_reason = length` exceeding 2% indicate?</strong></summary>
+
+Responses are being truncated by `max_tokens`, signaling clipped answers or runaway generation loops.
+</details>
+
+<details>
+<summary><strong>5. How does tail-based sampling differ from head-based sampling for LLM traces?</strong></summary>
+
+Head-based sampling decides randomly at request start (missing 95% of rare failures); tail-based sampling buffers the trace until completion and keeps **100% of errors, slow TTFT, and high-cost traces** plus 1–5% of healthy traces.
+</details>
+
+<details>
+<summary><strong>6. What OpenAI/OpenTelemetry streaming option must be set to receive token counts on SSE streams?</strong></summary>
+
+`stream_options: {"include_usage": true}` so the final SSE chunk includes `input_tokens`, `output_tokens`, and `cached_tokens`.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    OBSERVABILITY FOR LLM APPS — MASTER CHEAT SHEET                                      |
-+---------------------------------------------------------------------------------------------------------+
-| 1. HTTP 200 != SUCCESS: Track TTFT, TPOT, input/output/cached tokens, finish_reason, cost_usd.          |
-+---------------------------------------------------------------------------------------------------------+
-| 2. LATENCY FORMULA: T_total = T_retrieve + TTFT + (N_out - 1) * TPOT. Perceived wait = T_retrieve+TTFT. |
-+---------------------------------------------------------------------------------------------------------+
-| 3. OTEL GENAI: Propagate W3C traceparent. Use gen_ai.* attributes. Always set stream include_usage=true.|
-+---------------------------------------------------------------------------------------------------------+
-| 4. CARDINALITY RULE: Never put user_id/tenant_id in Prometheus labels -> put in Traces -> ClickHouse.   |
-+---------------------------------------------------------------------------------------------------------+
-| 5. SAMPLING: Use Tail-Based Sampling (100% errors / high-cost / slow; 2-5% healthy traces).             |
-+---------------------------------------------------------------------------------------------------------+
-| 6. SECURITY & SAFETY: Redact PII before export; offload large prompt bodies; cap agent turns & tokens.  |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Observability for LLM Apps — Master Cheat Sheet
+> ### 1. Latency & Cost Equations
+> - **Total Duration:** $T_{\text{total}} = T_{\text{retrieve}} + \text{TTFT} + (N_{\text{out}} - 1) \cdot \text{TPOT}$ (perceived wait = $T_{\text{retrieve}} + \text{TTFT}$).
+> - **Request Cost:** $\frac{(N_{\text{in}} - N_{\text{cached}})c_{\text{in}} + N_{\text{cached}}\alpha c_{\text{in}} + N_{\text{out}}c_{\text{out}}}{10^6}$.
+>
+> ### 2. OTel GenAI & Sampling
+> - **Span Tree:** `chat.request` $\rightarrow$ `embed` $\rightarrow$ `vector.search` $\rightarrow$ `gen_ai.chat` $\rightarrow$ `tool.exec`.
+> - **Tail-Based Sampling:** 100% errors / slow / high-cost traces; 1–5% healthy traces (requires `trace_id`-aware LB + `memory_limiter`).
+>
+> ### 3. Production Checklist
+> - [ ] Track TTFT, TPOT, `gen_ai.usage.*` tokens, `finish_reason`, and `cost_usd` (`include_usage=true`)
+> - [ ] Alert on mid-stream SSE aborts, `finish_reason=length > 2%`, and prompt cache hit rate drops
+> - [ ] Never put `user_id`/`tenant_id` in Prometheus labels; use OTel Traces / ClickHouse
+> - [ ] Redact PII before OTel export and offload >4 KB prompt bodies to S3/GCS
 
 ---
 
@@ -643,7 +721,7 @@ Enable the `memory_limiter` processor to shed spans before OOM, strip/offload la
 
 ## Free PDF Notes
 
-[SD-S-036.pdf](https://backendroadmap.com/notes/system-design/SD-S-036.pdf)
+[SD-S-036.pdf](/notes/system-design/SD-S-036.pdf)
 
 ---
 

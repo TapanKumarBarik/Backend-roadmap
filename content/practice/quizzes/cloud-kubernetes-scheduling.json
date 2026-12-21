@@ -1,0 +1,211 @@
+{
+  "title": "Kubernetes Scheduling: Requests, Limits, OOMKilled, QoS & PDBs",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/19-cloud-and-platform/07-kubernetes-scheduling/README.md",
+  "description": "kube-scheduler bin-packing with requests, CFS CPU throttling, cgroup OOMKilled (137), QoS eviction order, and PodDisruptionBudgets.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which resource specification does kube-scheduler use when deciding whether a Pending pod fits on a node?",
+      "options": [
+        { "id": "a", "text": "requests (CPU and memory)" },
+        { "id": "b", "text": "limits (CPU and memory)" },
+        { "id": "c", "text": "Live CPU usage from Metrics Server" },
+        { "id": "d", "text": "Historical peak memory over 30 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "kube-scheduler checks only resource requests during node filtering; limits are enforced at runtime by Linux cgroups."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens when a container exceeds its CPU limit vs its memory limit?",
+      "options": [
+        { "id": "a", "text": "CPU is throttled in 100 ms CFS quota windows; exceeding memory triggers OOMKilled (SIGKILL, exit 137)" },
+        { "id": "b", "text": "Both trigger immediate OOMKilled (exit 137)" },
+        { "id": "c", "text": "Memory is throttled smoothly while CPU triggers SIGKILL" },
+        { "id": "d", "text": "Neither is enforced if the node has free capacity" }
+      ],
+      "answer": ["a"],
+      "explanation": "CPU is compressible (CFS throttling); memory is non-compressible and results in immediate process termination."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In what order does kubelet/Linux evict pods when a node experiences memory pressure?",
+      "options": [
+        { "id": "a", "text": "BestEffort first -> Burstable second -> Guaranteed last" },
+        { "id": "b", "text": "Guaranteed first -> Burstable second -> BestEffort last" },
+        { "id": "c", "text": "Newest pod first regardless of QoS" },
+        { "id": "d", "text": "Random selection across all pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "BestEffort pods (no requests/limits) have the highest OOM score and are evicted first; Guaranteed pods are protected until last."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why can a tight CPU limit cause p99 latency spikes even when average CPU usage is only 30%?",
+      "options": [
+        { "id": "a", "text": "Multi-threaded bursts exhaust the 100 ms CFS quota in a few milliseconds and get paused for the rest of the 100 ms window" },
+        { "id": "b", "text": "CPU limits disable network TCP keep-alive" },
+        { "id": "c", "text": "kube-scheduler moves the pod to a slower node every minute" },
+        { "id": "d", "text": "CFS throttling forces the JVM to run garbage collection every 10 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 500m CPU limit grants 50 ms of CPU per 100 ms period; bursting across threads burns 50 ms quickly and stalls for the remaining ~90 ms."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What conditions must be true for a Pod to be assigned the Guaranteed QoS class?",
+      "options": [
+        { "id": "a", "text": "Every container sets both CPU and memory requests and limits, with request == limit for each" },
+        { "id": "b", "text": "Only memory.request == memory.limit is set" },
+        { "id": "c", "text": "A PodDisruptionBudget is attached to the Deployment" },
+        { "id": "d", "text": "No requests or limits are specified" }
+      ],
+      "answer": ["a"],
+      "explanation": "Guaranteed QoS requires requests == limits for both CPU and memory on every container in the Pod."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "An app's heap usage is 600 MiB inside a 1 GiB memory limit, yet Kubernetes OOMKills it. What else counts toward the cgroup limit?",
+      "options": [
+        { "id": "a", "text": "Off-heap/native allocations and active OS page cache (total container_memory_working_set_bytes)" },
+        { "id": "b", "text": "The container image size on disk" },
+        { "id": "c", "text": "CPU request quota" },
+        { "id": "d", "text": "Other pods' memory on different nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "The kernel evaluates total working-set memory (heap + native/off-heap + active page cache) against memory.limit."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Setting minAvailable: 3 on a 3-replica Deployment's PodDisruptionBudget prevents kubectl drain and Cluster Autoscaler from draining the node.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "With minAvailable == replicas, disruptionsAllowed is 0, blocking voluntary Eviction API drains and node upgrades."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which command bypasses PodDisruptionBudgets (PDBs)?",
+      "options": [
+        { "id": "a", "text": "kubectl delete pod" },
+        { "id": "b", "text": "kubectl drain" },
+        { "id": "c", "text": "Cluster Autoscaler node consolidation" },
+        { "id": "d", "text": "Managed node-group rolling upgrade" }
+      ],
+      "answer": ["a"],
+      "explanation": "kubectl drain and autoscalers use the Eviction API (which respects PDBs), whereas kubectl delete pod deletes directly."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is setting memory.request == memory.limit recommended for stateful or critical services?",
+      "options": [
+        { "id": "a", "text": "It prevents memory overcommitment on the node so the pod isn't evicted under node memory pressure before hitting its limit" },
+        { "id": "b", "text": "It eliminates the need for liveness probes" },
+        { "id": "c", "text": "It doubles the physical RAM of the node" },
+        { "id": "d", "text": "It disables CFS CPU throttling" }
+      ],
+      "answer": ["a"],
+      "explanation": "When memory.limit > memory.request, Burstable pods exceeding their request are prime eviction targets during node memory pressure."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What QoS class does a Pod receive if you specify 0 CPU and 0 memory requests and limits?",
+      "options": [
+        { "id": "a", "text": "BestEffort" },
+        { "id": "b", "text": "Burstable" },
+        { "id": "c", "text": "Guaranteed" },
+        { "id": "d", "text": "SystemCritical" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pods with no requests or limits are BestEffort and are the very first candidates killed under node memory pressure."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Kubernetes spec field ensures replicas of a Deployment are distributed evenly across Availability Zones?",
+      "options": [
+        { "id": "a", "text": "topologySpreadConstraints with topologyKey: topology.kubernetes.io/zone" },
+        { "id": "b", "text": "terminationGracePeriodSeconds: 30" },
+        { "id": "c", "text": "fsGroupChangePolicy: OnRootMismatch" },
+        { "id": "d", "text": "ndots: 2" }
+      ],
+      "answer": ["a"],
+      "explanation": "topologySpreadConstraints instructs kube-scheduler to balance pods across failure domains like AZs or nodes."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "A PodDisruptionBudget protects your application against sudden hardware crashes or kernel panics.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "PDBs only govern voluntary disruptions (drains, upgrades); involuntary hardware/AZ failures require multi-AZ spread and N-1 headroom."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What are the two main phases of kube-scheduler placement for a Pending pod?",
+      "options": [
+        { "id": "a", "text": "Filtering (Predicates: fit requests, taints, affinity) followed by Scoring (Priorities: LeastAllocated, spread)" },
+        { "id": "b", "text": "Pulling image followed by running readinessProbe" },
+        { "id": "c", "text": "Compiling Dockerfile followed by pushing to registry" },
+        { "id": "d", "text": "Creating EndpointSlice followed by TLS termination" }
+      ],
+      "answer": ["a"],
+      "explanation": "kube-scheduler filters out ineligible nodes, scores the remaining candidates, and binds the pod to the highest-scoring node."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens if a pod's graceful shutdown takes 40 seconds while terminationGracePeriodSeconds is set to the default 30 seconds?",
+      "options": [
+        { "id": "a", "text": "kubelet sends SIGKILL at 30 seconds, forcefully killing the container before drain completes" },
+        { "id": "b", "text": "kubelet waits indefinitely until the process exits" },
+        { "id": "c", "text": "The PDB cancels the termination" },
+        { "id": "d", "text": "The pod is promoted to Guaranteed QoS" }
+      ],
+      "answer": ["a"],
+      "explanation": "After terminationGracePeriodSeconds expires, kubelet sends SIGKILL (exit 137) to terminate remaining processes."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which metric best reveals whether a pod is suffering from CPU limit throttling?",
+      "options": [
+        { "id": "a", "text": "CFS nr_throttled / throttled_seconds (container_cpu_cfs_throttled_periods_total)" },
+        { "id": "b", "text": "container_memory_working_set_bytes" },
+        { "id": "c", "text": "CoreDNS NXDOMAIN count" },
+        { "id": "d", "text": "NAT Gateway ErrorPortAllocation" }
+      ],
+      "answer": ["a"],
+      "explanation": "High CFS throttled periods indicate the container is exhausting its 100 ms CPU quota and being paused by the kernel."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "For bursty HTTP APIs where tail latency (p99) matters, many teams set cpu.request accurately but omit cpu.limit so pods can burst into idle node CPU.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Omitting cpu.limit avoids artificial 100 ms CFS throttling spikes while cpu.request still guarantees baseline CPU share."
+    }
+  ]
+}

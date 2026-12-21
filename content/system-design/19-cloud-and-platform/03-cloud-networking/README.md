@@ -1,15 +1,37 @@
 # Cloud Networking: VNets, Subnets, Security Groups & Private Endpoints
 
-> **Prerequisites:** [Lesson 02: Regions, Availability Zones & Edge: What Multi-AZ Really Protects](../02-regions-availability-zones-edge/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers designing secure cloud network topologies, and candidates asked "how do your services talk to the database and external APIs without exposing them to the internet?"  
-> **Free PDF Notes:** [Download SD-V-003.pdf](https://backendroadmap.com/notes/system-design/SD-V-003.pdf)
+<!-- hero: hld -->
+**Track 19: Cloud & Platform · Lesson 3 of 23** · Prerequisites: [Lesson 02: Regions, Availability Zones & Edge: What Multi-AZ Really Protects](../02-regions-availability-zones-edge/README.md)
 
-> [!NOTE]
-> **In one line:** A **VPC/VNet** is your isolated virtual network; **Subnets** partition it into public (routable to an Internet Gateway) and private (no direct inbound internet) CIDR blocks per AZ; **Security Groups** are stateful instance-level firewalls; and **Private Endpoints (PrivateLink)** let traffic reach managed PaaS or SaaS services over the cloud backbone without traversing the public internet or paying NAT Gateway per-GB tolls.
+> [!sixty]
+> 1. **Put only load balancers and NAT Gateways in public subnets.** Application servers, caches, and databases belong in private subnets with no direct inbound internet route.
+> 2. **Security Groups are stateful; NACLs are stateless.** Reference Security Group IDs (e.g., `sg-app -> sg-db:5432`) for micro-segmentation; NACLs require explicit ephemeral return port rules (`1024–65535`).
+> 3. **Size CIDRs for rolling deploys and pods.** Usable IPs = $2^{32-p} - 5$; a `/28` has only 11 usable IPs and easily exhausts during autoscaling or Kubernetes rolling updates.
+> 4. **Never route S3 or PaaS traffic through a NAT Gateway.** NAT Gateways charge ~$0.045/GB; Gateway VPC Endpoints (S3/DynamoDB) are $0.00/GB and PrivateLink keeps traffic on the cloud backbone.
+> 5. **PrivateLink solves overlapping CIDRs and non-transitive peering.** Use Transit Gateway for hub-and-spoke VPC meshes and PrivateLink when connecting VPCs with identical `10.0.0.0/16` ranges.
 
 > [!TIP]
-> **The Golden Rule:** Put **only** load balancers and NAT Gateways in public subnets. Put all application servers, caches, and databases in **private subnets** with least-privilege Security Groups (referencing SG IDs, not `0.0.0.0/0`), and use **VPC/Private Endpoints** for high-volume S3, DynamoDB, or PaaS traffic.
+> **Free PDF Notes:** [Download SD-V-003.pdf](/notes/system-design/SD-V-003.pdf)
+
+## Roadmap
+
+Secure, cost-efficient cloud networking separates internet-facing ingress from private compute and data tiers while preventing IP exhaustion and NAT Gateway bill shocks.
+
+After this lecture you will be able to:
+- Partition a VPC/VNet into public, private app, and private data subnets across multiple AZs.
+- Compare stateful Security Groups against stateless Network ACLs and avoid ephemeral-port lockouts.
+- Calculate usable IPv4 addresses per subnet CIDR and prevent IP exhaustion in Kubernetes and serverless fleets.
+- Replace expensive NAT Gateway egress with Gateway VPC Endpoints and PrivateLink / Private Service Connect.
+- Connect multi-VPC topologies using Transit Gateway and resolve overlapping-CIDR integrations with PrivateLink.
+
+> [!key]
+> A **VPC/VNet** isolates your virtual network; **public/private subnets** separate internet-facing LBs from internal apps and DBs; **Security Groups** enforce stateful least-privilege rules; and **Private Endpoints (PrivateLink)** reach PaaS/SaaS over the cloud backbone without NAT Gateway fees.
+
+> [!model]
+> Think of a **VPC** as a gated office campus: **Public Subnets** are the reception lobby (only load balancers and NAT Gateways sit here), **Private Subnets** are badge-locked floors for apps and databases, **Security Groups** are stateful smart-card doors, and **PrivateLink** is a private underground tunnel to a partner building.
+
+> [!pitfall]
+> **Blocking ephemeral return ports (`1024–65535`) on a stateless NACL.** Allowing only port `443` inbound and outbound on a NACL breaks outbound HTTPS calls from that subnet because return packets arrive on random ephemeral client ports.
 
 ---
 
@@ -463,24 +485,83 @@ NACLs are **stateless**. When an instance initiates an outbound HTTPS call to po
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do Security Groups and Network ACLs differ, and when do you use each?**  
+> Security Groups are **stateful** (return traffic is auto-allowed), attach to ENIs/instances, support allow rules only, and can reference other SG IDs. NACLs are **stateless** (requiring explicit `1024–65535` return rules), operate at the subnet boundary, and support explicit deny rules for emergency IP blocking.
+
+> [!interview]
+> **A private-subnet ETL pipeline writes 50 TB/month to S3 and incurs a $2,300/month NAT Gateway bill. How do you fix it?**  
+> Attach an **S3 Gateway VPC Endpoint** to the private subnet route tables. S3 traffic routes directly over the cloud backbone at **$0.00/GB** instead of traversing the $0.045/GB NAT Gateway.
+
+> [!interview]
+> **Two merged companies both use `10.0.0.0/16` in production and need private API connectivity. Why does VPC Peering fail, and what works?**  
+> VPC Peering and Transit Gateway cannot route between overlapping CIDRs. Exposing the target service via **PrivateLink** (endpoint service behind an NLB) projects a local private IP into the consumer VPC and works seamlessly despite identical CIDRs.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Cloud Networking Quiz](/practice/quizzes/cloud-networking/).
+
+<details>
+<summary><strong>1. How many usable IPv4 addresses are available in an AWS `/26` subnet?</strong></summary>
+
+`2^(32-26) - 5 = 64 - 5 = 59` usable IPs (5 are reserved by the cloud provider).
+</details>
+
+<details>
+<summary><strong>2. Why must a NAT Gateway live in a public subnet even though it serves private-subnet instances?</strong></summary>
+
+It needs a public Elastic IP and a route to the Internet Gateway (`0.0.0.0/0 -> igw`) to send outbound traffic on behalf of private instances.
+</details>
+
+<details>
+<summary><strong>3. What happens if you allow only TCP 443 inbound and outbound on a stateless NACL?</strong></summary>
+
+Outbound HTTPS calls fail because the remote server replies to a random **ephemeral port (`1024–65535`)**, which the stateless NACL drops unless explicitly allowed.
+</details>
+
+<details>
+<summary><strong>4. Why does a NAT Gateway drop connections (`ErrorPortAllocation`) below its Gbps bandwidth limit?</strong></summary>
+
+**SNAT port exhaustion:** a single Elastic IP provides ~55k–64k ephemeral ports per destination IP:port. Short-lived connections without HTTP keep-alive fill `TIME_WAIT` and exhaust ports.
+</details>
+
+<details>
+<summary><strong>5. How many peering links are needed for a full mesh of 20 VPCs without a Transit Gateway?</strong></summary>
+
+`20 × 19 / 2 = 190` peering connections, because VPC Peering is non-transitive.
+</details>
+
+<details>
+<summary><strong>6. Does placing services in a private VPC subnet eliminate the need for mTLS?</strong></summary>
+
+No. Under Zero-Trust, network isolation is defense-in-depth; mTLS still protects against compromised pods or misconfigured Security Groups.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|               CLOUD NETWORKING (VNets, Subnets, SGs, PrivateLink) — MASTER CHEAT SHEET                  |
-+---------------------------------------------------------------------------------------------------------+
-| 1. SUBNETS: Public (0.0.0.0/0 -> IGW: ALB, NAT only) | Private (0.0.0.0/0 -> NAT/VPCE: Apps, DBs).      |
-+---------------------------------------------------------------------------------------------------------+
-| 2. FIREWALLS: Security Groups = stateful, instance-level, allow-only, reference SG IDs.                 |
-|    NACLs = stateless, subnet-level, allow/deny (must allow ephemeral return ports 1024-65535).          |
-+---------------------------------------------------------------------------------------------------------+
-| 3. CIDR MATH: Usable IPs = 2^(32-p) - 5 (/24 = 251 IPs, /26 = 59, /28 = 11). Never overlap VPC CIDRs!   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. COST TRAP: NAT Gateway = $0.045/GB. Use Gateway VPCE ($0/GB for S3/DDB) & PrivateLink ($0.01/GB).    |
-+---------------------------------------------------------------------------------------------------------+
-| 5. PRIVATELINK: Exposes 1 service port privately over backbone; works even with overlapping CIDRs!      |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Cloud Networking — Master Cheat Sheet
+> ### 1. Subnet & Firewall Architecture
+> - **Public Subnets (`-> IGW`):** Only Load Balancers and NAT Gateways.
+> - **Private Subnets (`-> NAT / VPCE`):** App servers, caches, databases.
+> - **Security Groups:** Stateful, ENI-level, allow-only, reference SG IDs (`sg-app -> sg-db:5432`).
+> - **NACLs:** Stateless, subnet-level, allow/deny (must allow ephemeral return ports `1024–65535`).
+>
+> ### 2. CIDR Math & Economics
+> - **Usable IPs:** $2^{32-p} - 5$ (`/24` = 251, `/26` = 59, `/28` = 11).
+> - **NAT Gateway:** ~$0.045/GB; watch for SNAT port exhaustion (`ErrorPortAllocation`).
+> - **VPC Endpoints:** Gateway VPCE for S3/DynamoDB ($0/GB); PrivateLink ($0.01/GB) works across overlapping CIDRs.
+>
+> ### 3. Design Checklist
+> - [ ] Never overlap VPC CIDRs across environments or regions
+> - [ ] Route S3/ECR/PaaS through VPC Endpoints instead of NAT Gateways
+> - [ ] Size Kubernetes/Lambda subnets (`/22`+) for rolling deploy IP bursts
+> - [ ] Use Transit Gateway for hub-and-spoke VPCs; keep mTLS for zero-trust
 
 ---
 
@@ -495,7 +576,7 @@ NACLs are **stateless**. When an instance initiates an outbound HTTPS call to po
 
 ## Free PDF Notes
 
-[SD-V-003.pdf](https://backendroadmap.com/notes/system-design/SD-V-003.pdf)
+[SD-V-003.pdf](/notes/system-design/SD-V-003.pdf)
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "Immutable Infrastructure: Golden Images, Replace Don't Patch, No Drift",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/19-cloud-and-platform/13-immutable-infrastructure/README.md",
+  "description": "Golden images, eliminating configuration drift, @sha256 digest pinning, BuildKit secret hygiene, rolling replacement math, and stateful compute/storage separation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the core rule of immutable infrastructure?",
+      "options": [
+        { "id": "a", "text": "Never modify running servers in place; bake a new versioned artifact and replace old instances" },
+        { "id": "b", "text": "Store all application databases on local ephemeral root volumes" },
+        { "id": "c", "text": "Use SSH and Ansible playbooks to patch live production VMs during incidents" },
+        { "id": "d", "text": "Pin all container deployments to the :latest tag so nodes pull updates automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Immutable infrastructure forbids in-place mutations; every change produces a new golden image or container digest that replaces existing instances."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is a 'snowflake server'?",
+      "options": [
+        { "id": "a", "text": "A unique, manually patched host whose exact runtime state cannot be reproduced automatically" },
+        { "id": "b", "text": "A stateless container running with a read-only root filesystem" },
+        { "id": "c", "text": "A VM launched from a CIS-hardened Packer golden image" },
+        { "id": "d", "text": "An autoscaling node that terminates after 7 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "Manual SSH hotfixes and ad-hoc package upgrades create unique snowflake servers that break when autoscaling replaces them from the base image."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which artifact belongs OUTSIDE a golden image and should be injected at runtime instead?",
+      "options": [
+        { "id": "a", "text": "Environment-specific secrets and API keys (e.g., prod DB credentials)" },
+        { "id": "b", "text": "The compiled application binary" },
+        { "id": "c", "text": "CIS OS security hardening and kernel sysctls" },
+        { "id": "d", "text": "The language runtime and observability agent" }
+      ],
+      "answer": ["a"],
+      "explanation": "Baking secrets or environment-specific config into images breaks artifact promotion across staging/prod and leaks credentials in registry layers."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is pinning a container image by :v1.4.2 insufficient for strict immutability?",
+      "options": [
+        { "id": "a", "text": "Registry tags are mutable pointers that can be overwritten; only @sha256 digests are content-addressed" },
+        { "id": "b", "text": "Kubernetes cannot pull images that use semantic version tags" },
+        { "id": "c", "text": "Tags force the kubelet to bypass the local layer cache on every pod restart" },
+        { "id": "d", "text": "Tags disable read-only root filesystems" }
+      ],
+      "answer": ["a"],
+      "explanation": "A tag can be repointed to a different image manifest, whereas @sha256:... is a cryptographic hash of the exact image contents."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Deleting a secret file in a later Dockerfile RUN layer (`RUN rm /app/.env`) completely removes it from the pushed OCI image.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "OCI images are layered union filesystems; `rm` only adds a whiteout marker in the top layer while the secret remains extractable in the earlier layer."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Using the fleet drift model P(drift >= 1) = 1 - exp(-N * lambda * T), what happens on a 100-host mutable fleet with 0.005 unrecorded tweaks/host/day over 30 days?",
+      "options": [
+        { "id": "a", "text": "Drift probability reaches ~99.99997% (virtually guaranteed drift)" },
+        { "id": "b", "text": "Drift probability stays below 1%" },
+        { "id": "c", "text": "Exactly 5 hosts drift and then stop drifting" },
+        { "id": "d", "text": "Drift resets to 0% automatically every night" }
+      ],
+      "answer": ["a"],
+      "explanation": "1 - exp(-100 * 0.005 * 30) = 1 - exp(-15) ≈ 0.9999997, demonstrating why mutable fleets inevitably diverge."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does an immutable golden image scale out faster during traffic spikes than a VM configured via cloud-init `apt-get install` at boot?",
+      "options": [
+        { "id": "a", "text": "All packages and binaries are pre-baked offline, so boot only fetches runtime config and starts the service (~40 s vs 7+ min)" },
+        { "id": "b", "text": "Golden images skip OS kernel initialization and network DHCP" },
+        { "id": "c", "text": "Cloud-init scripts run on the load balancer instead of the VM" },
+        { "id": "d", "text": "Immutable VMs do not require health checks before receiving traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Eliminating runtime package downloads removes both minutes of provisioning latency and external apt/npm mirror failure risk."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "You need to replace N = 60 instances in batches of B = 10, where each batch takes 90 seconds (boot + connection drain). How long does the full rollout take?",
+      "options": [
+        { "id": "a", "text": "540 seconds (9 minutes)" },
+        { "id": "b", "text": "90 seconds (1.5 minutes)" },
+        { "id": "c", "text": "5,400 seconds (90 minutes)" },
+        { "id": "d", "text": "300 seconds (5 minutes)" }
+      ],
+      "answer": ["a"],
+      "explanation": "T_roll = ceil(60 / 10) * 90 s = 6 * 90 s = 540 seconds."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you apply immutable infrastructure principles to a stateful PostgreSQL database?",
+      "options": [
+        { "id": "a", "text": "Keep the DB engine/OS on an immutable image, store data on persistent volumes, and upgrade via replica promotion" },
+        { "id": "b", "text": "Store all table files inside the container image layer" },
+        { "id": "c", "text": "Run `apt-get upgrade` on the primary database host in place" },
+        { "id": "d", "text": "Terminate the primary and restore from yesterday's nightly snapshot on every deploy" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decoupling immutable compute from persistent storage lets you roll out patched DB replicas, sync WAL, and fail over cleanly."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "During a rolling replacement of 60 app instances, PostgreSQL hits max_connections and crashes. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "High maxSurge launched many new instances before old instances drained and closed their connection pools" },
+        { "id": "b", "text": "Read-only root filesystems blocked TCP sockets" },
+        { "id": "c", "text": "Using @sha256 digests doubled the number of SQL queries per request" },
+        { "id": "d", "text": "Cosign signature verification opened connections to PostgreSQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounding maxSurge/batch size, draining old instances gracefully, and using a pooler like PgBouncer prevents connection storms during rotation."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How can a Dockerfile using `FROM ubuntu:24.04` and `apt-get install -y curl` still produce non-reproducible builds?",
+      "options": [
+        { "id": "a", "text": "Both the base tag and unpinned apt repositories can change upstream between builds" },
+        { "id": "b", "text": "BuildKit randomizes binary machine code on every run" },
+        { "id": "c", "text": "Ubuntu disables SHA-256 hashing inside containers" },
+        { "id": "d", "text": "Docker ignores `RUN` instructions when building on Linux" }
+      ],
+      "answer": ["a"],
+      "explanation": "True reproducibility requires pinning base images by @sha256 digest and locking OS/language package versions."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the recommended trade-off vs baking a separate 4 GB AMI for every single microservice?",
+      "options": [
+        { "id": "a", "text": "Use a thin, hardened base AMI (running containerd/kubelet) paired with small, immutable OCI app containers" },
+        { "id": "b", "text": "Skip OS patching altogether and only update application JARs over SCP" },
+        { "id": "c", "text": "Run all 500 microservices inside one giant monolithic VM" },
+        { "id": "d", "text": "Compile applications on boot using cloud-init" }
+      ],
+      "answer": ["a"],
+      "explanation": "A thin base AMI + small OCI containers decouples OS patching from app deploys and avoids AMI sprawl."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why should an immutable platform enforce a maximum instance TTL (e.g., 7–14 days) even when no code deploys occur?",
+      "options": [
+        { "id": "a", "text": "To limit malware dwell time, pick up OS patches, and continuously prove boot/drain automation works" },
+        { "id": "b", "text": "Because Linux kernels automatically crash after 14 days of uptime" },
+        { "id": "c", "text": "To force developers to manually SSH into new nodes every week" },
+        { "id": "d", "text": "Because EBS volumes expire after 14 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "Continuous rotation improves security hygiene and ensures boot scripts, IAM roles, and PDBs never silently rot."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When SSH is disabled on production immutable hosts, how do engineers safely investigate a live issue?",
+      "options": [
+        { "id": "a", "text": "Ship structured logs/metrics/traces externally and use audited ephemeral debug access (e.g., `kubectl debug` or SSM) or quarantine + snapshot" },
+        { "id": "b", "text": "Re-enable root password SSH across the entire Auto Scaling Group" },
+        { "id": "c", "text": "Write debug logs only to `/tmp` on the ephemeral root disk" },
+        { "id": "d", "text": "Disable readiness probes so broken pods stay in rotation" }
+      ],
+      "answer": ["a"],
+      "explanation": "External observability handles 99% of debugging; audited ephemeral debug or quarantine-and-snapshot handles deep kernel/memory inspection."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What should `connection drain / terminationGracePeriodSeconds` be set to relative to `max(request_timeout)`?",
+      "options": [
+        { "id": "a", "text": "Strictly greater than `max(request_timeout)` (typically 30–60 s) so in-flight requests finish before SIGKILL" },
+        { "id": "b", "text": "0 seconds so old instances terminate immediately" },
+        { "id": "c", "text": "Less than half of the average request latency" },
+        { "id": "d", "text": "24 hours for all stateless HTTP APIs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Draining longer than the longest allowed request prevents 502 Bad Gateway errors during rolling replacement."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "If an emergency zero-day CVE hits `glibc` across 500 services, an immutable pipeline proves 100% remediation by querying running `@sha256` image digests against patched SBOMs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Content-addressed digests and attached SBOMs give deterministic cryptographic proof of which exact packages are running everywhere."
+    }
+  ]
+}

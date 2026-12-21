@@ -1,15 +1,34 @@
 # GPU Utilization for LLMs: Continuous Batching, KV Cache & PagedAttention
 
-> **Prerequisites:** [Lesson 25: Self-Hosted LLM Serving & Autoscaling](../25-self-hosted-llm-serving-autoscaling/README.md).  
-> **Estimated Reading Time:** 25–28 minutes  
-> **Target Audience:** ML platform engineers, backend architects sizing GPU clusters, and candidates asked "how do vLLM and TGI achieve 10x higher LLM throughput on the same GPU?"  
-> **Free PDF Notes:** [Download SD-S-026.pdf](https://backendroadmap.com/notes/system-design/SD-S-026.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 26 of 39** · Prerequisites: [Lesson 25: Self-Hosted LLM Serving & Autoscaling](../25-self-hosted-llm-serving-autoscaling/README.md) · [Track: AI & GenAI System Design](../README.md)
 
-> [!NOTE]
-> **In one line:** Autoregressive LLM decode is **memory-bandwidth bound**, not compute bound—an H100 spends 95%+ of its time streaming model weights and KV caches from HBM when batch size is 1. **Continuous batching** eliminates head-of-line idle time between requests, and **PagedAttention** eliminates 60–80% KV-cache memory fragmentation so you can pack 5–10x more concurrent sequences onto the same GPU.
+> [!sixty]
+> 1. **LLM decode is HBM memory-bandwidth bound, not compute bound.** At batch size 1, arithmetic intensity is ~1 FLOP/byte vs. an H100's ~295 FLOP/byte ridge point—leaving 99.6% of Tensor Cores idle.
+> 2. **Continuous batching eliminates head-of-line idle time.** Iteration-level scheduling lets finished sequences exit at each step and new requests enter immediately, boosting throughput 3–5x.
+> 3. **PagedAttention cuts KV fragmentation from 60–80% to <4%.** Splitting KV caches into 16-token non-contiguous blocks via a Block Table packs 5–10x more concurrent sequences into the same HBM and enables zero-copy prefix sharing.
+> 4. **Size KV HBM precisely with GQA + FP8.** $\text{KV}_{\text{tok}} = 2 \cdot L \cdot H_{\text{kv}} \cdot d \cdot b$ (320 KB/tok for Llama-3-70B FP16; halved with FP8 KV).
+> 5. **Protect tail latency with chunked prefill and <88% KV caps.** Interleaving long prefills prevents 640 ms decode stalls, and avoiding 100% KV saturation prevents PCIe swap/recompute thrashing.
 
 > [!TIP]
-> **The Golden Rule:** Never judge LLM serving efficiency by raw GPU compute utilization (`nvidia-smi` SM occupancy) alone. Track **KV-cache utilization**, **effective batch size during decode**, and **cost per million output tokens**; memory capacity and HBM bandwidth—not TFLOPS—set your decode throughput ceiling.
+> **Free PDF Notes:** [Download SD-S-026.pdf](/notes/system-design/SD-S-026.pdf)
+
+## Roadmap
+
+Serving LLMs one request at a time or with contiguous static batching wastes 99% of Tensor Cores and 60–80% of GPU HBM—turning a $30,000 H100 into a 45-tok/s bottleneck unless you master continuous batching and paged KV management.
+
+After this lecture you will be able to:
+- Explain the GPU Roofline difference between compute-bound **prefill** (~150+ FLOP/B) and HBM-bandwidth-bound **decode** (~1 FLOP/B at $B=1$).
+- Contrast static batching against **iteration-level continuous batching** and **PagedAttention** block tables.
+- Calculate exact KV-cache memory footprints ($\text{KV}_{\text{tok}} = 2 L H_{\text{kv}} d b$) and max concurrency on H100/A100 GPUs.
+- Double concurrency without adding GPUs via FP8 KV quantization, weight quantization, and Automatic Prefix Caching.
+- Prevent prefill-decode hitches and KV preemption storms using chunked prefill and prefill/decode disaggregation.
+
+> [!key]
+> High GPU utilization for LLMs comes from amortizing HBM weight reads across large decode batches via **iteration-level continuous batching** and **PagedAttention** (16-token non-contiguous KV blocks, $<4\%$ waste)—paired with **chunked prefill** and **KV headroom (<85%)** to protect tail latency.
+
+> [!TIP]
+> **The Golden Rule:** Never judge LLM serving efficiency by raw GPU compute utilization (`nvidia-smi` SM occupancy) alone. Track **KV-cache utilization**, **effective decode batch size**, and **cost per million output tokens**; memory capacity and HBM bandwidth—not TFLOPS—set your decode throughput ceiling.
 
 ---
 
@@ -67,8 +86,11 @@ In **continuous (iteration-level) batching**, the scheduler runs at every single
 | **Max concurrency (80 GB GPU)** | ~8–16 sequences | ~64–200+ sequences |
 | **Preemption handling** | Drop or OOM | Swap KV blocks to CPU RAM or recompute |
 
-> [!WARNING]
+> [!pitfall]
 > **Mixing long prefills with active decodes stalls every streaming user.** In naive continuous batching, admitting a 16,000-token prefill into a decode step freezes all active decode streams for 500–1,500 ms (a visible "generation hitch"). Use **chunked prefill** or **prefill/decode disaggregation** to bound step time.
+
+> [!model]
+> **OS Virtual Memory for GPU HBM:** Static KV allocation is like giving every process a contiguous 8 GB RAM slab just in case it *might* need it. **PagedAttention** brings OS virtual memory paging to the GPU: each sequence gets a Block Table mapping logical tokens to 16-token physical HBM pages allocated on demand—cutting waste to $<4\%$ and enabling Copy-on-Write prefix sharing.
 
 ---
 
@@ -621,27 +643,80 @@ It splits the cluster into **Prefill instances** (compute-optimized, high tensor
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is LLM decode memory-bandwidth bound, and why is `nvidia-smi` GPU-Util misleading?**  
+> Generating 1 token at batch size 1 streams all model weights (e.g., 140 GB for 70B FP16) from HBM while doing ~2 FLOPs/param—an arithmetic intensity of ~1 FLOP/byte vs. the H100's ~295 FLOP/byte ridge point. `nvidia-smi` reports 95–100% "GPU-Util" simply because a CUDA kernel is active waiting on HBM reads, even though 99% of Tensor Cores sit idle.
+
+> [!interview]
+> **Your 4×H100 cluster serving a 70B model hits 100% KV utilization at 80 concurrent users. How do you double concurrency without adding GPUs?**  
+> (1) Quantize the KV cache from FP16 to FP8 (`--kv-cache-dtype fp8`), immediately halving KV bytes/token; (2) Enable Automatic Prefix Caching so shared system prompts share physical KV blocks via Copy-on-Write; and (3) Quantize weights from FP16 (140 GB) to FP8/AWQ INT4 (~70 GB or ~40 GB), freeing 70–100 GB more HBM for KV blocks.
+
+> [!interview]
+> **Streaming users report 1-second freezes whenever someone submits a 16K-token document. What is happening and how do you fix it?**  
+> A monolithic 16K-token prefill ran inside the continuous batching loop, monopolizing Tensor Cores and stalling all active decode streams. Enable **chunked prefill** (e.g., `max_num_batched_tokens=2048`) to interleave prefill chunks with decode steps, or deploy **prefill/decode disaggregation** (transferring KV over NVLink/RDMA).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question GPU Utilization for LLMs Quiz](/practice/quizzes/ai-gpu-utilization-for-llms/).
+
+<details>
+<summary><strong>1. What is the H100 SXM roofline ridge point, and how does batch=1 decode compare?</strong></summary>
+
+H100 SXM ridge point is $989\text{ TFLOPS} / 3.35\text{ TB/s} \approx 295\text{ FLOP/byte}$, whereas batch=1 decode is only ~1 FLOP/byte—meaning 99.6% of Tensor Core compute is idle.
+</details>
+
+<details>
+<summary><strong>2. How does PagedAttention cut KV-cache memory waste from 60–80% down to <4%?</strong></summary>
+
+It divides each request's KV cache into fixed-size 16-token non-contiguous physical blocks allocated on demand via a per-request Block Table, eliminating contiguous `max_seq_len` pre-allocation.
+</details>
+
+<details>
+<summary><strong>3. How much KV cache per token does Llama-3-70B (L=80, H_kv=8 GQA, d=128) consume in FP16?</strong></summary>
+
+$2 \times 80 \times 8 \times 128 \times 2 = 327{,}680\text{ B} = 320\text{ KB/token}$ (halved to 160 KB/token with FP8 KV).
+</details>
+
+<details>
+<summary><strong>4. Why does increasing batch size past a certain knee eventually hurt ITL $p_{99}$?</strong></summary>
+
+Once KV reads dominate weight reads, step latency grows linearly with $B \cdot \text{KV}_{\text{seq}}$, pushing Inter-Token Latency past streaming SLOs (>50 ms) or triggering CPU swap/recompute preemption.
+</details>
+
+<details>
+<summary><strong>5. During KV-cache preemption, when does 'Recompute' beat 'Swap to CPU RAM'?</strong></summary>
+
+Recompute wins for short prompts or high PCIe contention (Tensor Cores recompute faster than PCIe transfer), while CPU swap wins for very long contexts (16k–128k tokens).
+</details>
+
+<details>
+<summary><strong>6. When is Prefill/Decode Disaggregation worth the architectural complexity?</strong></summary>
+
+At high QPS with long prompts (>4k tokens) and strict TTFT + ITL SLAs, where splitting compute-optimized Prefill nodes from bandwidth-optimized Decode nodes eliminates prefill-decode interference completely.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    GPU UTILIZATION FOR LLMS — MASTER CHEAT SHEET                                        |
-+---------------------------------------------------------------------------------------------------------+
-| 1. TWO PHASES: Prefill = parallel, compute-bound (~150+ FLOP/B). Decode = sequential, HBM-BW bound.     |
-|    At batch=1, decode intensity is ~1 FLOP/B vs H100 ridge ~295 FLOP/B (99% Tensor Cores idle).         |
-+---------------------------------------------------------------------------------------------------------+
-| 2. KV CACHE MATH: KV_tok = 2 * L * H_kv * d * dtype_bytes.                                              |
-|    Llama-3-70B (GQA, FP16) = 320 KB/tok -> 100k tokens = 32 GB HBM. FP8 KV halves this.                 |
-+---------------------------------------------------------------------------------------------------------+
-| 3. CONTINUOUS BATCHING: Iteration-level scheduling; finished requests exit, new ones enter next step.   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. PAGEDATTENTION: Splits KV into 16-token non-contiguous blocks via BlockTable.                        |
-|    Cuts KV fragmentation from 60-80% to <4% and enables Copy-on-Write Prefix Caching.                    |
-+---------------------------------------------------------------------------------------------------------+
-| 5. PROTECT TAIL LATENCY: Enable chunked prefill (max_num_batched_tokens=2048), cap KV usage <88%,       |
-|    and watch num_preemptions_total to prevent PCIe swap/recompute thrashing storms.                     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] GPU Utilization for LLMs — Master Cheat Sheet
+> ### 1. Roofline & KV-Cache Math
+> - **Prefill vs. Decode:** Prefill is parallel & compute-bound (~150+ FLOP/B); Decode ($B=1$) is sequential & HBM-BW bound (~1 FLOP/B vs. H100 ~295 FLOP/B ridge).
+> - **KV Size/Token:** $\text{KV}_{\text{tok}} = 2 \cdot L \cdot H_{\text{kv}} \cdot d \cdot b$ (Llama-3-70B GQA FP16 = 320 KB/tok; FP8 = 160 KB/tok).
+>
+> ### 2. Continuous Batching & PagedAttention
+> - **Continuous Batching:** Iteration-level scheduler; finished requests exit at each step, queued ones enter immediately.
+> - **PagedAttention:** 16-token non-contiguous physical KV blocks via Block Table; cuts waste from 60–80% to $<4\%$ and enables Copy-on-Write prefix caching.
+>
+> ### 3. Tail-Latency & Ops Checklist
+> - [ ] Never rely on `nvidia-smi` GPU-Util alone; track KV usage %, effective decode batch size, and ITL $p_{99}$
+> - [ ] Enable `--enable-chunked-prefill` (`max_num_batched_tokens=2048`) to stop long-prefill decode stalls
+> - [ ] Cap active KV utilization $< 85\text{–}88\%$ and alert on `num_preemptions_total` to avoid thrashing
+> - [ ] Use FP8 KV (`--kv-cache-dtype fp8`), AWQ/FP8 weights, and APC to maximize concurrency per GPU
 
 ---
 
@@ -656,7 +731,7 @@ It splits the cluster into **Prefill instances** (compute-optimized, high tensor
 
 ## Free PDF Notes
 
-[SD-S-026.pdf](https://backendroadmap.com/notes/system-design/SD-S-026.pdf)
+[SD-S-026.pdf](/notes/system-design/SD-S-026.pdf)
 
 ---
 

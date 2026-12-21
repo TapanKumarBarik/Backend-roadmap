@@ -1,15 +1,34 @@
 # Prompt Management: Templates, Versioning & Safe Prompt Rollouts
 
-> **Prerequisites:** [Lesson 02: LLM Fundamentals for System Design: Tokens, Context, Temperature, Latency](../02-llm-fundamentals-for-system-design/README.md).  
-> **Estimated Reading Time:** 23–27 minutes  
-> **Target Audience:** Backend and platform engineers managing production prompts across teams, and candidates asked "how do you version, test, and safely roll out prompt changes?"  
-> **Free PDF Notes:** [Download SD-S-003.pdf](https://backendroadmap.com/notes/system-design/SD-S-003.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 3 of 39** · Prerequisites: [Lesson 02: LLM Fundamentals for System Design: Tokens, Context, Temperature, Latency](../02-llm-fundamentals-for-system-design/README.md)
 
-> [!NOTE]
-> **In one line:** In production GenAI systems, a **prompt is code + configuration**: it must live in a **versioned Prompt Registry** as a typed template, pass **automated offline evals** in CI, and roll out via **canary traffic splitting and instant rollback**—never edited inline in application code or a live database.
+> [!sixty]
+> 1. **A prompt is code + configuration, never an inline string.** Bundle the template, target model, temperature, `max_tokens`, and output schema into an immutable artifact (`prompt_version_id`).
+> 2. **Decouple prompt edits from service deploys—without making live prod mutable.** Serve immutable versions behind environment aliases (`prod`, `canary`) from a Prompt Registry with an L1 in-memory cache and compiled fallback.
+> 3. **Gate every promotion with automated CI evals.** Run 100–1,000 golden test cases plus JSON schema validation before any new prompt version can be promoted.
+> 4. **Roll out via sticky canary traffic splitting.** Route 1–5% by `hash(conversation_id)` so multi-turn chats stay on one version, and auto-rollback on schema or latency spikes.
+> 5. **Never interpolate untrusted user or RAG text into the `system` role.** Keep instructions in `system`, wrap untrusted data in strict delimiters inside `user`, and enforce least-privilege tool schemas.
 
 > [!TIP]
-> **The Golden Rule:** Decouple **prompt + model + hyperparameters** as a single immutable artifact (`prompt_version_id`), and never ship a prompt edit without running it against your golden regression dataset.
+> **Free PDF Notes:** [Download SD-S-003.pdf](/notes/system-design/SD-S-003.pdf)
+
+## Roadmap
+
+Managing prompts at scale requires the same immutability, testing, and progressive delivery discipline as microservice deployments.
+
+After this lecture you will be able to:
+- Package templates, model IDs, hyperparameters, and output schemas as immutable Prompt Artifacts.
+- Design a resilient Prompt Registry with L1 caching and local fallback so the registry is never a runtime SPOF.
+- Size canary experiments statistically to catch accuracy or schema regressions without false alarms.
+- Roll out breaking tool-schema changes safely using expand-and-contract across backend code and prompts.
+- Isolate untrusted user/RAG variables from system instructions to mitigate prompt injection.
+
+> [!key]
+> In production GenAI systems, a **prompt is code + configuration**: it must live in a **versioned Prompt Registry** as a typed template, pass **automated offline evals** in CI, and roll out via **canary traffic splitting and instant rollback**—never edited inline in application code or a live database.
+
+> [!model]
+> **Mental Model — Immutable Artifacts + Mutable Pointers:** Treat prompt versions like Docker image digests (`support-triage@v14`) and environment labels (`prod`, `canary`) like Kubernetes deployment tags. You never overwrite `v14` in place; you publish `v15` and swing the pointer after CI evals pass.
 
 ---
 
@@ -594,29 +613,89 @@ A prompt that expects a new tool parameter cannot roll out independently of back
 A prompt change can raise accuracy by 2% while tripling output tokens (via verbose chain-of-thought), tripling cost and blowing the TTFT/total latency SLO. Decisions require evaluating the **Pareto frontier of Quality × Cost × Latency**.
 </details>
 
+> [!pitfall]
+> **Common Pitfall — Uncoupled Model Upgrades:** Upgrading `gpt-4o` to a newer model without re-running the prompt against your golden eval suite can silently break JSON formatting or tone. Always bind the target model ID inside the immutable prompt artifact.
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why should a prompt, model ID, temperature, and output schema be versioned together as one artifact?**  
+> Prompts are tightly coupled to model weights and sampling parameters. Changing the model or temperature without re-evaluating the template often causes silent formatting or accuracy regressions; bundling them into one `prompt_version_id` makes every production trace reproducible.
+
+> [!interview]
+> **How do you prevent the Prompt Registry from becoming a runtime Single Point of Failure?**  
+> Application servers maintain a short-TTL L1 in-memory cache (30–60 s) backed by a compiled fallback bundle shipped inside the container image. If the registry is unreachable, services continue serving the last-known-good or bundled prompt version.
+
+> [!interview]
+> **A prompt update needs a new tool-calling parameter in the backend. How do you deploy it without downtime?**  
+> Use **expand-and-contract**: deploy backend code that accepts both old and new tool schemas first, then canary and promote the new prompt version, and finally remove the legacy schema field once traffic has migrated.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Prompt Management Quiz](/practice/quizzes/ai-prompt-management/).
+
+<details>
+<summary><strong>1. Why is editing a prompt string directly in a live production database dangerous?</strong></summary>
+
+Mutable live edits bypass CI golden-set evaluation, have no canary blast-radius limit, and make it impossible to bisect or reproduce regressions across traces.
+</details>
+
+<details>
+<summary><strong>2. Why should canary routing hash `conversation_id` instead of `request_id`?</strong></summary>
+
+Hashing `conversation_id` keeps a multi-turn conversation pinned to the same prompt version, avoiding jarring mid-conversation persona or format shifts.
+</details>
+
+<details>
+<summary><strong>3. Roughly how many requests per variant are needed to detect a 4% drop (96% to 92%) at 95% confidence and 80% power?</strong></summary>
+
+About **550 requests per variant** (whereas severe 10x schema failure spikes can be caught in under 50 requests via sequential checks).
+</details>
+
+<details>
+<summary><strong>4. Where should untrusted user input and RAG chunks be placed in a prompt template?</strong></summary>
+
+In the `user` role wrapped in explicit delimiters (such as XML tags), never interpolated directly into the `system` role.
+</details>
+
+<details>
+<summary><strong>5. What is the purpose of tagging every LLM trace with `prompt_version_id`?</strong></summary>
+
+It enables instant regression bisection—correlating any spike in latency, cost, or schema failures directly to the exact prompt artifact that caused it.
+</details>
+
+<details>
+<summary><strong>6. Why must prompt evals track cost and latency alongside accuracy?</strong></summary>
+
+A prompt that raises accuracy by 2% by inducing 3x longer chain-of-thought output can triple token spend and violate latency SLOs; you must optimize the Quality × Cost × Latency Pareto frontier.
+</details>
+
 ---
 
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    PROMPT MANAGEMENT & SAFE ROLLOUTS — MASTER CHEAT SHEET                               |
-+---------------------------------------------------------------------------------------------------------+
-| 1. PROMPT = CODE: Bundle (template + model + temp + max_tokens + schema) as an immutable artifact.      |
-+---------------------------------------------------------------------------------------------------------+
-| 2. REGISTRY & RESILIENCE: Serve via immutable versions + mutable aliases (prod/canary).                 |
-|    Use L1 memory cache (30-60s TTL) + compiled fallback bundle so registry is never a runtime SPOF.     |
-+---------------------------------------------------------------------------------------------------------+
-| 3. CI EVAL GATE: Run 100-1,000 golden test cases + schema validation before any version hits prod.      |
-+---------------------------------------------------------------------------------------------------------+
-| 4. CANARY ROLLOUT: Route 1-5% sticky by hash(conversation_id). Auto-rollback on schema/latency spikes.  |
-|    Sample size n ~ 550/variant to detect 4% drop (96% -> 92%) at 95% conf / 80% power.                  |
-+---------------------------------------------------------------------------------------------------------+
-| 5. OBSERVABILITY: Tag every LLM trace with prompt_version for instant regression bisection.             |
-+---------------------------------------------------------------------------------------------------------+
-| 6. SECURITY: Never interpolate untrusted input into system role; delimit user/RAG data strictly.        |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Prompt Management & Safe Rollouts — Master Cheat Sheet
+> ### 1. Prompt = Code + Config
+> - **Immutable Artifact:** Bundle `(template + model_id + temperature + max_tokens + schema)` under `prompt_version_id`.
+> - **Pareto Frontier:** Evaluate Quality × Cost × Latency together; never optimize accuracy in isolation.
+>
+> ### 2. Registry & Resilience
+> - **Aliases:** Immutable versions (`v14`, `v15`) behind mutable environment aliases (`prod`, `canary`).
+> - **Zero SPOF:** L1 in-memory cache (30–60 s TTL) + compiled fallback bundle in the container image.
+>
+> ### 3. Safe Rollout Pipeline
+> - **CI Eval Gate:** Run 100–1,000 golden cases + strict JSON schema validation before promotion.
+> - **Sticky Canary:** Route 1–5% by `hash(conversation_id)`; ~550 req/variant for a 4% drop, auto-rollback on schema spikes.
+>
+> ### 4. Governance & Security Checklist
+> - [ ] Never interpolate untrusted user or RAG text into the `system` role
+> - [ ] Use expand-and-contract when prompt changes alter tool-calling schemas
+> - [ ] Log `prompt_version_id` on every LLM trace for instant regression bisection
+> - [ ] Require explicit CI eval pass before swinging the `prod` alias
 
 ---
 
@@ -631,7 +710,7 @@ A prompt change can raise accuracy by 2% while tripling output tokens (via verbo
 
 ## Free PDF Notes
 
-[SD-S-003.pdf](https://backendroadmap.com/notes/system-design/SD-S-003.pdf)
+[SD-S-003.pdf](/notes/system-design/SD-S-003.pdf)
 
 ---
 

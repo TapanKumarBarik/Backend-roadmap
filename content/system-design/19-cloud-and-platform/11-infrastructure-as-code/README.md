@@ -1,15 +1,37 @@
 # Infrastructure as Code: Terraform State, Plan/Apply, Modules & Drift
 
-> **Prerequisites:** [Lesson 10: Kubernetes Networking](../10-kubernetes-networking/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and platform engineers managing cloud infrastructure at scale, and candidates asked "how does Terraform state work and how do you prevent two engineers or drift from destroying production?"  
-> **Free PDF Notes:** [Download SD-V-011.pdf](https://backendroadmap.com/notes/system-design/SD-V-011.pdf)
+<!-- hero: hld -->
+**Track 19: Cloud & Platform · Lesson 11 of 23** · Prerequisites: [Lesson 10: Kubernetes Networking](../10-kubernetes-networking/README.md)
 
-> [!NOTE]
-> **In one line:** **Infrastructure as Code (IaC)** declares cloud resources in versioned code; **Terraform/OpenTofu** maps those declarations to real cloud APIs via a **State file** (`terraform.tfstate`), computes diffs during `plan`, mutates resources during `apply` under a **remote state lock**, and detects out-of-band console changes (**drift**).
+> [!sixty]
+> 1. **Terraform state is the source of truth mapping HCL to real cloud IDs.** Store it in a versioned, KMS-encrypted remote backend with locking (S3/GCS lockfile or DynamoDB), never on a developer's laptop.
+> 2. **Keep blast radius small with layered stacks ($\le 250$ resources).** Separate `network` $\rightarrow$ `data` $\rightarrow$ `compute` $\rightarrow$ `app` states so a typo in an app stack cannot touch production RDS or VPCs.
+> 3. **Read `terraform plan` carefully for `-/+` (destroy & replace).** Changing immutable attributes (e.g., RDS engine/subnet or `create_before_destroy` omissions) can wipe stateful resources unless guarded with `lifecycle { prevent_destroy = true }` and OPA checks.
+> 4. **State JSON stores secrets in cleartext.** Setting `sensitive = true` only hides CLI stdout; encrypt state at rest, restrict state bucket IAM, and reference out-of-band secrets by ARN.
+> 5. **Detect drift continuously and know Terraform's boundary.** Run scheduled `terraform plan -detailed-exitcode` (exit `2` = drift) for cloud infra, and hand off Kubernetes app deploys to GitOps (Argo CD / Flux).
 
 > [!TIP]
-> **The Golden Rule:** Store Terraform state in a **versioned, encrypted remote backend with locking** (e.g., S3 + DynamoDB / native S3 lockfile), split state into **small blast-radius stacks** (networking, database, app), and **never** edit live cloud resources in the AWS/GCP console without reconciling code immediately.
+> **Free PDF Notes:** [Download SD-V-011.pdf](/notes/system-design/SD-V-011.pdf)
+
+## Roadmap
+
+Managing cloud infrastructure safely across teams requires understanding how Terraform's state graph, remote locking, lifecycle guards, and drift detection prevent concurrent corruption and accidental database destruction.
+
+After this lecture you will be able to:
+- Explain how `terraform plan` and `apply` reconcile HCL, remote state, and live cloud APIs via a DAG.
+- Architect remote state backends with encryption, versioning, and distributed locking.
+- Partition monolithic Terraform repos into small blast-radius stacks (`network`, `data`, `compute`).
+- Guard stateful resources using `prevent_destroy`, `create_before_destroy`, `moved {}` blocks, and OPA plan policies.
+- Detect configuration drift and separate Terraform's scope (cloud infra) from GitOps (Kubernetes workloads).
+
+> [!key]
+> **Infrastructure as Code** declares cloud resources in versioned code; **Terraform/OpenTofu** tracks real cloud IDs in a locked, encrypted **remote state**, computes diffs with `plan`, applies DAG changes with `apply`, and surfaces out-of-band console **drift**.
+
+> [!model]
+> Think of **Terraform state** as an architect's live ledger mapping blueprint labels (`aws_db_instance.orders`) to physical building permits (`rds-0a1b2c`). Without a shared, locked ledger, two builders working from stale copies will demolish each other's walls.
+
+> [!pitfall]
+> **Relying on `sensitive = true` to protect secrets generated inside Terraform.** `sensitive = true` only redacts terminal output—Terraform still writes the **cleartext secret** into `terraform.tfstate`. Always encrypt state with KMS and restrict state-bucket IAM.
 
 ---
 
@@ -458,25 +480,82 @@ Terraform writes partial state for the resources that succeeded before the crash
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you prevent a bad PR from accidentally deleting a production RDS database in Terraform?**  
+> Layer three defenses: (1) `lifecycle { prevent_destroy = true }` on the database resource, (2) automated OPA/Conftest policy checks in CI that reject any `tfplan` containing `delete` on stateful resource types, and (3) require senior/platform approval for `apply` on `data` stacks.
+
+> [!interview]
+> **Why does marking a Terraform variable `sensitive = true` NOT protect secrets from anyone with read access to `terraform.tfstate`?**  
+> `sensitive = true` only redacts values in CLI stdout/logs. Terraform still persists the **cleartext secret** inside `terraform.tfstate` JSON. You must encrypt state with KMS, lock down state-bucket IAM, and prefer referencing secret ARNs created out-of-band.
+
+> [!interview]
+> **When should you NOT use Terraform?**  
+> Avoid Terraform for high-frequency Kubernetes application deploys (use **Argo CD / Flux** GitOps), in-VM OS package configuration (use immutable Packer golden images), or dynamic autoscaling counts (let HPA/Karpenter own runtime scaling and set `ignore_changes = [desired_count]`).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Infrastructure as Code Quiz](/practice/quizzes/cloud-infrastructure-as-code/).
+
+<details>
+<summary><strong>1. Why is remote state locking mandatory when multiple engineers or CI runners use Terraform?</strong></summary>
+
+Without a distributed lock, two concurrent `apply` runs read the same state snapshot and overwrite each other's updates—corrupting state and creating orphaned or duplicate cloud resources.
+</details>
+
+<details>
+<summary><strong>2. What does `-/+` mean in `terraform plan` output?</strong></summary>
+
+**Destroy and replace (force replacement):** an immutable attribute changed, so Terraform plans to delete the existing resource and create a new one.
+</details>
+
+<details>
+<summary><strong>3. What is the difference between `create_before_destroy = true` and Terraform's default replacement order?</strong></summary>
+
+By default, Terraform destroys the old resource first (causing downtime) and then creates the new one. `create_before_destroy = true` provisions the replacement first before deleting the old resource.
+</details>
+
+<details>
+<summary><strong>4. How do you refactor a Terraform resource address (e.g., renaming or moving into a module) without destroying the live resource?</strong></summary>
+
+Use a declarative **`moved { from = ... to = ... }` block** so Terraform updates state pointers in place instead of planning a `-/+` destroy/create.
+</details>
+
+<details>
+<summary><strong>5. How do you detect out-of-band console edits (configuration drift) automatically?</strong></summary>
+
+Run a scheduled CI job executing `terraform plan -detailed-exitcode`: exit code `0` = no changes, `1` = error, and **`2` = drift detected**.
+</details>
+
+<details>
+<summary><strong>6. What happens if `terraform apply` crashes halfway through creating 10 resources?</strong></summary>
+
+Terraform saves partial state for the resources that succeeded. The next `plan`/`apply` reads that partial state and creates only the remaining resources (replacing any marked `tainted`).
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  INFRASTRUCTURE AS CODE (TERRAFORM) — MASTER CHEAT SHEET                                |
-+---------------------------------------------------------------------------------------------------------+
-| 1. WORKFLOW: HCL (desired) + Remote State + Live Cloud -> `plan` (DAG diff) -> `apply` (locked).        |
-+---------------------------------------------------------------------------------------------------------+
-| 2. STATE SECURITY: Remote backend + locking + versioning + KMS. State JSON holds cleartext secrets!     |
-+---------------------------------------------------------------------------------------------------------+
-| 3. BLAST RADIUS: Split monoliths into layered stacks (network -> data -> compute -> app), <=250 res.    |
-+---------------------------------------------------------------------------------------------------------+
-| 4. GUARDRAILS: lifecycle { prevent_destroy = true } + OPA plan checks + moved {} for refactors.         |
-+---------------------------------------------------------------------------------------------------------+
-| 5. DRIFT: Scheduled `terraform plan -detailed-exitcode` (exit 2 = drift). Reconcile console hotfixes.   |
-+---------------------------------------------------------------------------------------------------------+
-| 6. BOUNDARY: Terraform for cloud infra (VPC, RDS, EKS); GitOps (Argo CD/Flux) for K8s app deploys.      |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Infrastructure as Code (Terraform) — Master Cheat Sheet
+> ### 1. Core Workflow & State
+> - **Workflow:** HCL (desired) + Remote State + Live Cloud $\rightarrow$ `plan` (DAG diff) $\rightarrow$ `apply` (locked).
+> - **Remote State:** Versioned, KMS-encrypted, locked (S3/GCS), restricted IAM (secrets are cleartext in JSON!).
+> - **Blast Radius:** Split monoliths into layered stacks (`network -> data -> compute`), $\le 250$ resources per state.
+>
+> ### 2. Safety & Drift
+> - **Guards:** `lifecycle { prevent_destroy = true }`, `create_before_destroy = true`, `moved {}`, OPA plan checks.
+> - **Drift Detection:** Scheduled `terraform plan -detailed-exitcode` (exit `2` = drift).
+> - **Tool Boundary:** Terraform owns cloud infra (VPC, RDS, EKS); GitOps (Argo CD/Flux) owns K8s apps.
+>
+> ### 3. Production IaC Checklist
+> - [ ] Enable remote state locking, versioning, and KMS encryption
+> - [ ] Split state by blast radius and cadence (never one giant state file)
+> - [ ] Gate `tfplan` in CI with OPA/Checkov and Infracost before `apply`
+> - [ ] Protect stateful DBs with `prevent_destroy = true` and `moved {}` refactors
 
 ---
 
@@ -490,7 +569,7 @@ Terraform writes partial state for the resources that succeeded before the crash
 
 ## Free PDF Notes
 
-[SD-V-011.pdf](https://backendroadmap.com/notes/system-design/SD-V-011.pdf)
+[SD-V-011.pdf](/notes/system-design/SD-V-011.pdf)
 
 ---
 

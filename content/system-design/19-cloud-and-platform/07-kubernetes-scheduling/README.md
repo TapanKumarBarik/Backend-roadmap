@@ -1,15 +1,37 @@
 # Kubernetes Scheduling: Requests, Limits, OOMKilled, QoS & PDBs
 
-> **Prerequisites:** [Lesson 06: Kubernetes Core Objects](../06-kubernetes-core-objects/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and platform engineers sizing workloads in production, and candidates asked "why was my pod OOMKilled or evicted during a node drain?"  
-> **Free PDF Notes:** [Download SD-V-007.pdf](https://backendroadmap.com/notes/system-design/SD-V-007.pdf)
+<!-- hero: hld -->
+**Track 19: Cloud & Platform · Lesson 7 of 23** · Prerequisites: [Lesson 06: Kubernetes Core Objects](../06-kubernetes-core-objects/README.md)
 
-> [!NOTE]
-> **In one line:** Kubernetes schedules pods onto nodes using **requests** (reserved capacity), enforces runtime ceilings using **limits** (CPU throttling via CFS quota, memory termination via `OOMKilled`), ranks eviction order via **QoS classes** (`Guaranteed`, `Burstable`, `BestEffort`), and protects availability during voluntary drains with **PodDisruptionBudgets (PDBs)**.
+> [!sixty]
+> 1. **Requests drive scheduling; limits drive runtime enforcement.** `kube-scheduler` bin-packs `Pending` pods using `requests`, while Linux cgroups enforce `limits` at runtime.
+> 2. **CPU is compressible; memory is not.** Exceeding CPU limits triggers CFS throttling (100 ms quota windows, $p_{99}$ latency spikes); exceeding memory limits triggers immediate `OOMKilled` (exit code `137`).
+> 3. **QoS classes decide who dies first under node pressure.** `BestEffort` (no requests/limits) is killed first, `Burstable` second, and `Guaranteed` (`requests == limits` for both CPU and memory) last.
+> 4. **Always set `memory.request == memory.limit` for stateful or latency-sensitive pods.** Conversely, omit CPU limits (or size high) on bursty HTTP handlers to prevent CFS throttling tail-latency spikes.
+> 5. **PodDisruptionBudgets (PDBs) protect voluntary drains.** Set `minAvailable` or `maxUnavailable` (and never leave `disruptionsAllowed: 0`) so node upgrades and spot preemptions don't cause outages.
 
 > [!TIP]
-> **The Golden Rule:** Set `memory.request == memory.limit` for stateful or latency-sensitive services to avoid unexpected `OOMKilled` evictions under node pressure, and **never** set CPU limits blindly on bursty request handlers if tail latency ($p_{99}$) matters more than noisy-neighbor isolation.
+> **Free PDF Notes:** [Download SD-V-007.pdf](/notes/system-design/SD-V-007.pdf)
+
+## Roadmap
+
+Understanding how `kube-scheduler`, Linux cgroups, OOM killer scores, and PodDisruptionBudgets interact prevents silent tail-latency throttling and self-inflicted eviction outages during cluster maintenance.
+
+After this lecture you will be able to:
+- Explain how `kube-scheduler` filters and scores nodes using `requests`, taints, and topology spread constraints.
+- Diagnose CFS CPU throttling (`nr_throttled`) vs cgroup `OOMKilled` (exit `137`) from working-set memory.
+- Assign `Guaranteed`, `Burstable`, and `BestEffort` QoS classes intentionally to control node-pressure eviction order.
+- Configure `PodDisruptionBudgets` and `topologySpreadConstraints` for safe multi-AZ node drains.
+- Combine `preStop` sleep hooks with `terminationGracePeriodSeconds` for zero-downtime pod evictions.
+
+> [!key]
+> Kubernetes schedules pods using **requests** (reserved capacity), enforces runtime ceilings with **limits** (CFS CPU throttling vs memory `OOMKilled`), ranks eviction priority via **QoS classes**, and protects availability during voluntary drains with **PodDisruptionBudgets (PDBs)**.
+
+> [!model]
+> Think of **requests** as your reserved airline seat (guaranteed before boarding) and **limits** as overhead-bin enforcement: if you exceed CPU quota, the flight attendant pauses you every 100 ms (throttling); if you exceed memory, you are immediately removed from the plane (`OOMKilled`).
+
+> [!pitfall]
+> **Setting a PDB with `minAvailable: 100%` or `minAvailable == replicas`.** That sets `disruptionsAllowed: 0`, which permanently blocks `kubectl drain`, node OS security patching, and Cluster Autoscaler scale-down.
 
 ---
 
@@ -536,25 +558,82 @@ It passes the Filtering phase on almost any node with unallocated pod slots (`ma
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does setting a tight CPU limit cause $p_{99}$ latency spikes even when average CPU utilization is only 30%?**  
+> Linux CFS enforces CPU limits in fixed **100 ms quota periods**. A pod with `cpu: 500m` gets 50 ms of CPU time per 100 ms window. If a multi-threaded burst consumes 50 ms in the first 10 ms, the kernel throttles all threads for the remaining 90 ms—adding ~90 ms of artificial latency despite low average CPU.
+
+> [!interview]
+> **How do Kubernetes QoS classes determine which pod is killed when a node runs out of memory?**  
+> `BestEffort` pods (zero requests/limits) have the highest `oom_score_adj` and are evicted first; `Burstable` pods (`requests < limits`) are evicted next based on memory usage above request; `Guaranteed` pods (`requests == limits` for both CPU and memory on all containers) are protected until last.
+
+> [!interview]
+> **Your app's heap metric is 600 MiB inside a 1 GiB memory limit, yet Kubernetes OOMKills it (exit 137). Why?**  
+> The Linux kernel counts **total working set** (`container_memory_working_set_bytes` = heap + native/off-heap memory + active OS page cache from file I/O) against the cgroup `memory.limit`. Tune `GOMEMLIMIT` or `-XX:MaxRAMPercentage` with headroom for off-heap and page cache.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Kubernetes Scheduling Quiz](/practice/quizzes/cloud-kubernetes-scheduling/).
+
+<details>
+<summary><strong>1. Which field does `kube-scheduler` use to decide if a Pending pod fits on a node—`requests` or `limits`?</strong></summary>
+
+**`requests`** only. `kube-scheduler` ignores `limits` during placement; limits are enforced at runtime by Linux cgroups.
+</details>
+
+<details>
+<summary><strong>2. What is the difference between exceeding a CPU limit and exceeding a memory limit?</strong></summary>
+
+CPU is **compressible** (the kernel throttles the container via CFS quota); memory is **non-compressible** (the kernel sends `SIGKILL` / `OOMKilled`, exit code `137`).
+</details>
+
+<details>
+<summary><strong>3. What conditions must be met for a Pod to receive `Guaranteed` QoS?</strong></summary>
+
+Every container in the Pod must specify both CPU and memory `requests` and `limits`, and `request == limit` for each.
+</details>
+
+<details>
+<summary><strong>4. Does `kubectl delete pod` respect a PodDisruptionBudget (PDB)?</strong></summary>
+
+**No.** Only the Eviction API (used by `kubectl drain` and Cluster Autoscaler) respects PDBs; direct `kubectl delete pod` bypasses PDBs.
+</details>
+
+<details>
+<summary><strong>5. Why is `memory.request == memory.limit` recommended for stateful or latency-critical services?</strong></summary>
+
+If `memory.limit > memory.request`, the node can overcommit memory; under node pressure, kubelet may evict `Burstable` pods using more than their request even before hitting their limit.
+</details>
+
+<details>
+<summary><strong>6. What happens if you set `minAvailable: 3` on a 3-replica Deployment's PDB?</strong></summary>
+
+`disruptionsAllowed` becomes `0`, permanently blocking `kubectl drain`, node upgrades, and Cluster Autoscaler scale-down on any node hosting those pods.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  KUBERNETES SCHEDULING & STABILITY — MASTER CHEAT SHEET                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 1. REQUESTS vs LIMITS: Requests = scheduler bin-packing; Limits = cgroup runtime enforcement.           |
-+---------------------------------------------------------------------------------------------------------+
-| 2. CPU vs MEMORY: CPU is compressible (throttled in 100ms CFS windows); Memory is NOT (OOMKilled 137).  |
-+---------------------------------------------------------------------------------------------------------+
-| 3. QoS EVICTION ORDER: BestEffort (killed 1st) -> Burstable -> Guaranteed (requests == limits).         |
-+---------------------------------------------------------------------------------------------------------+
-| 4. PDBs: Guard voluntary drains only (minAvailable / maxUnavailable). Never set disruptionsAllowed = 0. |
-+---------------------------------------------------------------------------------------------------------+
-| 5. TAIL LATENCY RULE: Omit CPU limits on bursty APIs (or size high); ALWAYS set memory.req == limit.    |
-+---------------------------------------------------------------------------------------------------------+
-| 6. GRACEFUL SHUTDOWN: preStop sleep 5s + SIGTERM drain < terminationGracePeriodSeconds (30s).           |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Kubernetes Scheduling & Stability — Master Cheat Sheet
+> ### 1. Requests, Limits & Cgroups
+> - **Requests:** Used by `kube-scheduler` for node bin-packing.
+> - **Limits:** Enforced by Linux cgroups at runtime.
+> - **CPU (Compressible):** Throttled in 100 ms CFS windows (`nr_throttled` $\rightarrow$ $p_{99}$ spikes).
+> - **Memory (Non-Compressible):** Exceeding working-set limit triggers `OOMKilled` (exit `137`).
+>
+> ### 2. QoS Classes & Disruption Budgets
+> - **Eviction Order:** `BestEffort` (first) $\rightarrow$ `Burstable` $\rightarrow$ `Guaranteed` (`req == limit` for CPU & mem).
+> - **PDBs:** Guard voluntary drains (`kubectl drain`, upgrades); never set `disruptionsAllowed: 0`.
+>
+> ### 3. Production Sizing Checklist
+> - [ ] Always set `memory.request == memory.limit` on critical/stateful pods
+> - [ ] Omit CPU limits on bursty APIs (or size high) to avoid CFS throttling
+> - [ ] Add `topologySpreadConstraints` across AZs + a PDB (`minAvailable` < `replicas`)
+> - [ ] Account for heap + off-heap + page cache (`container_memory_working_set_bytes`)
 
 ---
 
@@ -569,7 +648,7 @@ It passes the Filtering phase on almost any node with unallocated pod slots (`ma
 
 ## Free PDF Notes
 
-[SD-V-007.pdf](https://backendroadmap.com/notes/system-design/SD-V-007.pdf)
+[SD-V-007.pdf](/notes/system-design/SD-V-007.pdf)
 
 ---
 

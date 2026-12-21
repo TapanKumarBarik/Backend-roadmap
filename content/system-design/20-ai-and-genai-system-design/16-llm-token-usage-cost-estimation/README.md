@@ -1,12 +1,31 @@
 # LLM Token Usage & Cost Estimation: Pricing Math and Cost Reduction
 
-> **Prerequisites:** [Lesson 15: Tenant-Aware RAG](../15-tenant-aware-rag/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and AI platform engineers building production LLM features, FinOps leads, and candidates asked "how do you estimate and control LLM costs at scale?"  
-> **Free PDF Notes:** [Download SD-S-016.pdf](https://backendroadmap.com/notes/system-design/SD-S-016.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 16 of 39** · Prerequisites: [Lesson 15: Tenant-Aware RAG](../15-tenant-aware-rag/README.md) · [Track: AI & GenAI System Design](../README.md)
 
-> [!NOTE]
-> **In one line:** LLM APIs bill per **input token** and **output token** (where output tokens typically cost 3x–5x more than input tokens), and multi-turn chat, RAG context stuffing, and agentic tool loops cause token volume to grow **quadratically** with conversation depth unless bounded by budgets, model routing, and prompt compression.
+> [!sixty]
+> 1. **Output tokens cost 3x–5x more than input tokens.** Sequential autoregressive decode is memory-bandwidth bound, so output length—including hidden reasoning tokens—dominates both latency and cost.
+> 2. **Multi-turn chat grows quadratically.** Resending full history scales as $N \cdot B + \frac{N(N-1)}{2}\Delta$; cap it with a sliding window plus rolling summary.
+> 3. **Order prompts from static to dynamic for prefix caching.** Putting system instructions and tool schemas first unlocks 50–90% discounts on cached input tokens.
+> 4. **Model routing cuts spend by 60–85%.** Dispatching 70–85% of simple classification, extraction, and FAQ turns to a small model preserves frontier budget for hard reasoning.
+> 5. **Reserve worst-case cost pre-flight and reconcile post-flight.** Enforce `max_completion_tokens`, cap agent loops (`max_steps <= 5`), and propagate client disconnects immediately to stop upstream decode billing.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-S-016.pdf](/notes/system-design/SD-S-016.pdf)
+
+## Roadmap
+
+Production LLM systems fail financially when teams estimate costs from single-turn user messages instead of composite payloads, multi-turn quadratic history growth, and hidden reasoning tokens.
+
+After this lecture you will be able to:
+- Calculate exact per-request and multi-turn conversation costs across input, cached input, output, and reasoning tokens.
+- Structure prompts from static to dynamic to maximize provider KV-prefix cache hit rates (50–90% input discount).
+- Combine model routing, sliding-window history, RAG rerank pruning, and Batch APIs to cut AI COGS by 60–85%.
+- Design pre-flight Redis budget reservations and post-flight usage reconciliation—including mid-stream SSE disconnects.
+- Instrument per-tenant and per-feature token burn-rate telemetry through a central LLM Gateway.
+
+> [!key]
+> LLM cost is driven by **composite input payloads**, **3x–5x pricier output/reasoning tokens**, and **quadratic multi-turn history growth** ($O(N^2)$)—controlled in production via **model routing**, **static-first prefix caching**, **history windowing**, **strict `max_completion_tokens`**, and **pre-flight budget reservations**.
 
 > [!TIP]
 > **The Golden Rule:** Estimate cost from **peak output tokens and conversation depth**, not single-turn average prompts. Model routing (cheap/fast model for classification and extraction, frontier model only for hard reasoning) plus strict `max_tokens` and context caps cut LLM spend by 60–85% with zero quality loss.
@@ -59,6 +78,9 @@ flowchart TD
 
 Every LLM call is a **composite payload**. Engineers routinely underestimate input size because they only count the user's message (`"Summarize my invoice"` = 5 tokens), forgetting that the gateway attaches a 900-token system prompt, 1,100 tokens of JSON tool definitions, 3,000 tokens of RAG chunks, and 2,000 tokens of prior turns.
 
+> [!model]
+> **The Composite Payload Mental Model:** Think of every LLM request as an iceberg: the user's 20-token question is the tip above water, while system prompts, tool JSON schemas, retrieved RAG chunks, and chat history sit below water—often inflating input size by $50\times\text{–}300\times$.
+
 | Cost Lever | Mechanism | Typical Savings | Trade-off |
 | :--- | :--- | :--- | :--- |
 | **Model tiering / routing** | Route 70–85% of classification, extraction, and simple Q&A to small models | 60–85% | Router latency (10–30 ms) and misroute risk |
@@ -68,7 +90,7 @@ Every LLM call is a **composite payload**. Engineers routinely underestimate inp
 | **Strict `max_tokens` + concise schema** | Cap completion length; use compact JSON keys | 20–45% output | Risk of truncated JSON if cap is too tight |
 | **Batch API (async)** | Submit non-interactive jobs for 24h turnaround | 50% flat discount | Not suitable for real-time user requests |
 
-> [!WARNING]
+> [!pitfall]
 > **Hidden reasoning tokens kill naive budgets.** Reasoning models emit 500–5,000 internal thinking tokens before writing a 100-token answer. Every thinking token is billed at the **output token rate**. Always set `max_completion_tokens` (which bounds both reasoning and visible output) and track `reasoning_tokens` separately in telemetry.
 
 ---
@@ -630,29 +652,83 @@ Never let services call provider APIs directly with a shared key. Route all traf
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why do multi-turn LLM chat bills explode quadratically, and how do you bound them without ruining user experience?**  
+> Because LLMs are stateless, each turn resends all prior turns: $N$ turns with base prompt $B$ and turn delta $\Delta$ consume $N \cdot B + \frac{N(N-1)}{2}\Delta$ input tokens. Bound this with a **sliding window** (keep only the last $k$ turns verbatim), a **rolling summary** of older turns, and **prefix caching** on the static system prompt + tools at byte 0.
+
+> [!interview]
+> **A client disconnects mid-stream during SSE generation. Who pays for the tokens and how does your gateway account for them?**  
+> You pay the upstream provider for all input tokens (prefill already ran) and every output token generated before the upstream socket closes. Because the final `usage` SSE chunk may never arrive on abort, your gateway must count streamed output chunks locally to reconcile the tenant's budget ledger on close, and immediately cancel the upstream HTTP request to stop further decode spend.
+
+> [!interview]
+> **How do you structure prompts to maximize provider prefix caching discounts (50–90% off input tokens)?**  
+> Order every prompt deterministically from **most static to most dynamic**: System Instructions $\rightarrow$ Tool Definitions $\rightarrow$ Few-Shot Examples $\rightarrow$ Tenant/RAG Context $\rightarrow$ Chat History $\rightarrow$ User Query. Never place timestamps, request UUIDs, or user-specific variables at byte 0, or you bust the entire KV-prefix cache on every request.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question LLM Token Usage & Cost Estimation Quiz](/practice/quizzes/ai-llm-token-usage-cost-estimation/).
+
+<details>
+<summary><strong>1. Why are LLM output tokens typically priced 3x–5x higher than input tokens?</strong></summary>
+
+Input tokens are processed in parallel during prefill (compute-bound), whereas output tokens are generated sequentially one at a time during decode (memory-bandwidth bound, streaming full weights and KV cache from HBM per token).
+</details>
+
+<details>
+<summary><strong>2. When does the "1 token ≈ 4 characters" heuristic break down?</strong></summary>
+
+On JSON schemas, source code, URLs, numbers, and non-Latin scripts (e.g., CJK or Hindi), where density can drop to 1–2.5 characters per token; always use the model's real tokenizer (`tiktoken` or `count_tokens`) for hard budget caps.
+</details>
+
+<details>
+<summary><strong>3. What happens if you cap `max_tokens` on visible output without bounding `max_completion_tokens` on a reasoning model?</strong></summary>
+
+The model can emit thousands of internal `reasoning_tokens`—all billed at the expensive output token rate—before writing a short visible answer.
+</details>
+
+<details>
+<summary><strong>4. How much can combining model routing (75% small model) and prefix caching typically save on a support copilot?</strong></summary>
+
+Roughly 60–85% of total LLM spend, often cutting monthly AI COGS from underwater unit economics to under 3% of subscription revenue.
+</details>
+
+<details>
+<summary><strong>5. Why can overly aggressive prompt compression actually *increase* total token spend?</strong></summary>
+
+Stripping critical schema rules or RAG facts causes invalid JSON or bad answers, triggering automated retries or frontier-model fallbacks that double input and output token spend.
+</details>
+
+<details>
+<summary><strong>6. How should an LLM Gateway enforce hard per-tenant token budgets before a request runs?</strong></summary>
+
+Count input tokens and compute worst-case cost using `max_completion_tokens`, atomically reserve that amount in Redis via Lua/`DECRBYFLOAT`, and reconcile/refund the unused delta once the provider returns actual `usage`.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  LLM TOKEN USAGE & COST ESTIMATION — MASTER CHEAT SHEET                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 1. PRICING MATH: Cost = [(In - Cached)*P_in + Cached*P_cache + Out*P_out] / 10^6                        |
-|    Output tokens cost 3x-5x input (memory-bandwidth bound decode). Reasoning tokens bill as output!      |
-+---------------------------------------------------------------------------------------------------------+
-| 2. QUADRATIC CHAT GROWTH: N turns = N*Base + [N(N-1)/2]*Delta. Bound with sliding window + summary.     |
-+---------------------------------------------------------------------------------------------------------+
-| 3. TOP COST LEVERS:                                                                                     |
-|    - Model Routing (70-85% small model) -> 60-85% savings                                               |
-|    - Prefix Caching (static prompt first) -> 50-90% input savings                                       |
-|    - RAG Reranking + Pruning -> 50-75% input savings                                                    |
-|    - Batch API (24h async SLA) -> 50% flat discount                                                     |
-+---------------------------------------------------------------------------------------------------------+
-| 4. PRODUCTION GUARDS: Pre-flight reservation + post-flight reconciliation; max_tokens on every call;    |
-|    max_steps <= 5 on agent loops; propagate client disconnects to upstream immediately.                 |
-+---------------------------------------------------------------------------------------------------------+
-| 5. NUMBERS: ~4 chars/token (English), ~2.5-3 chars/token (JSON/code). Never guess with len/4 for caps.  |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] LLM Token Usage & Cost Estimation — Master Cheat Sheet
+> ### 1. Pricing & Growth Math
+> - **Request Cost:** $C_{\text{req}} = \big[(T_{\text{in}} - T_{\text{cache}})P_{\text{in}} + T_{\text{cache}}P_{\text{cache}} + T_{\text{out}}P_{\text{out}}\big] / 10^6$ (output is 3x–5x input; reasoning bills as output).
+> - **Quadratic Chat Growth:** $T_{\text{in}}(N) = N \cdot B + \frac{N(N-1)}{2}\Delta$ without history truncation.
+> - **Token Density:** ~4 chars/token (English prose), ~2.5–3 chars/token (JSON/code); always use `tiktoken` for caps.
+>
+> ### 2. High-Leverage Cost Reduction Levers
+> - **Model Routing:** Send 70–85% of simple tasks to small models (60–85% total savings).
+> - **Prefix Caching:** Put static system + tools first (50–90% input discount); never put timestamps at byte 0.
+> - **Context Hygiene:** Sliding window + rolling summary for chat; rerank top-20 RAG chunks down to top-3.
+> - **Batch API:** Use for async/nightly jobs tolerating 24h SLA (50% flat discount).
+>
+> ### 3. FinOps & Guardrail Checklist
+> - [ ] Set `max_completion_tokens` on every call and `max_steps <= 5` on agent loops
+> - [ ] Pre-flight reserve worst-case cost in Redis and reconcile actual `usage` post-flight
+> - [ ] Propagate client SSE disconnects to upstream immediately and meter streamed tokens locally
+> - [ ] Route all services through a central LLM Gateway with `X-Tenant-Id` and `X-Feature` attribution
 
 ---
 
@@ -667,7 +743,7 @@ Never let services call provider APIs directly with a shared key. Route all traf
 
 ## Free PDF Notes
 
-[SD-S-016.pdf](https://backendroadmap.com/notes/system-design/SD-S-016.pdf)
+[SD-S-016.pdf](/notes/system-design/SD-S-016.pdf)
 
 ---
 

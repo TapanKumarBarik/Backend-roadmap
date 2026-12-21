@@ -1,0 +1,213 @@
+{
+  "title": "Agentic Workflows: ReAct Loops, Planning, Limits & Workflow vs Agent",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/28-agentic-workflows/README.md",
+  "description": "Choosing between deterministic workflows, Plan-and-Execute, and bounded ReAct agents; compounding p^N reliability, quadratic token growth, and loop guardrails.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the key architectural difference between a workflow and an autonomous agent?",
+      "options": [
+        { "id": "a", "text": "A workflow follows developer-defined code paths (DAG/state machine), while an agent lets the LLM choose its own next step and stop condition" },
+        { "id": "b", "text": "A workflow never calls tools, whereas an agent always uses 50 tools" },
+        { "id": "c", "text": "Workflows cannot use LLMs at all" },
+        { "id": "d", "text": "Agents guarantee 100% deterministic execution order" }
+      ],
+      "answer": ["a"],
+      "explanation": "Workflows keep routing and termination in deterministic code; agents delegate control flow to the LLM."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the ReAct pattern, what is the repeating cycle?",
+      "options": [
+        { "id": "a", "text": "Thought -> Action (tool call) -> Observation" },
+        { "id": "b", "text": "Train -> Quantize -> Deploy" },
+        { "id": "c", "text": "Embed -> Chunk -> Rerank" },
+        { "id": "d", "text": "Compile -> Link -> Execute" }
+      ],
+      "answer": ["a"],
+      "explanation": "ReAct interleaves reasoning (Thought) with tool execution (Action) and environment feedback (Observation)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "If an agent has a per-step success probability p = 0.94 and runs for N = 12 steps without intermediate verification, what is its end-to-end success probability?",
+      "options": [
+        { "id": "a", "text": "~47.6% (0.94^12)" },
+        { "id": "b", "text": "94.0%" },
+        { "id": "c", "text": "88.0%" },
+        { "id": "d", "text": "~7.8%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Independent step errors compound exponentially as p^N; 0.94^12 = 0.4759, worse than a coin flip."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does total input token usage in a ReAct loop grow quadratically O(N^2) with step count N?",
+      "options": [
+        { "id": "a", "text": "Each iteration re-sends the entire growing history of previous thoughts, actions, and tool observations" },
+        { "id": "b", "text": "LLMs double their output length on every step" },
+        { "id": "c", "text": "Tool schemas are multiplied by N on every request" },
+        { "id": "d", "text": "Tokenizers charge double after step 5" }
+      ],
+      "answer": ["a"],
+      "explanation": "Summing C_0 + k*d over N steps gives N*C_0 + N(N-1)/2 * d, which scales quadratically with N."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "With C_0 = 2,000 tokens and d = 1,200 tokens added per step, how many total input tokens are billed over N = 3 steps?",
+      "options": [
+        { "id": "a", "text": "9,600 tokens" },
+        { "id": "b", "text": "3,200 tokens" },
+        { "id": "c", "text": "6,000 tokens" },
+        { "id": "d", "text": "18,000 tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "3 * 2,000 + (3 * 2 / 2) * 1,200 = 6,000 + 3,600 = 9,600 tokens."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "You should always use an autonomous ReAct loop even when a 4-step if/else workflow can solve the task deterministically.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Always use the simplest control flow that works: single LLM call -> deterministic workflow -> bounded ReAct agent."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is a reasonable max_steps limit for an interactive user-facing ReAct agent?",
+      "options": [
+        { "id": "a", "text": "4-8 steps" },
+        { "id": "b", "text": "50-100 steps" },
+        { "id": "c", "text": "Unlimited until EOS" },
+        { "id": "d", "text": "1 step maximum" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each step adds ~0.8-3.0 s; beyond 4-8 steps, interactive latency exceeds 10-15 seconds."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A support agent keeps looping when an inventory API returns an empty list [] for an archived SKU. What is the best fix?",
+      "options": [
+        { "id": "a", "text": "Return an explicit NOT_FOUND status from the tool wrapper and enforce a duplicate-call detector" },
+        { "id": "b", "text": "Increase max_steps from 15 to 50" },
+        { "id": "c", "text": "Tell the LLM in bold caps not to loop" },
+        { "id": "d", "text": "Disable all tool error handling" }
+      ],
+      "answer": ["a"],
+      "explanation": "Explicit semantic statuses remove ambiguity and a duplicate-call breaker stops spinning immediately."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does the Plan-and-Execute pattern reduce cost compared to pure ReAct?",
+      "options": [
+        { "id": "a", "text": "A planner emits a multi-step DAG once, and cheaper workers execute each step without re-planning every turn" },
+        { "id": "b", "text": "It skips tool execution entirely" },
+        { "id": "c", "text": "It runs all steps inside a single prompt with no tools" },
+        { "id": "d", "text": "It disables prefix caching" }
+      ],
+      "answer": ["a"],
+      "explanation": "Plan-and-Execute amortizes frontier-model planning across multiple steps and allows parallel worker execution."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens if you dump 40 tool schemas (~200 tokens each) into every ReAct prompt?",
+      "options": [
+        { "id": "a", "text": "It burns ~8,000 extra tokens per iteration and degrades tool selection accuracy" },
+        { "id": "b", "text": "It makes the LLM 4x faster" },
+        { "id": "c", "text": "It eliminates the need for max_steps" },
+        { "id": "d", "text": "It guarantees 100% schema adherence" }
+      ],
+      "answer": ["a"],
+      "explanation": "Large tool lists bloat every loop iteration's input tokens and confuse model routing; scope to 5-8 relevant tools."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is 'context rot' (goal drift) in long-running agents?",
+      "options": [
+        { "id": "a", "text": "After many large tool outputs, the LLM loses track of the original user constraint and optimizes for a side detail" },
+        { "id": "b", "text": "The GPU HBM memory physically degrades over time" },
+        { "id": "c", "text": "The database drops its tables automatically" },
+        { "id": "d", "text": "Prefix cache hits reach 100%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Long, noisy tool observations dilute attention away from the initial system/user goal; truncating observations to <=1,500 tokens helps prevent it."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In a Reflection loop, deterministic verifiers (such as JSON Schema validators, unit tests, or policy rules) are generally more reliable than asking the LLM to critique its own output.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Deterministic verifiers provide objective ground-truth signals without LLM self-confirmation bias."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which guardrail prevents an agent from spending $50 on a single stuck request?",
+      "options": [
+        { "id": "a", "text": "Hard per-run max_tokens / max_usd budget and wall-clock timeout enforced in orchestrator code" },
+        { "id": "b", "text": "Asking the user to monitor their billing dashboard" },
+        { "id": "c", "text": "Setting temperature to 0.9" },
+        { "id": "d", "text": "Increasing context window to 1M tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "Code-enforced token, dollar, step, and wall-clock caps guarantee bounded worst-case spend."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How can you reduce end-to-end latency when an agent needs to fetch data from 3 independent APIs?",
+      "options": [
+        { "id": "a", "text": "Execute the 3 independent tool calls in parallel within a single orchestrator step" },
+        { "id": "b", "text": "Run 3 separate sequential ReAct turns" },
+        { "id": "c", "text": "Disable streaming" },
+        { "id": "d", "text": "Append 10,000 tokens of raw HTML between each call" }
+      ],
+      "answer": ["a"],
+      "explanation": "Parallel tool execution turns 3 sequential LLM+API round-trips into 1 LLM turn plus max(API latencies)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is 'premature termination' in an agentic workflow?",
+      "options": [
+        { "id": "a", "text": "The LLM outputs 'I have updated the record' without actually emitting the required tool call" },
+        { "id": "b", "text": "The user closes their browser tab" },
+        { "id": "c", "text": "A workflow finishes in 1 step instead of 10" },
+        { "id": "d", "text": "The draft model accepts all 5 tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "Models sometimes hallucinate completion in prose; state-machine assertions must verify the side effect actually occurred."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What should an agent orchestrator do when a run hits max_steps without reaching a final answer?",
+      "options": [
+        { "id": "a", "text": "Exit the loop cleanly and trigger a safe fallback or human escalation with partial progress" },
+        { "id": "b", "text": "Silently reset step_count = 0 and continue forever" },
+        { "id": "c", "text": "Return HTTP 200 with an empty string" },
+        { "id": "d", "text": "Delete the user's session" }
+      ],
+      "answer": ["a"],
+      "explanation": "Graceful escalation or safe fallback preserves user trust and prevents silent failures or infinite retries."
+    }
+  ]
+}

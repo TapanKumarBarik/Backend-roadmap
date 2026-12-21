@@ -1,15 +1,37 @@
 # Kubernetes Networking: CNI, Services, Ingress & NetworkPolicies
 
-> **Prerequisites:** [Lesson 09: Databases on Kubernetes? StatefulSets, Volumes & Operators](../09-databases-on-kubernetes-statefulsets-volumes-operators/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and platform engineers debugging pod-to-pod latency, DNS timeouts, or zero-trust isolation, and candidates asked "what happens when a packet enters an Ingress and reaches a Pod?"  
-> **Free PDF Notes:** [Download SD-V-010.pdf](https://backendroadmap.com/notes/system-design/SD-V-010.pdf)
+<!-- hero: hld -->
+**Track 19: Cloud & Platform · Lesson 10 of 23** · Prerequisites: [Lesson 09: Databases on Kubernetes? StatefulSets, Volumes & Operators](../09-databases-on-kubernetes-statefulsets-volumes-operators/README.md)
 
-> [!NOTE]
-> **In one line:** **CNI** plugins give every pod a unique routable IP across nodes, **Services** (`ClusterIP`, `NodePort`, `LoadBalancer`) provide stable virtual IPs over ephemeral pod IPs via `kube-proxy`/eBPF, **Ingress / Gateway API** routes L7 HTTP/gRPC traffic into the cluster, and **NetworkPolicies** act as default-allow-until-applied L3/L4 firewalls.
+> [!sixty]
+> 1. **Kubernetes gives every pod a unique routable IP without NAT.** CNI plugins (Cilium, Calico, AWS VPC CNI) wire pod interfaces across nodes.
+> 2. **`iptables` `kube-proxy` degrades linearly ($O(N)$) past ~1,000–2,000 Services.** Switch to **Cilium eBPF** ($O(1)$ socket-level BPF hash maps) or `IPVS` to eliminate full-table rewrites and `conntrack` bottlenecks.
+> 3. **`EndpointSlices` shard large Services into chunks of 100.** This prevents multi-megabyte `Endpoints` updates from flooding every node on pod restarts.
+> 4. **Kubernetes allows all pod-to-pod traffic by default.** Apply a **default-deny `NetworkPolicy`** per production namespace and explicitly whitelist allowed callers plus CoreDNS port `53`.
+> 5. **Watch IPAM and DNS traps.** AWS VPC CNI consumes real subnet/ENI IPs (exhausting IPAM before CPU), and `ndots: 5` amplifies external DNS lookups unless you use NodeLocal DNSCache or `ndots: 2`.
 
 > [!TIP]
-> **The Golden Rule:** Use **eBPF-based CNI** (Cilium or AWS VPC CNI) instead of legacy `iptables` `kube-proxy` once your cluster grows past ~1,000 Services, and apply a **default-deny `NetworkPolicy`** in every production namespace so compromised pods cannot pivot laterally.
+> **Free PDF Notes:** [Download SD-V-010.pdf](/notes/system-design/SD-V-010.pdf)
+
+## Roadmap
+
+Tracing packets from a cloud load balancer through Ingress, Services, and CNI datapaths—and securing lateral pod traffic with NetworkPolicies—is essential for both cluster reliability and zero-trust security.
+
+After this lecture you will be able to:
+- Trace an external HTTPS packet through Cloud LB, Ingress/Gateway API, `EndpointSlice`, and CNI to a Pod.
+- Compare `iptables` `kube-proxy` ($O(N)$) against `IPVS` and Cilium eBPF ($O(1)$ socket-level routing).
+- Explain why `EndpointSlices` replaced `Endpoints` and the trade-off of `externalTrafficPolicy: Local`.
+- Implement default-deny `NetworkPolicies` without accidentally breaking CoreDNS (`UDP/TCP 53`).
+- Diagnose AWS VPC CNI ENI/IPAM exhaustion and `ndots: 5` CoreDNS latency spikes.
+
+> [!key]
+> **CNI** plugins assign every pod a routable IP, **Services** map stable VIPs to healthy `EndpointSlice` IPs via `kube-proxy`/eBPF, **Ingress / Gateway API** routes L7 traffic, and **NetworkPolicies** enforce zero-trust L3/L4 firewalls.
+
+> [!model]
+> Think of **CNI** as the city's road network giving every building (pod) a street address, **Services** as a stable mail-forwarding PO box (`ClusterIP`), **eBPF** as an express direct-connect tunnel replacing slow `iptables` checkpoints, and **NetworkPolicy** as keycard locks on every office floor.
+
+> [!pitfall]
+> **Applying a default-deny egress `NetworkPolicy` without whitelisting DNS (port `53` to `kube-system`).** Every pod immediately loses the ability to resolve `*.svc.cluster.local` and external hostnames, causing cluster-wide timeouts.
 
 ---
 
@@ -466,25 +488,82 @@ Instead of rewriting packet headers with `iptables` DNAT on every packet, Cilium
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does `iptables` `kube-proxy` struggle past ~2,000 Services, and how does Cilium eBPF fix it?**  
+> `iptables` evaluates rules sequentially ($O(N)$) and must rewrite the entire rule chain on every endpoint change, spiking CPU and latency. Cilium eBPF hooks `connect()`/`sendmsg()` at socket creation and looks up `ClusterIP -> PodIP` in $O(1)$ using BPF hash maps, bypassing `iptables` and `conntrack` overhead.
+
+> [!interview]
+> **Why did Kubernetes replace `Endpoints` with `EndpointSlices`?**  
+> A single `Endpoints` object held *every* pod IP for a Service; for a 5,000-pod Service, every pod restart pushed a multi-megabyte update to every node. `EndpointSlices` shard endpoints into chunks of ~100 IPs, keeping control-plane updates small and incremental.
+
+> [!interview]
+> **You apply a default-deny egress `NetworkPolicy` in a namespace and all outbound service calls immediately fail with DNS timeouts. Why?**  
+> Default-deny egress also blocks UDP and TCP port `53` to CoreDNS in `kube-system`. Every namespace with default-deny egress must include an explicit egress rule allowing port `53` to `kube-system` pods labeled `k8s-app: kube-dns`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Kubernetes Networking Quiz](/practice/quizzes/cloud-kubernetes-networking/).
+
+<details>
+<summary><strong>1. By default, what pod-to-pod traffic does Kubernetes allow across namespaces?</strong></summary>
+
+**All traffic (default-allow).** Pods remain wide open to lateral movement until a `NetworkPolicy` selects them.
+</details>
+
+<details>
+<summary><strong>2. What is the maximum number of endpoints stored per `EndpointSlice` by default?</strong></summary>
+
+**100 endpoints** per slice, preventing multi-megabyte updates when large Services scale or roll.
+</details>
+
+<details>
+<summary><strong>3. What is the trade-off of `externalTrafficPolicy: Local` on a `LoadBalancer` Service?</strong></summary>
+
+It preserves the client's real source IP and avoids an extra cross-node hop, but can unbalance traffic if nodes hold unequal numbers of pods (and 0-pod nodes fail LB health checks).
+</details>
+
+<details>
+<summary><strong>4. Why can pods get stuck `Pending` / `ContainerCreating` under AWS VPC CNI even when nodes have plenty of CPU and RAM?</strong></summary>
+
+Each pod consumes a real VPC secondary IP from the node's ENIs; smaller EC2 instances have low ENI/IP caps (e.g., `t3.medium` = 17 IPs) or the subnet runs out of free IPs.
+</details>
+
+<details>
+<summary><strong>5. What port and protocols must be explicitly allowed in a default-deny egress `NetworkPolicy`?</strong></summary>
+
+**UDP and TCP port `53`** to CoreDNS (`kube-system` / `k8s-app: kube-dns`) so pods can resolve DNS names.
+</details>
+
+<details>
+<summary><strong>6. How do Ingress / Gateway API controllers typically route traffic to backend Pods?</strong></summary>
+
+They watch `EndpointSlice` objects directly and route from the Ingress proxy to healthy Pod IPs, bypassing `kube-proxy` VIPs.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  KUBERNETES NETWORKING — MASTER CHEAT SHEET                                             |
-+---------------------------------------------------------------------------------------------------------+
-| 1. MODEL: Every pod gets a unique IP; pod-to-pod works without NAT; default-allow until NetworkPolicy.  |
-+---------------------------------------------------------------------------------------------------------+
-| 2. SERVICES: ClusterIP (internal VIP), NodePort (30000-32767), LoadBalancer, Headless (DNS only).       |
-+---------------------------------------------------------------------------------------------------------+
-| 3. DATAPLANE: iptables = O(N) (wall ~2k Services); IPVS / Cilium eBPF = O(1) hash maps.                 |
-+---------------------------------------------------------------------------------------------------------+
-| 4. DNS & CONNTRACK: ndots:5 amplifies external DNS 5-10x. Use NodeLocal DNSCache + ndots:2.             |
-+---------------------------------------------------------------------------------------------------------+
-| 5. INGRESS -> GATEWAY API: L7 routing (TLS, paths, canary). Bypasses kube-proxy via EndpointSlices.     |
-+---------------------------------------------------------------------------------------------------------+
-| 6. ZERO TRUST: Apply default-deny NetworkPolicy per namespace + explicit allow to CoreDNS (port 53).    |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Kubernetes Networking — Master Cheat Sheet
+> ### 1. Core Model & Services
+> - **Network Model:** Flat IP space; every pod gets a unique IP; default-allow until `NetworkPolicy`.
+> - **Services:** `ClusterIP` (internal VIP), `NodePort` (30000–32767), `LoadBalancer`, `Headless` (DNS only).
+> - **EndpointSlices:** Shard endpoints into chunks of 100 for scalable control-plane updates.
+>
+> ### 2. Dataplane & DNS
+> - **Dataplane:** `iptables` = $O(N)$ (wall ~2k Services); `IPVS` / **Cilium eBPF** = $O(1)$ hash maps.
+> - **DNS & Conntrack:** `ndots: 5` amplifies external DNS 4–8x; use `NodeLocal DNSCache` + `ndots: 2`.
+> - **Ingress / Gateway API:** L7 TLS/path routing directly to `EndpointSlice` Pod IPs.
+>
+> ### 3. Security & IPAM Checklist
+> - [ ] Apply default-deny `NetworkPolicy` per production namespace
+> - [ ] Explicitly allow egress UDP/TCP `53` to CoreDNS (`kube-system`)
+> - [ ] Use Cilium eBPF (or IPVS) on clusters >1,000 Services
+> - [ ] Size VPC subnets & enable ENI prefix delegation for AWS VPC CNI IPAM
 
 ---
 
@@ -499,7 +578,7 @@ Instead of rewriting packet headers with `iptables` DNAT on every packet, Cilium
 
 ## Free PDF Notes
 
-[SD-V-010.pdf](https://backendroadmap.com/notes/system-design/SD-V-010.pdf)
+[SD-V-010.pdf](/notes/system-design/SD-V-010.pdf)
 
 ---
 

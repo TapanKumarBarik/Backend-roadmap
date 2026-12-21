@@ -1,0 +1,213 @@
+{
+  "title": "Agent State and Memory: Checkpointing, Long-Term Memory & Resumable Runs",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/30-agent-state-and-memory/README.md",
+  "description": "Durable step checkpointing, delta vs full-snapshot write amplification, Claim-Check storage, optimistic locking, rolling context compaction, and long-term memory tiers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why must production agents persist short-term working state to an external store after each step?",
+      "options": [
+        { "id": "a", "text": "To survive pod crashes, rolling deploys, and multi-hour HITL pauses across stateless workers" },
+        { "id": "b", "text": "Because Python lists cannot hold strings" },
+        { "id": "c", "text": "To bypass LLM token limits without compaction" },
+        { "id": "d", "text": "To share one user's private session with all other tenants" }
+      ],
+      "answer": ["a"],
+      "explanation": "External checkpointing decouples long-running agent execution from ephemeral container RAM."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which long-term memory type stores learned rules and verified workflows (e.g., 'Always run pytest -q before opening a PR')?",
+      "options": [
+        { "id": "a", "text": "Procedural memory" },
+        { "id": "b", "text": "Episodic memory" },
+        { "id": "c", "text": "Semantic memory" },
+        { "id": "d", "text": "Short-term scratchpad" }
+      ],
+      "answer": ["a"],
+      "explanation": "Procedural memory captures how-to rules and workflows; semantic stores facts/preferences; episodic stores past run outcomes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does saving a full state snapshot at every step cause O(N^2) DB write amplification?",
+      "options": [
+        { "id": "a", "text": "Each step re-writes the entire accumulated history S_0 + k*d, summing to N*S_0 + N(N+1)/2 * d bytes" },
+        { "id": "b", "text": "Postgres duplicates every JSONB row twice" },
+        { "id": "c", "text": "Each LLM call doubles the size of S_0" },
+        { "id": "d", "text": "S3 charges per read" }
+      ],
+      "answer": ["a"],
+      "explanation": "Appending incremental delta checkpoints reduces per-step writes to O(N) total bytes (e.g., 17.5x less I/O at 30 steps)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "With S_0 = 8 KB, d = 4 KB/step, and N = 30 steps, how much data is written using delta checkpoints vs full snapshots?",
+      "options": [
+        { "id": "a", "text": "120 KB (delta) vs 2,100 KB (full snapshot)" },
+        { "id": "b", "text": "2,100 KB (delta) vs 120 KB (full snapshot)" },
+        { "id": "c", "text": "30 KB vs 60 KB" },
+        { "id": "d", "text": "Both write 1,000 KB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Delta writes 30 * 4 KB = 120 KB, whereas full snapshots write 30*8 + (30*31/2)*4 = 2,100 KB."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the Claim-Check pattern for agent checkpoints?",
+      "options": [
+        { "id": "a", "text": "Store large artifacts (>64 KB PDFs, HTML) in S3/GCS and keep only the URI reference in the Postgres checkpoint row" },
+        { "id": "b", "text": "Verify user credit cards before running an agent" },
+        { "id": "c", "text": "Store all 50-page PDFs inside every Postgres JSONB step" },
+        { "id": "d", "text": "Delete checkpoints immediately after each step" }
+      ],
+      "answer": ["a"],
+      "explanation": "Claim-Check keeps checkpoint rows small (<64 KB) and fast (2-10 ms) while avoiding Postgres WAL bloat."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A worker crashes after executing a payment tool at step 2 but before committing step 2's checkpoint. How do you prevent a duplicate payout on resume?",
+      "options": [
+        { "id": "a", "text": "Pass a deterministic idempotency_key = hash(run_id, step_seq, tool_name) to the payment tool" },
+        { "id": "b", "text": "Skip step 2 without checking if it succeeded" },
+        { "id": "c", "text": "Save the checkpoint before calling the LLM" },
+        { "id": "d", "text": "Disable retries across the entire system" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deterministic step-level idempotency keys ensure replaying step 2 returns the cached result instead of executing a second payout."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does optimistic locking prevent split-brain corruption when two duplicate webhooks try to resume the same paused run?",
+      "options": [
+        { "id": "a", "text": "UPDATE ... WHERE run_id = ? AND version = ? lets only one worker win and forces the other to abort on 0 rows updated" },
+        { "id": "b", "text": "Both workers run in parallel and merge their outputs" },
+        { "id": "c", "text": "It restarts the Kubernetes pod" },
+        { "id": "d", "text": "It deletes the checkpoint row" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compare-and-swap on version guarantees at-most-one worker advances a given step."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "During rolling context compaction, you should summarize every turn including the most recent tool call and discard all structured IDs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Keep pinned structured state (IDs, constraints) and the last 4-8 raw turns verbatim to avoid lossy compaction bugs."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the 20-step worked example, roughly how much input token cost did rolling context compaction save?",
+      "options": [
+        { "id": "a", "text": "~49% (from 230,000 tokens down to ~118,000 tokens)" },
+        { "id": "b", "text": "0% (compaction adds tokens)" },
+        { "id": "c", "text": "99%" },
+        { "id": "d", "text": "5%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Capping history with a 600-token rolling summary plus 4 raw turns cuts 20-step total input tokens nearly in half."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens if you deploy a new AgentState struct while 2-day-old HITL runs are paused without schema versioning?",
+      "options": [
+        { "id": "a", "text": "Deserialization crashes when old runs resume (schema drift)" },
+        { "id": "b", "text": "Postgres automatically rewrites all JSONB fields" },
+        { "id": "c", "text": "The LLM automatically migrates the database" },
+        { "id": "d", "text": "Nothing; JSONB never breaks application deserializers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Include schema_version in checkpoints and maintain upcasting adapters for in-flight paused runs."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How many long-term memory facts should typically be retrieved and injected per turn?",
+      "options": [
+        { "id": "a", "text": "Top 3-5 relevant facts (<500 tokens)" },
+        { "id": "b", "text": "All historical conversations (~100,000 tokens)" },
+        { "id": "c", "text": "Top 500 facts" },
+        { "id": "d", "text": "0 facts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Selective top 3-5 retrieval provides personalization without bloating the prompt or distracting attention."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Long-term memory extraction and contradiction resolution (ADD/UPDATE/DELETE) should run asynchronously after the turn rather than blocking the user response.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Async post-turn consolidation avoids adding 500-1,500 ms of extra LLM latency to the user-facing response."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is 'memory poisoning / stale facts' in long-term agent memory?",
+      "options": [
+        { "id": "a", "text": "Retrieving contradictory facts (e.g., 'lives in NYC' and 'lives in London') because updates appended instead of resolving conflicts" },
+        { "id": "b", "text": "Using a Postgres index on run_id" },
+        { "id": "c", "text": "Offloading a PDF to S3" },
+        { "id": "d", "text": "Setting a 48-hour HITL pause TTL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Contradiction resolution (ADD/UPDATE/DELETE) ensures outdated preferences are overwritten or invalidated rather than accumulating."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does immutable step checkpointing enable 'time-travel debugging'?",
+      "options": [
+        { "id": "a", "text": "Engineers can fork a failed run at step_seq = k, swap a prompt or tool mock, and replay from step k without re-running steps 1 to k-1" },
+        { "id": "b", "text": "It reverses external Stripe charges automatically" },
+        { "id": "c", "text": "It predicts future user queries" },
+        { "id": "d", "text": "It eliminates the need for logging" }
+      ],
+      "answer": ["a"],
+      "explanation": "Replaying from an exact historical checkpoint isolates bugs and saves time/tokens during RCA."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a typical Postgres JSONB checkpoint write latency when payloads are kept under 64 KB?",
+      "options": [
+        { "id": "a", "text": "2-10 ms (negligible compared to a ~1,000 ms LLM call)" },
+        { "id": "b", "text": "500-1,000 ms" },
+        { "id": "c", "text": "5-10 seconds" },
+        { "id": "d", "text": "0.001 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Small JSONB writes complete in 2-10 ms, adding <1% overhead to each agent step."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What should happen to an AWAITING_APPROVAL checkpoint if a human never responds within 24-72 hours?",
+      "options": [
+        { "id": "a", "text": "Expire the approval cleanly via TTL, mark the run EXPIRED/CANCELLED, and notify the user" },
+        { "id": "b", "text": "Auto-approve the irreversible action" },
+        { "id": "c", "text": "Keep a worker pod blocked indefinitely" },
+        { "id": "d", "text": "Delete the entire database table" }
+      ],
+      "answer": ["a"],
+      "explanation": "HITL pause TTLs prevent stale approvals from executing days later with outdated context."
+    }
+  ]
+}

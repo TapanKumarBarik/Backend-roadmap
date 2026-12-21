@@ -1,15 +1,30 @@
 # LLM Guardrails: Moderation, PII, Jailbreaks & Output Checks
 
-> **Prerequisites:** [Lesson 32: Human-in-the-Loop AI](../32-human-in-the-loop-ai/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Staff/Senior backend and AI safety engineers designing production LLM gateways, and candidates asked "how do you prevent an LLM from leaking PII, getting jailbroken, or hallucinating bad JSON?"  
-> **Free PDF Notes:** [Download SD-S-033.pdf](https://backendroadmap.com/notes/system-design/SD-S-033.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 33 of 39** · Prerequisites: [Lesson 32: Human-in-the-Loop AI](../32-human-in-the-loop-ai/README.md) · Estimated Reading Time: 24–28 minutes
 
-> [!NOTE]
-> **In one line:** LLM guardrails are a **defense-in-depth pipeline** of deterministic validators and fast classifier models placed before (**input rails**), around (**execution rails**), and after (**output rails**) the LLM. You gain PII protection, policy compliance, and valid schemas; you pay with **added TTFT/latency, false positives that block good users, and streaming complexity**.
+> [!sixty]
+> 1. **Run input guardrails in parallel, never serially.** Running regex, PII NER, jailbreak, and moderation encoders concurrently cuts input overhead from $\sum t_i$ (~98 ms) to $\max(t_i)$ (~43 ms).
+> 2. **Buffer streaming outputs with an overlap window.** Never flush SSE tokens first and check only after `[DONE]`; hold a sliding window of 12–24 tokens with an 8-token / 16-char overlap to catch split SSNs or toxic words before bytes leave the server.
+> 3. **Watch compounding false positives.** With $m$ independent blocking rails, $\text{FPR}_{\text{total}} = 1 - \prod (1 - \alpha_i)$; use a 2-tier cascade (fast encoder $\rightarrow$ Guard LLM only on borderline scores) and benign hard-negative evals.
+> 4. **Use vaulted PII redaction at the gateway.** Mask PII (`<SSN_1>`, `<EMAIL_1>`) in an ephemeral per-request map *before* logging/OpenTelemetry or calling the LLM, and re-hydrate only at trusted tool boundaries.
+> 5. **Match fail policy to compliance risk.** Fail-closed for PII/regulated data; fail-open (with circuit breaker) for soft tone filters.
 
 > [!TIP]
-> **The Golden Rule:** Run fast deterministic checks (regex/presidio PII, JSON schema, length) and lightweight classifiers **in parallel**, never serially—and **never** rely on a single "please be safe" system prompt as a security boundary.
+> **Free PDF Notes:** [Download SD-S-033.pdf](/notes/system-design/SD-S-033.pdf) · **The Golden Rule:** Run fast deterministic checks and lightweight encoder classifiers **in parallel**—and never rely on a single "please be safe" system prompt as a security boundary.
+
+## Roadmap
+
+Production LLM gateways must block PII leaks, jailbreaks, and malformed JSON within a tight ~50 ms latency budget without falsely blocking legitimate users or breaking SSE streaming.
+
+After this lecture you will be able to:
+- Architect parallel input rails, execution rails, and overlap-buffered streaming output rails.
+- Calculate parallel vs serial guardrail latency, streaming TTFT impact, and compounding False Positive Rate ($\text{FPR}_{\text{total}}$).
+- Implement vaulted PII redaction so raw SSNs/emails never hit LLM providers or OpenTelemetry logs.
+- Choose between fail-closed and fail-open degradation policies per compliance tier.
+
+> [!key]
+> LLM guardrails form a defense-in-depth gateway of parallel input encoders, vaulted PII redaction, and overlap-buffered streaming output checks—balancing sub-60 ms latency against compounding false positives and fail-closed compliance rules.
 
 ---
 
@@ -74,6 +89,12 @@ Notice the two-speed architecture: **input rails** run concurrently in $20$–$5
 ---
 
 ## 3. Mathematical Model: Latency, Streaming TTFT, and Compound False Positives
+
+> [!model]
+> Think of an **input rail** as airport security screening (parallel X-ray + metal detector before boarding) and a **windowed output rail** as a live broadcast 5-second profanity delay (buffering just enough tokens to bleep out a leak before it airs).
+
+> [!pitfall]
+> **Scanning SSE output only after `[DONE]` or without window overlap.** Post-stream checks leave PII already rendered on the user's screen, while non-overlapping windows miss boundary-split SSNs (`123-45-` in chunk 1, `6789` in chunk 2).
 
 **Parallel vs Serial Latency.** With $m$ input guardrails having latencies $t_1, \dots, t_m$:
 
@@ -678,25 +699,83 @@ Run PII redaction *at the edge gateway before* emitting OpenTelemetry spans, pro
 
 ---
 
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you run PII, jailbreak, and toxicity guardrails without adding 1.5 seconds to TTFT?**  
+> Never chain multiple 70B LLM judges serially on the critical path. Run fast deterministic regex/Presidio checks and lightweight ONNX/DeBERTa encoder classifiers **in parallel** ($\max(t_i) \approx 30\text{–}60\text{ ms}$), and use a 2-tier cascade that invokes a slower Guard LLM asynchronously or only on borderline confidence scores.
+
+> [!interview]
+> **How do you apply output guardrails to a streaming SSE LLM response without breaking streaming UX or leaking split PII?**  
+> Buffer a small pre-flush sliding window ($W = 12\text{–}24$ tokens) with an **overlap tail** (e.g., 8 tokens / 16 characters) before flushing each chunk to the client. Keeping the overlap tail ensures boundary-split patterns like `123-45-` + `6789` are caught before any unredacted bytes leave the server.
+
+> [!interview]
+> **Why did stacking 5 guardrails cause 7% of legitimate users to get blocked, and how do you fix it?**  
+> Independent blocking rails compound false positives: $\text{FPR}_{\text{total}} = 1 - \prod (1 - \alpha_i)$ (5 rails at 1.5% each block 7.3% of valid traffic). Fix it by replacing hard blocks on uncertain scores with a 2-tier cascade (fast encoder flags borderline $\rightarrow$ Guard LLM confirms), tuning thresholds against a benign hard-negative eval set, and alerting if benign FPR exceeds 1.0%.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question LLM Guardrails Quiz](/practice/quizzes/ai-llm-guardrails/).
+
+<details>
+<summary><strong>1. Why should input guardrails execute in parallel rather than serially?</strong></summary>
+
+Serial execution sums latencies ($\sum t_i$), whereas parallel execution bounds latency to the slowest rail ($\max(t_i) + t_{\text{overhead}}$), cutting 4 rails from ~98 ms down to ~43 ms.
+</details>
+
+<details>
+<summary><strong>2. What is "vaulted PII redaction," and where must it run?</strong></summary>
+
+Replacing PII (`123-45-6789`, `jane@corp.com`) with placeholders (`<SSN_1>`, `<EMAIL_1>`) at the edge gateway using an ephemeral request-scoped map *before* calling the LLM or emitting OpenTelemetry logs, re-hydrating only at trusted tool boundaries.
+</details>
+
+<details>
+<summary><strong>3. Why does a naive non-overlapping streaming output buffer fail to catch SSNs?</strong></summary>
+
+An SSN or credit card can be split across two consecutive token windows (`123-45-` in window 1, `6789` in window 2); keeping an 8-token / 16-char overlap tail catches boundary-split PII before flushing.
+</details>
+
+<details>
+<summary><strong>4. If 4 independent blocking rails have false-positive rates of 0.1%, 0.5%, 1.2%, and 0.8%, what is the combined FPR?</strong></summary>
+
+$1 - (0.999)(0.995)(0.988)(0.992) = \mathbf{2.58\%}$—blocking 25,800 legitimate requests per million.
+</details>
+
+<details>
+<summary><strong>5. When should a guardrail fail-closed vs fail-open on timeout?</strong></summary>
+
+**Fail-closed** for PII, HIPAA/GDPR compliance, and regulated actions; **fail-open** (with a circuit breaker and alert) for soft tone or non-critical topic filters.
+</details>
+
+<details>
+<summary><strong>6. What is the budget for input guardrails at $p_{95}$, and what model family fits it?</strong></summary>
+
+**30–60 ms** at $p_{95}$, achieved by running regex/Presidio and small ONNX/encoder classifiers (e.g., DeBERTa/Llama-Guard-1B) in parallel rather than full 70B LLMs.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                      LLM GUARDRAILS — MASTER CHEAT SHEET                                                |
-+---------------------------------------------------------------------------------------------------------+
-| 1. PARALLEL INPUT RAILS: Run PII, jailbreak, topic, length concurrently -> latency = max(t_i) (~40ms).  |
-+---------------------------------------------------------------------------------------------------------+
-| 2. STREAMING OUTPUT RAILS: Never scan only after [DONE]. Use a pre-flush sliding window with overlap    |
-|    (16 tokens + 16-char tail) so split PII/words are caught before SSE bytes leave the server.          |
-+---------------------------------------------------------------------------------------------------------+
-| 3. COMPOUND FALSE POSITIVES: FPR_total = 1 - prod(1 - alpha_i). 5 rails at 1.5% each = 7.3% blocked!    |
-|    Use a 2-tier cascade (fast encoder -> Guard LLM only on borderline) + benign hard-negative evals.    |
-+---------------------------------------------------------------------------------------------------------+
-| 4. PII VAULTING: Mask at ingress -> ephemeral request map -> re-hydrate at trusted tool boundary only.  |
-+---------------------------------------------------------------------------------------------------------+
-| 5. FAIL POLICY: Fail-closed for PII/compliance/regulated; fail-open (with circuit breaker) for tone.    |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] LLM Guardrails — Master Cheat Sheet
+> ### 1. Gateway Architecture & Latency Math
+> - **Parallel Input Rails:** $T_{\text{parallel}} = \max(t_i) + t_{\text{overhead}}$ (target 30–60 ms $p_{95}$).
+> - **Streaming Output Window:** $\text{TTFT} = T_{\text{input}} + t_{\text{LLM,1}} + \frac{W-1}{R} + t_{\text{out}}$ (buffer $W = 12\text{–}24$ tokens with 8-token overlap).
+> - **Compounding FPR:** $\text{FPR}_{\text{total}} = 1 - \prod (1 - \alpha_i)$ (alert if $>1.0\%$ on benign golden set).
+>
+> ### 2. PII Vaulting & Cascades
+> - **Vaulted PII:** Mask at edge gateway *before* LLM calls or OTel logging; store map ephemerally in request RAM; re-hydrate only at trusted tool boundaries.
+> - **2-Tier Cascade:** Fast encoder ($\le 35\text{ ms}$) handles clear pass/fail; borderline cases escalate to Guard LLM to crush false positives.
+>
+> ### 3. Production Checklist
+> - [ ] Run PII, jailbreak, topic, and length checks concurrently in one parallel fan-out
+> - [ ] Hold a pre-flush sliding window with overlap on SSE streams (never scan only after `[DONE]`)
+> - [ ] Fail-closed for PII/regulated rails; fail-open with circuit breaker for soft tone rails
+> - [ ] Run red-team (FNR $<2\%$) and benign hard-negative (FPR $<1\%$) evals on every deploy
 
 ---
 
@@ -711,7 +790,7 @@ Run PII redaction *at the edge gateway before* emitting OpenTelemetry spans, pro
 
 ## Free PDF Notes
 
-[SD-S-033.pdf](https://backendroadmap.com/notes/system-design/SD-S-033.pdf)
+[SD-S-033.pdf](/notes/system-design/SD-S-033.pdf)
 
 ---
 

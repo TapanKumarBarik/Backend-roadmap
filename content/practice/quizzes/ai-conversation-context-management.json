@@ -1,0 +1,213 @@
+{
+  "title": "Conversation Context Management: History, Truncation & Summary Memory",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/04-conversation-context-management/README.md",
+  "description": "Token-budgeted context assembly, sliding windows, async rolling summaries, atomic tool-call groups, and multi-tab CAS.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does appending all prior turns to every LLM request become prohibitively expensive in long conversations?",
+      "options": [
+        { "id": "a", "text": "Cumulative input token cost grows quadratically O(T^2) over T turns and eventually hits context limits" },
+        { "id": "b", "text": "LLM providers charge a quadratic penalty fee per HTTP header" },
+        { "id": "c", "text": "Redis deletes keys after 5 turns" },
+        { "id": "d", "text": "JSON arrays cannot hold more than 10 elements" }
+      ],
+      "answer": ["a"],
+      "explanation": "Re-sending 1 + 2 + ... + T turns sums to T(T+1)/2 = O(T^2) tokens across the session."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does hybrid memory (rolling summary + verbatim recent window) change per-session token cost?",
+      "options": [
+        { "id": "a", "text": "It bounds context size per turn to a constant budget, making session cost linear O(T)" },
+        { "id": "b", "text": "It makes token cost cubic O(T^3)" },
+        { "id": "c", "text": "It eliminates all input tokens" },
+        { "id": "d", "text": "It forces temperature = 1.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Capping history to a 300-600 token summary plus 4-10 recent turns keeps each turn's input bounded."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In a priority-based token-budgeted context assembler, which slices must be reserved first?",
+      "options": [
+        { "id": "a", "text": "System prompt, output token reserve, and the current user query" },
+        { "id": "b", "text": "Turn 1 from two weeks ago" },
+        { "id": "c", "text": "Optional decorative emojis" },
+        { "id": "d", "text": "Rolling summary before system instructions" }
+      ],
+      "answer": ["a"],
+      "explanation": "System instructions, output headroom, and the active user turn are non-negotiable; older history is trimmed to fit remaining space."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens if a naive sliding window slices between an assistant(tool_call) message and its tool(result) message?",
+      "options": [
+        { "id": "a", "text": "The LLM API rejects the request with HTTP 400 due to an orphaned tool call or tool result" },
+        { "id": "b", "text": "The model automatically re-runs the tool in the browser" },
+        { "id": "c", "text": "Prefix caching speeds up by 50%" },
+        { "id": "d", "text": "The response streams twice as fast" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tool-calling APIs require matching tool_call and tool_result pairs; always evict or keep them as atomic turn groups."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Rolling summary compaction should run synchronously before generating the assistant's reply so the summary is always up to date.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Running summarization synchronously adds seconds to TTFT; compact asynchronously in a background worker after streaming the reply."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you prevent 'telephone-game' distortion of exact order IDs, numbers, or constraints during repeated rolling summarization?",
+      "options": [
+        { "id": "a", "text": "Maintain a structured JSON scratchpad alongside the prose summary for exact identifiers and constraints" },
+        { "id": "b", "text": "Increase temperature to 1.2 during summarization" },
+        { "id": "c", "text": "Summarize every single turn from scratch without keeping IDs" },
+        { "id": "d", "text": "Drop all numbers from the conversation" }
+      ],
+      "answer": ["a"],
+      "explanation": "A structured JSON state/scratchpad preserves exact IDs and constraints verbatim across compaction cycles."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you preserve provider prefix KV caching when using a rolling summary?",
+      "options": [
+        { "id": "a", "text": "Keep the static system prompt and tool schemas at token 0, place the summary after them, and update it in batches" },
+        { "id": "b", "text": "Prepend the rolling summary at token 0 before the system prompt" },
+        { "id": "c", "text": "Rewrite the system prompt on every single turn" },
+        { "id": "d", "text": "Add a random UUID at the top of the prompt" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prefix caching hashes from token 0; keeping static instructions first preserves cache hits across turns."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you prevent race conditions when a user sends messages from two browser tabs in the same session?",
+      "options": [
+        { "id": "a", "text": "Use optimistic concurrency control with a monotonic turn_seq and Compare-And-Swap (CAS) or a per-session lock" },
+        { "id": "b", "text": "Overwrite the session blindly with the last HTTP request that finishes" },
+        { "id": "c", "text": "Store all chat history only in browser cookies" },
+        { "id": "d", "text": "Disable Redis persistence" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monotonic turn_seq CAS (returning 409 Conflict on mismatch) prevents silent lost updates or interleaved turns."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the recommended storage pairing for low-latency, durable multi-pod conversation state?",
+      "options": [
+        { "id": "a", "text": "Redis for hot active sessions (< 5 ms) backed by Postgres for durable long-term history" },
+        { "id": "b", "text": "A local Python dict inside each Kubernetes pod" },
+        { "id": "c", "text": "Storing full transcripts in DNS TXT records" },
+        { "id": "d", "text": "Keeping history only inside the LLM provider's stateless API" }
+      ],
+      "answer": ["a"],
+      "explanation": "Redis serves active turns in single-digit milliseconds while Postgres provides durable audit and cold-session reload."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should cross-session long-term user memory be isolated in a multi-tenant SaaS?",
+      "options": [
+        { "id": "a", "text": "Strictly partition and pre-filter the memory store by (tenant_id, user_id) with GDPR deletion support" },
+        { "id": "b", "text": "Store all users' memories in one unfiltered global vector table" },
+        { "id": "c", "text": "Embed memories into the shared system prompt for all tenants" },
+        { "id": "d", "text": "Never allow users to delete stored memories" }
+      ],
+      "answer": ["a"],
+      "explanation": "Strict (tenant_id, user_id) partitioning prevents cross-tenant leakage and supports user privacy/deletion."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A user pastes a 50,000-line log file in a single turn that exceeds the history budget. What is a safe handling strategy?",
+      "options": [
+        { "id": "a", "text": "Reject pre-flight with a clear limit message, index it into ephemeral session RAG, or apply head+tail truncation with a notice" },
+        { "id": "b", "text": "Silently drop the user's message and reply to the previous turn" },
+        { "id": "c", "text": "Send all 50,000 lines anyway and let the API crash with ContextLengthExceededError" },
+        { "id": "d", "text": "Delete the user's entire prior session" }
+      ],
+      "answer": ["a"],
+      "explanation": "Explicit pre-flight bounds, ephemeral session RAG, or transparent head+tail truncation avoid silent failures and crashes."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you evaluate whether your rolling summary memory retains critical facts over long conversations?",
+      "options": [
+        { "id": "a", "text": "Run 30-50 turn needle-in-a-haystack evals testing recall of constraints stated in early turns" },
+        { "id": "b", "text": "Check that HTTP 200 is returned on turn 1" },
+        { "id": "c", "text": "Measure only Redis CPU usage" },
+        { "id": "d", "text": "Count the number of emojis in the summary" }
+      ],
+      "answer": ["a"],
+      "explanation": "Long-horizon simulated conversations verify that early constraints survive multiple compaction cycles."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "LLM APIs retain conversation state in server-side RAM between stateless /v1/chat/completions calls.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Standard chat-completions endpoints are stateless; the backend must assemble and resend curated history on every turn."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why shouldn't you store chat history in a single Kubernetes pod's local memory?",
+      "options": [
+        { "id": "a", "text": "Load balancers route subsequent turns to different pods, causing missing history and split-brain state" },
+        { "id": "b", "text": "Python dicts cannot store strings" },
+        { "id": "c", "text": "Local RAM is slower than Postgres" },
+        { "id": "d", "text": "Kubernetes forbids local variables" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stateless horizontal scaling requires externalizing session state to shared Redis/Postgres."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a typical target token size for a rolling conversation summary?",
+      "options": [
+        { "id": "a", "text": "300-600 tokens" },
+        { "id": "b", "text": "50,000 tokens" },
+        { "id": "c", "text": "5 tokens" },
+        { "id": "d", "text": "128,000 tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "300-600 tokens is compact enough to preserve budget for RAG and recent verbatim turns while retaining high-level context."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should token counting use the target model's tokenizer (or a safety margin) rather than `len(text.split())`?",
+      "options": [
+        { "id": "a", "text": "Code, JSON, and non-English text tokenize into far more tokens per word than plain English prose" },
+        { "id": "b", "text": "Word count is always 10x larger than token count" },
+        { "id": "c", "text": "Spaces are counted as 100 tokens each" },
+        { "id": "d", "text": "Tokenizers ignore punctuation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Accurate token counting prevents off-by-2x budget overruns on JSON payloads, URLs, or code blocks."
+    }
+  ]
+}

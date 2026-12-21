@@ -1,15 +1,30 @@
 # Agentic Workflows: ReAct Loops, Planning, Limits & Workflow vs Agent
 
-> **Prerequisites:** [Lesson 27: LLM Latency Optimization](../27-llm-latency-optimization/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and AI engineers designing reliable LLM-powered systems, and candidates asked "when should you build a deterministic workflow vs an autonomous ReAct agent?"  
-> **Free PDF Notes:** [Download SD-S-028.pdf](https://backendroadmap.com/notes/system-design/SD-S-028.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 28 of 39** · Prerequisites: [Lesson 27: LLM Latency Optimization](../27-llm-latency-optimization/README.md) · Estimated Reading Time: 24–28 minutes
 
-> [!NOTE]
-> **In one line:** A **workflow** orchestrates LLMs and tools along code-defined paths (predictable, cheap, high reliability), while an **agent** lets the LLM dynamically choose its own next step in a **ReAct loop** (`Thought -> Action -> Observation`). Because per-step errors compound exponentially ($p^N$), production systems default to deterministic workflows and reserve autonomous loops for open-ended tasks—always wrapped in hard step, token, and wall-clock budgets.
+> [!sixty]
+> 1. **Default to deterministic workflows, not open-ended agents.** Code-defined DAGs and state machines are cheaper, faster, and auditable; reserve autonomous ReAct loops for tasks whose path cannot be known in advance.
+> 2. **Per-step errors compound exponentially.** With 94% step accuracy across 12 autonomous steps, end-to-end reliability drops to $0.94^{12} = 47.6\%$ unless deterministic verifiers catch mistakes.
+> 3. **ReAct token cost grows quadratically $O(N^2)$.** Because every iteration re-sends the entire growing conversation history, 4× more steps can cost 10×+ more input tokens.
+> 4. **Wrap every loop in hard budgets.** Enforce `max_steps` (4–8 interactive), `max_tokens`/`max_usd`, wall-clock timeouts, and duplicate `(tool, args)` call detectors.
+> 5. **Scope tools and bound observations.** Keep active tool schemas to 5–8 per state, truncate tool outputs to $\le 1{,}500$ tokens, and parallelize independent tool calls.
 
 > [!TIP]
-> **The Golden Rule:** Use the simplest control flow that solves the problem: **single LLM call -> deterministic workflow (DAG) -> bounded ReAct agent**. Never give an LLM control over routing or loop termination when an `if/else` or state machine in code can decide faster, cheaper, and deterministically.
+> **Free PDF Notes:** [Download SD-S-028.pdf](/notes/system-design/SD-S-028.pdf) · **The Golden Rule:** Use the simplest control flow that solves the problem: **single LLM call -> deterministic workflow (DAG) -> bounded ReAct agent**.
+
+## Roadmap
+
+Agentic systems fail in production not because models are unintelligent, but because unbounded loops turn rare per-step errors into compounding reliability collapses and runaway token bills.
+
+After this lecture you will be able to:
+- Decide when to build a deterministic workflow (DAG/state machine), Plan-and-Execute pipeline, or bounded ReAct agent.
+- Calculate compounding step reliability ($p^N$) and quadratic ReAct input token cost ($O(N^2)$).
+- Implement mandatory loop guardrails: step caps, dollar/token budgets, duplicate-call breakers, and explicit error statuses.
+- Reduce latency and prompt bloat via dynamic tool retrieval, observation truncation, and deterministic verifiers.
+
+> [!key]
+> Production AI systems default to deterministic workflows for predictable paths and wrap autonomous ReAct loops in hard step, token, cost, and duplicate-call budgets to tame compounding $p^N$ errors and $O(N^2)$ context growth.
 
 ---
 
@@ -78,6 +93,12 @@ flowchart TD
 ---
 
 ## 3. Mathematical Model: Compounding Reliability & Quadratic Token Cost
+
+> [!model]
+> Think of a **workflow** as a railway track with switches controlled by code, and a **ReAct agent** as an off-road vehicle with a fuel gauge (`max_usd`) and odometer limit (`max_steps`)—you only go off-road when no track exists to the destination.
+
+> [!pitfall]
+> **Dumping 40+ tool schemas into every ReAct turn.** Each tool schema adds 100–250 tokens *per iteration* ($40 \times 200 = 8{,}000$ tokens re-billed on every loop) and degrades tool-selection accuracy; retrieve or scope only the 5–8 tools valid for the current state.
 
 **1. Compounding Step Reliability.** If each step in a trajectory has independent success probability $p$ (tool selection + argument schema + reasoning), the probability of an $N$-step run succeeding end-to-end without self-correction is:
 
@@ -637,24 +658,83 @@ Never dump all 40 schemas into the prompt. Use **dynamic tool retrieval / state-
 
 ---
 
+---
+
+## Interview questions
+
+> [!interview]
+> **When should you build a deterministic workflow instead of an autonomous ReAct agent?**  
+> Default to a deterministic workflow (DAG or state machine) whenever the steps can be known in advance—such as customer refund eligibility, document extraction, or support routing. Workflows avoid $p^N$ reliability decay and $O(N^2)$ token growth. Reserve autonomous ReAct loops for open-ended tasks like multi-file code debugging or exploratory research where the next action depends dynamically on prior observations.
+
+> [!interview]
+> **Why does a 12-step ReAct loop cost dramatically more than 4× a 3-step loop?**  
+> Because each iteration re-sends the entire accumulated conversation history ($C_0 + k \cdot d$), total input tokens grow quadratically: $N \cdot C_0 + \frac{N(N-1)}{2} \cdot d$. With $C_0=2{,}000$ and $d=1{,}200$, 3 steps consume 9,600 input tokens whereas 12 steps consume 103,200 tokens (10.75× more).
+
+> [!interview]
+> **How do you stop an agent from spinning in an infinite loop when an external API returns empty results or transient `503`s?**  
+> Combine four deterministic guardrails: (1) a duplicate-call detector that trips after 2 identical `(tool, args)` calls, (2) explicit typed tool statuses (`NOT_FOUND`, `TRANSIENT_ERROR`) instead of ambiguous empty arrays `[]`, (3) hard `max_steps` and `max_usd` budgets, and (4) a deterministic fallback/escalation path to a human or safe default.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Agentic Workflows Quiz](/practice/quizzes/ai-agentic-workflows/).
+
+<details>
+<summary><strong>1. If an autonomous agent has 94% per-step accuracy over 12 steps without verification, what is its end-to-end success probability?</strong></summary>
+
+$0.94^{12} \approx 47.6\%$—worse than a coin flip, illustrating why deterministic verifiers and shorter workflows are critical.
+</details>
+
+<details>
+<summary><strong>2. Why is ReAct input token usage quadratic $O(N^2)$ in the number of steps $N$?</strong></summary>
+
+Each step appends $d$ tokens of Thought, Action, and Observation, and every subsequent LLM call re-reads the entire growing prefix: $\sum_{k=0}^{N-1} (C_0 + k \cdot d)$.
+</details>
+
+<details>
+<summary><strong>3. What is the Plan-and-Execute pattern and why does it cut costs?</strong></summary>
+
+A planner LLM emits a multi-step DAG once upfront, and cheaper/faster worker calls execute each step in code or parallel—avoiding expensive frontier-model reasoning on every single step.
+</details>
+
+<details>
+<summary><strong>4. What happens when a tool returns an empty list `[]` instead of an explicit `NOT_FOUND` status?</strong></summary>
+
+The LLM often interprets `[]` as "try a slightly different search query" and spins until `max_steps` is hit; returning explicit semantic statuses (`NOT_FOUND`, `RATE_LIMITED`) lets the agent exit cleanly.
+</details>
+
+<details>
+<summary><strong>5. How many active tools should be exposed per LLM turn, and how large should tool observations be?</strong></summary>
+
+Scope to **5–8 tools** per state (via state-machine scoping or dynamic tool retrieval) and truncate/summarize tool observations to **$\le 1{,}500$ tokens** before appending to history.
+</details>
+
+<details>
+<summary><strong>6. Why do deterministic verifiers (JSON schema checks, `pytest`, policy rules) beat LLM self-critique?</strong></summary>
+
+LLMs can hallucinate that their own buggy output is correct; deterministic verifiers provide ground-truth pass/fail signals at near-zero latency and cost.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    AGENTIC WORKFLOWS — MASTER CHEAT SHEET                                               |
-+---------------------------------------------------------------------------------------------------------+
-| 1. SPECTRUM: Single Call -> Deterministic Workflow (DAG/State Machine) -> Plan-and-Execute -> ReAct.    |
-|    Default to Workflows; use Agents only when the path cannot be known in advance.                      |
-+---------------------------------------------------------------------------------------------------------+
-| 2. MATH: Reliability = p^N (94% ^ 12 = 47.6%). ReAct input tokens = N*C0 + N(N-1)/2 * d (Quadratic!).   |
-+---------------------------------------------------------------------------------------------------------+
-| 3. MANDATORY GUARDRAILS: max_steps (4-8 interactive) · max_tokens/USD · wall_timeout · dup-call guard.  |
-+---------------------------------------------------------------------------------------------------------+
-| 4. PERFORMANCE: Parallelize independent tool calls · Truncate observations <=1500 tok · Prefix cache.   |
-+---------------------------------------------------------------------------------------------------------+
-| 5. RELIABILITY: Deterministic verifiers (schemas, tests, policy rules) beat LLM self-critique.          |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Agentic Workflows — Master Cheat Sheet
+> ### 1. Control-Flow Spectrum
+> - **Default Ladder:** Single LLM Call $\rightarrow$ Deterministic Workflow (DAG/State Machine) $\rightarrow$ Plan-and-Execute $\rightarrow$ Bounded ReAct Agent.
+> - **Rule:** Use workflows whenever paths are predictable; use agents only when next steps depend on unknown runtime observations.
+>
+> ### 2. Compounding Math
+> - **Reliability:** $P(\text{success}) = p^N$ ($0.94^{12} = 47.6\%$).
+> - **Quadratic Tokens:** $T_{\text{in}}(N) = N \cdot C_0 + \frac{N(N-1)}{2} \cdot d$.
+>
+> ### 3. Mandatory Guardrails & Performance
+> - [ ] Cap `max_steps` (4–8 interactive, 15–30 async), `max_usd`, and wall-clock timeout
+> - [ ] Add a duplicate `(tool, args)` call breaker (threshold: 2 identical calls)
+> - [ ] Scope active tools to 5–8 per state and truncate observations to $\le 1{,}500$ tokens
+> - [ ] Parallelize independent tool calls and place static prompts first for prefix caching
+> - [ ] Validate outputs with deterministic verifiers (schemas, tests, rules) before LLM reflection
 
 ---
 
@@ -669,7 +749,7 @@ Never dump all 40 schemas into the prompt. Use **dynamic tool retrieval / state-
 
 ## Free PDF Notes
 
-[SD-S-028.pdf](https://backendroadmap.com/notes/system-design/SD-S-028.pdf)
+[SD-S-028.pdf](/notes/system-design/SD-S-028.pdf)
 
 ---
 

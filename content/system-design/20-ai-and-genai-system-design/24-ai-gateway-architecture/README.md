@@ -1,12 +1,31 @@
 # AI Gateway Architecture: Quotas, Routing, PII & Cost Attribution
 
-> **Prerequisites:** [Lesson 23: Model-Provider Abstraction](../23-model-provider-abstraction/README.md) · [Track: AI and GenAI System Design](../README.md).  
-> **Estimated Reading Time:** 25–28 minutes  
-> **Target Audience:** Staff/Principal engineers designing centralized GenAI control planes, and candidates asked "design an enterprise AI Gateway for 50 internal teams and 1,000 B2B tenants."  
-> **Free PDF Notes:** [Download SD-S-024.pdf](https://backendroadmap.com/notes/system-design/SD-S-024.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 24 of 39** · Prerequisites: [Lesson 23: Model-Provider Abstraction](../23-model-provider-abstraction/README.md) · [Track: AI & GenAI System Design](../README.md)
 
-> [!NOTE]
-> **In one line:** An AI Gateway is a specialized reverse proxy sitting between all applications and LLM providers that enforces **token-based rate limits & budgets**, **PII/prompt-injection guardrails**, **semantic caching**, **model routing/failover**, and **per-tenant cost attribution**. You gain **governance, security, and unit-economics visibility**; you pay with **a central hop** that must be ultra-low-latency, streaming-native, and highly available.
+> [!sixty]
+> 1. **An AI Gateway is an LLM-native L7 control and data plane.** Unlike NGINX/Kong, it parses SSE token chunks, enforces **TPM and daily dollar quotas**, redacts PII, caches prompts, and routes across vendors.
+> 2. **Issue Virtual Keys to apps and isolate vendor keys in Vault.** Scoped virtual keys (`vk_team_...`) enable instant key rotation, model allowlists, and per-tenant chargeback without exposing `sk-...` secrets.
+> 3. **Use Estimate-Reserve-Reconcile in Redis Lua.** Atomically deduct `T_in + min(T_max, T_default)` pre-flight and refund unused tokens at EOF so concurrent streams cannot blow TPM caps.
+> 4. **Never buffer full responses on the hot path.** Stream SSE chunks immediately (adding $<15\text{ ms}$ gateway overhead), hold only a tiny `<...>` lookahead buffer for PII re-hydration, and emit billing logs asynchronously to Kafka/ClickHouse.
+> 5. **Fail open with degraded per-pod limits if Redis blips.** Falling back to local in-memory token buckets keeps legitimate AI traffic alive while blocking runaway loops.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-S-024.pdf](/notes/system-design/SD-S-024.pdf)
+
+## Roadmap
+
+When multiple teams and B2B tenants share upstream LLM API keys directly, noisy neighbors cause org-wide `429` outages, PII leaks leave the VPC, and nobody can attribute a $40,000 weekend spike.
+
+After this lecture you will be able to:
+- Separate an AI Gateway's **ultra-low-latency streaming data plane** from its **async control plane** (keys, policies, chargeback).
+- Implement **Estimate-Reserve-Reconcile** TPM/dollar quotas in a single Redis Lua round-trip (~1.5 ms).
+- Design outbound **PII redaction** and streaming **lookahead re-hydration** (`<EMAIL_1>`) without breaking SSE.
+- Attribute exact token costs (`(T_in - T_cached)P_in + T_cached P_cache + T_out P_out`) to ClickHouse and reconcile aborted streams.
+- Keep gateway availability $\ge 99.99\%$ using pod-local policy caches and Redis-down degraded local token buckets.
+
+> [!key]
+> An **AI Gateway** centralizes LLM egress behind **virtual keys**, **Redis Lua estimate-reserve-reconcile TPM/dollar quotas**, **in-stream PII redaction/re-hydration**, **model routing/caching**, and **async Kafka/ClickHouse cost attribution**—adding $<15\text{ ms}$ to TTFT while preventing noisy-neighbor outages and data leaks.
 
 > [!TIP]
 > **The Golden Rule:** Traditional API gateways rate-limit by **requests per second (RPS)**; an AI Gateway must rate-limit by **tokens per minute (TPM)** and **dollars per day**, using an **estimate-reserve-reconcile** flow so streaming responses cannot bypass quotas.
@@ -72,8 +91,11 @@ flowchart TD
 | **Key management** | Pass-through or mTLS | **Virtual keys** -> rotated upstream provider keys |
 | **Failover** | Same-service replicas | **Cross-vendor** (OpenAI -> Bedrock -> Anthropic) |
 
-> [!WARNING]
+> [!pitfall]
 > **Never Buffer Full Responses for Logging or Billing:** Writing synchronous DB/Kafka inserts or buffering the entire LLM response before forwarding chunks to the client destroys Time-to-First-Token (TTFT). Stream SSE chunks immediately, count tokens on the fly, and emit billing/audit logs **asynchronously** after stream completion.
+
+> [!model]
+> **Zero-Blocking Tollbooth Model:** Think of the AI Gateway as an electronic highway tollbooth: it checks your virtual pass (pod-RAM config) and reserves toll credit (1 Redis Lua RTT, ~1.5 ms) at entry, masks license plates (PII redaction), lets cars stream through at full speed, and mails the exact receipt (Kafka $\rightarrow$ ClickHouse) asynchronously after exit.
 
 ---
 
@@ -640,25 +662,81 @@ Store `(model_snapshot, input_tokens, cached_tokens, output_tokens, pricing_vers
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you handle PII redaction and re-hydration when an LLM streams `<EMAIL_1>` split across two SSE chunks (`<EMA` then `IL_1>`)?**  
+> Keep the PII map strictly in request-scoped RAM and use a tiny **per-stream lookahead buffer** (e.g., max 16 bytes) on the inbound SSE stream. Whenever a chunk contains an unclosed `<` near the end, hold back from `<` until `>` arrives (then substitute the original value) or the buffer exceeds max placeholder length (flush raw). Normal text pays 0 ms overhead.
+
+> [!interview]
+> **Your AI Gateway's Redis cluster goes down for 90 seconds. Should the gateway fail open or closed?**  
+> Fail **open with degraded local limits**: each gateway pod falls back to an in-memory token bucket (e.g., `global_limit / num_pods`) so legitimate traffic keeps flowing without violating your 99.99% SLA, while still blocking runaway loops and paging on-call immediately.
+
+> [!interview]
+> **How do you keep AI Gateway overhead under 15 ms at 10,000 RPS and reconcile bills when clients abort streams early?**  
+> Keep the hot path zero-blocking: cache virtual-key configs and routing rules in pod RAM (refreshed via pub/sub), combine RPM+TPM+dollar checks into one Redis Lua script (1 RTT, ~1.5 ms), run regex PII checks before heavier NER, and count streamed output chunks locally so aborted streams without a final `usage` frame are still reconciled accurately.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question AI Gateway Architecture Quiz](/practice/quizzes/ai-ai-gateway-architecture/).
+
+<details>
+<summary><strong>1. Why isn't a standard API Gateway (like NGINX or AWS API Gateway) sufficient for LLM traffic?</strong></summary>
+
+Standard gateways rate-limit by RPS and bytes rather than TPM and daily dollars; they cannot parse SSE token chunks, redact/re-hydrate PII, run semantic caching, or translate OpenAI/Anthropic/Bedrock schemas.
+</details>
+
+<details>
+<summary><strong>2. What is a Virtual Key and what problem does it solve?</strong></summary>
+
+An internal gateway credential mapped to a team/tenant's budget, TPM cap, and allowed model list—keeping raw upstream vendor keys (`sk-...`) isolated in Vault/Gateway for instant rotation and chargeback.
+</details>
+
+<details>
+<summary><strong>3. How does Estimate-Reserve-Reconcile prevent 50 concurrent 100K-token streams from blowing a 1M TPM cap?</strong></summary>
+
+Before forwarding each request, a Redis Lua script atomically deducts `T_in + min(max_tokens, default_out)` from the quota bucket; at stream EOF, it credits back the unused token delta.
+</details>
+
+<details>
+<summary><strong>4. Why must cost attribution and audit logging be asynchronous?</strong></summary>
+
+Synchronous writes to Postgres or ClickHouse on the hot path add tail latency and couple AI availability to the analytics DB; emit usage events to Kafka asynchronously after stream EOF.
+</details>
+
+<details>
+<summary><strong>5. How do you reconcile gateway chargeback ledgers with the actual monthly vendor invoice?</strong></summary>
+
+Store `(model_snapshot, input_tokens, cached_tokens, output_tokens, pricing_version)` in ClickHouse and run a daily reconciliation job against each provider's Usage API.
+</details>
+
+<details>
+<summary><strong>6. How does hierarchical per-tenant rate limiting stop a noisy neighbor on a shared org OpenAI key?</strong></summary>
+
+Enforce per-tenant TPM caps (e.g., 5% of org quota) plus priority lanes (`interactive` vs. `batch`) so one tenant's runaway script gets `429` while all other tenants remain unaffected.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    AI GATEWAY ARCHITECTURE — MASTER CHEAT SHEET                                         |
-+---------------------------------------------------------------------------------------------------------+
-| 1. HOT PATH: Virtual Key -> Redis TPM Reserve -> PII Redact -> Cache -> Route/Adapt -> Stream -> Reconcile|
-+---------------------------------------------------------------------------------------------------------+
-| 2. QUOTAS: Rate-limit by TPM + Daily Dollars (not just RPS) using Estimate-Reserve-Reconcile in Lua.    |
-+---------------------------------------------------------------------------------------------------------+
-| 3. STREAMING: Never buffer full responses! Stream SSE immediately; buffer only <...> for PII re-hydrate.|
-+---------------------------------------------------------------------------------------------------------+
-| 4. SECURITY: Virtual keys in apps; upstream keys in Vault/Gateway. Never log unredacted PII maps.       |
-+---------------------------------------------------------------------------------------------------------+
-| 5. BILLING: Emit usage events asynchronously to Kafka/ClickHouse; estimate tokens on client aborts.     |
-+---------------------------------------------------------------------------------------------------------+
-| 6. RESILIENCE: Cache policies in pod RAM; fall back to local per-pod token buckets if Redis blips.      |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] AI Gateway Architecture — Master Cheat Sheet
+> ### 1. Hot-Path Data Plane (<15 ms Overhead)
+> - **Pipeline:** Virtual Key (pod RAM) $\rightarrow$ Redis Lua TPM/Dollar Reserve (~1.5 ms) $\rightarrow$ PII Redact $\rightarrow$ L1/L2 Cache $\rightarrow$ Router/Adapter $\rightarrow$ SSE Stream $\rightarrow$ Async Reconcile.
+> - **TTFT Budget:** $\text{TTFT}_{\text{total}} = t_{\text{auth}} + t_{\text{quota}} + t_{\text{PII}} + t_{\text{route}} + \text{TTFT}_{\text{upstream}}$.
+>
+> ### 2. Quotas, PII & Billing Math
+> - **Reserve-Reconcile:** Deduct $T_{\text{in}} + \min(T_{\max}, T_{\text{default}})$; refund $\Delta T = T_{\text{reserve}} - (T_{\text{in}} + T_{\text{out}})$ at EOF.
+> - **PII Streaming:** Keep entity map in request-scoped RAM; use a $\le 16$-byte `<...>` lookahead buffer for re-hydration.
+> - **Chargeback:** Emit `(model_snapshot, in, cached, out, pricing_ver)` to Kafka $\rightarrow$ ClickHouse asynchronously.
+>
+> ### 3. Resilience & Security Checklist
+> - [ ] Never expose upstream vendor keys (`sk-...`) to application microservices; issue Virtual Keys
+> - [ ] Never buffer full LLM responses on the hot path for logging or billing
+> - [ ] Fall back to local per-pod token buckets (fail-open degraded) if Redis blips
+> - [ ] Count streamed output chunks locally to bill client-aborted SSE streams accurately
 
 ---
 
@@ -673,7 +751,7 @@ Store `(model_snapshot, input_tokens, cached_tokens, output_tokens, pricing_vers
 
 ## Free PDF Notes
 
-[SD-S-024.pdf](https://backendroadmap.com/notes/system-design/SD-S-024.pdf)
+[SD-S-024.pdf](/notes/system-design/SD-S-024.pdf)
 
 ---
 

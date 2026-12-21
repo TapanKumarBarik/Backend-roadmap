@@ -1,15 +1,34 @@
 # LLM Fundamentals for System Design: Tokens, Context, Temperature, Latency
 
-> **Prerequisites:** [Lesson 01: LLM Application Architecture: From Demo Chatbot to Production](../01-llm-application-architecture/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers sizing capacity, latency SLOs, and token budgets for GenAI services, and candidates asked "what drives LLM latency and cost?"  
-> **Free PDF Notes:** [Download SD-S-002.pdf](https://backendroadmap.com/notes/system-design/SD-S-002.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 2 of 39** · Prerequisites: [Lesson 01: LLM Application Architecture: From Demo Chatbot to Production](../01-llm-application-architecture/README.md)
 
-> [!NOTE]
-> **In one line:** LLMs process **tokens** (sub-word units) in two distinct phases—parallel **prefill** (compute-bound, sets **TTFT**) and sequential **decode** (memory-bandwidth-bound, sets **TPOT**)—inside a finite **context window** whose attention and KV-cache costs scale rapidly with length.
+> [!sixty]
+> 1. **LLM inference runs in two distinct phases.** Parallel **prefill** is compute-bound (FLOPs) and determines Time to First Token (TTFT); sequential **decode** is memory-bandwidth-bound and determines Time Per Output Token (TPOT).
+> 2. **Output tokens cost 3x–5x more in both dollars and latency.** Because decode generates one token per step while reading model weights and the KV cache from HBM, capping `max_tokens` is your sharpest latency lever.
+> 3. **KV cache memory bottlenecks self-hosted throughput before GPU FLOPs.** Long-context requests consume gigabytes of GPU HBM, capping concurrent batch size unless managed with PagedAttention.
+> 4. **Prefix caching slashes TTFT and input cost by 50–90%.** Put static system prompts, schemas, and tool definitions first, and place dynamic user queries or timestamps at the very end.
+> 5. **Large context windows do not replace retrieval.** Stuffing 500k tokens spikes TTFT, explodes cost, and triggers "lost in the middle" recall degradation.
 
 > [!TIP]
-> **The Golden Rule:** Optimize **input tokens** for TTFT and cost, optimize **output tokens** for total latency and 3x–5x higher per-token pricing, and keep `temperature = 0` for deterministic backend workflows.
+> **Free PDF Notes:** [Download SD-S-002.pdf](/notes/system-design/SD-S-002.pdf)
+
+## Roadmap
+
+Capacity planning and latency budgeting for GenAI require understanding the hardware physics of transformer prefill, decode, and KV-cache memory.
+
+After this lecture you will be able to:
+- Estimate token counts, context window budgets, and input/output cost asymmetry for any workload.
+- Separate prefill (compute-bound, TTFT) from decode (memory-bandwidth-bound, TPOT) when diagnosing latency spikes.
+- Calculate KV-cache HBM footprint and explain why concurrent batch size is memory-bound on self-hosted GPUs.
+- Structure prompts for high prefix-cache hit rates by ordering static prefixes before dynamic suffixes.
+- Configure `temperature`, `max_tokens`, and `finish_reason` checks for deterministic backend workflows.
+
+> [!key]
+> LLMs process **tokens** (sub-word units) in two distinct phases—parallel **prefill** (compute-bound, sets **TTFT**) and sequential **decode** (memory-bandwidth-bound, sets **TPOT**)—inside a finite **context window** whose attention and KV-cache costs scale rapidly with length.
+
+> [!model]
+> **Mental Model — Two-Stage Factory:** Think of prefill as loading an entire blueprint onto the factory floor in parallel (fast per token, scales with prompt size), and decode as stamping out one car per cycle while re-reading the entire blueprint from memory every single time (slow per token, dominates total time).
 
 ---
 
@@ -482,28 +501,90 @@ GPU parallel matrix multiplications use non-associative floating-point addition 
 A tiny, fast draft model proposes $k$ candidate tokens sequentially, and the large target model verifies all $k$ tokens in a **single parallel prefill-like forward pass**. Accepted tokens are emitted in one step, converting memory-bandwidth-bound decode into compute-bound verification while preserving the exact target distribution.
 </details>
 
+> [!pitfall]
+> **Common Pitfall — Prefix-Cache-Busting Timestamps:** Placing `Current time: {iso_timestamp}` or `request_id` at line 1 of your system prompt invalidates the KV prefix cache on every single request, dropping cache hits from 80%+ to 0% and multiplying TTFT.
+
+---
+
+## Interview questions
+
+> [!interview]
+> **An LLM endpoint's TTFT is 4 seconds, while TPOT is fine (25 ms/token). Which phase is the bottleneck and how do you fix it?**  
+> The **prefill** phase is bottlenecked by oversized input prompts. Trim retrieved RAG chunks, compress conversation history, move dynamic variables to the end to unlock prefix caching, or route to a smaller/faster model for prefill.
+
+> [!interview]
+> **Why do LLM providers enforce rate limits in both RPM and TPM, and why are output tokens priced 3x–5x higher?**  
+> Requests vary wildly in size (100 tokens vs 100k tokens), so RPM alone cannot protect GPU compute and HBM. Output tokens are generated sequentially in the memory-bandwidth-bound decode loop, holding KV cache in HBM for the entire duration and yielding much lower throughput per GPU-second than parallel prefill.
+
+> [!interview]
+> **If a model supports a 1M-token context window, why not send the entire codebase on every request instead of using RAG?**  
+> Sending 500k tokens per call inflates cost 100x+, adds multi-second TTFT during prefill, and degrades answer quality due to the "lost in the middle" attention effect.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question LLM Fundamentals Quiz](/practice/quizzes/ai-llm-fundamentals-for-system-design/).
+
+<details>
+<summary><strong>1. Roughly how many English characters and words does 1 BPE token represent?</strong></summary>
+
+Roughly **4 characters** or **0.75 English words** (and ~3 characters for dense JSON or code).
+</details>
+
+<details>
+<summary><strong>2. Which inference phase sets TTFT, and is it compute-bound or memory-bandwidth-bound?</strong></summary>
+
+The **prefill** phase sets TTFT and is **compute-bound** (parallel matrix multiplication across all input tokens).
+</details>
+
+<details>
+<summary><strong>3. Why did prefix caching drop to a 0% hit rate after adding a `request_id` at the start of the system prompt?</strong></summary>
+
+Prefix caching requires an exact token-by-token match from token 0. Any dynamic value at the start invalidates the entire remaining prefix.
+</details>
+
+<details>
+<summary><strong>4. If `finish_reason` returns `"length"` on a JSON extraction call, what happened?</strong></summary>
+
+Generation hit the `max_tokens` cap before the model could emit the closing braces, leaving truncated, invalid JSON.
+</details>
+
+<details>
+<summary><strong>5. Why can `temperature = 0` still produce slightly different outputs across identical requests?</strong></summary>
+
+Parallel GPU floating-point addition is non-associative across varying batch sizes (and MoE routing can vary), which can flip near-tied top logits.
+</details>
+
+<details>
+<summary><strong>6. How does speculative decoding accelerate the decode phase without sacrificing quality?</strong></summary>
+
+A small draft model proposes $k$ tokens that the large target model verifies in **one parallel forward pass**, turning sequential memory-bound steps into compute-bound verification while preserving the target distribution.
+</details>
+
 ---
 
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    LLM FUNDAMENTALS FOR SYSTEM DESIGN — MASTER CHEAT SHEET                              |
-+---------------------------------------------------------------------------------------------------------+
-| 1. TOKENS: ~4 chars (English), ~3 chars (code/JSON). Output tokens cost 3x-5x more than input tokens.   |
-+---------------------------------------------------------------------------------------------------------+
-| 2. TWO PHASES: Prefill (parallel, compute-bound -> TTFT) vs Decode (sequential, memory-BW -> TPOT).     |
-|    T_total = T_0 + N_in / R_prefill + N_out / R_decode.                                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 3. KV CACHE: M_kv = 2 * L * n_kv * d_h * S * p bytes. Caps concurrent batch size in self-hosted GPUs.   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. PREFIX CACHING: Put static system prompt + tools FIRST; dynamic user/time LAST (50-90% savings).     |
-+---------------------------------------------------------------------------------------------------------+
-| 5. SAMPLING & BOUNDS: T=0 for backend logic. Always set max_tokens and check finish_reason == "stop".   |
-+---------------------------------------------------------------------------------------------------------+
-| 6. QUOTAS: Size in TPM (RPM * avg_tokens * 2.5x burst), not just RPS.                                   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] LLM Fundamentals for System Design — Master Cheat Sheet
+> ### 1. Tokenization & Pricing
+> - **English:** ~4 chars / ~0.75 words per token; **Code/JSON:** ~3 chars per token.
+> - **Asymmetry:** Output tokens cost **3x–5x more** than input tokens and dominate total wall-clock time.
+>
+> ### 2. Inference Phases & Latency
+> - **Prefill (TTFT):** Parallel over all input tokens; **compute-bound** (FLOPs).
+> - **Decode (TPOT):** Sequential 1-token-at-a-time loop; **memory-bandwidth-bound** (reads weights + KV cache each step).
+> - **Total Time:** $T_{\text{total}} = T_0 + \frac{N_{\text{in}}}{R_{\text{prefill}}} + \frac{N_{\text{out}}}{R_{\text{decode}}}$.
+>
+> ### 3. KV Cache & Prefix Caching
+> - **KV Footprint:** $M_{\text{kv}} = 2 \cdot L \cdot n_{\text{kv}} \cdot d_h \cdot S \cdot p$ bytes; caps concurrent batch size in GPU HBM.
+> - **Prefix Caching:** Place static system prompt and tool schemas **first**; place dynamic user/time **last** (50–90% TTFT & input savings).
+>
+> ### 4. Production Configuration Checklist
+> - [ ] Set `temperature = 0` for deterministic extraction, JSON, and SQL generation
+> - [ ] Always set `max_tokens` and check `finish_reason == "stop"` before parsing
+> - [ ] Size quotas in **TPM** ($\text{RPM} \times \text{avg\_tokens} \times \text{burst}$), not just RPS
+> - [ ] Keep prompts lean—avoid dumping 100k+ tokens when RAG can retrieve 2k relevant tokens
 
 ---
 
@@ -518,7 +599,7 @@ A tiny, fast draft model proposes $k$ candidate tokens sequentially, and the lar
 
 ## Free PDF Notes
 
-[SD-S-002.pdf](https://backendroadmap.com/notes/system-design/SD-S-002.pdf)
+[SD-S-002.pdf](/notes/system-design/SD-S-002.pdf)
 
 ---
 

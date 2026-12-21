@@ -1,0 +1,213 @@
+{
+  "title": "Document Ingestion for RAG: Connectors, Parsing & Incremental Sync",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/06-document-ingestion-for-rag/README.md",
+  "description": "Incremental CDC syncs, two-level SHA-256 deduplication, tiered PDF/OCR parsing, claim-check queues, and poison-pill isolation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What should serve as the durable source of truth in a RAG ingestion architecture?",
+      "options": [
+        { "id": "a", "text": "Raw file bytes and canonical parsed Markdown/JSON in object storage (e.g., S3)" },
+        { "id": "b", "text": "The vector database alone" },
+        { "id": "c", "text": "In-memory Python lists on parser pods" },
+        { "id": "d", "text": "Kafka topic retention logs only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping canonical parsed text in S3 lets you re-chunk or re-embed with new models without re-crawling rate-limited SaaS APIs."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is polling `WHERE updated_at > last_sync` insufficient for incremental RAG document sync?",
+      "options": [
+        { "id": "a", "text": "Clock skew/commit ordering can skip boundary writes, and hard deletions never appear in updated_at queries" },
+        { "id": "b", "text": "SQL databases do not support timestamps" },
+        { "id": "c", "text": "It automatically deletes the vector index" },
+        { "id": "d", "text": "It forces OCR on every text file" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use monotonic CDC tokens/webhooks, a 1-5 minute overlap window with SHA-256 dedup, and periodic active-ID reconciliation for tombstones."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the benefit of two-level SHA-256 hashing (raw bytes + canonical parsed text)?",
+      "options": [
+        { "id": "a", "text": "Level 1 skips parsing unchanged files; Level 2 skips chunking/embedding when metadata or HTML CSS changes without altering text" },
+        { "id": "b", "text": "It doubles the vector dimension size" },
+        { "id": "c", "text": "It encrypts user queries in the browser" },
+        { "id": "d", "text": "It replaces the need for tombstones" }
+      ],
+      "answer": ["a"],
+      "explanation": "Level 2 hashing catches cosmetic or metadata-only updates and saves 100% of downstream GPU embedding and vector-write costs."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How should you keep OCR/VLM parsing costs under control when ingesting millions of PDFs?",
+      "options": [
+        { "id": "a", "text": "Run a fast CPU pre-flight check (PyMuPDF/pdfium) first and route only scanned/garbled pages to OCR/VLM" },
+        { "id": "b", "text": "Send every page of every PDF to a Vision LLM by default" },
+        { "id": "c", "text": "Skip parsing all PDFs larger than 100 KB" },
+        { "id": "d", "text": "Convert every PDF to audio first" }
+      ],
+      "answer": ["a"],
+      "explanation": "Native digital PDFs can be parsed cheaply on CPU; only pages with <50 chars, >80% image coverage, or CID-font garbling need OCR/VLM."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you prevent a single corrupt 500 MB PDF from crash-looping your ingestion worker pool?",
+      "options": [
+        { "id": "a", "text": "Enforce size/page limits, stream page batches in RLIMIT_AS memory-capped subprocesses, and route repeated failures to a DLQ" },
+        { "id": "b", "text": "Increase Kubernetes pod memory to 1 TB and retry infinitely" },
+        { "id": "c", "text": "Parse all PDFs synchronously inside the API gateway" },
+        { "id": "d", "text": "Disable all error logging" }
+      ],
+      "answer": ["a"],
+      "explanation": "Subprocess isolation with memory/time limits plus a Dead-Letter Queue (DLQ) isolates poison-pill documents."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the Claim-Check pattern in RAG ingestion queues?",
+      "options": [
+        { "id": "a", "text": "Storing the large document in S3 and publishing only its S3 URI and metadata to Kafka/SQS" },
+        { "id": "b", "text": "Embedding the entire 50 MB PDF inside a Kafka message" },
+        { "id": "c", "text": "Checking user credit cards before RAG search" },
+        { "id": "d", "text": "Verifying citations in the frontend UI" }
+      ],
+      "answer": ["a"],
+      "explanation": "Passing S3 URIs keeps queue payloads tiny and avoids hitting broker message size limits."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How should you update a modified document's chunks in the vector index without causing a temporary search gap?",
+      "options": [
+        { "id": "a", "text": "Upsert new chunks with a new doc_version_id first, then delete older versions for that doc_id" },
+        { "id": "b", "text": "Delete all chunks first, re-embed for 30 seconds, then insert new chunks" },
+        { "id": "c", "text": "Never delete old chunks so both old and new versions remain forever" },
+        { "id": "d", "text": "Drop and rebuild the entire HNSW index on every edit" }
+      ],
+      "answer": ["a"],
+      "explanation": "Upsert-then-delete (or pointer swap) ensures queries never see an empty window for an active document."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "If a confidential document is deleted at the source (e.g., Google Drive), failing to propagate a tombstone deletion to the vector index creates a data-leakage risk.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Stale chunks from deleted or permission-revoked documents can still be retrieved and surfaced by the LLM."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you handle SaaS API rate limits (such as Google Drive or Notion) in a multi-tenant ingestion platform?",
+      "options": [
+        { "id": "a", "text": "Enforce per-tenant token buckets, honor 429 Retry-After with jittered backoff, and separate webhook queues from backfill queues" },
+        { "id": "b", "text": "Use a single global queue with zero backoff" },
+        { "id": "c", "text": "Retry 429 responses immediately in a tight while-loop" },
+        { "id": "d", "text": "Block all other tenants whenever one tenant hits a rate limit" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-tenant rate limiters and separate priority queues prevent one tenant's backfill from starving another's real-time webhook updates."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do layout-aware parsers handle tables that span across multiple PDF pages?",
+      "options": [
+        { "id": "a", "text": "They detect matching column geometry across page margins and merge the splits or repeat header rows" },
+        { "id": "b", "text": "They discard any table longer than 1 page" },
+        { "id": "c", "text": "They scramble columns into a single flat line" },
+        { "id": "d", "text": "They convert tables into random UUIDs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Merging cross-page tables or repeating headers preserves column context for downstream chunking and retrieval."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Most production RAG accuracy failures trace back to poor document parsing (broken tables, missing headings, stale docs) rather than the vector database.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Garbage In, Garbage Out: scrambled PDF extraction ruins retrieval regardless of embedding model or vector index."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why combine real-time webhooks with a periodic cursor sweep?",
+      "options": [
+        { "id": "a", "text": "Webhooks give second-level freshness while periodic sweeps catch missed events and reconcile deletions" },
+        { "id": "b", "text": "Webhooks only work on Mondays" },
+        { "id": "c", "text": "Periodic sweeps replace the need for embeddings" },
+        { "id": "d", "text": "To double the number of duplicate chunks in the index" }
+      ],
+      "answer": ["a"],
+      "explanation": "Webhooks can be dropped during network blips or SaaS outages; periodic cursor sweeps guarantee eventual completeness."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a 'tombstone' operation in RAG document ingestion?",
+      "options": [
+        { "id": "a", "text": "Deleting or revoking all indexed chunks associated with a deleted or access-revoked doc_id" },
+        { "id": "b", "text": "Compressing old chat turns into a summary" },
+        { "id": "c", "text": "Setting temperature = 0 on the LLM" },
+        { "id": "d", "text": "Archiving Docker images" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tombstones ensure deleted source documents are purged from both vector and BM25 indexes."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In a tiered parsing pipeline, what is the cheapest/fastest tier?",
+      "options": [
+        { "id": "a", "text": "Native HTML/Markdown extraction and fast CPU PDF text extraction" },
+        { "id": "b", "text": "Page-by-page Vision LLM (VLM) inference" },
+        { "id": "c", "text": "Full-document GPU OCR" },
+        { "id": "d", "text": "Manual human transcription" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cheap deterministic extraction handles most digital documents, reserving ML layout and OCR/VLM for complex or scanned pages."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a key benefit of separating connector sync from parsing/chunking?",
+      "options": [
+        { "id": "a", "text": "You can upgrade parsers, chunk sizes, or embedding models by replaying S3 files without hitting external SaaS rate limits" },
+        { "id": "b", "text": "You no longer need OAuth tokens for connectors" },
+        { "id": "c", "text": "PDFs stop having tables" },
+        { "id": "d", "text": "Vector indexes shrink to 0 bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decoupling ingestion stages isolates external API constraints from internal re-indexing iterations."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When is a document page flagged for OCR/VLM fallback during CPU pre-flight?",
+      "options": [
+        { "id": "a", "text": "When extracted character count is very low (< 50), image coverage is > 80%, or CID-font garbling is detected" },
+        { "id": "b", "text": "Whenever the document is written in valid UTF-8 Markdown" },
+        { "id": "c", "text": "Only when the filename contains 'final'" },
+        { "id": "d", "text": "Whenever the S3 bucket is in us-east-1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Low text yield, dominant images, or garbled font encodings reliably identify pages that need visual OCR/VLM extraction."
+    }
+  ]
+}

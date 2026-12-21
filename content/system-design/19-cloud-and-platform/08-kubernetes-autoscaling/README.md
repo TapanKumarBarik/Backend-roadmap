@@ -1,15 +1,37 @@
 # Kubernetes Autoscaling: HPA, VPA, Cluster Autoscaler & KEDA
 
-> **Prerequisites:** [Lesson 07: Kubernetes Scheduling](../07-kubernetes-scheduling/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and platform engineers designing elastic clusters, and candidates asked "how do you autoscale pods and nodes together without thrashing?"  
-> **Free PDF Notes:** [Download SD-V-008.pdf](https://backendroadmap.com/notes/system-design/SD-V-008.pdf)
+<!-- hero: hld -->
+**Track 19: Cloud & Platform · Lesson 8 of 23** · Prerequisites: [Lesson 07: Kubernetes Scheduling](../07-kubernetes-scheduling/README.md)
 
-> [!NOTE]
-> **In one line:** **HPA** scales pod replica counts on CPU/memory/custom metrics, **VPA** adjusts pod CPU/memory requests/limits, **KEDA** scales pods from `0` to $N$ on external event sources (Kafka lag, SQS depth), and **Cluster Autoscaler / Karpenter** provisions or removes nodes when pods go `Pending` or nodes sit underutilized.
+> [!sixty]
+> 1. **Kubernetes autoscaling runs as two decoupled loops.** **HPA/KEDA/VPA** scale pods on metrics or events; **Cluster Autoscaler / Karpenter** provision or remove nodes when pods go `Pending` or sit idle.
+> 2. **HPA computes desired replicas via $\lceil \text{current} \times (\text{metric}/\text{target}) \rceil$.** It includes a $\pm 10\%$ tolerance deadband and a default 300-second scale-down stabilization window to prevent thrashing.
+> 3. **Never run HPA and VPA on the same metric (CPU/memory) simultaneously.** They fight in an oscillation loop; run VPA in `Off` or `Initial` mode for recommendations, or pair VPA on CPU/mem with HPA on RPS/lag.
+> 4. **Use KEDA for queue-driven and scale-to-zero workloads.** Scale consumers on Kafka lag or SQS depth, and always cap `maxReplicaCount <= Kafka partition count` so extra pods don't sit idle.
+> 5. **Cold scale-out takes 2–4 minutes; cap `maxReplicas` for DB safety.** Combine metric lag + node boot (Karpenter ~45 s vs CA ~120 s) + image pull, use Pause Pods for sub-second burst headroom, and bound `maxReplicas` below DB `max_connections`.
 
 > [!TIP]
-> **The Golden Rule:** Scale **pods** on business-aligned signals (RPS, queue lag via KEDA/HPA) and let **Cluster Autoscaler or Karpenter** reactively provision **nodes** for `Pending` pods—never run HPA and VPA on the *same* metric (CPU/memory) simultaneously, or they will fight each other.
+> **Free PDF Notes:** [Download SD-V-008.pdf](/notes/system-design/SD-V-008.pdf)
+
+## Roadmap
+
+Elastic Kubernetes clusters require coordinating pod-level and node-level scaling loops so traffic spikes don't stall on `Pending` pods, thrash replicas, or overwhelm downstream databases.
+
+After this lecture you will be able to:
+- Coordinate pod autoscalers (HPA, VPA, KEDA) with node autoscalers (Cluster Autoscaler, Karpenter).
+- Explain the HPA scaling formula, $\pm 10\%$ deadband, and scale-down stabilization window.
+- Prevent HPA-vs-VPA oscillation loops and Cluster Autoscaler scale-down blockers.
+- Configure KEDA for event-driven scaling (Kafka lag, SQS) with `maxReplicaCount <= partitions`.
+- Eliminate multi-minute node cold-start delays with Karpenter or Pause Pods while protecting downstream DB pools.
+
+> [!key]
+> **HPA** scales pod replicas on CPU/custom metrics, **VPA** tunes pod requests/limits, **KEDA** scales `0 -> N` on external event lag, and **Cluster Autoscaler / Karpenter** provisions nodes for `Pending` pods—never pair HPA and VPA on the same metric.
+
+> [!model]
+> Think of **HPA/KEDA** as a restaurant manager hiring more waiters (pods) when the line grows, and **Cluster Autoscaler/Karpenter** as the builder adding extra tables (nodes) only when new waiters have nowhere to stand (`Pending`).
+
+> [!pitfall]
+> **Unbounded HPA `maxReplicas` in front of a relational database.** During a flash sale, HPA scales from 5 to 80 pods, each opening a 20-connection pool (1,600 connections), crashing PostgreSQL before a single query completes. Always cap `maxReplicas` to your DB/pooler budget.
 
 ---
 
@@ -465,25 +487,81 @@ Cluster Autoscaler relies on pre-configured cloud Auto Scaling Groups (ASGs) and
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why do HPA and VPA fight each other if both target CPU on the same Deployment?**  
+> When load rises, HPA adds pods while VPA increases `cpu.request`. A larger `cpu.request` lowers the *percentage* CPU utilization, tricking HPA into scaling down, which then causes VPA to shrink requests—creating a destructive oscillation loop. Run VPA in `Off`/`Initial` mode or scale HPA on RPS/queue lag instead.
+
+> [!interview]
+> **Why might Cluster Autoscaler refuse to scale down a node that is only 15% utilized?**  
+> Four common blockers: (1) a pod on that node has a PDB with `disruptionsAllowed: 0`, (2) a pod uses `emptyDir` without `safe-to-evict: "true"`, (3) a pod has strict `nodeAffinity` with nowhere else to land, or (4) a `kube-system` pod lacks a PDB.
+
+> [!interview]
+> **How does Karpenter reduce scale-out latency compared to Cluster Autoscaler?**  
+> Cluster Autoscaler relies on pre-configured cloud Auto Scaling Groups (ASGs) and polling cycles, taking ~90–150 s. Karpenter talks directly to cloud Fleet APIs, picks the optimal instance shape for the `Pending` pods, and provisions nodes in ~35–55 s.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Kubernetes Autoscaling Quiz](/practice/quizzes/cloud-kubernetes-autoscaling/).
+
+<details>
+<summary><strong>1. What triggers Cluster Autoscaler or Karpenter to provision a new node?</strong></summary>
+
+Pods entering the **`Pending`** state because no existing node has enough unallocated CPU/memory `requests` (or matching affinity/taints) to schedule them.
+</details>
+
+<details>
+<summary><strong>2. What happens if KEDA scales a Kafka consumer Deployment to 24 pods on a 12-partition topic?</strong></summary>
+
+12 pods consume 1 partition each, and **12 pods sit completely idle**. Always set `maxReplicaCount <= partitionCount`.
+</details>
+
+<details>
+<summary><strong>3. How does HPA prevent replica flapping during minor metric noise?</strong></summary>
+
+It applies a **$\pm 10\%$ tolerance deadband** around the target ratio and a default **300-second scale-down stabilization window**.
+</details>
+
+<details>
+<summary><strong>4. How can you use VPA safely in production without causing pod eviction outages?</strong></summary>
+
+Run VPA in `updateMode: "Off"` (recommendations only) or `"Initial"` applied via GitOps/CI, or pair `"Auto"` with a PDB.
+</details>
+
+<details>
+<summary><strong>5. What is a Pause Pod (overprovisioning), and when do you use it?</strong></summary>
+
+A low-priority dummy pod reserving spare node capacity. When a real burst pod arrives, it immediately preempts the Pause Pod in <1 s while Karpenter/CA provisions a replacement node in the background.
+</details>
+
+<details>
+<summary><strong>6. What is the biggest downstream risk of setting an unbounded HPA `maxReplicas`?</strong></summary>
+
+Exhausting downstream database `max_connections` or rate limits during a traffic spike; always cap `maxReplicas` and use connection poolers (PgBouncer/RDS Proxy).
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    KUBERNETES AUTOSCALING — MASTER CHEAT SHEET                                          |
-+---------------------------------------------------------------------------------------------------------+
-| 1. TWO LOOPS: HPA/KEDA/VPA scale Pods; Cluster Autoscaler/Karpenter scale Nodes on Pending pods.        |
-+---------------------------------------------------------------------------------------------------------+
-| 2. HPA FORMULA: ceil(current * (metric / target)) with +-10% deadband and 300s scale-down window.       |
-+---------------------------------------------------------------------------------------------------------+
-| 3. NEVER PAIR: HPA + VPA on CPU/Memory simultaneously (they oscillate). Use VPA in Off/Initial mode.    |
-+---------------------------------------------------------------------------------------------------------+
-| 4. KEDA: Use for queue lag / event streams (scales 0 -> N). Cap maxReplicas <= Kafka partitions.        |
-+---------------------------------------------------------------------------------------------------------+
-| 5. COLD START: Scrape + HPA + VM boot + image pull = 2-3 min. Use Pause Pods for <1s burst headroom.    |
-+---------------------------------------------------------------------------------------------------------+
-| 6. DOWNSTREAM SAFETY: Always cap maxReplicas so pods cannot exhaust DB connections.                     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Kubernetes Autoscaling — Master Cheat Sheet
+> ### 1. The Two Autoscaling Loops
+> - **Pod Loop (HPA / KEDA / VPA):** Adjusts `replicas` or `requests` on metrics/events.
+> - **Node Loop (Cluster Autoscaler / Karpenter):** Adds nodes for `Pending` pods; consolidates idle nodes.
+>
+> ### 2. Formulas & Rules
+> - **HPA Formula:** $\lceil \text{current} \times (\text{metric}/\text{target}) \rceil$ with $\pm 10\%$ deadband & 300 s scale-down window.
+> - **HPA + VPA:** Never target CPU/memory with both simultaneously (oscillation loop).
+> - **KEDA:** Scales `0 -> N` on queue lag; cap `maxReplicaCount <= Kafka partitions`.
+>
+> ### 3. Production Safety Checklist
+> - [ ] Cap HPA `maxReplicas` below downstream DB `max_connections` budget
+> - [ ] Use Karpenter (~45 s) or Pause Pods (<1 s preemption) for latency-sensitive bursts
+> - [ ] Keep VPA in `Off` or `Initial` mode when HPA is active on CPU/memory
+> - [ ] Audit PDBs and `safe-to-evict` annotations so idle nodes can scale down
 
 ---
 
@@ -498,7 +576,7 @@ Cluster Autoscaler relies on pre-configured cloud Auto Scaling Groups (ASGs) and
 
 ## Free PDF Notes
 
-[SD-V-008.pdf](https://backendroadmap.com/notes/system-design/SD-V-008.pdf)
+[SD-V-008.pdf](/notes/system-design/SD-V-008.pdf)
 
 ---
 

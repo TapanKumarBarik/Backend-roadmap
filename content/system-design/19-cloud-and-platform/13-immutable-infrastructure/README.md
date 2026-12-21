@@ -1,12 +1,29 @@
 # Immutable Infrastructure: Golden Images, Replace Don't Patch, No Drift
 
-> **Prerequisites:** [Lesson 12: GitOps](../12-gitops/README.md) · [Lesson 11: Infrastructure as Code](../11-infrastructure-as-code/README.md).  
-> **Estimated Reading Time:** 22–28 minutes  
-> **Target Audience:** Backend and platform engineers designing zero-downtime deployment pipelines, and candidates asked "how do you prevent configuration drift and snowflake servers at scale?"  
-> **Free PDF Notes:** [Download SD-V-013.pdf](https://backendroadmap.com/notes/system-design/SD-V-013.pdf)
+<!-- hero: hld -->
+**Track 19: Cloud & Platform · Lesson 13 of 23** · Prerequisites: [Lesson 12: GitOps](../12-gitops/README.md), [Lesson 11: Infrastructure as Code](../11-infrastructure-as-code/README.md)
 
-> [!NOTE]
-> **In one line:** **Immutable infrastructure** means servers, containers, and VM images are never modified after deployment—updates, security patches, and configuration changes produce a **new versioned artifact** (a golden image or container digest) that replaces the old instance, eliminating configuration drift and "snowflake" servers.
+> [!sixty]
+> 1. **Replace, never patch in place.** Immutable infrastructure forbids SSH hotfixes or live `apt-get upgrade` runs—every OS, runtime, or app change bakes a new versioned artifact and replaces running instances.
+> 2. **Pin by `@sha256` digest, not mutable tags.** Container tags like `:latest` or `:v1.2` can be overwritten; content-addressed digests (`@sha256:...`) guarantee bit-for-bit reproducibility across every node and rollback.
+> 3. **Separate build-time baking from runtime config.** Bake OS packages, CIS hardening, and binaries offline in CI (Packer/BuildKit); inject environment config, secrets, and persistent volumes at boot.
+> 4. **Drift compounds exponentially on mutable fleets.** Even a 0.5% daily hotfix rate across 100 hosts yields 99.99997% fleet drift probability within 30 days; immutable replacement keeps drift at 0%.
+> 5. **Cap instance lifetime at 7–14 days.** Automatic instance rotation limits malware persistence, picks up OS patches, and continuously proves that your boot and drain automation actually works.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-V-013.pdf](/notes/system-design/SD-V-013.pdf)
+
+## Roadmap
+
+After this lecture you will be able to:
+- Distinguish immutable replacement pipelines from mutable configuration management and explain how configuration drift compounds.
+- Design a golden-image CI pipeline (Packer/BuildKit, vulnerability scanning, Cosign signing, SBOMs, and `@sha256` digest pinning).
+- Calculate fleet drift probability, scale-out boot overhead, and zero-downtime rolling replacement times.
+- Apply immutable compute principles to stateful databases by decoupling compute images from persistent volumes.
+- Enforce production guardrails (read-only root filesystems, disabled SSH, graceful connection draining, and max instance TTL).
+
+> [!key]
+> **Immutable infrastructure** means servers, containers, and VM images are never modified after deployment—updates, security patches, and configuration changes produce a **new versioned artifact** (a golden image or container digest) that replaces the old instance, eliminating configuration drift and "snowflake" servers.
 
 > [!TIP]
 > **The Golden Rule:** Treat servers like **cattle, not pets**—never SSH into a running production host to patch a package or edit a config file. Bake the change into an image pipeline, verify it once, and roll forward (or roll back) by replacing instances.
@@ -105,6 +122,9 @@ $$T_{\text{roll}} = \left\lceil \frac{N}{B} \right\rceil \cdot t_{\text{batch}}$
 
 For $N = 60$ instances, surge batch $B = 10$, and $t_{\text{batch}} = 90\text{ s}$ (40 s boot + 50 s connection drain), a full fleet replacement completes in $\lceil 60/10 \rceil \times 90 = 540\text{ s}$ (9 minutes) with zero downtime and at most $10 / 60 = 16.7\%$ temporary extra compute cost during the rollout window.
 
+> [!model]
+> **Bake Once, Replace Everywhere:** Move every non-deterministic step (`apt-get`, `pip`, `npm`, compilation) out of runtime boot scripts into an offline CI bake stage. Runtime startup should only pull secrets/config and bind ports, turning scale-out from a 7-minute mirror gamble into a deterministic 40-second boot.
+
 ---
 
 ## 4. Metrics & Percentiles
@@ -136,6 +156,9 @@ What happens when an immutable pipeline lacks guardrails?
 | **Baked-in secrets** | Putting API keys or `.env` files inside the image layer | Secret persists in registry history even if deleted in a later `RUN` layer |
 | **Stateful data loss on replace** | Storing local uploads, SQLite, or logs on ephemeral root volumes | Terminating the old instance permanently destroys customer data |
 | **Thundering herd during rotation** | Replacing all $N$ instances simultaneously without surge/PDB limits | 100% cold caches + DB connection storm causes a cascading outage |
+
+> [!pitfall]
+> **The Union-Filesystem Secret Trap:** Running `COPY .env /app/.env` in one Dockerfile layer and `RUN rm /app/.env` in a later layer does **not** remove the secret—it only adds a whiteout marker while the secret remains extractable in the earlier layer. Always use BuildKit `--mount=type=secret` during builds or inject secrets at runtime.
 
 ---
 
@@ -608,27 +631,84 @@ Two reasons: (1) **Security hygiene**—short-lived instances limit the persiste
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does immutable infrastructure forbid SSH hotfixes even during a P1 incident?**  
+> An undocumented SSH hotfix creates a "snowflake" server that diverges from IaC. When autoscaling launches a new instance from the base image—or when that host is replaced—the fix disappears and production fails again. Instead, fix the code or image definition in Git, bake a new signed artifact in CI, and replace the fleet deterministically.
+
+> [!interview]
+> **How do you apply immutable infrastructure to stateful databases like PostgreSQL?**  
+> Decouple **compute** from **storage**. The database engine binary and OS live on an immutable image/container, while data resides on a persistent volume (EBS/PV). To patch or upgrade, launch a new immutable replica from the updated image, stream WAL until caught up, perform a controlled failover promotion, and terminate the old primary compute.
+
+> [!interview]
+> **Why isn't `:v1.4.2` in a container image reference truly immutable?**  
+> Registry tags are mutable pointers that can be overwritten by a subsequent `docker push`. Two nodes pulling `:v1.4.2` ten minutes apart can execute different binaries, breaking rollback and auditability. Production manifests must pin content-addressed `@sha256:...` digests.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Immutable Infrastructure Quiz](/practice/quizzes/cloud-immutable-infrastructure/).
+
+<details>
+<summary><strong>1. Why does mutable configuration management (like running Ansible over SSH) inevitably lead to configuration drift?</strong></summary>
+
+Partial playbook failures, emergency manual hotfixes, and unpinned package upgrades (`apt-get upgrade`) leave individual hosts in slightly different states. Over time, $P(\text{drift} \ge 1) = 1 - e^{-N\lambda_d T}$ approaches 100%.
+</details>
+
+<details>
+<summary><strong>2. What belongs inside a golden image versus injected at runtime?</strong></summary>
+
+**Inside:** OS packages, CIS hardening, language runtime, compiled binary, and observability agents. **Outside (runtime):** environment-specific config (`prod`/`staging`), secrets/API keys, and persistent user data.
+</details>
+
+<details>
+<summary><strong>3. If a Dockerfile deletes a secret in a later `RUN rm` layer, is the image safe to push?</strong></summary>
+
+No. OCI/Docker images use layered union filesystems; `rm` only creates a whiteout file in the top layer while the secret stays intact in the earlier layer.
+</details>
+
+<details>
+<summary><strong>4. How long does it take to replace 60 instances with batch size 10 and 90 seconds per batch (boot + drain)?</strong></summary>
+
+$\lceil 60 / 10 \rceil \times 90\text{ s} = 6 \times 90\text{ s} = 540\text{ s}$ (9 minutes), with at most $10/60 = 16.7\%$ temporary surge compute.
+</details>
+
+<details>
+<summary><strong>5. How do engineers debug a failing host when SSH is disabled in production?</strong></summary>
+
+Via externalized structured logs, metrics, and distributed traces, plus ephemeral audited debug sessions (`kubectl debug` ephemeral containers or AWS SSM Session Manager) or quarantining and snapshotting the host before replacing it.
+</details>
+
+<details>
+<summary><strong>6. Why enforce a 7–14 day maximum instance TTL even without new code deploys?</strong></summary>
+
+To limit the dwell time of memory-resident threats, pick up routine base-OS security patches, and continuously exercise autoscaling/boot/drain automation so recovery never silently rots.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    IMMUTABLE INFRASTRUCTURE — MASTER CHEAT SHEET                                        |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CORE PRINCIPLE: Never patch or SSH-mutate live hosts. Bake a new versioned artifact & replace.       |
-+---------------------------------------------------------------------------------------------------------+
-| 2. ARTIFACT HYGIENE: Pin by @sha256 digest (not :latest). Sign with Cosign + attach SBOM.              |
-+---------------------------------------------------------------------------------------------------------+
-| 3. SEPARATE CONCERNS: Bake OS + runtime + binary in CI. Inject config, secrets & persistent data        |
-|    at runtime. Never run apt/pip/npm in production boot scripts.                                        |
-+---------------------------------------------------------------------------------------------------------+
-| 4. MATH: Mutable drift P = 1 - exp(-N * lambda * T) -> ~100% over 30d. Immutable = 0% drift.            |
-|    Rollout time = ceil(N / batch_size) * (boot_time + drain_time).                                      |
-+---------------------------------------------------------------------------------------------------------+
-| 5. GUARDRAILS: Read-only rootfs, no SSH in prod, graceful connection drain, max instance TTL (7-14d).   |
-+---------------------------------------------------------------------------------------------------------+
-| 6. STATEFUL SYSTEMS: Keep compute immutable, persist data on external volumes/managed DBs.              |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Immutable Infrastructure — Master Cheat Sheet
+> ### 1. Core Principle
+> Never patch or SSH-mutate live hosts. Bake a new versioned artifact in CI and replace running instances.
+>
+> ### 2. Artifact Hygiene & Separation
+> - **Pin digests:** Use `@sha256:...` digests, never mutable `:latest` or `:v1.x` tags.
+> - **Sign & attest:** Scan with Trivy/Grype, sign with Cosign, and attach an SBOM.
+> - **Bake vs runtime:** Bake OS, hardening, runtime, and binary; inject config, secrets, and storage at runtime.
+>
+> ### 3. Fleet Math
+> - **Drift probability:** $P(\text{drift} \ge 1) = 1 - e^{-N \cdot \lambda_d \cdot T} \to 100\%$ on mutable fleets; **0%** with immutable replacement.
+> - **Rollout time:** $T_{\text{roll}} = \lceil N / B \rceil \cdot (t_{\text{boot}} + t_{\text{drain}})$.
+>
+> ### 4. Production Guardrails Checklist
+> - [ ] Disable SSH/RDP in prod; enforce read-only root filesystems (`readOnlyRootFilesystem: true`)
+> - [ ] Never run `apt`/`pip`/`npm` in production boot scripts (`user-data`)
+> - [ ] Bound `maxSurge` / batch size and drain connections (`30–60 s`) before terminating old nodes
+> - [ ] Enforce a 7–14 day max instance TTL and separate stateful data onto external volumes/DBs
 
 ---
 
@@ -643,7 +723,7 @@ Two reasons: (1) **Security hygiene**—short-lived instances limit the persiste
 
 ## Free PDF Notes
 
-[SD-V-013.pdf](https://backendroadmap.com/notes/system-design/SD-V-013.pdf)
+[SD-V-013.pdf](/notes/system-design/SD-V-013.pdf)
 
 ---
 

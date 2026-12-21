@@ -1,0 +1,215 @@
+{
+  "title": "Self-Hosted LLM Serving & Autoscaling: vLLM, GPUs, KEDA and Cold Starts",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/20-ai-and-genai-system-design/25-self-hosted-llm-serving-autoscaling/README.md",
+  "description": "KEDA autoscaling on vLLM queue/KV metrics, GPU cold-start compression (195s to 20s), VRAM sizing, chunked prefill, and multi-LoRA serving.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does standard Kubernetes HPA (CPU % and Memory %) fail completely for vLLM pods?",
+      "options": [
+        { "id": "a", "text": "CPU sits at 5–15% (math runs on GPU) and vLLM pre-allocates ~90% of GPU VRAM at startup, making both metrics look flat regardless of load" },
+        { "id": "b", "text": "Kubernetes HPA cannot read Prometheus metrics" },
+        { "id": "c", "text": "vLLM runs on 100% CPU" },
+        { "id": "d", "text": "HPA only supports StatefulSets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Neither CPU nor pre-allocated VRAM reflects inference queue pressure; you need engine-level vLLM metrics via KEDA."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which two vLLM Prometheus metrics are the best KEDA autoscaling signals?",
+      "options": [
+        { "id": "a", "text": "`vllm:num_requests_waiting` (direct queue depth) and `vllm:gpu_cache_usage_perc` (leading indicator of KV saturation)" },
+        { "id": "b", "text": "`container_cpu_usage_seconds_total` and `node_memory_MemFree_bytes`" },
+        { "id": "c", "text": "`http_200_total` and `disk_free_bytes`" },
+        { "id": "d", "text": "`nvidia_smi` GPU compute % alone" }
+      ],
+      "answer": ["a"],
+      "explanation": "Queue waiting count shows immediate backlog, while KV-cache usage >75–85% warns before preemption/swapping begins."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is raw `DCGM_FI_DEV_GPU_UTIL` misleading for LLM autoscaling?",
+      "options": [
+        { "id": "a", "text": "It only measures whether at least one CUDA kernel is active; even 1 decoding request can report ~90% GPU_UTIL while plenty of KV capacity remains" },
+        { "id": "b", "text": "It always reports 0% on H100 GPUs" },
+        { "id": "c", "text": "It measures network bandwidth instead of GPU" },
+        { "id": "d", "text": "It updates only once per hour" }
+      ],
+      "answer": ["a"],
+      "explanation": "Continuous batching keeps CUDA kernels busy even at low concurrency, making GPU_UTIL noisy and uninformative for queue depth."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How much VRAM remains for KV cache when serving Llama-3-70B in FP8 (70B * 1B = 70 GB) on 2x H100 (160 GB) with 8 GB CUDA/activation overhead?",
+      "options": [
+        { "id": "a", "text": "160 - 70 - 8 = 82 GB" },
+        { "id": "b", "text": "160 GB" },
+        { "id": "c", "text": "12 GB" },
+        { "id": "d", "text": "140 GB" }
+      ],
+      "answer": ["a"],
+      "explanation": "M_KV = N_GPU * M_VRAM - P * B - M_overhead = 82 GB."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you cut a 195-second GPU pod cold start (85s node + 50s image + 60s weights) down to ~20 seconds?",
+      "options": [
+        { "id": "a", "text": "Warm GPU node pool (0s) + pre-baked CUDA/vLLM AMI (2s) + local NVMe RAID-0 with parallel `safetensors` streaming (18s)" },
+        { "id": "b", "text": "Increase KEDA polling interval to 10 minutes" },
+        { "id": "c", "text": "Pull weights from public HuggingFace over the internet on every pod boot" },
+        { "id": "d", "text": "Disable readiness probes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Eliminating cloud VM spin-up, container pull, and S3 download bottlenecks compresses cold starts by ~10x."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Traffic spikes from 20 req/s (current capacity) to 30 req/s while a new GPU pod takes 150s to boot. How big does the backlog grow?",
+      "options": [
+        { "id": "a", "text": "(30 - 20) * 150 = 1,500 queued requests" },
+        { "id": "b", "text": "10 requests" },
+        { "id": "c", "text": "150 requests" },
+        { "id": "d", "text": "4,500 requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Q_peak = (lambda_spike - mu_curr) * T_cold = 1,500 requests—cutting cold start to 25s shrinks Q_peak by 6x."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Your 70B pod takes 3 minutes to boot and traffic spikes 2x every morning at 9 AM. How do you prevent user timeouts?",
+      "options": [
+        { "id": "a", "text": "Scheduled KEDA cron pre-warming at 8:55 AM + cold-start compression + AI Gateway spillover to serverless API during boot" },
+        { "id": "b", "text": "Set ALB timeout to 10 minutes" },
+        { "id": "c", "text": "Return HTTP 404 from 9:00 to 9:05 AM" },
+        { "id": "d", "text": "Run 100 idle H100s 24/7" }
+      ],
+      "answer": ["a"],
+      "explanation": "Combining predictable cron pre-warming with gateway API spillover absorbs sudden bursts with zero dropped requests."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "You run 8 vLLM replicas behind standard round-robin `kube-proxy`, and TTFT is 2x worse than single-pod benchmarks. Why?",
+      "options": [
+        { "id": "a", "text": "Round-robin scatters shared system prompts across 8 pods, destroying prefix KV-cache locality; switch to prefix-aware consistent hashing" },
+        { "id": "b", "text": "H100 GPUs slow down when more than 1 pod exists" },
+        { "id": "c", "text": "kube-proxy compresses prompts with gzip" },
+        { "id": "d", "text": "Prometheus scraping doubles TTFT" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consistent hashing on the first 256–512 tokens keeps warm KV prefix blocks on the same pod."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Streaming users report stuttering (high TPOT) whenever someone submits a 20K-token document summary. What fixes it in vLLM?",
+      "options": [
+        { "id": "a", "text": "Enable `--enable-chunked-prefill` (or prefill-decode disaggregation) so long prefills interleave with decode steps" },
+        { "id": "b", "text": "Disable continuous batching" },
+        { "id": "c", "text": "Set `max_tokens = 1`" },
+        { "id": "d", "text": "Switch to CPU inference" }
+      ],
+      "answer": ["a"],
+      "explanation": "Chunked prefill splits massive prompt prefills into bounded chunks so active decode users don't freeze."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should KEDA use an asymmetric scaling policy with `cooldownPeriod: 300–600s` for GPU pods?",
+      "options": [
+        { "id": "a", "text": "Short cooldowns kill pods during brief traffic lulls, triggering expensive 20–180s cold-start thrashing on the next wave" },
+        { "id": "b", "text": "Kubernetes forbids scaling down faster than 10 minutes" },
+        { "id": "c", "text": "GPUs overheat if scaled down too fast" },
+        { "id": "d", "text": "KEDA cannot scale up if cooldown is >60s" }
+      ],
+      "answer": ["a"],
+      "explanation": "Aggressive scale-up + conservative scale-down prevents oscillation while keeping `minReplicas >= 1` for interactive endpoints."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "At what sustained GPU utilization does self-hosting typically break even against cloud LLM APIs?",
+      "options": [
+        { "id": "a", "text": ">30%–40% sustained utilization (at 8% overnight utilization, cost/1M tokens skyrockets)" },
+        { "id": "b", "text": "0.5% utilization" },
+        { "id": "c", "text": "Self-hosting is always 10x more expensive even at 100% utilization" },
+        { "id": "d", "text": "Only at exactly 100.0% utilization" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because Cost/1M = (C_GPU / (3600 * u * R_tok/s)) * 1e6, low utilization u inflates unit cost dramatically."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens when `vllm:gpu_cache_usage_perc` hits 100% under heavy traffic?",
+      "options": [
+        { "id": "a", "text": "vLLM preempts running requests (swapping KV to CPU RAM or evicting/recomputing), causing throughput collapse and latency spikes" },
+        { "id": "b", "text": "vLLM automatically doubles HBM capacity" },
+        { "id": "c", "text": "Decode speed increases 2x" },
+        { "id": "d", "text": "All requests switch to FP32" }
+      ],
+      "answer": ["a"],
+      "explanation": "Preemption thrashing wastes GPU bandwidth, which is why KEDA should trigger scale-out early at ~75–85% KV usage."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How can you load 70 GB of model weights from disk into GPU VRAM in <15 seconds?",
+      "options": [
+        { "id": "a", "text": "Use `safetensors` parallel/memory-mapped streaming (`Run:ai Model Streamer` / `tensorizer`) from local NVMe RAID-0" },
+        { "id": "b", "text": "Use Python `pickle` over a 1 Gbps NFS mount" },
+        { "id": "c", "text": "Re-train the model on pod startup" },
+        { "id": "d", "text": "Store weights in Redis strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Direct NVMe-to-GPU parallel `safetensors` streaming bypasses Python pickle overhead and S3 network bottlenecks."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you serve 20 fine-tuned customer LoRA adapters without running 20 separate GPU deployments?",
+      "options": [
+        { "id": "a", "text": "Use multi-LoRA serving (`--enable-lora`) with one shared quantized base model and an LRU cache of 50–200 MB adapters" },
+        { "id": "b", "text": "Merge all 20 LoRAs into one giant 1.4 TB model" },
+        { "id": "c", "text": "Restart the vLLM pod on every request to swap weights" },
+        { "id": "d", "text": "Run LoRA adapters on the API Gateway CPU" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-LoRA multiplexes dozens of tenant fine-tunes onto the same GPU pool with minimal extra VRAM."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Using FP8 or AWQ INT4 quantization halves or quarters model weight VRAM, leaving substantially more HBM for KV-cache concurrency.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Quantizing 70B weights from FP16 (140 GB) to FP8 (70 GB) or AWQ INT4 (~40 GB) frees 70–100 GB of HBM for KV blocks and speeds up decode."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "With 2x H100 costing $6.50/hr, sustained output 2,200 tok/s, and u = 0.45 utilization, what is the approximate cost per 1M output tokens?",
+      "options": [
+        { "id": "a", "text": "$1.82 / 1M tokens" },
+        { "id": "b", "text": "$18.20 / 1M tokens" },
+        { "id": "c", "text": "$0.02 / 1M tokens" },
+        { "id": "d", "text": "$50.00 / 1M tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "(6.50 / (3,600 * 0.45 * 2,200)) * 10^6 = (6.50 / 3,564,000) * 10^6 ≈ $1.82 per 1M tokens."
+    }
+  ]
+}

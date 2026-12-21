@@ -1,0 +1,211 @@
+{
+  "title": "Cloud Service Models: IaaS vs PaaS vs FaaS vs SaaS",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/19-cloud-and-platform/01-cloud-service-models/README.md",
+  "description": "Choosing between IaaS, CaaS, PaaS, FaaS, and SaaS using the Shared Responsibility Model, break-even utilization math, and serverless failure modes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which cloud service model gives you virtualized compute, block storage, and networking while leaving OS patching and runtime management to your team?",
+      "options": [
+        { "id": "a", "text": "IaaS (Infrastructure as a Service)" },
+        { "id": "b", "text": "PaaS (Platform as a Service)" },
+        { "id": "c", "text": "FaaS (Function as a Service)" },
+        { "id": "d", "text": "SaaS (Software as a Service)" }
+      ],
+      "answer": ["a"],
+      "explanation": "IaaS (e.g., EC2, GCE) provides virtual hardware and networking; the customer manages the guest OS, runtime, and application."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Under the Shared Responsibility Model, what does 'security of the cloud' mean?",
+      "options": [
+        { "id": "a", "text": "The cloud provider secures physical datacenters, hardware, hypervisors, and managed service control planes" },
+        { "id": "b", "text": "The cloud provider automatically writes least-privilege IAM policies for your app" },
+        { "id": "c", "text": "The customer patches the physical host hypervisor" },
+        { "id": "d", "text": "The provider guarantees your application code has no SQL injection bugs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Security 'of' the cloud is the provider's responsibility (physical security, hardware, hypervisor); security 'in' the cloud (IAM, app code, data config) belongs to the customer."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Moving further right from IaaS toward FaaS and SaaS always reduces your monthly cloud compute bill regardless of traffic volume.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "At steady high utilization (>25-40% average), FaaS GB-second pricing typically costs 2x-5x more than reserved IaaS or managed containers."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which compute model is best suited for a webhook processor that is idle 22 hours/day and bursts to 500 RPS for 10 minutes?",
+      "options": [
+        { "id": "a", "text": "FaaS or scale-to-zero CaaS" },
+        { "id": "b", "text": "Always-on bare-metal IaaS servers" },
+        { "id": "c", "text": "Dedicated physical hosts" },
+        { "id": "d", "text": "Self-managed Kubernetes on VMs without autoscaling" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bursty, low-utilization workloads benefit from scale-to-zero so you do not pay for 22 hours of idle provisioned capacity."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Around what average utilization does steady IaaS/CaaS typically become cheaper than FaaS on raw compute?",
+      "options": [
+        { "id": "a", "text": "25-40% average utilization" },
+        { "id": "b", "text": "0.5% average utilization" },
+        { "id": "c", "text": "99% average utilization" },
+        { "id": "d", "text": "FaaS is always cheaper at 100% utilization" }
+      ],
+      "answer": ["a"],
+      "explanation": "FaaS charges a per-request and GB-second premium; once average utilization crosses ~25-40%, reserved or always-on VMs/containers win on unit economics."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A steady 1,500-RPS API on AWS Lambda suffers p99 latency spikes and Postgres 'too many connections' errors. What caused the DB error?",
+      "options": [
+        { "id": "a", "text": "Each Lambda sandbox opens its own database connection without a shared pool" },
+        { "id": "b", "text": "Lambda disables TLS encryption to RDS" },
+        { "id": "c", "text": "Postgres only accepts connections from EC2 instances" },
+        { "id": "d", "text": "Lambda's 15-minute timeout closes connections every second" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hundreds of concurrent FaaS sandboxes each open independent TCP/DB connections, quickly exhausting Postgres max_connections unless fronted by RDS Proxy or moved to pooled containers."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why do JVM and .NET functions generally experience longer cold starts on FaaS than Go or Python?",
+      "options": [
+        { "id": "a", "text": "Heavy VM initialization, class loading, and JIT warm-up take 1-4 seconds without AOT/snapshot restore" },
+        { "id": "b", "text": "Cloud providers throttle JVM network bandwidth during startup" },
+        { "id": "c", "text": "Go and Python bypass IAM authentication" },
+        { "id": "d", "text": "JVM functions cannot run in containers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Managed VM runtimes have larger startup overhead unless mitigated with Ahead-of-Time compilation or snapshot restoration (such as AWS Lambda SnapStart)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A compliance requirement mandates custom eBPF Linux kernel modules and isolated physical servers. Which model fits?",
+      "options": [
+        { "id": "a", "text": "IaaS (Dedicated Hosts or bare-metal instances)" },
+        { "id": "b", "text": "FaaS (AWS Lambda)" },
+        { "id": "c", "text": "PaaS (Heroku)" },
+        { "id": "d", "text": "Multi-tenant SaaS" }
+      ],
+      "answer": ["a"],
+      "explanation": "PaaS and FaaS abstract away the OS kernel and share underlying hosts; custom kernel modules require IaaS or bare-metal."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Engineering Total Cost of Ownership (TCO) means that even if raw VM compute is $80/month cheaper than PaaS, spending 10 hours/month patching VMs makes PaaS cheaper overall.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Engineering labor for OS patching, AMI baking, and on-call maintenance easily dwarfs small raw compute savings for small-to-medium teams."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the typical maximum execution timeout for an AWS Lambda invocation?",
+      "options": [
+        { "id": "a", "text": "15 minutes" },
+        { "id": "b", "text": "15 seconds" },
+        { "id": "c", "text": "24 hours" },
+        { "id": "d", "text": "Unlimited" }
+      ],
+      "answer": ["a"],
+      "explanation": "AWS Lambda caps single invocations at 15 minutes, making long-running batch jobs a poor fit for FaaS."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How can a serverless pipeline accidentally generate a massive cloud bill in minutes?",
+      "options": [
+        { "id": "a", "text": "A recursive event loop (e.g., a function writing back to the S3 bucket that triggers it)" },
+        { "id": "b", "text": "Setting a reserved concurrency cap of 10" },
+        { "id": "c", "text": "Using a Dead-Letter Queue (DLQ) for failed events" },
+        { "id": "d", "text": "Packaging the function as an OCI image" }
+      ],
+      "answer": ["a"],
+      "explanation": "Infinite trigger loops spawn thousands of concurrent invocations; reserved concurrency caps and billing alarms prevent runaway spend."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why should a 5-person startup buy SaaS (like Stripe and Auth0) for billing and authentication rather than building them on IaaS?",
+      "options": [
+        { "id": "a", "text": "They are non-differentiating, high-compliance domains where SaaS saves months of security and maintenance work" },
+        { "id": "b", "text": "IaaS VMs cannot run HTTPS" },
+        { "id": "c", "text": "SaaS providers never have outages" },
+        { "id": "d", "text": "Auth0 and Stripe require custom Linux kernels" }
+      ],
+      "answer": ["a"],
+      "explanation": "Focusing engineering effort on core product differentiation while outsourcing PCI/OAuth complexity to SaaS maximizes velocity."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What primarily drove high-throughput teams like Prime Video's monitoring service to move from step-function serverless back to containers?",
+      "options": [
+        { "id": "a", "text": "High-frequency orchestration tax (state transitions and intermediate S3 serialization) exceeded compute cost" },
+        { "id": "b", "text": "Containers support scale-to-zero better than Lambda" },
+        { "id": "c", "text": "Step Functions cannot read from S3" },
+        { "id": "d", "text": "EC2 instances have zero ops burden" }
+      ],
+      "answer": ["a"],
+      "explanation": "At high throughput, per-transition orchestration and intermediate storage serialization costs dominate; keeping data in memory inside a container cut costs dramatically."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which practice best reduces vendor lock-in when deploying on managed CaaS/PaaS?",
+      "options": [
+        { "id": "a", "text": "Package apps as standard OCI containers and isolate cloud-specific triggers behind hexagonal interfaces" },
+        { "id": "b", "text": "Hardcode AWS SDK calls inside every domain entity" },
+        { "id": "c", "text": "Run all databases on bare-metal servers without backups" },
+        { "id": "d", "text": "Avoid using environment variables for configuration" }
+      ],
+      "answer": ["a"],
+      "explanation": "OCI containers run portably across Cloud Run, Fargate, App Runner, and Kubernetes, while hexagonal adapters keep domain logic decoupled from vendor SDKs."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Using managed PaaS for relational databases (like RDS or Cloud SQL) is usually worth the compute markup because it automates backups, patching, and Multi-AZ failover.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Operating stateful databases 24/7 on raw IaaS is high-risk undifferentiated heavy lifting; managed PaaS DBs are the standard default."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the FaaS cost formula C_FaaS = N * p_req + N * D * M * p_gb-s, which three variables drive the compute portion?",
+      "options": [
+        { "id": "a", "text": "Request count (N), average duration (D), and allocated memory (M)" },
+        { "id": "b", "text": "AZ count, subnet CIDR, and NAT Gateway hours" },
+        { "id": "c", "text": "Disk IOPS, EBS snapshots, and DNS TTL" },
+        { "id": "d", "text": "Number of IAM roles and Security Groups" }
+      ],
+      "answer": ["a"],
+      "explanation": "FaaS compute is billed in GB-seconds: invocations (N) multiplied by duration (D) and allocated memory (M)."
+    }
+  ]
+}

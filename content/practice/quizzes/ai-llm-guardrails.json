@@ -1,0 +1,213 @@
+{
+  "title": "LLM Guardrails: Moderation, PII, Jailbreaks & Output Checks",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/33-llm-guardrails/README.md",
+  "description": "Parallel input rails, overlap-buffered streaming output rails, compounding false-positive math, vaulted PII redaction, and fail-closed vs fail-open policies.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should input guardrails (PII, jailbreak, moderation, length) run in parallel rather than serially?",
+      "options": [
+        { "id": "a", "text": "Parallel execution bounds latency to max(t_i) + overhead (~43 ms) instead of sum(t_i) (~98+ ms)" },
+        { "id": "b", "text": "Parallel execution eliminates all false positives" },
+        { "id": "c", "text": "Serial execution is not supported in Python or Go" },
+        { "id": "d", "text": "Parallel execution skips PII checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Running independent input rails concurrently minimizes added TTFT."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the typical p95 latency budget for input guardrails in an interactive LLM gateway?",
+      "options": [
+        { "id": "a", "text": "30-60 ms using regex and small ONNX/encoder classifiers" },
+        { "id": "b", "text": "1,500-2,000 ms using 70B LLM judges" },
+        { "id": "c", "text": "5-10 seconds" },
+        { "id": "d", "text": "0 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fast deterministic validators and small encoder models keep input overhead under 60 ms."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is scanning SSE streaming output only after [DONE] dangerous?",
+      "options": [
+        { "id": "a", "text": "Toxic tokens or unredacted PII have already been streamed and rendered on the user's screen" },
+        { "id": "b", "text": "It doubles the GPU HBM bandwidth" },
+        { "id": "c", "text": "It breaks JSON constrained decoding" },
+        { "id": "d", "text": "It prevents prefix caching" }
+      ],
+      "answer": ["a"],
+      "explanation": "Once SSE bytes leave the server, they cannot be unsent; output rails must buffer a small pre-flush window."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you prevent 'boundary-split PII' (e.g., '123-45-' in window 1, '6789' in window 2) in streaming output rails?",
+      "options": [
+        { "id": "a", "text": "Keep an overlap tail (e.g., 8 tokens / 16 characters) between consecutive sliding windows before flushing" },
+        { "id": "b", "text": "Disable streaming completely for all users" },
+        { "id": "c", "text": "Check only the first 5 tokens of the response" },
+        { "id": "d", "text": "Use a 1-token window with zero overlap" }
+      ],
+      "answer": ["a"],
+      "explanation": "An overlap tail ensures multi-token patterns spanning window boundaries are scanned intact before flushing."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the streaming TTFT formula, what happens if you increase the output buffer window W from 15 tokens to 150 tokens at R = 60 tok/s?",
+      "options": [
+        { "id": "a", "text": "TTFT increases by over 2.2 seconds because (W - 1)/R grows from 233 ms to 2,483 ms" },
+        { "id": "b", "text": "TTFT decreases by 50%" },
+        { "id": "c", "text": "TTFT is unaffected by W" },
+        { "id": "d", "text": "False positives drop to zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "Buffering 150 tokens at 60 tok/s adds ~2.5 seconds before the user sees the first character; keep W around 12-24 tokens."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If 4 independent blocking guardrails have false-positive rates of 0.1%, 0.5%, 1.2%, and 0.8%, what is the combined FPR?",
+      "options": [
+        { "id": "a", "text": "~2.58% of legitimate requests falsely blocked" },
+        { "id": "b", "text": "0.1%" },
+        { "id": "c", "text": "0.001%" },
+        { "id": "d", "text": "10.0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "FPR_total = 1 - (0.999 * 0.995 * 0.988 * 0.992) = 2.58%, or 25,800 frustrated users per 1M requests."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does a 2-tier guardrail cascade reduce false positives without blowing up p50 latency?",
+      "options": [
+        { "id": "a", "text": "A fast encoder handles clear pass/fail, and only borderline scores escalate to a slower Guard LLM" },
+        { "id": "b", "text": "It runs a 70B Guard LLM on 100% of requests" },
+        { "id": "c", "text": "It disables all blocking rules" },
+        { "id": "d", "text": "It runs regex after the user logs out" }
+      ],
+      "answer": ["a"],
+      "explanation": "Escalating only borderline cases gives high precision at minimal average latency."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does 'vaulted PII redaction' work in an LLM gateway?",
+      "options": [
+        { "id": "a", "text": "Replaces PII with placeholders (<EMAIL_1>) in an ephemeral request map before LLM calls, re-hydrating only at trusted tool boundaries" },
+        { "id": "b", "text": "Stores all raw SSNs permanently in plaintext OpenTelemetry logs" },
+        { "id": "c", "text": "Asks the LLM to promise not to repeat SSNs" },
+        { "id": "d", "text": "Deletes the user's entire prompt" }
+      ],
+      "answer": ["a"],
+      "explanation": "Vaulting keeps raw PII out of external LLM providers and telemetry logs while preserving tool functionality."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "The ephemeral PII vault map should be persisted permanently to disk and exported in OpenTelemetry spans for debugging.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "PII redaction must run before OTel logging, and the ephemeral map must stay in request-scoped memory only."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What should happen when a PII or compliance guardrail times out in a regulated healthcare/finance app?",
+      "options": [
+        { "id": "a", "text": "Fail-closed (block/abort the request and alert)" },
+        { "id": "b", "text": "Fail-open (skip all checks and stream raw output)" },
+        { "id": "c", "text": "Retry infinitely without a timeout" },
+        { "id": "d", "text": "Log the raw SSN to console" }
+      ],
+      "answer": ["a"],
+      "explanation": "Regulated PII/compliance rails must fail-closed so attackers cannot bypass them by inducing timeouts."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When is fail-open (with a circuit breaker) an acceptable timeout policy?",
+      "options": [
+        { "id": "a", "text": "For non-critical soft tone or off-topic classifiers" },
+        { "id": "b", "text": "For SSN/credit-card redaction in banking" },
+        { "id": "c", "text": "For RBAC tenant isolation" },
+        { "id": "d", "text": "For SQL injection checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Match failure mode to compliance risk: fail-open for soft tone, fail-closed for PII/regulated data."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is a 'grounding / factuality rail' (NLI check) used for?",
+      "options": [
+        { "id": "a", "text": "Verifying whether claims in the LLM output are entailed by the retrieved RAG context" },
+        { "id": "b", "text": "Checking if the user's password is strong" },
+        { "id": "c", "text": "Compressing KV cache blocks" },
+        { "id": "d", "text": "Detecting base64 jailbreaks in the user prompt" }
+      ],
+      "answer": ["a"],
+      "explanation": "Entailment/grounding rails catch unsupported claims or hallucinations against retrieved source documents."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What alert thresholds are recommended for Benign False Positive Rate (FPR) and Red-Team Bypass Rate (FNR)?",
+      "options": [
+        { "id": "a", "text": "Alert if benign FPR > 1.0% or red-team FNR > 2.0%" },
+        { "id": "b", "text": "Alert if benign FPR > 25% or FNR > 50%" },
+        { "id": "c", "text": "Alert only if FPR reaches 100%" },
+        { "id": "d", "text": "Never alert on FPR" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping FPR < 1% preserves UX while FNR < 2% maintains safety coverage."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A strong system prompt alone ('Never output toxic content or SSNs') is a sufficient substitute for gateway guardrails and RBAC.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Prompts are probabilistic and bypassable; deterministic validators and external classifiers are required."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the best first defense against malformed JSON in structured LLM outputs?",
+      "options": [
+        { "id": "a", "text": "Constrained decoding / structured outputs (strict: true), with max 1-2 schema repair retries as fallback" },
+        { "id": "b", "text": "Running 10 repair retries in a loop" },
+        { "id": "c", "text": "Parsing JSON with regex" },
+        { "id": "d", "text": "Returning raw text to the mobile client" }
+      ],
+      "answer": ["a"],
+      "explanation": "Constrained decoding prevents syntax errors at generation time, avoiding expensive retry loops."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why must red-team guardrail eval suites run on every deploy and weekly?",
+      "options": [
+        { "id": "a", "text": "Jailbreak techniques and obfuscations evolve rapidly, and static regex/rules rot over time" },
+        { "id": "b", "text": "To increase GPU memory usage" },
+        { "id": "c", "text": "Because Presidio deletes its models weekly" },
+        { "id": "d", "text": "To disable SSE streaming" }
+      ],
+      "answer": ["a"],
+      "explanation": "Continuous red-teaming catches regressions from model/prompt changes and emerging adversarial framing."
+    }
+  ]
+}

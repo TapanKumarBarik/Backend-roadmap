@@ -1,0 +1,215 @@
+{
+  "title": "LLM Caching: Exact Response Cache, Prompt Caching & KV Cache Reuse",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/20-llm-caching/README.md",
+  "description": "Three-layer LLM caching (Redis exact, provider prompt prefix, vLLM/SGLang KV reuse), cache keys, prefix-aware routing, singleflight, and HBM sizing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does Provider Prompt/Prefix Caching differ from Exact Response Caching?",
+      "options": [
+        { "id": "a", "text": "Exact caching skips the LLM completely for identical requests (100% savings), while Prompt Caching reuses KV tensors for a shared leading prefix (50–90% input discount) even on brand-new trailing queries" },
+        { "id": "b", "text": "Prompt Caching runs only in browser localStorage" },
+        { "id": "c", "text": "Exact caching requires GPU HBM while Prompt Caching runs in Redis" },
+        { "id": "d", "text": "Prompt Caching increases input cost by 50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exact caching returns a full stored completion (~2 ms), whereas prompt/prefix caching skips redundant prefill on the shared leading prefix (>=1,024 tokens)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which set of fields is mandatory in an LLM exact response cache key?",
+      "options": [
+        { "id": "a", "text": "`(tenant_id, rbac_scope, model, prompt_version, temperature, tools_hash, canonical_messages)`" },
+        { "id": "b", "text": "Only `sha256(user_message)`" },
+        { "id": "c", "text": "Only `model` and `client_ip`" },
+        { "id": "d", "text": "Only `timestamp` and `request_id`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Omitting `tenant_id` or `rbac_scope` causes SEV-0 data leaks; omitting `prompt_version` or `tools_hash` serves stale or malformed completions."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What prompt ordering maximizes provider prompt-prefix caching hit rates?",
+      "options": [
+        { "id": "a", "text": "System instructions -> Sorted tool schemas -> Few-shot examples -> Append-only history -> Dynamic RAG/timestamps/user query" },
+        { "id": "b", "text": "Current timestamp -> User query -> System instructions" },
+        { "id": "c", "text": "Randomize tool schema key order on every request" },
+        { "id": "d", "text": "Place `request_id` at line 1 of the system prompt" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prefix caches require an exact token-for-token match from byte 0; dynamic values at byte 0 bust the entire prefix cache."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Your prompt prefix cache hit rate suddenly drops from 85% to 0% after a deploy. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "A dynamic value (like `datetime.now()` or `trace_id`) or non-deterministic tool JSON ordering was introduced in the first 1,024 tokens" },
+        { "id": "b", "text": "Redis ran out of CPU" },
+        { "id": "c", "text": "HTTP/2 multiplexing was enabled" },
+        { "id": "d", "text": "Output `max_tokens` was lowered from 1,000 to 500" }
+      ],
+      "answer": ["a"],
+      "explanation": "Any single token change near byte 0 invalidates the entire downstream KV prefix match."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "You run 16 vLLM GPU replicas behind a round-robin load balancer, and KV prefix cache hit rate is only 15%. How do you boost it above 85%?",
+      "options": [
+        { "id": "a", "text": "Switch to prefix-aware consistent hashing (hashing the first 1,024 tokens or `tenant_id + system_version`) with bounded-load spillover" },
+        { "id": "b", "text": "Send every request to all 16 replicas simultaneously" },
+        { "id": "c", "text": "Disable vLLM Automatic Prefix Caching (APC)" },
+        { "id": "d", "text": "Set `temperature = 1.5`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Round-robin scatters identical prefixes across all 16 GPUs; prefix-aware consistent hashing keeps hot KV prefixes warm on specific replicas."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "500 users ask the exact same breaking-news question within 2 seconds. How do you prevent 500 redundant LLM calls?",
+      "options": [
+        { "id": "a", "text": "Use `singleflight` request coalescing keyed by the exact cache key so 1 miss calls the LLM and 499 waiters share the response" },
+        { "id": "b", "text": "Increase Redis `maxmemory` by 10x" },
+        { "id": "c", "text": "Disable the cache for 5 minutes" },
+        { "id": "d", "text": "Return `HTTP 500` to 499 users" }
+      ],
+      "answer": ["a"],
+      "explanation": "Singleflight (in-process or Redis distributed lock + Pub/Sub) eliminates cache stampedes on concurrent identical misses."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you compute KV cache memory per token for a self-hosted transformer (layers L, GQA heads H_kv, head dim D, dtype bytes B)?",
+      "options": [
+        { "id": "a", "text": "2 * L * H_kv * D * B" },
+        { "id": "b", "text": "L + H_kv + D + B" },
+        { "id": "c", "text": "D * B only" },
+        { "id": "d", "text": "2 * L * B" }
+      ],
+      "answer": ["a"],
+      "explanation": "The factor of 2 accounts for both Key and Value tensors across every layer, KV head, and head dimension (e.g., 320 KB/token on Llama-3-70B BF16)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you serve an L1 exact Redis cache hit on an SSE streaming endpoint without breaking the frontend?",
+      "options": [
+        { "id": "a", "text": "Emit the cached text from Redis as valid SSE `data:` frames followed by `data: [DONE]\\n\\n` with `X-Cache: HIT`" },
+        { "id": "b", "text": "Return plain `application/json` even when the client expects `text/event-stream`" },
+        { "id": "c", "text": "Skip the cache for all streaming endpoints" },
+        { "id": "d", "text": "Sleep 5 seconds before returning the cached string" }
+      ],
+      "answer": ["a"],
+      "explanation": "Emitting the cached completion as SSE frames preserves the exact streaming contract while cutting latency to milliseconds."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In multi-turn chat, why does a naive 1-turn sliding window (dropping Turn 1 on Turn 5) hurt prompt prefix caching?",
+      "options": [
+        { "id": "a", "text": "Dropping Turn 1 shifts the byte-0 prefix on every turn, invalidating the entire cached KV prefix" },
+        { "id": "b", "text": "Sliding windows double output token prices" },
+        { "id": "c", "text": "Redis refuses keys shorter than 5 turns" },
+        { "id": "d", "text": "Append-only history cannot be cached" }
+      ],
+      "answer": ["a"],
+      "explanation": "Append-only history preserves prefix matches on every turn; if windowing is needed, drop/summarize in blocks while keeping a stable static prefix anchor."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why can an exact response cache return stale answers even when `temperature = 0`?",
+      "options": [
+        { "id": "a", "text": "External world state or underlying RAG documents changed since the response was cached" },
+        { "id": "b", "text": "SHA-256 hashes collide every 100 requests" },
+        { "id": "c", "text": "Redis randomly mutates cached strings" },
+        { "id": "d", "text": "`temperature = 0` disables caching" }
+      ],
+      "answer": ["a"],
+      "explanation": "For time-sensitive or RAG-backed queries, include `rag_doc_hashes` / `kb_version` or a short TTL in the cache key."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Exact Response Caching and Provider Prompt Caching carry zero false-hit hallucination risk compared to Semantic Caching.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Both Exact and Prefix caching require mathematically identical token/text matches, avoiding similarity-threshold false positives."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `KV cache HBM eviction rate` spiking on a vLLM/SGLang cluster indicate?",
+      "options": [
+        { "id": "a", "text": "Prefix thrashing due to HBM pressure or lack of prefix-aware sticky routing" },
+        { "id": "b", "text": "100% L1 Redis hit rate" },
+        { "id": "c", "text": "Optimal Tensor Core saturation" },
+        { "id": "d", "text": "Zero concurrent decode requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "High eviction rates mean warm KV prefix blocks are being pushed out before reuse, requiring sticky routing, fewer concurrent prefixes, or more HBM."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "At what `temperature` setting is L1 Exact Response Caching generally safe?",
+      "options": [
+        { "id": "a", "text": "`temperature == 0` (or `<= 0.1` for deterministic tasks)" },
+        { "id": "b", "text": "`temperature == 1.5` for creative brainstorming" },
+        { "id": "c", "text": "Only when `temperature` is randomly sampled per request" },
+        { "id": "d", "text": "Temperature has no effect on output diversity" }
+      ],
+      "answer": ["a"],
+      "explanation": "High-temperature creative endpoints expect varied outputs on repeated calls, whereas deterministic tasks (`temp <= 0.1`) benefit cleanly from exact caching."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "On 4x80GB H100s (320 GB HBM) where Llama-3-70B BF16 weights take ~140 GB, roughly how much HBM remains for KV cache (leaving ~20 GB for activations/overhead)?",
+      "options": [
+        { "id": "a", "text": "~160 GB (~500,000 tokens at 320 KB/token)" },
+        { "id": "b", "text": "~10 MB" },
+        { "id": "c", "text": "~320 GB" },
+        { "id": "d", "text": "~1.2 TB" }
+      ],
+      "answer": ["a"],
+      "explanation": "160 GB / 320 KB per token = ~500,000 KV tokens; keeping active usage under 80% avoids prefix thrashing."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If L1 exact hit rate is 20%, and on misses 75% of input tokens are a static prefix hitting at 85% with a 90% discount, what is the effective input cost multiplier?",
+      "options": [
+        { "id": "a", "text": "0.80 * (1 - 0.85 * 0.75 * 0.90) ≈ 0.341 (65.9% input cost reduction)" },
+        { "id": "b", "text": "1.00 (no savings)" },
+        { "id": "c", "text": "0.90 (only 10% reduction)" },
+        { "id": "d", "text": "0.00 (100% free)" }
+      ],
+      "answer": ["a"],
+      "explanation": "L1 removes 20% of calls entirely, and L2 discounts 90% of the cached 75% prefix on 85% of the remaining 80%."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is SGLang's RadixAttention?",
+      "options": [
+        { "id": "a", "text": "A radix-tree KV cache manager that automatically shares arbitrary multi-turn and tree-structured prefixes across requests in GPU HBM" },
+        { "id": "b", "text": "A Redis-only string hashing plugin" },
+        { "id": "c", "text": "An HTTP/1.1 load balancer" },
+        { "id": "d", "text": "A JSON schema validator" }
+      ],
+      "answer": ["a"],
+      "explanation": "RadixAttention organizes KV cache blocks in a radix tree so branching conversations, few-shot prompts, and agent trees share prefixes with zero copy."
+    }
+  ]
+}

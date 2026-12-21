@@ -1,0 +1,213 @@
+{
+  "title": "RAG Architecture Explained: Retrieval-Augmented Generation vs Fine-Tuning",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/05-rag-architecture-explained/README.md",
+  "description": "RAG vs fine-tuning vs long context, two-plane RAG architecture, hybrid search with RRF, cross-encoder reranking, and ACL pre-filtering.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the recommended escalation order when building a GenAI feature?",
+      "options": [
+        { "id": "a", "text": "Prompt Engineering -> RAG -> Fine-Tuning" },
+        { "id": "b", "text": "Fine-Tuning -> Pre-training -> Prompt Engineering" },
+        { "id": "c", "text": "RAG -> Pre-training from scratch -> Prompt Engineering" },
+        { "id": "d", "text": "Always fine-tune on day one before writing a prompt" }
+      ],
+      "answer": ["a"],
+      "explanation": "Start with prompting for fast iteration, add RAG for external/fresh knowledge, and use fine-tuning only when behavior/style/format or distillation requires it."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When is RAG strictly superior to fine-tuning?",
+      "options": [
+        { "id": "a", "text": "When knowledge changes frequently, requires clickable citations, or must enforce per-user access controls (ACLs)" },
+        { "id": "b", "text": "When you only want to change the model's tone to sound like a pirate" },
+        { "id": "c", "text": "When you want to distill a 70B model into an 8B model with no external docs" },
+        { "id": "d", "text": "When you want zero external dependencies at query time" }
+      ],
+      "answer": ["a"],
+      "explanation": "Model weights cannot enforce per-user ACLs or delete/update mutable enterprise facts in seconds."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When is fine-tuning the right tool instead of RAG?",
+      "options": [
+        { "id": "a", "text": "Teaching specialized style, domain jargon, strict output formatting, or distilling a large model into a smaller one" },
+        { "id": "b", "text": "Storing live customer order statuses" },
+        { "id": "c", "text": "Enforcing Confluence document permissions" },
+        { "id": "d", "text": "Answering questions about today's breaking news" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fine-tuning shapes how the model behaves (style, format, latency/cost via smaller models), not mutable factual databases."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "If an LLM has a 1M-token context window, pasting all 300 company PDFs into every prompt is usually better than RAG.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Stuffing 200k-500k tokens per query is 50-100x more expensive, adds multi-second prefill TTFT, and suffers from 'lost in the middle' recall drops."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does production RAG combine dense vector search with sparse BM25 lexical search?",
+      "options": [
+        { "id": "a", "text": "Dense vectors capture semantic meaning while BM25 captures exact IDs, SKUs, error codes, and proper nouns" },
+        { "id": "b", "text": "BM25 is required to generate embeddings" },
+        { "id": "c", "text": "Dense vectors cannot store floating-point numbers" },
+        { "id": "d", "text": "Combining them removes the need for an LLM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Vector-only search often misses exact keyword/identifier matches that BM25 retrieves effortlessly."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does Reciprocal Rank Fusion (RRF) combine dense vector results and BM25 results?",
+      "options": [
+        { "id": "a", "text": "By summing 1 / (k + rank) across each retriever's ranked list, avoiding incompatible raw score scales" },
+        { "id": "b", "text": "By multiplying cosine similarity by BM25 TF-IDF directly" },
+        { "id": "c", "text": "By discarding BM25 results whenever cosine > 0.5" },
+        { "id": "d", "text": "By sorting alphabetically by document title" }
+      ],
+      "answer": ["a"],
+      "explanation": "RRF uses rank positions rather than uncalibrated raw scores, making it robust without per-query score normalization."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What role does a cross-encoder reranker play in the online RAG serving plane?",
+      "options": [
+        { "id": "a", "text": "It jointly scores the top ~50 candidates with the query to select the highest-precision top ~5 chunks" },
+        { "id": "b", "text": "It replaces the vector database for scanning 10M chunks directly" },
+        { "id": "c", "text": "It parses PDF tables during offline ingestion" },
+        { "id": "d", "text": "It encrypts API keys in Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-encoders are too slow for millions of chunks, but running them on top-50 candidates dramatically boosts top-5 precision."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why must tenant_id and user ACL checks be applied as index pre-filters rather than post-filtering top-k results in application code?",
+      "options": [
+        { "id": "a", "text": "Post-filtering can discard all top-k candidates if they belong to restricted docs, leaving authorized users with zero results" },
+        { "id": "b", "text": "Post-filtering is faster than pre-filtering" },
+        { "id": "c", "text": "Pre-filtering disables cosine similarity" },
+        { "id": "d", "text": "Application code cannot read JSON metadata" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pre-filtering restricts candidate traversal to authorized chunks before ranking top-k, ensuring both security and recall."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you prevent a RAG chatbot from hallucinating when no retrieved document actually answers the user's question?",
+      "options": [
+        { "id": "a", "text": "Enforce a minimum reranker score abstention threshold, require inline [chunk_id] citations, and allow explicit abstention" },
+        { "id": "b", "text": "Increase temperature to 1.2 so the model is more creative" },
+        { "id": "c", "text": "Always force top-10 chunks even if similarity is near zero" },
+        { "id": "d", "text": "Remove the system prompt" }
+      ],
+      "answer": ["a"],
+      "explanation": "Calibrated abstention thresholds plus citation requirements stop the LLM from fabricating unsupported answers."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should multi-hop comparison queries (e.g., 'Compare Enterprise Plan A SLA vs Plan B SLA') be handled in RAG?",
+      "options": [
+        { "id": "a", "text": "Use query decomposition to split into parallel sub-queries for Plan A and Plan B, then fuse results" },
+        { "id": "b", "text": "Truncate the query to the first 3 words" },
+        { "id": "c", "text": "Embed the entire question once and return only top-1 chunk" },
+        { "id": "d", "text": "Switch from RAG to temperature = 0.9" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single embedding often misses one of the entities; decomposing into sub-queries ensures coverage of both."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you handle complex tables inside PDFs for RAG?",
+      "options": [
+        { "id": "a", "text": "Use layout-aware parsing to preserve tables as Markdown/HTML and keep them intact (or use parent-document retrieval)" },
+        { "id": "b", "text": "Split every 200 characters regardless of row/column boundaries" },
+        { "id": "c", "text": "Strip all numbers before indexing" },
+        { "id": "d", "text": "Store tables only as base64 strings in BM25" }
+      ],
+      "answer": ["a"],
+      "explanation": "Naive fixed-size splitting shreds table headers from rows, destroying meaning."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the best multi-tenant index layout for 9,900 small/medium tenants and 100 massive enterprise tenants?",
+      "options": [
+        { "id": "a", "text": "Tiered isolation: shared pre-filtered collections for SMBs, dedicated namespaces/collections or shards for large enterprise tenants" },
+        { "id": "b", "text": "10,000 separate Kubernetes clusters" },
+        { "id": "c", "text": "One unfiltered shared collection with no tenant_id" },
+        { "id": "d", "text": "Storing all embeddings in browser IndexedDB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tiered isolation balances cost efficiency for small tenants with noisy-neighbor and compliance isolation for large tenants."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the RAG evaluation triad, which metrics evaluate the Retriever separately from the Generator?",
+      "options": [
+        { "id": "a", "text": "Recall@K and Context Precision (Retrieval) vs Faithfulness and Answer Relevance (Generation)" },
+        { "id": "b", "text": "DNS lookup time vs TCP SYN-ACK" },
+        { "id": "c", "text": "Container CPU vs disk inode count" },
+        { "id": "d", "text": "Only HTTP 200 rate" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating retrieval metrics from generation metrics tells you whether bad answers stem from missing context or LLM hallucination."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which components belong in the Offline Ingestion Plane of a RAG system?",
+      "options": [
+        { "id": "a", "text": "Source connectors, layout-aware parsing, chunking, embedding generation, and index upserts/deletes" },
+        { "id": "b", "text": "SSE token streaming to the browser" },
+        { "id": "c", "text": "Query rewriting and cross-encoder reranking" },
+        { "id": "d", "text": "Output PII lookahead buffering" }
+      ],
+      "answer": ["a"],
+      "explanation": "Heavy document processing and embedding run asynchronously offline so online query latency stays under ~150 ms for retrieval."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Combining RAG with fine-tuning is valid when an application needs both fresh private knowledge and specialized domain tone or formatting.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "RAG supplies dynamic grounded facts at query time, while fine-tuning shapes the model's style, jargon, or adherence to complex schemas."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is a typical online retrieval latency target (query rewrite + hybrid search + rerank) before LLM generation begins?",
+      "options": [
+        { "id": "a", "text": "Under ~150 ms" },
+        { "id": "b", "text": "15-20 seconds" },
+        { "id": "c", "text": "5 minutes" },
+        { "id": "d", "text": "0.01 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping retrieval under ~150 ms preserves a snappy TTFT once the LLM prefill begins."
+    }
+  ]
+}

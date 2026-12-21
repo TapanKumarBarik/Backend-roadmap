@@ -1,12 +1,28 @@
 # Data Governance & Lineage: Catalogs, Ownership and Impact Analysis
 
-> **Prerequisites:** [Lesson 17: Privacy Engineering](../17-privacy-engineering/README.md) · [Lesson 16: Data Consistency Across Systems](../16-data-consistency-across-systems/README.md).  
-> **Estimated Reading Time:** 22–28 minutes  
-> **Target Audience:** Backend, data platform, and staff engineers scaling multi-team data ecosystems, and candidates asked "how do you prevent breaking downstream ML/analytics pipelines when an upstream service changes its schema?"  
-> **Free PDF Notes:** [Download SD-V-018.pdf](https://backendroadmap.com/notes/system-design/SD-V-018.pdf)
+<!-- hero: hld -->
+**Track 19: Cloud & Platform · Lesson 18 of 23** · Prerequisites: [Lesson 17: Privacy Engineering](../17-privacy-engineering/README.md), [Lesson 16: Data Consistency Across Systems](../16-data-consistency-across-systems/README.md)
 
-> [!NOTE]
-> **In one line:** **Data governance & lineage** establish **who owns every dataset** (data contracts, SLAs, access control) and **how data flows and transforms end-to-end** (automated column-level lineage DAGs), enabling instant **blast-radius impact analysis** before a schema change or incident hits production.
+> [!sixty]
+> 1. **Every production dataset needs a named owner and a contract.** Without explicit ownership and CI-enforced data contracts (Schema Registry + semantic/range checks), upstream refactors silently break downstream dashboards and ML models.
+> 2. **Automate lineage capture—never maintain it in a wiki.** Emit OpenLineage events from Spark, Airflow, and dbt paired with SQL AST parsing on query logs; manual metadata decays below 40% accuracy within 6 months.
+> 3. **Column-level lineage beats table-level lineage for impact analysis.** If a 120-column `orders` table feeds 30 models, table-level lineage screams false alarms on every column change; column-level BFS (`O(V+E)`, `< 10 ms`) pinpoints the exact 2 affected models.
+> 4. **Freshness SLAs are bounded by the critical path.** End-to-end latency is the sum of processing durations plus cron wait intervals along the longest upstream path—one nightly batch hop breaks a 15-minute dashboard SLA.
+> 5. **Evolve schemas with expand-and-contract.** Add the new column, dual-populate for 14–90 days, verify zero downstream reads in query logs, and only then drop the old column.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-V-018.pdf](/notes/system-design/SD-V-018.pdf)
+
+## Roadmap
+
+After this lecture you will be able to:
+- Establish dataset ownership, freshness SLAs, and CI-enforced data contracts (structural + semantic checks).
+- Build automated column-level lineage graphs using OpenLineage and SQL AST parsing.
+- Compute downstream blast radius (`O(|V|+|E|)` BFS) and critical-path end-to-end freshness SLAs.
+- Safely deprecate and evolve production schemas using the expand-and-contract pattern without breaking downstream consumers.
+
+> [!key]
+> **Data governance & lineage** establish **who owns every dataset** (data contracts, SLAs, access control) and **how data flows and transforms end-to-end** (automated column-level lineage DAGs), enabling instant **blast-radius impact analysis** before a schema change or incident hits production.
 
 > [!TIP]
 > **The Golden Rule:** **A dataset without an owner and a data contract is technical debt waiting to break someone else's pipeline.** Automate lineage capture (OpenLineage / dbt / SQL AST parsing) so metadata stays current without manual wiki edits.
@@ -97,6 +113,9 @@ $$L_{\text{total}} = \max_{P} \sum_{i=1}^{k} (s_i + d_i)$$
 
 For example, CDC ($d_1 = 2\text{ min}$) $\to$ hourly Spark compaction ($s_2 = 60\text{ min}, d_2 = 15\text{ min}$) $\to$ dbt daily model ($s_3 = 30\text{ min}, d_3 = 20\text{ min}$) yields $L_{\text{total}} = 2 + 75 + 50 = \mathbf{127\text{ minutes}}$. A dashboard promising a "15-minute SLA" on top of this path is mathematically impossible unless stage 2 and 3 move to streaming/micro-batch.
 
+> [!model]
+> **Lineage as a Directed Acyclic Graph:** Model datasets and columns as nodes $V$ and transformations as edges $E$. Blast-radius impact analysis is a `< 10 ms` BFS over $R^+(u)$, and end-to-end freshness is the longest weighted critical path from source to sink.
+
 ---
 
 ## 4. Metrics & Percentiles
@@ -126,6 +145,9 @@ A developer opens a PR removing `discount_code` from `checkout.order_created` Pr
 | **Orphaned Tier-0 dependencies** | An executive dashboard queries a team's internal staging table (`stg_raw_events`) | Upstream team refactors staging table, unknowingly breaking board metrics |
 | **Shadow ETL / undocumented scripts** | Ad-hoc Python cron jobs reading production DBs without emitting OpenLineage | Invisible blind spots in impact analysis and PII tracking |
 | **Stale catalog metadata** | Governance relies on manual quarterly wiki updates | Catalog accuracy decays to < 40% within 6 months; engineers stop trusting it |
+
+> [!pitfall]
+> **Silent Semantic Drift:** Schema Registry catches renamed or deleted columns, but it will **not** catch a team changing `amount` (type `INT`) from dollars to cents. Pair structural schema checks with semantic/range data contracts (e.g., `amount_cents >= 0`, distribution/null-rate assertions) in CI and runtime monitors.
 
 ---
 
@@ -602,25 +624,85 @@ The worst-case freshness of a leaf dataset is the **critical path** (longest wei
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **An upstream service renames a Kafka event field and silently breaks 4 downstream dbt models and an ML fraud feature. How do you prevent this structurally?**  
+> Enforce **data contracts** in CI backed by Schema Registry compatibility rules, and wire a **column-level lineage impact gate** into pull requests. When a PR modifies or removes a column, CI queries the lineage graph (`O(V+E)` BFS) and blocks merge unless the change is additive (expand-and-contract) or all downstream owners explicitly sign off.
+
+> [!interview]
+> **Why is table-level lineage insufficient once an enterprise data warehouse grows beyond a few hundred tables?**  
+> Table-level lineage suffers from severe alert fatigue: modifying one unused column on a 120-column `orders` table flags all 30 downstream models as impacted. **Column-level lineage** (derived from SQL AST parsing and OpenLineage/dbt metadata) narrows the blast radius to only the exact models that reference that column.
+
+> [!interview]
+> **How do you stop executive dashboards from depending on internal, unstable staging tables?**  
+> Enforce explicit **Gold Data Product** boundaries (Data Mesh): only contract-backed, owned Gold tables are exposed for cross-team consumption, while internal `stg_*` and `raw_*` schemas are locked down with warehouse RBAC/ABAC.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Data Governance & Lineage Quiz](/practice/quizzes/cloud-data-governance-lineage/).
+
+<details>
+<summary><strong>1. Why is automated lineage (OpenLineage + SQL AST parsing) essential compared to manual Confluence docs?</strong></summary>
+
+Manual metadata decays to under 40% accuracy within 6 months as pipelines evolve; automated OpenLineage events (2–10 KB per run) and SQL query-log parsing keep the DAG continuously accurate.
+</details>
+
+<details>
+<summary><strong>2. What is the time complexity of computing downstream blast radius $R^+(u)$ on a lineage graph $G = (V, E)$?</strong></summary>
+
+$O(|V| + |E|)$ via Breadth-First Search—running in under 10 ms on a 50,000-node enterprise graph.
+</details>
+
+<details>
+<summary><strong>3. What is the Expand-and-Contract pattern for dropping or renaming a production column?</strong></summary>
+
+1. Add the new column (`expand`), 2. Dual-populate both old and new columns for a deprecation window (14–90 days), 3. Verify zero reads on the old column in query logs, 4. Drop the old column (`contract`).
+</details>
+
+<details>
+<summary><strong>4. Why does a Schema Registry alone fail to catch "silent semantic drift"?</strong></summary>
+
+Schema Registry checks field names and types (e.g., `amount: INT`), so changing units from dollars to cents passes structural validation while causing a 100x revenue error. Semantic/range contracts are needed too.
+</details>
+
+<details>
+<summary><strong>5. How do you compute the worst-case freshness SLA of a downstream dashboard?</strong></summary>
+
+Take the critical path (longest weighted path) from source ingestion to final materialization, summing both processing duration $d_i$ and schedule wait delay $s_i$ at every hop.
+</details>
+
+<details>
+<summary><strong>6. What is a "Data Swamp" and how do you prevent it?</strong></summary>
+
+Thousands of undocumented `temp_orders_v2_final` tables with no owners or TTLs. Prevent it by requiring an `owner` tag and TTL on every production dataset and locking down internal staging schemas.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    DATA GOVERNANCE & LINEAGE — MASTER CHEAT SHEET                                       |
-+---------------------------------------------------------------------------------------------------------+
-| 1. OWNERSHIP: Every production table, topic & dashboard needs a named owner team + freshness SLA.       |
-+---------------------------------------------------------------------------------------------------------+
-| 2. DATA CONTRACTS: Schema Registry (structure) + semantic/range checks (amount_cents >= 0) in CI.       |
-+---------------------------------------------------------------------------------------------------------+
-| 3. AUTOMATED LINEAGE: Emit OpenLineage from Spark/Airflow/dbt + SQL AST parsing on query logs.          |
-+---------------------------------------------------------------------------------------------------------+
-| 4. IMPACT ANALYSIS: BFS on column-level DAG O(V+E) (< 10 ms) blocks breaking PRs before merge.          |
-+---------------------------------------------------------------------------------------------------------+
-| 5. SAFE EVOLUTION: Expand-and-contract (add new col -> dual-populate 30-90d -> drop when 0 reads).      |
-+---------------------------------------------------------------------------------------------------------+
-| 6. BOUNDARIES: Expose only contract-backed Gold Data Products; lock down internal staging/raw tables.   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Data Governance & Lineage — Master Cheat Sheet
+> ### 1. Core Pillars
+> - **Ownership:** Every production table, topic, and dashboard has a named owner team + freshness SLA.
+> - **Data Contracts:** Structural (Schema Registry) + semantic/quality checks (`amount_cents >= 0`) enforced in CI.
+> - **Automated Lineage:** Emit OpenLineage from Spark/Airflow/dbt + SQL AST parsing on query logs.
+>
+> ### 2. Graph & SLA Math
+> - **Blast radius:** BFS over $R^+(u)$ runs in $O(|V|+|E|)$ (`< 10 ms`); weight by tier for $\text{Impact}(u)$.
+> - **Freshness SLA:** $L_{\text{total}} = \max_P \sum (s_i + d_i)$ across the critical path.
+>
+> ### 3. Safe Evolution & Boundaries
+> - **Column-level > table-level:** Eliminates alert fatigue during PR impact checks.
+> - **Expand-and-Contract:** Add new column $\to$ dual-populate 14–90 days $\to$ verify 0 reads $\to$ drop old column.
+>
+> ### 4. Governance Checklist
+> - [ ] Maintain >= 95% dataset ownership coverage and >= 85% automated lineage coverage
+> - [ ] Block PRs with `Impact(u) > 0` unless backward-compatible or approved by downstream owners
+> - [ ] Expose only contract-backed Gold Data Products; restrict raw/staging tables via RBAC/ABAC
+> - [ ] Pair Schema Registry with semantic/distribution assertions to catch unit/meaning drift
 
 ---
 
@@ -635,7 +717,7 @@ The worst-case freshness of a leaf dataset is the **critical path** (longest wei
 
 ## Free PDF Notes
 
-[SD-V-018.pdf](https://backendroadmap.com/notes/system-design/SD-V-018.pdf)
+[SD-V-018.pdf](/notes/system-design/SD-V-018.pdf)
 
 ---
 

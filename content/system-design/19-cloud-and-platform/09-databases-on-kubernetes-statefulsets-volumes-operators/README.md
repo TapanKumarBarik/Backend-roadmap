@@ -1,15 +1,37 @@
 # Databases on Kubernetes? StatefulSets, Volumes & Operators
 
-> **Prerequisites:** [Lesson 08: Kubernetes Autoscaling](../08-kubernetes-autoscaling/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and platform engineers deciding between managed DBs (RDS/Cloud SQL) and self-hosted Kubernetes databases, and candidates asked "how do StatefulSets, PVCs, and Operators work together?"  
-> **Free PDF Notes:** [Download SD-V-009.pdf](https://backendroadmap.com/notes/system-design/SD-V-009.pdf)
+<!-- hero: hld -->
+**Track 19: Cloud & Platform · Lesson 9 of 23** · Prerequisites: [Lesson 08: Kubernetes Autoscaling](../08-kubernetes-autoscaling/README.md)
 
-> [!NOTE]
-> **In one line:** Running stateful databases on Kubernetes requires **StatefulSets** (stable ordinal identities `db-0`, `db-1` and ordered scaling), **PersistentVolumeClaims (PVCs) + CSI storage** (decoupling disk lifecycle from ephemeral pods), and **Operators** (encoding Day-2 database operations—failover, WAL backups, minor upgrades—into a custom controller).
+> [!sixty]
+> 1. **Default to managed databases (RDS, Cloud SQL, Aurora).** Only run databases on Kubernetes when multi-cloud portability, data sovereignty, or massive fleet consolidation justifies owning Day-2 DBA operations.
+> 2. **Never run a database in a `Deployment`.** Deployments share one PVC across replicas (`Multi-Attach` deadlocks) and give random pod names; **StatefulSets** provide sticky ordinals (`pg-0`, `pg-1`), Headless DNS, and per-pod PVCs.
+> 3. **StatefulSets do not understand SQL or replication.** You still need a **Kubernetes Operator** (e.g., CloudNativePG, Strimzi) to automate primary promotion, fencing, WAL archiving, and rolling upgrades.
+> 4. **Block-storage PVCs (EBS/PD) are single-AZ and `ReadWriteOnce`.** Multi-AZ high availability requires database-level replication across pods in separate AZs, not shared volumes.
+> 5. **Protect data with `reclaimPolicy: Retain` and `OnRootMismatch`.** `Retain` prevents accidental `helm uninstall` disk deletion, and `fsGroupChangePolicy: OnRootMismatch` avoids 6-minute recursive `chown` restarts.
 
 > [!TIP]
-> **The Golden Rule:** Use a **managed database** (RDS, Cloud SQL, Aurora) by default unless you have strict multi-cloud portability, data-sovereignty, or massive fleet-consolidation requirements—and if you *do* run databases on Kubernetes, **never** run them with raw Deployments or without a battle-tested Operator (e.g., CloudNativePG, Strimzi).
+> **Free PDF Notes:** [Download SD-V-009.pdf](/notes/system-design/SD-V-009.pdf)
+
+## Roadmap
+
+Deciding whether to run stateful databases on Kubernetes—and knowing how StatefulSets, CSI PersistentVolumes, and Operators fit together—is a staple Staff/Senior platform interview topic.
+
+After this lecture you will be able to:
+- Weigh managed PaaS databases against self-hosted Kubernetes Operators on cost, portability, and ops burden.
+- Explain why `Deployment` + PVC corrupts stateful data and how `StatefulSet` + Headless Service fixes identity and storage binding.
+- Describe how Operators use `Lease`/quorum fencing and label flipping (`role: primary`) for split-brain-safe failover.
+- Configure production StorageClasses (`reclaimPolicy: Retain`, `allowVolumeExpansion: true`, `WaitForFirstConsumer`).
+- Contrast network block storage (EBS/PD) against local NVMe PVs and avoid `fsGroup` recursive `chown` delays.
+
+> [!key]
+> Running stateful databases on Kubernetes requires **StatefulSets** (sticky ordinals and per-pod PVCs), **CSI PersistentVolumes** (decoupled disk lifecycle), and **Operators** (automated failover, fencing, and WAL backups)—though managed PaaS DBs remain the safer default.
+
+> [!model]
+> Think of a **StatefulSet** as assigning each employee a permanent numbered desk and locked filing cabinet (`pg-0` always gets `pvc-0`), while an **Operator** is the on-call DBA who promotes `pg-1` to boss and updates the reception phonebook (`-rw` Service) when `pg-0` calls in sick.
+
+> [!pitfall]
+> **Using `reclaimPolicy: Delete` on production database StorageClasses.** A single accidental `kubectl delete pvc` or `helm uninstall` triggers the CSI driver to permanently destroy the underlying cloud EBS/PD disk. Always set `reclaimPolicy: Retain` for stateful data.
 
 ---
 
@@ -455,25 +477,81 @@ Paired with a PDB (`minAvailable: 2`), `kubectl drain` triggers the Operator to 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why can't you run a replicated database like PostgreSQL using a standard Kubernetes `Deployment`?**  
+> A `Deployment` assigns random pod hashes, terminates/starts pods in parallel, and shares a single PVC template across replicas—causing `Multi-Attach` volume deadlocks on `ReadWriteOnce` disks or data corruption. A `StatefulSet` gives each pod a sticky ordinal (`pg-0`), stable DNS, ordered scaling, and its own dedicated PVC.
+
+> [!interview]
+> **How do Kubernetes database Operators prevent split-brain during a network partition?**  
+> Through **distributed consensus and fencing**: Operators use Kubernetes `Lease` objects (backed by etcd/Raft) or quorum consensus (Patroni/Raft) plus fencing (revoking old primary credentials, terminating the stale pod, or waiting out lease TTL) before promoting a replica and flipping the `-rw` Service selector.
+
+> [!interview]
+> **Why should production database StorageClasses use `reclaimPolicy: Retain` and `fsGroupChangePolicy: OnRootMismatch`?**  
+> `Retain` ensures an accidental PVC deletion or `helm uninstall` does not immediately delete the underlying cloud EBS/PD disk. `OnRootMismatch` stops `kubelet` from running a multi-minute recursive `chown` across millions of database files on every pod restart.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Databases on Kubernetes Quiz](/practice/quizzes/cloud-databases-on-kubernetes/).
+
+<details>
+<summary><strong>1. Why is a Headless Service (`clusterIP: None`) paired with a StatefulSet?</strong></summary>
+
+It returns individual Pod DNS A/SRV records (`pg-0.pg-headless.prod.svc`) instead of a single load-balanced VIP, allowing replication and peers to address specific instances directly.
+</details>
+
+<details>
+<summary><strong>2. What happens when a pod using a single-AZ EBS PVC (`ReadWriteOnce`) is rescheduled to a node in a different AZ?</strong></summary>
+
+The pod stays stuck in `ContainerCreating` with a `Multi-Attach` / zone-mismatch error because EBS volumes are zonal and cannot attach across Availability Zones.
+</details>
+
+<details>
+<summary><strong>3. What does a Kubernetes Operator add on top of a StatefulSet?</strong></summary>
+
+Day-2 database intelligence via CRDs and a reconciliation controller: primary election, fencing, continuous WAL backups, TLS rotation, and rolling minor-version upgrades.
+</details>
+
+<details>
+<summary><strong>4. What is the trade-off of using local NVMe PersistentVolumes instead of network EBS/PD volumes?</strong></summary>
+
+Local NVMe delivers ~100 $\mu$s latency and 100k+ IOPS, but disks are **ephemeral to the host node**—if the node dies, you must rebuild the replica from peers or backups.
+</details>
+
+<details>
+<summary><strong>5. How does an Operator perform a zero-downtime primary switchover during `kubectl drain`?</strong></summary>
+
+With a PDB (`minAvailable: 2`), it flushes WAL to the synchronous replica, promotes it, flips the `role: primary` label on the `-rw` Service, and then lets the old primary terminate.
+</details>
+
+<details>
+<summary><strong>6. When is self-hosting databases on Kubernetes justified over RDS or Cloud SQL?</strong></summary>
+
+When strict **multi-cloud/on-prem portability**, **data sovereignty**, or **massive multi-hundred-cluster consolidation** outweighs the operational cost of owning Day-2 DBA workflows.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  DATABASES ON KUBERNETES — MASTER CHEAT SHEET                                           |
-+---------------------------------------------------------------------------------------------------------+
-| 1. DEFAULT CHOICE: Managed DB (RDS/Cloud SQL) unless multi-cloud, sovereignty, or massive fleet scale.  |
-+---------------------------------------------------------------------------------------------------------+
-| 2. STATEFULSET: Gives sticky ordinals (db-0, db-1), Headless DNS, per-pod PVCs, and ordered scaling.    |
-+---------------------------------------------------------------------------------------------------------+
-| 3. OPERATORS: StatefulSets don't know SQL. Use Operators (CNPG, Strimzi) for failover, WAL, upgrades.   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. STORAGE TRAPS: EBS/PD are single-AZ & RWO (Multi-Attach deadlock). Use replication, not single-pod.  |
-+---------------------------------------------------------------------------------------------------------+
-| 5. SAFETY CHECKLIST: reclaimPolicy: Retain · allowVolumeExpansion: true · OnRootMismatch · AZ Spread.   |
-+---------------------------------------------------------------------------------------------------------+
-| 6. BACKUPS: Continuous WAL archiving to S3/GCS + automated weekly PITR restore drills.                  |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Databases on Kubernetes — Master Cheat Sheet
+> ### 1. Core Building Blocks
+> - **Default:** Managed PaaS DB (RDS/Cloud SQL) unless portability, sovereignty, or massive scale demands K8s.
+> - **StatefulSet + Headless Service:** Sticky ordinals (`pg-0`, `pg-1`), stable per-pod DNS, ordered scaling, per-pod PVCs.
+> - **Operator (CNPG / Strimzi):** Automates failover, fencing, WAL archiving, and rolling upgrades.
+>
+> ### 2. Storage & CSI Gotchas
+> - **EBS / GCE PD:** Zonal (single-AZ) and `ReadWriteOnce` (one node at a time); use DB replication across AZs.
+> - **Local NVMe:** Sub-ms IOPS, but host-ephemeral (requires replication + automated rebuild).
+>
+> ### 3. Production Safety Checklist
+> - [ ] Set `reclaimPolicy: Retain` and `allowVolumeExpansion: true` on DB StorageClasses
+> - [ ] Set `securityContext.fsGroupChangePolicy: "OnRootMismatch"` to avoid slow restarts
+> - [ ] Spread StatefulSet pods across 3 AZs with a PDB (`minAvailable: 2`)
+> - [ ] Stream WAL to S3/GCS and run automated weekly PITR restore drills
 
 ---
 
@@ -488,7 +566,7 @@ Paired with a PDB (`minAvailable: 2`), `kubectl drain` triggers the Operator to 
 
 ## Free PDF Notes
 
-[SD-V-009.pdf](https://backendroadmap.com/notes/system-design/SD-V-009.pdf)
+[SD-V-009.pdf](/notes/system-design/SD-V-009.pdf)
 
 ---
 

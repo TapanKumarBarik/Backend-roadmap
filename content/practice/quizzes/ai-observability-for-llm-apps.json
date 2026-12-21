@@ -1,0 +1,213 @@
+{
+  "title": "Observability for LLM Apps: Tracing, Tokens, Cost & OpenTelemetry GenAI",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/36-observability-for-llm-apps/README.md",
+  "description": "OpenTelemetry GenAI semantic conventions, streaming latency and token cost accounting, SSE abort detection, Prometheus cardinality rules, and tail-based sampling.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does an HTTP 200 OK metric fail to guarantee that a streaming LLM request succeeded?",
+      "options": [
+        { "id": "a", "text": "HTTP 200 is sent before the first token, so mid-stream aborts, hallucinations, and truncated outputs still log HTTP 200" },
+        { "id": "b", "text": "LLMs never return HTTP 200" },
+        { "id": "c", "text": "OpenTelemetry blocks HTTP status codes" },
+        { "id": "d", "text": "SSE streams always return HTTP 503 on success" }
+      ],
+      "answer": ["a"],
+      "explanation": "You must explicitly check for [DONE] / valid finish_reason and emit span ERROR + llm_stream_aborted_total on mid-stream drops."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a streaming RAG request with T_retrieve = 180 ms, TTFT = 420 ms, TPOT = 18 ms, and N_out = 250 tokens, what is the user-perceived wait before the first character appears?",
+      "options": [
+        { "id": "a", "text": "600 ms (180 + 420)" },
+        { "id": "b", "text": "5,082 ms" },
+        { "id": "c", "text": "18 ms" },
+        { "id": "d", "text": "4,500 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Streaming begins after retrieval + TTFT (600 ms), while full completion takes 5,082 ms."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "HTTP 200 stays at 99.98%, but Prompt Cache Hit Rate drops from 68% to 0% and TTFT p95 jumps from 480 ms to 1,350 ms. Most likely cause?",
+      "options": [
+        { "id": "a", "text": "A prompt change placed a dynamic value (e.g., timestamp) near the start of the system prompt, breaking prefix caching" },
+        { "id": "b", "text": "The OTel Collector ran out of disk" },
+        { "id": "c", "text": "Streaming was enabled" },
+        { "id": "d", "text": "Users started typing shorter queries" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dynamic tokens at the start of a prompt invalidate KV prefix cache hashes, forcing full prefill and raising cost."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Putting user_id, tenant_id, and raw prompt text into Prometheus metric labels is a recommended best practice for LLM cost attribution.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "High-cardinality labels crash Prometheus; put tenant_id/user_id in OTel Traces/ClickHouse and aggregate Prometheus metrics by model and feature."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens if an OTel Collector logs full 128K-token prompt bodies inside every span at 500 RPS?",
+      "options": [
+        { "id": "a", "text": "It generates ~250 MB/s of telemetry and OOMs the collector unless bodies are offloaded and memory_limiter is enabled" },
+        { "id": "b", "text": "It reduces LLM TTFT by 50%" },
+        { "id": "c", "text": "Prometheus automatically compresses the bodies" },
+        { "id": "d", "text": "It costs zero CPU and memory" }
+      ],
+      "answer": ["a"],
+      "explanation": "Offload >4 KB prompt/completion bodies to S3/GCS, store only the URI in spans, and enable memory_limiter."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is tail-based sampling preferred over head-based sampling for LLM observability?",
+      "options": [
+        { "id": "a", "text": "Tail-based sampling retains 100% of error, slow, and high-cost traces while sampling only 1-5% of healthy traffic" },
+        { "id": "b", "text": "Tail-based sampling drops all error traces" },
+        { "id": "c", "text": "Head-based sampling requires zero memory" },
+        { "id": "d", "text": "Tail-based sampling works without trace_id" }
+      ],
+      "answer": ["a"],
+      "explanation": "Head-based sampling decides before knowing if a request failed or burned 50K tokens; tail-based sampling keeps every interesting failure at ~5% storage cost."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What routing requirement does tail-based sampling impose on your OTel Collector tier?",
+      "options": [
+        { "id": "a", "text": "A trace_id-aware load balancer so all spans of the same trace reach the same collector instance" },
+        { "id": "b", "text": "Round-robin DNS with no affinity" },
+        { "id": "c", "text": "Disabling W3C traceparent headers" },
+        { "id": "d", "text": "Running collectors inside the user's browser" }
+      ],
+      "answer": ["a"],
+      "explanation": "All spans for a trace must land on one collector so it can evaluate total duration, errors, and cost before deciding to keep or drop."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does finish_reason = 'length' exceeding 2% of responses indicate?",
+      "options": [
+        { "id": "a", "text": "Responses are hitting max_tokens and getting truncated (clipped answers or loops)" },
+        { "id": "b", "text": "Prompt caching is at 100%" },
+        { "id": "c", "text": "PII redaction succeeded" },
+        { "id": "d", "text": "The model finished early" }
+      ],
+      "answer": ["a"],
+      "explanation": "finish_reason='length' means generation was cut off at the token limit rather than finishing naturally ('stop')."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which streaming parameter must be set on OpenAI-compatible APIs to receive token usage in SSE responses?",
+      "options": [
+        { "id": "a", "text": "stream_options: {\"include_usage\": true}" },
+        { "id": "b", "text": "temperature: 2.0" },
+        { "id": "c", "text": "echo: false" },
+        { "id": "d", "text": "n: 5" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting include_usage=true emits a final usage chunk with input, output, and cached token counts."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the 500,000 req/day worked example (c_in=$2.50/1M, c_out=$10/1M, N_in=4,000, N_cached=2,500 at 50% discount, N_out=250), what is the cost per request?",
+      "options": [
+        { "id": "a", "text": "$0.009375 (~$4,687.50/day)" },
+        { "id": "b", "text": "$0.50" },
+        { "id": "c", "text": "$1.25" },
+        { "id": "d", "text": "$0.0001" }
+      ],
+      "answer": ["a"],
+      "explanation": "(1500*2.50 + 2500*1.25 + 250*10.00) / 10^6 = (3750 + 3125 + 2500) / 10^6 = $0.009375."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When must PII redaction run relative to OpenTelemetry span export?",
+      "options": [
+        { "id": "a", "text": "Before OTel spans/logs are exported, so raw PII never enters trace backends" },
+        { "id": "b", "text": "After traces are stored in ClickHouse for 30 days" },
+        { "id": "c", "text": "Only on HTTP 500 errors" },
+        { "id": "d", "text": "Never; OTel automatically encrypts SSNs in UI" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scrubbing PII before telemetry export prevents observability systems from becoming a compliance liability."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which OTel GenAI attributes are standardized for tracking token accounting?",
+      "options": [
+        { "id": "a", "text": "gen_ai.usage.input_tokens and gen_ai.usage.output_tokens" },
+        { "id": "b", "text": "http.request.body.size" },
+        { "id": "c", "text": "db.statement.rows" },
+        { "id": "d", "text": "k8s.pod.cpu" }
+      ],
+      "answer": ["a"],
+      "explanation": "OpenTelemetry GenAI semantic conventions standardize gen_ai.provider.name, gen_ai.request.model, and gen_ai.usage.*."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the approximate rule of thumb for characters per English token used in fast budget guards?",
+      "options": [
+        { "id": "a", "text": "~4 characters (~0.75 words)" },
+        { "id": "b", "text": "~50 characters" },
+        { "id": "c", "text": "~1 character" },
+        { "id": "d", "text": "~100 words" }
+      ],
+      "answer": ["a"],
+      "explanation": "4 chars/token gives a fast O(1) estimate before exact tokenization."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "The OTel SDK BatchSpanProcessor should export spans asynchronously so telemetry never blocks the user-facing request thread.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Async bounded queues (2,048-8,192 spans) keep telemetry overhead < 1-2 ms CPU per span."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should every LLM trace record prompt_version, retrieved chunk IDs, temperature, and model snapshot?",
+      "options": [
+        { "id": "a", "text": "Non-deterministic outputs require exact inputs and versions to reproduce and debug reported bad answers" },
+        { "id": "b", "text": "To double the size of Prometheus labels" },
+        { "id": "c", "text": "To disable vector search" },
+        { "id": "d", "text": "Because HTTP headers require them" }
+      ],
+      "answer": ["a"],
+      "explanation": "Recording exact prompt versions and chunk IDs makes production regressions reproducible."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What alert threshold is recommended for OTel SDK/Collector trace drop rate?",
+      "options": [
+        { "id": "a", "text": "> 0.1%" },
+        { "id": "b", "text": "> 50%" },
+        { "id": "c", "text": "> 90%" },
+        { "id": "d", "text": "Never alert on dropped spans" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dropping >0.1% of spans signals collector saturation or undersized batch queues, blinding cost and error tracking."
+    }
+  ]
+}

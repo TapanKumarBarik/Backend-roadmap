@@ -1,12 +1,31 @@
 # LLM Model Routing: Routers, Cascades & Fallbacks to Cut Cost 50%
 
-> **Prerequisites:** [Lesson 21: Semantic Caching for LLMs](../21-semantic-caching-for-llms/README.md) · [Track: AI and GenAI System Design](../README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** AI platform engineers optimizing inference unit economics and tail latency, and candidates asked "how do you serve LLM traffic without paying frontier-model prices for every query?"  
-> **Free PDF Notes:** [Download SD-S-022.pdf](https://backendroadmap.com/notes/system-design/SD-S-022.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 22 of 39** · Prerequisites: [Lesson 21: Semantic Caching for LLMs](../21-semantic-caching-for-llms/README.md) · [Track: AI & GenAI System Design](../README.md)
 
-> [!NOTE]
-> **In one line:** Model routing sends easy queries to cheap, fast models (e.g., 8B/mini) and reserves expensive frontier models for hard reasoning. You gain **40–70% cost reduction** and **2–4x faster median latency**; you pay with **router misclassification risk**, **cascade tail-latency spikes**, and **evaluation drift**.
+> [!sixty]
+> 1. **60–80% of production prompts don't need a frontier model.** Routing easy classification, extraction, and Q&A to small models (10–30x cheaper, 3x faster) cuts total spend by 40–70%.
+> 2. **Use predictive routers for streaming chat; use cascades for verifiable batch/async work.** Predictive routers pick one model upfront (<10 ms) so SSE streaming starts immediately; cascades must buffer before deciding to escalate.
+> 3. **Know the cascade break-even and $p_{99}$ trap.** Cascading saves money only when escalation rate $\alpha < 1 - C_S / C_L$, and escalated requests pay $T_S + T_L$—pushing $p_{99}$ latency worse than never routing.
+> 4. **Never trust raw small-model `logprobs` alone.** RLHF-tuned small models are confidently wrong; use deterministic structural verifiers (JSON schema, SQL `EXPLAIN`, AST/unit tests) in cascades.
+> 5. **Audit with 1–2% shadow traffic + circuit-breaker fallbacks.** Continuously score small vs. frontier quality via LLM-as-a-judge, and keep routed tiers small (typically 2) to avoid fragmenting prefix KV caches.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-S-022.pdf](/notes/system-design/SD-S-022.pdf)
+
+## Roadmap
+
+Sending every prompt to a frontier reasoning model destroys unit economics, while naive model switching introduces silent quality rot, broken streaming, and $p_{99}$ latency spikes.
+
+After this lecture you will be able to:
+- Distinguish **predictive routers**, **model cascades**, and **availability fallback chains**—and know when each fits.
+- Compute expected cost, expected latency, $p_{99}$ impact, and the cascade break-even condition $\alpha < 1 - C_S / C_L$.
+- Combine sub-millisecond Tier-1 heuristics (token length, tools, JSON mode) with <10 ms learned classifiers.
+- Build deterministic cascade verifiers (schema, SQL `EXPLAIN`, unit tests) instead of relying on uncalibrated logprobs.
+- Calibrate quality-cost Pareto curves via 1–2% shadow traffic and protect prefix KV caches by limiting routed tiers.
+
+> [!key]
+> **LLM model routing** cuts inference cost by 40–70% by pairing **Tier-1 heuristics + <10 ms predictive classifiers** for low-TTFT streaming paths with **verifier-backed cascades** for offline/structured tasks and **circuit-broken fallbacks** for availability.
 
 > [!TIP]
 > **The Golden Rule:** Start with a **predictive router** (a tiny <10 ms classifier) for latency-sensitive chat, and use **cascading** (try small model first, escalate on low confidence) only for async/batch or high-accuracy workflows where paying 2x latency on escalated requests is acceptable.
@@ -70,8 +89,11 @@ flowchart TD
 | **Cascade** | 1 or 2 | +100% small-model latency on escalations | Structured extraction, code gen with unit-test verifier, batch |
 | **Fallback Chain** | 1 (healthy) / 2+ (outage) | Only during provider degradation | SLA/availability protection (429 rate limits, 503s) |
 
-> [!WARNING]
+> [!pitfall]
 > **Cascades Can't Stream Blindly:** If you start streaming tokens from the small model directly to the user's UI, you cannot "un-stream" them when the verifier decides to escalate! Cascades require buffering the small model's output before emitting—which destroys Time-to-First-Token (TTFT) on escalated requests.
+
+> [!model]
+> **Router vs. Cascade vs. Fallback:** A **predictive router** is a triage nurse picking one specialist before the exam; a **cascade** tries the generalist first and sends tough cases to the specialist (paying two wait times); a **fallback** is an ambulance detour when the primary hospital is on divert (`429`/`5xx`).
 
 ---
 
@@ -621,25 +643,82 @@ Splitting traffic across 5 models fragments your prefix KV cache 5 ways and redu
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **You need to cut LLM costs by 50% on a real-time streaming chat app with a 600 ms TTFT SLO. Should you use a predictive router or a cascade?**  
+> Use a **predictive router** (Tier-1 heuristics + a <10 ms quantized DeBERTa/MiniLM classifier). A cascade must buffer the small model's full completion before running a verifier, adding 400–1,000 ms to TTFT and pushing escalated requests ($p_{99}$) to $T_S + T_L$, breaching the 600 ms SLO.
+
+> [!interview]
+> **Why does raw token `logprob` from a small model fail as a cascade escalation trigger, and what should you use instead?**  
+> RLHF-tuned small models are poorly calibrated—they assign high probability to fluent hallucinations and boilerplate refusals, while valid synonym choices create high entropy. Replace raw logprobs with **deterministic structural verifiers** (JSON Schema validation, SQL AST + `EXPLAIN`, code unit tests) or task-specific NLI checks.
+
+> [!interview]
+> **How does routing traffic across 5 different models hurt prompt-prefix KV caching, and how do you avoid it?**  
+> Splitting traffic across 5 model tiers fragments your prefix KV cache 5 ways, lowering hit rates and wasting provider/GPU cache capacity. Keep the number of routed tiers small—typically **2 tiers** (`small` and `frontier`)—so each tier stays warm in prefix caches.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question LLM Model Routing Quiz](/practice/quizzes/ai-llm-model-routing/).
+
+<details>
+<summary><strong>1. What is the cost break-even condition for a 2-tier model cascade?</strong></summary>
+
+Expected cascade cost $C_S + \alpha C_L < C_L$ holds only when escalation rate $\alpha < 1 - C_S / C_L$.
+</details>
+
+<details>
+<summary><strong>2. Why can a cascade save 75% cost at $\alpha = 0.20$ and still breach your $p_{99}$ latency SLO?</strong></summary>
+
+Because 20% of requests pay $T_S + T_L$, the entire $p_{80}\text{–}p_{99}$ tail consists of escalated requests paying both models' latencies sequentially.
+</details>
+
+<details>
+<summary><strong>3. What fast signals can a Tier-1 heuristic router evaluate in under 0.5 ms?</strong></summary>
+
+Input token count (context window fit), presence of `tools`/function schemas, `response_format: json_schema`, tenant SLA tier, and complexity regexes.
+</details>
+
+<details>
+<summary><strong>4. Why shouldn't you train a learned router solely on user thumbs-down clicks?</strong></summary>
+
+Users often don't click thumbs-down on plausible-sounding small-model hallucinations, creating feedback-loop poisoning and silent quality rot; use 1–2% shadow traffic scored by an LLM-as-a-judge instead.
+</details>
+
+<details>
+<summary><strong>5. How should a fallback chain handle a primary provider returning `429` spikes?</strong></summary>
+
+Use a sliding-window **circuit breaker**: once `429`s cross e.g. 5% over 10s, trip the circuit for 30s and route directly to the secondary provider instead of paying a wasted retry round-trip on every call.
+</details>
+
+<details>
+<summary><strong>6. How do you train a learned router (like RouteLLM) without hand-labeling 100,000 prompts?</strong></summary>
+
+Combine public preference/arena datasets with your own shadow-mode logs scored by an LLM-as-a-judge to predict $P(\text{small wins or ties frontier} \mid \text{prompt})$.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    LLM MODEL ROUTING — MASTER CHEAT SHEET                                               |
-+---------------------------------------------------------------------------------------------------------+
-| 1. PREDICTIVE ROUTER: Classifier (<10 ms) picks 1 model upfront. Best for streaming & low TTFT.         |
-|    Cost = p*C_S + (1-p)*C_L.                                                                            |
-+---------------------------------------------------------------------------------------------------------+
-| 2. CASCADE: Try small -> verify -> escalate on fail. Cost = C_S + alpha*C_L (break-even: alpha < 1-Cs/Cl)|
-|    TRAP: Escalated requests pay T_S + T_L (breaks p99) and cannot stream before verification!           |
-+---------------------------------------------------------------------------------------------------------+
-| 3. FALLBACK: Reliability only (429/5xx/timeout). Use circuit breakers so you don't pay timeout twice.   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. TIERED RULES FIRST: Check token count, tools, JSON schema (<0.5 ms) before running ML classifier.    |
-+---------------------------------------------------------------------------------------------------------+
-| 5. CALIBRATION: Mirror 1-2% shadow traffic to frontier + LLM-judge to catch silent quality rot.         |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] LLM Model Routing — Master Cheat Sheet
+> ### 1. Three Routing Patterns
+> - **Predictive Router:** Tier-1 heuristics (<0.5 ms) + classifier (<10 ms) picks 1 model upfront. Best for streaming & low TTFT; $\mathbb{E}[C] = p C_S + (1-p) C_L$.
+> - **Cascade:** Try small $\rightarrow$ deterministic verifier $\rightarrow$ escalate on fail. $\mathbb{E}[C] = C_S + \alpha C_L$; break-even $\alpha < 1 - C_S/C_L$. Can't stream blindly; $p_{99} = T_S + T_L$.
+> - **Fallback Chain:** Availability only (`429`/`5xx`/timeout) using sliding-window circuit breakers.
+>
+> ### 2. Verifiers & Calibration
+> - **Cascades:** Prefer JSON Schema, SQL `EXPLAIN`, AST/unit tests over raw `logprobs`.
+> - **Quality Guard:** Mirror 1–2% shadow traffic to frontier + LLM-as-a-judge to catch silent quality rot.
+> - **KV Locality:** Limit to 2 tiers (`small` + `frontier`) so prefix caches stay warm.
+>
+> ### 3. Production Checklist
+> - [ ] Check token length, tools, and SLA tier in <0.5 ms before invoking an ML router
+> - [ ] Never stream small-model tokens before a cascade verifier passes
+> - [ ] Trip circuit breakers on `429`/`5xx` spikes rather than retrying blindly across providers
+> - [ ] Track small-model share ($p$), escalation rate ($\alpha$), win-rate vs. frontier, and cost per successful task
 
 ---
 
@@ -654,7 +733,7 @@ Splitting traffic across 5 models fragments your prefix KV cache 5 ways and redu
 
 ## Free PDF Notes
 
-[SD-S-022.pdf](https://backendroadmap.com/notes/system-design/SD-S-022.pdf)
+[SD-S-022.pdf](/notes/system-design/SD-S-022.pdf)
 
 ---
 

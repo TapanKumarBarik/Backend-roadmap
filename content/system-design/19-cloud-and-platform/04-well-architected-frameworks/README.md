@@ -1,15 +1,37 @@
 # Well-Architected Frameworks: The Six Pillars and a Pre-Launch Review
 
-> **Prerequisites:** [Lesson 03: Cloud Networking: VNets, Subnets, Security Groups & Private Endpoints](../03-cloud-networking/README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Tech leads preparing a production readiness review (PRR), and candidates asked "how do you review an architecture before launch and balance reliability, security, and cost?"  
-> **Free PDF Notes:** [Download SD-V-004.pdf](https://backendroadmap.com/notes/system-design/SD-V-004.pdf)
+<!-- hero: hld -->
+**Track 19: Cloud & Platform · Lesson 4 of 23** · Prerequisites: [Lesson 03: Cloud Networking: VNets, Subnets, Security Groups & Private Endpoints](../03-cloud-networking/README.md)
 
-> [!NOTE]
-> **In one line:** A **Well-Architected Framework** is a structured six-pillar checklist—**Operational Excellence, Security, Reliability, Performance Efficiency, Cost Optimization, and Sustainability**—used to surface hidden single points of failure, security gaps, and runaway costs *before* production traffic hits. You never maximize all six at once; you make **explicit, documented trade-offs** aligned to your business SLOs.
+> [!sixty]
+> 1. **Six pillars structure architecture trade-offs:** Operational Excellence, Security, Reliability, Performance Efficiency, Cost Optimization, and Sustainability.
+> 2. **You never maximize all six pillars simultaneously.** Every design balances competing tensions (e.g., Multi-Region Reliability vs Cost Optimization) aligned to explicit SLOs.
+> 3. **Gate launches on High-Risk Issues (HRIs).** Run a Production Readiness Review 14 days before go-live; zero open HRIs (public DBs, Single-AZ state, untested backups) may ship.
+> 4. **Justify controls with risk math ($\text{ALE} = \text{ARO} \times \text{SLE}$).** Fund mitigations when Annualized Loss Expectancy reduction exceeds the Annualized Cost of Mitigation.
+> 5. **Prevent architecture drift with Policy-as-Code.** Embed Checkov, OPA, and Infracost into CI/CD and run quarterly GameDays so standards don't rot after launch.
 
 > [!TIP]
-> **The Golden Rule:** Run a **Pre-Launch Well-Architected Review** two weeks before go-live (never the day before), classify findings into **High-Risk Issues (HRIs)** that block launch vs **Medium-Risk Issues (MRIs)** with dated remediation tickets, and automate pillar checks into CI/CD so architecture doesn't drift.
+> **Free PDF Notes:** [Download SD-V-004.pdf](/notes/system-design/SD-V-004.pdf)
+
+## Roadmap
+
+Most SEV-1 outages stem from skipped fundamentals rather than exotic distributed bugs. A structured Well-Architected Review catches single points of failure, security exposures, and cost leaks before production traffic arrives.
+
+After this lecture you will be able to:
+- Evaluate any backend architecture across all six Well-Architected pillars and articulate their trade-offs.
+- Run a T-14-day Production Readiness Review (PRR) separating launch-blocking HRIs from post-launch MRIs.
+- Quantify security and reliability investments using Annualized Loss Expectancy ($\text{ALE} = \text{ARO} \times \text{SLE}$).
+- Identify the top pre-launch blockers: public data stores, single-AZ state, untested restores, and unbounded retries.
+- Automate pillar guardrails in CI/CD (OPA, Checkov, Infracost) to prevent post-launch architecture drift.
+
+> [!key]
+> A **Well-Architected Framework** is a six-pillar review system (**Operational Excellence, Security, Reliability, Performance Efficiency, Cost Optimization, Sustainability**) that surfaces hidden SPOFs, security gaps, and runaway costs before launch through explicit SLO-aligned trade-offs.
+
+> [!model]
+> Think of a **Pre-Launch Review** like a commercial aviation pre-flight checklist: no matter how experienced the pilot, you never skip verifying fuel reserves, backup hydraulics, and emergency exits before takeoff.
+
+> [!pitfall]
+> **Treating a Well-Architected Review as a one-time compliance checkbox the day before launch.** Running a review at T-1 day forces teams to either delay launch or rubber-stamp High-Risk Issues; without CI/CD Policy-as-Code, the architecture drifts within months.
 
 ---
 
@@ -491,23 +513,84 @@ Compute **Annualized Loss Expectancy ($\text{ALE} = \text{ARO} \times \text{SLE}
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you run a Production Readiness Review (PRR) before launching a new tier-1 service?**  
+> Schedule the review ~14 days before launch across the six pillars. Classify findings into **High-Risk Issues (HRIs)** that block launch (e.g., public DBs, Single-AZ state, untested backup restores, missing circuit breakers/runbooks) and **Medium-Risk Issues (MRIs)** tracked with dated post-launch SLAs. Verify 2x load tests, quotas, and rollback drills.
+
+> [!interview]
+> **How do you justify spending $7,200/year on a reliability or security control to a cost-focused stakeholder?**  
+> Calculate **Annualized Loss Expectancy ($\text{ALE} = \text{ARO} \times \text{SLE}$)** before and after the control. If a control reduces expected annual loss from $100,000 to $8,000 for $7,200/year, the net risk reduction ($92,000) yields a clear >12x ROI.
+
+> [!interview]
+> **How do you prevent architecture drift six months after launch?**  
+> Shift pillar checks left into CI/CD using **Policy-as-Code** (Checkov/OPA for security, Infracost for FinOps), enforce GitOps with zero manual console edits, run continuous cloud posture checks (AWS Config / Cloud Custodian), and hold quarterly GameDays.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Well-Architected Frameworks Quiz](/practice/quizzes/cloud-well-architected-frameworks/).
+
+<details>
+<summary><strong>1. What are the six pillars of a Well-Architected Framework?</strong></summary>
+
+Operational Excellence, Security, Reliability, Performance Efficiency, Cost Optimization, and Sustainability.
+</details>
+
+<details>
+<summary><strong>2. What is the difference between an HRI and an MRI in a pre-launch review?</strong></summary>
+
+A **High-Risk Issue (HRI)** is a launch blocker (e.g., unencrypted PII, Single-AZ primary DB); a **Medium-Risk Issue (MRI)** can ship with a dated remediation ticket and owner.
+</details>
+
+<details>
+<summary><strong>3. What does the formula ALE = ARO × SLE compute?</strong></summary>
+
+**Annualized Loss Expectancy** = Annualized Rate of Occurrence × Single Loss Expectancy, used to compare expected risk loss against mitigation cost.
+</details>
+
+<details>
+<summary><strong>4. Why can Performance Efficiency optimizations (like caching) accidentally hurt Reliability?</strong></summary>
+
+Without jittered TTLs, request coalescing, and bounded connection pools, a cold cache expiration triggers a **thundering herd** that overwhelms the origin database.
+</details>
+
+<details>
+<summary><strong>5. When should a Pre-Launch Well-Architected Review be conducted?</strong></summary>
+
+Roughly **two weeks (T-14 days)** before go-live—early enough to fix High-Risk Issues without delaying launch or rubber-stamping risks.
+</details>
+
+<details>
+<summary><strong>6. Which tools enforce Security and Cost Optimization pillars automatically in CI/CD?</strong></summary>
+
+**Checkov / OPA** (Policy-as-Code security checks) and **Infracost** (FinOps pull-request cost diffs).
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|               WELL-ARCHITECTED FRAMEWORKS (6 PILLARS & PRR) — MASTER CHEAT SHEET                        |
-+---------------------------------------------------------------------------------------------------------+
-| 1. SIX PILLARS: Operational Excellence · Security · Reliability · Performance · Cost · Sustainability.   |
-+---------------------------------------------------------------------------------------------------------+
-| 2. PRE-LAUNCH REVIEW (T-14 DAYS): Gate launch on 0 open HRIs (High-Risk Issues); track MRIs in backlog. |
-+---------------------------------------------------------------------------------------------------------+
-| 3. TRADE-OFF MATH: ALE = ARO * SLE. Only fund controls where (ALE_before - ALE_after) > Annual Cost.    |
-+---------------------------------------------------------------------------------------------------------+
-| 4. TOP LAUNCH BLOCKERS: Public DBs/buckets · Single-AZ state · Untested backups · Unbounded retries.   |
-+---------------------------------------------------------------------------------------------------------+
-| 5. PREVENT DRIFT: Automate checks in CI/CD (Checkov, OPA, Infracost) + quarterly GameDays.              |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Well-Architected Frameworks — Master Cheat Sheet
+> ### 1. The Six Pillars
+> - **Operational Excellence:** IaC, runbooks, GameDays, blameless post-mortems.
+> - **Security:** Least-privilege IAM, private DBs, KMS encryption, CVE scanning.
+> - **Reliability:** Multi-AZ, tested PITR backups, circuit breakers, service quotas.
+> - **Performance Efficiency:** Right-sizing, caching, read replicas, async queues.
+> - **Cost Optimization:** Savings Plans/Spot, VPC Endpoints, S3 lifecycle tiering.
+> - **Sustainability:** ARM/Graviton CPUs, scale-to-zero, data retention limits.
+>
+> ### 2. Pre-Launch Review & Math
+> - **T-14 Days PRR:** 0 open HRIs to launch; MRIs get dated SLA tickets.
+> - **Risk Math:** $\text{ALE} = \text{ARO} \times \text{SLE}$; fund controls where $\Delta \text{ALE} > \text{ACM}$.
+>
+> ### 3. Pre-Launch Checklist
+> - [ ] Load test at 2x expected peak with production-like data volume
+> - [ ] Verify cloud quotas, subnet IPs, and DB `max_connections`
+> - [ ] Run chaos/failover drill and verify <2-minute rollback kill-switch
+> - [ ] Gate PRs with OPA/Checkov + Infracost to prevent architecture drift
 
 ---
 
@@ -522,7 +605,7 @@ Compute **Annualized Loss Expectancy ($\text{ALE} = \text{ARO} \times \text{SLE}
 
 ## Free PDF Notes
 
-[SD-V-004.pdf](https://backendroadmap.com/notes/system-design/SD-V-004.pdf)
+[SD-V-004.pdf](/notes/system-design/SD-V-004.pdf)
 
 ---
 

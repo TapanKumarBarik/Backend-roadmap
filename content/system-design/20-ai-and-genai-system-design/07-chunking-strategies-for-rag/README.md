@@ -1,15 +1,34 @@
 # Chunking Strategies for RAG: Fixed, Structural, Semantic, Parent-Child
 
-> **Prerequisites:** [Lesson 06: Document Ingestion for RAG](../06-document-ingestion-for-rag/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and AI engineers tuning retrieval precision/recall, and candidates asked "how do you chunk documents for RAG and avoid losing context?"  
-> **Free PDF Notes:** [Download SD-S-007.pdf](https://backendroadmap.com/notes/system-design/SD-S-007.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 7 of 39** · Prerequisites: [Lesson 06: Document Ingestion for RAG](../06-document-ingestion-for-rag/README.md)
 
-> [!NOTE]
-> **In one line:** Chunking splits documents into retrieval-sized units that balance **embedding specificity** (small chunks match queries cleanly) against **LLM context completeness** (large chunks preserve surrounding reasoning). **Structural** and **parent-child (small-to-big)** chunking outperform naive fixed-size splitting in almost every production system.
+> [!sixty]
+> 1. **Embed small, retrieve big.** Index focused child chunks (150–300 tokens) for sharp vector similarity, then return their larger parent section (800–1,500 tokens) so the LLM has complete reasoning context.
+> 2. **Measure chunks in model tokens, never raw characters.** Blind character splitting causes silent truncation when dense code or tables exceed a 512-token embedding model limit.
+> 3. **Prefer structural (Markdown/HTML/AST) splitting over naive fixed or costly semantic chunking.** Respecting headings, code blocks, and tables avoids shredding facts; semantic chunking only pays off on unformatted transcripts.
+> 4. **Prepend document/section breadcrumbs (`[Doc Title > H1 > H2]`) to every chunk.** Spending ~20 tokens on provenance eliminates pronoun/entity ambiguity and lifts retrieval recall dramatically.
+> 5. **Deduplicate parents before passing context to the LLM.** Over-fetch child hits (e.g., top-20) and deduplicate by `parent_id` so 4 hits from the same section don't waste context budget.
 
 > [!TIP]
-> **The Golden Rule:** **Embed small, retrieve big.** Index small, focused child chunks (150–300 tokens) for sharp vector similarity, but return their **parent section** (800–1,500 tokens) or prepend document/section headers so the LLM never answers out of context.
+> **Free PDF Notes:** [Download SD-S-007.pdf](/notes/system-design/SD-S-007.pdf)
+
+## Roadmap
+
+Chunking determines the granularity of your vector index and directly controls the trade-off between retrieval precision and LLM reasoning completeness.
+
+After this lecture you will be able to:
+- Select between fixed-size, recursive, structural, semantic, and parent-child chunking based on corpus structure.
+- Size child and parent chunks in model tokens to prevent silent embedding truncation and context bloat.
+- Enrich chunks with breadcrumb headers or Contextual Retrieval summaries without blowing ingestion budgets.
+- Implement parent-child retrieval with over-fetching and `parent_id` deduplication.
+- Migrate chunking schemas cleanly via S3 replay, shadow evaluation, and atomic index alias swaps.
+
+> [!key]
+> Chunking splits documents into retrieval-sized units that balance **embedding specificity** (small chunks match queries cleanly) against **LLM context completeness** (large chunks preserve surrounding reasoning). **Structural** and **parent-child (small-to-big)** chunking outperform naive fixed-size splitting in almost every production system.
+
+> [!model]
+> **Mental Model — Index Card vs Textbook Chapter:** Child chunks are sharp index cards (150–300 tokens) optimized for matching a specific query; parent chunks are the surrounding chapter section (800–1,500 tokens) handed to the LLM once the index card hits.
 
 ---
 
@@ -587,27 +606,89 @@ With long-context embedding models (e.g., 8,192 tokens), late chunking runs the 
 Because canonical Markdown is stored in S3, run an offline backfill job reading S3 and writing the new chunking scheme to a new vector collection/index (or namespace) with `chunk_schema_version=v2`. Shadow-test and evaluate Recall@k, then atomically flip the retrieval alias/pointer from `v1` to `v2`.
 </details>
 
+> [!pitfall]
+> **Common Pitfall — Unnecessary Semantic Chunking & Missing Parent Dedup:** Running sentence-embedding semantic chunking across 5M structured Confluence/Markdown pages multiplies ingestion cost 5x–10x with no gain over structural splitting; similarly, failing to deduplicate `parent_id` in parent-child retrieval passes the same 1,000-token block multiple times.
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How does Parent-Child (Small-to-Big) chunking solve the precision-vs-context trade-off, and what bug do teams hit when implementing it?**  
+> You embed and index small child chunks (150–300 tokens) for high vector specificity, then fetch their stored parent block (800–1,500 tokens) for the LLM. Teams often forget to deduplicate `parent_id`—if 4 of the top-5 child hits come from the same parent, the prompt gets 4 identical copies; fix it by over-fetching top-20 children and deduplicating to 5 unique parents.
+
+> [!interview]
+> **Should you use embedding-based semantic chunking on a 5-million-page Confluence wiki?**  
+> No. Confluence pages already have explicit HTML/Markdown headings, lists, and code blocks. Semantic chunking embeds every individual sentence to detect topic shifts, inflating ingestion cost and latency 5x–10x with no advantage over deterministic structural splitting.
+
+> [!interview]
+> **How do you migrate a production RAG corpus to a new chunking strategy without downtime?**  
+> Replay canonical Markdown from S3 through the new chunker into a shadow index/collection (`chunk_schema_version=v2`), run Recall@k evaluations against your golden set, and atomically flip the retrieval alias from `v1` to `v2`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Chunking Strategies for RAG Quiz](/practice/quizzes/ai-chunking-strategies-for-rag/).
+
+<details>
+<summary><strong>1. Why does embedding an entire 40-page manual into a single vector hurt retrieval?</strong></summary>
+
+Compressing dozens of topics into one fixed-length vector averages out specific signals, causing low similarity scores for targeted queries.
+</details>
+
+<details>
+<summary><strong>2. What is the "Embed small, retrieve big" pattern?</strong></summary>
+
+Index 150–300 token child chunks for sharp similarity matching, then look up and pass their 800–1,500 token parent section to the LLM.
+</details>
+
+<details>
+<summary><strong>3. Why is measuring chunk size in characters risky for production embedding pipelines?</strong></summary>
+
+Dense code, URLs, or tables pack more tokens per character than prose, causing chunks to silently exceed a 512-token embedding limit and get truncated.
+</details>
+
+<details>
+<summary><strong>4. How much storage and embedding overhead does a 25% chunk overlap add?</strong></summary>
+
+By $N = \lceil \frac{L - O}{C - O} \rceil$, a 25% overlap increases total chunk count, embedding cost, and index size by roughly **$1.33\times$**.
+</details>
+
+<details>
+<summary><strong>5. What is Anthropic's "Contextual Retrieval" technique?</strong></summary>
+
+Using prompt caching over the full document to prepend a cheap 50–100 token LLM-generated context blurb to each chunk before embedding and BM25 indexing.
+</details>
+
+<details>
+<summary><strong>6. How does "late chunking" preserve cross-chunk pronoun references without LLM enrichment?</strong></summary>
+
+A long-context embedding model runs self-attention over the entire document first, then applies mean pooling per chunk boundary over the contextualized token embeddings.
+</details>
+
 ---
 
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                         CHUNKING STRATEGIES FOR RAG — MASTER CHEAT SHEET                                |
-+---------------------------------------------------------------------------------------------------------+
-| 1. GOLDEN RULE: Embed small (150-300 tok child) for sharp vectors; return big (800-1500 tok parent).    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. NEVER: Measure in chars blindly (silent 512-tok truncation) or split mid-table / mid-code-block.     |
-+---------------------------------------------------------------------------------------------------------+
-| 3. BREADCRUMBS: Prepend [Doc Title > H1 > H2] to every chunk (+20 tok, huge recall gain).               |
-+---------------------------------------------------------------------------------------------------------+
-| 4. OVERLAP MATH: N = ceil((L - O) / (C - O)). 25% overlap = 1.33x chunks, cost, and index size.        |
-+---------------------------------------------------------------------------------------------------------+
-| 5. STRATEGY PICK: Structural (MD/HTML/AST) for structured docs; Semantic only for unformatted dumps.    |
-+---------------------------------------------------------------------------------------------------------+
-| 6. PARENT DEDUP: Over-fetch child hits (top-20) -> deduplicate parent_id -> pass top-5 unique parents.  |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Chunking Strategies for RAG — Master Cheat Sheet
+> ### 1. Core Strategy
+> - **Embed Small, Retrieve Big:** Index 150–300 token child chunks; return 800–1,500 token parent sections.
+> - **Strategy Selection:** Structural (MD/HTML/AST) for structured docs/code; Semantic chunking only for unformatted transcripts.
+>
+> ### 2. Overlap & Token Math
+> - **Chunk Count:** $N = \lceil \frac{L - O}{C - O} \rceil$; a 25% overlap adds ~$1.33\times$ chunks, embedding cost, and index size.
+> - **Token Guardrail:** Always size chunks in **model tokens**, never raw characters, to prevent silent 512-token truncation.
+>
+> ### 3. Context Preservation
+> - **Breadcrumbs:** Prepend `[Doc Title > H1 > H2]` to every chunk (+20 tokens, major recall boost).
+> - **Contextual / Late Chunking:** Use LLM context blurbs (with prompt caching) or long-context late pooling for pronoun-heavy docs.
+>
+> ### 4. Production Chunking Checklist
+> - [ ] Never split mid-table, mid-list, or mid-code-block
+> - [ ] Over-fetch child hits (top-20) and deduplicate by `parent_id` before sending to the LLM
+> - [ ] Store canonical docs in S3 so chunking schema `v1` $\to$ `v2` migrations replay cleanly
+> - [ ] Evaluate Context Recall@k before and after changing chunk boundaries
 
 ---
 
@@ -622,7 +703,7 @@ Because canonical Markdown is stored in S3, run an offline backfill job reading 
 
 ## Free PDF Notes
 
-[SD-S-007.pdf](https://backendroadmap.com/notes/system-design/SD-S-007.pdf)
+[SD-S-007.pdf](/notes/system-design/SD-S-007.pdf)
 
 ---
 

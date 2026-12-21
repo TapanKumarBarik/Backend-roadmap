@@ -1,0 +1,211 @@
+{
+  "title": "GitOps: Pull-Based Deploys with Argo CD and Flux",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/19-cloud-and-platform/12-gitops/README.md",
+  "description": "OpenGitOps principles, pull vs push CI/CD, App vs Config repos, immutable image tags, secrets (ESO/SOPS), Sync Waves, and Terraform vs GitOps.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the four OpenGitOps principles?",
+      "options": [
+        { "id": "a", "text": "Declarative, Versioned & Immutable (Git), Pulled Automatically, and Continuously Reconciled" },
+        { "id": "b", "text": "Imperative, SSH-pushed, Manual, and Quarterly" },
+        { "id": "c", "text": "Local state, Mutable :latest tags, Push CI, and Plaintext secrets" },
+        { "id": "d", "text": "Single-AZ, BestEffort QoS, iptables, and NAT Gateway" }
+      ],
+      "answer": ["a"],
+      "explanation": "OpenGitOps defines declarative manifests stored immutably in Git, pulled automatically by in-cluster agents that continuously reconcile drift."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is pull-based GitOps (Argo CD / Flux) more secure than push-based CI running `kubectl apply`?",
+      "options": [
+        { "id": "a", "text": "Cluster-admin credentials never leave the VPC and CI runners need no inbound access to the Kubernetes API" },
+        { "id": "b", "text": "Pull-based GitOps disables RBAC inside Kubernetes" },
+        { "id": "c", "text": "Push CI cannot deploy Helm charts" },
+        { "id": "d", "text": "Argo CD automatically encrypts all container images" }
+      ],
+      "answer": ["a"],
+      "explanation": "In-cluster agents pull read-only from Git, shrinking the blast radius if a CI runner is compromised."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Storing Kubernetes YAML in Git and running `kubectl apply -f k8s/` from Jenkins or GitHub Actions is full pull-based GitOps.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "That is Push-based CI: it lacks an in-cluster pull agent and does not continuously reconcile drift between deploys."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should you separate your App Repo (source code) from your Config/Manifest Repo (Helm/Kustomize overlays)?",
+      "options": [
+        { "id": "a", "text": "Prevents infinite CI loops, isolates production deploy approvals from code commits, and keeps clean per-env audit trails" },
+        { "id": "b", "text": "Git cannot store YAML and Python in the same repository" },
+        { "id": "c", "text": "Argo CD refuses to read repositories with a Dockerfile" },
+        { "id": "d", "text": "To allow plaintext secrets in the App Repo" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating build CI from environment promotion keeps commit history clean and enforces strict config-repo approvals."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is deploying `:latest` or mutable `:prod` container tags an anti-pattern in GitOps?",
+      "options": [
+        { "id": "a", "text": "Git sees zero manifest diff when the tag is overwritten, so Argo CD/Flux won't deploy and git revert cannot roll back" },
+        { "id": "b", "text": "Kubernetes rejects any image tag containing letters" },
+        { "id": "c", "text": "Container registries charge 10x more for :latest" },
+        { "id": "d", "text": "OverlayFS cannot cache :latest layers" }
+      ],
+      "answer": ["a"],
+      "explanation": "GitOps reconciles manifest text diffs; immutable SHA tags or @sha256: digests make every release and rollback deterministic."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How should secrets be handled in a GitOps repository?",
+      "options": [
+        { "id": "a", "text": "Commit ExternalSecret CRs for External Secrets Operator (ESO), or encrypt with SOPS / SealedSecrets—never plaintext" },
+        { "id": "b", "text": "Base64-encode Kubernetes Secrets and commit them directly to Git" },
+        { "id": "c", "text": "Bake .env files into Docker images" },
+        { "id": "d", "text": "Store passwords in ConfigMaps" }
+      ],
+      "answer": ["a"],
+      "explanation": "Base64 is encoding, not encryption. ESO, SOPS, or SealedSecrets keep cleartext secrets out of Git history."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens if you hardcode `replicas: 3` in a GitOps Deployment manifest while HPA is active on that Deployment?",
+      "options": [
+        { "id": "a", "text": "Argo CD flags HPA's scaled replicas as OutOfSync and selfHeal reverts them back to 3" },
+        { "id": "b", "text": "HPA automatically edits the Git repository" },
+        { "id": "c", "text": "Kubernetes deletes the HPA object" },
+        { "id": "d", "text": "Both HPA and Argo CD double the replica count" }
+      ],
+      "answer": ["a"],
+      "explanation": "Omit spec.replicas from Git manifests (or configure ignoreDifferences) so GitOps doesn't fight HPA."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you run backward-compatible database migrations before rolling out a new app version in Argo CD?",
+      "options": [
+        { "id": "a", "text": "Use a PreSync hook or sync-wave: '-1' Kubernetes Job before the Deployment (sync-wave: '0')" },
+        { "id": "b", "text": "SSH into the Postgres pod manually before every merge" },
+        { "id": "c", "text": "Put the migration inside the app's livenessProbe" },
+        { "id": "d", "text": "Enable prune: true on the database PVC" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sync Waves and PreSync hooks enforce ordered execution so schema migrations finish before new pods start."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "During a SEV-1 outage, an engineer runs `kubectl scale` urgently, but Argo CD `selfHeal: true` reverts it. What is the proper workflow?",
+      "options": [
+        { "id": "a", "text": "Merge a fast-track Git PR, or temporarily pause auto-sync and backport the change to Git immediately after" },
+        { "id": "b", "text": "Uninstall Argo CD from the cluster permanently" },
+        { "id": "c", "text": "Delete the Git repository" },
+        { "id": "d", "text": "Use kubectl delete pod in a loop" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fast-track PRs preserve auditability; if auto-sync is paused during an emergency, always reconcile Git afterward."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do Terraform (Lesson 11) and GitOps (Lesson 12) divide responsibilities in a modern cloud platform?",
+      "options": [
+        { "id": "a", "text": "Terraform provisions cloud infra (VPC, IAM, RDS, EKS) and bootstraps Argo CD/Flux; GitOps manages K8s workloads and add-ons" },
+        { "id": "b", "text": "GitOps provisions AWS VPCs and Terraform deploys every microservice pod" },
+        { "id": "c", "text": "They both manage the exact same Kubernetes Deployments" },
+        { "id": "d", "text": "Terraform replaces Kubernetes entirely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Terraform excels at cloud infrastructure lifecycles; GitOps excels at continuous Kubernetes workload reconciliation."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should you prefer ApplicationSet over manual App-of-Apps boilerplate for multi-cluster or multi-environment fleets?",
+      "options": [
+        { "id": "a", "text": "ApplicationSet uses generators (Git dirs, cluster lists, PRs) to template Applications dynamically across clusters" },
+        { "id": "b", "text": "ApplicationSet stores plaintext secrets in Git" },
+        { "id": "c", "text": "App-of-Apps cannot deploy Helm charts" },
+        { "id": "d", "text": "ApplicationSet bypasses Git commits" }
+      ],
+      "answer": ["a"],
+      "explanation": "ApplicationSet scales cleanly across dozens of clusters/PR previews (pair with preserveResourcesOnDeletion: true for safety)."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Enabling prune: true globally without Prune=false guards on PVCs or Namespaces risks deleting stateful data if a manifest is accidentally removed from Git.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Protected resources like PVCs and Namespaces should carry argocd.argoproj.io/sync-options: Prune=false."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does `Sync Status: OutOfSync` mean in Argo CD?",
+      "options": [
+        { "id": "a", "text": "Live Kubernetes cluster state differs from the target Git commit's rendered manifests" },
+        { "id": "b", "text": "All pods are CrashLoopBackOff" },
+        { "id": "c", "text": "GitHub is down" },
+        { "id": "d", "text": "The container registry is full" }
+      ],
+      "answer": ["a"],
+      "explanation": "OutOfSync indicates drift between Git (desired) and the cluster (actual), either from a new commit or a manual kubectl edit."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you roll back a bad release in a GitOps workflow?",
+      "options": [
+        { "id": "a", "text": "Run `git revert` on the Config Repo commit so the GitOps agent reconciles back to the previous immutable image tag" },
+        { "id": "b", "text": "Run `kubectl edit deployment` in production" },
+        { "id": "c", "text": "Overwrite the `:latest` Docker tag" },
+        { "id": "d", "text": "Delete the EKS cluster with Terraform" }
+      ],
+      "answer": ["a"],
+      "explanation": "git revert produces an auditable, deterministic rollback while keeping Git as the single source of truth."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which two open-source controllers are the industry standards for pull-based Kubernetes GitOps?",
+      "options": [
+        { "id": "a", "text": "Argo CD and Flux" },
+        { "id": "b", "text": "Terraform and Packer" },
+        { "id": "c", "text": "CoreDNS and kube-proxy" },
+        { "id": "d", "text": "Infracost and Checkov" }
+      ],
+      "answer": ["a"],
+      "explanation": "Argo CD (UI + Application/ApplicationSet CRDs) and Flux (composable GitOps Toolkit controllers) are the two CNCF graduated GitOps engines."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In a Pull-based GitOps model, CI runners still need write access to push manifests to the Config Git repo, but do not need Kubernetes cluster credentials.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "CI updates the image tag in the Config Repo (via commit or PR); the in-cluster GitOps agent pulls and applies it."
+    }
+  ]
+}

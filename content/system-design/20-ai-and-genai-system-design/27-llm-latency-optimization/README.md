@@ -1,15 +1,30 @@
 # LLM Latency Optimization: TTFT, Quantisation & Speculative Decoding
 
-> **Prerequisites:** [Lesson 26: GPU Utilization for LLMs](../26-gpu-utilization-for-llms/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** AI/backend engineers optimizing streaming UX and voice/IDE copilots, and candidates asked "how do you cut LLM latency without destroying output quality?"  
-> **Free PDF Notes:** [Download SD-S-027.pdf](https://backendroadmap.com/notes/system-design/SD-S-027.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 27 of 39** · Prerequisites: [Lesson 26: GPU Utilization for LLMs](../26-gpu-utilization-for-llms/README.md) · Estimated Reading Time: 24–28 minutes
 
-> [!NOTE]
-> **In one line:** End-to-end LLM latency has two distinct bottlenecks—**TTFT** (compute-bound prefill + queue wait) and **TPOT/ITL** (HBM-bandwidth-bound decode). **Weight/KV quantization** shrinks bytes transferred per token by 2–4×, **prefix caching** skips redundant prefill, and **speculative decoding** uses a fast draft model to verify 3–5 tokens in one target forward pass—cutting decode latency 2–3× with **zero** mathematical change to the output distribution.
+> [!sixty]
+> 1. **Decompose before optimizing.** End-to-end LLM latency splits into **TTFT** (queueing + compute-bound prefill) and **TPOT/ITL** (HBM-bandwidth-bound decode); fixes for one rarely fix the other.
+> 2. **Cut TTFT with prefix caching and chunked prefill.** Placing static system prompts and tool schemas first lets KV blocks be reused across requests, cutting prefill time by 4× or more.
+> 3. **Shrink bytes moved per decode step via quantization.** W4A16 (AWQ/GPTQ) cuts 70B weights 3.5× to fit fewer GPUs (best at low batch $B \le 8$), while FP8 (W8A8) gives ~1.8× speedup on H100/Ada Tensor Cores at higher concurrency.
+> 4. **Accelerate decode losslessly with speculative decoding.** A small draft model (or Eagle head) proposes $\gamma=3\text{–}5$ tokens verified in parallel by the target model, yielding 2–3× speedup when acceptance $\alpha > 0.70$ and $B \le 16$.
+> 5. **Stream everything with SSE and cascade models.** Streaming tokens as they decode drops perceived wait from 10 s to <300 ms, while routing easy queries to an 8B model saves 70B capacity for hard turns.
 
 > [!TIP]
-> **The Golden Rule:** Always separate **TTFT** (Time To First Token) from **TPOT** (Time Per Output Token) before optimizing. Quantization and speculative decoding speed up *decode*; prefix caching, prompt trimming, and chunked prefill speed up *TTFT*.
+> **Free PDF Notes:** [Download SD-S-027.pdf](/notes/system-design/SD-S-027.pdf) · **The Golden Rule:** Always separate **TTFT** from **TPOT** before optimizing—quantization and speculative decoding speed up *decode*, while prefix caching, prompt trimming, and chunked prefill speed up *TTFT*.
+
+## Roadmap
+
+Every interactive AI product—from IDE copilots to voice agents—lives or dies by perceived responsiveness, where shaving seconds off generation without degrading accuracy separates usable products from abandoned prototypes.
+
+After this lecture you will be able to:
+- Decompose end-to-end LLM latency into queueing, compute-bound prefill (TTFT), and HBM-bandwidth-bound decode (TPOT).
+- Choose between W4A16 (AWQ/GPTQ) and W8A8 (FP8) quantization based on hardware, batch size, and Tensor Parallelism overhead.
+- Calculate expected speculative decoding speedup $S(\alpha, \gamma, c)$ and identify when high concurrency breaks it.
+- Structure prompts for maximum KV prefix-cache hit rates and pair SSE streaming with model cascades.
+
+> [!key]
+> End-to-end LLM latency has two distinct bottlenecks—TTFT (compute-bound prefill + queue wait) and TPOT (HBM-bandwidth-bound decode)—so production stacks combine prefix caching, FP8/INT4 quantization, and lossless speculative decoding to cut latency 3–5× on the same hardware.
 
 ---
 
@@ -74,6 +89,12 @@ Notice why **quantization** and **speculative decoding** target different parts 
 ---
 
 ## 3. Mathematical Model: End-to-End Latency & Speculative Acceptance
+
+> [!model]
+> Think of **prefill (TTFT)** like reading an entire book chapter in parallel (compute-bound), and **decode (TPOT)** like writing one word at a time while re-reading your entire library shelf from HBM memory for every single word (memory-bandwidth-bound).
+
+> [!pitfall]
+> **Leaving speculative decoding enabled at high concurrency.** At $B=64$, verifying $\gamma=5$ draft tokens forces the target GPU to run a $384$-token batch every step, pushing H100s past the compute ridge point and *increasing* TPOT by 30–50%.
 
 **1. End-to-End Latency Decomposition.**
 
@@ -568,24 +589,85 @@ Higher TP (e.g., `TP=4` vs `TP=1`) splits both compute and HBM reads across 4 GP
 
 ---
 
+---
+
+## Interview questions
+
+> [!interview]
+> **Your AI coding assistant has a 2.2 s TTFT and 18 tok/s decode rate on 4×A100s. Which optimizations target TTFT vs TPOT?**  
+> TTFT is dominated by queue wait and compute-bound prefill: fix it by placing static system prompts and tool schemas first to enable **prefix caching**, enabling **chunked prefill**, and trimming unused context. TPOT is HBM-bandwidth-bound: fix it by quantizing weights (e.g., **W4A16 AWQ** to fit on 2 GPUs and cut Tensor Parallel `AllReduce` barriers, or **FP8** on H100s) and adding **speculative decoding** (Eagle/draft model) at low-to-medium batch sizes.
+
+> [!interview]
+> **How does speculative decoding give a 2–3× speedup without changing the model's output distribution?**  
+> A tiny draft model proposes $\gamma$ tokens cheaply, and the target model evaluates all $\gamma + 1$ positions in a single parallel forward pass (just like prefill). Using rejection sampling against $p_{\text{target}}(x) / p_{\text{draft}}(x)$ and sampling from the adjusted residual distribution on the first mismatch guarantees the exact same token probabilities as running the target model alone.
+
+> [!interview]
+> **When does Tensor Parallelism (`TP=4` vs `TP=1`) hurt TPOT even though it increases aggregate HBM bandwidth?**  
+> Every transformer layer requires 2 `AllReduce` synchronization barriers per decode step (~80–160 barriers per token). At low batch sizes, network latency across those barriers—especially over PCIe rather than NVLink—adds 1.6–3.2+ ms per token and can outweigh the HBM bandwidth gain. Quantizing a 70B model to INT4 so it fits on fewer GPUs often beats higher TP.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question LLM Latency Optimization Quiz](/practice/quizzes/ai-llm-latency-optimization/).
+
+<details>
+<summary><strong>1. Which phase of LLM inference is compute-bound, and which is HBM-bandwidth-bound?</strong></summary>
+
+Prefill (which determines TTFT) processes all input tokens in parallel and is **compute-bound**. Decode (which determines TPOT) generates one token at a time while streaming all model weights and KV cache from HBM, making it **HBM-bandwidth-bound**.
+</details>
+
+<details>
+<summary><strong>2. Why must static system prompts and tool schemas be placed at the very start of the prompt?</strong></summary>
+
+Prefix caching (e.g., vLLM Automatic Prefix Caching / SGLang RadixAttention) hashes KV blocks from token 0 onward. Putting a dynamic timestamp or `user_id` at the start invalidates the entire prefix hash for every request.
+</details>
+
+<details>
+<summary><strong>3. With target step time 30 ms, draft step time 1.5 ms, $\gamma = 5$, and acceptance rate $\alpha = 0.80$, how many expected tokens are emitted per verification cycle?</strong></summary>
+
+$E[\text{tokens}] = \frac{1 - 0.8^6}{1 - 0.8} = 3.69$ tokens per $37.5\text{ ms}$ cycle, yielding an effective TPOT of $10.16\text{ ms/token}$ (~98.4 tok/s vs 33.3 tok/s baseline).
+</details>
+
+<details>
+<summary><strong>4. When should you prefer W4A16 (AWQ/GPTQ) over W8A8 (FP8), and vice versa?</strong></summary>
+
+Use **W4A16 (INT4)** at low batch sizes ($B \le 8$) where decode is purely memory-bandwidth-bound and shrinking weights 3.5× lets a 70B model fit on fewer GPUs. Use **W8A8 (FP8)** at medium-to-high concurrency on H100/Ada GPUs to leverage native FP8 Tensor Cores (~1.8× faster) with near-zero accuracy drift (~99.8%).
+</details>
+
+<details>
+<summary><strong>5. Why can speculative decoding actually *increase* latency at high concurrency ($B = 64$)?</strong></summary>
+
+Verifying $\gamma = 5$ draft tokens across 64 concurrent requests turns each decode step into a $64 \times 6 = 384$-token batch, pushing the GPU past its compute ridge point so target verification slows down more than speculation saves.
+</details>
+
+<details>
+<summary><strong>6. What is the danger of over-aggressive semantic caching for LLM responses?</strong></summary>
+
+Embedding similarity can match two semantically close but entity-different queries (e.g., `"cancel order #102"` vs `"cancel order #103"`), returning another user's or wrong entity's response unless exact-entity/tenant filters are enforced.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    LLM LATENCY OPTIMIZATION — MASTER CHEAT SHEET                                        |
-+---------------------------------------------------------------------------------------------------------+
-| 1. DECOMPOSE: E2E = T_queue + T_prefill (TTFT, compute-bound) + (N_out - 1) * TPOT (HBM-BW bound).      |
-+---------------------------------------------------------------------------------------------------------+
-| 2. CUT TTFT: Prefix caching (static prompt FIRST) · FP8 prefill · Trim context · Chunked prefill.       |
-+---------------------------------------------------------------------------------------------------------+
-| 3. CUT TPOT:                                                                                            |
-|    - W4A16 (AWQ/GPTQ): best at low batch (B <= 8), shrinks weights 3.5x, fewer GPUs = less AllReduce.   |
-|    - W8A8 (FP8): best at med/high batch on H100/Ada (native FP8 Tensor Cores, ~1.8x faster).            |
-|    - Speculative Decoding: lossless 2-3x speedup when alpha > 0.70 and batch B <= 16-24.                |
-+---------------------------------------------------------------------------------------------------------+
-| 4. UX & ROUTING: Always SSE stream · Model cascade (8B for easy, 70B for hard) · Bound max_tokens.      |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] LLM Latency Optimization — Master Cheat Sheet
+> ### 1. Latency Decomposition
+> - **Formula:** $T_{\text{E2E}} = T_{\text{queue}} + T_{\text{prefill}}(\text{TTFT, compute-bound}) + (N_{\text{out}} - 1) \times \text{TPOT}$ (HBM-bandwidth-bound).
+> - **Targets:** Interactive TTFT <250 ms; smooth reading >15 tok/s, instant UX >40 tok/s (<25 ms TPOT).
+>
+> ### 2. Cutting TTFT & TPOT
+> - **Cut TTFT:** Prefix caching (static prompt *first*), FP8 prefill, trim context, chunked prefill.
+> - **W4A16 (AWQ/GPTQ):** Best at low batch ($B \le 8$); shrinks weights 3.5× so fewer GPUs and less `AllReduce` are needed.
+> - **W8A8 (FP8):** Best at med/high batch on H100/Ada (native FP8 Tensor Cores, ~1.8× faster, ~99.8% quality).
+> - **Speculative Decoding:** Lossless 2–3× speedup when acceptance $\alpha > 0.70$, $\gamma = 3\text{–}5$, and $B \le 16$.
+>
+> ### 3. Production Checklist
+> - [ ] Separate TTFT from TPOT in p50/p99 dashboards before tuning
+> - [ ] Place static system prompts and tool definitions before dynamic user/session data
+> - [ ] Always stream via SSE and bound `max_tokens`
+> - [ ] Auto-disable speculative decoding when batch size $B$ exceeds the compute ridge point
+> - [ ] Route easy queries to an 8B model via a model cascade before invoking 70B+
 
 ---
 
@@ -600,7 +682,7 @@ Higher TP (e.g., `TP=4` vs `TP=1`) splits both compute and HBM reads across 4 GP
 
 ## Free PDF Notes
 
-[SD-S-027.pdf](https://backendroadmap.com/notes/system-design/SD-S-027.pdf)
+[SD-S-027.pdf](/notes/system-design/SD-S-027.pdf)
 
 ---
 

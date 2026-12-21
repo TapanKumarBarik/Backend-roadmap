@@ -1,0 +1,213 @@
+{
+  "title": "Platform Engineering: Internal Developer Platforms & Golden Paths",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/19-cloud-and-platform/20-platform-engineering/README.md",
+  "description": "Internal Developer Platforms (IDPs), Golden Paths vs Ticket-Ops, M/M/c queueing delays, platform ROI break-even, Policy-as-Code, escape hatches, and DORA/NPS metrics.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What fundamentally separates an Internal Developer Platform (IDP) from 'Ticket-Ops'?",
+      "options": [
+        { "id": "a", "text": "An IDP provides self-service APIs and templates with zero human handoffs, whereas Ticket-Ops queues work for Ops engineers" },
+        { "id": "b", "text": "An IDP uses Jira instead of ServiceNow" },
+        { "id": "c", "text": "Ticket-Ops eliminates all security and compliance checks" },
+        { "id": "d", "text": "An IDP requires developers to write raw VPC and IAM Terraform from scratch" }
+      ],
+      "answer": ["a"],
+      "explanation": "Putting a web form in front of a human Jira queue is still Ticket-Ops; true IDPs automate provisioning end-to-end."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why do Ticket-Ops queues degrade so sharply once Ops team utilization reaches ~87.5%?",
+      "options": [
+        { "id": "a", "text": "By M/M/c queueing theory, wait time explodes non-linearly as utilization rho -> 1 (reaching ~2.6 days per ticket)" },
+        { "id": "b", "text": "Jira automatically closes tickets after 24 hours" },
+        { "id": "c", "text": "Kubernetes clusters shut down when ticket queues grow" },
+        { "id": "d", "text": "Developers stop writing code when utilization hits 50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Four sequential tickets (repo, IAM, DB, DNS) at 2.6 days each delay a new service by >10 days."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Above roughly what engineering organization size does a dedicated IDP platform team typically pay off?",
+      "options": [
+        { "id": "a", "text": "50–80+ product engineers" },
+        { "id": "b", "text": "3–5 engineers" },
+        { "id": "c", "text": "10–15 engineers" },
+        { "id": "d", "text": "Only above 10,000 engineers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Below ~30 devs, managed PaaS + simple Terraform is more cost-effective; above 50–80 devs, a 5–10% platform team yields positive net FTE ROI."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "With 300 product devs saving 6 hrs/dev/month and a 5-person platform team, what is the approximate net annual FTE gain?",
+      "options": [
+        { "id": "a", "text": "+6.25 FTE-years (11.25 gross saved minus 5 platform engineers)" },
+        { "id": "b", "text": "-3.0 FTE-years" },
+        { "id": "c", "text": "+100 FTE-years" },
+        { "id": "d", "text": "0 FTE-years" }
+      ],
+      "answer": ["a"],
+      "explanation": "(300 * 6 * 12) / 1920 = 11.25 FTE-years gross; 11.25 - 5 = +6.25 FTE-years net gain."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is a 'Golden Path' (paved road)?",
+      "options": [
+        { "id": "a", "text": "An opinionated, self-service template with CI/CD, observability, SLOs, and security defaults baked in, plus an escape hatch" },
+        { "id": "b", "text": "A mandatory monolith framework that forbids any custom dependencies" },
+        { "id": "c", "text": "A manual checklist in Google Docs" },
+        { "id": "d", "text": "Giving every developer root AWS admin credentials" }
+      ],
+      "answer": ["a"],
+      "explanation": "Golden Paths make the compliant, observable path the easiest path without locking teams out of valid edge cases."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is a 100% Golden Path adoption target often considered a red flag?",
+      "options": [
+        { "id": "a", "text": "It usually means there is no escape hatch for legitimate edge cases, breeding shadow IT and resentment" },
+        { "id": "b", "text": "Because Kubernetes cannot run more than 90% of pods from one template" },
+        { "id": "c", "text": "Because OpenTelemetry fails at 100% adoption" },
+        { "id": "d", "text": "Because 100% adoption doubles cloud egress fees" }
+      ],
+      "answer": ["a"],
+      "explanation": "Target 75–90% voluntary adoption; specialized workloads (e.g., GPU inference, custom stateful engines) need escape hatches."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What causes 'leaky abstraction' failure in an IDP?",
+      "options": [
+        { "id": "a", "text": "Hiding Kubernetes/Terraform completely behind an opaque wrapper so cryptic errors force devs back into Ops tickets" },
+        { "id": "b", "text": "Using OpenTelemetry for distributed tracing" },
+        { "id": "c", "text": "Exposing underlying Helm/Terraform outputs when debugging" },
+        { "id": "d", "text": "Providing 3 core language templates" }
+      ],
+      "answer": ["a"],
+      "explanation": "Good abstractions provide sensible defaults while remaining transparent and debuggable when underlying infra fails."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How many core Golden Path language/workload templates should a platform team typically maintain?",
+      "options": [
+        { "id": "a", "text": "3–5 core stacks to avoid template sprawl and security bitrot" },
+        { "id": "b", "text": "25+ templates covering every framework" },
+        { "id": "c", "text": "0 templates—every squad writes its own" },
+        { "id": "d", "text": "50 templates updated manually once a year" }
+      ],
+      "answer": ["a"],
+      "explanation": "Too many templates lead to bitrot where security patches only reach a fraction of the fleet."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the recommended target for 'Time to First Hello-World' when onboarding a new microservice?",
+      "options": [
+        { "id": "a", "text": "< 15 minutes (alert if > 30 minutes)" },
+        { "id": "b", "text": "5–10 business days" },
+        { "id": "c", "text": "4 hours" },
+        { "id": "d", "text": "3 weeks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fast onboarding (< 15 min) makes the Golden Path more attractive than copy-pasting legacy repos."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should a platform team enforce security invariants (e.g., no public S3 buckets, OIDC auth, required cost tags) without manual PR bottlenecks?",
+      "options": [
+        { "id": "a", "text": "Automated Policy-as-Code (OPA / Kyverno) in CI and admission controllers" },
+        { "id": "b", "text": "Weekly 2-hour architecture review board meetings for every PR" },
+        { "id": "c", "text": "Sending Slack reminders once a quarter" },
+        { "id": "d", "text": "Disabling CI/CD pipelines" }
+      ],
+      "answer": ["a"],
+      "explanation": "Policy-as-Code enforces invariants instantaneously and deterministically."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is 'extraneous cognitive load' in Team Topologies?",
+      "options": [
+        { "id": "a", "text": "Mental effort spent on boilerplate infra (IAM, VPCs, K8s YAML, TLS) rather than business domain logic" },
+        { "id": "b", "text": "Understanding customer domain requirements" },
+        { "id": "c", "text": "Writing unit tests for business rules" },
+        { "id": "d", "text": "Reviewing product metrics" }
+      ],
+      "answer": ["a"],
+      "explanation": "Platform teams absorb extraneous infra complexity so stream-aligned squads can focus on domain delivery."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is 'blast-radius amplification' in platform engineering?",
+      "options": [
+        { "id": "a", "text": "A bad push to shared platform CI/CD or ingress blocks or takes down 100% of product squads simultaneously" },
+        { "id": "b", "text": "One squad's unit test failing" },
+        { "id": "c", "text": "A developer using an escape hatch for a single service" },
+        { "id": "d", "text": "Using Crossplane to provision a dedicated RDS instance" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shared platform components need staged rollouts (canary environments, pinned template versions) to bound blast radius."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a typical healthy size for a platform engineering team as a percentage of total engineering headcount?",
+      "options": [
+        { "id": "a", "text": "5%–10% of engineering" },
+        { "id": "b", "text": "50% of engineering" },
+        { "id": "c", "text": "0.1% of engineering" },
+        { "id": "d", "text": "80% of engineering" }
+      ],
+      "answer": ["a"],
+      "explanation": "Roughly 5–8 platform engineers can effectively support ~100 product engineers via self-service tooling."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Treating the IDP as a product means measuring Developer NPS and voluntary adoption rather than relying solely on top-down mandates.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Product-led platforms earn 75–90% adoption by being genuinely faster, clearer, and safer than DIY alternatives."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do you prevent Golden Path templates from drifting into outdated, vulnerable Helm charts across 100+ repos?",
+      "options": [
+        { "id": "a", "text": "Keep app repos thin (referencing versioned central charts/modules) and automate PR bumps via Renovate/Dependabot" },
+        { "id": "b", "text": "Copy-paste 2,000 lines of Terraform into every new microservice repo" },
+        { "id": "c", "text": "Forbid security updates after initial repo creation" },
+        { "id": "d", "text": "Manually email engineers to update their Dockerfiles" }
+      ],
+      "answer": ["a"],
+      "explanation": "Thin app repos + automated dependency PRs keep the entire fleet patched with minimal friction."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "A 10-person startup should immediately hire a 4-person platform engineering team to build a custom Backstage + Crossplane IDP before launching its MVP.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Below ~30 engineers, a custom IDP is over-engineered and has negative FTE ROI; use managed PaaS and simple IaC."
+    }
+  ]
+}

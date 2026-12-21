@@ -1,15 +1,37 @@
 # Regions, Availability Zones & Edge: What Multi-AZ Really Protects
 
-> **Prerequisites:** [Lesson 01: Cloud Service Models: IaaS vs PaaS vs FaaS vs SaaS](../01-cloud-service-models/README.md).  
-> **Estimated Reading Time:** 23–27 minutes  
-> **Target Audience:** Backend engineers designing high-availability topologies, and candidates asked "what happens if an Availability Zone—or an entire Region—goes down?"  
-> **Free PDF Notes:** [Download SD-V-002.pdf](https://backendroadmap.com/notes/system-design/SD-V-002.pdf)
+<!-- hero: hld -->
+**Track 19: Cloud & Platform · Lesson 2 of 23** · Prerequisites: [Lesson 01: Cloud Service Models: IaaS vs PaaS vs FaaS vs SaaS](../01-cloud-service-models/README.md)
 
-> [!NOTE]
-> **In one line:** A **Region** is a geographically isolated cluster of datacenters; an **Availability Zone (AZ)** is an independent fault domain (separate power, cooling, networking) within a Region separated by <2 ms RTT; **Edge PoPs** sit near end users to cache and terminate TLS. **Multi-AZ** protects against datacenter/rack/power failures with synchronous replication, while **Multi-Region** is required for regional outages, control-plane failures, and global latency—at the cost of asynchronous replication and cross-region egress fees.
+> [!sixty]
+> 1. **Hierarchy of fault domains:** Edge PoPs sit 5–25 ms from users (TLS/cache), Regions are isolated geographic clusters, and Availability Zones (AZs) are independent datacenters <2 ms apart.
+> 2. **Multi-AZ protects against physical faults, not logical ones.** Sync Multi-AZ replication gives `RPO = 0` for power, cooling, or fiber cuts—but replicates `DROP TABLE` and bad deploys in milliseconds.
+> 3. **Quorum systems need 3 AZs, not 2.** Raft/etcd/Kafka require $\lfloor N/2 \rfloor + 1$ votes; with 2 AZs, losing 1 AZ breaks quorum and halts writes.
+> 4. **Static stability beats reactive autoscaling.** Keep $N-1$ capacity headroom ($\le 50\%$ peak across 2 AZs, $\le 66\%$ across 3 AZs) so an AZ loss requires zero control-plane VM launches.
+> 5. **Watch the cross-AZ data transfer tax.** Chatty microservices and cross-AZ read replicas cost ~$0.01/GB each direction—use AZ-aware routing to keep internal traffic local.
 
 > [!TIP]
-> **The Golden Rule:** Use **Multi-AZ** as your non-negotiable baseline for production availability (99.95–99.99%). Add **Multi-Region** only when your SLA (>99.99%), global latency budget, or regulatory RPO/RTO demands it—and never assume Multi-AZ protects against bad deployments, logical data corruption, or regional control-plane outages.
+> **Free PDF Notes:** [Download SD-V-002.pdf](/notes/system-design/SD-V-002.pdf)
+
+## Roadmap
+
+Designing for high availability requires knowing exactly which failures Multi-AZ absorbs, which ones require Multi-Region, and how cross-boundary traffic shapes latency and cost.
+
+After this lecture you will be able to:
+- Distinguish Edge PoPs, Availability Zones, and Regions by blast radius, RTT, and replication mode.
+- Explain why Multi-AZ provides `RPO = 0` for datacenter failures yet fails against bad deploys, `DROP TABLE`, and regional control-plane outages.
+- Size Multi-AZ capacity for static stability ($N-1$ headroom) so failover does not depend on cloud control-plane APIs.
+- Calculate and eliminate cross-AZ data transfer taxes using AZ-aware routing and local read replicas.
+- Choose between Active-Passive DR and geo-partitioned Active-Active Multi-Region topologies.
+
+> [!key]
+> **Multi-AZ** protects against datacenter, power, and fiber failures with synchronous replication (`RPO = 0`), while **Multi-Region** is required for regional control-plane outages and global latency—at the cost of asynchronous replication and cross-region egress fees.
+
+> [!model]
+> Think of an **AZ** as a separate wing of a hospital with its own backup generator, and a **Region** as a city. Multi-AZ keeps you running if one generator fails; Multi-Region keeps you running if the city's power grid and roads go down.
+
+> [!pitfall]
+> **Assuming logical AZ names (`us-east-1a`) match across AWS accounts.** Cloud providers randomize logical-to-physical AZ mappings per account; co-locating across accounts requires matching physical AZ IDs (e.g., `use1-az1`).
 
 ---
 
@@ -485,24 +507,81 @@ Active-Active eliminates idle DR capacity and improves global latency, but intro
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What does Multi-AZ actually protect against, and what can still take down a Multi-AZ architecture?**  
+> Multi-AZ protects against physical datacenter faults—power loss, cooling failure, fiber cuts, and rack crashes—using synchronous replication (`RPO = 0`). It does **not** protect against bad code deploys, logical corruption (`DROP TABLE`), or regional control-plane/IAM/DNS outages.
+
+> [!interview]
+> **What is Static Stability, and why is it critical during an Availability Zone outage?**  
+> Static stability means surviving an AZ loss using already-provisioned capacity without calling cloud control-plane APIs to launch new VMs. If you run at 70% CPU across 2 AZs and AZ-a dies, AZ-b hits 140% CPU and crashes before AutoScaling can boot replacements—especially if the regional control plane is degraded.
+
+> [!interview]
+> **How do you eliminate unexpected cross-AZ data transfer charges in a microservice or Kafka cluster?**  
+> Cross-AZ traffic costs ~$0.01/GB each way. Enable AZ-aware routing (Kubernetes Topology Aware Hints, Kafka `client.rack` follower fetching, and local-AZ read replicas/caches) so services read from peers in the same AZ.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Regions, AZs & Edge Quiz](/practice/quizzes/cloud-regions-az-edge/).
+
+<details>
+<summary><strong>1. Why do consensus/quorum systems like etcd and Raft require 3 AZs rather than 2?</strong></summary>
+
+Quorum requires $\lfloor N/2 \rfloor + 1$ nodes. With 2 nodes across 2 AZs, quorum is 2—losing 1 AZ halts writes. With 3 AZs, quorum is 2 of 3, tolerating a full AZ outage.
+</details>
+
+<details>
+<summary><strong>2. What is the maximum safe peak CPU utilization per AZ in a 2-AZ statically stable deployment?</strong></summary>
+
+**50%** (or **66%** across 3 AZs), so that losing one entire AZ leaves the surviving AZ(s) at or below 100% without needing new VM launches.
+</details>
+
+<details>
+<summary><strong>3. Why do Edge PoPs improve latency even for uncacheable dynamic API requests?</strong></summary>
+
+They terminate TCP and TLS handshakes close to the user (10–20 ms) and forward traffic over pre-warmed, persistent connections on the cloud backbone.
+</details>
+
+<details>
+<summary><strong>4. Why can't you achieve RPO = 0 and <50 ms write latency with synchronous US-to-Europe replication?</strong></summary>
+
+Speed-of-light RTT across the Atlantic is ~80–120 ms, making synchronous cross-region commits exceed the 50 ms budget. Geo-partition users by home region instead.
+</details>
+
+<details>
+<summary><strong>5. What causes half of app servers to fail for minutes after a Multi-AZ database failover?</strong></summary>
+
+Stale DNS caching or long-lived TCP connection pools still pointing at the old primary's IP. Fix with short DNS TTLs, connection max-lifetime limits, and smart drivers.
+</details>
+
+<details>
+<summary><strong>6. What must be true of your Multi-Region failover mechanism if Region A suffers a total outage?</strong></summary>
+
+The failover control plane (health checks, DNS updates, CI/CD, Terraform state) must be **out-of-band** from Region A so Region A's failure cannot block failover.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|               REGIONS, AVAILABILITY ZONES & EDGE — MASTER CHEAT SHEET                                   |
-+---------------------------------------------------------------------------------------------------------+
-| 1. HIERARCHY: Edge PoP (5-25ms, cache/TLS) -> Region (geo cluster) -> AZ (<2ms RTT, isolated power).    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. MULTI-AZ PROTECTS: Power, cooling, fiber, rack failures (sync replication, RPO=0, RTO 30-90s).       |
-|    DOES NOT PROTECT: Bad deploys, DROP TABLE, regional control-plane outages, global IAM/DNS faults.    |
-+---------------------------------------------------------------------------------------------------------+
-| 3. STATIC STABILITY: Keep N-1 headroom (<=50% for 2 AZs, <=66% for 3 AZs) so failover needs NO new VMs. |
-+---------------------------------------------------------------------------------------------------------+
-| 4. CROSS-AZ TAX: ~$0.01/GB each way. Use AZ-aware routing (local replicas, Kafka rack, K8s topology).   |
-+---------------------------------------------------------------------------------------------------------+
-| 5. MULTI-REGION: Needed for regional outages & global latency. Async replication (RPO>0) or geo-shard.  |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Regions, Availability Zones & Edge — Master Cheat Sheet
+> ### 1. Fault Domain Hierarchy
+> - **Edge PoP:** 5–25 ms from users; CDN caching, TLS termination, WAF.
+> - **Availability Zone (AZ):** Isolated power/cooling/fiber, <2 ms RTT inside a Region.
+> - **Region:** Geographic cluster of 3+ AZs; independent regional control plane.
+>
+> ### 2. Multi-AZ vs. Multi-Region
+> - **Multi-AZ:** Sync replication (`RPO = 0`, RTO 30–90 s); protects physical datacenter faults, NOT bad deploys or `DROP TABLE`.
+> - **Multi-Region:** Protects regional/control-plane outages & global latency; uses async replication (`RPO > 0`) or geo-sharding.
+>
+> ### 3. Operations & Cost Checklist
+> - [ ] Keep $N-1$ static stability headroom ($\le 50\%$ in 2 AZs, $\le 66\%$ in 3 AZs)
+> - [ ] Deploy quorum systems (etcd/Kafka/Raft) across 3 AZs
+> - [ ] Enable AZ-aware routing to avoid the ~$0.01/GB cross-AZ transfer tax
+> - [ ] Keep Multi-Region failover DNS, state, and runbooks out-of-band
 
 ---
 
@@ -517,7 +596,7 @@ Active-Active eliminates idle DR capacity and improves global latency, but intro
 
 ## Free PDF Notes
 
-[SD-V-002.pdf](https://backendroadmap.com/notes/system-design/SD-V-002.pdf)
+[SD-V-002.pdf](/notes/system-design/SD-V-002.pdf)
 
 ---
 

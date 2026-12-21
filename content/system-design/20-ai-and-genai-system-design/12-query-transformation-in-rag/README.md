@@ -1,15 +1,34 @@
 # Query Transformation in RAG: Condensation, Multi-Query, HyDE
 
-> **Prerequisites:** [Lesson 11: Hybrid Retrieval & Reranking](../11-hybrid-retrieval-reranking/README.md) · [Lesson 06: Embeddings & Semantic Search](../08-embedding-generation-at-scale/README.md).  
-> **Estimated Reading Time:** 23–27 minutes  
-> **Target Audience:** AI platform engineers and backend architects designing conversational RAG systems, and candidates asked "how do you handle vague follow-up questions or vocabulary mismatch in RAG?"  
-> **Free PDF Notes:** [Download SD-S-012.pdf](https://backendroadmap.com/notes/system-design/SD-S-012.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 12 of 39** · Prerequisites: [Lesson 11: Hybrid Retrieval & Reranking](../11-hybrid-retrieval-reranking/README.md) · [Lesson 08: Embedding Generation at Scale](../08-embedding-generation-at-scale/README.md)
 
-> [!NOTE]
-> **In one line:** **Query transformation** rewrites, expands, or translates a user's raw input *before* retrieval—using **condensation** to resolve conversational pronouns, **multi-query expansion** to cover multiple facets, **step-back prompting** for broader principles, and **HyDE** to bridge the question-to-answer embedding gap—trading 100–400 ms of pre-retrieval latency for higher recall.
+> [!sixty]
+> 1. **Condensation is mandatory for multi-turn conversational RAG.** Stateless vector indexes cannot resolve `"What about EU?"` or `"that"` without rewriting the follow-up into a standalone query using the last 2–4 turns.
+> 2. **Gate Multi-Query, HyDE, and Decomposition behind a fast intent router.** Simple exact-ID or single-hop queries should bypass extra LLM calls to avoid 100–400 ms latency and index fan-out cost.
+> 3. **Use HyDE for dense search only—never send synthetic HyDE text to BM25 or the reranker.** Generating a hypothetical answer bridges the question-to-answer embedding gap, but the cross-encoder must always score against the real/condensed user query.
+> 4. **Never use HyDE on exact identifiers, error codes, dates, or CLI flags.** A hallucinated hypothetical error code or flag pulls the dense vector toward wrong documents.
+> 5. **Enforce a strict 250–300 ms timeout with raw-query fallback.** If the query-transformation LLM stalls, falling back to the raw query keeps search available instead of failing the request.
 
 > [!TIP]
-> **The Golden Rule:** Always run **condensation** on multi-turn chat follow-ups (it is mandatory when pronouns exist), but gate **Multi-Query** and **HyDE** behind a lightweight query router so simple exact-match or single-hop queries don't pay unnecessary LLM latency and token cost.
+> **Free PDF Notes:** [Download SD-S-012.pdf](/notes/system-design/SD-S-012.pdf)
+
+## Roadmap
+
+Users rarely type clean, self-contained search queries—pre-retrieval query transformation bridges conversational pronouns and question-to-answer vocabulary gaps before hitting the index.
+
+After this lecture you will be able to:
+- Select between Condensation, Multi-Query Expansion, HyDE, Step-Back Prompting, and Query Decomposition per query intent.
+- Combine Condensation and Multi-Query into a single structured JSON call on a fast 8B/mini model to save a round-trip.
+- Weight the original/condensed query ($1.5\times\text{–}2.0\times$) in Multi-Query RRF to prevent semantic drift.
+- Keep HyDE isolated to dense search while routing exact user queries to BM25 and the cross-encoder reranker.
+- Evaluate transformations offline using Recall@50, NDCG@5, and HyDE Drift Rate with a 300 ms fallback timeout.
+
+> [!key]
+> **Query transformation** rewrites, expands, or translates a user's raw input *before* retrieval—using **condensation** to resolve conversational pronouns, **multi-query expansion** to cover multiple facets, **step-back prompting** for broader principles, and **HyDE** to bridge the question-to-answer embedding gap—trading 100–400 ms of pre-retrieval latency for higher recall.
+
+> [!model]
+> **Mental Model — Query Compiler:** Think of query transformation as a SQL query planner before storage execution: it resolves session references (condensation), expands synonyms (multi-query), or translates a question into document-style prose (HyDE)—with a fast bypass lane when the query is already an exact primary-key lookup.
 
 ---
 
@@ -622,24 +641,88 @@ Partially. SPLADE expands documents and queries into weighted vocabulary terms u
 Never pass the synthetic HyDE document to the cross-encoder reranker! The cross-encoder should always score the **real/condensed user query** against each retrieved chunk; otherwise, the reranker rewards chunks that match the LLM's hallucinated phrasing rather than what the user actually asked.
 </details>
 
+> [!pitfall]
+> **Common Pitfall — Sending HyDE to BM25 or the Reranker:** Passing a synthetic HyDE paragraph to the cross-encoder reranker causes the reranker to reward chunks matching the LLM's hallucinated phrasing instead of the user's real question. Always keep HyDE strictly on the dense vector branch.
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does conversational RAG fail on turn 2+ without query condensation, and how do you keep condensation cheap?**  
+> Follow-ups like *"What happens to in-flight events when I do that?"* contain pronouns (`"that"`) that mean nothing to a stateless vector/BM25 index. Pass only the last 2–4 turns to a fast 8B/mini model (or merge condensation + multi-query into one JSON call) with a 250–300 ms timeout and raw-query fallback.
+
+> [!interview]
+> **When does HyDE help, when does it hurt, and where in the pipeline must it never be used?**  
+> HyDE helps on conceptual or symptom-to-runbook queries where questions and answers use different vocabulary. It hurts on exact IDs, CLI flags, dates, and numbers—and must **never** be passed to BM25 or the cross-encoder reranker, which should always score the real/condensed user query.
+
+> [!interview]
+> **In Multi-Query + RRF, why should the original query receive a higher weight than generated variants?**  
+> Generated paraphrases can introduce semantic drift. Weighting the original/condensed query at $1.5\times\text{–}2.0\times$ in RRF keeps the user's exact intent anchored at the top while letting variants fill recall gaps.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Query Transformation in RAG Quiz](/practice/quizzes/ai-query-transformation-in-rag/).
+
+<details>
+<summary><strong>1. Which query transformation is mandatory for multi-turn conversational RAG?</strong></summary>
+
+**Condensation (rewriting)**, because follow-up turns rely on pronouns and prior context that stateless vector and BM25 indexes cannot resolve.
+</details>
+
+<details>
+<summary><strong>2. Why should you pass only the last 2–4 turns (rather than a 20-turn transcript) to the condensation model?</strong></summary>
+
+Most coreferences resolve within the immediately preceding 1–2 turns; passing 20 turns wastes tokens and inflates pre-retrieval TTFT.
+</details>
+
+<details>
+<summary><strong>3. What happens to vector DB QPS when you enable 3-variant Multi-Query expansion on 100% of traffic?</strong></summary>
+
+Index read QPS increases by $3\times\text{–}4\times$, which is why Multi-Query should be gated behind an intent router rather than run unconditionally.
+</details>
+
+<details>
+<summary><strong>4. Why must HyDE never be used for exact error codes, SKUs, or CLI flags?</strong></summary>
+
+The LLM generating the hypothetical document may invent plausible-looking wrong codes or flags, pulling dense retrieval away from the exact target document.
+</details>
+
+<details>
+<summary><strong>5. How does SPLADE compare to LLM-based query expansion?</strong></summary>
+
+SPLADE expands queries into weighted vocabulary terms in ~10 ms via a BERT MLM head without generative LLM latency, though it cannot resolve multi-turn pronouns or decompose multi-hop logic.
+</details>
+
+<details>
+<summary><strong>6. What is the "HyDE Drift Rate" metric in offline RAG evaluations?</strong></summary>
+
+The fraction of queries where applying HyDE lowers Recall@10 compared to retrieving with the raw/condensed query directly.
+</details>
+
 ---
 
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    QUERY TRANSFORMATION IN RAG — MASTER CHEAT SHEET                                     |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CONDENSATION: Mandatory for multi-turn chat. Pass last 2-4 turns -> standalone query.                |
-| 2. MULTI-QUERY: Generate 2-3 variants -> parallel search -> RRF. Weight original query 1.5x.            |
-|    Theoretical recall: 1 - (1 - p)^m. Provision index for fan-out QPS!                                  |
-| 3. HyDE: Generate 60-120 tok fake answer -> embed for DENSE search ONLY. Never send to BM25/Reranker.   |
-|    NEVER use HyDE for exact IDs, CLI flags, dates, or numbers.                                          |
-| 4. STEP-BACK / DECOMPOSITION: Abstract for principles; split for multi-hop "A vs B" comparisons.        |
-| 5. ROUTER & BUDGETS: Gate behind fast intent router. Merge Condense+MultiQuery in 1 JSON call (8B/mini).|
-|    Set 300 ms timeout -> fallback to raw query so search never goes down.                               |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Query Transformation in RAG — Master Cheat Sheet
+> ### 1. Core Transformations
+> - **Condensation:** Mandatory for multi-turn chat; pass last 2–4 turns $\to$ standalone query.
+> - **Multi-Query:** Generate 2–3 variants $\to$ parallel search $\to$ RRF (weight original $1.5\times$); recall scales as $1 - (1 - p)^m$.
+> - **HyDE:** Generate 60–120 token hypothetical answer $\to$ embed for **dense search only** (never BM25 or reranker).
+> - **Step-Back / Decomposition:** Abstract for foundational principles; split for multi-hop `"A vs B"` comparisons.
+>
+> ### 2. Latency & Routing Controls
+> - **Intent Router:** Bypass Multi-Query/HyDE for exact-ID or simple single-hop queries.
+> - **Single-Call Merge:** Combine Condense + Multi-Query in 1 structured JSON call on a fast 8B/mini model.
+> - **Timeout Fallback:** Enforce a 250–300 ms timeout and fall back to the raw query so search stays available.
+>
+> ### 4. Production Query Transform Checklist
+> - [ ] Never run HyDE on exact IDs, CLI flags, dates, or numbers
+> - [ ] Always pass the real/condensed query (never HyDE text) to the cross-encoder reranker
+> - [ ] Provision vector/BM25 index capacity for Multi-Query fan-out QPS
+> - [ ] Track Recall@50, NDCG@5, p95 latency, and HyDE Drift Rate in offline ablations
 
 ---
 
@@ -654,7 +737,7 @@ Never pass the synthetic HyDE document to the cross-encoder reranker! The cross-
 
 ## Free PDF Notes
 
-[SD-S-012.pdf](https://backendroadmap.com/notes/system-design/SD-S-012.pdf)
+[SD-S-012.pdf](/notes/system-design/SD-S-012.pdf)
 
 ---
 

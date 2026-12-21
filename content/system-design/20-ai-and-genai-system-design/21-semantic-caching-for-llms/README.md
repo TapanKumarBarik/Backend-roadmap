@@ -1,12 +1,31 @@
 # Semantic Caching for LLMs: Thresholds, False Hits & Tenant Scope
 
-> **Prerequisites:** [Lesson 20: LLM Caching](../20-llm-caching/README.md) · [Track: AI and GenAI System Design](../README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and AI platform engineers designing low-latency, cost-efficient LLM serving layers, and candidates asked "how do you cache natural-language prompts that are phrased differently?"  
-> **Free PDF Notes:** [Download SD-S-021.pdf](https://backendroadmap.com/notes/system-design/SD-S-021.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 21 of 39** · Prerequisites: [Lesson 20: LLM Caching](../20-llm-caching/README.md) · [Track: AI & GenAI System Design](../README.md)
 
-> [!NOTE]
-> **In one line:** Semantic caching embeds incoming prompts into dense vectors and serves a cached LLM response when the nearest stored prompt exceeds a cosine-similarity threshold $\tau$. You gain **15–40% additional cache hits** over exact-match hashing and cut $p_{99}$ latency from **2,500 ms to ~25 ms**; you pay with **false hits** (semantically close but factually opposite queries), **embedding overhead**, and **tenant/PII isolation risks**.
+> [!sixty]
+> 1. **Semantic caching matches paraphrases by embedding similarity ($\ge \tau$).** It captures 15–40% more hits than exact hashing and cuts latency from ~2,500 ms to ~25 ms—at the cost of embedding overhead and false-hit risk.
+> 2. **Layer L1 exact Redis (<2 ms) in front of L2 semantic ANN (~18 ms).** Short-circuit byte-identical repeats before paying embedding compute or HNSW search latency.
+> 3. **Embeddings are blind to negation and swapped entities.** Queries like `"cancel plan"` vs. `"renew plan"` or `"US refund"` vs. `"EU refund"` can score $>0.95$; add polarity/entity guards or a gray-zone cross-encoder.
+> 4. **Tune $\tau$ on a labeled paraphrase vs. adversarial dataset.** A small false-hit rate $p_{\text{fp}}$ with high business penalty $C_{\text{fp}}$ can wipe out 100% of LLM savings.
+> 5. **Scope and pre-filter by `(tenant_id, role, model_id, prompt_version, kb_version)`.** Never share a global semantic cache across tenants, and never post-filter global HNSW.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-S-021.pdf](/notes/system-design/SD-S-021.pdf)
+
+## Roadmap
+
+Exact-match hashing misses paraphrased user questions, yet naive vector-similarity caching silently returns wrong answers on negations, swapped entities, and multi-tenant corpora unless engineered with strict scoping and calibration.
+
+After this lecture you will be able to:
+- Design a two-tier L1 (Redis exact) + L2 (Vector ANN semantic) caching pipeline with async write-back.
+- Model expected latency $\mathbb{E}[T]$ and net savings including the false-hit penalty $p_{\text{fp}}(\tau) C_{\text{fp}}$.
+- Calibrate similarity threshold $\tau$ using paraphrase vs. near-miss adversarial evaluation pairs.
+- Prevent false hits via polarity/entity guards, gray-zone cross-encoder verification, and stateful-intent bypasses.
+- Partition semantic indexes by `(tenant_id, role, model_id, kb_version)` with pre-filtering and `int8` quantization.
+
+> [!key]
+> **Semantic caching** layers an embedding + pre-filtered HNSW lookup behind L1 exact Redis to serve paraphrased prompts when $\text{sim} \ge \tau$—requiring **precision-recall threshold tuning**, **negation/entity guards**, and **strict `(tenant_id, role, kb_version)` scoping** so false hits never outweigh LLM savings.
 
 > [!TIP]
 > **The Golden Rule:** Never share a global semantic cache across tenants, and never tune the similarity threshold $\tau$ by gut feel—always run a labeled evaluation set of paraphrase pairs vs. near-miss adversarial pairs ("reset password" vs. "delete account") to pick $\tau$ on the precision-recall curve.
@@ -83,8 +102,11 @@ A production semantic cache sits **after** authentication/tenant resolution and 
 | **Hit rate (FAQ/Support)** | 10–18% | 30–55% (combined L1 + L2) |
 | **Memory per entry** | ~1–4 KB | ~4–10 KB (1536-d float32 = 6 KB + HNSW graph edges) |
 
-> [!WARNING]
+> [!pitfall]
 > **Negation & Entity Blindness in Embeddings:** Dense embedding models optimize for topical similarity, not logical polarity or entity identity. `"What is the refund policy for US customers?"` and `"What is the refund policy for EU customers?"` often score $\cos(\theta) > 0.95$. Never cache entity-sensitive or time-sensitive queries without extracting entities/filters into the cache key metadata!
+
+> [!model]
+> **The Precision-vs-Savings Balance:** Lowering $\tau$ boosts hit rate $h_2(\tau)$, but false-hit probability $p_{\text{fp}}(\tau)$ rises exponentially. Because one wrong support/fintech answer ($C_{\text{fp}}$) costs 50x–100x more than a single LLM call ($C_{\text{LLM}}$), a 4% false-hit rate can erase 100% of your cache ROI.
 
 ---
 
@@ -785,25 +807,82 @@ Vector spaces from different embedding models (or even different versions of the
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why do embeddings fail on `"cancel my plan"` vs. `"renew my plan"`, and how do you prevent false hits?**  
+> Dense embeddings capture topical similarity rather than logical polarity or entity swaps, so opposite intents often score $> 0.93$. Prevent false hits by: (1) tuning $\tau$ on adversarial near-miss pairs, (2) running a fast **polarity/entity guard** (matching action verbs, negations, and entities), and (3) verifying gray-zone hits ($\text{sim} \in [0.88, 0.94]$) with a ~15 ms cross-encoder.
+
+> [!interview]
+> **A small tenant gets 0% semantic cache hits even on exact paraphrases across a 500-tenant cache. Why?**  
+> The vector lookup is likely **post-filtering**: fetching global `topK = 5` in HNSW and then filtering `WHERE tenant_id = 'small_tenant'`. All 5 global neighbors belong to larger tenants, leaving 0 results. Fix it by using **pre-filtering** during HNSW traversal or per-tenant namespaces.
+
+> [!interview]
+> **Why must queries like `"What is my current account balance?"` or multi-turn follow-ups (`"How do I fix it?"`) bypass a semantic cache?**  
+> `"My current balance"` is both user-private and real-time stateful, while `"How do I fix it?"` depends on prior conversation turns. Use an intent/temporal/pronoun check to set `cacheable = false` on stateful, tool-calling, or un-rewritten multi-turn queries.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Semantic Caching for LLMs Quiz](/practice/quizzes/ai-semantic-caching-for-llms/).
+
+<details>
+<summary><strong>1. Why place an L1 exact-match Redis cache in front of an L2 semantic vector cache?</strong></summary>
+
+L1 Redis resolves identical repeats (UI retries, health checks, suggested prompts) in ~1.5 ms with zero embedding compute, offloading the 12–30 ms embedding + HNSW lookup.
+</details>
+
+<details>
+<summary><strong>2. How do you choose the similarity threshold $\tau$ for a new domain?</strong></summary>
+
+Evaluate ~500 true paraphrase pairs and ~500 adversarial near-miss pairs across $\tau \in [0.85, 0.98]$ and pick the lowest $\tau$ whose false-hit rate stays within your domain's error budget (e.g., $<1\%$ for support, $<0.1\%$ for fintech).
+</details>
+
+<details>
+<summary><strong>3. How do you invalidate a semantic cache cleanly when your knowledge base updates hourly?</strong></summary>
+
+Include `kb_version` (or `doc_etag`) in the cache metadata filter and pair it with a bounded TTL; incrementing `kb_version` instantly hides stale entries without bulk vector deletes.
+</details>
+
+<details>
+<summary><strong>4. How can you shrink semantic cache RAM by 4x–16x at 10M entries?</strong></summary>
+
+Use a 384-d embedding model (4x smaller than 1536-d) plus `int8` scalar quantization (another 4x reduction with $<1\%$ recall loss), and skip caching one-off short/long-tail prompts.
+</details>
+
+<details>
+<summary><strong>5. Why does switching embedding models require a separate namespace or flushing the semantic cache?</strong></summary>
+
+Vector spaces from different embedding models (or versions) are not aligned, so cosine similarity between vectors from two models is mathematically meaningless.
+</details>
+
+<details>
+<summary><strong>6. What happens to net cache savings if lowering $\tau$ from 0.92 to 0.85 raises false-hit rate to 4% when $C_{\text{fp}} = \$0.50$?</strong></summary>
+
+The false-hit penalty $(1 - h_1) h_2 p_{\text{fp}} C_{\text{fp}}$ exceeds the LLM savings, turning net ROI negative.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    SEMANTIC CACHING FOR LLMS — MASTER CHEAT SHEET                                       |
-+---------------------------------------------------------------------------------------------------------+
-| 1. PIPELINE: Normalize -> Scope (tenant, model, version) -> L1 Exact (Redis) -> L2 Embed + ANN Search.  |
-+---------------------------------------------------------------------------------------------------------+
-| 2. MATH: E[T] = t_L1 + (1-h1)*t_emb + (1-h1)*(1-h2)*t_LLM.  False hits can wipe out 100% of savings!    |
-+---------------------------------------------------------------------------------------------------------+
-| 3. THRESHOLD (tau): Tune on paraphrase vs. adversarial pairs. Typical: 0.91-0.95 (never guess).         |
-+---------------------------------------------------------------------------------------------------------+
-| 4. ISOLATION: Pre-filter by (tenant_id, role, model_id, prompt_version). Never post-filter HNSW.        |
-+---------------------------------------------------------------------------------------------------------+
-| 5. TRAPS: Negation blindness ("enable" vs "disable") · Multi-turn pronouns ("it") · Stale KB docs.      |
-+---------------------------------------------------------------------------------------------------------+
-| 6. SCALE: Use 384-d + int8 scalar quantization (4-16x less RAM); skip cache on temp > 0.2 or tools.     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Semantic Caching for LLMs — Master Cheat Sheet
+> ### 1. L1 + L2 Architecture & Math
+> - **Pipeline:** Normalize $\rightarrow$ Scope `(tenant_id, role, model_id, ver)` $\rightarrow$ L1 Redis (`SHA-256`, ~1.5 ms) $\rightarrow$ L2 Embed + Pre-Filtered HNSW (~18 ms) $\rightarrow$ Guardrail $\rightarrow$ Async Write-Back.
+> - **Expected Latency:** $\mathbb{E}[T] = t_{\text{L1}} + (1 - h_1)t_{\text{emb}} + (1 - h_1)(1 - h_2)t_{\text{LLM}}$.
+> - **Net Savings:** Must subtract $(1 - h_1) h_2(\tau) p_{\text{fp}}(\tau) C_{\text{fp}}$; false hits can wipe out 100% of ROI.
+>
+> ### 2. Thresholds, Guards & Scoping
+> - **Threshold ($\tau$):** Calibrate on paraphrase vs. adversarial pairs (typically `0.91–0.95`; never guess).
+> - **Gray Zone (`0.88–0.94`):** Verify with a fast cross-encoder, polarity/negation check, and entity filter.
+> - **Mandatory Scope:** Pre-filter by `(tenant_id, role, model_id, prompt_version, kb_version, embedding_model_id)`.
+>
+> ### 3. Production Checklist
+> - [ ] Never post-filter global HNSW for multi-tenant semantic caches (use pre-filtering/namespaces)
+> - [ ] Bypass cache for `temperature > 0.2`, tool calls, user-private/real-time queries, and un-rewritten multi-turn chats
+> - [ ] Use 384-d embeddings + `int8` scalar quantization to cut RAM 4x–16x
+> - [ ] Alert SEV-1 immediately if `result.tenant_id != request.tenant_id` ($> 0$) or audited FHR $> 1\%$
 
 ---
 
@@ -818,7 +897,7 @@ Vector spaces from different embedding models (or even different versions of the
 
 ## Free PDF Notes
 
-[SD-S-021.pdf](https://backendroadmap.com/notes/system-design/SD-S-021.pdf)
+[SD-S-021.pdf](/notes/system-design/SD-S-021.pdf)
 
 ---
 

@@ -1,15 +1,37 @@
 # Cloud Service Models: IaaS vs PaaS vs FaaS vs SaaS
 
-> **Prerequisites:** [Lesson 10: Deployment Stamps](../../18-multi-tenant-saas/10-deployment-stamps/README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Backend engineers choosing compute abstractions for new services, and candidates asked "would you run this on EC2, ECS/App Service, or Lambda?"  
-> **Free PDF Notes:** [Download SD-V-001.pdf](https://backendroadmap.com/notes/system-design/SD-V-001.pdf)
+<!-- hero: hld -->
+**Track 19: Cloud & Platform · Lesson 1 of 23** · Prerequisites: [Lesson 10: Deployment Stamps](../../18-multi-tenant-saas/10-deployment-stamps/README.md)
 
-> [!NOTE]
-> **In one line:** Cloud service models trade **control** for **operational leverage** along the shared-responsibility boundary: **IaaS** hands you virtual hardware, **PaaS** hands you a runtime, **FaaS** hands you per-invocation execution, and **SaaS** hands you a finished product. As you move right, you write less undifferentiated plumbing—and surrender kernel access, predictable unit cost at high utilization, and fine-grained network or scheduling control.
+> [!sixty]
+> 1. **Cloud models trade control for operational leverage.** Moving from IaaS to CaaS, PaaS, FaaS, and SaaS shifts OS patching, runtime maintenance, and scaling from your team to the cloud provider.
+> 2. **Shared Responsibility defines who gets paged at 2 a.m.** The provider secures *of* the cloud (hardware, hypervisor, managed control planes); you secure *in* the cloud (IAM, encryption, app code, and OS CVEs on IaaS).
+> 3. **FaaS wins bursty loads; IaaS/CaaS wins steady utilization.** Above ~25–40% average utilization, FaaS GB-second pricing typically costs 2x–5x more than always-on containers or reserved VMs.
+> 4. **Serverless is not "no-ops" or infinite downstream scale.** Unbounded FaaS concurrency can exhaust relational DB `max_connections` and trigger recursive billing spikes without concurrency caps and DLQs.
+> 5. **Mix models by workload shape.** Use SaaS for non-core capabilities (auth, billing), managed PaaS for databases, CaaS/PaaS for steady APIs, and FaaS for event glue and cron jobs.
 
 > [!TIP]
-> **The Golden Rule:** Start as far right as your workload's constraints allow (PaaS or FaaS for bursty/standard web & event workloads; SaaS for non-core capabilities like auth or billing). Drop left to IaaS/containers only when you hit a hard constraint: custom kernel/GPU needs, steady high-utilization unit economics, cold-start intolerance, or strict compliance isolation.
+> **Free PDF Notes:** [Download SD-V-001.pdf](/notes/system-design/SD-V-001.pdf)
+
+## Roadmap
+
+Choosing the right compute abstraction prevents small teams from drowning in undifferentiated Linux maintenance while protecting high-throughput services from runaway serverless bills.
+
+After this lecture you will be able to:
+- Map IaaS, CaaS, PaaS, FaaS, and SaaS along the control-vs-leverage spectrum and Shared Responsibility boundary.
+- Compute the FaaS-vs-IaaS break-even utilization point including both cloud spend and engineering TCO.
+- Identify cold-start, execution-timeout, and downstream connection-pool traps in serverless architectures.
+- Select the right compute tier for bursty webhooks, steady-state APIs, stateful databases, and compliance-bound workloads.
+- Design portable workloads using OCI containers and hexagonal boundaries to avoid painful vendor lock-in.
+
+> [!key]
+> Cloud service models trade **control** for **operational leverage** along the shared-responsibility boundary: **IaaS** hands you virtual hardware, **PaaS** hands you a runtime, **FaaS** hands you per-invocation execution, and **SaaS** hands you a finished product.
+
+> [!model]
+> Think of the spectrum like transportation: **IaaS** is owning a car (full control over tires and engine, you do all maintenance), **CaaS/PaaS** is a long-term lease with included service, **FaaS** is ride-hailing per trip (zero idle cost, expensive if you drive 8 hours a day), and **SaaS** is taking a commercial flight.
+
+> [!pitfall]
+> **Running steady high-QPS APIs or DB-heavy workers on FaaS without a proxy.** Every concurrent FaaS sandbox opens its own TCP/TLS connection to PostgreSQL, exhausting `max_connections` during traffic spikes while costing 2x–5x more per vCPU-hour than containers.
 
 ---
 
@@ -529,25 +551,84 @@ Keep business logic in **pure, framework-agnostic modules** behind clean interfa
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **When would you choose FaaS (AWS Lambda / Cloud Functions) over containers or VMs, and when does that decision flip?**  
+> Choose FaaS for spiky, low-utilization, event-driven workloads (webhooks, cron, S3 triggers) where scale-to-zero eliminates idle waste. It flips back to CaaS/IaaS when average utilization exceeds ~25–40%, when $p_{99}$ latency cannot tolerate 50–3,000 ms cold starts, or when jobs exceed the 15-minute execution cap.
+
+> [!interview]
+> **How does the Shared Responsibility Model change as you move from IaaS to PaaS to SaaS?**  
+> The provider always owns security *of* the cloud (physical datacenters, hypervisors). On IaaS, you own OS patching, host firewalls, runtime, and app IAM. On PaaS/FaaS, the provider takes over OS and runtime patching while you retain IAM least-privilege, data encryption, and application security. On SaaS, you own tenant configuration, user access governance, and data classification.
+
+> [!interview]
+> **A team moves a steady 1,500-RPS API to Lambda and hits both higher cloud bills and PostgreSQL `too many connections` errors. Why?**  
+> At 1,500 steady RPS, continuous GB-second billing costs 2x–3x more than always-on containers. Simultaneously, each Lambda sandbox opens an independent DB connection instead of sharing a pool. Migrating the API to CaaS/PaaS (with local connection pooling) or adding RDS Proxy + concurrency caps resolves both issues.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Cloud Service Models Quiz](/practice/quizzes/cloud-service-models/).
+
+<details>
+<summary><strong>1. Which compute model bills per invocation and GB-second and scales to zero when idle?</strong></summary>
+
+**FaaS (Function as a Service)** such as AWS Lambda or Google Cloud Functions.
+</details>
+
+<details>
+<summary><strong>2. Under the Shared Responsibility Model, who is responsible for patching the Linux OS kernel on an EC2 (IaaS) instance?</strong></summary>
+
+**The customer.** On IaaS, the cloud provider patches the physical host and hypervisor, while the customer owns the guest OS, runtime, and application.
+</details>
+
+<details>
+<summary><strong>3. Around what average CPU utilization does steady IaaS/CaaS typically become cheaper than FaaS on raw compute?</strong></summary>
+
+Around **25–40% average utilization** (and even lower when compared against 1-year or 3-year Reserved Instances / Savings Plans).
+</details>
+
+<details>
+<summary><strong>4. Why do JVM and .NET functions typically experience longer FaaS cold starts than Go or Python?</strong></summary>
+
+Heavy managed runtimes require VM initialization, JIT warm-up, and class/assembly loading (often 1–4 seconds unless mitigated with AOT compilation or snapshot restore like SnapStart).
+</details>
+
+<details>
+<summary><strong>5. Why should a 5-person startup almost always choose SaaS for authentication and billing instead of building on IaaS?</strong></summary>
+
+Auth and billing are non-differentiating, compliance-heavy domains (OAuth edge cases, PCI-DSS). Buying SaaS frees engineering time for core product differentiation.
+</details>
+
+<details>
+<summary><strong>6. How can you keep workloads portable across cloud providers while using managed CaaS/PaaS?</strong></summary>
+
+Package services as standard **OCI containers** and isolate cloud-specific event triggers or SDKs behind thin hexagonal adapter interfaces.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                   CLOUD SERVICE MODELS (IaaS vs PaaS vs FaaS vs SaaS) — MASTER CHEAT SHEET              |
-+---------------------------------------------------------------------------------------------------------+
-| 1. SPECTRUM: IaaS (VMs) -> CaaS (Containers) -> PaaS (Runtime/DB) -> FaaS (Functions) -> SaaS (Product) |
-|    Moving right = less ops & faster launch, less kernel/network control & higher unit cost at scale.     |
-+---------------------------------------------------------------------------------------------------------+
-| 2. COST CROSSOVER: FaaS wins for bursty/low-utilization (<25-40% avg). IaaS/CaaS wins for steady load.  |
-|    Always include Engineering TCO (patching, on-call) alongside the raw cloud bill.                     |
-+---------------------------------------------------------------------------------------------------------+
-| 3. FAAS TRAPS: Cold starts (50ms-4s) · 15m timeout · DB connection exhaustion · recursive bill shock.   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SHARED RESPONSIBILITY: Provider secures OF the cloud; you secure IN the cloud (IAM, data, app).      |
-+---------------------------------------------------------------------------------------------------------+
-| 5. RULE OF THUMB: SaaS for non-core (auth/billing) · PaaS for DBs · CaaS for steady APIs · FaaS glue.   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Cloud Service Models — Master Cheat Sheet
+> ### 1. The Compute Spectrum
+> - **IaaS (EC2 / GCE):** Virtual hardware; you manage OS, runtime, patching, and app.
+> - **CaaS (Cloud Run / Fargate):** Managed OCI container orchestration without VM ops.
+> - **PaaS (App Service / RDS):** Managed runtime or database; you supply code and config.
+> - **FaaS (Lambda / Cloud Functions):** Event-driven, scale-to-zero, billed per request + GB-second.
+> - **SaaS (Stripe / Auth0):** Complete product consumed over API/UI.
+>
+> ### 2. Economics & Traps
+> - **Break-even:** FaaS wins bursty/low-utilization (<25–40% avg); IaaS/CaaS wins steady load.
+> - **Engineering TCO:** Always factor OS patching and on-call labor into raw VM comparisons.
+> - **FaaS Traps:** Cold starts (50 ms–4 s), 15-min timeout, DB connection exhaustion, recursive bill shock.
+>
+> ### 3. Decision Checklist
+> - [ ] Use SaaS for non-core domains (auth, billing, observability)
+> - [ ] Use managed PaaS for relational databases and caches
+> - [ ] Use CaaS/PaaS for steady APIs; FaaS for bursty event glue and cron
+> - [ ] Drop to IaaS only for custom kernels, GPUs, or dedicated-host compliance
 
 ---
 
@@ -562,7 +643,7 @@ Keep business logic in **pure, framework-agnostic modules** behind clean interfa
 
 ## Free PDF Notes
 
-[SD-V-001.pdf](https://backendroadmap.com/notes/system-design/SD-V-001.pdf)
+[SD-V-001.pdf](/notes/system-design/SD-V-001.pdf)
 
 ---
 

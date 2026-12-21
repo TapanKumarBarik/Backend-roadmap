@@ -1,0 +1,215 @@
+{
+  "title": "Semantic Caching for LLMs: Thresholds, False Hits & Tenant Scope",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/21-semantic-caching-for-llms/README.md",
+  "description": "Embedding-based semantic caching, L1+L2 hierarchy, cosine threshold calibration, false-hit penalties, negation blindness, and pre-filtered tenant scoping.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does semantic caching differ from exact-match LLM caching?",
+      "options": [
+        { "id": "a", "text": "It embeds prompts into dense vectors and serves cached completions for paraphrases whose cosine similarity >= tau" },
+        { "id": "b", "text": "It only matches byte-identical SHA-256 prompt strings" },
+        { "id": "c", "text": "It caches GPU attention KV tensors inside the provider" },
+        { "id": "d", "text": "It replaces the need for a vector database in RAG" }
+      ],
+      "answer": ["a"],
+      "explanation": "Semantic caching captures paraphrased queries (boosting hit rate 15–40%) at the cost of embedding latency and non-zero false-hit risk."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should you place an L1 exact-match Redis cache in front of an L2 semantic vector cache?",
+      "options": [
+        { "id": "a", "text": "L1 resolves byte-identical repeats in ~1–2 ms with zero embedding compute, offloading the 12–30 ms embedding + HNSW lookup" },
+        { "id": "b", "text": "Redis automatically computes 1536-d embeddings for free" },
+        { "id": "c", "text": "L2 vector caches cannot store JSON strings" },
+        { "id": "d", "text": "L1 eliminates the need for `tenant_id` scoping" }
+      ],
+      "answer": ["a"],
+      "explanation": "Identical repeats (retries, suggested-prompt clicks, health checks) short-circuit at L1 without paying embedding cost or ANN latency."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why do dense embeddings often cause false hits on `'What is the US refund policy?'` vs `'What is the EU refund policy?'`?",
+      "options": [
+        { "id": "a", "text": "Dense embeddings optimize for topical similarity and are blind to entity swaps and logical negation/polarity" },
+        { "id": "b", "text": "US and EU are identical strings in UTF-8" },
+        { "id": "c", "text": "Cosine similarity always returns 1.0 for questions" },
+        { "id": "d", "text": "HNSW graphs ignore uppercase characters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pairs differing by one entity or negation (`cancel` vs `renew`) often score >0.93; extract entities/filters and run polarity guards."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How should you determine the similarity threshold tau for a production semantic cache?",
+      "options": [
+        { "id": "a", "text": "Evaluate a labeled set of true paraphrase pairs vs. adversarial near-miss pairs on a precision-recall curve within your false-hit budget" },
+        { "id": "b", "text": "Always hardcode tau = 0.70 to maximize hit rate" },
+        { "id": "c", "text": "Set tau = 1.00 so only exact matches hit" },
+        { "id": "d", "text": "Pick a random number between 0.5 and 0.9" }
+      ],
+      "answer": ["a"],
+      "explanation": "Empirical calibration against paraphrase vs. adversarial pairs balances hit-rate savings against the cost of false hits."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A small tenant gets 0% semantic cache hits across a 500-tenant shared index even on exact paraphrases. What is the likely bug?",
+      "options": [
+        { "id": "a", "text": "Post-filtering global HNSW topK=5 before checking `tenant_id`, so all 5 global neighbors belong to larger tenants" },
+        { "id": "b", "text": "The small tenant's prompts are too short to embed" },
+        { "id": "c", "text": "Cosine similarity doesn't work for small tenants" },
+        { "id": "d", "text": "L1 Redis evicted all keys every 1 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always use pre-filtered HNSW or per-tenant namespaces rather than post-filtering global top-K results."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which fields must scope every semantic cache lookup and entry?",
+      "options": [
+        { "id": "a", "text": "`tenant_id`, `user_role` (if RBAC), `model_id`, `prompt_version`, `kb_version`, and `embedding_model_id`" },
+        { "id": "b", "text": "Only the embedding vector" },
+        { "id": "c", "text": "Only `user_agent` and `accept_language`" },
+        { "id": "d", "text": "Only `temperature`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scoping prevents cross-tenant leaks, stale KB/prompt answers, and incompatible embedding-space comparisons."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens to net semantic cache ROI if lowering tau from 0.92 to 0.85 raises false-hit rate from 0.5% to 4% when a wrong answer costs $0.50?",
+      "options": [
+        { "id": "a", "text": "The false-hit penalty exceeds the LLM savings, turning net ROI negative" },
+        { "id": "b", "text": "Net savings double automatically" },
+        { "id": "c", "text": "False hits have zero business cost" },
+        { "id": "d", "text": "Embedding cost drops to zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because C_fp ($0.50 support ticket) is ~40x higher than C_LLM ($0.012), even a 4% false-hit rate wipes out 100% of cache savings."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you handle the 'gray zone' where cosine similarity falls between 0.88 and 0.94?",
+      "options": [
+        { "id": "a", "text": "Run a two-stage verifier (fast ~15 ms cross-encoder or NLI/polarity + entity check) before accepting the hit" },
+        { "id": "b", "text": "Always accept every gray-zone hit without checking" },
+        { "id": "c", "text": "Return an HTTP 500 error" },
+        { "id": "d", "text": "Average the top 5 cached answers together" }
+      ],
+      "answer": ["a"],
+      "explanation": "A lightweight cross-encoder or polarity/entity verifier recovers valid paraphrases in the gray zone while blocking opposite-intent false hits."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why must `'What is my current account balance?'` NEVER hit a semantic cache?",
+      "options": [
+        { "id": "a", "text": "It is user-private and real-time stateful; the underlying answer changes independently of the prompt" },
+        { "id": "b", "text": "Embedding models cannot encode the word 'balance'" },
+        { "id": "c", "text": "It is shorter than 10 tokens" },
+        { "id": "d", "text": "Semantic caches only support Python code" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use an intent/temporal/entity detector (`my`, `current`, `today`, tool-use) to set `cacheable = false` before lookup."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you prevent stale semantic cache hits in a multi-turn chat where turn 2 asks `'How do I fix it?'`?",
+      "options": [
+        { "id": "a", "text": "Bypass semantic caching when `messages.length > 1`, or cache only the rewritten standalone query" },
+        { "id": "b", "text": "Cache `'How do I fix it?'` globally for all users" },
+        { "id": "c", "text": "Strip the system prompt from turn 2" },
+        { "id": "d", "text": "Lower tau to 0.50 on multi-turn chats" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pronouns like 'it' depend on conversation history and cannot be cached standalone without query contextualization."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you invalidate stale semantic cache entries cleanly when your knowledge base updates every hour?",
+      "options": [
+        { "id": "a", "text": "Include `kb_version` in the cache metadata filter + bounded TTL; increment `kb_version` on update" },
+        { "id": "b", "text": "Run `DELETE *` across all HNSW segments on every edit" },
+        { "id": "c", "text": "Never update the knowledge base" },
+        { "id": "d", "text": "Set TTL to 365 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bumping `kb_version` instantly hides old entries without expensive vector deletions, while TTL reclaims storage naturally."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How can you reduce semantic cache RAM footprint by 4x–16x at 10M entries?",
+      "options": [
+        { "id": "a", "text": "Use 384-d embeddings (4x vs 1536-d) + `int8` scalar quantization (4x with <1% recall loss) + skip one-off long-tail prompts" },
+        { "id": "b", "text": "Upgrade from float32 to float64 precision" },
+        { "id": "c", "text": "Duplicate every vector across 4 collections" },
+        { "id": "d", "text": "Disable HNSW and store raw PDFs in RAM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compact 384-d models paired with `int8` scalar quantization slash memory dramatically with negligible recall impact."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "You can compare cosine similarity between a `bge-small` embedding and a `text-embedding-3` embedding in the same semantic cache index.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Different embedding models (and even model versions) produce unaligned vector spaces; always scope by `embedding_model_id`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What severity should fire if `cached_result.tenant_id != request.tenant_id` is ever detected?",
+      "options": [
+        { "id": "a", "text": "Immediate SEV-1 page + abort response" },
+        { "id": "b", "text": "Monthly informational report" },
+        { "id": "c", "text": "Ignore if cosine similarity >= 0.95" },
+        { "id": "d", "text": "Return the result with a warning header" }
+      ],
+      "answer": ["a"],
+      "explanation": "Any cross-tenant cache hit is a critical security isolation breach."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "With L1 hit rate h1 = 0.15 (t_L1 = 1.5 ms), L2 hit rate h2 = 0.35 (t_emb = 18 ms), and t_LLM = 1,800 ms, what is the effective miss rate reaching the LLM?",
+      "options": [
+        { "id": "a", "text": "(1 - 0.15) * (1 - 0.35) = 55.25%" },
+        { "id": "b", "text": "15%" },
+        { "id": "c", "text": "35%" },
+        { "id": "d", "text": "50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "44.75% of requests are absorbed by L1 + L2, leaving 55.25% to hit the upstream LLM."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When should a request bypass semantic caching completely?",
+      "options": [
+        { "id": "a", "text": "When `temperature > 0.2`, tools/function-calling are active, or the prompt contains user-private/real-time state" },
+        { "id": "b", "text": "When the prompt is a public FAQ at `temperature = 0`" },
+        { "id": "c", "text": "When L1 exact cache misses" },
+        { "id": "d", "text": "When the user sends an English question" }
+      ],
+      "answer": ["a"],
+      "explanation": "High-temperature, tool-using, and stateful requests are poor fits for cached completions and should bypass L2."
+    }
+  ]
+}

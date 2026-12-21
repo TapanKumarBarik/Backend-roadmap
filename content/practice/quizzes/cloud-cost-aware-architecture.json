@@ -1,0 +1,213 @@
+{
+  "title": "Cost-Aware Architecture: Egress, GPU Costs & TCO in System Design",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/19-cloud-and-platform/15-cost-aware-architecture/README.md",
+  "description": "Cross-AZ and internet egress economics, NAT Gateway hairpinning, CDN offload, GPU inference cost per 1M tokens, model cascading, tail sampling, and 3-year TCO.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the typical AWS/GCP charge for private network traffic within the SAME Availability Zone vs ACROSS Availability Zones?",
+      "options": [
+        { "id": "a", "text": "$0.00/GB within the same AZ vs ~$0.02/GB across AZs" },
+        { "id": "b", "text": "$0.09/GB within the same AZ vs $0.00/GB across AZs" },
+        { "id": "c", "text": "Both are discounted 70% by Compute Savings Plans" },
+        { "id": "d", "text": "Cross-AZ traffic is always free for Kafka and gRPC" }
+      ],
+      "answer": ["a"],
+      "explanation": "Same-AZ private traffic is free; cross-AZ traffic costs ~$0.01/GB each way (~$0.02/GB total) and cannot be covered by Savings Plans."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Private Kubernetes pods pull 100 TB/month from S3 through a NAT Gateway ($0.045/GB). How do you eliminate that $4,500/month fee?",
+      "options": [
+        { "id": "a", "text": "Create a VPC Gateway Endpoint for S3 so traffic stays on the private backbone at $0/GB" },
+        { "id": "b", "text": "Assign public IPv4 addresses to every pod" },
+        { "id": "c", "text": "Purchase a 3-year Compute Savings Plan" },
+        { "id": "d", "text": "Switch S3 buckets to Glacier Instant Retrieval" }
+      ],
+      "answer": ["a"],
+      "explanation": "VPC Gateway Endpoints for S3 and DynamoDB bypass the NAT Gateway completely and incur zero per-GB data processing fees."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do you prevent microservices and Kafka consumers from incurring unnecessary cross-AZ data-transfer charges?",
+      "options": [
+        { "id": "a", "text": "Enable Kubernetes `PreferClose` topology-aware routing and Kafka rack-aware replica fetching" },
+        { "id": "b", "text": "Deploy all services into a single Availability Zone and disable multi-AZ" },
+        { "id": "c", "text": "Switch from Protobuf to uncompressed pretty-printed JSON" },
+        { "id": "d", "text": "Disable HTTP keep-alive connections" }
+      ],
+      "answer": ["a"],
+      "explanation": "Topology-aware routing keeps read/consumer traffic in the local AZ during normal operation while preserving multi-AZ failover."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A platform serves 500 TB/mo of media ($0.085/GB origin egress). Adding a CDN ($0.015/GB egress, $0 fill) achieves a 92% cache hit ratio. What is the new monthly egress bill?",
+      "options": [
+        { "id": "a", "text": "$10,300/month (a 75.8% reduction from $42,500)" },
+        { "id": "b", "text": "$39,100/month" },
+        { "id": "c", "text": "$42,500/month" },
+        { "id": "d", "text": "$3,400/month" }
+      ],
+      "answer": ["a"],
+      "explanation": "500,000 * [0.92 * 0.015 + 0.08 * 0.085] = 500,000 * 0.0206 = $10,300/month."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "An H100 GPU node costs $4.00/hr and produces 1,200 tokens/s at 60% utilization. Roughly what is the inference cost per 1M tokens?",
+      "options": [
+        { "id": "a", "text": "~$1.54 per 1M tokens" },
+        { "id": "b", "text": "~$0.05 per 1M tokens" },
+        { "id": "c", "text": "~$15.40 per 1M tokens" },
+        { "id": "d", "text": "~$4.00 per 1M tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "4.00 / (3600 * 1200 * 0.60) * 1,000,000 = 4,000,000 / 2,592,000 ≈ $1.54 per 1M tokens."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If poor request batching drops GPU utilization from 60% to 12%, what happens to your cost per 1M tokens?",
+      "options": [
+        { "id": "a", "text": "It jumps 5x (from ~$1.54 to ~$7.72 per 1M tokens)" },
+        { "id": "b", "text": "It drops by 80% because fewer tokens are generated" },
+        { "id": "c", "text": "It stays constant because GPU billing is per token" },
+        { "id": "d", "text": "It doubles" }
+      ],
+      "answer": ["a"],
+      "explanation": "GPU nodes are billed per hour regardless of utilization, so a 5x drop in utilization multiplies per-token cost by 5x."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is 'model cascading' in cost-aware AI architecture?",
+      "options": [
+        { "id": "a", "text": "Routing routine queries to a small, fast quantized model (e.g., 8B) and escalating only complex prompts to a frontier model" },
+        { "id": "b", "text": "Running every prompt through 5 large models in sequence and averaging their outputs" },
+        { "id": "c", "text": "Training a new LLM from scratch on every user request" },
+        { "id": "d", "text": "Storing GPU weights in S3 Glacier Deep Archive" }
+      ],
+      "answer": ["a"],
+      "explanation": "Model cascading cuts inference spend by 60–80% while improving Time-To-First-Token for routine requests."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do PagedAttention and continuous batching (e.g., in vLLM) reduce GPU serving cost?",
+      "options": [
+        { "id": "a", "text": "They eliminate KV-cache VRAM fragmentation and pack concurrent requests dynamically, raising batch size and GPU utilization" },
+        { "id": "b", "text": "They move all matrix multiplications onto CPU cores" },
+        { "id": "c", "text": "They disable TLS on inference endpoints" },
+        { "id": "d", "text": "They compress HTTP headers with Brotli" }
+      ],
+      "answer": ["a"],
+      "explanation": "Static KV-cache allocation wastes 60–70% of VRAM; PagedAttention + continuous batching lets a single GPU serve much larger effective batches."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A 20,000 RPS service logs 2 KB of DEBUG JSON per request. Roughly how much log volume does it generate per day?",
+      "options": [
+        { "id": "a", "text": "~3.45 TB/day" },
+        { "id": "b", "text": "~40 GB/day" },
+        { "id": "c", "text": "~3.45 GB/day" },
+        { "id": "d", "text": "~500 MB/day" }
+      ],
+      "answer": ["a"],
+      "explanation": "20,000 * 2 KB * 86,400 s ≈ 3.456 TB/day, which can easily cost $1,700+/day in SaaS log ingest."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the best observability sampling strategy to keep tracing costs under control without missing incidents?",
+      "options": [
+        { "id": "a", "text": "Tail-based sampling: keep 100% of 5xx errors and slow traces, and sample 1–5% of healthy 200 OK traces" },
+        { "id": "b", "text": "Disable all distributed tracing in production" },
+        { "id": "c", "text": "Keep 100% of all traces including health checks" },
+        { "id": "d", "text": "Drop all error traces and sample only 200 OK traces" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tail-based sampling inspects the outcome of a trace before deciding whether to persist it, preserving 100% of failure diagnostics."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A team considers self-hosting Kafka to 'save $1,500/mo' in managed SaaS markup, requiring 0.5 senior SRE FTE (~$9,000/mo loaded). What does 3-year TCO analysis show?",
+      "options": [
+        { "id": "a", "text": "Buying managed is ~$7,500/mo cheaper in true TCO when engineering labor is included" },
+        { "id": "b", "text": "Self-hosting is always cheaper because open-source software is free" },
+        { "id": "c", "text": "3-year TCO only counts EC2 instance hours" },
+        { "id": "d", "text": "SRE labor should be excluded from architecture decisions" }
+      ],
+      "answer": ["a"],
+      "explanation": "True TCO includes infrastructure, licenses, initial build cost, and ongoing engineering/ops FTE hours."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the effect of switching verbose cross-AZ JSON payloads to Protobuf + Zstd compression?",
+      "options": [
+        { "id": "a", "text": "Reduces payload size by ~3–5x, cutting cross-AZ data-transfer fees proportionally" },
+        { "id": "b", "text": "Increases cross-AZ fees because binary payloads cost more per GB" },
+        { "id": "c", "text": "Eliminates the need for TLS" },
+        { "id": "d", "text": "Forces all traffic through a NAT Gateway" }
+      ],
+      "answer": ["a"],
+      "explanation": "Smaller serialized payloads directly reduce bytes transferred across AZ boundaries."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How should a global multi-region application avoid massive cross-region data-transfer charges?",
+      "options": [
+        { "id": "a", "text": "Geo-shard users to a home region and replicate only compressed essential state deltas asynchronously" },
+        { "id": "b", "text": "Synchronously replicate all raw telemetry and media blobs across 5 regions" },
+        { "id": "c", "text": "Route every user request to us-east-1 regardless of geography" },
+        { "id": "d", "text": "Disable regional CDN POPs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pinning users to a home region keeps 99% of reads and writes local, reserving cross-region replication for compact critical deltas."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Quantizing an LLM from FP16 to INT4/FP8 typically reduces VRAM footprint by 2–4x, allowing models to run on fewer GPUs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Weight quantization (FP16 -> FP8/INT4) cuts VRAM usage by 2–4x and increases memory-bandwidth-bound token throughput."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When observability SaaS spend exceeds what percentage of total compute spend should an engineering team treat it as a red flag?",
+      "options": [
+        { "id": "a", "text": "15–20% of total compute spend" },
+        { "id": "b", "text": "1% of total compute spend" },
+        { "id": "c", "text": "80% of total compute spend" },
+        { "id": "d", "text": "0.1% of total compute spend" }
+      ],
+      "answer": ["a"],
+      "explanation": "Observability bills above 15–20% of compute usually indicate unthrottled DEBUG logging, high-cardinality metrics, or unsampled 200 OK traces."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Compute Savings Plans automatically discount cross-AZ and internet egress data-transfer charges.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Savings Plans apply to compute (EC2/Fargate/Lambda), not data-transfer fees—egress must be solved architecturally."
+    }
+  ]
+}

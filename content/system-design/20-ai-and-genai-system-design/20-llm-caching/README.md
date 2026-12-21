@@ -1,12 +1,31 @@
 # LLM Caching: Exact Response Cache, Prompt Caching & KV Cache Reuse
 
-> **Prerequisites:** [Lesson 19: Asynchronous LLM Inference](../19-asynchronous-llm-inference/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and AI infra engineers optimizing TTFT and token spend, and candidates asked "how does caching work across the LLM stack?"  
-> **Free PDF Notes:** [Download SD-S-020.pdf](https://backendroadmap.com/notes/system-design/SD-S-020.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 20 of 39** · Prerequisites: [Lesson 19: Asynchronous LLM Inference](../19-asynchronous-llm-inference/README.md) · [Track: AI & GenAI System Design](../README.md)
 
-> [!NOTE]
-> **In one line:** LLM caching operates at **three distinct layers**: (1) **Exact Response Caching** (skipping the LLM entirely for identical canonicalized requests in Redis), (2) **Provider Prompt Caching** (discounting repeated prompt prefixes by 50–90% and cutting TTFT), and (3) **Inference-Engine KV Cache Reuse** (PagedAttention / RadixAttention prefix sharing across requests on self-hosted GPUs).
+> [!sixty]
+> 1. **LLM caching operates at three distinct layers.** Exact Response Caching (Redis, ~2 ms, 100% savings), Provider Prompt Caching (50–90% input discount on repeated $\ge 1{,}024$-token prefixes), and Self-Hosted KV Cache Reuse (vLLM APC / SGLang RadixAttention).
+> 2. **Key exact caches by `(tenant_id, rbac_scope, model, prompt_version, temp, messages)`.** Omitting `tenant_id` or `rbac_scope` causes SEV-0 cross-tenant data leaks.
+> 3. **Order every prompt static-first, dynamic-last.** Placing `datetime.now()` or `request_id` at byte 0 silently drops prefix cache hit rates from 85% to 0%.
+> 4. **Use prefix-aware consistent hashing in front of self-hosted GPUs.** Round-robin load balancing thrashes KV prefixes across replicas; sticky prefix routing boosts KV hit rates from ~18% to >90%.
+> 5. **Coalesce concurrent misses with `singleflight`.** When 500 users ask the same trending question simultaneously, `singleflight` collapses 500 upstream LLM calls into 1.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-S-020.pdf](/notes/system-design/SD-S-020.pdf)
+
+## Roadmap
+
+Unlike traditional CRUD caching, LLM caching spans both application-level response hashes and GPU-level attention KV tensors—delivering 50–90% cost and TTFT reductions with zero false-hit hallucination risk.
+
+After this lecture you will be able to:
+- Layer Exact Response Caching (L1), Provider Prompt Caching (L2), and Self-Hosted KV Reuse (L3) cleanly.
+- Compute blended cost savings $C_{\text{eff}}$ and GPU HBM KV footprints ($\text{KV}_{\text{bytes/token}} = 2 \cdot L \cdot H_{\text{kv}} \cdot D \cdot B$).
+- Structure prompts and append-only chat history to preserve byte-0 prefix matches.
+- Prevent cross-tenant cache leaks, cache stampedes (`singleflight`), and round-robin KV thrashing across GPU replicas.
+- Serve exact cache hits cleanly over SSE streaming endpoints.
+
+> [!key]
+> **LLM caching** combines **tenant-scoped L1 exact response caching** in Redis, **static-first L2 provider prompt caching** (50–90% input discount), and **L3 self-hosted KV reuse** behind prefix-aware consistent hashing—delivering massive cost and TTFT gains with zero false-hit risk.
 
 > [!TIP]
 > **The Golden Rule:** Always key exact caches by `(tenant_id, model, prompt_version, temperature, canonical_messages)`—never by raw prompt text alone—and structure every prompt **static-first, dynamic-last** so prompt/KV prefix caches hit at 70–95%.
@@ -64,8 +83,11 @@ flowchart TD
 | **2. Provider Prompt Cache** | OpenAI / Anthropic / Gemini | **50–90%** input cost + 50–80% TTFT | 60–95% (static system + tools) | Minimum prefix (e.g. 1,024 tokens); 5–10 min TTL |
 | **3. Self-Hosted KV Reuse** | vLLM (APC) / SGLang (Radix) | GPU prefill FLOPs & HBM bandwidth | 70–95% with sticky routing | Requires prefix-aware LB; evicts under HBM pressure |
 
-> [!WARNING]
+> [!pitfall]
 > **Cross-tenant data leakage via shared cache keys is a SEV-0 security bug.** Never key an exact response cache solely on `sha256(prompt)`. If Tenant A's RAG chunks or PII are in the prompt—or if Tenant A's user asks `"What is our Q3 revenue?"` and the system prompt injects tenant context—omitting `tenant_id` (and `rbac_scope`) from the cache key leaks Tenant A's confidential answer to Tenant B.
+
+> [!model]
+> **Three-Layer Cache Funnel:** Think of L1 (Redis Exact) as skipping the kitchen entirely for identical orders; L2 (Provider Prefix Cache) as keeping pre-chopped ingredients ready for the first 1,024+ tokens; and L3 (Self-Hosted KV Reuse + Prefix-Aware LB) as routing repeat orders to the same chef who still has the prep station warm.
 
 ---
 
@@ -625,26 +647,81 @@ Only after maximizing Exact and Prefix Caching, and only on **high-repetition, l
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Your provider prompt cache hit rate dropped from 85% to 0% after a deploy. How do you debug it?**  
+> Prefix caches require an exact token-for-token match from byte 0 (typically $\ge 1{,}024$ tokens). Diff the rendered prompt sent to the provider: common culprits are injecting `datetime.now()` or `trace_id` at line 1 of the system prompt, non-deterministic dict/set ordering in tool JSON schemas, or a whitespace change in the static prefix.
+
+> [!interview]
+> **You run 16 vLLM GPU replicas behind a round-robin load balancer, and KV prefix cache hit rate is only 15%. Why, and how do you fix it?**  
+> Round-robin sprays identical prefixes across all 16 replicas, so each replica misses 15/16 of the time and evicts cold prefixes. Replace round-robin with **prefix-aware consistent hashing** (hashing the first 1,024 tokens or `tenant_id + system_version`) with bounded-load spillover when a replica's queue depth exceeds a threshold.
+
+> [!interview]
+> **How does append-only multi-turn chat interact with prompt prefix caching, and what breaks it?**  
+> In append-only chat, Turn $k$'s entire prompt `[System + Turn 1..k-1]` is an exact prefix of Turn $k+1$'s prompt, so every subsequent turn hits the prefix cache. However, a naive 1-turn sliding window that drops Turn 1 on Turn 5 shifts byte 0 and invalidates the entire prefix cache—so drop/summarize history in blocks rather than every single turn.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question LLM Caching Quiz](/practice/quizzes/ai-llm-caching/).
+
+<details>
+<summary><strong>1. How does Provider Prompt Caching differ from Exact Response Caching?</strong></summary>
+
+Exact Response Caching (Redis) skips the LLM entirely for identical requests (100% savings, ~2 ms); Prompt Caching reuses GPU KV tensors for a shared leading prefix ($\ge 1{,}024$ tokens) at a 50–90% input discount even when the trailing user query is brand new.
+</details>
+
+<details>
+<summary><strong>2. What fields are mandatory in an LLM exact cache key?</strong></summary>
+
+`(tenant_id, rbac_scope, model, prompt_version, temperature, tools_hash, canonical_messages)`—omitting `tenant_id` leaks data across customers, and omitting `prompt_version` serves stale outputs after deploys.
+</details>
+
+<details>
+<summary><strong>3. How much HBM does a 4,000-token prefix consume on Llama-3-70B (BF16, GQA)?</strong></summary>
+
+At $2 \times 80 \times 8 \times 128 \times 2 = 320\text{ KB/token}$, a 4,000-token prefix takes $1.28\text{ GB}$ of HBM—which PagedAttention/RadixAttention shares across 100 concurrent requests.
+</details>
+
+<details>
+<summary><strong>4. How do you stop 500 concurrent users asking the same trending question from hitting the LLM 500 times?</strong></summary>
+
+Use **singleflight request coalescing** (in-process or Redis lock + Pub/Sub) keyed by the exact cache key so only 1 miss calls the LLM and all 500 waiters share the result.
+</details>
+
+<details>
+<summary><strong>5. How do you serve an exact Redis cache hit on an SSE streaming endpoint?</strong></summary>
+
+Read the cached completion from Redis and emit it as valid SSE `data:` frames followed by `data: [DONE]\n\n` with `X-Cache: HIT`.
+</details>
+
+<details>
+<summary><strong>6. When should you layer Semantic Caching (Lesson 21) on top of Exact and Prefix Caching?</strong></summary>
+
+Only after maximizing Exact and Prefix Caching, and only on high-repetition, low-risk queries (like public FAQs) where paraphrased questions can tolerate embedding latency and non-zero false-hit risk.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  LLM CACHING (EXACT, PROMPT & KV REUSE) — MASTER CHEAT SHEET                            |
-+---------------------------------------------------------------------------------------------------------+
-| 1. THREE LAYERS:                                                                                        |
-|    - L1 Exact Response (Redis): 100% savings, ~2ms. Key = (tenant, model, ver, temp<=0.1, messages).   |
-|    - L2 Prompt Prefix (Provider): 50-90% input off, 2-4x TTFT. Needs >=1,024 static tokens at byte 0.   |
-|    - L3 KV Reuse (vLLM APC / SGLang Radix): Shares HBM KV blocks across requests via sticky routing.    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. PROMPT ORDERING: System -> Sorted Tools -> Few-Shot -> Append-Only History -> Dynamic RAG/Time/Query.|
-|    Never put timestamps or request_ids at byte 0!                                                       |
-+---------------------------------------------------------------------------------------------------------+
-| 3. KV SIZING: KV_bytes/tok = 2 * layers * kv_heads * head_dim * dtype_bytes (~320 KB/tok on Llama-70B). |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SAFETY: Always scope exact keys by tenant_id + rbac_scope; use singleflight to stop stampedes;       |
-|    use prefix-aware consistent hashing in front of self-hosted GPU replicas.                            |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] LLM Caching — Master Cheat Sheet
+> ### 1. Three Caching Layers
+> - **L1 Exact (Redis):** ~2 ms, 100% cost saved; safe for `temp <= 0.1` + `(tenant_id, rbac_scope, model, ver, tools, messages)`.
+> - **L2 Prompt Prefix (Provider):** 50–90% input discount, 2–4x faster TTFT; requires $\ge 1{,}024$ identical tokens from byte 0.
+> - **L3 Self-Hosted KV Reuse:** vLLM APC / SGLang RadixAttention; needs prefix-aware consistent hashing to avoid replica thrashing.
+>
+> ### 2. Prompt Ordering & Sizing Math
+> - **Static-First Order:** System $\rightarrow$ Sorted Tools $\rightarrow$ Few-Shot $\rightarrow$ Append-Only History $\rightarrow$ Dynamic RAG/Time/Query.
+> - **KV Memory:** $\text{KV}_{\text{bytes/token}} = 2 \cdot L \cdot H_{\text{kv}} \cdot D \cdot B$ (~320 KB/token on Llama-3-70B BF16).
+>
+> ### 3. Production Checklist
+> - [ ] Never put `datetime.now()` or `request_id` at byte 0 of the system prompt
+> - [ ] Use `singleflight` coalescing on cache misses to prevent thundering-herd stampedes
+> - [ ] Include `rag_doc_hashes` or short TTLs for queries over mutable RAG corpora
+> - [ ] Alert if `cached_tokens / total_input_tokens` drops below 50% or KV evictions spike
 
 ---
 
@@ -659,7 +736,7 @@ Only after maximizing Exact and Prefix Caching, and only on **high-repetition, l
 
 ## Free PDF Notes
 
-[SD-S-020.pdf](https://backendroadmap.com/notes/system-design/SD-S-020.pdf)
+[SD-S-020.pdf](/notes/system-design/SD-S-020.pdf)
 
 ---
 

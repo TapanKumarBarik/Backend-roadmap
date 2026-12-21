@@ -1,0 +1,215 @@
+{
+  "title": "Cloud Cost Optimization: Right-Sizing, Reservations, Spot, Storage Tiers",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/19-cloud-and-platform/14-cloud-cost-optimization/README.md",
+  "description": "FinOps optimization order, right-sizing, Savings Plan break-even math, Spot diversification, S3 lifecycle small-object penalties, and unit economics.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the correct order of operations in Cloud FinOps?",
+      "options": [
+        { "id": "a", "text": "Eliminate idle waste & right-size usage first, optimize architecture second, then buy commitments" },
+        { "id": "b", "text": "Buy 3-year Reserved Instances on launch day, then right-size later" },
+        { "id": "c", "text": "Move all production databases to Spot instances before measuring CPU" },
+        { "id": "d", "text": "Disable multi-AZ redundancy before deleting unattached EBS volumes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Optimizing usage before rate prevents locking in 1–3 year commitments on oversized or idle infrastructure."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A 1-year Reservation offers a 38% discount over On-Demand. Above what utilization threshold does the Reservation save money?",
+      "options": [
+        { "id": "a", "text": "62% utilization (~15 hours/day)" },
+        { "id": "b", "text": "38% utilization (~9 hours/day)" },
+        { "id": "c", "text": "24% utilization (40 hours/week)" },
+        { "id": "d", "text": "95% utilization" }
+      ],
+      "answer": ["a"],
+      "explanation": "Break-even utilization is u = 1 - d = 1 - 0.38 = 0.62 (62%)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A dev/staging cluster runs 40 hours per week (Mon–Fri, 9am–5pm). Which pricing model is cheapest?",
+      "options": [
+        { "id": "a", "text": "On-Demand with automated night and weekend shutdown (23.8% of weekly hours)" },
+        { "id": "b", "text": "A 1-year Reserved Instance running 24/7 at 35% discount" },
+        { "id": "c", "text": "A 3-year zonal Reserved Instance running 24/7" },
+        { "id": "d", "text": "Running all dev databases on AWS Lambda" }
+      ],
+      "answer": ["a"],
+      "explanation": "40/168 = 23.8% of On-Demand cost, beating a 35%-off 24/7 RI (which costs 65% of On-Demand)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why can transitioning millions of 4 KB JSON files from S3 Standard to S3 Glacier Deep Archive actually INCREASE your bill?",
+      "options": [
+        { "id": "a", "text": "S3 enforces a 128 KB minimum billable object size and charges per-1,000 transition requests" },
+        { "id": "b", "text": "Glacier charges a higher per-GB storage rate than S3 Standard" },
+        { "id": "c", "text": "S3 duplicates every 4 KB file across 10 regions on transition" },
+        { "id": "d", "text": "Lifecycle rules automatically decompress gzip files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compact small objects into >1 MB Parquet or tar.gz bundles before lifecycle tiering to avoid 128 KB padding and transition fee explosions."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the recommended target for Savings Plan / Reserved Instance coverage of your steady-state compute?",
+      "options": [
+        { "id": "a", "text": "70–80% of the steady 24/7 baseline, leaving peaks on On-Demand/Spot" },
+        { "id": "b", "text": "100% of peak Black Friday traffic" },
+        { "id": "c", "text": "0%—always run 100% On-Demand" },
+        { "id": "d", "text": "120% to ensure spare commitment headroom" }
+      ],
+      "answer": ["a"],
+      "explanation": "Covering 70–80% of the steady floor keeps commitment utilization near 100% without over-committing during traffic dips or migrations."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How much advance warning do cloud providers typically give before reclaiming a Spot or Preemptible instance?",
+      "options": [
+        { "id": "a", "text": "30 to 120 seconds" },
+        { "id": "b", "text": "24 hours" },
+        { "id": "c", "text": "0 seconds—the power is cut with no metadata notice" },
+        { "id": "d", "text": "7 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "AWS gives 2 minutes (120 s) and GCP gives 30 seconds via instance metadata so termination handlers can cordon and drain workloads."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which workload is LEAST suitable for Spot instances?",
+      "options": [
+        { "id": "a", "text": "A single-node stateful primary OLTP database" },
+        { "id": "b", "text": "Stateless CI/CD build runners" },
+        { "id": "c", "text": "Fault-tolerant Spark batch executors" },
+        { "id": "d", "text": "Stateless queue workers with idempotent retries" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reclaiming a primary stateful DB causes downtime or corruption; Spot belongs on stateless or checkpointed async compute."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is migrating EBS volumes from `gp2` to `gp3` considered a 'free win'?",
+      "options": [
+        { "id": "a", "text": "`gp3` is 20% cheaper per GB ($0.08 vs $0.10) and includes 3,000 baseline IOPS independent of volume size" },
+        { "id": "b", "text": "`gp3` automatically deletes unused snapshots" },
+        { "id": "c", "text": "`gp3` converts block storage into S3 object storage" },
+        { "id": "d", "text": "`gp3` eliminates cross-AZ replication fees" }
+      ],
+      "answer": ["a"],
+      "explanation": "In `gp2`, you had to over-provision GB just to get IOPS; `gp3` decouples them and cuts per-GB price by 20%."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why do ARM/Graviton instances often deliver ~35% better cost-performance than equivalent x86 instances?",
+      "options": [
+        { "id": "a", "text": "They are ~20% cheaper per hour and offer ~15–25% higher throughput per vCPU" },
+        { "id": "b", "text": "Cloud providers waive all internet egress fees for ARM VMs" },
+        { "id": "c", "text": "ARM instances include free 3-year Reserved Instances" },
+        { "id": "d", "text": "They run at 0% CPU utilization" }
+      ],
+      "answer": ["a"],
+      "explanation": "Combining ~20% lower hourly rate with ~15–25% better per-core performance yields ~35% effective perf/$ gains."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When is AWS Lambda typically MORE expensive than right-sized containers or VMs?",
+      "options": [
+        { "id": "a", "text": "High, steady 24/7 throughput (e.g., 1,000 RPS constantly) due to per-GB-second and invocation premiums" },
+        { "id": "b", "text": "Spiky cron jobs that run 5 minutes per day" },
+        { "id": "c", "text": "Low-traffic webhook handlers with 99% idle time" },
+        { "id": "d", "text": "Scale-to-zero internal admin tools" }
+      ],
+      "answer": ["a"],
+      "explanation": "Serverless wins on spiky/idle workloads; steady high-volume compute is 2–4x cheaper on Savings-Plan containers or VMs."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens if commitment utilization drops to 75%?",
+      "options": [
+        { "id": "a", "text": "You are paying for 25% unused reserved capacity every hour" },
+        { "id": "b", "text": "AWS automatically refunds the unused 25% at month-end" },
+        { "id": "c", "text": "Your Spot instances are automatically terminated" },
+        { "id": "d", "text": "Your p99 latency improves by 25%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Commitments are use-it-or-lose-it; target >= 98% commitment utilization."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which metric best measures whether infrastructure spend is scaling healthily with business growth?",
+      "options": [
+        { "id": "a", "text": "Unit cost (e.g., infra cost per 1M API requests or per active tenant)" },
+        { "id": "b", "text": "Raw total monthly AWS bill without context" },
+        { "id": "c", "text": "Number of EC2 instance types in use" },
+        { "id": "d", "text": "Total count of S3 buckets" }
+      ],
+      "answer": ["a"],
+      "explanation": "A rising total bill can be healthy if user traffic grew 3x; unit cost ($/1M requests) reveals true efficiency."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the best practice to avoid a 'Spot capacity cliff' when an instance family runs out of spare capacity in an AZ?",
+      "options": [
+        { "id": "a", "text": "Diversify across 6+ instance families/sizes with capacity-optimized allocation and On-Demand fallback" },
+        { "id": "b", "text": "Pin the entire cluster to a single Spot instance type in one AZ" },
+        { "id": "c", "text": "Disable Kubernetes readiness probes" },
+        { "id": "d", "text": "Increase Spot bid price above 10x On-Demand" }
+      ],
+      "answer": ["a"],
+      "explanation": "Modern Spot pools use capacity-optimized allocation across diverse families and sizes, falling back to On-Demand if needed."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What are 'zombie' or orphaned cloud resources?",
+      "options": [
+        { "id": "a", "text": "Unattached EBS volumes, idle Elastic IPs, and forgotten snapshots left behind after terminating VMs" },
+        { "id": "b", "text": "Pods that are actively serving 90% CPU traffic" },
+        { "id": "c", "text": "Compute Savings Plans at 100% utilization" },
+        { "id": "d", "text": "Read replicas in a multi-AZ database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deleting a VM does not always delete attached storage or static IPs, creating silent monthly burn."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Scaling down a Kubernetes cluster aggressively with zero cooldown can increase costs and hurt p99 latency due to autoscaler thrashing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Constant scale-down/scale-up loops waste minimum billing increments and trigger repeated cold starts."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "You have 60 TB of logs (5 TB/mo for 12 months). Moving Month 2–3 to S3 Standard-IA ($0.0125/GB) and Month 4–12 to Glacier Instant ($0.004/GB) instead of keeping all 60 TB in S3 Standard ($0.023/GB) saves roughly how much?",
+      "options": [
+        { "id": "a", "text": "~70% ($1,380/mo down to $420/mo)" },
+        { "id": "b", "text": "~5% ($1,380/mo down to $1,310/mo)" },
+        { "id": "c", "text": "~99% ($1,380/mo down to $12/mo)" },
+        { "id": "d", "text": "0%—Glacier Instant costs the same as Standard" }
+      ],
+      "answer": ["a"],
+      "explanation": "(5,000 * 0.023) + (10,000 * 0.0125) + (45,000 * 0.004) = 115 + 125 + 180 = $420/mo vs $1,380/mo (~69.6% savings)."
+    }
+  ]
+}

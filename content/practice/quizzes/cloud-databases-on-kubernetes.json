@@ -1,0 +1,213 @@
+{
+  "title": "Databases on Kubernetes? StatefulSets, Volumes & Operators",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/19-cloud-and-platform/09-databases-on-kubernetes-statefulsets-volumes-operators/README.md",
+  "description": "StatefulSets, Headless Services, CSI PersistentVolumes, Kubernetes Operators, split-brain fencing, reclaimPolicy Retain, and managed DB trade-offs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What should be your default choice for production relational databases in the cloud?",
+      "options": [
+        { "id": "a", "text": "A managed PaaS database (RDS, Cloud SQL, Aurora) unless multi-cloud portability, sovereignty, or massive fleet scale justifies self-hosting" },
+        { "id": "b", "text": "A Kubernetes Deployment with emptyDir storage" },
+        { "id": "c", "text": "A bare Pod on a spot instance" },
+        { "id": "d", "text": "A StatefulSet without an Operator or backups" }
+      ],
+      "answer": ["a"],
+      "explanation": "Managed databases offload backups, failover, patching, and on-call DBA risk for most teams."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does deploying a replicated database as a Kubernetes Deployment with a shared PVC fail?",
+      "options": [
+        { "id": "a", "text": "Deployments use random pod names and share one PVC, causing Multi-Attach deadlocks on ReadWriteOnce disks or data corruption" },
+        { "id": "b", "text": "Deployments cannot mount environment variables" },
+        { "id": "c", "text": "Deployments automatically delete PVCs every 24 hours" },
+        { "id": "d", "text": "Deployments disable TCP port 5432" }
+      ],
+      "answer": ["a"],
+      "explanation": "Databases need sticky ordinal identities and dedicated per-pod disks, which StatefulSets provide via volumeClaimTemplates."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What three guarantees does a StatefulSet provide over a Deployment?",
+      "options": [
+        { "id": "a", "text": "Sticky ordinal names (db-0, db-1), stable per-pod DNS (with Headless Service), and dedicated per-pod PVCs with ordered scaling" },
+        { "id": "b", "text": "Automatic SQL query optimization, schema migrations, and sharding" },
+        { "id": "c", "text": "Cross-region synchronous replication out of the box" },
+        { "id": "d", "text": "Zero-latency local NVMe replication" }
+      ],
+      "answer": ["a"],
+      "explanation": "StatefulSets manage pod identity, ordering, and persistent volume binding—not SQL replication semantics."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is a Headless Service (clusterIP: None) paired with a StatefulSet?",
+      "options": [
+        { "id": "a", "text": "It returns individual pod DNS records (e.g., pg-0.pg-headless.prod.svc) instead of a single load-balanced VIP" },
+        { "id": "b", "text": "It exposes the database directly to the public internet" },
+        { "id": "c", "text": "It disables TLS encryption" },
+        { "id": "d", "text": "It replaces the CSI storage driver" }
+      ],
+      "answer": ["a"],
+      "explanation": "Replication peers and Operators need stable DNS addresses for specific ordinals like pg-0 and pg-1."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What problem do Kubernetes database Operators (like CloudNativePG or Strimzi) solve that StatefulSets cannot?",
+      "options": [
+        { "id": "a", "text": "Day-2 database operations: primary election, split-brain fencing, WAL archiving, TLS rotation, and rolling minor upgrades" },
+        { "id": "b", "text": "Assigning IP addresses to worker nodes" },
+        { "id": "c", "text": "Building multi-stage Docker images" },
+        { "id": "d", "text": "Managing VPC CIDR blocks" }
+      ],
+      "answer": ["a"],
+      "explanation": "StatefulSets don't know SQL or replication; Operators encode DBA runbooks into a CRD reconciliation loop."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should production database StorageClasses always set reclaimPolicy: Retain instead of Delete?",
+      "options": [
+        { "id": "a", "text": "Accidental PVC deletion or helm uninstall will not immediately destroy the underlying cloud EBS/PD disk" },
+        { "id": "b", "text": "Retain doubles disk IOPS" },
+        { "id": "c", "text": "Delete prevents pods from mounting volumes" },
+        { "id": "d", "text": "Retain enables ReadWriteMany on EBS" }
+      ],
+      "answer": ["a"],
+      "explanation": "With Delete, removing a PVC triggers CSI to wipe the cloud block volume permanently."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A database pod takes 6 minutes to restart after a minor patch because kubelet recursively chowns millions of files. How do you fix it?",
+      "options": [
+        { "id": "a", "text": "Set securityContext.fsGroupChangePolicy: 'OnRootMismatch'" },
+        { "id": "b", "text": "Run the database as root with privileged: true" },
+        { "id": "c", "text": "Switch from StatefulSet to Deployment" },
+        { "id": "d", "text": "Disable liveness and readiness probes" }
+      ],
+      "answer": ["a"],
+      "explanation": "OnRootMismatch tells kubelet to skip recursive chown when the root directory already has matching permissions."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do database Operators prevent split-brain during a network partition?",
+      "options": [
+        { "id": "a", "text": "Using Kubernetes Lease / quorum consensus (etcd/Raft) and fencing (revoking credentials or terminating the old primary) before promotion" },
+        { "id": "b", "text": "Allowing both old and new primaries to accept writes simultaneously" },
+        { "id": "c", "text": "Using a ClusterIP Service to merge conflicting SQL transactions" },
+        { "id": "d", "text": "Disabling WAL logging" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consensus leases and explicit fencing ensure only one primary accepts writes at any time."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens if a single-pod database using a zonal EBS PVC (ReadWriteOnce) has its node fail and is rescheduled to another AZ?",
+      "options": [
+        { "id": "a", "text": "The pod stays stuck Pending/ContainerCreating because EBS volumes cannot attach across Availability Zones" },
+        { "id": "b", "text": "AWS automatically teleports the EBS disk across AZs in 1 second" },
+        { "id": "c", "text": "Kubernetes creates an empty volume and copies data over HTTP" },
+        { "id": "d", "text": "The pod switches to local NVMe automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "EBS/PD volumes are zonal; Multi-AZ resilience requires database-level replication across pods in separate AZs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the key trade-off of using local NVMe PersistentVolumes instead of network-attached EBS/PD volumes?",
+      "options": [
+        { "id": "a", "text": "Local NVMe gives ~100 us latency and 100k+ IOPS, but is host-ephemeral so node loss destroys that copy and requires replica rebuild" },
+        { "id": "b", "text": "Local NVMe automatically replicates across 3 regions" },
+        { "id": "c", "text": "EBS is faster than local NVMe" },
+        { "id": "d", "text": "Local NVMe supports ReadWriteMany across 100 nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Local NVMe maximizes IOPS/latency but relies entirely on DB replication and automated rebuilds for durability."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does a Postgres Operator perform a zero-downtime primary switchover during kubectl drain?",
+      "options": [
+        { "id": "a", "text": "Flushes WAL to the sync replica, promotes it, flips the role: primary label on the -rw Service, then lets the old primary terminate" },
+        { "id": "b", "text": "Kills the primary immediately with SIGKILL and promotes a random empty pod" },
+        { "id": "c", "text": "Pauses all client writes for 10 minutes" },
+        { "id": "d", "text": "Deletes the StatefulSet and restores from yesterday's snapshot" }
+      ],
+      "answer": ["a"],
+      "explanation": "Coordinated switchover + label flipping minimizes client disruption during planned maintenance."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Setting volumeBindingMode: WaitForFirstConsumer on a StorageClass prevents PVCs from being provisioned in an AZ where the pod cannot be scheduled.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "WaitForFirstConsumer delays volume creation until kube-scheduler picks the pod's node and AZ."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does CSI (Container Storage Interface) provide in Kubernetes?",
+      "options": [
+        { "id": "a", "text": "A standard plugin interface connecting Kubernetes to cloud/on-prem storage systems (EBS, GCE PD, Ceph)" },
+        { "id": "b", "text": "A SQL query planner for PostgreSQL" },
+        { "id": "c", "text": "An L7 HTTP load balancer" },
+        { "id": "d", "text": "A container image registry" }
+      ],
+      "answer": ["a"],
+      "explanation": "CSI decouples vendor storage drivers from core Kubernetes."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which backup practice is mandatory for production databases on Kubernetes?",
+      "options": [
+        { "id": "a", "text": "Continuous WAL archiving to object storage (S3/GCS) plus automated periodic PITR restore drills" },
+        { "id": "b", "text": "Relying solely on local container filesystem snapshots" },
+        { "id": "c", "text": "Using emptyDir with memory medium" },
+        { "id": "d", "text": "Setting reclaimPolicy: Delete" }
+      ],
+      "answer": ["a"],
+      "explanation": "Continuous WAL archiving enables Point-in-Time Recovery (PITR), and restore drills prove backups actually work."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Setting allowVolumeExpansion: true on a StorageClass allows you to grow a PVC's disk size without recreating the StatefulSet.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Volume expansion lets CSI drivers resize underlying cloud disks online when storage fills up."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which access mode do cloud block disks (EBS, GCE PD) support?",
+      "options": [
+        { "id": "a", "text": "ReadWriteOnce (RWO) — mounted read-write by a single node at a time" },
+        { "id": "b", "text": "ReadWriteMany (RWX) across 50 nodes simultaneously" },
+        { "id": "c", "text": "ReadOnlyOnce only" },
+        { "id": "d", "text": "SharedMultiRegion" }
+      ],
+      "answer": ["a"],
+      "explanation": "Block volumes are ReadWriteOnce (RWO), which is why each StatefulSet pod needs its own PVC."
+    }
+  ]
+}

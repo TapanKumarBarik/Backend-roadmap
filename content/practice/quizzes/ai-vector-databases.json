@@ -1,0 +1,215 @@
+{
+  "title": "Vector Databases: pgvector vs Managed vs Search Engines, HNSW & Scale",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/09-vector-databases/README.md",
+  "description": "pgvector vs Qdrant/Milvus/Pinecone vs OpenSearch, HNSW memory math and tuning knobs, DiskANN, delete tombstones, and fair benchmarking.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When is pgvector (with halfvec) typically the best starting choice for a vector store?",
+      "options": [
+        { "id": "a", "text": "Under ~5M-10M vectors when you already run Postgres and want ACID joins with zero new infrastructure" },
+        { "id": "b", "text": "At 500M vectors requiring sub-15 ms p99 across 20 shards" },
+        { "id": "c", "text": "When you have no relational database and only want browser storage" },
+        { "id": "d", "text": "When you need 100% exact brute-force scans over 1B vectors" }
+      ],
+      "answer": ["a"],
+      "explanation": "pgvector avoids operational sprawl and gives transactional consistency with ACL/metadata tables below ~5M-10M vectors."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why do vector databases use ANN indexes like HNSW instead of exact brute-force k-NN at 100M vectors?",
+      "options": [
+        { "id": "a", "text": "Exact k-NN is O(N*D) and scans hundreds of GB per query, whereas HNSW achieves O(log N) latency at 95-99% recall" },
+        { "id": "b", "text": "Exact k-NN cannot compute cosine similarity" },
+        { "id": "c", "text": "HNSW uses zero RAM" },
+        { "id": "d", "text": "ANN guarantees 100.00% recall on every query" }
+      ],
+      "answer": ["a"],
+      "explanation": "ANN trades 1-3% recall for 100x-1000x faster query latency."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In HNSW, what does the parameter `M` control?",
+      "options": [
+        { "id": "a", "text": "The maximum number of bi-directional graph links per node, driving RAM overhead and build time" },
+        { "id": "b", "text": "The embedding vector dimension" },
+        { "id": "c", "text": "The LLM temperature" },
+        { "id": "d", "text": "The number of PostgreSQL read replicas" }
+      ],
+      "answer": ["a"],
+      "explanation": "Higher M (typically 16-32) improves graph connectivity and recall at the cost of extra RAM per vector."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which HNSW parameter can be tuned at query time to trade latency for higher Recall@k without rebuilding the index?",
+      "options": [
+        { "id": "a", "text": "efSearch" },
+        { "id": "b", "text": "efConstruction" },
+        { "id": "c", "text": "M" },
+        { "id": "d", "text": "dimension_count" }
+      ],
+      "answer": ["a"],
+      "explanation": "efSearch sets the dynamic candidate list size during graph traversal per query."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens when an HNSW index exceeds available physical RAM and spills to disk?",
+      "options": [
+        { "id": "a", "text": "Random graph hops trigger random NVMe page faults, causing a 50x-100x latency spike" },
+        { "id": "b", "text": "Recall improves to 100%" },
+        { "id": "c", "text": "Query latency stays flat at 5 ms" },
+        { "id": "d", "text": "Vectors automatically convert to BM25" }
+      ],
+      "answer": ["a"],
+      "explanation": "HNSW performs pointer-chasing across memory; disk paging destroys tail latency."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does DiskANN achieve near-HNSW latency at 100M-1B vectors without storing all FP32 vectors in RAM?",
+      "options": [
+        { "id": "a", "text": "It keeps PQ-compressed codes in RAM for graph traversal and co-locates full FP32 vectors with adjacency lists on NVMe SSDs" },
+        { "id": "b", "text": "It deletes 90% of the vectors" },
+        { "id": "c", "text": "It runs brute-force scans over S3" },
+        { "id": "d", "text": "It stores vectors in CPU L1 cache" }
+      ],
+      "answer": ["a"],
+      "explanation": "DiskANN's disk layout minimizes NVMe IOs per hop while rescoring accurately in memory."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why do heavy delete/update workloads degrade HNSW search quality over time?",
+      "options": [
+        { "id": "a", "text": "Deletes leave tombstone holes in the proximity graph that break shortcuts until compacted/vacuumed" },
+        { "id": "b", "text": "Deletes increase vector dimensionality" },
+        { "id": "c", "text": "Deletes switch cosine similarity to Euclidean distance" },
+        { "id": "d", "text": "HNSW refuses all queries after 1 delete" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compact or vacuum HNSW segments once the dead-node ratio exceeds ~15%."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does HNSW recall drop when applying a 1%-selective metadata filter with naive pre-filtering?",
+      "options": [
+        { "id": "a", "text": "Restricting traversal to only the 1% matching nodes disconnects the HNSW graph and traps search in local minima" },
+        { "id": "b", "text": "1% filters disable RAM caching" },
+        { "id": "c", "text": "Metadata filters double the vector dimension" },
+        { "id": "d", "text": "HNSW only supports integer filters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Filtered-HNSW/ACORN traverses non-matching nodes as bridges or uses tenant partitioning to preserve connectivity."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How should you speed up building a pgvector HNSW index on several million rows?",
+      "options": [
+        { "id": "a", "text": "Bulk COPY rows first, use halfvec, raise maintenance_work_mem (e.g., 8-16 GB), and set max_parallel_maintenance_workers" },
+        { "id": "b", "text": "Create the HNSW index on an empty table and insert rows one by one" },
+        { "id": "c", "text": "Set maintenance_work_mem to 16 MB" },
+        { "id": "d", "text": "Disable parallel workers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Building HNSW after bulk load with enough maintenance_work_mem to hold the graph in RAM avoids massive disk thrashing."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is a healthy per-shard vector target when sharding a 200M-vector multi-tenant system?",
+      "options": [
+        { "id": "a", "text": "5M-15M vectors per shard" },
+        { "id": "b", "text": "200M vectors on a single shard" },
+        { "id": "c", "text": "1,000 vectors per shard" },
+        { "id": "d", "text": "10 billion vectors per shard" }
+      ],
+      "answer": ["a"],
+      "explanation": "5M-15M vectors per shard keeps RAM sizing, snapshots, and index rebuilds manageable."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the only fair way to benchmark two vector databases?",
+      "options": [
+        { "id": "a", "text": "Plot QPS vs p99 latency at fixed Recall@10 (>= 0.95) against exact k-NN using real dimensions, churn, and filters" },
+        { "id": "b", "text": "Compare p50 latency on an empty index with no recall target" },
+        { "id": "c", "text": "Test only 128-dim random vectors with zero filters" },
+        { "id": "d", "text": "Compare marketing brochures" }
+      ],
+      "answer": ["a"],
+      "explanation": "Anyone can make an ANN index fast by lowering efSearch and destroying recall; always pin Recall@10."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When is Elasticsearch or OpenSearch preferred over a pure vector DB?",
+      "options": [
+        { "id": "a", "text": "When heavy BM25 lexical search, faceted aggregations, and complex structured filtering are first-class alongside vectors" },
+        { "id": "b", "text": "When you have 50,000 vectors and already run Postgres" },
+        { "id": "c", "text": "When you want zero JVM heap management" },
+        { "id": "d", "text": "When you only need exact k-NN on 100 rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "Search engines excel at mature inverted-index BM25, aggregations, and hybrid queries."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Uncompressed HNSW for 100M 1,536-dim FP32 vectors requires roughly 800+ GB of RAM.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "100M * 1,536 * 4 bytes is ~614 GB for vectors alone, plus HNSW graph edges and overhead (~800+ GB total)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `halfvec` in pgvector do?",
+      "options": [
+        { "id": "a", "text": "Stores 16-bit FP16 floats instead of 32-bit FP32, cutting vector storage and RAM ~2x with negligible recall loss" },
+        { "id": "b", "text": "Drops half of the documents from the table" },
+        { "id": "c", "text": "Cuts query top-k in half" },
+        { "id": "d", "text": "Disables HNSW indexing" }
+      ],
+      "answer": ["a"],
+      "explanation": "FP16 halves vector memory footprint while preserving ~99%+ of FP32 retrieval quality."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the HNSW RAM estimate N * (D * bytes + 2.2 * M * 4) * 1.15, what does the `2.2 * M * 4` term represent?",
+      "options": [
+        { "id": "a", "text": "Graph adjacency edge pointers across HNSW layers (with layer-0 having 2*M links)" },
+        { "id": "b", "text": "PostgreSQL WAL log retention" },
+        { "id": "c", "text": "LLM output token reserve" },
+        { "id": "d", "text": "Network TLS buffers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each node stores ~2M neighbor IDs (4 bytes each) at layer 0 plus upper-layer links."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is IVF-PQ's main trade-off compared to uncompressed HNSW?",
+      "options": [
+        { "id": "a", "text": "Lower RAM via clustering + Product Quantization compression, at the cost of lower recall and requiring a centroid training step" },
+        { "id": "b", "text": "100% exact recall with 10x more RAM" },
+        { "id": "c", "text": "Zero build time and no training needed" },
+        { "id": "d", "text": "It only works on 2-dimensional vectors" }
+      ],
+      "answer": ["a"],
+      "explanation": "IVF-PQ compresses vectors aggressively for memory-constrained setups, though centroids must be trained on representative data."
+    }
+  ]
+}

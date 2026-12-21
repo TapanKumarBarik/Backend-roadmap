@@ -1,0 +1,211 @@
+{
+  "title": "Regions, Availability Zones & Edge: What Multi-AZ Really Protects",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/19-cloud-and-platform/02-regions-availability-zones-edge/README.md",
+  "description": "Fault domains across Edge PoPs, Availability Zones, and Regions, static stability headroom, quorum placement, and cross-AZ data transfer costs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is an Availability Zone (AZ) within a cloud Region?",
+      "options": [
+        { "id": "a", "text": "One or more discrete datacenters with independent power, cooling, and networking, <2 ms RTT apart" },
+        { "id": "b", "text": "A global CDN PoP located inside an ISP network" },
+        { "id": "c", "text": "A separate continent connected by transoceanic fiber" },
+        { "id": "d", "text": "A single server rack inside a shared datacenter" }
+      ],
+      "answer": ["a"],
+      "explanation": "AZs are isolated physical fault domains within a single Region, close enough (<2 ms RTT) for synchronous replication."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "Synchronous Multi-AZ database replication protects your application from an accidental DROP TABLE or bad schema migration.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Synchronous replication faithfully copies destructive writes to the standby AZ in milliseconds. Logical corruption requires Point-in-Time Recovery (PITR) and immutable backups."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which failure scenario is Multi-AZ (within a single Region) vulnerable to?",
+      "options": [
+        { "id": "a", "text": "A regional control-plane, IAM, or DNS outage" },
+        { "id": "b", "text": "A single datacenter power outage" },
+        { "id": "c", "text": "A single rack switch failure" },
+        { "id": "d", "text": "A cooling failure in one AZ building" }
+      ],
+      "answer": ["a"],
+      "explanation": "AZs share regional control-plane services; a regional control-plane outage requires Multi-Region isolation."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why do consensus/quorum systems like etcd, Raft, and ZooKeeper require 3 AZs rather than 2?",
+      "options": [
+        { "id": "a", "text": "Quorum of 2 nodes is 2 (so 1 AZ loss halts writes), whereas quorum of 3 nodes is 2 (tolerates 1 AZ loss)" },
+        { "id": "b", "text": "2 AZs cannot run TCP/IP between them" },
+        { "id": "c", "text": "Cloud providers block etcd on 2-AZ deployments" },
+        { "id": "d", "text": "3 AZs eliminate all cross-AZ data transfer charges" }
+      ],
+      "answer": ["a"],
+      "explanation": "Quorum is floor(N/2) + 1. With N=2, losing 1 node leaves 1 < 2; with N=3, losing 1 node leaves 2 >= 2."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the maximum safe peak CPU utilization per AZ for a statically stable 2-AZ service?",
+      "options": [
+        { "id": "a", "text": "50%" },
+        { "id": "b", "text": "85%" },
+        { "id": "c", "text": "95%" },
+        { "id": "d", "text": "75%" }
+      ],
+      "answer": ["a"],
+      "explanation": "If one AZ fails, the surviving AZ absorbs 100% of traffic; running above 50% peak per AZ would push the survivor over 100% before autoscaling can react."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does 'Static Stability' mean in cloud architecture?",
+      "options": [
+        { "id": "a", "text": "Continuing to operate during an AZ or control-plane outage without needing to launch new resources" },
+        { "id": "b", "text": "Never deploying new code to production" },
+        { "id": "c", "text": "Using static IP addresses for all containers" },
+        { "id": "d", "text": "Caching every database query in a CDN" }
+      ],
+      "answer": ["a"],
+      "explanation": "Statically stable systems pre-provision N-1 headroom so failover works even if EC2/VM launch APIs are degraded."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do Edge PoPs reduce latency even for uncacheable dynamic API requests?",
+      "options": [
+        { "id": "a", "text": "They terminate TCP and TLS handshakes close to the user and reuse persistent backbone connections to the origin" },
+        { "id": "b", "text": "They run a local synchronous copy of the primary Postgres database" },
+        { "id": "c", "text": "They skip TLS encryption between the browser and the edge" },
+        { "id": "d", "text": "They compress RTT below the speed of light" }
+      ],
+      "answer": ["a"],
+      "explanation": "Terminating 2-3 handshake RTTs at a nearby PoP (15 ms) instead of across oceans (150 ms per RTT) cuts hundreds of milliseconds off dynamic calls."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A chatty microservice cluster across 3 AZs shows $8,000/month in 'Regional Data Transfer' charges. What is the primary cause and fix?",
+      "options": [
+        { "id": "a", "text": "Cross-AZ traffic (~$0.01/GB each way); fix with AZ-aware routing, local read replicas, and Kafka rack-aware fetching" },
+        { "id": "b", "text": "Edge CDN cache hits; fix by disabling the CDN" },
+        { "id": "c", "text": "S3 Gateway Endpoints; fix by routing S3 through NAT Gateways" },
+        { "id": "d", "text": "DNS queries; fix by increasing DNS TTL to 7 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without AZ-aware routing, (k-1)/k (66.7% in 3 AZs) of internal RPC/DB/Kafka traffic crosses AZ boundaries and incurs per-GB fees."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Your AWS account's 'us-east-1a' is guaranteed to map to the exact same physical datacenter building as another company's 'us-east-1a'.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Logical AZ names are randomized per account; you must compare physical AZ IDs (e.g., use1-az1) to co-locate across accounts."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A product requires RPO = 0 and <50 ms write latency for both US and European users. How should you architect it?",
+      "options": [
+        { "id": "a", "text": "Geo-partition data by user home region (EU users write in EU Multi-AZ; US users write in US Multi-AZ)" },
+        { "id": "b", "text": "Use synchronous cross-Atlantic replication between us-east-1 and eu-central-1" },
+        { "id": "c", "text": "Run a single-AZ database in Iceland" },
+        { "id": "d", "text": "Disable database durability and flush asynchronously" }
+      ],
+      "answer": ["a"],
+      "explanation": "US-Europe RTT (~80-120 ms) makes synchronous cross-region writes violate 50 ms; regional sharding keeps writes local and synchronous."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "After a Multi-AZ database failover, half of your app servers throw connection errors for 5 minutes. What is the usual cause?",
+      "options": [
+        { "id": "a", "text": "Clients/pools cached the old primary IP beyond DNS TTL or kept stale TCP sockets open" },
+        { "id": "b", "text": "The new primary uses a different SQL dialect" },
+        { "id": "c", "text": "Multi-AZ failover deletes all database tables" },
+        { "id": "d", "text": "AZ-b has no internet access" }
+      ],
+      "answer": ["a"],
+      "explanation": "Long DNS caches and idle connection pools keep routing to the demoted IP; short DNS TTLs and pool max-lifetimes resolve this."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the key requirement for Multi-Region failover automation so a broken Region A cannot block failover to Region B?",
+      "options": [
+        { "id": "a", "text": "Keep health checks, DNS control, Terraform state, and CI/CD out-of-band from Region A" },
+        { "id": "b", "text": "Store all failover scripts on an EC2 instance inside Region A" },
+        { "id": "c", "text": "Use synchronous replication between Region A and Region B" },
+        { "id": "d", "text": "Disable health checks during outages" }
+      ],
+      "answer": ["a"],
+      "explanation": "If failover tooling or state lives in the failed region, you cannot execute the failover when that region goes dark."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does real-world Multi-AZ availability typically cap at 99.95%-99.99% rather than the theoretical 99.9999% from independent AZ math?",
+      "options": [
+        { "id": "a", "text": "Correlated failures from shared regional control planes, DNS, and human deployments" },
+        { "id": "b", "text": "Because 1 - (0.001)^2 equals 0.9995" },
+        { "id": "c", "text": "AZs share the exact same power substation" },
+        { "id": "d", "text": "Edge PoPs block traffic after 52 minutes/year" }
+      ],
+      "answer": ["a"],
+      "explanation": "Independent-failure math ignores shared regional control planes, configuration pushes, and human error."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which replication mode is standard for Multi-Region Active-Passive disaster recovery?",
+      "options": [
+        { "id": "a", "text": "Asynchronous replication (RPO > 0, no cross-region write latency penalty)" },
+        { "id": "b", "text": "Synchronous 2PC on every write" },
+        { "id": "c", "text": "No replication; rebuild from scratch on outage" },
+        { "id": "d", "text": "Client-side localStorage sync" }
+      ],
+      "answer": ["a"],
+      "explanation": "Async replication avoids adding 50-150 ms cross-region RTT to every write while keeping RPO within seconds."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In a 3-AZ statically stable deployment, each AZ can safely run up to ~66% peak capacity.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "With 3 AZs, losing 1 AZ leaves 2 AZs (66.7% of original capacity), so <=66% peak per AZ keeps survivors <=100%."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What hidden complexity does Active-Active Multi-Region introduce compared to Active-Passive?",
+      "options": [
+        { "id": "a", "text": "Multi-writer data conflicts, global uniqueness coordination, and cross-region replication egress on every write" },
+        { "id": "b", "text": "It cannot use Edge PoPs" },
+        { "id": "c", "text": "It forces single-AZ database deployments" },
+        { "id": "d", "text": "It eliminates the need for backups" }
+      ],
+      "answer": ["a"],
+      "explanation": "Concurrent writes in multiple regions require conflict resolution (CRDTs/LWW) or regional sharding and incur cross-region egress fees."
+    }
+  ]
+}

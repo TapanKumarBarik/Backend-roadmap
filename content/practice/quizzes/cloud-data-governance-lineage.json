@@ -1,0 +1,213 @@
+{
+  "title": "Data Governance & Lineage: Catalogs, Ownership and Impact Analysis",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/19-cloud-and-platform/18-data-governance-lineage/README.md",
+  "description": "Data catalogs, dataset ownership, CI-enforced data contracts, automated column-level lineage, BFS blast-radius analysis, critical-path freshness SLAs, and expand-and-contract.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is a 'data contract' in modern data governance?",
+      "options": [
+        { "id": "a", "text": "A versioned, CI-enforced agreement on schema, semantics, and freshness between data producers and consumers" },
+        { "id": "b", "text": "A manual PDF stored in Confluence once a year" },
+        { "id": "c", "text": "A SQL `GRANT ALL` permission on a staging database" },
+        { "id": "d", "text": "A backup retention policy for S3 Glacier" }
+      ],
+      "answer": ["a"],
+      "explanation": "Data contracts combine structural schemas (Schema Registry) with semantic/quality assertions and SLAs enforced in CI."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is column-level lineage strongly preferred over table-level lineage for PR impact analysis?",
+      "options": [
+        { "id": "a", "text": "It pinpoints only the exact downstream models referencing a changed column, avoiding alert fatigue" },
+        { "id": "b", "text": "Table-level lineage cannot be represented as a DAG" },
+        { "id": "c", "text": "Column-level lineage eliminates the need for SQL databases" },
+        { "id": "d", "text": "Table-level lineage takes O(N^3) time to traverse" }
+      ],
+      "answer": ["a"],
+      "explanation": "If a 120-column table feeds 30 models, column-level lineage identifies the 2 models actually using the modified column."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the time complexity of computing the downstream blast radius R+(u) on a lineage DAG G = (V, E)?",
+      "options": [
+        { "id": "a", "text": "O(|V| + |E|) via Breadth-First Search (< 10 ms for 50,000 nodes)" },
+        { "id": "b", "text": "O(2^|V|) exponential time" },
+        { "id": "c", "text": "O(|V|^3)" },
+        { "id": "d", "text": "O(1) without storing edges" }
+      ],
+      "answer": ["a"],
+      "explanation": "Standard BFS/DFS graph traversal visits each reachable vertex and edge once in linear O(|V| + |E|) time."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A pipeline runs CDC (2 min) -> hourly Spark compaction (60 min wait + 15 min run) -> daily dbt model (30 min wait + 20 min run). What is the worst-case end-to-end freshness?",
+      "options": [
+        { "id": "a", "text": "127 minutes" },
+        { "id": "b", "text": "37 minutes" },
+        { "id": "c", "text": "2 minutes" },
+        { "id": "d", "text": "15 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "L_total = 2 + (60 + 15) + (30 + 20) = 127 minutes along the critical path."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is 'silent semantic drift'?",
+      "options": [
+        { "id": "a", "text": "A column keeps the same name and type (e.g., `amount: INT`) while its units change from dollars to cents" },
+        { "id": "b", "text": "Deleting a table without notifying owners" },
+        { "id": "c", "text": "A Spark job running 5 minutes late" },
+        { "id": "d", "text": "An unindexed SQL query timing out" }
+      ],
+      "answer": ["a"],
+      "explanation": "Structural schema checks pass, so semantic/range checks (e.g., bounds, null rates, units) are required to catch silent drift."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the safe way to rename or replace a column that is actively read by downstream ML models and dashboards?",
+      "options": [
+        { "id": "a", "text": "Expand-and-contract: add the new column, dual-populate for 14–90 days, verify 0 reads on the old column, then drop it" },
+        { "id": "b", "text": "Rename the column in place during a Friday evening deploy" },
+        { "id": "c", "text": "Disable Schema Registry checks and force-merge" },
+        { "id": "d", "text": "Duplicate the entire database cluster" }
+      ],
+      "answer": ["a"],
+      "explanation": "Expand-and-contract gives downstream consumers a safe migration window with zero broken pipelines."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why do manual data catalogs in Confluence/spreadsheets fail within 6 months?",
+      "options": [
+        { "id": "a", "text": "Engineers ship pipeline changes faster than they update docs, causing accuracy to decay below 40% and destroying trust" },
+        { "id": "b", "text": "Confluence cannot render Markdown tables" },
+        { "id": "c", "text": "Manual docs consume too much Kafka bandwidth" },
+        { "id": "d", "text": "SQL engines reject tables documented in wikis" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lineage and schema metadata must be captured automatically via OpenLineage, dbt artifacts, and SQL AST parsing."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is OpenLineage?",
+      "options": [
+        { "id": "a", "text": "An open standard for emitting lightweight metadata events (2–10 KB JSON) from Spark, Airflow, and dbt runs" },
+        { "id": "b", "text": "A proprietary SQL dialect for PostgreSQL" },
+        { "id": "c", "text": "A replacement for TLS certificates" },
+        { "id": "d", "text": "A distributed key-value cache" }
+      ],
+      "answer": ["a"],
+      "explanation": "OpenLineage standardizes run, job, and dataset/column lineage events across data orchestration and compute engines."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you prevent executive dashboards from breaking when a team refactors its internal staging tables (`stg_raw_events`)?",
+      "options": [
+        { "id": "a", "text": "Expose only contract-backed Gold Data Products for cross-team reads and restrict internal staging tables via RBAC" },
+        { "id": "b", "text": "Forbid teams from ever refactoring staging tables" },
+        { "id": "c", "text": "Give every BI dashboard direct read access to OLTP production primaries" },
+        { "id": "d", "text": "Turn off all access controls in the data warehouse" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clear public/private dataset boundaries protect consumers from internal implementation details."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What causes 'Shadow ETL' blind spots in impact analysis?",
+      "options": [
+        { "id": "a", "text": "Ad-hoc Python/cron scripts reading production tables without emitting OpenLineage or registering in the catalog" },
+        { "id": "b", "text": "Using dbt models with automated tests" },
+        { "id": "c", "text": "Enforcing Protobuf Schema Registry in CI" },
+        { "id": "d", "text": "Using column-level RBAC tags" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unregistered scripts create invisible dependencies; parsing warehouse query logs helps uncover shadow consumers."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In a Data Catalog, how does weighting downstream nodes w(v) in Impact(u) = sum(w(v)) help CI gates?",
+      "options": [
+        { "id": "a", "text": "It prioritizes Tier-0 Executive/ML dependencies over low-criticality internal scratch tables" },
+        { "id": "b", "text": "It increases the size of Kafka partitions" },
+        { "id": "c", "text": "It compresses Parquet files automatically" },
+        { "id": "d", "text": "It removes the need for dataset owners" }
+      ],
+      "answer": ["a"],
+      "explanation": "Criticality weighting distinguishes a breaking change affecting a Tier-0 ML fraud model from an unused dev view."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does tag-based RBAC/ABAC in a governed catalog simplify privacy compliance?",
+      "options": [
+        { "id": "a", "text": "Columns tagged `@pii` are automatically masked unless the querying role has explicit authorization" },
+        { "id": "b", "text": "It deletes all PII columns from the database every hour" },
+        { "id": "c", "text": "It disables SQL `JOIN` queries" },
+        { "id": "d", "text": "It replaces encryption with plaintext CSVs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tag propagation through lineage ensures derived tables inherit `@pii` masking policies automatically."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a 'Data Swamp'?",
+      "options": [
+        { "id": "a", "text": "Thousands of undocumented, unowned tables (`temp_orders_v2_final`) with no TTLs, causing engineers to waste 25–40% of their time" },
+        { "id": "b", "text": "A well-governed lakehouse with Iceberg tables and contracts" },
+        { "id": "c", "text": "A Kafka cluster with 3 Availability Zones" },
+        { "id": "d", "text": "An S3 bucket using Glacier Deep Archive" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without ownership, naming standards, and TTLs, a data lake quickly degrades into an untrusted swamp."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Emitting OpenLineage events (2–10 KB JSON per job run) adds significant latency overhead to Spark or dbt batch pipelines.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "2–10 KB metadata payloads per job run are negligible compared to gigabytes/terabytes of batch data processing."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a healthy target for Dataset Ownership Coverage across production tables and topics?",
+      "options": [
+        { "id": "a", "text": ">= 95%" },
+        { "id": "b", "text": "10%" },
+        { "id": "c", "text": "25%" },
+        { "id": "d", "text": "50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "High ownership coverage (>= 95%) ensures almost every production dataset has an accountable team for incidents and schema reviews."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "If an executive dashboard requires a 15-minute freshness SLA, it is safe for one of its upstream dependencies to be a nightly batch job.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "End-to-end freshness is bounded by the slowest/longest critical path; a nightly batch hop makes a 15-minute SLA mathematically impossible."
+    }
+  ]
+}

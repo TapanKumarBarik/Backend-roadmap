@@ -1,0 +1,213 @@
+{
+  "title": "Data Consistency Across Systems: Dual Writes, CDC & Reconciliation",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/19-cloud-and-platform/16-data-consistency-across-systems/README.md",
+  "description": "Dual-write failure modes, Transactional Outbox vs log-based CDC, monotonic version guards, WAL slot protection, tombstone handling, and anti-entropy reconciliation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do application-level dual writes (e.g., writing to PostgreSQL then Elasticsearch in one handler) inevitably cause silent data divergence?",
+      "options": [
+        { "id": "a", "text": "Partial failures/crashes between the two writes and concurrent request reordering leave the two stores out of sync" },
+        { "id": "b", "text": "PostgreSQL refuses to commit if Elasticsearch is also imported in the same service" },
+        { "id": "c", "text": "Elasticsearch automatically deletes rows older than 5 seconds" },
+        { "id": "d", "text": "HTTP requests cannot contain both SQL and JSON payloads" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a shared atomic log, a crash after the DB commit or two concurrent updates arriving in opposite order permanently diverges the secondary store."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A service processes 500,000 writes/day with a 0.02% (0.0002) dual-write failure rate. How many diverged records accumulate in 30 days?",
+      "options": [
+        { "id": "a", "text": "3,000 corrupted records" },
+        { "id": "b", "text": "100 corrupted records" },
+        { "id": "c", "text": "30 corrupted records" },
+        { "id": "d", "text": "300,000 corrupted records" }
+      ],
+      "answer": ["a"],
+      "explanation": "500,000 * 0.0002 * 30 = 3,000 diverged records per month."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does the Transactional Outbox pattern guarantee atomic event publishing?",
+      "options": [
+        { "id": "a", "text": "Domain state and the outbox event row are inserted inside the exact same local ACID database transaction" },
+        { "id": "b", "text": "It runs a 2-Phase Commit across PostgreSQL and Kafka" },
+        { "id": "c", "text": "It writes to Kafka first and rolls back Kafka if Postgres fails" },
+        { "id": "d", "text": "It buffers events in local application RAM for 10 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Either both the domain row and outbox row commit together, or neither does; a relay then publishes outbox rows to Kafka."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is distributed 2-Phase Commit (2PC) generally avoided for keeping Postgres, Redis, and Elasticsearch in sync?",
+      "options": [
+        { "id": "a", "text": "Heterogeneous non-XA stores do not support a shared 2PC protocol, and 2PC hurts availability/latency on coordinator stalls" },
+        { "id": "b", "text": "2PC only works on NoSQL databases" },
+        { "id": "c", "text": "2PC drops all DELETE operations" },
+        { "id": "d", "text": "2PC requires disabling ACID transactions in Postgres" }
+      ],
+      "answer": ["a"],
+      "explanation": "2PC cannot span Redis/Elasticsearch cleanly and couples availability across every downstream system."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the purpose of `WHERE target.version < incoming.version` in an idempotent CDC sink consumer?",
+      "options": [
+        { "id": "a", "text": "Prevents duplicate or out-of-order replays from overwriting newer state with stale data" },
+        { "id": "b", "text": "Forces PostgreSQL to skip WAL logging" },
+        { "id": "c", "text": "Deletes all rows with version > 1" },
+        { "id": "d", "text": "Converts at-least-once delivery into best-effort UDP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monotonic version/LSN guards make state transitions idempotent even under Kafka redeliveries or partition rebalances."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is `balance += 100` dangerous in an at-least-once CDC consumer?",
+      "options": [
+        { "id": "a", "text": "A single Kafka redelivery applies the increment twice ($200 instead of $100)" },
+        { "id": "b", "text": "SQL does not support addition on integer columns" },
+        { "id": "c", "text": "It fills up the Postgres WAL slot immediately" },
+        { "id": "d", "text": "It causes Elasticsearch index refresh to drop to 0 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prefer absolute state snapshots (`balance = 500` with version guard) or an explicit deduplication key table."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens if a Debezium CDC connector stays crashed for hours on a busy Postgres primary without `max_slot_wal_keep_size` configured?",
+      "options": [
+        { "id": "a", "text": "Postgres retains unconsumed WAL segments indefinitely until the primary disk fills up and crashes" },
+        { "id": "b", "text": "Postgres automatically switches to MySQL binlog format" },
+        { "id": "c", "text": "Kafka replays the missing WAL segments back into Postgres" },
+        { "id": "d", "text": "Debezium deletes old tables to free space" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always set `max_slot_wal_keep_size` and alert on slot lag so a dead CDC consumer cannot take down the primary OLTP database."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What causes 'zombie records' in Elasticsearch when syncing from Postgres via CDC?",
+      "options": [
+        { "id": "a", "text": "The sink consumer ignores Kafka `null` tombstone messages or `op: \"d\"` delete events" },
+        { "id": "b", "text": "Elasticsearch `refresh_interval` is set to 1 second" },
+        { "id": "c", "text": "The reconciliation job runs on a read replica" },
+        { "id": "d", "text": "Using UUIDs instead of auto-incrementing integers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Delete propagation requires explicitly handling tombstones/delete ops in the sink."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Elasticsearch, what happens when a CDC sink sends an older document version (`version=4`) using `version_type=external` after `version=5` is already indexed?",
+      "options": [
+        { "id": "a", "text": "Elasticsearch rejects it with `409 Conflict`, which the consumer treats as a safe no-op ack" },
+        { "id": "b", "text": "Elasticsearch overwrites version 5 with version 4" },
+        { "id": "c", "text": "Elasticsearch deletes the entire index" },
+        { "id": "d", "text": "Kafka pauses the consumer group permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "External versioning provides built-in optimistic concurrency control against stale replays."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should a reconciliation job include a 5-minute grace window (`updated_at < NOW() - 5 min`)?",
+      "options": [
+        { "id": "a", "text": "To avoid false-positive diffs on rows currently in flight within normal CDC replication lag (~1–2 s)" },
+        { "id": "b", "text": "Because SQL queries cannot read rows created in the last 5 minutes" },
+        { "id": "c", "text": "To allow Debezium to delete the primary database" },
+        { "id": "d", "text": "To bypass Schema Registry validation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a grace window, recon flags active in-flight writes as drift and can overwrite newer state with stale snapshots."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Where should periodic anti-entropy reconciliation read from in PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "A dedicated read replica, using compact `(id, version, updated_at)` or bucketed hash scans" },
+        { "id": "b", "text": "The primary writer with `SELECT *` table locks" },
+        { "id": "c", "text": "Local container `/tmp` logs" },
+        { "id": "d", "text": "The Kafka dead-letter queue only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reading compact metadata on a read replica avoids impacting primary OLTP latency."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Typical end-to-end CDC lag from Postgres commit to Elasticsearch search visibility is ~1.3 seconds. How do you give a user read-your-own-writes immediately after updating their profile?",
+      "options": [
+        { "id": "a", "text": "Return the updated entity in the write API response or pin that user's reads to the primary DB for ~5 seconds" },
+        { "id": "b", "text": "Force Elasticsearch to refresh on every single keystroke globally" },
+        { "id": "c", "text": "Use synchronous 2PC between Postgres and Elasticsearch" },
+        { "id": "d", "text": "Make the user wait 10 seconds on a loading spinner" }
+      ],
+      "answer": ["a"],
+      "explanation": "Returning the mutated object or short-lived primary pinning preserves UX without sacrificing async CDC scalability."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens if an engineer renames a column or adds a `NOT NULL` field in Postgres without Schema Registry compatibility checks?",
+      "options": [
+        { "id": "a", "text": "Downstream CDC consumers can crash on deserialization/upsert, causing replication lag to spike" },
+        { "id": "b", "text": "Debezium automatically rewrites all downstream microservice code" },
+        { "id": "c", "text": "PostgreSQL blocks the migration until Elasticsearch approves it" },
+        { "id": "d", "text": "Kafka silently converts the column to a tombstone" }
+      ],
+      "answer": ["a"],
+      "explanation": "Backward/forward schema compatibility rules in Schema Registry prevent breaking downstream CDC sinks."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Log-based CDC requires zero application code changes to capture row mutations, unlike the Transactional Outbox pattern.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "CDC tails the database's WAL/binlog directly, whereas Transactional Outbox requires writing to an outbox table in application transactions."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do Merkle trees or bucketed hashes help cross-system reconciliation at 100M+ row scale?",
+      "options": [
+        { "id": "a", "text": "They compare bucket digests in O(log N) network transfer, scanning only the buckets whose hashes differ" },
+        { "id": "b", "text": "They replace PostgreSQL ACID transactions" },
+        { "id": "c", "text": "They eliminate the need for primary keys" },
+        { "id": "d", "text": "They encrypt Kafka messages with AES-256" }
+      ],
+      "answer": ["a"],
+      "explanation": "Comparing bucketed hashes exchanges kilobytes instead of gigabytes and pinpoints exact mismatched ranges."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "If you use log-based CDC (Debezium + Kafka), you never need an automated reconciliation job.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Schema bugs, missed tombstones, manual DB fixes, and DLQ drops still happen—periodic reconciliation is your safety net."
+    }
+  ]
+}

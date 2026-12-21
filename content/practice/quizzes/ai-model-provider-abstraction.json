@@ -1,0 +1,215 @@
+{
+  "title": "Model-Provider Abstraction: Avoid LLM Vendor Lock-In with Adapters",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/23-model-provider-abstraction/README.md",
+  "description": "Canonical LLM contracts, Capability Registry, ProviderExtensions escape hatches, streaming usage normalization, VCR testing, and multi-provider availability.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What should a Model-Provider Abstraction layer abstract, and what should it NOT assume?",
+      "options": [
+        { "id": "a", "text": "Abstract the wire protocol (messages, tools, SSE streams, usage, errors), NOT prompts—prompts still need model-family tuning and evals" },
+        { "id": "b", "text": "Abstract prompts so the exact same string produces identical quality on all vendors" },
+        { "id": "c", "text": "Abstract only HTTP status codes and ignore tool schemas" },
+        { "id": "d", "text": "Abstract away token usage tracking" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adapters solve wire portability across vendor APIs, not behavioral equivalence across different LLM families."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does a Model-Provider Abstraction differ from an AI Gateway?",
+      "options": [
+        { "id": "a", "text": "The abstraction is the adapter/translation layer; the AI Gateway is the centralized proxy enforcing quotas, PII, caching, and billing on top" },
+        { "id": "b", "text": "They are identical terms for NGINX" },
+        { "id": "c", "text": "Provider abstraction only works for self-hosted GPUs" },
+        { "id": "d", "text": "AI Gateways cannot use provider adapters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adapters normalize vendor dialects; the gateway builds cross-cutting governance and traffic policies on top of those adapters."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "With two independent providers each at 99.9% availability, what total availability does automatic failover provide?",
+      "options": [
+        { "id": "a", "text": "1 - (0.001)^2 = 99.9999% (reducing expected downtime from 8.76 hours/yr to ~31.5 seconds/yr)" },
+        { "id": "b", "text": "99.8%" },
+        { "id": "c", "text": "99.9%" },
+        { "id": "d", "text": "50.0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Independent failover multiplies unavailability (1 - A1)(1 - A2), dramatically cutting outage duration."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the 'Lowest-Common-Denominator Trap' in provider abstractions, and how do you avoid it?",
+      "options": [
+        { "id": "a", "text": "Stripping vendor-specific optimizations like `cache_control` or `strict: true`; avoid it by exposing a typed `ProviderExtensions` escape hatch" },
+        { "id": "b", "text": "Supporting too many programming languages" },
+        { "id": "c", "text": "Using HTTP/2 instead of HTTP/1.1" },
+        { "id": "d", "text": "Pinning immutable model snapshot IDs" }
+      ],
+      "answer": ["a"],
+      "explanation": "A typed `ProviderExtensions` field lets callers opt into vendor-specific caching or schema features without breaking canonical portability."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the role of a Capability Registry in a provider adapter?",
+      "options": [
+        { "id": "a", "text": "Stores per-model metadata (`max_context`, `supports_tools`, `max_temperature`) to validate or clamp requests before hitting vendor APIs" },
+        { "id": "b", "text": "Stores customer credit card numbers" },
+        { "id": "c", "text": "Replaces Redis for semantic caching" },
+        { "id": "d", "text": "Compiles Python into CUDA kernels" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clamping unsupported parameters (like `top_k` on OpenAI or `temperature > 1.0` on Anthropic) prevents avoidable `400 Bad Request` errors."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Mid-conversation failover from OpenAI to Anthropic fails when tool-call history is present. Why?",
+      "options": [
+        { "id": "a", "text": "OpenAI uses `role: 'tool'` messages, while Anthropic requires `tool_result` blocks inside a `role: 'user'` message with strict alternating turns" },
+        { "id": "b", "text": "Anthropic does not support JSON" },
+        { "id": "c", "text": "OpenAI forbids tool calls in multi-turn conversations" },
+        { "id": "d", "text": "SSE streams cannot carry tool arguments" }
+      ],
+      "answer": ["a"],
+      "explanation": "Representing tool calls and results as canonical `MessagePart`s lets each adapter serialize history into its vendor's turn structure."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do OpenAI and Anthropic differ when emitting token `usage` in SSE streams?",
+      "options": [
+        { "id": "a", "text": "Anthropic emits input tokens in `message_start` and output tokens in `message_delta`; OpenAI requires `stream_options: {include_usage: true}` for a final usage chunk" },
+        { "id": "b", "text": "Neither provider supports token usage in streaming" },
+        { "id": "c", "text": "Both emit identical `x-usage` HTTP trailers" },
+        { "id": "d", "text": "Anthropic only returns token counts via email" }
+      ],
+      "answer": ["a"],
+      "explanation": "The streaming normalizer must accumulate usage across stream lifecycle events and emit one canonical `UsageEvent` at EOF."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you prevent a vendor from silently updating a floating model alias (e.g., `gpt-4o`) and breaking downstream JSON parsers?",
+      "options": [
+        { "id": "a", "text": "Pin immutable snapshot IDs (e.g., `gpt-4o-2024-08-06`) in the registry and log `system_fingerprint` / `model_version`" },
+        { "id": "b", "text": "Never use JSON outputs" },
+        { "id": "c", "text": "Disable TLS certificate verification" },
+        { "id": "d", "text": "Always use `latest` aliases in production" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pinned snapshot IDs keep model behavior deterministic until your team intentionally promotes a new version after evals."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you test provider adapters in CI without burning thousands of dollars on live LLM API calls?",
+      "options": [
+        { "id": "a", "text": "Use VCR/cassette contract tests replaying recorded HTTP/SSE chunks (including split UTF-8 and tool JSON), plus a tiny nightly live canary" },
+        { "id": "b", "text": "Skip all adapter tests in CI" },
+        { "id": "c", "text": "Run 100,000 live frontier-model calls on every PR" },
+        { "id": "d", "text": "Only test with empty strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "VCR cassettes deterministically verify streaming parsers and error mapping at zero cost, while nightly canaries catch upstream schema drift."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "You can pass the exact same raw JSON Schema object unmodified to OpenAI `strict: true` and Google Gemini without sanitization.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "OpenAI `strict: true` requires `additionalProperties: false` and all keys in `required`, whereas Gemini rejects `$schema` and `default` keys—requiring a per-adapter schema sanitizer."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why can't you rely on a single tokenizer (like `cl100k_base`) for hard context-window enforcement across OpenAI, Claude, and Llama?",
+      "options": [
+        { "id": "a", "text": "Tokenizers vary by ±10%–25% across vendors (especially on code and non-English text)" },
+        { "id": "b", "text": "Tokenizers only count spaces" },
+        { "id": "c", "text": "Llama uses 1 token per character" },
+        { "id": "d", "text": "Tokenizers are randomized per request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use vendor-specific tokenizers or leave a 15–25% safety margin when estimating context fit across providers."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the typical latency overhead of an in-process Go/Rust/TS provider adapter compared to a 1,200 ms LLM call?",
+      "options": [
+        { "id": "a", "text": "0.1–0.5 ms (<0.05% overhead)" },
+        { "id": "b", "text": "500 ms" },
+        { "id": "c", "text": "2,000 ms" },
+        { "id": "d", "text": "10 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Payload serialization and schema mapping in memory take sub-millisecond time—negligible compared to network RTT and GPU inference."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does an 'Unmapped Vendor Error Rate' > 0.1% alert indicate?",
+      "options": [
+        { "id": "a", "text": "A vendor introduced a new HTTP status or error code falling into `UnknownError` instead of your retry/failover taxonomy" },
+        { "id": "b", "text": "100% cache hit rate" },
+        { "id": "c", "text": "Zero API traffic" },
+        { "id": "d", "text": "Optimal VCR cassette playback" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unmapped errors bypass retry/failover rules unless mapped into canonical `RateLimit`, `ContextLength`, or `Transient` error classes."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which canonical fields belong in every normalized `ChatResponse`?",
+      "options": [
+        { "id": "a", "text": "`content`, `tool_calls`, `finish_reason`, `usage` (`input`, `output`, `cached`), `model_used`, `provider`, and `request_id`" },
+        { "id": "b", "text": "Only raw HTML" },
+        { "id": "c", "text": "Only the vendor's internal server IP" },
+        { "id": "d", "text": "Only `temperature`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Normalizing content, tool calls, finish reasons, and usage decouples business logic and billing from vendor-specific JSON shapes."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why has the 'OpenAI-Compatible API' become important for self-hosted and alternative inference providers?",
+      "options": [
+        { "id": "a", "text": "Engines like vLLM, Ollama, Groq, and Together adopt it as a de facto HTTP wire convention for drop-in client compatibility" },
+        { "id": "b", "text": "It forces every model to have identical weights" },
+        { "id": "c", "text": "It eliminates GPU VRAM requirements" },
+        { "id": "d", "text": "It disables SSE streaming" }
+      ],
+      "answer": ["a"],
+      "explanation": "An OpenAI-compatible adapter covers many self-hosted and fast-inference endpoints, though error codes and usage fields still need normalization."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How do you prevent developers from bypassing your provider abstraction layer in a 40-microservice codebase?",
+      "options": [
+        { "id": "a", "text": "Enforce CI lint/import rules banning direct vendor SDK imports (`openai`, `anthropic`) outside the adapter package or AI Gateway" },
+        { "id": "b", "text": "Delete all unit tests" },
+        { "id": "c", "text": "Share raw vendor API keys in Slack" },
+        { "id": "d", "text": "Disable code reviews" }
+      ],
+      "answer": ["a"],
+      "explanation": "Automated lint rules + centralized Virtual Keys in the AI Gateway ensure all traffic flows through the canonical contract."
+    }
+  ]
+}

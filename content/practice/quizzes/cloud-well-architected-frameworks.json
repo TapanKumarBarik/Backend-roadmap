@@ -1,0 +1,213 @@
+{
+  "title": "Well-Architected Frameworks: The Six Pillars and a Pre-Launch Review",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/19-cloud-and-platform/04-well-architected-frameworks/README.md",
+  "description": "Evaluating architectures across the six Well-Architected pillars, running T-14-day Production Readiness Reviews, ALE risk math, and Policy-as-Code.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which set lists all six pillars of the Well-Architected Framework?",
+      "options": [
+        { "id": "a", "text": "Operational Excellence, Security, Reliability, Performance Efficiency, Cost Optimization, Sustainability" },
+        { "id": "b", "text": "Availability, Scalability, Latency, Throughput, Durability, Partition Tolerance" },
+        { "id": "c", "text": "IaaS, PaaS, FaaS, SaaS, CaaS, Serverless" },
+        { "id": "d", "text": "CI/CD, GitOps, Terraform, Kubernetes, Observability, FinOps" }
+      ],
+      "answer": ["a"],
+      "explanation": "The six Well-Architected pillars are Operational Excellence, Security, Reliability, Performance Efficiency, Cost Optimization, and Sustainability."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a Pre-Launch Review, how should High-Risk Issues (HRIs) and Medium-Risk Issues (MRIs) be handled?",
+      "options": [
+        { "id": "a", "text": "HRIs block launch until fixed; MRIs are tracked with dated post-launch remediation tickets" },
+        { "id": "b", "text": "Both HRIs and MRIs are ignored until after the first outage" },
+        { "id": "c", "text": "MRIs block launch while HRIs are optional" },
+        { "id": "d", "text": "HRIs are only checked once a year" }
+      ],
+      "answer": ["a"],
+      "explanation": "Zero open HRIs should reach production; MRIs are documented with owners and SLAs in the backlog."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "A Well-Architected system maximizes all six pillars simultaneously to 100%.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Pillars compete (e.g., active-active Multi-Region Reliability increases Cost). You make explicit, SLO-aligned trade-offs."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When is the ideal time to conduct a Pre-Launch Well-Architected Review?",
+      "options": [
+        { "id": "a", "text": "Roughly two weeks (T-14 days) before go-live" },
+        { "id": "b", "text": "Two hours before launch" },
+        { "id": "c", "text": "Six months after launch" },
+        { "id": "d", "text": "Only after a SEV-1 outage" }
+      ],
+      "answer": ["a"],
+      "explanation": "T-14 days leaves enough runway to remediate High-Risk Issues before production traffic arrives."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which finding is a classic High-Risk Issue (HRI) that should block production launch?",
+      "options": [
+        { "id": "a", "text": "Unencrypted PII or a Single-AZ primary database with untested backups" },
+        { "id": "b", "text": "Missing S3 Intelligent-Tiering on a 10 GB bucket" },
+        { "id": "c", "text": "Using x86 instead of ARM Graviton for a low-traffic cron job" },
+        { "id": "d", "text": "A minor typo in an internal README" }
+      ],
+      "answer": ["a"],
+      "explanation": "Public/unencrypted PII, Single-AZ state, and untested backups threaten immediate data loss or breach."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In risk quantification, what does ALE = ARO * SLE calculate?",
+      "options": [
+        { "id": "a", "text": "Annualized Loss Expectancy = Annualized Rate of Occurrence * Single Loss Expectancy" },
+        { "id": "b", "text": "Average Latency Error = Average Request Overhead * Service Level Expectation" },
+        { "id": "c", "text": "Autoscaling Load Estimate = Active Replicas * Server Limit" },
+        { "id": "d", "text": "Allocated Log Egress = Archive Rate * Storage Cost" }
+      ],
+      "answer": ["a"],
+      "explanation": "ALE quantifies expected annual financial loss from a risk so you can compare it against the Annualized Cost of Mitigation (ACM)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A control costs $7,200/year and reduces Annualized Loss Expectancy from $100,000/year to $8,000/year. What is the net annual risk reduction?",
+      "options": [
+        { "id": "a", "text": "$92,000/year (making it strongly cost-justified)" },
+        { "id": "b", "text": "$7,200/year" },
+        { "id": "c", "text": "$0/year" },
+        { "id": "d", "text": "-$8,000/year" }
+      ],
+      "answer": ["a"],
+      "explanation": "ALE_before ($100k) - ALE_after ($8k) = $92,000/year risk reduction for $7,200/year spend."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which practice best prevents 'architecture drift' six months after a successful Production Readiness Review?",
+      "options": [
+        { "id": "a", "text": "CI/CD Policy-as-Code (Checkov/OPA, Infracost), GitOps with zero console edits, and quarterly GameDays" },
+        { "id": "b", "text": "Saving the PRR slide deck in a shared drive" },
+        { "id": "c", "text": "Allowing engineers to edit production Security Groups in the web console" },
+        { "id": "d", "text": "Disabling automated security scans to speed up deploys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Automated policy checks on every pull request and GitOps enforcement prevent manual drift."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How can a Performance Efficiency optimization like caching accidentally degrade Reliability?",
+      "options": [
+        { "id": "a", "text": "Simultaneous cache expiry triggers a thundering herd that overwhelms the origin database" },
+        { "id": "b", "text": "Caching encrypts all database rows" },
+        { "id": "c", "text": "Caching forces every service to run on ARM CPUs" },
+        { "id": "d", "text": "Caching increases Multi-AZ synchronous replication speed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unbounded cache misses without jittered TTLs or request coalescing stampede the database."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A service's cloud bill triples in a month while traffic grows only 10%. Which Cost Optimization culprits should you check first?",
+      "options": [
+        { "id": "a", "text": "Verbose DEBUG logging ingestion, NAT Gateway egress (missing VPC Endpoints), cross-AZ transfer, and zombie environments" },
+        { "id": "b", "text": "Adding IAM least-privilege policies" },
+        { "id": "c", "text": "Running a 2x load test once a quarter" },
+        { "id": "d", "text": "Using distroless container images" }
+      ],
+      "answer": ["a"],
+      "explanation": "Observability ingestion, NAT Gateway data processing, cross-AZ transfer, and idle resources are the most common silent bill multipliers."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you resolve the tension between aggressive WAF blocking (Security) and false-positive customer lockouts (Reliability)?",
+      "options": [
+        { "id": "a", "text": "Deploy new WAF rules in 'count/monitor' mode first to measure false positives before switching to 'block' mode" },
+        { "id": "b", "text": "Disable the WAF permanently in production" },
+        { "id": "c", "text": "Block all traffic from mobile ISPs" },
+        { "id": "d", "text": "Give all developers permanent root admin access" }
+      ],
+      "answer": ["a"],
+      "explanation": "Staged 'count' mode validates rule accuracy against live traffic before enforcing blocks."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which pillar focuses on ARM/Graviton adoption, scale-to-zero, and pruning unused data retention?",
+      "options": [
+        { "id": "a", "text": "Sustainability" },
+        { "id": "b", "text": "Security" },
+        { "id": "c", "text": "Operational Excellence" },
+        { "id": "d", "text": "Zero-Trust Networking" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sustainability minimizes energy and hardware footprint via efficient silicon (Graviton), right-sizing, and data lifecycle policies."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Backing up a production database automatically satisfies Reliability even if you have never tested restoring from that backup.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "An untested backup is not a verified recovery capability; restore time (RTO) and integrity must be tested in drills."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which pillar covers Infrastructure as Code, runbooks, blameless post-mortems, and GameDays?",
+      "options": [
+        { "id": "a", "text": "Operational Excellence" },
+        { "id": "b", "text": "Cost Optimization" },
+        { "id": "c", "text": "Performance Efficiency" },
+        { "id": "d", "text": "Sustainability" }
+      ],
+      "answer": ["a"],
+      "explanation": "Operational Excellence focuses on running, observing, and continually improving production systems."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the purpose of Infracost in a Well-Architected CI/CD pipeline?",
+      "options": [
+        { "id": "a", "text": "Showing estimated monthly cloud cost diffs directly on Terraform pull requests before merge" },
+        { "id": "b", "text": "Encrypting KMS keys at rest" },
+        { "id": "c", "text": "Terminating TLS at Edge PoPs" },
+        { "id": "d", "text": "Running unit tests on Python services" }
+      ],
+      "answer": ["a"],
+      "explanation": "Infracost shifts FinOps left so engineers see cost impacts of IaC changes before deploying."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which four actions belong in every pre-launch reliability verification?",
+      "options": [
+        { "id": "a", "text": "2x peak load test, quota/IP/connection verification, chaos/failover test, and <2-minute rollback drill" },
+        { "id": "b", "text": "Manual SSH edits, disabling alerts, removing timeouts, and skipping staging" },
+        { "id": "c", "text": "Hardcoding secrets, using root IAM, single-AZ DB, and infinite retries" },
+        { "id": "d", "text": "Turning off health checks and setting DNS TTL to 30 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "Load testing, quota checks, chaos failover, and fast rollback verification catch launch-day failures."
+    }
+  ]
+}

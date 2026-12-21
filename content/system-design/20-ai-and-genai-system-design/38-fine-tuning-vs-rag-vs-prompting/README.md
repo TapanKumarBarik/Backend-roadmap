@@ -1,15 +1,30 @@
 # Fine-Tuning vs RAG vs Prompting: When to Use Each (and LoRA Basics)
 
-> **Prerequisites:** [Lesson 37: AI Reliability](../37-ai-reliability/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and ML system engineers deciding how to customize an LLM for domain tasks, and candidates asked "should we fine-tune a model or use RAG?"  
-> **Free PDF Notes:** [Download SD-S-038.pdf](https://backendroadmap.com/notes/system-design/SD-S-038.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 38 of 39** · Prerequisites: [Lesson 37: AI Reliability](../37-ai-reliability/README.md) · Estimated Reading Time: 24–28 minutes
 
-> [!NOTE]
-> **In one line:** **Prompting** steers behavior with zero training; **RAG** injects fresh, verifiable, permissioned *knowledge* at inference time; **Fine-Tuning (and LoRA)** bakes *style, format, domain syntax, or low-latency task specialization* into model weights—and most production systems combine all three.
+> [!sixty]
+> 1. **Climb the customization ladder in order.** Start with **Prompting + Few-Shot** ($1\times$ effort), add **RAG** ($5\times$) for mutable/private facts and ACLs, and only add **LoRA Fine-Tuning** ($20\times$) for behavior, format, DSLs, or cost/latency distillation.
+> 2. **Never fine-tune for mutable facts or per-user ACLs.** Weights go stale the next day and cannot un-learn a single secret for unauthorized users; RAG injects fresh, permissioned knowledge with citations at query time.
+> 3. **LoRA shrinks trainable parameters by >99%.** Freezing base weights $W_0$ and training rank-$r$ adapters $BA$ ($r(d+k)$ vs $d \cdot k$) updates just 0.78% of params (~80 MB adapter for an 8B model) and cuts optimizer RAM >100×.
+> 4. **Use break-even math to justify distillation.** With $N_{\text{break-even}} = \frac{C_{\text{train}}}{c_{\text{prompt}} - c_{\text{ft}}}$, distilling a 3,000-token frontier prompt into a 300-token 8B LoRA pays back in <1 month above ~1.6M–2M req/month; below ~500K req/month, prompting wins.
+> 5. **Combine RAG + LoRA (RA-FT) and guard against forgetting.** Mix 10–20% general replay data + negative/empty-retrieval examples so the adapter doesn't hallucinate or forget refusals, and expect to retrain when upgrading base models.
 
 > [!TIP]
-> **The Golden Rule:** Never fine-tune to teach an LLM *facts* that change (prices, policies, tickets)—use **RAG** for knowledge and **Fine-Tuning** for behavior, format, or distilling a 70B prompt into a fast, cheap 8B model. Always exhaust Prompting + Few-Shot + RAG before paying the MLOps tax of fine-tuning.
+> **Free PDF Notes:** [Download SD-S-038.pdf](/notes/system-design/SD-S-038.pdf) · **The Golden Rule:** Use **RAG** for *what the model knows* (fresh, permissioned facts) and **Fine-Tuning** for *how the model behaves* (style, strict JSON/DSL, or distilling a 70B prompt into an 8B model).
+
+## Roadmap
+
+Jumping straight to fine-tuning to fix policy hallucinations wastes months of MLOps effort, while stuffing 4,000-token few-shot prompts into 10M monthly frontier calls burns unnecessary cash and TTFT.
+
+After this lecture you will be able to:
+- Apply the Prompting $\rightarrow$ RAG $\rightarrow$ Fine-Tuning decision ladder to any GenAI product requirement.
+- Explain LoRA and QLoRA parameter compression ($\frac{r(d+k)}{d \cdot k}$) and multi-LoRA VRAM hot-swapping.
+- Calculate the break-even request volume $N_{\text{break-even}}$ between frontier prompting and distilled 8B fine-tuning.
+- Combine RAG + LoRA (RA-FT) while mitigating catastrophic forgetting, training-serving skew, and base-model lock-in.
+
+> [!key]
+> Prompting steers behavior with zero training, RAG injects fresh permissioned knowledge with citations at inference time, and LoRA fine-tuning adapts style, format, or distills high-volume frontier prompts into fast 8B models—paying off above ~1M+ requests/month.
 
 ---
 
@@ -75,6 +90,12 @@ Instead of updating all $d \times k$ weights in $W_0$, LoRA freezes $W_0$ and le
 ---
 
 ## 3. Mathematical Model: LoRA Parameter Reduction & Break-Even Economics
+
+> [!model]
+> Think of **Prompting** as sticky notes on a generalist's desk, **RAG** as giving them live, permission-checked search access to your filing cabinet, and **LoRA Fine-Tuning** as a lightweight 80 MB muscle-memory plugin that makes an 8B specialist perform a narrow task at 15× lower cost.
+
+> [!pitfall]
+> **Fine-tuning on clean 5-chunk RAG examples or training >4 epochs without general replay data.** In production, retrieval sometimes returns noisy or empty chunks—causing the fine-tuned model to hallucinate confidently unless trained on negative/empty-retrieval cases and 10–20% general instruction replay data.
 
 **LoRA Parameter Reduction.** For a weight matrix $W_0 \in \mathbb{R}^{d \times k}$, full fine-tuning updates $d \cdot k$ parameters. LoRA updates only $r(d + k)$ parameters:
 
@@ -528,25 +549,82 @@ Compute $N_{\text{break-even}} = \frac{C_{\text{train}}}{c_{\text{prompt}} - c_{
 
 ---
 
+---
+
+## Interview questions
+
+> [!interview]
+> **A product manager asks: "Our LLM hallucinates our latest pricing and HR policies—should we fine-tune Llama-3 on our docs?" How do you answer?**  
+> No—use **RAG**, not fine-tuning. Fine-tuning teaches behavior and style, not mutable facts: pricing changes daily (making weights stale), fine-tuned models still hallucinate, and you cannot enforce per-user document ACLs or GDPR deletion once facts are baked into weights. RAG injects live, ACL-filtered chunks with verifiable citations at query time.
+
+> [!interview]
+> **When does LoRA fine-tuning actually pay off over prompting a frontier model?**  
+> When you have high request volume (>1M/month) and a narrow, well-defined task where a 3,000-token few-shot frontier prompt is costing too much money or TTFT. Distilling frontier outputs into an 8B LoRA adapter shrinks the prompt to ~300 tokens, cuts per-request cost ~95× ($\$0.0095 \to \$0.0001$), drops TTFT from ~1.4 s to ~280 ms, and pays back a $\$15{,}000$ training investment in under a month at 2M req/month.
+
+> [!interview]
+> **How does Multi-LoRA serving let you host 50 customer-specific models without 50× GPU VRAM?**  
+> Because a rank-$r=16$ LoRA adapter for an 8B model is only **40–160 MB** (0.78% of params), you keep **one** shared base model in GPU VRAM and hot-swap tiny tenant-specific adapters per request batch—getting custom behavior per tenant without multiplying GPU hardware.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Fine-Tuning vs RAG vs Prompting Quiz](/practice/quizzes/ai-fine-tuning-vs-rag-vs-prompting/).
+
+<details>
+<summary><strong>1. Which customization method should you use for mutable facts with per-user ACLs, and which for strict domain DSL/JSON formatting?</strong></summary>
+
+Use **RAG** for mutable, permissioned knowledge with citations; use **Fine-Tuning (LoRA)** for strict formatting, domain syntax, tone, or latency/cost distillation.
+</details>
+
+<details>
+<summary><strong>2. For a $4{,}096 \times 4{,}096$ projection matrix with LoRA rank $r = 16$, what percentage of parameters are trained?</strong></summary>
+
+$\frac{16(4096 + 4096)}{4096 \times 4096} = \frac{131{,}072}{16{,}777{,}216} = \mathbf{0.78\%}$ of parameters, shrinking AdamW optimizer memory by $>100\times$.
+</details>
+
+<details>
+<summary><strong>3. What is the difference between LoRA and QLoRA?</strong></summary>
+
+**LoRA** freezes FP16/BF16 base weights and trains low-rank adapters; **QLoRA** quantizes the frozen base weights to 4-bit (NF4) while training FP16 adapters, letting you fine-tune a 70B model on a single 48 GB GPU (or 8B on 10–16 GB VRAM).
+</details>
+
+<details>
+<summary><strong>4. At $C_{\text{train}} = \$15{,}000$, $c_{\text{prompt}} = \$0.0095$, and $c_{\text{ft}} = \$0.0001$, what is the break-even volume $N_{\text{break-even}}$?</strong></summary>
+
+$N_{\text{break-even}} = \frac{15{,}000}{0.0095 - 0.0001} \approx \mathbf{1{,}595{,}745\text{ requests}}$ (under 1 month at 2M req/month).
+</details>
+
+<details>
+<summary><strong>5. How do you prevent catastrophic forgetting during LoRA SFT?</strong></summary>
+
+Limit training to **1–3 epochs** (never $>4$) and mix **10–20% general instruction-following replay data** into the fine-tuning dataset.
+</details>
+
+<details>
+<summary><strong>6. What happens to your LoRA adapters when you upgrade from `Llama-3-8B` to `Llama-4-8B`?</strong></summary>
+
+Adapters are mathematically tied to the exact base checkpoint—they **cannot** be transferred and must be retrained and re-evaluated on the new base model.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    FINE-TUNING VS RAG VS PROMPTING — MASTER CHEAT SHEET                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 1. DECISION LADDER: 1. Prompt + Few-Shot -> 2. Add RAG (facts/ACLs) -> 3. LoRA Fine-Tune (style/cost).  |
-+---------------------------------------------------------------------------------------------------------+
-| 2. CORE SPLIT: RAG = mutable/private KNOWLEDGE + citations. Fine-Tuning = BEHAVIOR, format, DSL, speed. |
-+---------------------------------------------------------------------------------------------------------+
-| 3. LORA MATH: Trainable = r(d+k) vs d*k. At d=k=4096, r=16 -> 0.78% params (~80 MB adapter).           |
-+---------------------------------------------------------------------------------------------------------+
-| 4. DISTILLATION ROI: Break-even N = C_train / (c_prompt - c_ft). Pays off at >1M req/mo.                |
-+---------------------------------------------------------------------------------------------------------+
-| 5. MULTI-LORA: One shared base model in VRAM + dozens of hot-swapped adapters for multi-tenant serving. |
-+---------------------------------------------------------------------------------------------------------+
-| 6. PITFALLS: Catastrophic forgetting (add 15% replay data), stale facts, missing ACLs, no golden eval.  |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Fine-Tuning vs RAG vs Prompting — Master Cheat Sheet
+> ### 1. Decision Ladder & Split
+> - **Ladder:** 1. Prompt + Few-Shot ($1\times$ effort) $\rightarrow$ 2. RAG ($5\times$, mutable facts + ACLs) $\rightarrow$ 3. LoRA Fine-Tune ($20\times$, style/format/distillation).
+> - **Core Split:** RAG = *what the model knows*; Fine-Tuning = *how the model behaves*.
+>
+> ### 2. LoRA & Break-Even Math
+> - **LoRA Compression:** $\frac{r(d+k)}{d \cdot k}$ ($r=16, d=k=4096 \implies 0.78\%$ params, ~40–160 MB adapter).
+> - **Break-Even Volume:** $N_{\text{break-even}} = \frac{C_{\text{train}}}{c_{\text{prompt}} - c_{\text{ft}}}$ (pays off above ~1M+ req/month; below ~500K req/mo, prompting wins).
+>
+> ### 3. Production Checklist
+> - [ ] Exhaust Prompting + Few-Shot + RAG before paying the MLOps tax of fine-tuning
+> - [ ] Mix 10–20% general replay data + negative/empty RAG examples; train 1–3 epochs max
+> - [ ] Serve multiple tenants via **Multi-LoRA** (one base model in VRAM + hot-swapped adapters)
+> - [ ] Budget retraining whenever upgrading the base model checkpoint
 
 ---
 
@@ -561,7 +639,7 @@ Compute $N_{\text{break-even}} = \frac{C_{\text{train}}}{c_{\text{prompt}} - c_{
 
 ## Free PDF Notes
 
-[SD-S-038.pdf](https://backendroadmap.com/notes/system-design/SD-S-038.pdf)
+[SD-S-038.pdf](/notes/system-design/SD-S-038.pdf)
 
 ---
 

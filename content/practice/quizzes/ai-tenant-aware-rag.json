@@ -1,0 +1,213 @@
+{
+  "title": "Tenant-Aware RAG: Isolation with Per-Tenant Indexes and Filters",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/15-tenant-aware-rag/README.md",
+  "description": "Multi-tenant RAG isolation topologies, HNSW post-filter failure math, server-side JWT and ACL enforcement, cache partitioning, and noisy-neighbor mitigation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is creating 5,000 separate HNSW collections for 5,000 SMB tenants usually a bad architectural choice?",
+      "options": [
+        { "id": "a", "text": "Each collection has 15–50 MB of fixed metadata/segment overhead, wasting 75–250 GB of RAM and overwhelming cluster state" },
+        { "id": "b", "text": "HNSW cannot index more than 100 vectors in a dedicated collection" },
+        { "id": "c", "text": "Separate collections prevent encryption at rest" },
+        { "id": "d", "text": "Dedicated collections force every query to run full-table BM25 scans" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fixed per-index overhead (metadata, segment buffers, OS file handles) dominates total RAM when thousands of tenants each hold only a few thousand vectors."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A small tenant owns p_t = 0.0001 (0.01%) of vectors in a global HNSW index. If you run global ANN topK = 50 and post-filter by tenant_id, what is the approximate probability of getting ZERO results?",
+      "options": [
+        { "id": "a", "text": "(1 - 0.0001)^50 ≈ 99.5% failure rate" },
+        { "id": "b", "text": "0.5% failure rate" },
+        { "id": "c", "text": "50% failure rate" },
+        { "id": "d", "text": "0% — HNSW always returns 50 hits per tenant" }
+      ],
+      "answer": ["a"],
+      "explanation": "Post-filtering global top-K starves small tenants because almost all global nearest neighbors belong to larger tenants."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does tenant-partitioned HNSW (e.g., Qdrant `m = 0, payload_m = 16, is_tenant: true`) solve both RAM overhead and small-tenant recall?",
+      "options": [
+        { "id": "a", "text": "It builds disconnected per-tenant HNSW sub-graphs inside a single shared collection, paying fixed collection overhead only once" },
+        { "id": "b", "text": "It stores all vectors in unindexed JSON files on S3" },
+        { "id": "c", "text": "It prompts the LLM to filter out wrong-tenant chunks after retrieval" },
+        { "id": "d", "text": "It disables vector similarity and uses exact string matching" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-tenant HNSW sub-graphs inside one collection avoid 5,000x collection overhead while ensuring every query traverses only the target tenant's graph."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Extracting `tenant_id` from the client's JSON request body is safe as long as the endpoint requires HTTPS.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Any authenticated user could spoof another company's `tenant_id` in the JSON body (IDOR). Always extract `tenant_id` and `acl_groups` server-side from verified JWT/OIDC claims."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Instructing the LLM in the system prompt ('Only answer using documents belonging to Tenant A') is sufficient for multi-tenant data isolation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Prompts are probabilistic and advisory, not security boundaries. Isolation must be enforced deterministically in the database query before chunks ever reach the LLM."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is filtering by `tenant_id` alone insufficient for internal enterprise RAG?",
+      "options": [
+        { "id": "a", "text": "An intern in the same tenant could retrieve confidential HR, legal, or board documents unless user-level `acl_groups` are also filtered" },
+        { "id": "b", "text": "Vector databases cannot index string fields like `tenant_id`" },
+        { "id": "c", "text": "`tenant_id` only applies to SQL databases, not RAG" },
+        { "id": "d", "text": "Without ACLs, embeddings lose half their dimensions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-tenant security requires both tenant-level isolation (`tenant_id == auth.tenant_id`) and intra-tenant document ACL enforcement (`acl_groups INTERSECTS auth.user_groups`)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How can a semantic cache cause a cross-tenant data leak even when your vector DB is 100% isolated?",
+      "options": [
+        { "id": "a", "text": "If the cache matches query embeddings globally without partitioning keys by `(tenant_id, acl_group_hash, index_version)`" },
+        { "id": "b", "text": "If Redis uses AOF persistence instead of RDB snapshots" },
+        { "id": "c", "text": "If cosine similarity uses float32 instead of float16" },
+        { "id": "d", "text": "If the cache TTL is shorter than 5 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "If Tenant B asks a semantically similar question to Tenant A and the cache isn't scoped by tenant and ACL hash, Tenant B receives Tenant A's cached answer."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In a tiered multi-tenant SaaS topology, which customers belong on dedicated indexes or clusters?",
+      "options": [
+        { "id": "a", "text": "Enterprise whales (>500k–1M chunks) or regulated tenants needing BYOK/CMK encryption, EU/US residency, or zero noisy-neighbor risk" },
+        { "id": "b", "text": "Free-tier trial users with fewer than 50 documents" },
+        { "id": "c", "text": "Only tenants whose queries are shorter than 10 tokens" },
+        { "id": "d", "text": "No tenant should ever use a dedicated index" }
+      ],
+      "answer": ["a"],
+      "explanation": "A tiered hybrid model keeps 95%+ of SMBs in a shared tenant-partitioned index and reserves dedicated clusters for large whales and strict compliance tenants."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the cleanest GDPR offboarding deletion mechanism for a dedicated-index enterprise tenant?",
+      "options": [
+        { "id": "a", "text": "Execute `DROP COLLECTION` / drop the dedicated index—instant physical removal with zero tombstones" },
+        { "id": "b", "text": "Wait 90 days for TTL expiration" },
+        { "id": "c", "text": "Zero out every vector dimension one by one via REST calls" },
+        { "id": "d", "text": "Mark the tenant inactive in the UI while leaving vectors in RAM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dedicated per-tenant collections allow instant physical deletion via `DROP COLLECTION`, avoiding tombstones and compaction overhead."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "One enterprise tenant uploads 1M PDFs at once, delaying SMB document updates by 3 hours. What fixes this noisy-neighbor problem?",
+      "options": [
+        { "id": "a", "text": "Fair-share per-tenant ingestion queues (or separate `whale_backfill` vs `smb_realtime` topics) and per-tenant rate limits" },
+        { "id": "b", "text": "Increase the HNSW `efSearch` parameter" },
+        { "id": "c", "text": "Remove all Kafka partitions so events process in one global FIFO queue" },
+        { "id": "d", "text": "Disable chunking for enterprise PDFs" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single shared FIFO queue allows one whale backfill to starve every other tenant; fair-share scheduling and separate bulk/realtime lanes isolate latency."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which defense-in-depth pattern prevents a developer from accidentally shipping a new endpoint without a `tenant_id` filter?",
+      "options": [
+        { "id": "a", "text": "Require a non-nullable `TenantContext` in the retrieval SDK, reject empty `tenant_id` at the DB proxy, and assert `doc.tenant_id == ctx.tenant_id` post-query" },
+        { "id": "b", "text": "Rely exclusively on manual code reviews" },
+        { "id": "c", "text": "Log a warning once a day if a leak occurs" },
+        { "id": "d", "text": "Store all tenants in the same SQL table with no `tenant_id` column" }
+      ],
+      "answer": ["a"],
+      "explanation": "Combining typed SDK requirements, DB-proxy enforcement, and a zero-cost post-retrieval assertion eliminates single-point human error."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you migrate a growing SMB tenant from the shared partitioned index to a dedicated index with zero downtime?",
+      "options": [
+        { "id": "a", "text": "Provision dedicated index -> dual-write live CDC -> backfill history -> atomically flip tenant routing -> delete from shared index" },
+        { "id": "b", "text": "Delete from shared index first, then backfill the dedicated index over 4 hours" },
+        { "id": "c", "text": "Take the entire SaaS platform offline for maintenance" },
+        { "id": "d", "text": "Rename the shared collection to the tenant's name" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dual-writing live updates while backfilling ensures the dedicated index is completely caught up before the atomic routing flip."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What subtle information side-channel can exist in a shared BM25 index across tenants?",
+      "options": [
+        { "id": "a", "text": "Global Inverse Document Frequency (IDF) statistics are computed across all tenants' corpora" },
+        { "id": "b", "text": "BM25 automatically emails matching documents to other tenants" },
+        { "id": "c", "text": "BM25 exposes raw JWT signing secrets in search scores" },
+        { "id": "d", "text": "BM25 cannot filter by `tenant_id`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Global IDF reflects term rarity across the whole corpus; ultra-strict security environments use per-tenant BM25 indexes to eliminate even term-frequency side channels."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What severity and action should trigger if `retrieved_chunk.tenant_id != auth.tenant_id` is ever observed?",
+      "options": [
+        { "id": "a", "text": "SEV-0 immediate page, circuit-break/abort the response before LLM prompt assembly, and audit" },
+        { "id": "b", "text": "Low-priority weekly digest email" },
+        { "id": "c", "text": "Ignore if cosine similarity > 0.9" },
+        { "id": "d", "text": "Pass the chunk to the LLM and ask it to redact confidential fields" }
+      ],
+      "answer": ["a"],
+      "explanation": "Any cross-tenant chunk reaching the application layer is a critical isolation failure and must be blocked immediately before entering the LLM context."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What should every Redis, embedding, and reranker cache key in a multi-tenant RAG system include?",
+      "options": [
+        { "id": "a", "text": "`tenant_id`, `acl_group_hash`, and `index_version`" },
+        { "id": "b", "text": "Only `sha256(user_query)`" },
+        { "id": "c", "text": "Only `client_ip_address`" },
+        { "id": "d", "text": "Only `model_temperature`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Including `tenant_id`, `acl_group_hash`, and `index_version` prevents cross-tenant leaks, intra-tenant privilege escalation, and stale post-index hits."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When does a shared index + filter become risky compared to tenant-partitioned HNSW or dedicated indexes?",
+      "options": [
+        { "id": "a", "text": "When a single missing-filter bug exposes all tenants, or when small tenants suffer poor recall under post-filtering" },
+        { "id": "b", "text": "When all tenants have identical documents" },
+        { "id": "c", "text": "When embeddings have 384 dimensions" },
+        { "id": "d", "text": "When using HTTPS instead of gRPC" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shared + filter has the largest blast radius on a missing-filter bug and requires pre-filtered/partitioned HNSW to protect small-tenant recall."
+    }
+  ]
+}

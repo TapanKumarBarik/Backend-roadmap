@@ -1,0 +1,215 @@
+{
+  "title": "Retrieval Evaluation for RAG: Golden Sets, Recall@k, MRR & LLM Judges",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/13-retrieval-evaluation-for-rag/README.md",
+  "description": "Separating retrieval from generation, Recall@k/MRR/NDCG@k, stable golden sets, paired bootstrap CI, and calibrated LLM-as-a-Judge.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why must Retrieval evaluation be separated from Generation evaluation in RAG?",
+      "options": [
+        { "id": "a", "text": "Retrieval Recall@k is the hard ceiling—you must know whether the retriever missed the chunk or the LLM ignored it" },
+        { "id": "b", "text": "LLMs cannot read retrieved chunks during evaluation" },
+        { "id": "c", "text": "Retrieval metrics require human annotators on every CI run" },
+        { "id": "d", "text": "Generation metrics cost $0 while Recall@k costs $50" }
+      ],
+      "answer": ["a"],
+      "explanation": "An LLM cannot cite a document it never received; isolating retrieval from generation makes root-cause debugging clear."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do you integrate RAG evaluation into CI/CD without spending $50 per PR on LLM-as-a-Judge calls?",
+      "options": [
+        { "id": "a", "text": "Run $0 deterministic IR metrics (Recall@50, MRR@10, NDCG@5) on every PR, and run LLM-as-a-Judge suites nightly or on releases" },
+        { "id": "b", "text": "Run manual vibe-checking on 5 prompts per PR" },
+        { "id": "c", "text": "Skip evaluation completely until users file bug reports" },
+        { "id": "d", "text": "Use BLEU/ROUGE scores as the sole release gate" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deterministic IR metrics run in seconds for $0 on every commit, catching retrieval regressions immediately."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should golden datasets anchor ground truth to `(doc_id, text_span)` instead of `chunk_id`?",
+      "options": [
+        { "id": "a", "text": "chunk_ids are mutable and break whenever you change chunk size, overlap, or parser logic" },
+        { "id": "b", "text": "chunk_ids cannot be stored in JSON" },
+        { "id": "c", "text": "doc_id is always identical to temperature" },
+        { "id": "d", "text": "Vector databases delete chunk_ids every hour" }
+      ],
+      "answer": ["a"],
+      "explanation": "Immutable (doc_id, text_span) anchors let you evaluate different chunking strategies apples-to-apples."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the key difference between MRR and NDCG@k?",
+      "options": [
+        { "id": "a", "text": "MRR scores only the first relevant hit (1/rank), whereas NDCG@k evaluates position-discounted graded relevance across all top-k slots" },
+        { "id": "b", "text": "MRR only works for images" },
+        { "id": "c", "text": "NDCG@k ignores ranking order" },
+        { "id": "d", "text": "MRR requires an LLM judge" }
+      ],
+      "answer": ["a"],
+      "explanation": "MRR fits single-answer lookups, while NDCG@k rewards placing multiple highly relevant passages near the top."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A candidate retriever improves Recall@10 from 0.82 to 0.85 on N = 60 queries. Should you ship it immediately?",
+      "options": [
+        { "id": "a", "text": "No—on 60 queries +3% is within ~+-4.5% standard error; run paired bootstrap resampling on 200-300+ queries first" },
+        { "id": "b", "text": "Yes—any positive number on 60 queries is guaranteed statistically significant" },
+        { "id": "c", "text": "No—ship only if Recall@10 reaches 1.00" },
+        { "id": "d", "text": "Yes—if p50 latency stayed under 10 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Paired bootstrap resampling (95% CI excluding zero) prevents shipping random sample noise."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why can Recall@5 go down when you increase chunk overlap, even while Recall@50 goes up?",
+      "options": [
+        { "id": "a", "text": "Higher overlap creates near-duplicate chunks that crowd top-5 slots, pushing other relevant docs out of top-5" },
+        { "id": "b", "text": "Overlap disables BM25 scoring" },
+        { "id": "c", "text": "HNSW refuses to return 5 items when overlap > 0" },
+        { "id": "d", "text": "Recall@5 is always mathematically smaller than Recall@1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Chunk deduplication / MMR and Stage-2 reranking prevent near-duplicates from crowding top-5."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Your LLM judge reports 95% Faithfulness, yet users still complain about wrong answers. What is a likely cause?",
+      "options": [
+        { "id": "a", "text": "The LLM faithfully summarized an outdated/wrong chunk (Context Recall failure), or the judge is uncalibrated against human labels" },
+        { "id": "b", "text": "Faithfulness above 90% means hallucinations are impossible" },
+        { "id": "c", "text": "Recall@50 is too high" },
+        { "id": "d", "text": "SSE streaming was enabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "High faithfulness to the wrong context still yields wrong answers; always pair Faithfulness with Context Recall and human calibration (kappa >= 0.75)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you mitigate Position Bias in pairwise LLM-as-a-Judge comparisons?",
+      "options": [
+        { "id": "a", "text": "Evaluate both (A, B) and (B, A) orderings and require consistent wins (or average the scores)" },
+        { "id": "b", "text": "Always put the baseline model in position A" },
+        { "id": "c", "text": "Increase judge temperature to 1.5" },
+        { "id": "d", "text": "Only judge the first 10 words of each answer" }
+      ],
+      "answer": ["a"],
+      "explanation": "LLM judges often favor whichever response appears first (or second); swapping order neutralizes position bias."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you mitigate Verbosity Bias in pointwise LLM-as-a-Judge Faithfulness scoring?",
+      "options": [
+        { "id": "a", "text": "Decompose the answer into atomic factual claims and judge each claim independently as Supported or Unsupported" },
+        { "id": "b", "text": "Ask the judge for a holistic 1-5 rating without looking at context" },
+        { "id": "c", "text": "Award extra points for longer answers" },
+        { "id": "d", "text": "Use BLEU string matching instead" }
+      ],
+      "answer": ["a"],
+      "explanation": "Atomic claim decomposition prevents long, eloquent answers from masking unsupported statements."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you evaluate retrieval for multi-hop questions where two separate documents are both required?",
+      "options": [
+        { "id": "a", "text": "Track All-Evidence Recall@k (passes only if every required doc appears in top-k) alongside fractional Recall@k" },
+        { "id": "b", "text": "Count it as 100% success if either document appears" },
+        { "id": "c", "text": "Exclude all multi-hop questions from the golden set" },
+        { "id": "d", "text": "Measure only MRR@1" }
+      ],
+      "answer": ["a"],
+      "explanation": "If 1 of 2 required hops is missing, the LLM cannot synthesize the full comparison."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should ~15% of your RAG golden dataset consist of unanswerable or out-of-scope queries?",
+      "options": [
+        { "id": "a", "text": "To verify that abstention thresholds and prompts refuse gracefully instead of hallucinating from weak hits" },
+        { "id": "b", "text": "To artificially lower Recall@50" },
+        { "id": "c", "text": "Because BM25 crashes without unanswerable queries" },
+        { "id": "d", "text": "To test CSS error states only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Testing abstention prevents confident hallucinations when the knowledge base lacks the answer."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "BLEU and ROUGE string-overlap metrics are sufficient for evaluating production RAG answers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "BLEU/ROUGE penalize valid paraphrases and fail to catch subtle factual contradictions or hallucinations."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What minimum inter-rater agreement (Cohen's kappa) against human labels should an LLM judge achieve before gating releases?",
+      "options": [
+        { "id": "a", "text": "kappa >= 0.75" },
+        { "id": "b", "text": "kappa >= 0.05" },
+        { "id": "c", "text": "kappa = -1.0" },
+        { "id": "d", "text": "Calibration is unnecessary" }
+      ],
+      "answer": ["a"],
+      "explanation": "Calibrating the judge prompt against 50-100 human-labeled examples until kappa >= 0.75 ensures reliable automated scoring."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In a golden set where 3 relevant documents exist for a query and 2 appear in the top-10 retrieved, what is Recall@10?",
+      "options": [
+        { "id": "a", "text": "0.67 (2 / 3)" },
+        { "id": "b", "text": "0.20 (2 / 10)" },
+        { "id": "c", "text": "1.00" },
+        { "id": "d", "text": "0.33" }
+      ],
+      "answer": ["a"],
+      "explanation": "Recall@k = (relevant docs in top-k) / (total relevant docs for the query) = 2 / 3 = 0.67."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should you pin an exact model snapshot (e.g., gpt-4o-2024-08-06) for your LLM-as-a-Judge?",
+      "options": [
+        { "id": "a", "text": "To prevent silent upstream model updates from shifting your eval baseline scores over time" },
+        { "id": "b", "text": "Because unpinned models cost 100x more" },
+        { "id": "c", "text": "To disable JSON output" },
+        { "id": "d", "text": "To bypass golden datasets" }
+      ],
+      "answer": ["a"],
+      "explanation": "A moving judge breaks historical comparability across CI runs."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the RAGAS triad, what does 'Context Precision' measure?",
+      "options": [
+        { "id": "a", "text": "Whether the retrieved chunks ranked highest are actually relevant (signal vs noise in the context)" },
+        { "id": "b", "text": "Whether the LLM output uses valid JSON" },
+        { "id": "c", "text": "The number of tokens in the system prompt" },
+        { "id": "d", "text": "The HNSW M parameter" }
+      ],
+      "answer": ["a"],
+      "explanation": "Context Precision checks signal-to-noise ratio in retrieved chunks, while Context Recall checks if all needed facts were retrieved."
+    }
+  ]
+}

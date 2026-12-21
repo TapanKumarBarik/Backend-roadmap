@@ -1,15 +1,34 @@
 # LLM Application Architecture: From Demo Chatbot to Production
 
-> **Prerequisites:** [Lesson 23: Sustainability & Green Software](../../19-cloud-and-platform/23-sustainability-green-software/README.md) · Track 20 Overview: [AI and GenAI System Design](../README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and staff engineers taking an LLM prototype to production, and candidates asked "how do you architect a production GenAI application?"  
-> **Free PDF Notes:** [Download SD-S-001.pdf](https://backendroadmap.com/notes/system-design/SD-S-001.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 1 of 39** · Prerequisites: [Lesson 23: Sustainability & Green Software](../../19-cloud-and-platform/23-sustainability-green-software/README.md) · Track 20 Overview: [AI and GenAI System Design](../README.md)
 
-> [!NOTE]
-> **In one line:** A demo chatbot is a raw HTTP wrapper around an LLM API; a **production LLM architecture** wraps that non-deterministic, high-latency, expensive model in **an AI gateway, prompt registry, context/retrieval pipeline, semantic cache, guardrails, streaming transport, and offline/online evaluation**.
+> [!sixty]
+> 1. **Separate the online serving plane from the offline data/eval plane.** Production LLM systems wrap a non-deterministic model in an AI gateway, prompt registry, retrieval pipeline, semantic cache, guardrails, and continuous evaluation.
+> 2. **Stream via SSE to hide generation time.** Users perceive Time to First Token (TTFT, ~300–800 ms) rather than full completion (5–15 s); always separate the TTFT timeout from the total stream timeout.
+> 3. **Size concurrency with Little's Law ($L = \lambda W$), not CRUD intuition.** A 10-second LLM call holds 500x more worker slots than a 20 ms DB query—isolate AI traffic on async I/O with bounded semaphores.
+> 4. **Cut spend 60%+ with semantic caching and tiered routing.** Exact and vector-similarity caches eliminate redundant calls, while routing simple queries to mini models avoids frontier pricing on easy traffic.
+> 5. **HTTP 200 does not mean correct.** Semantic failures (hallucinations, schema breaks, silent upstream weight shifts) require structured outputs, guardrails, and golden-set evals.
 
 > [!TIP]
-> **The Golden Rule:** Treat the LLM as an **unreliable, slow, expensive external dependency with probabilistic outputs**—never put it on an unguarded synchronous path without timeouts, fallbacks, budget caps, input/output validation, and observability.
+> **Free PDF Notes:** [Download SD-S-001.pdf](/notes/system-design/SD-S-001.pdf)
+
+## Roadmap
+
+Taking an LLM prototype to production means treating a slow, expensive, probabilistic dependency with the same rigor as a distributed datastore.
+
+After this lecture you will be able to:
+- Separate the online serving plane (AI gateway, guardrails, cache, streaming) from the offline data and evaluation plane.
+- Model per-request cost, end-to-end latency (TTFT vs TPOT), and multi-provider availability mathematically.
+- Size async worker pools and bounded semaphores using Little's Law so 10-second LLM calls do not exhaust API threads.
+- Enforce structured outputs, streaming lookahead guardrails, and circuit breakers against upstream 429 retry storms.
+- Monitor semantic health (schema failure rate, groundedness, cost per request) alongside transport metrics.
+
+> [!key]
+> A demo chatbot is a raw HTTP wrapper around an LLM API; a **production LLM architecture** wraps that non-deterministic, high-latency, expensive model in an AI gateway, prompt registry, context/retrieval pipeline, semantic cache, guardrails, streaming transport, and offline/online evaluation.
+
+> [!model]
+> **Mental Model — The Probabilistic External Dependency:** Treat an LLM like an external payment or search provider that charges per byte, takes 1–15 seconds to respond, and occasionally returns syntactically valid nonsense. Never place it on an unguarded synchronous web worker without timeouts, fallbacks, budget caps, and output validation.
 
 ---
 
@@ -581,30 +600,89 @@ Combine three controls: (1) an atomic token-bucket/sliding-window dollar quota p
 Run lightweight **PII redaction and injection checks before** the semantic cache. If you cache raw PII or serve a cached response to a prompt-injection probe, you risk cross-tenant data leakage or bypassing safety policies.
 </details>
 
+> [!pitfall]
+> **Common Pitfall — Sync Workers & Unguarded Retries:** Running 10-second LLM calls on synchronous Gunicorn workers exhausts the pool at modest QPS, and blind client retries during an upstream `429 Rate Limit` amplify load into a self-inflicted DDoS. Always use async I/O, bounded semaphores, jittered backoff, and circuit breakers.
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you architect a production LLM service so a 10-second model stall doesn't take down your web API?**  
+> Isolate LLM calls onto dedicated async event-loop workers behind an AI Gateway, enforce separate TTFT and total-stream timeouts, cap in-flight concurrency with a bounded semaphore (sized via Little's Law), and shed or degrade gracefully via circuit breakers and secondary provider fallback.
+
+> [!interview]
+> **Where do input guardrails sit relative to the semantic cache, and why?**  
+> Lightweight PII redaction and prompt-injection checks run **before** the semantic cache lookup. Caching raw PII or serving a cached answer to an injection probe risks cross-tenant data leakage and policy bypass.
+
+> [!interview]
+> **Why is HTTP 200 rate insufficient for LLM observability?**  
+> LLM failures are often semantic rather than transport-level: silent model updates, prompt regressions, or broken RAG retrieval still return HTTP 200 while hallucinating or violating JSON schemas. You must track schema-validation failure rate, groundedness scores, guardrail block rates, and golden-set eval regressions.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question LLM Application Architecture Quiz](/practice/quizzes/ai-llm-application-architecture/).
+
+<details>
+<summary><strong>1. Which two planes must be separated in a production LLM architecture?</strong></summary>
+
+The **online serving plane** (AI gateway, semantic cache, guardrails, orchestrator, SSE streaming) and the **offline data/eval plane** (document ingestion, embedding jobs, golden-set evaluation).
+</details>
+
+<details>
+<summary><strong>2. Why does streaming via SSE improve perceived latency even when total generation time is unchanged?</strong></summary>
+
+SSE lets the client render tokens as soon as the first token arrives (TTFT, ~300–800 ms) rather than waiting for the entire 5–15 second completion to finish buffering.
+</details>
+
+<details>
+<summary><strong>3. According to Little's Law ($L = \lambda W$), how many concurrent worker slots are occupied by 50 RPS of 8-second LLM calls?</strong></summary>
+
+$L = 50 \times 8 = 400$ concurrent slots—compared to just 1 slot for 50 RPS of 20 ms database queries.
+</details>
+
+<details>
+<summary><strong>4. How do you apply output guardrails when streaming tokens over SSE?</strong></summary>
+
+Use a **sliding lookahead buffer** (e.g., 20–50 tokens or one sentence) to run fast deterministic/PII checks before flushing to the client, while running heavier semantic checks asynchronously with stream abort/replacement if triggered.
+</details>
+
+<details>
+<summary><strong>5. What is the single biggest reliability risk of putting naive exponential retries on upstream `429` responses?</strong></summary>
+
+Without a circuit breaker and token-aware rate-limit backoff (`Retry-After`), retries multiply in-flight traffic during a capacity crunch, causing a cascading retry storm.
+</details>
+
+<details>
+<summary><strong>6. What three controls prevent a single tenant or runaway agent loop from draining your LLM budget?</strong></summary>
+
+Per-tenant atomic token/dollar quotas in Redis at the AI Gateway, a hard `max_tokens` cap per request, and a `max_steps` / loop-detection limit in the orchestrator.
+</details>
+
 ---
 
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  PRODUCTION LLM APPLICATION ARCHITECTURE — MASTER CHEAT SHEET                           |
-+---------------------------------------------------------------------------------------------------------+
-| 1. DEMO VS PROD: Demo = raw HTTP wrapper. Prod = Gateway + Guardrails + Cache + Orchestrator + Evals.   |
-+---------------------------------------------------------------------------------------------------------+
-| 2. LATENCY: Stream via SSE so user waits for TTFT (~500ms), not full generation (~10s).                 |
-|    Run input guardrails and RAG retrieval in parallel; separate TTFT timeout from total stream timeout. |
-+---------------------------------------------------------------------------------------------------------+
-| 3. COST CONTROL: C_req = (1 - h) * (N_in*c_in + N_out*c_out).                                           |
-|    Semantic cache (25-40% hit) + tiered routing (mini vs frontier) routinely cuts spend 60%+.           |
-+---------------------------------------------------------------------------------------------------------+
-| 4. CONCURRENCY: Little's Law L = lambda * W. 10s LLM call holds 500x more slots than 20ms DB call.      |
-|    Always use async I/O, bounded semaphores, and isolated worker pools.                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 5. RELIABILITY: Multi-provider fallback A = 1 - (1-a1)(1-a2). Circuit breakers prevent 429 retry storms.|
-+---------------------------------------------------------------------------------------------------------+
-| 6. OBSERVABILITY: HTTP 200 != correct. Track TTFT, TPOT, tokens, cost, schema failures & eval scores.   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] LLM Application Architecture — Master Cheat Sheet
+> ### 1. Demo vs. Production
+> - **Demo:** Raw HTTP wrapper (`fetch` $\to$ LLM) with hardcoded prompts and no guardrails.
+> - **Production:** AI Gateway + Prompt Registry + Semantic Cache + Guardrails + Orchestrator + Eval Pipeline.
+>
+> ### 2. Latency & Concurrency
+> - **Streaming (SSE):** User waits for TTFT (~300–800 ms), not full generation (5–15 s). Separate TTFT timeout from total stream timeout.
+> - **Little's Law ($L = \lambda W$):** 10 s LLM calls hold 500x more slots than 20 ms DB calls; use async I/O, bounded semaphores, and isolated pools.
+>
+> ### 3. Cost & Reliability
+> - **Cost Formula:** $C_{\text{req}} = (1 - h)(N_{\text{in}} c_{\text{in}} + N_{\text{out}} c_{\text{out}})$. Semantic caching + tiered model routing cut spend 60%+.
+> - **Fallback Availability:** $A = 1 - (1 - a_1)(1 - a_2)$. Pair with circuit breakers to stop `429` retry storms.
+>
+> ### 4. Production Readiness Checklist
+> - [ ] Run PII redaction and injection checks before semantic cache lookup
+> - [ ] Enforce Structured Outputs (JSON Schema) with a bounded 1-retry repair loop
+> - [ ] Cap per-tenant spend in Redis and `max_tokens` / `max_steps` per request
+> - [ ] Track TTFT, TPOT, schema failure rate, and golden-set eval scores—not just HTTP 200
 
 ---
 
@@ -619,7 +697,7 @@ Run lightweight **PII redaction and injection checks before** the semantic cache
 
 ## Free PDF Notes
 
-[SD-S-001.pdf](https://backendroadmap.com/notes/system-design/SD-S-001.pdf)
+[SD-S-001.pdf](/notes/system-design/SD-S-001.pdf)
 
 ---
 

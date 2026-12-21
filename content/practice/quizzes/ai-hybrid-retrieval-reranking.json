@@ -1,0 +1,213 @@
+{
+  "title": "Hybrid Retrieval & Reranking: BM25 + Vectors, RRF and Cross-Encoders",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/11-hybrid-retrieval-reranking/README.md",
+  "description": "Parallel BM25 + dense HNSW, Reciprocal Rank Fusion (RRF), GPU cross-encoder reranking, MMR deduplication, and ColBERT late interaction.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does pure dense vector search struggle on enterprise queries like 'ERR_TLS_CERT_904 on SDK v2.4.1'?",
+      "options": [
+        { "id": "a", "text": "Dense bi-encoders compress the query into one vector and often blur exact error codes, SKUs, and version strings" },
+        { "id": "b", "text": "Dense vectors cannot represent English words" },
+        { "id": "c", "text": "HNSW only supports numeric IDs" },
+        { "id": "d", "text": "BM25 is required to compute cosine similarity" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sparse BM25 matches exact identifiers surgically, while dense vectors capture semantic paraphrases."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why can't you simply add raw BM25 scores and cosine similarity scores together directly?",
+      "options": [
+        { "id": "a", "text": "BM25 is unbounded and corpus-dependent (e.g., 14.2) while cosine is bounded in [-1, 1] (e.g., 0.83)" },
+        { "id": "b", "text": "Floating-point addition is unsupported in Python" },
+        { "id": "c", "text": "BM25 scores are always negative" },
+        { "id": "d", "text": "Cosine similarity is always an integer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reciprocal Rank Fusion (RRF) avoids incompatible raw score scales by fusing rank positions instead."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In RRF(d) = sum(1 / (k + rank_i(d))), what is the standard default value of k?",
+      "options": [
+        { "id": "a", "text": "60" },
+        { "id": "b", "text": "1" },
+        { "id": "c", "text": "1,000,000" },
+        { "id": "d", "text": "0" }
+      ],
+      "answer": ["a"],
+      "explanation": "k = 60 (from Cormack et al.) dampens extreme rank-1 outliers while rewarding consensus across sparse and dense retrievers."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why do cross-encoder rerankers achieve significantly higher precision than bi-encoders?",
+      "options": [
+        { "id": "a", "text": "They jointly ingest [CLS] query [SEP] doc [SEP] with full token-level cross-attention between query and passage" },
+        { "id": "b", "text": "They use 10-dimensional vectors" },
+        { "id": "c", "text": "They ignore word order completely" },
+        { "id": "d", "text": "They only run BM25 internally" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bi-encoders compress query and doc separately before seeing each other; cross-encoders remove that bottleneck."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How should BM25 and Dense HNSW be executed in Stage 1?",
+      "options": [
+        { "id": "a", "text": "In parallel with bounded timeouts (e.g., 40 ms) so total latency is max(t_bm25, t_vec) with graceful single-branch fallback" },
+        { "id": "b", "text": "Sequentially, waiting for BM25 to finish before embedding the query" },
+        { "id": "c", "text": "Only run BM25 if Dense returns HTTP 500" },
+        { "id": "d", "text": "Run without any timeouts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Parallel Stage-1 execution cuts latency and allows degraded-mode fallback if one engine times out."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens if you run a large cross-encoder reranker on CPU over 50 candidates in the hot serving path?",
+      "options": [
+        { "id": "a", "text": "Latency spikes to 500-2,000 ms, blowing TTFT SLOs; run FP16 batched inference on GPU (~40-80 ms) instead" },
+        { "id": "b", "text": "CPU reranking finishes in 0.5 ms" },
+        { "id": "c", "text": "It automatically improves Recall@50" },
+        { "id": "d", "text": "GPU memory usage increases" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-encoders require O(K) transformer forward passes and need FP16 GPU batching to fit an 80-150 ms budget."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you choose Stage-1 K (e.g., 50-100 per retriever) vs Stage-2 K (e.g., 25-50)?",
+      "options": [
+        { "id": "a", "text": "Pick Stage-1 K where Recall@K exceeds 90-95%, and Stage-2 K at the NDCG@5 vs GPU latency knee" },
+        { "id": "b", "text": "Set Stage-1 K = 5 and Stage-2 K = 1,000" },
+        { "id": "c", "text": "Pick K randomly in production" },
+        { "id": "d", "text": "Set Stage-1 K equal to the total corpus size" }
+      ],
+      "answer": ["a"],
+      "explanation": "The cross-encoder cannot promote a chunk Stage 1 missed, so Stage 1 optimizes Recall@K while Stage 2 optimizes NDCG@5 within budget."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What should happen if the cross-encoder reranker times out at 100 ms under heavy traffic?",
+      "options": [
+        { "id": "a", "text": "Fall back cleanly to the RRF top-5 candidates so the user still gets an answer" },
+        { "id": "b", "text": "Return HTTP 500 to the user" },
+        { "id": "c", "text": "Retry the reranker 10 times synchronously" },
+        { "id": "d", "text": "Send all 100 Stage-1 chunks to the LLM" }
+      ],
+      "answer": ["a"],
+      "explanation": "RRF top-5 is already a strong ranked list, making it an ideal graceful fallback on reranker timeout."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Your cross-encoder returns 5 chunks, all with very low relevance scores (< 0.25), yet the LLM hallucinates an answer. What is the fix?",
+      "options": [
+        { "id": "a", "text": "Enforce a calibrated post-rerank relevance floor that short-circuits or triggers abstention when no chunk passes" },
+        { "id": "b", "text": "Remove the cross-encoder" },
+        { "id": "c", "text": "Raise temperature to 1.0" },
+        { "id": "d", "text": "Increase Stage-1 K to 500" }
+      ],
+      "answer": ["a"],
+      "explanation": "A calibrated relevance threshold prevents feeding pure noise into the generator."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should overlapping chunks from the same PDF page in RRF top-10 be deduplicated or filtered with MMR?",
+      "options": [
+        { "id": "a", "text": "Overlapping chunks waste reranker compute and crowd out diverse evidence from other documents in the final top-5" },
+        { "id": "b", "text": "Overlapping chunks crash JSON parsers" },
+        { "id": "c", "text": "BM25 cannot score overlapping text" },
+        { "id": "d", "text": "MMR doubles the vector dimension" }
+      ],
+      "answer": ["a"],
+      "explanation": "Maximal Marginal Relevance (MMR) or span deduplication maximizes information diversity in the LLM's context slots."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does ColBERT (late interaction) bridge bi-encoders and cross-encoders?",
+      "options": [
+        { "id": "a", "text": "It precomputes per-token document vectors offline and computes fast query-to-doc MaxSim at query time" },
+        { "id": "b", "text": "It runs a 70B LLM on every candidate document" },
+        { "id": "c", "text": "It replaces vectors with regex" },
+        { "id": "d", "text": "It shrinks storage by 100x" }
+      ],
+      "answer": ["a"],
+      "explanation": "ColBERT preserves token-level matching without full cross-encoder passes, at the cost of 10x-30x larger vector storage."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When can learned linear fusion (alpha-blending on normalized scores) outperform RRF?",
+      "options": [
+        { "id": "a", "text": "On domain-specific corpora with large labeled eval sets where raw score confidence gaps matter" },
+        { "id": "b", "text": "When you have zero labeled data" },
+        { "id": "c", "text": "When you only use BM25 without vectors" },
+        { "id": "d", "text": "Never; RRF always beats all tuned combiners" }
+      ],
+      "answer": ["a"],
+      "explanation": "RRF discards score magnitude; with labeled data, z-score/percentile normalization + tuned alpha can gain 2-4% NDCG."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Tenant and ACL metadata filters must be applied BEFORE Stage-1 BM25 and HNSW retrieval, not after RRF fusion.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Applying ACL pre-filters inside both Stage-1 engines prevents unauthorized chunks from consuming top-K slots or leaking."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which metric specifically measures Stage-1 hybrid retrieval's upper-bound ceiling?",
+      "options": [
+        { "id": "a", "text": "Recall@50 (or Recall@K)" },
+        { "id": "b", "text": "TPOT (Time Per Output Token)" },
+        { "id": "c", "text": "GPU temperature" },
+        { "id": "d", "text": "HTTP 429 rate" }
+      ],
+      "answer": ["a"],
+      "explanation": "Recall@50 measures whether the relevant chunks made it into the Stage-1 candidate pool for the reranker to score."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which metric best measures Stage-2 cross-encoder ranking quality in the top 5 slots?",
+      "options": [
+        { "id": "a", "text": "NDCG@5" },
+        { "id": "b", "text": "Recall@1000" },
+        { "id": "c", "text": "Chunk token count" },
+        { "id": "d", "text": "Disk IOPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "NDCG@5 rewards placing the most relevant passages at ranks 1 and 2 rather than rank 5."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "A cross-encoder reranker can fix retrieval failures caused by broken PDF table chunking.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Garbage chunks reranked are still garbage; reranking cannot reconstruct facts shredded during ingestion or chunking."
+    }
+  ]
+}

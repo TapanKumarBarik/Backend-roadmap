@@ -1,15 +1,34 @@
 # Conversation Context Management: History, Truncation & Summary Memory
 
-> **Prerequisites:** [Lesson 03: Prompt Management: Templates, Versioning & Safe Prompt Rollouts](../03-prompt-management/README.md).  
-> **Estimated Reading Time:** 23–27 minutes  
-> **Target Audience:** Backend engineers building stateful multi-turn chatbots and AI agents, and candidates asked "how do you manage conversation history at scale?"  
-> **Free PDF Notes:** [Download SD-S-004.pdf](https://backendroadmap.com/notes/system-design/SD-S-004.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 4 of 39** · Prerequisites: [Lesson 03: Prompt Management: Templates, Versioning & Safe Prompt Rollouts](../03-prompt-management/README.md)
 
-> [!NOTE]
-> **In one line:** LLMs are **stateless**; multi-turn memory is an illusion created by re-sending curated history on every request using a **token-budgeted context assembler** (combining **sliding-window recent turns**, **rolling summaries**, and **semantic memory retrieval**) backed by durable session storage.
+> [!sixty]
+> 1. **LLMs are stateless; multi-turn memory is re-assembled on every request.** Naive `SELECT *` history appends grow token cost quadratically ($O(T^2)$) across a session and eventually crash with `ContextLengthExceededError`.
+> 2. **Combine a rolling summary with a verbatim recent window.** Keeping the last 4–10 turns verbatim plus a 300–600 token rolling summary bounds per-session cost to $O(T)$ while preserving thread coherence.
+> 3. **Allocate explicit token budgets by priority.** Reserve System Prompt and Output Reserve first, then Current Query, RAG context, Recent Turns, and finally Rolling Summary.
+> 4. **Never slice between an assistant `tool_call` and its `tool_result`.** Truncating mid-pair produces malformed message sequences and triggers HTTP 400 errors from model APIs; always treat tool exchanges as atomic turn groups.
+> 5. **Run summary compaction asynchronously after streaming.** Never block the user's response on a summarization LLM call, and store exact IDs/constraints in a JSON scratchpad to avoid "telephone-game" prose drift.
 
 > [!TIP]
-> **The Golden Rule:** Allocate **explicit token budgets** per context slice (System > Output Reserve > RAG > Recent Turns > Summary), and run **summary compaction asynchronously** off the critical path so the user never waits for memory maintenance.
+> **Free PDF Notes:** [Download SD-S-004.pdf](/notes/system-design/SD-S-004.pdf)
+
+## Roadmap
+
+Because LLM inference is stateless, scaling multi-turn chat and agents requires deterministic token budgeting, atomic turn handling, and durable session persistence.
+
+After this lecture you will be able to:
+- Explain why unbounded chat history creates an $O(T^2)$ cost explosion and how hybrid memory bounds it to $O(T)$.
+- Implement a priority-based token-budgeted context assembler that respects atomic tool-call turn groups.
+- Offload rolling summary compaction to background workers without losing exact IDs or constraints.
+- Place rolling summaries after the static system prompt so provider prefix KV caching stays intact.
+- Coordinate multi-pod and multi-tab session writes safely using Redis, Postgres, and monotonic `turn_seq` CAS.
+
+> [!key]
+> LLMs are **stateless**; multi-turn memory is an illusion created by re-sending curated history on every request using a **token-budgeted context assembler** (combining **sliding-window recent turns**, **rolling summaries**, and **semantic memory retrieval**) backed by durable session storage.
+
+> [!model]
+> **Mental Model — Priority Packing with Atomic Blocks:** Think of the context window as a fixed-size shipping container. System instructions, output reserve, and the user's current turn are non-negotiable cargo; recent turns and tool-call pairs are indivisible crates that fit until space runs out, and older history is compressed into a compact manifest.
 
 ---
 
@@ -549,28 +568,89 @@ Don't silently drop the user's current input or crash. Either (1) reject pre-fli
 Run **long-horizon needle-in-a-haystack evals** over simulated 30–50 turn conversations where key constraints are stated in turns 2–5 and tested in turns 30–40. Measure fact-retention recall, summary compression ratio, and cost/latency vs full-history baselines.
 </details>
 
+> [!pitfall]
+> **Common Pitfall — Splitting Tool-Call Pairs & Busting Prefix Caches:** Slicing a sliding window purely by message count can sever an `assistant(tool_call)` from its `tool(result)` (causing HTTP 400 errors), while prepending a changing rolling summary at token 0 invalidates the entire provider prefix cache on every update.
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does naive "send all messages" history fail at scale, and how do you fix it?**  
+> Re-sending all $T$ turns on every request causes input tokens to grow quadratically ($O(T^2)$) across a session, inflating TTFT, triggering "lost in the middle" degradation, and eventually hitting context-length errors. Fix it with a token-budgeted context assembler combining a verbatim recent window (4–10 turns) and an asynchronously updated rolling summary.
+
+> [!interview]
+> **How do you prevent race conditions when a user sends messages from two browser tabs in the same conversation?**  
+> Store a monotonic `turn_seq` (version) on the session record in Redis/Postgres and enforce `Compare-And-Swap` (CAS) on writes (or a short per-session lock). Conflicting concurrent writes return `409 Conflict` so the stale tab refreshes before appending.
+
+> [!interview]
+> **How do you combine rolling summaries with provider prefix KV caching?**  
+> Keep the static system prompt and tool schemas at token 0, place the rolling summary *after* them as a synthetic context block, and update the summary only in batches every $N$ evicted turns rather than on every turn.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Conversation Context Management Quiz](/practice/quizzes/ai-conversation-context-management/).
+
+<details>
+<summary><strong>1. Why does unbounded chat history cost $O(T^2)$ tokens over a $T$-turn session?</strong></summary>
+
+Turn 1 sends 1 turn, turn 2 sends 2 turns, ..., turn $T$ sends $T$ turns—summing to $\frac{T(T+1)}{2} = O(T^2)$ total input tokens.
+</details>
+
+<details>
+<summary><strong>2. What happens if a sliding window truncates between an `assistant(tool_call)` message and its `tool(result)` message?</strong></summary>
+
+Most LLM APIs reject the request with HTTP 400 because every tool call requires a matching tool result; tool exchanges must be grouped as atomic units.
+</details>
+
+<details>
+<summary><strong>3. Why should rolling summary compaction run asynchronously after streaming the response?</strong></summary>
+
+Running an extra summarization LLM call before answering adds seconds of latency to the user's critical path; running it in a background worker keeps TTFT fast.
+</details>
+
+<details>
+<summary><strong>4. How do you prevent "telephone-game" loss of exact IDs or constraints in rolling summaries?</strong></summary>
+
+Maintain a structured JSON scratchpad (for exact order IDs, constraints, and user preferences) alongside the prose summary so critical facts are never paraphrased away.
+</details>
+
+<details>
+<summary><strong>5. How do you handle a single user turn that pastes a 50k-line log exceeding the history budget?</strong></summary>
+
+Either reject pre-flight with a clear token-limit message, chunk/index the log into ephemeral session-scoped RAG, or apply head+tail truncation with an explicit truncation marker.
+</details>
+
+<details>
+<summary><strong>6. How should cross-session long-term memory be stored in a multi-tenant SaaS?</strong></summary>
+
+Partition and pre-filter the vector/KV store strictly by `(tenant_id, user_id)`, enforce a tight retrieval latency budget ($< 20\text{ ms}$), and expose GDPR-compliant deletion APIs.
+</details>
+
 ---
 
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    CONVERSATION CONTEXT MANAGEMENT — MASTER CHEAT SHEET                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 1. UNBOUNDED = O(T^2): Re-sending all turns grows quadratically. Hybrid memory bounds cost to O(T).     |
-+---------------------------------------------------------------------------------------------------------+
-| 2. HYBRID MEMORY: Rolling Summary (300-600 tok) + Recent Verbatim Window (4-10 turns) + Long-Term KV.   |
-+---------------------------------------------------------------------------------------------------------+
-| 3. ATOMIC TURN GROUPS: Never slice between assistant(tool_call) and tool(result) -> avoids HTTP 400.    |
-+---------------------------------------------------------------------------------------------------------+
-| 4. ASYNC SUMMARIZATION: Update rolling summary in a background worker AFTER streaming the response.     |
-|    Keep exact IDs/constraints in a JSON scratchpad to avoid "telephone-game" prose loss.                |
-+---------------------------------------------------------------------------------------------------------+
-| 5. PREFIX CACHE SAFE: Static system prompt at index 0; dynamic summary/history AFTER it.                |
-+---------------------------------------------------------------------------------------------------------+
-| 6. STORAGE: Redis (hot, <5ms) + Postgres (durable) with monotonic turn_seq CAS for multi-tab safety.    |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Conversation Context Management — Master Cheat Sheet
+> ### 1. Cost Scaling & Hybrid Memory
+> - **Unbounded History:** $O(T^2)$ token cost across a session $\to$ explodes TTFT and hits context limits.
+> - **Hybrid Memory ($O(T)$):** Rolling Summary (300–600 tokens) + Verbatim Recent Window (4–10 turns) + Long-Term KV/Vector Memory.
+>
+> ### 2. Priority Token Budgeting
+> - **Packing Order:** System Prompt $\to$ Output Reserve $\to$ Current Query $\to$ RAG Context $\to$ Recent Turns $\to$ Rolling Summary.
+> - **Atomic Turn Groups:** Never split an `assistant(tool_call)` from its `tool(result)` (avoids HTTP 400).
+>
+> ### 3. Async Compaction & Prefix Caching
+> - **Off Critical Path:** Update rolling summaries in a background worker after streaming the response; keep exact IDs in a JSON scratchpad.
+> - **Prefix Cache Safe:** Static system prompt + tools at token 0; dynamic summary and history after them.
+>
+> ### 4. Storage & Concurrency Checklist
+> - [ ] Store hot session state in Redis ($< 5\text{ ms}$) with durable persistence in Postgres
+> - [ ] Guard multi-tab writes with monotonic `turn_seq` CAS or per-session locks
+> - [ ] Partition long-term user memories strictly by `(tenant_id, user_id)`
+> - [ ] Test retention with 30–50 turn needle-in-a-haystack evals
 
 ---
 
@@ -584,7 +664,7 @@ Run **long-horizon needle-in-a-haystack evals** over simulated 30–50 turn conv
 
 ## Free PDF Notes
 
-[SD-S-004.pdf](https://backendroadmap.com/notes/system-design/SD-S-004.pdf)
+[SD-S-004.pdf](/notes/system-design/SD-S-004.pdf)
 
 ---
 

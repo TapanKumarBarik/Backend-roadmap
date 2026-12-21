@@ -1,0 +1,215 @@
+{
+  "title": "GPU Utilization for LLMs: Continuous Batching, KV Cache & PagedAttention",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/20-ai-and-genai-system-design/26-gpu-utilization-for-llms/README.md",
+  "description": "GPU Roofline (prefill vs decode), continuous batching, PagedAttention block tables, GQA KV-cache sizing, chunked prefill, and preemption.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is autoregressive LLM decode memory-bandwidth bound rather than compute bound at batch size 1?",
+      "options": [
+        { "id": "a", "text": "Each token streams full model weights (e.g., 140 GB) from HBM while doing ~2 FLOPs/param (~1 FLOP/byte vs H100's ~295 FLOP/byte ridge)" },
+        { "id": "b", "text": "GPUs disable Tensor Cores during decode" },
+        { "id": "c", "text": "Decode runs on system DDR5 RAM instead of HBM" },
+        { "id": "d", "text": "Each token requires 10^6 FLOPs per byte" }
+      ],
+      "answer": ["a"],
+      "explanation": "At B=1, 99.6% of H100 Tensor Core compute sits idle waiting on HBM reads; batching amortizes weight reads across B tokens."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What problem does continuous (iteration-level) batching solve over static batching?",
+      "options": [
+        { "id": "a", "text": "Finished sequences exit immediately at each decode step and queued requests enter on the next step, eliminating head-of-line idle time" },
+        { "id": "b", "text": "It eliminates the need for a KV cache" },
+        { "id": "c", "text": "It pads every sequence to 128K tokens" },
+        { "id": "d", "text": "It runs prefill and decode on CPUs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Static batching stalls short requests until the longest sequence emits EOS; iteration-level scheduling boosts throughput 3–5x."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does PagedAttention cut KV-cache memory waste from 60–80% down to <4%?",
+      "options": [
+        { "id": "a", "text": "It splits each sequence's KV cache into 16-token non-contiguous physical HBM blocks allocated on demand via a Block Table" },
+        { "id": "b", "text": "It discards all KV tensors after 16 tokens" },
+        { "id": "c", "text": "It compresses every token into 1 bit" },
+        { "id": "d", "text": "It pre-allocates contiguous `max_seq_len` buffers per request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Paging eliminates internal over-reservation and external fragmentation, leaving at most 1 partial block of waste per sequence."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the KV cache size per token for Llama-3-70B (L=80, H_kv=8 GQA, d=128) in FP16 (b=2 bytes)?",
+      "options": [
+        { "id": "a", "text": "2 * 80 * 8 * 128 * 2 = 327,680 B = 320 KB/token" },
+        { "id": "b", "text": "32 KB/token" },
+        { "id": "c", "text": "3.2 MB/token" },
+        { "id": "d", "text": "160 B/token" }
+      ],
+      "answer": ["a"],
+      "explanation": "KV_token = 2 * L * H_kv * d * b = 320 KB/token (halved to 160 KB/token with FP8 KV)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does Grouped-Query Attention (GQA) dramatically increase max serving concurrency?",
+      "options": [
+        { "id": "a", "text": "Sharing Key/Value heads across groups of Query heads (e.g., 8 KV heads for 64 Q heads) shrinks KV cache per token by 8x" },
+        { "id": "b", "text": "It removes all Query heads from attention" },
+        { "id": "c", "text": "It doubles HBM clock frequency" },
+        { "id": "d", "text": "It disables continuous batching" }
+      ],
+      "answer": ["a"],
+      "explanation": "8x smaller KV footprint per token allows 8x more concurrent sequences in the same GPU HBM."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Your 4xH100 cluster hits 100% KV utilization at 80 users. Which combination doubles concurrency without adding GPUs?",
+      "options": [
+        { "id": "a", "text": "Quantize KV to FP8 (`--kv-cache-dtype fp8`), enable Automatic Prefix Caching, and quantize weights to FP8/AWQ" },
+        { "id": "b", "text": "Switch from PagedAttention to contiguous `max_seq_len` pre-allocation" },
+        { "id": "c", "text": "Disable GQA and cast weights to FP32" },
+        { "id": "d", "text": "Set `batch_size = 1`" }
+      ],
+      "answer": ["a"],
+      "explanation": "FP8 KV halves KV bytes/token, weight quantization frees 70–100 GB HBM, and APC shares prefix blocks zero-copy."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Streaming users experience a 1-second freeze whenever someone submits a 16K-token document. What is the cause and fix?",
+      "options": [
+        { "id": "a", "text": "A monolithic 16K prefill stalled active decode steps; fix with chunked prefill (`max_num_batched_tokens=2048`) or prefill/decode disaggregation" },
+        { "id": "b", "text": "HBM ran out of ECC bits" },
+        { "id": "c", "text": "Increase `temperature` to 1.0" },
+        { "id": "d", "text": "Disable HTTP/2" }
+      ],
+      "answer": ["a"],
+      "explanation": "Chunked prefill splits long prompts into bounded chunks interleaved with decode iterations, protecting ITL p99."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why can increasing decode batch size B past a certain knee violate Inter-Token Latency (ITL) SLOs?",
+      "options": [
+        { "id": "a", "text": "Once KV reads dominate weight reads, step latency grows linearly with B * KV_seq, pushing ITL past e.g. 50 ms/token" },
+        { "id": "b", "text": "Tensor Cores shut down above batch size 32" },
+        { "id": "c", "text": "PagedAttention only supports 16 requests" },
+        { "id": "d", "text": "HBM bandwidth becomes infinite" }
+      ],
+      "answer": ["a"],
+      "explanation": "Past the roofline knee or KV-read saturation, adding more sequences slows down every token step for all active users."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "During KV-cache preemption, when does 'Recompute' beat 'Swap to CPU RAM'?",
+      "options": [
+        { "id": "a", "text": "For short prompts or high PCIe contention, where recomputing on Tensor Cores is faster than PCIe transfer" },
+        { "id": "b", "text": "For 128K-token contexts with idle PCIe" },
+        { "id": "c", "text": "Never—CPU swap is always 100x faster than GPU compute" },
+        { "id": "d", "text": "Only when `batch_size = 1`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Short prefills recompute in milliseconds on Tensor Cores, whereas 16k–128k contexts are cheaper to swap over PCIe than recompute quadratically."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does `nvidia-smi` GPU-Util show 95–100% even when serving a single request at batch size 1?",
+      "options": [
+        { "id": "a", "text": "It only measures the fraction of time at least one CUDA kernel is active—not whether Tensor Cores are saturated or stalled on HBM bandwidth" },
+        { "id": "b", "text": "Batch size 1 saturates 100% of H100 TFLOPS" },
+        { "id": "c", "text": "`nvidia-smi` measures CPU usage" },
+        { "id": "d", "text": "PagedAttention fakes `nvidia-smi` numbers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use Nsight Compute (SM/HBM %) and vLLM KV/batch metrics rather than `nvidia-smi` GPU-Util alone."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does Prefill/Decode Disaggregation (e.g., DistServe) eliminate prefill-decode interference?",
+      "options": [
+        { "id": "a", "text": "Dedicated compute-optimized Prefill nodes compute initial KV caches and stream them over NVLink/RDMA to bandwidth-optimized Decode nodes" },
+        { "id": "b", "text": "It skips the prefill phase completely" },
+        { "id": "c", "text": "It runs decode on CPUs" },
+        { "id": "d", "text": "It forces all users to wait in a single FIFO static batch" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating prefill and decode pools prevents long prompts from ever stalling active streaming decode steps."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does PagedAttention enable Copy-on-Write Automatic Prefix Caching (APC)?",
+      "options": [
+        { "id": "a", "text": "Multiple requests sharing a system prompt map their logical block tables to the exact same physical KV blocks in HBM with zero memory duplication" },
+        { "id": "b", "text": "It copies the entire 140 GB model weights per request" },
+        { "id": "c", "text": "It stores KV blocks in browser cookies" },
+        { "id": "d", "text": "It hashes output tokens instead of input tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shared immutable prefix blocks are referenced by multiple Block Tables until a sequence diverges and allocates new tail blocks."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "With 160 GB free KV HBM and Llama-3-70B FP16 (320 KB/token), how many concurrent 1,024-token sequences fit under PagedAttention vs. 8,192-token contiguous pre-allocation?",
+      "options": [
+        { "id": "a", "text": "~488 requests with PagedAttention vs. 61 requests with contiguous pre-allocation (8x higher concurrency)" },
+        { "id": "b", "text": "61 requests in both cases" },
+        { "id": "c", "text": "10 requests vs 20 requests" },
+        { "id": "d", "text": "4,880 requests vs 610 requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Contiguous pre-allocation wastes 7/8ths of reserved KV slots (2.62 GB/req -> 61 reqs), whereas PagedAttention allocates only active tokens (~327.7 MB/req -> 488 reqs)."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "During the prefill phase, processing 1,000 prompt tokens in parallel has high arithmetic intensity (~150+ FLOP/byte) and is compute-bound rather than memory-bandwidth bound.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Prefill processes all prompt tokens in a single parallel matrix-matrix multiply, saturating Tensor Cores efficiently."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does an alert on `num_preemptions_total` spiking alongside `KV-cache utilization > 95%` indicate?",
+      "options": [
+        { "id": "a", "text": "HBM KV exhaustion is forcing vLLM to swap or recompute active sequences, causing severe ITL p99 thrashing" },
+        { "id": "b", "text": "Optimal batching efficiency" },
+        { "id": "c", "text": "100% prefix cache hit rate" },
+        { "id": "d", "text": "Zero queued requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Capping KV utilization below ~85–88% and scaling out or shedding load prevents preemption death spirals."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "On 4xH100 (320 GB HBM) with 140 GB FP16 weights and 20 GB overhead, can you serve 120 concurrent users at 2,048 tokens on Llama-3-70B (320 KB/tok)?",
+      "options": [
+        { "id": "a", "text": "Yes: 120 * 2,048 * 320 KB ≈ 78.6 GB KV, fitting comfortably in the 160 GB available KV pool" },
+        { "id": "b", "text": "No: it requires 900 GB of HBM" },
+        { "id": "c", "text": "No: 140 + 20 exceeds 320 GB" },
+        { "id": "d", "text": "Only if `batch_size = 1`" }
+      ],
+      "answer": ["a"],
+      "explanation": "78.6 GB leaves ~81.4 GB of KV headroom for bursts."
+    }
+  ]
+}

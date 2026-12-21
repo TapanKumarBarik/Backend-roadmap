@@ -1,0 +1,213 @@
+{
+  "title": "Multi-Agent Orchestration: Supervisors, Handoffs & When It Pays",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/20-ai-and-genai-system-design/31-multi-agent-orchestration/README.md",
+  "description": "Supervisor vs peer handoff vs parallel scatter-gather topologies, compounding p^k reliability, Token Amplification Factor, telephone-game drift, and runtime guards.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When is multi-agent orchestration justified over a single agent or deterministic workflow DAG?",
+      "options": [
+        { "id": "a", "text": "When a single agent suffers from >15-20 tools, conflicting instructions, strict permission boundaries, or parallelizable sub-tasks" },
+        { "id": "b", "text": "For every simple 4-tool CRUD chatbot to make it sound smarter" },
+        { "id": "c", "text": "Whenever you want to eliminate all network latency" },
+        { "id": "d", "text": "Only when you have fewer than 3 tools" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-agent adds 2.5x-8x token cost and compounding latency; it pays off only when single-agent boundaries break down or parallelism helps."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens to function-calling accuracy when a single agent is given more than 15-20 tools in one prompt?",
+      "options": [
+        { "id": "a", "text": "Tool selection accuracy drops sharply and schema tokens bloat every turn" },
+        { "id": "b", "text": "Accuracy reaches 100% due to more context" },
+        { "id": "c", "text": "Latency drops to zero" },
+        { "id": "d", "text": "The LLM automatically splits itself into 3 agents" }
+      ],
+      "answer": ["a"],
+      "explanation": "Large overlapping tool schemas confuse routing and consume thousands of prompt tokens per iteration."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "If each sequential agent hop succeeds with probability p = 0.92 across k = 5 hops without recovery, what is the end-to-end success rate?",
+      "options": [
+        { "id": "a", "text": "65.9% (0.92^5)" },
+        { "id": "b", "text": "92.0%" },
+        { "id": "c", "text": "84.0%" },
+        { "id": "d", "text": "40.0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sequential hops multiply failure probabilities: 0.92^5 = 0.659."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which multi-agent topology minimizes wall-clock latency for 4 independent read-only sub-tasks?",
+      "options": [
+        { "id": "a", "text": "Parallel scatter-gather (map-reduce): T = t_plan + max(t_w) + t_synth" },
+        { "id": "b", "text": "Serial supervisor loop" },
+        { "id": "c", "text": "Unbounded peer-to-peer handoff swarm" },
+        { "id": "d", "text": "Single-threaded sequential chain" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scatter-gather runs independent workers concurrently, bounding worker time to max(t_w) instead of sum(t_w)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the worked example (t_s = 1.1 s, 4 workers each t_w = 2.4 s), how fast is parallel scatter-gather vs a 4-hop serial supervisor?",
+      "options": [
+        { "id": "a", "text": "4.6 s (parallel) vs 15.1 s (serial)" },
+        { "id": "b", "text": "15.1 s (parallel) vs 4.6 s (serial)" },
+        { "id": "c", "text": "2.4 s vs 2.4 s" },
+        { "id": "d", "text": "1.1 s vs 20.0 s" }
+      ],
+      "answer": ["a"],
+      "explanation": "Parallel takes 1.1 + 2.4 + 1.1 = 4.6 s, whereas serial takes (4+1)*1.1 + 4*2.4 = 15.1 s (3.28x slower)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the 'telephone-game effect' in multi-agent systems?",
+      "options": [
+        { "id": "a", "text": "Critical user constraints get paraphrased and dropped across successive agent handoff summaries" },
+        { "id": "b", "text": "Agents speak to users over VoIP" },
+        { "id": "c", "text": "Two workers query the same database simultaneously" },
+        { "id": "d", "text": "The supervisor uses too much RAM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Repeated summarization drops constraints (e.g., 'only refund under $50'); pin immutable_constraints in shared workflow state."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Forwarding the entire raw conversation history across every agent handoff keeps token cost linear O(k) in the number of hops.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Naive history forwarding grows quadratically O(k^2); use 250-600 token typed summaries and artifact_id pointers for O(k) growth."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the typical Token Amplification Factor (TAF) of multi-agent architectures compared to a single-turn baseline?",
+      "options": [
+        { "id": "a", "text": "2.5x-8x (up to 10x with naive history forwarding)" },
+        { "id": "b", "text": "0.1x (90% cheaper)" },
+        { "id": "c", "text": "1.0x exactly" },
+        { "id": "d", "text": "100x minimum" }
+      ],
+      "answer": ["a"],
+      "explanation": "Extra system prompts, routing calls, and handoff contexts multiply token consumption by 2.5x-8x."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which topology has the highest risk of ping-pong cycles between agents?",
+      "options": [
+        { "id": "a", "text": "Unbounded peer-to-peer handoffs (swarm)" },
+        { "id": "b", "text": "Deterministic workflow DAG" },
+        { "id": "c", "text": "Single LLM call" },
+        { "id": "d", "text": "Parallel scatter-gather with fixed fan-out" }
+      ],
+      "answer": ["a"],
+      "explanation": "Peer-to-peer swarms can bounce control back and forth (Triage -> Billing -> Triage) without visited_agents cycle checks and max_hops."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is a recommended hard max_hops ceiling for production multi-agent workflows?",
+      "options": [
+        { "id": "a", "text": "5-8 hops" },
+        { "id": "b", "text": "50-100 hops" },
+        { "id": "c", "text": "1 hop" },
+        { "id": "d", "text": "Unlimited" }
+      ],
+      "answer": ["a"],
+      "explanation": "Capping max_hops at 5-8 prevents runaway latency, compounding errors, and infinite billing loops."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How should large payloads (e.g., 4,000-token API dumps) be passed between specialist workers and the supervisor?",
+      "options": [
+        { "id": "a", "text": "Store the payload externally and pass an artifact_id pointer plus a compact 180-600 token JSON verdict" },
+        { "id": "b", "text": "Paste the full 4,000-token dump into every agent's system prompt" },
+        { "id": "c", "text": "Encode it as base64 in the user's browser URL" },
+        { "id": "d", "text": "Drop the data without telling the supervisor" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compact verdicts + artifact_id pointers prevent O(k^2) context bloat and supervisor mis-merging."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In a multi-agent system, every specialist worker should directly execute irreversible database writes and payment mutations independently.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Workers should read and propose; a single verified commit layer should execute mutations with RBAC, HITL, and idempotency keys."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What should you alert on for 'handoff loop / cycle rate' in production?",
+      "options": [
+        { "id": "a", "text": "> 0.5% of traffic hitting max_hops or revisiting the same agent" },
+        { "id": "b", "text": "> 50% of traffic" },
+        { "id": "c", "text": "0% of traffic" },
+        { "id": "d", "text": "Only when CPU hits 100%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Even >0.5% cycle rate signals routing prompt bugs or missing state-machine guards."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is a typical per-agent worker timeout budget?",
+      "options": [
+        { "id": "a", "text": "10-30 seconds" },
+        { "id": "b", "text": "10 milliseconds" },
+        { "id": "c", "text": "2 hours" },
+        { "id": "d", "text": "No timeout needed" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 10-30 s worker timeout prevents one hung specialist or downstream API from stalling the entire orchestrator."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How does multi-agent orchestration help enforce security boundaries?",
+      "options": [
+        { "id": "a", "text": "Each specialist agent only receives the least-privilege tool credentials for its domain (e.g., KB Agent cannot access Billing APIs)" },
+        { "id": "b", "text": "It gives every agent root admin credentials" },
+        { "id": "c", "text": "It eliminates the need for server-side RBAC" },
+        { "id": "d", "text": "It encrypts prompts using ROT13" }
+      ],
+      "answer": ["a"],
+      "explanation": "Splitting tools across isolated agents limits the blast radius if one agent (e.g., an untrusted web reader) is prompt-injected."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How should you test a multi-agent orchestrator in CI?",
+      "options": [
+        { "id": "a", "text": "Deterministic unit tests for max_hops/cycle/timeout guards plus trajectory evals on golden multi-domain scenarios" },
+        { "id": "b", "text": "Manual chat testing once a quarter" },
+        { "id": "c", "text": "Only testing individual prompts without tools" },
+        { "id": "d", "text": "Checking that JSON parses" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both deterministic control-flow unit tests and end-to-end trajectory evals (accuracy, p95 hops, TAF) are needed."
+    }
+  ]
+}

@@ -1,0 +1,215 @@
+{
+  "title": "LLM Token Usage & Cost Estimation: Pricing Math and Cost Reduction",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/16-llm-token-usage-cost-estimation/README.md",
+  "description": "Token pricing math, quadratic multi-turn chat growth, hidden reasoning tokens, prefix caching, model routing, and pre-flight budget reservation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do LLM providers typically price output tokens 3x–5x higher than input tokens?",
+      "options": [
+        { "id": "a", "text": "Prefill processes input tokens in parallel (compute-bound), while decode generates output tokens sequentially (HBM memory-bandwidth bound)" },
+        { "id": "b", "text": "Output tokens use 4x larger floating-point precision than input tokens" },
+        { "id": "c", "text": "Providers must store every output token permanently in cold archival storage" },
+        { "id": "d", "text": "Input tokens are processed on CPUs rather than GPUs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Autoregressive decode streams model weights and KV caches from GPU HBM for every single generated token, occupying GPU memory and bandwidth much longer per token."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In an un-truncated N-turn conversation with base prompt B and per-turn growth Delta, how does total input token volume scale?",
+      "options": [
+        { "id": "a", "text": "Quadratically: N * B + [N(N - 1) / 2] * Delta" },
+        { "id": "b", "text": "Constant O(1) regardless of turn count" },
+        { "id": "c", "text": "Logarithmically: O(log N)" },
+        { "id": "d", "text": "Linearly with only the user's latest message" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because LLM APIs are stateless, each turn resends all prior turns, creating an arithmetic series whose sum grows quadratically with conversation depth."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which prompt ordering maximizes provider KV-prefix caching hit rates (50–90% input discount)?",
+      "options": [
+        { "id": "a", "text": "System instructions -> Tool schemas -> Few-shot examples -> RAG context -> Chat history -> User query" },
+        { "id": "b", "text": "Current timestamp + Request UUID -> User query -> System instructions -> Tool schemas" },
+        { "id": "c", "text": "Chat history -> User query -> System instructions" },
+        { "id": "d", "text": "Randomize section order on each call to avoid bias" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prefix caches match leading bytes identically; placing dynamic timestamps or request IDs at byte 0 invalidates the entire prefix cache."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How are internal 'reasoning / thinking' tokens billed on reasoning models?",
+      "options": [
+        { "id": "a", "text": "At the expensive output token rate, even though they are hidden from the user" },
+        { "id": "b", "text": "They are free and excluded from billing" },
+        { "id": "c", "text": "At the discounted cached-input rate" },
+        { "id": "d", "text": "Only if the user clicks 'Show thinking'" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reasoning tokens are generated autoregressively during decode and billed as output tokens; always bound them with `max_completion_tokens` and `reasoning_effort`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens to token billing when a client closes its SSE connection mid-stream?",
+      "options": [
+        { "id": "a", "text": "You still pay for all input tokens plus every output token generated before the upstream socket is cancelled" },
+        { "id": "b", "text": "The provider automatically refunds 100% of the request" },
+        { "id": "c", "text": "Only cached input tokens are billed" },
+        { "id": "d", "text": "The final SSE usage event is guaranteed to arrive after disconnect" }
+      ],
+      "answer": ["a"],
+      "explanation": "Your gateway must immediately cancel the upstream HTTP request to stop further decode spend and count streamed tokens locally for ledger reconciliation."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Roughly how many characters per token does English prose average, and where does that heuristic fail?",
+      "options": [
+        { "id": "a", "text": "~4 chars/token in English prose, dropping to ~1–2.5 chars/token on JSON, code, URLs, and non-Latin scripts" },
+        { "id": "b", "text": "~20 chars/token in English and ~40 chars/token in JSON" },
+        { "id": "c", "text": "Exactly 1 character per token across all languages" },
+        { "id": "d", "text": "100 characters per token for all UTF-8 text" }
+      ],
+      "answer": ["a"],
+      "explanation": "JSON punctuation, code symbols, and non-Latin scripts tokenize much more densely than English prose, so hard caps should use the real tokenizer (`tiktoken`)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A request sends 4,000 input tokens (2,000 cached at $0.25/M, 2,000 uncached at $2.50/M) and generates 500 output tokens at $10.00/M. What is the request cost?",
+      "options": [
+        { "id": "a", "text": "$0.0105" },
+        { "id": "b", "text": "$0.0550" },
+        { "id": "c", "text": "$0.0050" },
+        { "id": "d", "text": "$0.1050" }
+      ],
+      "answer": ["a"],
+      "explanation": "(2,000 * 2.50 + 2,000 * 0.25 + 500 * 10.00) / 1,000,000 = (5,000 + 500 + 5,000) / 1,000,000 = $0.0105."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How much does model routing (sending 70–85% of simple tasks to a small model) typically save on total LLM spend?",
+      "options": [
+        { "id": "a", "text": "60%–85% savings with minimal or zero quality loss" },
+        { "id": "b", "text": "1%–2% savings" },
+        { "id": "c", "text": "0% — small models cost the same as frontier models" },
+        { "id": "d", "text": "It doubles total spend due to classifier overhead" }
+      ],
+      "answer": ["a"],
+      "explanation": "Small models are 10x–20x cheaper per token than frontier models; routing routine classification, extraction, and FAQ turns captures massive savings."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which combination cuts cost by 90%+ for a nightly job extracting structured JSON from 2M PDFs with a 24-hour SLA?",
+      "options": [
+        { "id": "a", "text": "Batch API (50% flat discount) + small extraction model + compact JSON schema and boilerplate stripping" },
+        { "id": "b", "text": "Frontier reasoning model with streaming SSE and no max_tokens" },
+        { "id": "c", "text": "Sending all 2M PDFs in a single multi-turn chat session" },
+        { "id": "d", "text": "Disabling structured output and retrying parse errors 10 times" }
+      ],
+      "answer": ["a"],
+      "explanation": "Batch API halves the rate, small models are 10x+ cheaper for extraction, and stripping headers/footers shrinks input tokens."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should an LLM Gateway prevent a tenant from overspending their remaining credit balance during concurrent requests?",
+      "options": [
+        { "id": "a", "text": "Atomically reserve worst-case cost (input + max_completion_tokens) in Redis pre-flight, then refund the unused delta post-flight" },
+        { "id": "b", "text": "Check a 1-hour-old billing CSV once per day" },
+        { "id": "c", "text": "Ask the user to self-report their token usage" },
+        { "id": "d", "text": "Only enforce limits after the monthly invoice is generated" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pre-flight soft reservation + post-flight reconciliation prevents concurrent requests from racing past a tenant's hard budget."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Over-aggressive prompt compression can actually *increase* total token spend if it strips critical instructions or RAG facts and triggers retries or frontier-model fallbacks.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "One failed validation retry or escalation to a frontier model doubles input and output spend, wiping out minor prompt-compression savings."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Your chat app's LLM bill jumped 5x despite flat DAU. Which is NOT a likely root cause?",
+      "options": [
+        { "id": "a", "text": "Users having deeper multi-turn chats (quadratic growth) or a dynamic timestamp breaking prefix caching" },
+        { "id": "b", "text": "An agentic retry loop firing full-context calls on schema failures" },
+        { "id": "c", "text": "RAG stuffing top-15 unpruned chunks into every turn" },
+        { "id": "d", "text": "Enabling HTTP/2 compression on the gateway" }
+      ],
+      "answer": ["d"],
+      "explanation": "HTTP/2 wire compression saves network bandwidth, not LLM tokens; quadratic history, broken prefix caching, RAG stuffing, and retry loops inflate token bills."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does an 'Output-to-input cost ratio' above 65% usually indicate?",
+      "options": [
+        { "id": "a", "text": "Verbose completions or hidden reasoning token bloat dominating the bill" },
+        { "id": "b", "text": "100% prefix cache miss rate" },
+        { "id": "c", "text": "A broken tokenizer on input prompts" },
+        { "id": "d", "text": "Too many small-model classification calls" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because output tokens are 3x–5x pricier, verbose answers or unbounded reasoning tokens quickly push output share past 65% of total spend."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you attribute LLM costs accurately across features and tenants when multiple microservices call providers?",
+      "options": [
+        { "id": "a", "text": "Route all calls through a central LLM Gateway requiring `X-Tenant-Id` and `X-Feature` (or scoped virtual keys) and log `usage` telemetry" },
+        { "id": "b", "text": "Share one raw API key across all services and divide the monthly bill evenly" },
+        { "id": "c", "text": "Count HTTP 200 status codes in NGINX access logs" },
+        { "id": "d", "text": "Estimate cost from average CPU utilization" }
+      ],
+      "answer": ["a"],
+      "explanation": "A central AI/LLM Gateway enforces attribution headers or virtual keys and records exact per-request input, cached, output, and reasoning tokens."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In RAG systems, how does retrieving top-20 chunks and reranking down to top-3 reduce LLM cost?",
+      "options": [
+        { "id": "a", "text": "It cuts RAG input tokens by 50–75% at minimal reranker cost while often improving answer accuracy" },
+        { "id": "b", "text": "It eliminates the need for an LLM altogether" },
+        { "id": "c", "text": "It forces the LLM to output 3x more tokens" },
+        { "id": "d", "text": "It disables vector similarity search" }
+      ],
+      "answer": ["a"],
+      "explanation": "A lightweight cross-encoder reranker (~$0.0001/query) prunes noisy chunks so you don't pay LLM token rates on 17 irrelevant passages."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should every agentic loop enforce a hard `max_steps` cap (e.g., `max_steps <= 5`)?",
+      "options": [
+        { "id": "a", "text": "An unguarded tool-retry loop compounds full-context input tokens and output tokens on every step, causing runaway spend" },
+        { "id": "b", "text": "LLMs cannot execute more than 5 JSON keys per response" },
+        { "id": "c", "text": "HTTP/1.1 closes connections after 5 packets" },
+        { "id": "d", "text": "Prefix caching expires after 5 tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each agent step appends tool results to the prompt and re-runs inference; capping `max_steps` prevents infinite loops from burning thousands of dollars."
+    }
+  ]
+}

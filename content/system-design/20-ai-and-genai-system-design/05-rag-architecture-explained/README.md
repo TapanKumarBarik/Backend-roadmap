@@ -1,15 +1,34 @@
 # RAG Architecture Explained: Retrieval-Augmented Generation vs Fine-Tuning
 
-> **Prerequisites:** [Lesson 04: Conversation Context Management: History, Truncation & Summary Memory](../04-conversation-context-management/README.md).  
-> **Estimated Reading Time:** 25–28 minutes  
-> **Target Audience:** Backend and AI systems engineers designing enterprise knowledge assistants, and candidates asked "RAG vs fine-tuning—when do you use each, and how do you architect RAG?"  
-> **Free PDF Notes:** [Download SD-S-005.pdf](https://backendroadmap.com/notes/system-design/SD-S-005.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 5 of 39** · Prerequisites: [Lesson 04: Conversation Context Management: History, Truncation & Summary Memory](../04-conversation-context-management/README.md)
 
-> [!NOTE]
-> **In one line:** **RAG (Retrieval-Augmented Generation)** injects fresh, permission-checked external knowledge into the prompt at query time (**dynamic facts, citations, access control**), whereas **Fine-Tuning** updates model weights offline to teach **style, domain jargon, or output format**—never use fine-tuning as a database for mutable facts.
+> [!sixty]
+> 1. **Follow the escalation ladder: Prompt Engineering $\to$ RAG $\to$ Fine-Tuning.** Use RAG when the model needs external, fresh, or permission-scoped *knowledge* (what to say); use Fine-Tuning when it needs *behavior* (style, format, domain jargon).
+> 2. **Never use fine-tuning as a database for mutable facts.** Model weights cannot enforce per-user ACLs, cannot cite exact source documents, and cannot delete a revoked record in seconds.
+> 3. **Separate the offline ingestion plane from the online serving plane.** Ingestion parses, chunks, embeds, and indexes documents asynchronously; serving runs query rewrite, ACL pre-filtering, hybrid search, cross-encoder reranking, and grounded generation.
+> 4. **Always pair dense vector search with sparse BM25 + cross-encoder reranking.** Vector-only search misses exact SKUs, error codes, and proper nouns; Reciprocal Rank Fusion (RRF) + reranking fixes both recall and precision.
+> 5. **Enforce ACLs via pre-filtering inside the index query—never post-filter.** Post-filtering after top-$k$ retrieval leaks existence or leaves authorized users with zero results.
 
 > [!TIP]
-> **The Golden Rule:** Start with **Prompt Engineering $\to$ RAG $\to$ Fine-Tuning** in that exact order. Use RAG when the model needs *knowledge* (what to say); use Fine-Tuning when the model needs *behavior* (how to say it).
+> **Free PDF Notes:** [Download SD-S-005.pdf](/notes/system-design/SD-S-005.pdf)
+
+## Roadmap
+
+"RAG vs Fine-Tuning vs Long Context" is one of the most frequent GenAI system design questions—and production RAG goes far beyond `embed(query) -> top_k`.
+
+After this lecture you will be able to:
+- Choose rigorously between Prompt Engineering, RAG, Long Context, and Fine-Tuning for any product requirement.
+- Design the two-plane RAG architecture (offline ingestion vs online serving) with explicit latency budgets.
+- Combine dense vector similarity and sparse BM25 via Reciprocal Rank Fusion (RRF) and a cross-encoder reranker.
+- Enforce multi-tenant and document-level ACLs safely via index pre-filtering and tiered tenant isolation.
+- Prevent hallucinations on out-of-scope queries using reranker abstention thresholds and inline `[chunk_id]` citations.
+
+> [!key]
+> **RAG (Retrieval-Augmented Generation)** injects fresh, permission-checked external knowledge into the prompt at query time (**dynamic facts, citations, access control**), whereas **Fine-Tuning** updates model weights offline to teach **style, domain jargon, or output format**—never use fine-tuning as a database for mutable facts.
+
+> [!model]
+> **Mental Model — Open-Book Exam vs Muscle Memory:** RAG is giving an engineer an open-book, permission-filtered reference manual at exam time (fast updates, exact citations, access control). Fine-tuning is weeks of practice to internalize a specific writing style or JSON dialect (harder to update, no per-user ACLs).
 
 ---
 
@@ -539,29 +558,89 @@ Standard text splitters shred tables into meaningless fragments. Use layout-awar
 Use a **tiered isolation strategy**: shared HNSW/BM25 collections partitioned by `tenant_id` metadata pre-filter for the 9,900 small/medium tenants (cost-efficient), and **dedicated namespaces/collections** (or physical shards) for massive or compliance-strict enterprise whales to avoid noisy-neighbor HNSW graph degradation.
 </details>
 
+> [!pitfall]
+> **Common Pitfall — Post-Filtering ACLs & Vector-Only Retrieval:** Running `top_10` vector search and filtering permissions afterward in Python leaves an authorized user with 0 results if all top-10 matches belonged to restricted folders. Similarly, vector-only retrieval fails on exact part numbers, SKUs, and error codes.
+
+---
+
+## Interview questions
+
+> [!interview]
+> **When should you choose RAG, Fine-Tuning, or both?**  
+> Choose **RAG** whenever facts change frequently, require verifiable citations, or must respect per-user/tenant ACLs. Choose **Fine-Tuning** when you need consistent tone, domain-specific formatting, or distillation into a smaller/cheaper model. Combine both when a model must answer from live private docs *in* a specialized domain style.
+
+> [!interview]
+> **How do you prevent a RAG system from hallucinating when the knowledge base contains no answer?**  
+> Calibrate a minimum cross-encoder reranker score threshold so low-scoring queries abstain early, instruct the generator to cite `[chunk_id]` for every claim and output an abstention if unsupported, and optionally run a post-generation faithfulness check in high-stakes domains.
+
+> [!interview]
+> **How do you design a multi-tenant RAG index for 10,000 customers where 100 are massive enterprises and 9,900 are small teams?**  
+> Use **tiered isolation**: shared HNSW/BM25 collections partitioned by `tenant_id` metadata pre-filter for the 9,900 small/medium tenants, and dedicated namespaces, collections, or physical shards for the 100 large/compliance-strict enterprise tenants to prevent noisy-neighbor HNSW graph degradation.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question RAG Architecture Quiz](/practice/quizzes/ai-rag-architecture-explained/).
+
+<details>
+<summary><strong>1. Why is fine-tuning unsuitable as a replacement for a company knowledge database?</strong></summary>
+
+Fine-tuning bakes information into model weights, so it cannot enforce per-user ACLs, cannot provide exact source citations, and cannot update or delete facts in seconds.
+</details>
+
+<details>
+<summary><strong>2. What does Reciprocal Rank Fusion (RRF) solve in hybrid search?</strong></summary>
+
+RRF ($\sum \frac{1}{k + r_i}$) combines ranked lists from dense vector search and sparse BM25 using rank positions rather than incompatible raw similarity scores.
+</details>
+
+<details>
+<summary><strong>3. Why is a cross-encoder reranker run on the top-50 candidates rather than the entire 10M-chunk corpus?</strong></summary>
+
+Cross-encoders jointly attend across `(query, chunk)` pairs, giving much higher precision than bi-encoders, but are too slow ($O(N)$ forward passes) to run over millions of chunks.
+</details>
+
+<details>
+<summary><strong>4. Why must `tenant_id` and ACL filters be applied as pre-filters inside the index query?</strong></summary>
+
+Post-filtering after top-$k$ retrieval can discard all $k$ candidates if the user lacks access to them, returning empty results even when authorized documents exist.
+</details>
+
+<details>
+<summary><strong>5. How do you handle multi-hop comparison queries like "Compare Plan A SLA vs Plan B SLA" in RAG?</strong></summary>
+
+Use **query decomposition** to split the prompt into separate sub-queries (`"Plan A SLA"` and `"Plan B SLA"`), run parallel hybrid searches, and fuse the results for synthesis.
+</details>
+
+<details>
+<summary><strong>6. What are the two halves of the RAG evaluation triad?</strong></summary>
+
+**Retrieval** (Recall@K, Context Precision) evaluated separately from **Generation** (Faithfulness/Groundedness, Answer Relevance).
+</details>
+
 ---
 
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    RAG ARCHITECTURE EXPLAINED — MASTER CHEAT SHEET                                      |
-+---------------------------------------------------------------------------------------------------------+
-| 1. RAG VS FINE-TUNING: RAG = external/fresh/ACL-scoped KNOWLEDGE (what to say).                         |
-|    Fine-Tuning = style, format, domain jargon, smaller-model distillation (how to say it).              |
-+---------------------------------------------------------------------------------------------------------+
-| 2. TWO PLANES: Offline Ingestion (parse -> chunk -> embed -> upsert/delete by doc_id)                   |
-|    Online Serving (query rewrite -> ACL pre-filter -> Hybrid Search -> Cross-Encoder Rerank -> LLM).    |
-+---------------------------------------------------------------------------------------------------------+
-| 3. HYBRID + RRF: RRF(d) = 1/(k + r_vec) + 1/(k + r_bm25). Captures semantics AND exact IDs/SKUs.        |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SECURITY: ALWAYS pre-filter tenant_id & ACLs inside the index query; never post-filter.              |
-+---------------------------------------------------------------------------------------------------------+
-| 5. RAG TRIAD: Measure Retrieval (Recall@K, Context Precision) separately from Generation (Faithfulness).|
-+---------------------------------------------------------------------------------------------------------+
-| 6. ABSTENTION: Calibrate reranker threshold + require inline [chunk_id] citations to stop hallucinations.|
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] RAG Architecture Explained — Master Cheat Sheet
+> ### 1. RAG vs. Fine-Tuning
+> - **RAG (Knowledge):** External, fresh, citable, ACL-scoped facts injected at query time.
+> - **Fine-Tuning (Behavior):** Tone, domain jargon, output format, or distilling a frontier prompt into a smaller model.
+>
+> ### 2. Two-Plane Architecture
+> - **Offline Ingestion:** Parse $\to$ Chunk $\to$ Embed $\to$ Upsert/Delete by `doc_id` with ACL metadata.
+> - **Online Serving:** Query rewrite $\to$ ACL pre-filter $\to$ Hybrid Search (Dense + BM25 via RRF) $\to$ Cross-Encoder Rerank $\to$ Grounded LLM.
+>
+> ### 3. Key Formulas & Evaluation
+> - **RRF:** $\text{RRF}(d) = \frac{1}{k + r_{\text{vec}}} + \frac{1}{k + r_{\text{bm25}}}$ (captures both semantics and exact IDs/SKUs).
+> - **RAG Triad:** Separate Retrieval metrics (Recall@K, Context Precision) from Generation metrics (Faithfulness, Relevance).
+>
+> ### 4. Production RAG Checklist
+> - [ ] Pre-filter `tenant_id` and user ACLs inside the index query—never post-filter
+> - [ ] Preserve complex tables with layout-aware parsing and parent-document retrieval
+> - [ ] Set a minimum reranker abstention threshold + require inline `[chunk_id]` citations
+> - [ ] Use tiered tenant isolation (shared pre-filtered for SMB, dedicated shards for whales)
 
 ---
 
@@ -576,7 +655,7 @@ Use a **tiered isolation strategy**: shared HNSW/BM25 collections partitioned by
 
 ## Free PDF Notes
 
-[SD-S-005.pdf](https://backendroadmap.com/notes/system-design/SD-S-005.pdf)
+[SD-S-005.pdf](/notes/system-design/SD-S-005.pdf)
 
 ---
 

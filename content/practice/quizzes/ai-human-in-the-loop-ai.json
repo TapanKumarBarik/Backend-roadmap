@@ -1,0 +1,213 @@
+{
+  "title": "Human-in-the-Loop AI: Approvals, Confidence Thresholds & Review Queues",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/32-human-in-the-loop-ai/README.md",
+  "description": "Blast-radius policy gates, calibrated confidence thresholds, Little's Law reviewer staffing, durable async checkpoints, and preventing rubber-stamping.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In what order should HITL gates evaluate a proposed AI action?",
+      "options": [
+        { "id": "a", "text": "Deterministic Policy Gate (blast radius: irreversibility and dollar/data cap) first, then Calibrated Confidence Gate" },
+        { "id": "b", "text": "Ask the LLM 'rate your confidence 1-10' and skip policy rules if it says 10" },
+        { "id": "c", "text": "Execute the action first, then ask a human if it was okay" },
+        { "id": "d", "text": "Route 100% of read-only queries to humans" }
+      ],
+      "answer": ["a"],
+      "explanation": "High-impact or irreversible actions (Tier 3) must always require HITL regardless of model confidence."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "Asking an LLM 'How confident are you from 0 to 100%?' produces well-calibrated probabilities suitable for financial auto-approval.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "LLMs are notoriously overconfident on hallucinations; confidence scores must be calibrated on a held-out validation set (temperature scaling / isotonic regression)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How should an API handle a Tier 3 action requiring human approval that may take 30 minutes?",
+      "options": [
+        { "id": "a", "text": "Persist a durable checkpoint, return 202 Accepted, enqueue a review item, and resume asynchronously on decision" },
+        { "id": "b", "text": "Hold the HTTP connection open for 30 minutes with a synchronous sleep" },
+        { "id": "c", "text": "Keep all state in local Python RAM without persisting" },
+        { "id": "d", "text": "Auto-approve after 5 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Blocking worker threads exhausts connections and loses state on deploys; durable checkpointing enables safe async resume."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the target reviewer utilization (rho = lambda / (c * mu)) to keep a human review queue stable?",
+      "options": [
+        { "id": "a", "text": "0.70-0.85 (always < 0.85)" },
+        { "id": "b", "text": "0.99-1.05" },
+        { "id": "c", "text": "1.50" },
+        { "id": "d", "text": "0.05" }
+      ],
+      "answer": ["a"],
+      "explanation": "Leaving 15-30% headroom prevents queue blowups when escalation rates spike or reviewers take breaks."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "An invoice system processes 2,000 tasks/hr with a 22% escalation rate (440 reviews/hr). Each reviewer handles 30/hr. Minimum reviewers c for rho <= 0.85?",
+      "options": [
+        { "id": "a", "text": "18 reviewers" },
+        { "id": "b", "text": "10 reviewers" },
+        { "id": "c", "text": "5 reviewers" },
+        { "id": "d", "text": "50 reviewers" }
+      ],
+      "answer": ["a"],
+      "explanation": "c >= 440 / (0.85 * 30) = 17.25 -> 18 reviewers."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the expected cost formula, what happens as you raise the confidence threshold tau?",
+      "options": [
+        { "id": "a", "text": "Auto-execution errors drop, while human review volume and review cost increase" },
+        { "id": "b", "text": "Both auto-errors and review volume drop to zero" },
+        { "id": "c", "text": "Auto-execution errors increase" },
+        { "id": "d", "text": "Human review cost drops to zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "The optimal tau* balances marginal mistake cost against marginal human review cost."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which metric pattern strongly indicates reviewer 'rubber-stamping' (alert fatigue)?",
+      "options": [
+        { "id": "a", "text": "Human override rate < 2% and review time < 2 seconds per item" },
+        { "id": "b", "text": "Human override rate between 10% and 20%" },
+        { "id": "c", "text": "Review time of 20 seconds per item" },
+        { "id": "d", "text": "ECE < 0.02" }
+      ],
+      "answer": ["a"],
+      "explanation": "When reviewers approve >98% of items in under 2 seconds, they are blindly clicking without inspecting evidence."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How can you reduce reviewer fatigue and improve accuracy in the review UI?",
+      "options": [
+        { "id": "a", "text": "Display a concise structured diff, proposed tool call, and highlighted evidence (15-30 s/item) instead of raw 5,000-token logs" },
+        { "id": "b", "text": "Show raw JSONL traces and 5,000-token system prompts" },
+        { "id": "c", "text": "Hide the Reject button" },
+        { "id": "d", "text": "Batch 500 items into a single Approve All button" }
+      ],
+      "answer": ["a"],
+      "explanation": "High-signal structured diffs let reviewers spot errors quickly without cognitive overload."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A human approves a paused refund 4 hours later, but another agent already refunded the order manually. What prevents a double refund?",
+      "options": [
+        { "id": "a", "text": "Checking current state_hash via atomic CAS and passing a deterministic idempotency_key (wf_id + step_id)" },
+        { "id": "b", "text": "Disabling database transactions" },
+        { "id": "c", "text": "Setting confidence threshold tau = 0.50" },
+        { "id": "d", "text": "Running the workflow synchronously" }
+      ],
+      "answer": ["a"],
+      "explanation": "State-hash verification + atomic CAS + idempotency keys protect against stale state and duplicate execution."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "If a paused HITL approval expires after its 24-72 hour TTL, the system should automatically approve and execute the action.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Expired HITL checkpoints must fail closed (EXPIRED/CANCELLED) and notify the user—never auto-approve."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does an Expected Calibration Error (ECE) > 0.05 after a model swap indicate?",
+      "options": [
+        { "id": "a", "text": "Model confidence scores have drifted from true accuracy and tau must be recalibrated" },
+        { "id": "b", "text": "The review queue has zero backlog" },
+        { "id": "c", "text": "All reviewers are offline" },
+        { "id": "d", "text": "Latency has improved" }
+      ],
+      "answer": ["a"],
+      "explanation": "Model or prompt updates shift logprob distributions, requiring weekly/per-deploy recalibration of tau."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why should a minor prompt change that increases escalation rate from 5% to 10% trigger an alert?",
+      "options": [
+        { "id": "a", "text": "With fixed reviewer count c, doubling lambda can push rho from 0.45 to 0.90 and spike p95 queue wait 10x" },
+        { "id": "b", "text": "It reduces LLM token usage" },
+        { "id": "c", "text": "It eliminates the need for checkpoints" },
+        { "id": "d", "text": "It guarantees zero false-auto errors" }
+      ],
+      "answer": ["a"],
+      "explanation": "Queue wait time grows nonlinearly as utilization rho approaches 1.0."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the secondary high-value benefit of logging every human Reject and Edit decision?",
+      "options": [
+        { "id": "a", "text": "They form a high-signal golden dataset for regression evals and DPO/SFT fine-tuning" },
+        { "id": "b", "text": "They can be deleted immediately to save S3 costs" },
+        { "id": "c", "text": "They replace unit tests for APIs" },
+        { "id": "d", "text": "They eliminate the need for policy gates" }
+      ],
+      "answer": ["a"],
+      "explanation": "Human corrections directly pinpoint edge cases where the model failed, improving future automation rates."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which action belongs in Tier 3 (Always HITL, 0% auto-approval)?",
+      "options": [
+        { "id": "a", "text": "Wire transfer, deleting a user account, or refunding > $250" },
+        { "id": "b", "text": "Fetching a read-only FAQ article" },
+        { "id": "c", "text": "Tagging a support ticket as 'billing'" },
+        { "id": "d", "text": "Formatting a markdown table" }
+      ],
+      "answer": ["a"],
+      "explanation": "Irreversible or high-dollar mutations belong in Tier 3 with mandatory human sign-off."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If human override rate climbs above 40%, what does that usually signal?",
+      "options": [
+        { "id": "a", "text": "Model drift or a miscalibrated threshold sending poor AI proposals to reviewers" },
+        { "id": "b", "text": "Rubber-stamping" },
+        { "id": "c", "text": "Perfect model accuracy" },
+        { "id": "d", "text": "Zero queue wait time" }
+      ],
+      "answer": ["a"],
+      "explanation": "Healthy override rates sit around 5-25%; >40% means the AI is frequently wrong on escalated items."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the healthy target range for human override rate in an HITL queue?",
+      "options": [
+        { "id": "a", "text": "5%-25%" },
+        { "id": "b", "text": "0%-0.5%" },
+        { "id": "c", "text": "80%-100%" },
+        { "id": "d", "text": "Exactly 50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "5-25% indicates reviewers are genuinely catching real edge-case errors without being overwhelmed by bad proposals."
+    }
+  ]
+}

@@ -1,15 +1,37 @@
 # GitOps: Pull-Based Deploys with Argo CD and Flux
 
-> **Prerequisites:** [Lesson 11: Infrastructure as Code](../11-infrastructure-as-code/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and platform engineers designing secure, auditable Kubernetes delivery pipelines, and candidates asked "why pull-based GitOps instead of `kubectl apply` from CI?"  
-> **Free PDF Notes:** [Download SD-V-012.pdf](https://backendroadmap.com/notes/system-design/SD-V-012.pdf)
+<!-- hero: hld -->
+**Track 19: Cloud & Platform · Lesson 12 of 23** · Prerequisites: [Lesson 11: Infrastructure as Code](../11-infrastructure-as-code/README.md)
 
-> [!NOTE]
-> **In one line:** **GitOps** treats a **Git repository as the single source of truth** for declarative cluster state: an **in-cluster agent** (Argo CD or Flux) continuously **pulls** manifests from Git, compares them against live Kubernetes state, and **reconciles** any drift—eliminating cluster-admin credentials from CI runners.
+> [!sixty]
+> 1. **GitOps obeys four OpenGitOps principles:** declarative state, versioned & immutable Git history, automatic pull by an in-cluster agent, and continuous 24/7 reconciliation.
+> 2. **Pull beats Push on security and drift.** In-cluster Argo CD / Flux agents pull from Git read-only—eliminating `cluster-admin` kubeconfigs from external CI runners and private VPC API exposure.
+> 3. **Separate your App Repo from your Config Repo.** CI builds/tests code, pushes an immutable SHA-tagged image, and updates the Config Repo (Helm/Kustomize overlays per environment).
+> 4. **Never deploy `:latest` or fight HPA in Git.** Use immutable SHA/digest tags so `git revert` rolls back reliably, omit `replicas` from Git when HPA manages scaling, and disable `prune` on PVCs/Namespaces.
+> 5. **Never commit plaintext secrets to Git.** Use **External Secrets Operator (ESO)** referencing Vault/Secrets Manager, or encrypt in Git with **SOPS** / **SealedSecrets**.
 
 > [!TIP]
-> **The Golden Rule:** Separate your **App repo** (source code + CI image build) from your **Config/Manifest repo** (Helm/Kustomize per environment), and let **Argo CD / Flux pull** from Git inside the cluster rather than pushing `kubectl apply` from external CI.
+> **Free PDF Notes:** [Download SD-V-012.pdf](/notes/system-design/SD-V-012.pdf)
+
+## Roadmap
+
+Moving from push-based `kubectl apply` scripts in CI to pull-based GitOps gives Kubernetes clusters continuous drift self-healing, tighter credential boundaries, and instant `git revert` rollbacks.
+
+After this lecture you will be able to:
+- Contrast Push-based CI (`kubectl apply` from CI) against Pull-based GitOps (Argo CD / Flux).
+- Structure separate App and Config repositories with environment overlays and immutable image tags.
+- Configure `selfHeal`, `prune` protections, Sync Waves (`PreSync` schema migrations), and `ApplicationSet`s safely.
+- Manage Kubernetes secrets in GitOps without committing plaintext credentials (ESO, SOPS, SealedSecrets).
+- Divide platform responsibilities cleanly between Terraform (cloud infra) and GitOps (K8s workloads).
+
+> [!key]
+> **GitOps** uses **Git as the single source of truth** for declarative cluster state: an in-cluster controller (Argo CD or Flux) continuously **pulls** manifests from Git and **reconciles** live cluster drift without exposing `cluster-admin` credentials to CI runners.
+
+> [!model]
+> Think of **Push CI** as a delivery driver holding master keys to your house, whereas **Pull GitOps** is an internal butler (Argo CD/Flux) who periodically checks a locked bulletin board (Git) and rearranges the house to match it—no external driver ever gets house keys.
+
+> [!pitfall]
+> **Hardcoding `replicas: 5` in Git while HPA is enabled, or enabling `prune: true` on stateful PVCs.** Hardcoded `replicas` causes Argo CD `selfHeal` to fight HPA scaling, while `prune: true` on a deleted manifest can wipe PersistentVolumeClaims unless `Prune=false` sync options are set.
 
 ---
 
@@ -454,25 +476,82 @@ App-of-Apps uses a parent `Application` pointing to a directory of child `Applic
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is pull-based GitOps (Argo CD / Flux) safer and more reliable than running `kubectl apply` from GitHub Actions?**  
+> With Push CI, external CI runners hold long-lived `cluster-admin` tokens and need inbound access to the private K8s API, and drift between deploys goes undetected. With Pull GitOps, cluster credentials never leave the VPC, CI only has Git write access to bump an image tag, and the in-cluster agent reconciles drift 24/7.
+
+> [!interview]
+> **Why is using `:latest` or mutable `:prod` image tags an anti-pattern in GitOps?**  
+> GitOps agents diff **Git commits and manifest text**. If the manifest stays `image: api:prod`, Git sees zero diff so Argo CD/Flux won't trigger a deploy, and `git revert` cannot roll back to the previous image digest. Always pin immutable SHA tags (`sha-9a3f1`) or `@sha256:...` digests.
+
+> [!interview]
+> **How do Terraform (Lesson 11) and GitOps (Lesson 12) divide responsibilities in a production platform?**  
+> **Terraform/OpenTofu** provisions the underlying cloud infrastructure (VPC, IAM, RDS, EKS cluster, and bootstraps Argo CD/Flux). Once the cluster exists, **Argo CD / Flux** owns all in-cluster Kubernetes workloads, Helm charts, Ingress routes, and application releases.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question GitOps Quiz](/practice/quizzes/cloud-gitops/).
+
+<details>
+<summary><strong>1. What are the four OpenGitOps principles?</strong></summary>
+
+1. **Declarative** system description, 2. **Versioned and immutable** in Git, 3. **Pulled automatically** by software agents, and 4. **Continuously reconciled** against live state.
+</details>
+
+<details>
+<summary><strong>2. Why should you separate your App Repo from your Config/Manifest Repo?</strong></summary>
+
+It avoids infinite CI loops (manifest commits re-triggering app builds), isolates production deploy approvals from code commits, and keeps clean per-environment audit trails.
+</details>
+
+<details>
+<summary><strong>3. How should you manage database passwords and API keys in a GitOps repository?</strong></summary>
+
+Never commit plaintext secrets. Commit an `ExternalSecret` CR referencing Vault/AWS Secrets Manager via **External Secrets Operator (ESO)**, or encrypt in Git with **SOPS** / **SealedSecrets**.
+</details>
+
+<details>
+<summary><strong>4. How do you run backward-compatible database migrations before an app rollout in Argo CD?</strong></summary>
+
+Use **Sync Waves / Resource Hooks** (`PreSync` hook or `sync-wave: "-1"` on a Kubernetes `Job`) so migrations complete before the Deployment (`sync-wave: "0"`) rolls out.
+</details>
+
+<details>
+<summary><strong>5. During a SEV-1 incident, `selfHeal: true` keeps reverting an engineer's emergency `kubectl scale`. What is the right fix?</strong></summary>
+
+Push a fast-track Git PR (~15 s with webhooks), or temporarily pause auto-sync (`argocd app set --sync-policy none`) and backport the change to Git immediately after.
+</details>
+
+<details>
+<summary><strong>6. What happens if you hardcode `replicas: 3` in Git for a Deployment managed by HPA?</strong></summary>
+
+Argo CD sees HPA's scaled replica count (e.g., `12`) as `OutOfSync` and `selfHeal` reverts it back to `3`. Omit `spec.replicas` from Git manifests (or ignore `/spec/replicas` in `ignoreDifferences`).
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  GITOPS (ARGO CD & FLUX) — MASTER CHEAT SHEET                                           |
-+---------------------------------------------------------------------------------------------------------+
-| 1. 4 PRINCIPLES: Declarative · Versioned/Immutable (Git) · Pulled automatically · Continuously reconciled|
-+---------------------------------------------------------------------------------------------------------+
-| 2. PULL > PUSH: Cluster creds stay inside VPC; CI only pushes image + updates Config Git repo.          |
-+---------------------------------------------------------------------------------------------------------+
-| 3. REPO SPLIT: App Repo (code + CI build) != Config Repo (Helm/Kustomize overlays per env).             |
-+---------------------------------------------------------------------------------------------------------+
-| 4. GUARDRAILS: Immutable SHA tags · Omit replicas when using HPA · Prune=false on PVCs/Namespaces.      |
-+---------------------------------------------------------------------------------------------------------+
-| 5. SECRETS: Zero plaintext secrets in Git -> use External Secrets Operator (ESO), SOPS, or SealedSecrets|
-+---------------------------------------------------------------------------------------------------------+
-| 6. DIVISION OF LABOR: Terraform owns Cloud Infra (VPC, RDS, EKS); GitOps owns K8s Apps & Add-ons.       |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] GitOps (Argo CD & Flux) — Master Cheat Sheet
+> ### 1. Core Principles & Architecture
+> - **4 OpenGitOps Principles:** Declarative · Versioned/Immutable (Git) · Pulled automatically · Continuously reconciled.
+> - **Pull > Push:** `cluster-admin` creds stay inside the VPC; CI only pushes images + updates Config Repo.
+> - **Repo Split:** App Repo (code + CI build) $\ne$ Config Repo (Helm/Kustomize overlays per env).
+>
+> ### 2. Operational Patterns
+> - **Immutable Tags:** Pin SHA tags or `@sha256:` digests so `git revert` always works.
+> - **Migrations:** Use `PreSync` / `sync-wave: "-1"` Jobs before Deployment rollout.
+> - **Secrets:** Zero plaintext in Git $\rightarrow$ External Secrets Operator (ESO), SOPS, or SealedSecrets.
+>
+> ### 3. Production Guardrails Checklist
+> - [ ] Omit `replicas` from Git manifests when HPA is active
+> - [ ] Set `Prune=false` sync option on PVCs and critical Namespaces
+> - [ ] Use `ApplicationSet` (with `preserveResourcesOnDeletion: true`) for multi-cluster fleets
+> - [ ] Keep Terraform for cloud infra (VPC, RDS, EKS) and GitOps for K8s workloads
 
 ---
 
@@ -487,7 +566,7 @@ App-of-Apps uses a parent `Application` pointing to a directory of child `Applic
 
 ## Free PDF Notes
 
-[SD-V-012.pdf](https://backendroadmap.com/notes/system-design/SD-V-012.pdf)
+[SD-V-012.pdf](/notes/system-design/SD-V-012.pdf)
 
 ---
 

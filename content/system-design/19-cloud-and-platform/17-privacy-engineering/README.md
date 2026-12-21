@@ -1,12 +1,28 @@
 # Privacy Engineering: PII Classification, Masking, Minimisation & Consent
 
-> **Prerequisites:** [Lesson 16: Data Consistency Across Systems](../16-data-consistency-across-systems/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend, platform, and data engineers building GDPR/CCPA-compliant systems, and candidates asked "how do you design PII handling, log redaction, and Right-to-be-Forgotten across microservices and backups?"  
-> **Free PDF Notes:** [Download SD-V-017.pdf](https://backendroadmap.com/notes/system-design/SD-V-017.pdf)
+<!-- hero: hld -->
+**Track 19: Cloud & Platform · Lesson 17 of 23** · Prerequisites: [Lesson 16: Data Consistency Across Systems](../16-data-consistency-across-systems/README.md)
 
-> [!NOTE]
-> **In one line:** **Privacy engineering** embeds data protection directly into system architecture—**classifying PII** at schema/ingest time, **minimising** what is collected and retained, **masking/tokenizing** sensitive fields before they hit logs or analytics, and enforcing **verifiable consent and deletion** across every downstream store.
+> [!sixty]
+> 1. **Isolate raw PII in a single encrypted PII Vault.** Downstream microservices, Kafka streams, logs, and data warehouses should only carry opaque `user_id` or `tok_...` tokens—detokenizing just-in-time only when dispatching an email or shipment.
+> 2. **Unsalted SHA-256 is NOT anonymization.** There are only ~$10^{10}$ 10-digit phone numbers; an attacker can rainbow-table all of them on one GPU in minutes. Always use **HMAC-SHA256 with a KMS-rotated pepper** or vault-backed random tokens.
+> 3. **Solve GDPR erasure on immutable backups with crypto-shredding.** Encrypt each user's PII with a per-user Data Encryption Key (DEK); deleting that 32-byte key row renders terabytes of immutable snapshots and Parquet files unreadable in < 5 ms.
+> 4. **Quasi-identifiers re-identify "anonymized" data.** 87% of the US population is uniquely identified by just `(5-digit ZIP, gender, full DOB)`—generalize attributes to enforce $k$-anonymity ($k \ge 5$ to $10$).
+> 5. **Enforce consent just-in-time and scrub logs at the SDK middleware.** Never put PII in `GET` query strings or Kafka partition keys, and check `consent_flags` right before dispatch rather than relying on stale 24-hour caches.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-V-017.pdf](/notes/system-design/SD-V-017.pdf)
+
+## Roadmap
+
+After this lecture you will be able to:
+- Classify direct and indirect PII at schema/ingest time and apply data minimisation and bounded TTLs.
+- Design a centralized PII Vault with envelope encryption and crypto-shredding to satisfy GDPR's 30-day Right-to-be-Forgotten across immutable backups.
+- Distinguish safe pseudonymization (HMAC-SHA256 with KMS pepper) from broken unsalted hashing and mitigate $k$-anonymity linkage attacks.
+- Build automatic log/URL redaction middleware and just-in-time consent enforcement pipelines.
+
+> [!key]
+> **Privacy engineering** embeds data protection directly into system architecture—**classifying PII** at schema/ingest time, **minimising** what is collected and retained, **masking/tokenizing** sensitive fields before they hit logs or analytics, and enforcing **verifiable consent and deletion** across every downstream store.
 
 > [!TIP]
 > **The Golden Rule:** **The safest PII is PII you never collected, never logged, and never copied.** Keep raw PII isolated in a single encrypted **PII Vault** referenced by an opaque `user_id` or token, so deletion (Crypto-Shredding) and consent enforcement happen in one place.
@@ -97,6 +113,9 @@ $$\text{Key Table Size} = 50{,}000{,}000 \times (16\text{ B UUID} + 32\text{ B w
 - Without crypto-shredding: $T_{\text{backup}} > T_{\text{SLA}}$ (violation unless you rewrite 35 days of immutable snapshots).
 - With crypto-shredding: Key deletion takes $< 1\text{ s}$ + cache invalidation $< 60\text{ s}$, satisfying the 30-day SLA even with 90-day immutable backups.
 
+> [!model]
+> **Vault + Crypto-Shredding:** Store raw PII in one encrypted vault keyed by `user_id`, wrapped with a per-user DEK. Every downstream log, Kafka topic, and Parquet table holds only opaque tokens—so a single 32-byte key deletion erases the user everywhere, including backups.
+
 ---
 
 ## 4. Metrics & Percentiles
@@ -126,6 +145,9 @@ A notification pipeline processes 5,000 events/s. Every event carries `user_id` 
 | **Over-broad analytics access** | Dumping `SELECT *` from OLTP Postgres into Snowflake for BI | 200+ employees & BI dashboards gain access to raw PII |
 | **Stale consent cache** | User opts out of marketing, but 24-hr cached user profile keeps emailing | Regulatory violation + spam complaints |
 | **Linkage / re-identification** | Publishing "anonymized" trip logs with exact timestamps + GPS | Cross-referencing with public social posts re-identifies individuals |
+
+> [!pitfall]
+> **Backup Resurrection ("Zombie PII"):** Deleting a user from PostgreSQL does not erase them from 30-day point-in-time snapshots or S3 Parquet archives. If you ever restore a backup after an incident without crypto-shredding or a post-restore deletion ledger, deleted users' PII silently returns to production.
 
 ---
 
@@ -553,26 +575,84 @@ Through **memorization and membership inference attacks**—especially on rare o
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you implement GDPR's Right to be Forgotten across immutable Kafka topics, S3 Parquet lakes, and 35-day database backups?**  
+> Isolate raw PII inside an encrypted **PII Vault** and pass only opaque `user_id`/tokens to Kafka and S3. Encrypt each user's vault record with a unique per-user Data Encryption Key (DEK) wrapped by a KMS key. On an erasure request, delete the user's DEK row (**crypto-shredding**)—rendering all historical snapshots and archives cryptographically unreadable in milliseconds without rewriting immutable files.
+
+> [!interview]
+> **Why is hashing user emails or phone numbers with `SHA-256(email)` unsafe for analytics anonymization?**  
+> Phone numbers (~$10^{10}$ combinations) and common email patterns have low entropy and are trivially reversed via GPU rainbow tables in minutes. Use **HMAC-SHA256 with a KMS-managed secret pepper** (for deterministic joins) or random vault tokens, and generalize quasi-identifiers (ZIP, DOB) to enforce $k$-anonymity.
+
+> [!interview]
+> **A user's email leaked into Datadog because a checkout handler crashed and logged the full HTTP request body. How do you prevent this structurally?**  
+> (1) Never accept or pass PII in `GET` URLs or Kafka keys; (2) enforce centralized **log redaction middleware** in the shared service SDK that strips/masks `@pii`-tagged fields before stdout; and (3) run automated DLP/regex scanners in staging and prod log pipelines that page on any PII detection.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Privacy Engineering Quiz](/practice/quizzes/cloud-privacy-engineering/).
+
+<details>
+<summary><strong>1. Why is a centralized PII Vault preferred over storing raw emails across 20 microservices?</strong></summary>
+
+Isolating raw PII in one audited store lets downstream services, Kafka, and data warehouses operate on opaque tokens—simplifying access control, preventing log leaks, and making deletion a single-place operation.
+</details>
+
+<details>
+<summary><strong>2. What makes crypto-shredding effective for 90-day immutable backups?</strong></summary>
+
+Deleting a user's 32-byte per-user DEK from the key table renders every encrypted copy of their PII across immutable snapshots and Parquet files permanently unreadable without modifying those files.
+</details>
+
+<details>
+<summary><strong>3. What percentage of the US population can be uniquely identified using only 5-digit ZIP, gender, and full date of birth?</strong></summary>
+
+**87%** (Latanya Sweeney's $k$-anonymity result). Generalize DOB to birth decade and 5-digit ZIP to 3-digit ZIP to raise equivalence class size $k \ge 5\text{–}10$.
+</details>
+
+<details>
+<summary><strong>4. Why must you use HMAC-SHA256 with a KMS pepper instead of plain SHA-256 for pseudonymizing phone numbers?</strong></summary>
+
+Plain SHA-256 is deterministic without a secret, so an attacker can precompute hashes for all $10^{10}$ 10-digit phone numbers on a single GPU.
+</details>
+
+<details>
+<summary><strong>5. How do you balance GDPR erasure against tax/AML legal-hold requirements for invoices?</strong></summary>
+
+Separate erasable profile/marketing PII from legally mandated financial records (legal hold), or tokenize user identity while retaining only the minimum statutory transaction metadata.
+</details>
+
+<details>
+<summary><strong>6. Why should `GET` query strings never contain PII like `?email=alice@acme.com`?</strong></summary>
+
+Query parameters are automatically recorded in plaintext across browser history, CDN access logs, load balancer logs, and APM traces.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    PRIVACY ENGINEERING — MASTER CHEAT SHEET                                             |
-+---------------------------------------------------------------------------------------------------------+
-| 1. GOLDEN RULE: Isolate raw PII in a single PII Vault. Downstream services/analytics use opaque tokens. |
-+---------------------------------------------------------------------------------------------------------+
-| 2. CLASSIFICATION & MINIMISATION: Tag every schema field (@pii). Collect minimum data + set TTLs.       |
-+---------------------------------------------------------------------------------------------------------+
-| 3. LOGGING & TRANSPORT: Zero PII in GET URLs or Kafka keys. Auto-redact logs in shared SDK middleware.  |
-+---------------------------------------------------------------------------------------------------------+
-| 4. PSEUDONYMIZATION: Never use plain SHA-256 (rainbow-table trivial). Use HMAC-SHA256 with KMS pepper.  |
-+---------------------------------------------------------------------------------------------------------+
-| 5. CRYPTO-SHREDDING: Encrypt PII with per-user DEK (wrapped by 1 KMS KEK). Delete DEK -> backups/lakes  |
-|    become unreadable in < 5 ms without rewriting immutable Parquet/snapshots.                           |
-+---------------------------------------------------------------------------------------------------------+
-| 6. CONSENT & LEGAL HOLD: Check consent just-in-time before dispatch. Separate erasable PII from tax/AML.|
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Privacy Engineering — Master Cheat Sheet
+> ### 1. Core Architecture
+> Isolate raw PII in **1 encrypted PII Vault**. Downstream microservices, Kafka, logs, and analytics carry only opaque tokens (`user_id` / `tok_...`).
+>
+> ### 2. Crypto-Shredding & Erasure Math
+> - **Key table overhead:** ~64 B/user (`3.2 GB` for 50M users).
+> - **Deletion SLA:** Deleting 1 DEK row shreds TBs of immutable backups/Parquet in `< 5 ms`, easily meeting GDPR's 30-day SLA.
+>
+> ### 3. Anonymization & Redaction Rules
+> - **Pseudonymization:** Never plain SHA-256; use **HMAC-SHA256 + KMS pepper**.
+> - **Quasi-identifiers:** 87% unique on `(ZIP5, DOB, sex)` $\implies$ generalize to enforce **$k$-anonymity ($k \ge 5\text{–}10$)**.
+> - **Transport/Logs:** Zero PII in `GET` URLs or Kafka keys; auto-redact in shared SDK middleware.
+>
+> ### 4. Privacy Readiness Checklist
+> - [ ] Annotate all schema fields with sensitivity tiers (`PUBLIC`, `CONFIDENTIAL`, `RESTRICTED_PII`)
+> - [ ] Enforce bounded TTLs and data minimisation (e.g., `birth_year` instead of full DOB)
+> - [ ] Check `consent_flags` just-in-time before marketing/analytics dispatch (lag < 5 min)
+> - [ ] Separate erasable PII from statutory tax/AML legal-hold records
 
 ---
 
@@ -587,7 +667,7 @@ Through **memorization and membership inference attacks**—especially on rare o
 
 ## Free PDF Notes
 
-[SD-V-017.pdf](https://backendroadmap.com/notes/system-design/SD-V-017.pdf)
+[SD-V-017.pdf](/notes/system-design/SD-V-017.pdf)
 
 ---
 

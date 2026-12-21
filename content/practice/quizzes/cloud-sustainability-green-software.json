@@ -1,0 +1,213 @@
+{
+  "title": "Sustainability & Green Software: Carbon-Aware Computing",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/19-cloud-and-platform/23-sustainability-green-software/README.md",
+  "description": "Software Carbon Intensity (SCI), PUE, embodied carbon, idle server power floors, temporal and spatial carbon shifting, demand shaping, and SLA fallbacks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the ISO/IEC 21031 Software Carbon Intensity formula SCI = ((E * I) + M) / R, what does `I` represent?",
+      "options": [
+        { "id": "a", "text": "Location-based marginal grid carbon intensity in gCO2eq/kWh" },
+        { "id": "b", "text": "Total server idle power draw in Watts" },
+        { "id": "c", "text": "Embodied carbon from server manufacturing" },
+        { "id": "d", "text": "Data center Power Usage Effectiveness (PUE)" }
+      ],
+      "answer": ["a"],
+      "explanation": "I is the marginal grid carbon intensity (gCO2eq/kWh), which varies by region and time of day."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Roughly how much of its peak TDP power does a typical server still draw when sitting nearly idle at 10% CPU utilization?",
+      "options": [
+        { "id": "a", "text": "30%–50% of peak power" },
+        { "id": "b", "text": "1%–2% of peak power" },
+        { "id": "c", "text": "0% of peak power" },
+        { "id": "d", "text": "100% of peak power" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because servers are not fully energy-proportional, consolidating 10%-utilized VMs cuts both operational energy and embodied carbon."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the typical Power Usage Effectiveness (PUE) of a modern hyperscaler cloud data center vs a legacy on-prem facility?",
+      "options": [
+        { "id": "a", "text": "1.10–1.20 for hyperscalers vs ~1.60–2.00 for legacy on-prem" },
+        { "id": "b", "text": "0.50 for hyperscalers vs 1.00 for on-prem" },
+        { "id": "c", "text": "5.00 for hyperscalers vs 1.10 for on-prem" },
+        { "id": "d", "text": "1.00 for all data centers worldwide" }
+      ],
+      "answer": ["a"],
+      "explanation": "PUE = Total Facility Power / IT Power; 1.10–1.20 means minimal cooling/power-distribution overhead."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is 'temporal carbon shifting'?",
+      "options": [
+        { "id": "a", "text": "Delaying flexible batch/CI/ML jobs within an SLA window to run during cleaner grid hours (e.g., solar noon)" },
+        { "id": "b", "text": "Buying unverified carbon offsets at the end of the fiscal year" },
+        { "id": "c", "text": "Moving 50 TB of data across oceans every hour" },
+        { "id": "d", "text": "Upgrading all servers every 12 months" }
+      ],
+      "answer": ["a"],
+      "explanation": "Temporal shifting aligns delay-tolerant compute with low-carbon grid windows without moving data across regions."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the lesson's worked ML batch example, shifting a job from a 520 g/kWh evening peak to a 140 g/kWh solar window reduces SCI from 4.09 to 1.35 gCO2eq/batch. What is the percentage reduction?",
+      "options": [
+        { "id": "a", "text": "~67% reduction" },
+        { "id": "b", "text": "~10% reduction" },
+        { "id": "c", "text": "~95% reduction" },
+        { "id": "d", "text": "0% reduction" }
+      ],
+      "answer": ["a"],
+      "explanation": "(4.09 - 1.35) / 4.09 ≈ 67% lower carbon intensity per batch with zero model changes."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why can replacing servers every 18 months for a 5% CPU efficiency gain actually INCREASE total carbon emissions?",
+      "options": [
+        { "id": "a", "text": "Embodied carbon (M ≈ 1,000–1,500 kgCO2eq per server) from manufacturing dwarfs small operational savings" },
+        { "id": "b", "text": "Newer CPUs have higher PUE" },
+        { "id": "c", "text": "Shorter server lifespans reduce grid carbon intensity" },
+        { "id": "d", "text": "ARM processors cannot run Linux containers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Extending server/instance lifespan from 3 to 5 years cuts amortized embodied carbon M by 40%."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is 'egress-blind spatial shifting'?",
+      "options": [
+        { "id": "a", "text": "Moving a 10 TB ETL job across regions to save 2 kg CO2 while incurring network transit energy, $900 egress fees, and residency risk" },
+        { "id": "b", "text": "Running stateless CI runners in `eu-north-1` (Sweden)" },
+        { "id": "c", "text": "Consolidating 1,000 idle VMs onto 200 VMs" },
+        { "id": "d", "text": "Using ARM/Graviton processors" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always account for data gravity, network transfer emissions, egress cost, and GDPR residency before spatial shifting."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you prevent a 'carbon-window thundering herd' when many teams schedule batch jobs for the cleanest 15-minute solar slot?",
+      "options": [
+        { "id": "a", "text": "Add randomized jitter across the top-k cleanest windows and enforce a hard `sla_deadline` fallback" },
+        { "id": "b", "text": "Force all jobs globally to start at exactly 13:00:00 UTC" },
+        { "id": "c", "text": "Disable Spot instances and autoscaling" },
+        { "id": "d", "text": "Run all jobs in the highest-carbon coal region" }
+      ],
+      "answer": ["a"],
+      "explanation": "Jitter across top-k clean slots prevents synchronized Spot preemptions and autoscaling thrash."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is 'Demand Shaping' in Green Software Engineering?",
+      "options": [
+        { "id": "a", "text": "Temporarily deferring non-critical background work or reducing default preview quality during dirty-grid peaks" },
+        { "id": "b", "text": "Dropping 50% of customer checkout requests with HTTP 500" },
+        { "id": "c", "text": "Running 4K video transcoding only during coal-heavy evening peaks" },
+        { "id": "d", "text": "Disabling CDN caching" }
+      ],
+      "answer": ["a"],
+      "explanation": "Demand shaping adapts non-critical compute (e.g., 480p autoplay previews, deferred thumbnails) to grid carbon signals."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Roughly how much less energy per vCPU do ARM/Graviton processors consume compared to older x86 instances for stateless microservices?",
+      "options": [
+        { "id": "a", "text": "~30%–60% less energy per vCPU" },
+        { "id": "b", "text": "~1% less energy" },
+        { "id": "c", "text": "2x MORE energy" },
+        { "id": "d", "text": "0% difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "ARM/Graviton improves both operational carbon (SCI) and cloud cost simultaneously."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How much can grid carbon intensity (I) vary between a clean hydro/nuclear grid (`ca-central-1`, `eu-north-1`) and a coal-heavy grid?",
+      "options": [
+        { "id": "a", "text": "Up to ~30x (15–60 gCO2eq/kWh vs 500–850 gCO2eq/kWh)" },
+        { "id": "b", "text": "Less than 2% difference globally" },
+        { "id": "c", "text": "Exactly 2x everywhere" },
+        { "id": "d", "text": "Grid intensity is constant 24/7 in all regions" }
+      ],
+      "answer": ["a"],
+      "explanation": "The exact same CPU instruction can emit up to 30x more operational carbon depending on regional grid mix."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why should a carbon-aware scheduler ALWAYS attach a hard `sla_deadline` to deferrable jobs?",
+      "options": [
+        { "id": "a", "text": "So prolonged dirty-grid periods never starve jobs indefinitely; if `now + duration >= sla_deadline`, the job runs immediately" },
+        { "id": "b", "text": "To delete jobs that miss clean windows" },
+        { "id": "c", "text": "To bypass Kubernetes RBAC" },
+        { "id": "d", "text": "To double PUE" }
+      ],
+      "answer": ["a"],
+      "explanation": "SLA fallbacks guarantee business deadlines are always respected even during multi-day low-wind/cloudy periods."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which three levers make up the Green Software Foundation's approach to reducing SCI?",
+      "options": [
+        { "id": "a", "text": "Energy efficiency, Hardware efficiency, and Carbon awareness" },
+        { "id": "b", "text": "Carbon offsets, bigger VMs, and disabling autoscaling" },
+        { "id": "c", "text": "Verbose DEBUG logging, cross-AZ polling, and 10% CPU targets" },
+        { "id": "d", "text": "Ignoring embodied carbon and buying GPUs for static HTML" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use less energy per unit, run hardware at high utilization, and align compute with clean grid windows."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Purchasing unverified carbon offsets while running 10%-utilized 24/7 clusters counts as lowering your Software Carbon Intensity (SCI) score under ISO/IEC 21031.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "SCI specifically excludes offsets and measures real reductions in energy, hardware efficiency, and location/marginal grid emissions."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When is Spot capacity + carbon-aware shifting a tricky combination?",
+      "options": [
+        { "id": "a", "text": "When many schedulers crowd a clean-grid solar peak, increasing Spot preemption rates (handled by checkpointed idempotent jobs)" },
+        { "id": "b", "text": "Spot instances never run in clean-grid regions" },
+        { "id": "c", "text": "Carbon-aware jobs cannot run on Spot" },
+        { "id": "d", "text": "Spot instances double embodied carbon M" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checkpointing and idempotency let deferrable batch jobs capture both Spot discounts and clean-grid windows."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Deleting idle/zombie Kubernetes nodes (< 5% CPU for > 1 hr) and consolidating workloads reduces both cloud spend and SCI simultaneously.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "FinOps and GreenOps align directly on eliminating idle compute capacity."
+    }
+  ]
+}

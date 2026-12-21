@@ -1,0 +1,211 @@
+{
+  "title": "Cloud Networking: VNets, Subnets, Security Groups & Private Endpoints",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/19-cloud-and-platform/03-cloud-networking/README.md",
+  "description": "Public vs private subnets, stateful Security Groups vs stateless NACLs, CIDR sizing math, NAT Gateway cost traps, PrivateLink, and Transit Gateway.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In a standard 3-tier VPC topology, which components belong in public subnets?",
+      "options": [
+        { "id": "a", "text": "Only Load Balancers (ALBs/NLBs) and NAT Gateways" },
+        { "id": "b", "text": "Primary PostgreSQL databases and Redis caches" },
+        { "id": "c", "text": "Internal worker nodes and Kafka brokers" },
+        { "id": "d", "text": "Every microservice container" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only internet-facing ingress (LBs) and outbound NAT Gateways need a direct route to the Internet Gateway; apps and DBs belong in private subnets."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do Security Groups (SGs) differ from Network ACLs (NACLs)?",
+      "options": [
+        { "id": "a", "text": "SGs are stateful, instance/ENI-level, allow-only, and can reference other SG IDs; NACLs are stateless, subnet-level, and support allow/deny" },
+        { "id": "b", "text": "SGs are stateless and operate at the subnet boundary; NACLs are stateful" },
+        { "id": "c", "text": "NACLs can reference Security Group IDs" },
+        { "id": "d", "text": "SGs support explicit Deny rules for IP blocklists" }
+      ],
+      "answer": ["a"],
+      "explanation": "Security Groups track connection state automatically and reference SG IDs; NACLs are stateless subnet filters with numbered allow/deny rules."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How many usable IPv4 addresses are in an AWS /24 subnet (given 5 reserved IPs per subnet)?",
+      "options": [
+        { "id": "a", "text": "251" },
+        { "id": "b", "text": "256" },
+        { "id": "c", "text": "254" },
+        { "id": "d", "text": "59" }
+      ],
+      "answer": ["a"],
+      "explanation": "2^(32-24) - 5 = 256 - 5 = 251 usable IPv4 addresses."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why do outbound HTTPS calls from a subnet break if its stateless NACL only allows TCP 443 inbound and outbound?",
+      "options": [
+        { "id": "a", "text": "Return traffic from the remote server targets a random ephemeral port (1024-65535) on the client" },
+        { "id": "b", "text": "HTTPS uses UDP port 443 for responses" },
+        { "id": "c", "text": "NACLs block all TLS 1.3 handshakes" },
+        { "id": "d", "text": "Security Groups override NACLs to drop port 443" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because NACLs are stateless, you must explicitly allow inbound ephemeral ports (1024-65535) for return packets."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "An analytics job in a private subnet writes 50 TB/month to S3 through a NAT Gateway. What is the best fix for the ~$2,250/month NAT data bill?",
+      "options": [
+        { "id": "a", "text": "Attach an S3 Gateway VPC Endpoint ($0.00/GB) to the private subnet route tables" },
+        { "id": "b", "text": "Move the analytics job to a public subnet" },
+        { "id": "c", "text": "Add a second NAT Gateway in the same AZ" },
+        { "id": "d", "text": "Switch from Security Groups to NACLs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Gateway VPC Endpoints for S3 and DynamoDB route traffic over the cloud backbone at $0.00/GB, bypassing NAT Gateway processing fees."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "A NAT Gateway must be placed in a public subnet even though it provides outbound internet access for instances in private subnets.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The NAT Gateway itself requires a public Elastic IP and a route to the Internet Gateway to forward outbound traffic."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A Kubernetes rolling deployment fails with InsufficientFreeAddressesInSubnet while cluster CPU is at 30%. What happened?",
+      "options": [
+        { "id": "a", "text": "Each pod consumes a subnet IP and rolling updates temporarily double pod count, exhausting a small CIDR" },
+        { "id": "b", "text": "The NAT Gateway ran out of disk space" },
+        { "id": "c", "text": "The Internet Gateway only supports 10 pods" },
+        { "id": "d", "text": "Security Groups limit subnets to 11 pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "With VPC CNI, every pod gets a real subnet IP. A /26 (59 IPs) or /28 (11 IPs) quickly fills up during rolling surges."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Two merged companies both use 10.0.0.0/16 in production and need Company A to call Company B's internal API privately. What works?",
+      "options": [
+        { "id": "a", "text": "Expose Company B's API via PrivateLink into Company A's VPC" },
+        { "id": "b", "text": "Create a standard VPC Peering connection" },
+        { "id": "c", "text": "Attach both VPCs directly to a Transit Gateway" },
+        { "id": "d", "text": "Use a NACL to translate overlapping CIDRs" }
+      ],
+      "answer": ["a"],
+      "explanation": "VPC Peering and Transit Gateway cannot route overlapping CIDRs; PrivateLink projects a local endpoint IP into the consumer VPC."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is VPC Peering described as 'non-transitive'?",
+      "options": [
+        { "id": "a", "text": "If VPC A peers with B and B peers with C, traffic from A cannot hop through B to reach C" },
+        { "id": "b", "text": "Peered VPCs cannot use TCP" },
+        { "id": "c", "text": "Peering connections expire after 24 hours" },
+        { "id": "d", "text": "Traffic only flows in one direction" }
+      ],
+      "answer": ["a"],
+      "explanation": "Non-transitive peering requires a full mesh (N*(N-1)/2 links) unless you introduce a hub-and-spoke Transit Gateway."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What causes a NAT Gateway to drop outbound connections (ErrorPortAllocation) even when bandwidth is well below its Gbps limit?",
+      "options": [
+        { "id": "a", "text": "SNAT ephemeral port exhaustion (~55k-64k ports per EIP per destination) from short-lived connections without keep-alive" },
+        { "id": "b", "text": "CIDR overlap with 192.168.0.0/16" },
+        { "id": "c", "text": "S3 Gateway Endpoint throttling" },
+        { "id": "d", "text": "Too many Security Group rules" }
+      ],
+      "answer": ["a"],
+      "explanation": "Short-lived TCP connections leave sockets in TIME_WAIT, exhausting ephemeral SNAT ports; fix with HTTP keep-alive or additional Elastic IPs."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Placing microservices inside a private VPC subnet with Security Groups removes the need for TLS/mTLS between internal services.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Zero-Trust architectures require mTLS for encrypted transport and cryptographic service identity even inside private subnets."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How many usable IPv4 addresses does a /28 subnet provide in AWS?",
+      "options": [
+        { "id": "a", "text": "11" },
+        { "id": "b", "text": "16" },
+        { "id": "c", "text": "59" },
+        { "id": "d", "text": "251" }
+      ],
+      "answer": ["a"],
+      "explanation": "2^(32-28) - 5 = 16 - 5 = 11 usable IPs."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which Security Group rule best follows least privilege for a PostgreSQL database tier?",
+      "options": [
+        { "id": "a", "text": "Allow inbound TCP 5432 from sg-app-tier only" },
+        { "id": "b", "text": "Allow inbound TCP 5432 from 0.0.0.0/0" },
+        { "id": "c", "text": "Allow inbound all ports from the entire VPC CIDR" },
+        { "id": "d", "text": "Place the database in a public subnet with a strong password" }
+      ],
+      "answer": ["a"],
+      "explanation": "Referencing the application tier's Security Group ID restricts access dynamically as app instances scale without exposing port 5432 broadly."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "To connect 20 VPCs in a hub-and-spoke topology without managing 190 peering links, which service should you use?",
+      "options": [
+        { "id": "a", "text": "Transit Gateway (or Cloud Router)" },
+        { "id": "b", "text": "Internet Gateway" },
+        { "id": "c", "text": "Network ACLs" },
+        { "id": "d", "text": "NAT Gateway" }
+      ],
+      "answer": ["a"],
+      "explanation": "Transit Gateway acts as a central transitive hub where all 20 VPCs attach once."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Interface VPC Endpoints (PrivateLink) for services like ECR or Secrets Manager cost less per GB than NAT Gateways and keep traffic off the public internet.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Interface endpoints typically cost ~$0.01/GB vs ~$0.045/GB for NAT Gateways and traverse the cloud backbone privately."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does an unexpected spike in NAT Gateway BytesOutToDestination usually indicate?",
+      "options": [
+        { "id": "a", "text": "Private instances are pulling/pushing large data (e.g., S3 or container images) through NAT due to a missing VPC Endpoint" },
+        { "id": "b", "text": "Too many inbound ALB health checks" },
+        { "id": "c", "text": "Overlapping VPC CIDRs" },
+        { "id": "d", "text": "A stateful Security Group blocking return traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "High NAT egress volume is the classic signature of S3 or container registry traffic missing a local VPC Endpoint."
+    }
+  ]
+}

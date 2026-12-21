@@ -1,15 +1,30 @@
 # Agent State and Memory: Checkpointing, Long-Term Memory & Resumable Runs
 
-> **Prerequisites:** [Lesson 29: Safe LLM Tool Calling](../29-safe-llm-tool-calling/README.md).  
-> **Estimated Reading Time:** 25–28 minutes  
-> **Target Audience:** Distributed systems and AI engineers building long-running agents, and candidates asked "how do you make an AI agent survive crashes, pause for human approval, and remember user preferences across weeks?"  
-> **Free PDF Notes:** [Download SD-S-030.pdf](https://backendroadmap.com/notes/system-design/SD-S-030.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 30 of 39** · Prerequisites: [Lesson 29: Safe LLM Tool Calling](../29-safe-llm-tool-calling/README.md) · Estimated Reading Time: 25–28 minutes
 
-> [!NOTE]
-> **In one line:** Production agents separate **short-term execution state** (checkpointed at every step boundary so runs are resumable across crashes, deploys, and human-in-the-loop pauses) from **long-term memory** (cross-session semantic, episodic, and procedural facts stored externally and retrieved selectively—never dumped raw into the context window).
+> [!sixty]
+> 1. **Separate short-term execution state from long-term memory.** Per-run state is checkpointed at every step boundary for crash recovery and HITL pauses; cross-session facts are stored externally and retrieved selectively.
+> 2. **Use delta checkpoints + Claim-Check storage.** Full snapshots at every step cause $O(N^2)$ DB write amplification; appending step deltas with periodic snapshots cuts I/O 17×+, while offloading >64 KB blobs to S3 keeps Postgres rows tiny.
+> 3. **Guard concurrent resumes with optimistic locking + idempotency.** Pair `(run_id, step_seq)` version checks with deterministic `idempotency_key = hash(run_id, step, tool)` so duplicate webhooks never double-execute side effects.
+> 4. **Compact context before rot sets in.** Rolling summarization of older turns while keeping pinned structured IDs and the last 4–8 raw turns cuts 20-step token bills by ~49% without losing constraints.
+> 5. **Extract long-term memory asynchronously.** Consolidate semantic, episodic, and procedural memories post-turn with `ADD/UPDATE/DELETE` contradiction resolution, scoped strictly per `tenant_id`/`user_id`.
 
 > [!TIP]
-> **The Golden Rule:** Treat an agent run like a **durable workflow** (such as Temporal or a checkpointed state machine): persist state after every LLM or tool step with an idempotency key, release compute during human waits, and compact/summarize history before context length degrades accuracy.
+> **Free PDF Notes:** [Download SD-S-030.pdf](/notes/system-design/SD-S-030.pdf) · **The Golden Rule:** Treat an agent run like a **durable workflow**—persist state after every step, release worker compute during human waits, and compact history before context length degrades accuracy.
+
+## Roadmap
+
+Long-running agents outlive HTTP requests, Kubernetes pods, and human attention spans; without durable state and disciplined memory management, crashes wipe progress and unbounded prompts bankrupt token budgets.
+
+After this lecture you will be able to:
+- Distinguish short-term working state (checkpointing) from semantic, episodic, and procedural long-term memory.
+- Quantify checkpoint write amplification ($O(N^2)$ full vs $O(N)$ delta) and apply the S3 Claim-Check pattern.
+- Prevent split-brain resumes and duplicate payouts using optimistic locking and step-level idempotency keys.
+- Design rolling context compaction and async post-turn memory consolidation without blocking user latency.
+
+> [!key]
+> Production agents achieve crash resilience and async HITL pauses by persisting delta checkpoints with optimistic locking and idempotency keys at every step, while keeping prompts lean via rolling compaction and selective long-term memory retrieval.
 
 ---
 
@@ -72,6 +87,12 @@ Notice the clean separation of concerns:
 ---
 
 ## 3. Mathematical Model: Checkpoint Write Amplification & Context Compaction
+
+> [!model]
+> Think of **checkpointing** like a video game's auto-save after every boss room (resumable from any crash or pause) and **long-term memory** like your character's persistent inventory and journal across campaigns.
+
+> [!pitfall]
+> **Storing raw 400 KB PDFs or HTML scrapes inside every Postgres JSONB checkpoint row.** Over 18 steps that writes 7.2 MB per run, bloats WAL, and spikes $p_{99}$ write latency to 380 ms; store large payloads once in S3/GCS and keep only the URI in the checkpoint (Claim-Check pattern).
 
 **1. Checkpoint Storage & Write Amplification.** Let an uncompacted conversation grow by $d$ bytes per step over $N$ steps from base state $S_0$. Storing a **full snapshot** at every step writes:
 
@@ -574,25 +595,83 @@ Because every `(run_id, step_seq)` is stored as an immutable checkpoint (or appe
 
 ---
 
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you pause an AI agent for 6 hours of Human-in-the-Loop approval without wasting server RAM or breaking during a Kubernetes deploy?**  
+> Persist the agent's state as an immutable `(run_id, step_seq)` checkpoint in Postgres (with large blobs offloaded to S3 via Claim-Check), mark the run `AWAITING_APPROVAL`, and release the worker process completely. When the human approves via UI/webhook, any stateless pod loads the latest checkpoint, acquires an optimistic lock on `version`, and resumes from that exact step.
+
+> [!interview]
+> **A worker crashes right after calling `payout_vendor()` but before saving step 2's checkpoint. How do you prevent a duplicate payout on recovery?**  
+> Pair checkpointing with deterministic step-level idempotency keys: `idempotency_key = hash(run_id, step_seq, tool_name)`. When Worker 2 resumes from `step=1` and replays `step=2`, the payment gateway recognizes the idempotency key and returns the cached `200 OK` result without executing a second transfer.
+
+> [!interview]
+> **How do you prevent long-running agent prompts from hitting context limits or suffering from "lossy compaction"?**  
+> Use rolling context compaction: keep a **pinned structured state** (exact IDs, constraints, file paths, active approvals) plus the **last 4–8 raw turns** verbatim, and summarize only older turns into a ~600-token rolling summary. Never summarize away exact entity IDs or constraints.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Agent State and Memory Quiz](/practice/quizzes/ai-agent-state-and-memory/).
+
+<details>
+<summary><strong>1. What is the difference between semantic, episodic, and procedural long-term memory?</strong></summary>
+
+**Semantic** stores user facts/preferences (`"prefers Python 3.12"`), **episodic** stores summaries of past runs (`"debugged checkout OOM last week"`), and **procedural** stores learned rules/workflows (`"always run pytest before PR"`).
+</details>
+
+<details>
+<summary><strong>2. Why do full-snapshot checkpoints scale quadratically $O(N^2)$ in DB write I/O?</strong></summary>
+
+Because step $k$ re-writes all $S_0 + k \cdot d$ bytes accumulated so far; summing over $N$ steps writes $N \cdot S_0 + \frac{N(N+1)}{2} \cdot d$ bytes, whereas delta checkpoints write only $d$ bytes per step ($O(N)$).
+</details>
+
+<details>
+<summary><strong>3. What is the Claim-Check pattern in agent checkpointing?</strong></summary>
+
+Offloading large payloads (>64 KB PDFs, HTML scrapes, screenshots) to object storage (S3/GCS) once and storing only the lightweight `s3://...` URI inside the Postgres checkpoint row.
+</details>
+
+<details>
+<summary><strong>4. How does optimistic locking (`WHERE run_id = ? AND version = ?`) prevent split-brain resumes?</strong></summary>
+
+If two duplicate webhooks or retries try to resume the same paused run concurrently, only the first `UPDATE` matches the current `version`; the second gets `0 rows affected` and aborts cleanly.
+</details>
+
+<details>
+<summary><strong>5. Why should long-term memory extraction run asynchronously post-turn?</strong></summary>
+
+Running an extra LLM call to extract and deduplicate memories (`ADD/UPDATE/DELETE`) inline would add 500–1,500 ms to user-facing latency; running it asynchronously keeps responses fast.
+</details>
+
+<details>
+<summary><strong>6. What happens if you deploy a breaking change to your `AgentState` schema while HITL runs are paused?</strong></summary>
+
+Deserializing old checkpoints crashes on resume; always version your checkpoint schema (`schema_version`) and provide backward-compatible migration/upcasting adapters.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    AGENT STATE & MEMORY — MASTER CHEAT SHEET                                            |
-+---------------------------------------------------------------------------------------------------------+
-| 1. TWO LAYERS:                                                                                          |
-|    - Short-Term State (Checkpointing): per-run_id snapshots/deltas at every step boundary.              |
-|    - Long-Term Memory: cross-session Semantic, Episodic, Procedural facts (retrieved selectively).      |
-+---------------------------------------------------------------------------------------------------------+
-| 2. RESUMABILITY: Save (run_id, step_seq) with optimistic locking -> release worker on HITL pause ->     |
-|    any stateless pod resumes on webhook/retry. Pair with idempotency_key = hash(run_id, step, tool).    |
-+---------------------------------------------------------------------------------------------------------+
-| 3. SCALE & COST: Delta checkpoints + S3 Claim-Check (<64KB DB rows) + Rolling Compaction (keep pinned   |
-|    structured IDs + last 4-8 raw turns).                                                                |
-+---------------------------------------------------------------------------------------------------------+
-| 4. MEMORY HYGIENE: Extract async post-turn · Resolve contradictions (ADD/UPDATE/DELETE) · Tenant-scope. |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Agent State and Memory — Master Cheat Sheet
+> ### 1. Two-Layer Architecture
+> - **Short-Term Working State (Checkpointing):** Per-`run_id` step deltas + periodic snapshots for crash recovery, time-travel debugging, and async HITL pauses.
+> - **Long-Term Memory:** Cross-session Semantic (facts), Episodic (past runs), and Procedural (learned rules), retrieved selectively (top 3–5 facts, <500 tokens).
+>
+> ### 2. Scaling & Reliability Math
+> - **Write Amplification:** Full snapshots = $O(N^2)$ writes; Delta checkpoints = $O(N)$ writes (17.5× less DB I/O at 30 steps).
+> - **Rolling Compaction:** Cuts 20-step input tokens by ~49% while keeping pinned IDs + last 4–8 raw turns.
+>
+> ### 3. Production Checklist
+> - [ ] Persist `(run_id, step_seq, version)` with optimistic locking at every step boundary
+> - [ ] Pair mutating tools with `idempotency_key = hash(run_id, step_seq, tool_name)`
+> - [ ] Offload >64 KB tool artifacts to S3/GCS (Claim-Check pattern)
+> - [ ] Include `schema_version` in checkpoints to prevent deploy-time deserialization crashes
+> - [ ] Extract/consolidate long-term memories asynchronously post-turn, scoped per `tenant_id`
 
 ---
 
@@ -607,7 +686,7 @@ Because every `(run_id, step_seq)` is stored as an immutable checkpoint (or appe
 
 ## Free PDF Notes
 
-[SD-S-030.pdf](https://backendroadmap.com/notes/system-design/SD-S-030.pdf)
+[SD-S-030.pdf](/notes/system-design/SD-S-030.pdf)
 
 ---
 

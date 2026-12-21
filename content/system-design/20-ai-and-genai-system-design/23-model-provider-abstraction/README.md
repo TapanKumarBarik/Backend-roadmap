@@ -1,12 +1,31 @@
 # Model-Provider Abstraction: Avoid LLM Vendor Lock-In with Adapters
 
-> **Prerequisites:** [Lesson 22: LLM Model Routing](../22-llm-model-routing/README.md) · [Track: AI and GenAI System Design](../README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Backend architects building multi-provider GenAI platforms, and candidates asked "how do you switch LLM vendors or run multi-cloud fallbacks without rewriting application code?"  
-> **Free PDF Notes:** [Download SD-S-023.pdf](https://backendroadmap.com/notes/system-design/SD-S-023.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 23 of 39** · Prerequisites: [Lesson 22: LLM Model Routing](../22-llm-model-routing/README.md) · [Track: AI & GenAI System Design](../README.md)
 
-> [!NOTE]
-> **In one line:** A model-provider abstraction layer puts a canonical request/response interface (adapter pattern) between your product code and upstream LLM APIs (OpenAI, Anthropic, Bedrock, Vertex, vLLM). You gain **zero-rewrite vendor portability**, **cross-provider failover**, and **centralized telemetry**; you pay with **lowest-common-denominator feature friction** and **subtle behavioral drift** across models.
+> [!sixty]
+> 1. **Abstract the wire protocol, not the prompts.** Adapters normalize messages, tool schemas, SSE events, `usage` objects, and error classes—but prompts still require model-family tuning and evals.
+> 2. **Multi-provider failover multiplies availability.** Across two independent 99.9% providers, failover raises availability to $1 - (0.001)^2 = 99.9999\%$ (8.76 hours/yr down to 31.5 seconds).
+> 3. **Preserve vendor superpowers with `ProviderExtensions`.** Avoid the lowest-common-denominator trap by exposing typed escape hatches for Anthropic `cache_control`, OpenAI `strict: true`, or Gemini context caching.
+> 4. **Normalize multi-turn tool histories and streaming `usage` lifecycles.** Adapters must translate `role: "tool"` vs. `tool_result` blocks, sanitize JSON Schema dialects, and accumulate usage across SSE events.
+> 5. **Pin immutable model snapshots and test with VCR cassettes.** Pin `gpt-4o-2024-08-06` rather than floating aliases, and replay recorded HTTP/SSE cassettes in CI to catch schema drift cheaply.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-S-023.pdf](/notes/system-design/SD-S-023.pdf)
+
+## Roadmap
+
+Hardcoding a single vendor's SDK across dozens of microservices turns every outage, rate-limit wall, or pricing shift into a multi-sprint rewrite, while naive wrappers strip away critical provider features.
+
+After this lecture you will be able to:
+- Design a canonical LLM contract (`ChatRequest`, `ChatResponse`, `StreamChunk`) backed by a Capability Registry and uniform Error Taxonomy.
+- Quantify multi-provider availability $A_{\text{total}} = 1 - \prod (1 - A_i)$ and adapter latency overhead ($<0.5\text{ ms}$ in-process).
+- Expose vendor-specific optimizations (`cache_control`, `strict: true`) cleanly via `ProviderExtensions` escape hatches.
+- Translate leaky abstractions across vendors: multi-turn `tool_result` vs. `role: "tool"`, JSON Schema dialects, and streaming `usage` events.
+- Test adapters deterministically with VCR/cassette replay in CI and pin immutable model snapshot IDs.
+
+> [!key]
+> **Model-provider abstraction** decouples services from vendor lock-in by translating a **canonical wire contract** (messages, tools, SSE streams, usage, errors) through **capability-checked vendor adapters** with typed `ProviderExtensions` escape hatches—while keeping model-specific prompts and evals explicit.
 
 > [!TIP]
 > **The Golden Rule:** Abstract the **wire protocol** (messages, tool schemas, streaming events, usage tokens, errors), not the **prompts**. Never assume a prompt tuned for Claude works identically on GPT or Llama without re-evaluation.
@@ -61,8 +80,11 @@ flowchart LR
 | **Error handling** | Vendor-specific retry logic per service | Uniform `Retryable` vs. `Terminal` error taxonomy |
 | **Vendor-only features** | Used directly | Exposed via `provider_options` escape hatch or capability flags |
 
-> [!WARNING]
+> [!pitfall]
 > **Beware the Lowest-Common-Denominator Trap:** If your canonical interface strips away vendor-specific superpowers—like Anthropic's `cache_control` breakpoints, OpenAI's `strict: true` structured outputs, or Gemini's 1M-token context caching—you lose 50–80% cost/accuracy optimizations. Always provide a typed `ProviderExtensions` escape hatch alongside the canonical contract.
+
+> [!model]
+> **Wire Portability vs. Behavioral Equivalence:** Think of the adapter like a universal power plug converter: it guarantees the plug fits the wall socket (`ChatRequest` $\leftrightarrow$ vendor HTTP/SSE) and safely handles voltage limits (Capability Registry), but it doesn't make an appliance run identically without model-specific prompt tuning and golden evals.
 
 ---
 
@@ -652,25 +674,82 @@ No. Providers support different subsets of JSON Schema (e.g., OpenAI `strict: tr
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does "write once, run on any LLM" fail in practice even with a clean adapter layer?**  
+> Because **prompts are not portable**: models differ in instruction hierarchy, XML vs. Markdown sensitivity, refusal thresholds, and JSON adherence. The adapter solves *wire portability* (requests, SSE streams, tool calls, errors), not *behavioral equivalence*—you still need model-family prompt variants and automated golden evals.
+
+> [!interview]
+> **Mid-conversation failover from OpenAI to Anthropic fails on requests containing tool history. Why, and how do you fix it?**  
+> OpenAI uses `role: "tool"` messages, whereas Anthropic requires `tool_result` blocks inside a `role: "user"` message and strict alternating user/assistant turns. Represent tool calls and results as canonical `MessagePart`s so each adapter serializes the full conversation history according to its vendor's turn rules.
+
+> [!interview]
+> **How do you expose vendor-specific features like Anthropic's `cache_control` without breaking your canonical interface?**  
+> Add an optional typed `ProviderExtensions` (or `cache_hints`) field to the canonical `Request`/`Message`. The Anthropic adapter maps `cache_hints` to `cache_control: {"type": "ephemeral"}`, while the OpenAI adapter safely ignores it or relies on automatic prefix caching—avoiding the lowest-common-denominator trap.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Model-Provider Abstraction Quiz](/practice/quizzes/ai-model-provider-abstraction/).
+
+<details>
+<summary><strong>1. How does a Model-Provider Abstraction differ from an AI Gateway?</strong></summary>
+
+The provider abstraction is the **adapter/translation layer** normalizing vendor wire protocols into one canonical contract; the AI Gateway (Lesson 24) is the centralized proxy enforcing policies (TPM quotas, PII redaction, caching, billing) on top of it.
+</details>
+
+<details>
+<summary><strong>2. What is the purpose of a Capability Registry in an adapter layer?</strong></summary>
+
+It stores per-model metadata (`max_context`, `supports_tools`, `supports_json_schema`, `max_temperature`) so the adapter validates or clamps parameters before hitting a vendor API and triggering `400 Bad Request` errors.
+</details>
+
+<details>
+<summary><strong>3. With two independent 99.9% availability providers, what total availability does automatic failover yield?</strong></summary>
+
+$A_{\text{total}} = 1 - (1 - 0.999)^2 = 99.9999\%$, cutting expected annual downtime from 8.76 hours to ~31.5 seconds.
+</details>
+
+<details>
+<summary><strong>4. Why must a streaming normalizer handle `usage` events differently across OpenAI and Anthropic?</strong></summary>
+
+Anthropic emits input tokens in `message_start` and output tokens in `message_delta`, whereas OpenAI requires `stream_options: {include_usage: true}` and emits usage in a final chunk with empty `choices`; the normalizer must accumulate both into one canonical `UsageEvent`.
+</details>
+
+<details>
+<summary><strong>5. How do you prevent a silent vendor model update (e.g., floating `gpt-4o` alias) from breaking production JSON parsers?</strong></summary>
+
+Pin immutable model snapshot IDs (e.g., `gpt-4o-2024-08-06`) in the model registry and log `system_fingerprint` / `model_version` in every canonical response.
+</details>
+
+<details>
+<summary><strong>6. How do you test provider adapters thoroughly in CI without spending thousands on live LLM calls?</strong></summary>
+
+Use **VCR/cassette contract tests** replaying recorded HTTP/SSE chunks (including split UTF-8 characters, multi-chunk tool JSON, and `429` headers), paired with a tiny nightly live canary against sandbox keys.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    MODEL-PROVIDER ABSTRACTION — MASTER CHEAT SHEET                                      |
-+---------------------------------------------------------------------------------------------------------+
-| 1. GOAL: Abstract the WIRE PROTOCOL (messages, tools, SSE streams, usage, errors), NOT the prompts.     |
-+---------------------------------------------------------------------------------------------------------+
-| 2. COMPONENTS: Canonical Schema -> Capability Registry -> Vendor Adapters -> Error Taxonomy.            |
-+---------------------------------------------------------------------------------------------------------+
-| 3. AVAILABILITY: 2 independent 99.9% providers with failover = 99.9999% (8.76h -> 31.5s downtime/yr).   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. ESCAPE HATCH: Always include ProviderExtensions so you don't lose prompt caching or strict schemas.  |
-+---------------------------------------------------------------------------------------------------------+
-| 5. TRAPS: Multi-turn role:tool history · Streaming usage lifecycles · JSON Schema dialect differences.  |
-+---------------------------------------------------------------------------------------------------------+
-| 6. TESTING: VCR/cassette replay of real SSE chunks in CI + pinned immutable model snapshot IDs.         |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Model-Provider Abstraction — Master Cheat Sheet
+> ### 1. Core Architecture
+> - **Goal:** Abstract the **wire protocol** (`ChatRequest`, `ChatResponse`, `StreamChunk`, `ErrorTaxonomy`), NOT prompts.
+> - **Components:** Unified Client $\rightarrow$ Capability Registry $\rightarrow$ Provider Adapters (`OpenAI`, `Anthropic`, `Bedrock`, `vLLM`).
+> - **Availability Math:** $A_{\text{total}} = 1 - \prod (1 - A_i)$ (two 99.9% providers = 99.9999%); in-process overhead $< 0.5\text{ ms}$.
+>
+> ### 2. Handling Leaky Abstractions
+> - **Escape Hatch:** Expose `ProviderExtensions` for `cache_control`, `strict: true`, and vendor-only flags.
+> - **Tool History & Schemas:** Store canonical `MessagePart`s; sanitize JSON Schemas per vendor (`$schema`, `additionalProperties`).
+> - **Streaming Usage:** Accumulate `message_start`/`message_delta` (Anthropic) vs. `include_usage` final chunk (OpenAI).
+>
+> ### 3. Reliability & Testing Checklist
+> - [ ] Pin immutable model snapshot IDs (never floating aliases) and log `system_fingerprint`
+> - [ ] Clamp/validate `temperature` and `top_k` via Capability Registry before vendor calls
+> - [ ] Never reuse one tokenizer for hard context limits across vendors ($\pm 10\text{–}25\%$ variance)
+> - [ ] Run VCR/cassette replay tests in CI for split SSE tool JSON and error headers
 
 ---
 
@@ -684,7 +763,7 @@ No. Providers support different subsets of JSON Schema (e.g., OpenAI `strict: tr
 
 ## Free PDF Notes
 
-[SD-S-023.pdf](https://backendroadmap.com/notes/system-design/SD-S-023.pdf)
+[SD-S-023.pdf](/notes/system-design/SD-S-023.pdf)
 
 ---
 

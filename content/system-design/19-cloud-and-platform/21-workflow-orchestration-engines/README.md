@@ -1,12 +1,28 @@
 # Workflow Orchestration Engines: Durable Execution with Temporal
 
-> **Prerequisites:** [Lesson 20: Platform Engineering: Internal Developer Platforms & Golden Paths](../20-platform-engineering/README.md) · [Lesson 16: Data Consistency Across Systems](../16-data-consistency-across-systems/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and distributed systems engineers designing multi-step sagas, payment/order lifecycles, long-running AI/ML pipelines, or human-in-the-loop approvals.  
-> **Free PDF Notes:** [Download SD-V-021.pdf](https://backendroadmap.com/notes/system-design/SD-V-021.pdf)
+<!-- hero: hld -->
+**Track 19: Cloud & Platform · Lesson 21 of 23** · Prerequisites: [Lesson 20: Platform Engineering: Internal Developer Platforms & Golden Paths](../20-platform-engineering/README.md), [Lesson 16: Data Consistency Across Systems](../16-data-consistency-across-systems/README.md)
 
-> [!NOTE]
-> **In one line:** A **Durable Execution** workflow engine (like Temporal or Restate) persists every step's outcome in an append-only **Event History**, allowing workflows to survive process crashes, server restarts, and months-long `sleep()` calls while looking like ordinary sequential code. You gain **crash-proof orchestration, built-in retries/timers, and zero manual state-machine DB boilerplate**; you pay with **strict determinism rules in workflow code, event-history size limits, and an extra stateful cluster to operate**.
+> [!sixty]
+> 1. **Event Sourcing + Deterministic Replay eliminates state-machine spaghetti.** Temporal persists every completed step in an append-only **Event History**, letting workflows survive crashes, restarts, and 30-day `sleep()` calls while looking like ordinary sequential code.
+> 2. **Keep Workflows 100% deterministic; push all I/O into Activities.** Never call `time.Now()`, `rand`, unsorted map iteration, or HTTP/DB clients directly inside workflow code—move side effects into **Activities** keyed by `WorkflowID + ActivityID` for idempotency.
+> 3. **Long-running timers cost zero worker RAM.** Sleeping workflows are evicted from worker memory and woken by the server's timer queue; use sticky worker LRU caches so normal replay is $O(1)$ per step.
+> 4. **Respect Event History limits (50k events / 2 MB payload).** Unbounded polling loops crash at 50,000 events unless you call `ContinueAsNew` every ~1,000 iterations, and large JSON/PDF blobs belong in S3 via Claim-Check rather than in Event History.
+> 5. **Guard deploys against non-determinism errors.** Reordering activities in `v2` while `v1` workflows are mid-flight breaks replay; use `GetVersion()` / Worker Versioning and run CI Replay Tests against production histories before deploying.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-V-021.pdf](/notes/system-design/SD-V-021.pdf)
+
+## Roadmap
+
+After this lecture you will be able to:
+- Explain how Durable Execution combines append-only Event History with Deterministic Replay to survive crashes across multi-step sagas.
+- Separate deterministic Workflow orchestration from non-deterministic, idempotent Activities and Heartbeat timeouts.
+- Size Event History growth, shard database write amplification, and sticky-cache replay overhead.
+- Prevent production replay outages using `ContinueAsNew`, Claim-Check S3 references, `GetVersion()`, and CI history replay tests.
+
+> [!key]
+> A **Durable Execution** workflow engine (like Temporal or Restate) persists every step's outcome in an append-only **Event History**, allowing workflows to survive process crashes, server restarts, and months-long `sleep()` calls while looking like ordinary sequential code. You gain **crash-proof orchestration, built-in retries/timers, and zero manual state-machine DB boilerplate**; you pay with **strict determinism rules in workflow code, event-history size limits, and an extra stateful cluster to operate**.
 
 > [!TIP]
 > **The Golden Rule:** Keep **Workflow code 100% deterministic** (pure orchestration: branching, timers, signals) and push **every non-deterministic side effect** (HTTP calls, DB writes, `uuid()`, `time.Now()`, LLM calls) into **Activities** with idempotency keys.
@@ -89,6 +105,9 @@ Suppose an e-commerce platform runs $\lambda = 500\text{ workflows/sec}$, each w
 - **Persistence DB load:** $500 \times (2 + 3 \times 6) = 10{,}000\text{ shard transactions/sec}$—showing why Temporal shards its History service across hundreds/thousands of virtual shards (e.g., Cassandra/PostgreSQL/MySQL) rather than one DB row.
 - **Unbounded Loop Trap:** A polling loop workflow running 1 activity/minute for 60 days accumulates $86{,}400 \times 4.5 = 388{,}800$ events (~199 MB) and **crashes** at the 50,000-event cap unless it calls `ContinueAsNew` every ~1,000 iterations.
 
+> [!model]
+> **Event Sourcing + Deterministic Replay:** A workflow never stores live memory snapshots on disk—it stores the **sequence of completed commands and activity outputs**. On recovery, re-running the deterministic workflow function from line 1 substitutes cached results in milliseconds until it reaches the next unexecuted step.
+
 ---
 
 ## 4. Metrics & Percentiles
@@ -117,6 +136,9 @@ An `OrderSaga` runs: `ReserveStock` -> `ChargeCard` -> `AwaitWarehouseSignal(48h
 | **Missing `ContinueAsNew`** | Entity/cron workflow loops forever, growing Event History past 50k events | Server hard-terminates the workflow execution; state lost |
 | **Large Payloads in History** | Passing 5 MB JSON/PDF blobs as activity inputs/outputs | History DB bloats, memory spikes, 2 MB payload limit exceeded |
 | **Non-Idempotent Activity + Heartbeat Timeout** | Worker completes DB write, crashes before reporting `ActivityTaskCompleted` | Temporal retries activity on another worker -> duplicate charge if not idempotent |
+
+> [!pitfall]
+> **The Unpatched Deploy Replay Trap:** If you deploy `v2` workflow code that adds, removes, or reorders an activity without `GetVersion()` (or Worker Versioning), every waking `v1` workflow replays its existing Event History against the new code, hits a `NonDeterminismError`, and gets stuck in an infinite retry loop.
 
 ---
 
@@ -611,25 +633,83 @@ Choreography decouples services via pub/sub events, which is great for simple fa
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How does Temporal survive a worker crash in the middle of a 4-step payment saga without losing local variables or double-charging?**  
+> Temporal persists every scheduled command and completed activity result in an append-only **Event History**. When a new worker picks up the workflow, it replays the deterministic workflow function from line 1, substituting cached outputs for already-completed steps (`ReserveStock`, `ChargeCard`) and resuming at the next step—while activities enforce idempotency via `WorkflowID + ActivityID`.
+
+> [!interview]
+> **Why must Temporal workflow code be 100% deterministic, and what breaks it?**  
+> Because recovery relies on **Deterministic Replay**: replaying an old Event History must emit the exact same sequence of commands. Calling `time.Now()`, `uuid()`, random numbers, unsorted Go map iteration, or direct HTTP/DB calls inside workflow code produces different commands on replay, triggering a `NonDeterminismError`. Use `workflow.Now()`, `workflow.SideEffect()`, or move I/O into Activities.
+
+> [!interview]
+> **When should you use Orchestration (Temporal) vs Choreography (Kafka events) for distributed sagas?**  
+> Choreography works well for simple decoupled pub/sub fan-out, but 5-step sagas with 48-hour timeouts, exponential retries, and reverse compensations become scattered and hard to debug across 6 Kafka topics. Orchestration centralizes control flow, timers, and compensation order in one inspectable workflow while keeping business logic in decoupled activity workers.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Workflow Orchestration Engines Quiz](/practice/quizzes/cloud-workflow-orchestration-engines/).
+
+<details>
+<summary><strong>1. Why does a Temporal `sleep(30 days)` call consume zero worker RAM?</strong></summary>
+
+The workflow state is persisted in the server's Event History and timer queue, and the workflow is evicted from the worker's LRU cache until the 30-day timer fires.
+</details>
+
+<details>
+<summary><strong>2. What happens if an entity workflow loops indefinitely without calling `ContinueAsNew`?</strong></summary>
+
+Its Event History grows past Temporal's 50,000-event (or 50 MB) hard limit and the server terminates the workflow execution.
+</details>
+
+<details>
+<summary><strong>3. How should you pass a 10 MB PDF invoice between two Temporal activities?</strong></summary>
+
+Use the **Claim-Check pattern**: upload the PDF to S3/GCS and pass only the S3 URI string (`< 2 MB` payload limit) through workflow/activity arguments.
+</details>
+
+<details>
+<summary><strong>4. If a worker charges a credit card and crashes 5 ms before reporting `ActivityTaskCompleted`, what happens?</strong></summary>
+
+Temporal's activity timeout expires and retries the activity on another worker—so the activity **must** pass `WorkflowID + ActivityID` as an idempotency key to prevent double-charging.
+</details>
+
+<details>
+<summary><strong>5. How do you safely deploy a change that inserts a new activity into an already-running workflow definition?</strong></summary>
+
+Gate the new branch with `workflow.GetVersion()` (patching) or use **Worker Versioning** so in-flight `v1` histories replay on `v1` code while new runs execute `v2`.
+</details>
+
+<details>
+<summary><strong>6. Why are `HeartbeatTimeout` values (10–30 s) critical for long-running activities like 45-minute ML jobs?</strong></summary>
+
+Without heartbeats, Temporal waits the full `StartToClose` timeout (e.g., 1 hour) before noticing a dead worker; heartbeats detect dead workers in seconds and can checkpoint progress.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    WORKFLOW ORCHESTRATION & DURABLE EXECUTION — MASTER CHEAT SHEET                      |
-+---------------------------------------------------------------------------------------------------------+
-| 1. MODEL: Event Sourcing + Deterministic Replay. Workflows = pure orchestration; Activities = I/O.     |
-+---------------------------------------------------------------------------------------------------------+
-| 2. DETERMINISM: NO time.Now(), rand, unsorted maps, or direct HTTP in workflow code.                    |
-+---------------------------------------------------------------------------------------------------------+
-| 3. IDEMPOTENCY: Activities are at-least-once -> pass WorkflowID + ActivityID as idempotency key.        |
-+---------------------------------------------------------------------------------------------------------+
-| 4. LIMITS: 50k events / 2 MB payload -> use ContinueAsNew for loops & S3 Claim-Check for large blobs.  |
-+---------------------------------------------------------------------------------------------------------+
-| 5. LONG TASKS: Use HeartbeatTimeout (10-30s) + checkpoint details; sleep(30d) uses 0 worker RAM.        |
-+---------------------------------------------------------------------------------------------------------+
-| 6. DEPLOY SAFETY: Use GetVersion() or Worker Versioning + CI Replay Tests against prod histories.       |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Workflow Orchestration & Durable Execution — Master Cheat Sheet
+> ### 1. Core Model
+> **Event Sourcing + Deterministic Replay.** Workflows = pure deterministic orchestration; Activities = non-deterministic I/O with at-least-once retries.
+>
+> ### 2. Determinism & Idempotency Rules
+> - **Forbidden in Workflows:** `time.Now()`, `rand`, unsorted maps, direct HTTP/DB calls.
+> - **Idempotent Activities:** Always pass `WorkflowID + ActivityID` as the downstream idempotency key.
+>
+> ### 3. Scale & Persistence Limits
+> - **DB write amplification:** $\approx \lambda \cdot (2 + 3 \cdot S)$ shard transactions/sec.
+> - **Hard caps:** 50,000 events / 50 MB history / 2 MB payload $\implies$ use `ContinueAsNew` for loops and S3 Claim-Check for large blobs.
+>
+> ### 4. Production Safety Checklist
+> - [ ] Use `HeartbeatTimeout` (10–30 s) + checkpoint details on long-running activities
+> - [ ] Gate workflow code changes with `GetVersion()` or Worker Versioning
+> - [ ] Run CI Replay Tests against exported production Event Histories before every deploy
+> - [ ] Size History shards (512–16,384) at cluster creation for 3-year peak throughput
 
 ---
 
@@ -644,7 +724,7 @@ Choreography decouples services via pub/sub events, which is great for simple fa
 
 ## Free PDF Notes
 
-[SD-V-021.pdf](https://backendroadmap.com/notes/system-design/SD-V-021.pdf)
+[SD-V-021.pdf](/notes/system-design/SD-V-021.pdf)
 
 ---
 

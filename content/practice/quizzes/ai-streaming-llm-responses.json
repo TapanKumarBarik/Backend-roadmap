@@ -1,0 +1,215 @@
+{
+  "title": "Streaming LLM Responses: SSE, FastAPI StreamingResponse & Cancellation",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/18-streaming-llm-responses/README.md",
+  "description": "SSE streaming architecture, TTFT vs TPOT latency, reverse-proxy buffering fixes, Little's Law concurrency, keepalives, and upstream cancellation propagation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is Server-Sent Events (SSE) preferred over WebSockets for standard LLM text streaming?",
+      "options": [
+        { "id": "a", "text": "LLM generation per turn is unidirectional (server -> client), and SSE works over standard HTTP/2 without stateful WebSocket upgrades" },
+        { "id": "b", "text": "SSE encrypts tokens without needing TLS" },
+        { "id": "c", "text": "WebSockets cannot send UTF-8 JSON" },
+        { "id": "d", "text": "SSE reduces the LLM's total token generation time by 10x" }
+      ],
+      "answer": ["a"],
+      "explanation": "SSE uses standard HTTP, works seamlessly with load balancers, CDNs, and corporate proxies, and has built-in event framing."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the formula for total end-to-end streaming generation time given TTFT, TPOT, and N_out output tokens?",
+      "options": [
+        { "id": "a", "text": "TTFT + (N_out - 1) * TPOT" },
+        { "id": "b", "text": "TTFT * N_out" },
+        { "id": "c", "text": "N_out / TTFT" },
+        { "id": "d", "text": "TPOT only (TTFT is 0 when streaming)" }
+      ],
+      "answer": ["a"],
+      "explanation": "The first token arrives after TTFT (network + prefill), and each of the remaining (N_out - 1) tokens arrives every TPOT ms."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Tokens appear all at once in production even though `stream=True` works locally. What is the #1 culprit?",
+      "options": [
+        { "id": "a", "text": "Reverse-proxy buffering (Nginx/Envoy/CDN waiting for 4–8 KB) or gzip compression middleware buffering the stream" },
+        { "id": "b", "text": "The LLM provider disabled streaming for HTTP/2" },
+        { "id": "c", "text": "Browser JavaScript cannot parse chunks smaller than 10 KB" },
+        { "id": "d", "text": "JSON.stringify() blocks the TCP socket" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 500-token response is only ~2 KB; without `X-Accel-Buffering: no`, `Cache-Control: no-cache, no-transform`, and disabling gzip on SSE, proxies buffer until EOF."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why can't most LLM web apps use the browser's native `EventSource` API?",
+      "options": [
+        { "id": "a", "text": "`EventSource` only supports `GET` requests and cannot send custom `Authorization` headers or a JSON `POST` body" },
+        { "id": "b", "text": "`EventSource` is deprecated in all modern browsers" },
+        { "id": "c", "text": "`EventSource` only works over WebSockets" },
+        { "id": "d", "text": "`EventSource` buffers the entire stream until `[DONE]`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Production web apps use `fetch()` with `ReadableStream` (or `@microsoft/fetch-event-source`) to `POST` payloads and send auth headers."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Using Little's Law, if arrival rate is 80 req/s and average stream duration is 10.43s, how many concurrent open SSE connections are active at steady state?",
+      "options": [
+        { "id": "a", "text": "80 * 10.43 ≈ 835 open connections" },
+        { "id": "b", "text": "80 / 10.43 ≈ 7.7 open connections" },
+        { "id": "c", "text": "80 open connections" },
+        { "id": "d", "text": "8,350 open connections" }
+      ],
+      "answer": ["a"],
+      "explanation": "Little's Law (L = lambda * W) means streaming holds ~835 sockets open simultaneously, requiring async event-loop I/O rather than blocking threads."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A user clicks 'Stop Generating' 1 second into a 1,500-token stream. How do you stop paying for the remaining 1,400 tokens?",
+      "options": [
+        { "id": "a", "text": "Detect client disconnect (`is_disconnected()` / `r.Context().Done()`) and immediately close the upstream LLM HTTP socket" },
+        { "id": "b", "text": "Let the stream finish in the background and discard the result" },
+        { "id": "c", "text": "Return HTTP 499 to the browser without touching the upstream request" },
+        { "id": "d", "text": "Send a second LLM prompt asking it to stop" }
+      ],
+      "answer": ["a"],
+      "explanation": "Closing the upstream HTTP socket signals the provider to halt autoregressive decode immediately, saving remaining output tokens and GPU slots."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A reasoning model thinks for 70 seconds before emitting its first visible token, and AWS ALB returns `504 Gateway Timeout` at 60 seconds. What fixes this?",
+      "options": [
+        { "id": "a", "text": "Emit an SSE comment heartbeat (`: keepalive\\n\\n`) every 10 seconds while waiting for upstream tokens" },
+        { "id": "b", "text": "Send fake space characters as `data:` tokens to the user" },
+        { "id": "c", "text": "Switch from SSE to polling every 10 milliseconds" },
+        { "id": "d", "text": "Disable TLS on the ALB" }
+      ],
+      "answer": ["a"],
+      "explanation": "SSE comment lines (`: keepalive\\n\\n`) reset ALB/Nginx/CDN idle timers without triggering client `onmessage` handlers or polluting output text."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Once HTTP `200 OK` and 20 tokens have been flushed to the client, the upstream LLM crashes. How should the gateway report the error?",
+      "options": [
+        { "id": "a", "text": "Emit a structured SSE error frame (`event: error\\ndata: {\"code\":\"upstream_failed\"}\\n\\n`) and close the stream cleanly" },
+        { "id": "b", "text": "Change the HTTP response status code to `500 Internal Server Error`" },
+        { "id": "c", "text": "Silently close the TCP socket with no event" },
+        { "id": "d", "text": "Redirect the stream with `302 Found`" }
+      ],
+      "answer": ["a"],
+      "explanation": "HTTP status codes cannot be changed after headers and body chunks are flushed; an explicit `event: error` frame lets the UI show a clean retry action."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does HTTP/1.1 break a web app that opens 6+ simultaneous streaming LLM panels?",
+      "options": [
+        { "id": "a", "text": "Browsers cap HTTP/1.1 at 6 concurrent TCP connections per domain, stalling the 7th request (including `/save` or `/auth`)" },
+        { "id": "b", "text": "HTTP/1.1 does not support `Content-Type: text/event-stream`" },
+        { "id": "c", "text": "HTTP/1.1 closes every connection after 100 tokens" },
+        { "id": "d", "text": "HTTP/1.1 forbids `POST` requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Enabling HTTP/2 multiplexes 100+ concurrent SSE streams over a single TCP connection, eliminating the 6-connection browser bottleneck."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you run a PII redaction guardrail on LLM output while preserving streaming UX?",
+      "options": [
+        { "id": "a", "text": "Use a sliding-window buffer holding back ~15–25 tokens (or to the word/sentence boundary) to inspect complete entities before flushing" },
+        { "id": "b", "text": "Buffer the entire 2,000-token response before sending byte 1" },
+        { "id": "c", "text": "Redact each token individually without context" },
+        { "id": "d", "text": "Ask the browser to run PII redaction after rendering" }
+      ],
+      "answer": ["a"],
+      "explanation": "A small sentence/token-window buffer adds only ~200–400 ms to TTFT while catching multi-token SSNs, emails, and keys before they leave the server."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you get exact token accounting at the end of an OpenAI-compatible SSE stream?",
+      "options": [
+        { "id": "a", "text": "Pass `stream_options: {\"include_usage\": true}` and read the final usage chunk (with local token counting as fallback on early disconnect)" },
+        { "id": "b", "text": "Count TCP packets in Wireshark" },
+        { "id": "c", "text": "Assume every stream is exactly 500 tokens" },
+        { "id": "d", "text": "Read the `Content-Length` header (which is omitted on streams)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting `include_usage: true` emits exact prompt/completion token counts in the final SSE frame; on premature cancel, count emitted chunks locally."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How can a frontend render structured UI cards progressively from a streaming LLM without `JSON.parse()` crashing on partial tokens?",
+      "options": [
+        { "id": "a", "text": "Use line-delimited NDJSON objects or a streaming partial-JSON parser that auto-closes open braces/quotes" },
+        { "id": "b", "text": "Call `JSON.parse()` in a loop and ignore all output until `[DONE]`" },
+        { "id": "c", "text": "Use XML instead of JSON without closing tags" },
+        { "id": "d", "text": "Stream raw binary protobufs to `innerHTML`" }
+      ],
+      "answer": ["a"],
+      "explanation": "NDJSON or partial-JSON parsers allow progressive UI rendering as fields arrive without waiting for the closing `}`."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "SSE streaming reduces the total compute time the LLM GPU takes to generate a 600-token response.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Total generation time (TTFT + (N-1)*TPOT) is unchanged; streaming drops *perceived* wait time from 10–15s to ~400 ms TTFT."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why do synchronous Gunicorn worker pools (e.g., 16 sync threads) fail under streaming LLM workloads?",
+      "options": [
+        { "id": "a", "text": "Each 10-second stream pins an entire OS thread/worker, capping throughput at 1.6 req/s and exhausting the pool immediately" },
+        { "id": "b", "text": "Gunicorn does not support Python" },
+        { "id": "c", "text": "Sync workers double the LLM temperature" },
+        { "id": "d", "text": "Gunicorn strips `Authorization` headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Async event-loop servers (FastAPI/uvicorn, Go `net/http`) hold thousands of idle-waiting SSE sockets with ~30 KB/connection."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does a sudden spike in `Client-cancelled stream %` (>20%) typically signal in production?",
+      "options": [
+        { "id": "a", "text": "Poor prompt quality, wrong answers early in generation, or sluggish TTFT causing users to abandon requests" },
+        { "id": "b", "text": "100% cache hit rate" },
+        { "id": "c", "text": "Zero proxy buffering" },
+        { "id": "d", "text": "Optimal HTTP/2 multiplexing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Users rarely cancel good, fast answers; rising abort rates indicate slow TTFT or degraded response quality."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which set of HTTP response headers is required for unbuffered SSE streaming behind Nginx?",
+      "options": [
+        { "id": "a", "text": "`Content-Type: text/event-stream`, `Cache-Control: no-cache, no-transform`, and `X-Accel-Buffering: no`" },
+        { "id": "b", "text": "`Content-Type: application/json` and `Content-Encoding: gzip`" },
+        { "id": "c", "text": "`Cache-Control: public, max-age=86400`" },
+        { "id": "d", "text": "`Connection: close` and `X-Frame-Options: DENY`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`X-Accel-Buffering: no` disables Nginx proxy buffering and `no-transform` prevents intermediaries from compressing/buffering chunks."
+    }
+  ]
+}

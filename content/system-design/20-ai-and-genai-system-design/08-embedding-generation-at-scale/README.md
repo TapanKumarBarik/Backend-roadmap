@@ -1,15 +1,34 @@
 # Embedding Generation at Scale: Models, Batching & Re-Embedding Migrations
 
-> **Prerequisites:** [Lesson 07: Chunking Strategies for RAG](../07-chunking-strategies-for-rag/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** ML/Backend platform engineers scaling embedding throughput to tens of millions of chunks, and candidates asked "how do you migrate 50M vectors to a new embedding model with zero downtime?"  
-> **Free PDF Notes:** [Download SD-S-008.pdf](https://backendroadmap.com/notes/system-design/SD-S-008.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 8 of 39** · Prerequisites: [Lesson 07: Chunking Strategies for RAG](../07-chunking-strategies-for-rag/README.md)
 
-> [!NOTE]
-> **In one line:** Embedding generation turns text chunks into dense float vectors using GPU batching, dynamic length-bucketing, and rate-limited worker pools—while **zero-downtime re-embedding migrations** require **dual-write + shadow backfills + atomic alias swaps** because vectors from different models live in incompatible geometric spaces.
+> [!sixty]
+> 1. **Never mix vectors from different embedding models or versions in the same index.** Vector spaces are geometrically incompatible; stamp every vector with `embedding_model_id` and migrate via blue-green index alias swaps.
+> 2. **Sort by token length (bucketing) and pack dynamic token-budget batches.** Length-bucketing cuts GPU padding waste from ~70% down to ~10%, boosting throughput 5x–15x.
+> 3. **Isolate live query embedding from bulk backfill lanes.** Online user queries need `< 25 ms` p99 latency and must never queue behind a 50M-chunk backfill job.
+> 4. **Migrate 50M+ vectors with zero downtime using Dual-Write + Backfill + Alias Swap.** Dual-write live edits with monotonic `doc_version` guards, backfill `index_v2` from S3, shadow-test, and swap the alias atomically.
+> 5. **Cut memory and cost 6x–32x with Matryoshka (MRL) truncation and quantization.** Truncate 3,072-dim MRL vectors to 512 dims and use INT8/binary quantization with FP32 NVMe rescoring.
 
 > [!TIP]
-> **The Golden Rule:** **Never mix vectors from two embedding models (or even two versions of the same model) in the same index.** Always stamp every vector with `embedding_model_id` and migrate via a **blue-green index alias swap**.
+> **Free PDF Notes:** [Download SD-S-008.pdf](/notes/system-design/SD-S-008.pdf)
+
+## Roadmap
+
+Scaling embeddings to tens of millions of chunks requires GPU-efficient batching, strict lane isolation, and zero-downtime blue-green index migrations.
+
+After this lecture you will be able to:
+- Maximize GPU/API embedding throughput using length bucketing and token-budgeted dynamic batching.
+- Separate real-time query embedding lanes from bulk ingestion backfills to protect p99 search latency.
+- Design a zero-downtime re-embedding migration (dual-write, conditional backfill, tombstones, shadow eval, alias swap).
+- Size vector RAM footprints and reduce them 6x–32x via Matryoshka truncation and INT8/binary rescoring.
+- Eliminate redundant embedding calls with chunk-level SHA-256 deduplication and Redis query-vector caching.
+
+> [!key]
+> Embedding generation turns text chunks into dense float vectors using GPU batching, dynamic length-bucketing, and rate-limited worker pools—while **zero-downtime re-embedding migrations** require **dual-write + shadow backfills + atomic alias swaps** because vectors from different models live in incompatible geometric spaces.
+
+> [!model]
+> **Mental Model — Incompatible Coordinate Systems:** Switching embedding models is like changing from latitude/longitude to a rotated 3D CAD coordinate system—points from the two systems cannot be compared with distance math, so you build the new map (`v2`) in parallel and flip traffic once it's complete.
 
 ---
 
@@ -561,27 +580,88 @@ Scalar quantization (FP32 -> INT8) cuts RAM $4\times$ with < 1–2% recall loss;
 Never let it silently truncate. Enforce a pre-embedding token-count assertion matching the model's tokenizer. If a chunk exceeds the limit, either split it further at the chunker stage or—for special long-document cases—mean-pool embeddings of overlapping windows (though proper upstream chunking is strongly preferred).
 </details>
 
+> [!pitfall]
+> **Common Pitfall — Stale Backfill Overwrites & Missing Asymmetric Prefixes:** During a dual-write migration, a slow offline backfill reading an older S3 snapshot can overwrite a newer live edit unless guarded by a monotonic `doc_version` check. Also, forgetting asymmetric prefixes (`"query: "` vs `"passage: "`) on models like E5 silently degrades recall.
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you migrate 50 million vectors from `embedding-v1` to `embedding-v2` with zero search downtime?**  
+> Provision `index_v2`, enable **dual-write** on live ingestion (including tombstones to both `v1` and `v2`) guarded by a monotonic `doc_version`, run an offline length-bucketed backfill from canonical S3 docs into `v2`, shadow-test Recall@k on `v2`, and atomically swap the read alias from `v1` to `v2`.
+
+> [!interview]
+> **Why does length-bucketing before GPU batching improve embedding throughput by 5x–15x?**  
+> Transformer batches pad every item to the longest sequence in the batch. Grouping a 60-token chunk with a 512-token chunk wastes ~88% of compute on padding tokens; sorting by token length and packing up to a fixed token budget eliminates padding waste.
+
+> [!interview]
+> **How do you cut vector RAM by 32x using binary quantization without losing 10% recall?**  
+> Use **oversampling + rescoring**: keep 1-bit binary vectors in RAM to retrieve top-50 candidates rapidly, then fetch the full FP32 vectors for only those 50 candidates from NVMe SSD and rescore them in memory.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Embedding Generation at Scale Quiz](/practice/quizzes/ai-embedding-generation-at-scale/).
+
+<details>
+<summary><strong>1. Why can't you incrementally replace vectors in-place inside a single index when upgrading an embedding model?</strong></summary>
+
+Different embedding models produce incompatible geometric vector spaces; cosine similarity between a `v2` query vector and a `v1` document vector is meaningless.
+</details>
+
+<details>
+<summary><strong>2. Why must live query embedding be isolated from bulk backfill workers?</strong></summary>
+
+Online search requires `< 25 ms` p99 embedding latency; sharing GPUs or TPM quotas with a 50M-chunk backfill queues user queries behind batch jobs.
+</details>
+
+<details>
+<summary><strong>3. How do you prevent a slow backfill worker from overwriting a fresher live dual-write during migration?</strong></summary>
+
+Tag every chunk with a monotonic `doc_version` (or `updated_at`) and use conditional upserts so older backfill snapshots cannot overwrite newer versions.
+</details>
+
+<details>
+<summary><strong>4. What does Matryoshka Representation Learning (MRL) allow you to do?</strong></summary>
+
+Truncate a 3,072-dim vector down to its first 512 or 256 dimensions with minimal recall loss, shrinking vector RAM and index size by 6x–12x.
+</details>
+
+<details>
+<summary><strong>5. How does chunk-level SHA-256 hashing reduce re-embedding spend on edited documents?</strong></summary>
+
+When 1 paragraph in a 50-page document changes, 98% of chunks keep the exact same SHA-256 hash and reuse their existing vectors without calling the embedding model.
+</details>
+
+<details>
+<summary><strong>6. What happens if you L2-normalize document vectors for faster dot-product (`IP`) kernels, but forget to normalize query vectors?</strong></summary>
+
+Dot product no longer equals cosine similarity, skewing rankings toward vector magnitudes and silently degrading retrieval quality.
+</details>
+
 ---
 
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    EMBEDDING GENERATION AT SCALE — MASTER CHEAT SHEET                                   |
-+---------------------------------------------------------------------------------------------------------+
-| 1. GOLDEN RULE: Never mix vectors from two models in one index. Stamp embedding_model_id everywhere.    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. BATCHING: Sort by token length (bucketing) + pack by max_tokens to cut GPU padding waste (~70%->10%).|
-+---------------------------------------------------------------------------------------------------------+
-| 3. ISOLATION: Separate live query embedder (< 25 ms p99) from bulk backfill GPUs / TPM quotas.          |
-+---------------------------------------------------------------------------------------------------------+
-| 4. MIGRATION: Create v2 -> Dual-write (doc_version) -> Offline backfill -> Shadow -> Atomic alias swap. |
-+---------------------------------------------------------------------------------------------------------+
-| 5. STORAGE MATH: RAM = N * D * bytes. MRL (3072->512) + INT8/FP16 cuts memory 6x-12x.                  |
-+---------------------------------------------------------------------------------------------------------+
-| 6. DEDUP & CACHE: Chunk-level SHA-256 skips unchanged chunks; Redis caches top repeated user queries.   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Embedding Generation at Scale — Master Cheat Sheet
+> ### 1. Core Rule & Batching
+> - **Model Isolation:** Never mix vectors from two models in one index; stamp `embedding_model_id` on every record.
+> - **Length Bucketing:** Sort chunks by token length and pack dynamic token-budget batches to cut GPU padding waste (~70% $\to$ ~10%).
+>
+> ### 2. Lane Isolation & Deduplication
+> - **Separate Lanes:** Isolate live query embedder (`< 25 ms` p99) from bulk backfill GPUs and TPM quotas.
+> - **Dedup & Cache:** Chunk-level SHA-256 skips unchanged chunks on doc edits; Redis caches frequent query embeddings.
+>
+> ### 3. Zero-Downtime Re-Embedding Migration
+> - **5-Step Playbook:** Create `index_v2` $\to$ Dual-write live edits & deletes (with `doc_version` guard) $\to$ Backfill from S3 $\to$ Shadow eval $\to$ Atomic alias swap.
+>
+> ### 4. Storage & Quantization Checklist
+> - [ ] Size RAM with $N \times D \times \text{bytes}$; apply MRL truncation + INT8/binary rescoring for 6x–32x savings
+> - [ ] Enforce pre-embedding token-count assertions (no silent truncation)
+> - [ ] Apply asymmetric `"query: "` / `"passage: "` prefixes consistently when required by the model
+> - [ ] Keep L2-normalization consistent between ingestion and query paths
 
 ---
 
@@ -596,7 +676,7 @@ Never let it silently truncate. Enforce a pre-embedding token-count assertion ma
 
 ## Free PDF Notes
 
-[SD-S-008.pdf](https://backendroadmap.com/notes/system-design/SD-S-008.pdf)
+[SD-S-008.pdf](/notes/system-design/SD-S-008.pdf)
 
 ---
 

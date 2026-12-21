@@ -1,12 +1,33 @@
 # Rate Limits & Quotas for LLM APIs: TPM, Backoff and Load Spreading
 
-> **Prerequisites:** [Lesson 16: LLM Token Usage & Cost Estimation](../16-llm-token-usage-cost-estimation/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and platform engineers integrating external or self-hosted LLM APIs, and candidates asked "how do you handle 429s, TPM limits, and multi-region LLM failover?"  
-> **Free PDF Notes:** [Download SD-S-017.pdf](https://backendroadmap.com/notes/system-design/SD-S-017.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 17 of 39** · Prerequisites: [Lesson 16: LLM Token Usage & Cost Estimation](../16-llm-token-usage-cost-estimation/README.md) · [Track: AI & GenAI System Design](../README.md)
 
-> [!NOTE]
-> **In one line:** Unlike traditional REST APIs that only limit **requests per minute (RPM)**, LLM APIs enforce **two-dimensional rate limits (RPM + Tokens Per Minute, TPM)**—often split into **Input TPM (ITPM)** and **Output TPM (OTPM)**—requiring **token-aware admission control**, **exponential backoff with full jitter**, and **multi-endpoint load spreading** to avoid cascading `429` storms.
+> [!sixty]
+> 1. **LLM APIs enforce two-dimensional limits (RPM + TPM).** A 100k-token RAG call consumes 200x the TPM of a 500-token call, and many providers split quotas into separate **Input TPM (ITPM)** and **Output TPM (OTPM)** buckets.
+> 2. **Providers reserve `input_tokens + max_tokens` upfront.** Setting `max_tokens=4096` when your average output is 250 tokens locks up 8x more capacity than needed and slashes effective RPM.
+> 3. **Tighten `max_tokens` and reconcile post-flight.** Using a Redis token bucket that reserves `input + max_tokens` and refunds `max_tokens - actual_output` triples achievable concurrency.
+> 4. **Use exponential backoff with full jitter—and treat `Retry-After` as a region circuit breaker.** Synchronized retries create harmonic `429` storms; interactive requests should immediately fail over to another region or fallback model.
+> 5. **Spread load across regions and priority lanes.** Combining 3–5 regional deployments, PTU + PAYG spillover, and separate interactive vs. batch lanes prevents background jobs from starving live chat.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-S-017.pdf](/notes/system-design/SD-S-017.pdf)
+
+## Roadmap
+
+Standard HTTP rate limiters count requests per second, which breaks completely when payloads vary by 100x in token count and providers enforce sub-minute TPM refill windows.
+
+After this lecture you will be able to:
+- Calculate effective request throughput $\text{RPM}_{\text{eff}} = \min(\text{RPM}_{\max}, \text{TPM}_{\max} / \bar{T}_{\text{res}})$ under two-dimensional RPM/TPM quotas.
+- Implement distributed Redis token-bucket admission with pre-flight `max_tokens` reservation and post-flight refund.
+- Eliminate `429` retry storms using exponential backoff with full jitter and `Retry-After` region cooldowns.
+- Scale aggregate TPM linearly using multi-region weighted routing, PTU + PAYG spillover, and priority lanes.
+- Account for cached input tokens and streaming pre-first-byte retry boundaries.
+
+> [!key]
+> LLM rate limiting requires **token-aware admission control** (reserving `input + max_tokens` in a Redis token bucket and refunding unused output tokens), **full-jitter backoff** with `Retry-After` region circuit-breaking, and **multi-region / priority-lane load spreading** to prevent cascading `429` storms.
+
+<!-- play: token-bucket -->
 
 > [!TIP]
 > **The Golden Rule:** Never retry an LLM `429` immediately or in a synchronized loop. Pre-estimate tokens in your gateway, pace requests with a **token-bucket limiter** using `max_tokens` reservation + post-flight refund, and spread load across multiple regional deployments or providers.
@@ -62,6 +83,9 @@ A production LLM gateway sits between application services and upstream provider
 2. Maintains per-deployment health and remaining capacity in Redis.
 3. Spills excess traffic from Provisioned Throughput Units (PTU) to Pay-As-You-Go (PAYG) regions or a secondary fallback model before returning `429` to users.
 
+> [!model]
+> **Two-Dimensional Token Bucket + Region Circuit Breaker:** Picture each regional deployment as a water tank draining at `input + max_tokens` per request and refilling at `TPM_max / 60` tokens per second. When a tank hits `429` with `Retry-After: R`, don't block the user's thread for $R$ seconds—trip a deployment cooldown in Redis and spill immediately to the next healthy tank.
+
 | Strategy | How It Works | Best For | Limitation |
 | :--- | :--- | :--- | :--- |
 | **Token-aware pacing** | Smooth bursts into steady token flow using `max_tokens` reservation | Preventing `429` bursts | Adds queuing delay during spikes |
@@ -70,7 +94,7 @@ A production LLM gateway sits between application services and upstream provider
 | **Model fallback** | Route `429` on `gpt-4o` to `claude-3-5-sonnet` or `gpt-4o-mini` | High availability | Prompt/schema subtle differences across models |
 | **Priority shedding** | Interactive chat gets priority; batch/evals pause on `429` | Mixed interactive + background workloads | Requires priority metadata on every call |
 
-> [!WARNING]
+> [!pitfall]
 > **Setting `max_tokens` too high silently destroys your TPM capacity.** Providers like OpenAI and Azure OpenAI deduct `prompt_tokens + max_tokens` from your TPM bucket *before* generation begins. If your average output is 250 tokens but you leave `max_tokens=4096`, your effective throughput drops by up to **8x** during bursts.
 
 ---
@@ -623,25 +647,82 @@ If tokens were already flushed to the client over SSE, you cannot transparently 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why can you still hit `429` rate limits when your 1-minute average TPM is only 40% of your quota?**  
+> Providers enforce **sub-minute refill windows** (e.g., 1-second or 100-ms token buckets). A 1M TPM quota is only ~16.7k tokens/sec steady state; firing a 400k-token burst in 500 ms exhausts the instantaneous bucket and triggers `429`s even at 40% 1-minute average utilization. Smooth bursts with a gateway token bucket.
+
+> [!interview]
+> **How does setting `max_tokens=4096` hurt throughput when average output is 200 tokens, and how do you fix it?**  
+> Providers reserve `input_tokens + max_tokens` against your TPM quota *before* generation starts. Over-sizing `max_tokens` locks up 20x more output capacity than needed, slashing effective RPM (`TPM_max / (avg_input + max_tokens)`). Tighten `max_tokens` per endpoint and refund `max_tokens - actual_output` in your Redis limiter post-flight.
+
+> [!interview]
+> **Interactive chat users get `429`s whenever nightly batch enrichment runs. How do you isolate them?**  
+> Split traffic into **priority lanes** in the LLM Gateway (or move batch jobs to the Provider Batch API). Reserve 75–80% of real-time TPM exclusively for `P0` interactive requests, cap `P2` batch workers to the remaining 20%, and automatically pause batch workers whenever interactive `429` rate or queue wait rises.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Rate Limits & Quotas for LLM APIs Quiz](/practice/quizzes/ai-rate-limits-quotas-for-llm-apis/).
+
+<details>
+<summary><strong>1. Why is RPM alone insufficient for rate-limiting LLM APIs?</strong></summary>
+
+A 50-token classification call and a 50,000-token RAG call both count as 1 RPM, yet the latter consumes 1,000x more GPU compute and memory; providers therefore enforce TPM (often split into ITPM and OTPM).
+</details>
+
+<details>
+<summary><strong>2. Why does exponential backoff without jitter fail during a `429` spike?</strong></summary>
+
+All clients that failed at $t=0$ wake up and retry in lockstep at $t=1\text{s}, 2\text{s}, 4\text{s}$, creating synchronized waves that keep the provider's bucket exhausted.
+</details>
+
+<details>
+<summary><strong>3. How should an interactive API handle a provider `Retry-After: 30` header?</strong></summary>
+
+Never sleep 30 seconds on an interactive user request; mark that regional deployment in cooldown for 30s in Redis and immediately fail over to a healthy region or fallback model.
+</details>
+
+<details>
+<summary><strong>4. Which HTTP status codes should an LLM gateway retry vs. fail fast on?</strong></summary>
+
+Retry transient capacity/server errors (`429`, `500`, `502`, `503`, `504`, `529`, network timeouts); fail fast on client errors (`400`, `401`, `403`, `404`).
+</details>
+
+<details>
+<summary><strong>5. How do you multiply aggregate TPM when a single region caps PAYG at 2M TPM?</strong></summary>
+
+Deploy the model across 3–5 independent regions (each with its own TPM quota) behind a health-aware weighted router, targeting $\le 75\%$ aggregate utilization for failover headroom.
+</details>
+
+<details>
+<summary><strong>6. When is it unsafe to transparently retry a `429` or `502` on a streaming LLM request?</strong></summary>
+
+Once output tokens have already been flushed to the client over SSE; retrying from scratch would duplicate/garble text, so only retry transparently *before* the first token arrives.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  RATE LIMITS & QUOTAS FOR LLM APIs — MASTER CHEAT SHEET                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 1. TWO-DIMENSIONAL LIMITS: RPM + TPM (often split into ITPM & OTPM).                                    |
-|    Effective RPM = min(RPM_max, TPM_max / (avg_input + max_tokens)). Tighten max_tokens!                |
-+---------------------------------------------------------------------------------------------------------+
-| 2. ADMISSION CONTROL: Redis dual token-bucket (reserve input + max_tokens -> refund unused post-flight).|
-|    Watch sub-second micro-bursts: 1M TPM = only 16.7k tokens/sec steady state.                          |
-+---------------------------------------------------------------------------------------------------------+
-| 3. RETRY DISCIPLINE: Exponential backoff + FULL JITTER: sleep = Uniform(0, min(cap, base * 2^attempt)). |
-|    Honor Retry-After as a region cooldown signal; fail over immediately for interactive traffic.        |
-+---------------------------------------------------------------------------------------------------------+
-| 4. LOAD SPREADING: Multi-region deployments (3-5 regions) multiply TPM linearly.                        |
-|    Use PTU for baseline + PAYG spillover for peaks. Isolate interactive vs batch in priority lanes.     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Rate Limits & Quotas for LLM APIs — Master Cheat Sheet
+> ### 1. Two-Dimensional Limits & Math
+> - **Quotas:** RPM + TPM (often split into ITPM & OTPM).
+> - **Effective Rate:** $\text{RPM}_{\text{eff}} = \min\!\big(\text{RPM}_{\max},\; \text{TPM}_{\max} / (\bar{T}_{\text{in}} + T_{\max\_\text{out}})\big)$.
+> - **Micro-Bursts:** 1M TPM = only 16.7k tokens/sec steady state; pace bursts to avoid sub-second `429`s.
+>
+> ### 2. Admission, Retries & Load Spreading
+> - **Redis Token Bucket:** Reserve `input + max_tokens` pre-flight; refund `max_tokens - actual_output` post-flight.
+> - **Full Jitter Backoff:** $t_{\text{sleep}} = \text{Uniform}(0, \min(C, b \cdot 2^a))$; treat `Retry-After` as a region cooldown.
+> - **Load Spreading:** 3–5 regions for linear TPM scaling; PTU baseline + PAYG spillover; `P0` interactive vs `P2` batch lanes.
+>
+> ### 3. Reliability Checklist
+> - [ ] Tighten `max_tokens` per endpoint (never leave `max_tokens=4096` for 200-token tasks)
+> - [ ] Retry `429`/`5xx`/`529`; fail fast on `400`/`401`/`403`/`404`
+> - [ ] Alert if upstream `429` rate $> 1\%$, TPM utilization $> 80\%$, or retry amplification $> 1.15$
+> - [ ] Only transparently retry streaming calls *before* the first byte is flushed to the client
 
 ---
 
@@ -656,7 +737,7 @@ If tokens were already flushed to the client over SSE, you cannot transparently 
 
 ## Free PDF Notes
 
-[SD-S-017.pdf](https://backendroadmap.com/notes/system-design/SD-S-017.pdf)
+[SD-S-017.pdf](/notes/system-design/SD-S-017.pdf)
 
 ---
 

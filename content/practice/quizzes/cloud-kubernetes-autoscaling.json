@@ -1,0 +1,211 @@
+{
+  "title": "Kubernetes Autoscaling: HPA, VPA, Cluster Autoscaler & KEDA",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/19-cloud-and-platform/08-kubernetes-autoscaling/README.md",
+  "description": "Coordinating HPA, VPA, KEDA, Cluster Autoscaler, and Karpenter without metric oscillation, idle Kafka consumers, or DB connection exhaustion.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How do pod-level autoscalers (HPA/KEDA) and node-level autoscalers (Cluster Autoscaler/Karpenter) work together?",
+      "options": [
+        { "id": "a", "text": "HPA/KEDA adds pod replicas on metrics/events; when pods go Pending due to full nodes, CA/Karpenter provisions new nodes" },
+        { "id": "b", "text": "Cluster Autoscaler directly scales Deployment replicas based on HTTP RPS" },
+        { "id": "c", "text": "HPA provisions EC2 instances directly via AWS APIs" },
+        { "id": "d", "text": "KEDA replaces kube-scheduler" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kubernetes autoscaling uses two decoupled loops: pod scaling creates Pending pods, and node autoscaling provisions capacity for those Pending pods."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "You should run both HPA and VPA targeting CPU utilization on the same Deployment simultaneously.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "When VPA raises cpu.request, percentage CPU utilization drops, causing HPA to scale down replicas in an oscillation loop."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the safest way to use VPA in production alongside HPA?",
+      "options": [
+        { "id": "a", "text": "Run VPA in updateMode: 'Off' (recommendations only) or 'Initial', or have HPA scale on RPS/queue lag instead of CPU/memory" },
+        { "id": "b", "text": "Set VPA updateMode to 'Auto' without a PDB" },
+        { "id": "c", "text": "Disable Metrics Server" },
+        { "id": "d", "text": "Set HPA scale-down stabilization to 0 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using VPA in Off/Initial mode lets you apply right-sized requests via GitOps without fighting HPA."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "If a Kafka topic has 12 partitions and KEDA scales your consumer Deployment to 24 pods, what happens?",
+      "options": [
+        { "id": "a", "text": "12 pods consume 1 partition each and 12 pods sit completely idle" },
+        { "id": "b", "text": "Throughput doubles because two pods share each partition" },
+        { "id": "c", "text": "Kafka automatically splits the topic into 24 partitions" },
+        { "id": "d", "text": "KEDA deletes the Kafka topic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Within a Kafka consumer group, each partition is assigned to at most one consumer; always cap maxReplicaCount <= partitionCount."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which autoscaler is designed to scale Deployments from 0 to N based on external event sources like Kafka consumer lag or SQS queue depth?",
+      "options": [
+        { "id": "a", "text": "KEDA (Kubernetes Event-driven Autoscaling)" },
+        { "id": "b", "text": "Cluster Autoscaler" },
+        { "id": "c", "text": "CoreDNS" },
+        { "id": "d", "text": "kube-proxy" }
+      ],
+      "answer": ["a"],
+      "explanation": "KEDA bridges external event metrics (Kafka, SQS, Prometheus) to HPA and supports scaling to zero when queues are empty."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does HPA's default 300-second scale-down stabilization window help production stability?",
+      "options": [
+        { "id": "a", "text": "It prevents rapid replica thrashing during brief traffic dips by holding the highest recommended count over 5 minutes" },
+        { "id": "b", "text": "It delays scaling up for 5 minutes during traffic spikes" },
+        { "id": "c", "text": "It shuts down all nodes after 300 seconds" },
+        { "id": "d", "text": "It forces VPA to restart every pod every 5 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scale-up reacts quickly, while the 300s scale-down window dampens oscillation on spiky traffic."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Using the HPA formula desiredReplicas = ceil(currentReplicas * (currentMetric / targetMetric)), if 4 pods are at 90% CPU and target is 60%, how many replicas does HPA request?",
+      "options": [
+        { "id": "a", "text": "6 pods" },
+        { "id": "b", "text": "4 pods" },
+        { "id": "c", "text": "8 pods" },
+        { "id": "d", "text": "12 pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "ceil(4 * (90 / 60)) = ceil(4 * 1.5) = 6 replicas."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why can Cluster Autoscaler fail to scale down a node that is only 15% utilized?",
+      "options": [
+        { "id": "a", "text": "A pod on that node has a PDB blocking eviction, uses emptyDir without safe-to-evict, or has strict nodeAffinity" },
+        { "id": "b", "text": "Cluster Autoscaler never scales down nodes below 50% CPU" },
+        { "id": "c", "text": "HPA forbids node scale-down" },
+        { "id": "d", "text": "Container images cannot be deleted from nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Blocking PDBs (disruptionsAllowed: 0), local emptyDir storage, or unmovable system pods prevent safe node drain."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does Karpenter typically provision new nodes faster than Cluster Autoscaler?",
+      "options": [
+        { "id": "a", "text": "Karpenter calls cloud Fleet APIs directly to launch right-sized instances in ~35-55 s instead of polling pre-defined ASGs (~90-150 s)" },
+        { "id": "b", "text": "Karpenter skips Linux kernel boot" },
+        { "id": "c", "text": "Karpenter runs containers without nodes" },
+        { "id": "d", "text": "Karpenter disables readiness probes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Direct instance selection and provisioning via cloud Fleet APIs eliminates ASG group constraints and polling lag."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is a 'Pause Pod' (overprovisioning) pattern used for in Kubernetes?",
+      "options": [
+        { "id": "a", "text": "Reserving spare node headroom with low-priority dummy pods that are preempted in <1 s when real burst pods arrive" },
+        { "id": "b", "text": "Pausing database writes during backups" },
+        { "id": "c", "text": "Preventing HPA from scaling up" },
+        { "id": "d", "text": "Disabling cgroup memory limits" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pause Pods absorb node boot latency: real pods immediately evict them while CA/Karpenter provisions replacement nodes in the background."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "During a flash sale, HPA scales an API from 5 to 80 pods, and PostgreSQL immediately crashes with connection errors. What is the missing safeguard?",
+      "options": [
+        { "id": "a", "text": "Capping HPA maxReplicas to the database connection budget and using a connection pooler (PgBouncer/RDS Proxy)" },
+        { "id": "b", "text": "Removing readinessProbe from the API pods" },
+        { "id": "c", "text": "Setting VPA to Auto mode" },
+        { "id": "d", "text": "Using BestEffort QoS on the database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unbounded pod scaling multiplies open DB connection pools; bound maxReplicas and pool connections externally."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Scaling an I/O-bound service or queue worker solely on CPU utilization works well because CPU always spikes before queue lag or latency.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "I/O-bound services waiting on DBs/APIs or queue consumers can suffer huge lag and latency while CPU remains at 5-15%."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the purpose of HPA's +-10% tolerance deadband?",
+      "options": [
+        { "id": "a", "text": "Ignoring small metric fluctuations (e.g., 0.90 to 1.10 ratio) so HPA does not constantly add/remove pods" },
+        { "id": "b", "text": "Dropping 10% of incoming HTTP requests during scale-up" },
+        { "id": "c", "text": "Overcommitting node memory by 10%" },
+        { "id": "d", "text": "Skipping 10% of Kafka partitions" }
+      ],
+      "answer": ["a"],
+      "explanation": "If currentMetric/targetMetric is within [0.9, 1.1], HPA makes no replica change."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which components contribute to the 2-4 minute cold scale-out time when a cluster has no spare node capacity?",
+      "options": [
+        { "id": "a", "text": "Metric scrape lag + HPA loop + VM/node boot + container image pull + app startup/readiness" },
+        { "id": "b", "text": "Only DNS TTL expiration" },
+        { "id": "c", "text": "Only etcd Raft leader election" },
+        { "id": "d", "text": "Only Dockerfile layer caching" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every stage in the pipeline adds latency; smaller images (distroless) and Pause Pods dramatically reduce end-to-end scale-out time."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which Kubernetes component collects per-pod CPU and memory usage for `kubectl top` and default HPA?",
+      "options": [
+        { "id": "a", "text": "Metrics Server" },
+        { "id": "b", "text": "kube-proxy" },
+        { "id": "c", "text": "CoreDNS" },
+        { "id": "d", "text": "Ingress Controller" }
+      ],
+      "answer": ["a"],
+      "explanation": "Metrics Server scrapes kubelet summary stats and exposes them via the metrics.k8s.io API."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Karpenter can consolidate underutilized nodes by bin-packing pods onto fewer or smaller instances when load drops.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Karpenter's consolidation replaces or terminates underutilized nodes (respecting PDBs) to reduce cloud spend."
+    }
+  ]
+}

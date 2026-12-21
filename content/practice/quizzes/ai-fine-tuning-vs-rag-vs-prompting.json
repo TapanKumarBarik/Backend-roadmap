@@ -1,0 +1,213 @@
+{
+  "title": "Fine-Tuning vs RAG vs Prompting: When to Use Each (and LoRA Basics)",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/38-fine-tuning-vs-rag-vs-prompting/README.md",
+  "description": "Prompting vs RAG vs Fine-Tuning decision ladder, LoRA/QLoRA parameter reduction, break-even distillation economics, Multi-LoRA serving, and catastrophic forgetting.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which approach should you choose when an LLM needs to answer questions using daily-changing pricing and per-user permissioned documents?",
+      "options": [
+        { "id": "a", "text": "RAG (Retrieval-Augmented Generation) with ACL pre-filtering" },
+        { "id": "b", "text": "Full fine-tuning every night" },
+        { "id": "c", "text": "Hardcoding all company docs into the system prompt" },
+        { "id": "d", "text": "QLoRA on user passwords" }
+      ],
+      "answer": ["a"],
+      "explanation": "RAG injects fresh, verifiable, permissioned knowledge at inference time without baking mutable or private facts into model weights."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is Fine-Tuning (including LoRA) best suited for?",
+      "options": [
+        { "id": "a", "text": "Adapting style, strict output format/DSL, refusal behavior, or distilling a long frontier prompt into a fast 8B model" },
+        { "id": "b", "text": "Storing real-time stock prices" },
+        { "id": "c", "text": "Enforcing per-user document ACLs" },
+        { "id": "d", "text": "Replacing a transactional SQL database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fine-tuning optimizes how the model behaves and formats outputs, not what mutable facts it knows."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the recommended customization ladder before paying the MLOps tax of fine-tuning?",
+      "options": [
+        { "id": "a", "text": "Prompting + Few-Shot (1x) -> RAG (5x) -> LoRA Fine-Tuning (20x)" },
+        { "id": "b", "text": "Full Fine-Tuning -> Prompting -> RAG" },
+        { "id": "c", "text": "Pre-training from scratch -> Few-Shot" },
+        { "id": "d", "text": "Always fine-tune on day 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always exhaust simpler, faster, cheaper inference-time techniques before committing to training pipelines."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "For a 4,096 x 4,096 projection matrix with LoRA rank r = 16, what percentage of parameters are trainable?",
+      "options": [
+        { "id": "a", "text": "0.78% (131,072 vs 16.78M parameters)" },
+        { "id": "b", "text": "50.0%" },
+        { "id": "c", "text": "100.0%" },
+        { "id": "d", "text": "25.0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "16 * (4096 + 4096) / (4096 * 4096) = 131,072 / 16,777,216 = 0.78%, shrinking AdamW optimizer memory by >100x."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does QLoRA further reduce VRAM requirements compared to standard LoRA?",
+      "options": [
+        { "id": "a", "text": "It quantizes the frozen base weights to 4-bit (NF4) while training FP16 LoRA adapters" },
+        { "id": "b", "text": "It deletes half of the transformer layers" },
+        { "id": "c", "text": "It runs training on the browser CPU" },
+        { "id": "d", "text": "It disables backpropagation" }
+      ],
+      "answer": ["a"],
+      "explanation": "4-bit base weights + FP16 adapters let an 8B model fine-tune in ~10-16 GB VRAM (or 70B on a single 48 GB GPU)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "With C_train = $15,000, c_prompt = $0.0095/req, and c_ft = $0.0001/req, what is the break-even request volume?",
+      "options": [
+        { "id": "a", "text": "~1,595,745 requests (< 1 month at 2M req/month)" },
+        { "id": "b", "text": "10,000 requests" },
+        { "id": "c", "text": "50,000,000 requests" },
+        { "id": "d", "text": "100 requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "N_break-even = 15,000 / (0.0095 - 0.0001) = 1,595,745 requests."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Below ~100K-500K requests/month, prompting a frontier model with prompt caching is almost always cheaper on TCO than building a fine-tuning pipeline.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Data curation, training, eval maintenance, and GPU hosting costs exceed API savings at low request volumes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is 'Model Distillation' in GenAI engineering?",
+      "options": [
+        { "id": "a", "text": "Fine-tuning a small student model (e.g., 8B) on verified outputs generated by a frontier teacher model (e.g., 70B/405B)" },
+        { "id": "b", "text": "Removing all system prompts from a 405B model" },
+        { "id": "c", "text": "Compressing PDFs before vector indexing" },
+        { "id": "d", "text": "Running two frontier models in parallel" }
+      ],
+      "answer": ["a"],
+      "explanation": "Distillation transfers task-specific capability from an expensive teacher to a fast, cheap 8B student."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the typical file size of an 8B LoRA adapter, and what serving pattern does it enable?",
+      "options": [
+        { "id": "a", "text": "40-160 MB, enabling Multi-LoRA serving where one shared base model hot-swaps dozens of tenant adapters in VRAM" },
+        { "id": "b", "text": "160 GB, requiring a dedicated 8xH100 node per tenant" },
+        { "id": "c", "text": "1 KB, stored in browser cookies" },
+        { "id": "d", "text": "16 GB, preventing batching" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tiny adapter weights allow multi-tenant customization on a single shared GPU base model."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you prevent 'catastrophic forgetting' when fine-tuning a LoRA adapter?",
+      "options": [
+        { "id": "a", "text": "Train for only 1-3 epochs and mix 10-20% general instruction-following replay data into the dataset" },
+        { "id": "b", "text": "Train for 20 epochs with a very high learning rate" },
+        { "id": "c", "text": "Use only 5 training examples" },
+        { "id": "d", "text": "Disable evaluation suites" }
+      ],
+      "answer": ["a"],
+      "explanation": "Over-training narrows the model to the SFT distribution; replay data preserves general reasoning and refusal behavior."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "A LoRA adapter trained on Llama-3-8B-v1 can be dropped directly onto Llama-4-8B without retraining.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "LoRA adapters are mathematically tied to the exact base model weights; base-model upgrades require retraining and re-evaluation."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is 'training-serving skew' in RA-FT (RAG + Fine-Tuning)?",
+      "options": [
+        { "id": "a", "text": "Training only on 5 clean RAG chunks, then failing/hallucinating in production when retrieval returns noisy or empty results" },
+        { "id": "b", "text": "Using Python 3.12 in training and 3.11 in prod" },
+        { "id": "c", "text": "Running LoRA on H100s instead of A100s" },
+        { "id": "d", "text": "Using SSE streaming in prod" }
+      ],
+      "answer": ["a"],
+      "explanation": "Include noisy, irrelevant, and empty-retrieval negative examples in SFT data so the model learns to abstain."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How many high-quality labeled examples are typically enough for LoRA SFT on style/format vs complex domain reasoning?",
+      "options": [
+        { "id": "a", "text": "500-2,000 pairs for format/style; 10,000+ for complex domain reasoning" },
+        { "id": "b", "text": "5 pairs for everything" },
+        { "id": "c", "text": "100 million pairs minimum" },
+        { "id": "d", "text": "0 pairs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Quality beats quantity for format/style SFT, while complex reasoning requires larger curated datasets."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the legal assistant RA-FT worked example, what did combining RAG + 8B LoRA achieve?",
+      "options": [
+        { "id": "a", "text": "Citation accuracy rose 91% -> 96.5%, TTFT dropped 1,400 ms -> 280 ms, and monthly spend fell 85%" },
+        { "id": "b", "text": "TTFT doubled to 2,800 ms" },
+        { "id": "c", "text": "Accuracy dropped to 50%" },
+        { "id": "d", "text": "It eliminated the need for a vector database" }
+      ],
+      "answer": ["a"],
+      "explanation": "LoRA internalized the 2,500-token citation/refusal rules while RAG supplied live legal clauses."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What alert threshold is recommended for 'catastrophic forgetting score' on general benchmarks (MMLU/instruction-following) after fine-tuning?",
+      "options": [
+        { "id": "a", "text": "> 3% regression on non-target tasks" },
+        { "id": "b", "text": "> 50% regression" },
+        { "id": "c", "text": "> 0.001% regression" },
+        { "id": "d", "text": "Never test non-target tasks" }
+      ],
+      "answer": ["a"],
+      "explanation": "A >3% drop on general capabilities indicates overfitting and needs replay data or fewer epochs."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does fine-tuning pose a governance problem for GDPR Right to Erasure?",
+      "options": [
+        { "id": "a", "text": "Once user PII is baked into model weights, you cannot cleanly delete a single user's data without retraining" },
+        { "id": "b", "text": "LoRA adapters cannot be stored in S3" },
+        { "id": "c", "text": "GDPR bans all 8B models" },
+        { "id": "d", "text": "Fine-tuning disables TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keep user PII in permissioned RAG/databases rather than model weights so erasure is a clean delete."
+    }
+  ]
+}

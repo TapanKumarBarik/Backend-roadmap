@@ -1,12 +1,28 @@
 # Cost-Aware Architecture: Egress, GPU Costs & TCO in System Design
 
-> **Prerequisites:** [Lesson 14: Cloud Cost Optimization](../14-cloud-cost-optimization/README.md) · [Lesson 02: Regions, Availability Zones & Edge](../02-regions-availability-zones-edge/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Senior/Staff backend engineers and system designers evaluating Total Cost of Ownership (TCO), data-transfer bills, and AI/GPU serving architectures.  
-> **Free PDF Notes:** [Download SD-V-015.pdf](https://backendroadmap.com/notes/system-design/SD-V-015.pdf)
+<!-- hero: hld -->
+**Track 19: Cloud & Platform · Lesson 15 of 23** · Prerequisites: [Lesson 14: Cloud Cost Optimization](../14-cloud-cost-optimization/README.md), [Lesson 02: Regions, Availability Zones & Edge](../02-regions-availability-zones-edge/README.md)
 
-> [!NOTE]
-> **In one line:** **Cost-aware architecture** treats **dollars as a first-class architectural constraint** alongside latency and availability—designing topology, data placement, caching, and model routing to control hidden multipliers like **cross-AZ/internet egress**, **GPU idle time**, and **engineering TCO**.
+> [!sixty]
+> 1. **Bytes crossing boundaries cost more than CPU.** Same-AZ private traffic is $0/GB, cross-AZ is ~$0.02/GB, NAT Gateways add ~$0.045/GB, and internet egress is $0.05–$0.09/GB—and none of these are discounted by Savings Plans.
+> 2. **Keep traffic AZ-local and off NAT Gateways.** Enable Kubernetes `PreferClose` / topology-aware routing, Kafka rack-aware replica fetch, and VPC Gateway Endpoints so S3/ECR pulls never hairpin through a NAT Gateway.
+> 3. **Offload origin egress with CDNs and compression.** Pushing CDN cache-hit ratio above 90% with Brotli/Zstd compression cuts origin egress bills by 75–90%.
+> 4. **Cascade AI models instead of sending every prompt to a frontier GPU.** Semantic caching + routing 75% of routine prompts to a quantized 8B model with continuous batching (vLLM) cuts GPU spend by 65–80% while lowering TTFT.
+> 5. **Evaluate 3-year TCO, not just cloud list price.** Self-hosting Kafka or Postgres to "save $1,500/mo" using 0.5 senior SRE FTE actually costs ~$9,000+/mo in hidden engineering labor.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-V-015.pdf](/notes/system-design/SD-V-015.pdf)
+
+## Roadmap
+
+After this lecture you will be able to:
+- Quantify hidden network multipliers (cross-AZ chatter, NAT Gateway hairpinning, internet egress) and eliminate them with topology-aware routing and VPC Endpoints.
+- Model CDN offload savings and GPU inference unit economics (cost per 1M tokens) under continuous batching and model cascading.
+- Control observability ingest costs with tail-based trace sampling and production log filtering.
+- Compute 3-year Total Cost of Ownership (TCO) to make defensible build-vs-buy decisions in system design interviews.
+
+> [!key]
+> **Cost-aware architecture** treats **dollars as a first-class architectural constraint** alongside latency and availability—designing topology, data placement, caching, and model routing to control hidden multipliers like **cross-AZ/internet egress**, **GPU idle time**, and **engineering TCO**.
 
 > [!TIP]
 > **The Golden Rule:** **Compute is cheap; moving bytes and keeping GPUs idle is expensive.** An architecture diagram without data-transfer arrows and Total Cost of Ownership (TCO) is incomplete—always ask *"how many bytes cross an AZ or cloud boundary per request?"*
@@ -95,6 +111,9 @@ If poor batching drops utilization to $u = 0.12$, cost jumps 5x to **$7.72 per 1
 
 $$\text{TCO}_{\text{3yr}} = 36 \cdot (\text{Infra}_{\text{mo}} + \text{License}_{\text{mo}} + \text{FTE}_{\text{ops}} \cdot \text{Salary}_{\text{mo}}) + \text{Build}_{\text{initial}}$$
 
+> [!model]
+> **The Cost Multiplier Lens:** Compute scales sub-linearly with commitments, whereas **network egress, observability ingest, and unbatched GPU hours** scale linearly with every uncached byte or token. Optimize topology and caching before micro-optimizing app CPU.
+
 ---
 
 ## 4. Metrics & Percentiles
@@ -128,6 +147,9 @@ $$(0.75 \times 50{,}000 \times 0.20) + (0.25 \times 50{,}000 \times 2.00) = 7{,}
 | **GPU Memory Fragmentation** | Static KV-cache allocation wastes 60–70% of VRAM | Limits batch size to 4 instead of 32; 4x higher GPU cost |
 | **Logging Explosion** | Debug-level JSON logs on a 20k RPS service (2 KB/req) | $20{,}000 \times 2\text{ KB} \times 86{,}400 \approx \mathbf{3.45\text{ TB/day}}$ ($1,700+/day ingest) |
 | **DIY Database Trap** | Self-hosting Kafka/Postgres to "save $1,500/mo" using 0.5 SRE FTE | $1,500 saved vs **$9,000/mo** in engineering labor + incident risk |
+
+> [!pitfall]
+> **NAT Gateway Hairpinning:** Private Kubernetes pods pulling 100 TB/month of container images or Parquet data from ECR/S3 through a NAT Gateway silently burn `$4,500/month` in NAT data processing fees (`$0.045/GB`). Adding a free VPC Gateway Endpoint for S3/DynamoDB drops that charge to `$0`.
 
 ---
 
@@ -499,26 +521,85 @@ When the tool is stateful or operationally complex (e.g., self-hosting multi-reg
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why did a microservice migration across 3 Availability Zones double our cloud bill even though CPU usage stayed flat?**  
+> Round-robin service-to-service calls and Kafka consumers reading from remote-AZ brokers send ~67% of traffic across AZ boundaries at `$0.02/GB` (`$0.01/GB` each way). Enabling Kubernetes `PreferClose` topology-aware routing, Kafka rack-aware replica fetching, and Protobuf/Zstd compression keeps reads AZ-local (`$0/GB`).
+
+> [!interview]
+> **How do you cut LLM inference costs by 60%+ without degrading answer quality?**  
+> Combine three levers: (1) a **semantic cache** for repeated queries, (2) **model cascading** that routes 70–80% of routine prompts to a quantized 8B model and only complex reasoning to a frontier model, and (3) **continuous batching + PagedAttention** (vLLM) to keep GPU SM utilization above 60%.
+
+> [!interview]
+> **When should you buy a managed service (e.g., RDS or Confluent) vs self-hosting on Kubernetes?**  
+> Compare **3-year TCO**, not cloud list price. If self-hosting saves `$1,500/mo` in infra markup but consumes 0.5 FTE of senior SRE time (`~$9,000/mo` loaded cost plus pager risk), managed is dramatically cheaper. Self-host only when scale is huge or you have a dedicated platform team amortizing the ops cost.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Cost-Aware Architecture Quiz](/practice/quizzes/cloud-cost-aware-architecture/).
+
+<details>
+<summary><strong>1. How much does private traffic cost within the same Availability Zone vs across two Availability Zones?</strong></summary>
+
+Same-AZ private traffic is `$0.00/GB`; cross-AZ traffic is typically `~$0.02/GB` (`$0.01/GB` egress + `$0.01/GB` ingress).
+</details>
+
+<details>
+<summary><strong>2. What is NAT Gateway hairpinning, and how do you eliminate it for S3/DynamoDB?</strong></summary>
+
+Routing private subnet traffic to S3/DynamoDB through a NAT Gateway incurs `$0.045/GB` processing fees. Adding a **VPC Gateway Endpoint** routes that traffic directly over the AWS backbone for `$0/GB`.
+</details>
+
+<details>
+<summary><strong>3. With 500 TB/mo of outbound media, origin egress at $0.085/GB, and CDN egress at $0.015/GB, how much does a 92% CDN hit ratio save?</strong></summary>
+
+Direct origin costs `$42,500/mo`. With 92% CDN offload (`$0.00` fill), cost drops to `500,000 × (0.92×0.015 + 0.08×0.085) = $10,300/mo`—a **75.8% reduction**.
+</details>
+
+<details>
+<summary><strong>4. Why does GPU utilization dropping from 60% to 12% cause a 5x jump in cost per 1M tokens?</strong></summary>
+
+GPUs are billed by wall-clock time (`$/hr`), not tokens emitted. In $\text{Cost/1M} = \frac{P_{\text{gpu}}}{3600 \cdot T_{\text{sec}} \cdot u} \times 10^6$, cutting utilization $u$ by 5x divides useful token throughput by 5x.
+</details>
+
+<details>
+<summary><strong>5. How do you stop observability (Datadog/Splunk) bills from exceeding 20% of your compute spend?</strong></summary>
+
+Drop `DEBUG` logs in production, strip redundant JSON fields, and use **tail-based trace sampling** (keep 100% of `5xx` errors and slow traces, sample `200 OK` traces at 1–5%).
+</details>
+
+<details>
+<summary><strong>6. How do you prevent cross-region replication fees from exploding in a global multi-region app?</strong></summary>
+
+Geo-shard users to a home region so 99% of reads/writes stay local, and replicate only compressed, essential state deltas asynchronously rather than raw telemetry or media blobs.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    COST-AWARE ARCHITECTURE — MASTER CHEAT SHEET                                         |
-+---------------------------------------------------------------------------------------------------------+
-| 1. NETWORK RULE: Same-AZ = $0/GB. Cross-AZ = $0.02/GB. NAT GW = $0.045/GB. Internet = $0.05-0.09/GB.    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. TOPOLOGY: Enable PreferClose (AZ-local routing) + Kafka rack-aware fetch + VPC Gateway Endpoints.    |
-+---------------------------------------------------------------------------------------------------------+
-| 3. EGRESS: CDN (90%+ hit) + Brotli/Zstd cuts origin egress 75-90%. Consider zero-egress object stores.  |
-+---------------------------------------------------------------------------------------------------------+
-| 4. GPU / AI: Cost/1M tok = (GPU_$/hr) / (3600 * tok/s * util) * 1M.                                     |
-|    Use Semantic Cache -> Small 8B Quantized Model -> Large Frontier Model + Continuous Batching (vLLM). |
-+---------------------------------------------------------------------------------------------------------+
-| 5. OBSERVABILITY: Tail-sample traces (100% errors, 1-5% 200 OK). Drop prod DEBUG logs.                  |
-+---------------------------------------------------------------------------------------------------------+
-| 6. TCO: 3-yr TCO = 36 * (Infra + License + FTE * Salary) + Build. Buy managed unless scale justifies it.|
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Cost-Aware Architecture — Master Cheat Sheet
+> ### 1. Network Cost Ladder
+> - **Same-AZ private:** `$0.00/GB` (keep caches, replicas, and consumers AZ-local).
+> - **Cross-AZ:** `~$0.02/GB` (`PreferClose` + Kafka rack-aware fetch + Protobuf/Zstd).
+> - **NAT Gateway:** `~$0.045/GB` (bypass with VPC Gateway/Interface Endpoints).
+> - **Internet Egress:** `$0.05–$0.09/GB` (CDN >90% hit ratio + Brotli/Zstd cuts 75–90%).
+>
+> ### 2. GPU & AI Inference Economics
+> - **Unit cost:** $\text{Cost/1M tokens} = \frac{P_{\text{gpu}}}{3600 \cdot T_{\text{sec}} \cdot u} \times 10^6$.
+> - **Stack:** Semantic Cache $\to$ Quantized 8B Model (75% traffic) $\to$ Frontier Model (25%) + Continuous Batching (`vLLM`).
+>
+> ### 3. 3-Year TCO Formula
+> $$\text{TCO}_{\text{3yr}} = 36 \cdot (\text{Infra}_{\text{mo}} + \text{License}_{\text{mo}} + \text{FTE}_{\text{ops}} \cdot \text{Salary}_{\text{mo}}) + \text{Build}_{\text{initial}}$$
+>
+> ### 4. Architecture Review Checklist
+> - [ ] Enable AZ-local routing (`PreferClose`) and VPC Endpoints for S3/ECR/DynamoDB
+> - [ ] Enforce CDN caching + Zstd/Brotli compression on all public media/assets
+> - [ ] Use tail-based trace sampling (100% errors/slow, 1–5% `200 OK`) and drop prod `DEBUG` logs
+> - [ ] Justify build-vs-buy with 3-year TCO including SRE labor, not just cloud list price
 
 ---
 
@@ -533,7 +614,7 @@ When the tool is stateful or operationally complex (e.g., self-hosting multi-reg
 
 ## Free PDF Notes
 
-[SD-V-015.pdf](https://backendroadmap.com/notes/system-design/SD-V-015.pdf)
+[SD-V-015.pdf](/notes/system-design/SD-V-015.pdf)
 
 ---
 

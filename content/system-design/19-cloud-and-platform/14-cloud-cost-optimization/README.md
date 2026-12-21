@@ -1,12 +1,29 @@
 # Cloud Cost Optimization: Right-Sizing, Reservations, Spot, Storage Tiers
 
-> **Prerequisites:** [Lesson 13: Immutable Infrastructure](../13-immutable-infrastructure/README.md) · [Lesson 08: Kubernetes Autoscaling](../08-kubernetes-autoscaling/README.md).  
-> **Estimated Reading Time:** 22–28 minutes  
-> **Target Audience:** Backend and platform engineers managing cloud spend (FinOps), and candidates asked "how do you cut a runaway cloud bill by 40–60% without hurting reliability?"  
-> **Free PDF Notes:** [Download SD-V-014.pdf](https://backendroadmap.com/notes/system-design/SD-V-014.pdf)
+<!-- hero: hld -->
+**Track 19: Cloud & Platform · Lesson 14 of 23** · Prerequisites: [Lesson 13: Immutable Infrastructure](../13-immutable-infrastructure/README.md), [Lesson 08: Kubernetes Autoscaling](../08-kubernetes-autoscaling/README.md)
 
-> [!NOTE]
-> **In one line:** **Cloud cost optimization (FinOps)** aligns cloud spend with actual business value by eliminating idle waste (**right-sizing**, **autoscaling**, **storage tiering**) and trading flexibility for steep unit-price discounts (**Reserved Instances / Savings Plans** for steady baseline, **Spot / Preemptible** for fault-tolerant bursts).
+> [!sixty]
+> 1. **Optimize usage before rate.** Buying a 3-year Reserved Instance for an oversized, 8%-utilized VM locks in 70% waste for 36 months—right-size, autoscale, and delete idle resources first.
+> 2. **Layer compute by workload shape.** Cover the 24/7 steady baseline (70–80%) with 1-year Savings Plans (30–40% off), absorb diurnal peaks with On-Demand autoscaling, and run fault-tolerant batch/async jobs on diversified Spot (60–90% off).
+> 3. **Use the break-even rule for commitments.** A Reservation with discount $d$ only beats On-Demand when utilization exceeds $1 - d$; a 40 hr/week dev cluster (23.8% utilization) is far cheaper on On-Demand with night/weekend shutdown.
+> 4. **Compact small files before storage tiering.** S3 Standard-IA and Glacier enforce a 128 KB minimum billable object size and per-1,000 transition fees—tiering millions of 4 KB JSON files actually *increases* your bill.
+> 5. **Take the free architectural wins.** Switching EBS `gp2` to `gp3` (-20%), migrating to ARM/Graviton (~35% better perf/$), and adding VPC Gateway Endpoints for S3/DynamoDB cut spend without touching reliability.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-V-014.pdf](/notes/system-design/SD-V-014.pdf)
+
+## Roadmap
+
+After this lecture you will be able to:
+- Apply the FinOps optimization order: eliminate idle waste and right-size first, then optimize architecture, then buy commitments.
+- Model blended fleet costs across Savings Plans, On-Demand peaks, and Spot/Preemptible capacity using the break-even utilization formula.
+- Design Spot interruption handling with instance-family diversification and graceful 2-minute drain/checkpointing.
+- Build S3/object storage lifecycle policies while avoiding the 128 KB small-object transition penalty.
+- Track unit economics (cost per 1M requests, commitment coverage/utilization) and detect orphaned cloud waste.
+
+> [!key]
+> **Cloud cost optimization (FinOps)** aligns cloud spend with actual business value by eliminating idle waste (**right-sizing**, **autoscaling**, **storage tiering**) and trading flexibility for steep unit-price discounts (**Reserved Instances / Savings Plans** for steady baseline, **Spot / Preemptible** for fault-tolerant bursts).
 
 > [!TIP]
 > **The Golden Rule:** **Optimize usage before you optimize rate.** Buying a 3-year Reserved Instance for an oversized, 8%-utilized VM just locks in 70% waste for 36 months. Right-size and autoscale first, then commit to Savings Plans for the steady floor.
@@ -91,6 +108,9 @@ $$u \cdot r_{\text{od}} > (1 - d) \cdot r_{\text{od}} \implies u_{\text{break-ev
 
 If $d = 0.38$ (38% discount), $u_{\text{break-even}} = 62\%$ utilization (~15 hours/day). If your dev cluster only runs 40 hours/week ($40/168 = 23.8\%$), **On-Demand with night/weekend shutdown is far cheaper than a 1-year Reservation.**
 
+> [!model]
+> **The Compute Portfolio Model:** Treat cloud compute like an energy grid—base-load power (1-yr Savings Plans for the 24/7 floor), peaker plants (On-Demand autoscaling for diurnal spikes), and interruptible load (diversified Spot fleets for checkpointed batch and queue workers).
+
 ---
 
 ## 4. Metrics & Percentiles
@@ -124,6 +144,9 @@ $$(5{,}000 \times 0.023) + (10{,}000 \times 0.0125) + (45{,}000 \times 0.004) = 
 | **Spot capacity cliff** | Relying on Spot for stateful or single-family workloads without fallback | Reclaim storm drops 50% of workers; queue backs up for hours |
 | **Over-committed 3-yr RIs** | Buying 3-year zonal RIs before migrating to ARM/Graviton or serverless | Locked into obsolete x86 spend for 36 months |
 | **Autoscaler thrashing** | Aggressive scale-down without cooldown triggers constant cold-start rebuilds | High p99 latency + wasted boot minutes billed on every cycle |
+
+> [!pitfall]
+> **The Small-Object Tiering Trap:** Transitioning millions of 4 KB log files to S3 Standard-IA or Glacier triggers a per-object transition fee plus a 128 KB minimum billable size per object—often **multiplying** your storage bill instead of reducing it. Always compact small objects into >1 MB Parquet/tar/gzip bundles before tiering.
 
 ---
 
@@ -530,26 +553,85 @@ At high, steady throughput. Lambda charges a premium per GB-second plus per-invo
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **A team asks whether they should buy 3-year Reserved Instances immediately to cut their $50k/mo AWS bill. What do you advise?**  
+> Never buy commitments before optimizing usage. First delete orphaned EBS volumes/snapshots, right-size instances to $p_{95}$ utilization, switch `gp2` to `gp3`, and schedule non-prod shutdowns. Once you measure the true 24/7 floor, cover 70–80% of that steady baseline with flexible 1-year Compute Savings Plans.
+
+> [!interview]
+> **When is AWS Lambda (or serverless FaaS) *more* expensive than containers or VMs?**  
+> At steady, high throughput. Because Lambda prices a premium per GB-second plus per-invocation fees, a steady 1,000 RPS service at 50 ms duration often costs 2–4x more on Lambda than right-sized Savings-Plan Fargate/EKS or EC2 nodes. Serverless wins on spiky, low-utilization, or scale-to-zero workloads.
+
+> [!interview]
+> **How do you run production workloads on Spot instances safely without customer-facing outages?**  
+> Restrict Spot to stateless or checkpointed async workers (never primary databases), diversify across 6+ instance families/sizes using capacity-optimized allocation, listen to the 2-minute termination notice via Node Termination Handler to cordon/drain pods, and configure On-Demand fallback if Spot capacity dries up.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Cloud Cost Optimization Quiz](/practice/quizzes/cloud-cost-optimization/).
+
+<details>
+<summary><strong>1. Why should you right-size instances before purchasing Reserved Instances or Savings Plans?</strong></summary>
+
+Commitments lock in spend for 1–3 years. Buying an RI for an 8%-utilized VM locks in 70%+ wasted capacity instead of eliminating it first.
+</details>
+
+<details>
+<summary><strong>2. If a 1-year Savings Plan offers a 38% discount, what is the break-even utilization threshold?</strong></summary>
+
+$u_{\text{break-even}} = 1 - d = 1 - 0.38 = 62\%$ (~15 hours/day). Workloads running fewer hours (like a 40 hr/wk dev cluster at 23.8%) are cheaper on On-Demand with scheduled shutdown.
+</details>
+
+<details>
+<summary><strong>3. Why did transitioning 50 million 4 KB JSON files to S3 Glacier Deep Archive increase the monthly bill?</strong></summary>
+
+S3 Standard-IA/Glacier enforce a 128 KB minimum billable size per object (32x inflation for 4 KB files) plus per-1,000 transition request fees. Compact into >1 MB Parquet/gzip files first.
+</details>
+
+<details>
+<summary><strong>4. How much notice does AWS/GCP give before reclaiming a Spot/Preemptible instance, and how should Kubernetes react?</strong></summary>
+
+30–120 seconds (2 minutes on AWS). A Node Termination Handler cordons the node, drains pods gracefully, and triggers checkpoints or replacement scheduling.
+</details>
+
+<details>
+<summary><strong>5. Why is `gp3` almost always a free 20% win over `gp2` on AWS EBS?</strong></summary>
+
+`gp3` costs $0.08/GB vs $0.10/GB for `gp2` and decouples baseline IOPS (3,000 IOPS included) from volume size.
+</details>
+
+<details>
+<summary><strong>6. What makes ARM/Graviton instances a ~35% effective cost win for stateless backend services?</strong></summary>
+
+They are ~20% cheaper per vCPU-hour while delivering ~15–25% better performance per core, requiring only a multi-arch container build.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    CLOUD COST OPTIMIZATION — MASTER CHEAT SHEET                                         |
-+---------------------------------------------------------------------------------------------------------+
-| 1. GOLDEN ORDER: Right-size & delete waste -> Optimize architecture (ARM, cache) -> Buy Commitments.    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. PORTFOLIO MIX: 70-80% baseline = 1-yr Savings Plan (35-40% off).                                     |
-|    Peaks = On-Demand autoscale. Batch/stateless overflow = Diversified Spot (60-90% off).               |
-+---------------------------------------------------------------------------------------------------------+
-| 3. BREAK-EVEN MATH: RI beats On-Demand when Utilization > (1 - Discount). Stop dev at nights/weekends.  |
-+---------------------------------------------------------------------------------------------------------+
-| 4. STORAGE TIERING: Compact small files (> 1 MB Parquet/gzip) BEFORE tiering to IA/Glacier (128 KB min).|
-+---------------------------------------------------------------------------------------------------------+
-| 5. QUICK WINS: EBS gp2->gp3 (-20%), ARM/Graviton (~35% perf/$), VPC Endpoints (kill NAT data fees).     |
-+---------------------------------------------------------------------------------------------------------+
-| 6. FINOPS GUARDRAILS: 100% cost-allocation tags, unit cost ($/1M req), daily anomaly alerts.            |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Cloud Cost Optimization — Master Cheat Sheet
+> ### 1. The FinOps Golden Order
+> 1. **Delete & Right-Size:** Kill orphaned EBS/EIPs/snapshots; size VMs to $p_{95}$ demand; auto-stop non-prod nights & weekends (-76% hours).
+> 2. **Optimize Architecture:** Switch `gp2` $\to$ `gp3` (-20%), x86 $\to$ ARM/Graviton (~35% perf/$), add VPC Endpoints.
+> 3. **Buy Commitments:** Cover 70–80% of steady baseline with 1-yr Compute Savings Plans.
+>
+> ### 2. Compute Portfolio & Break-Even Math
+> - **Blended cost:** $\text{Cost} = 730 \cdot r_{\text{od}} \cdot [C_{\text{base}}(1-d_{\text{sp}}) + C_{\text{peak}} f_p + C_{\text{spot}}(1-d_{\text{spot}})]$.
+> - **Break-even utilization:** $u_{\text{break-even}} = 1 - d$ (e.g., 38% discount $\implies$ 62% utilization).
+>
+> ### 3. Storage & Spot Rules
+> - **Compact before tiering:** Merge small files to >1 MB Parquet/gzip before moving to IA/Glacier (128 KB minimum billable size).
+> - **Diversify Spot:** Spread across 6+ instance families with On-Demand fallback and 2-minute drain handlers.
+>
+> ### 4. FinOps Guardrails Checklist
+> - [ ] Enforce 100% cost-allocation tags (`team`, `service`, `env`)
+> - [ ] Track unit cost (`$/1M requests` or `$/tenant`) alongside $p_{99}$ latency
+> - [ ] Configure daily billing anomaly alerts and weekly orphaned-volume sweeps
+> - [ ] Keep commitment utilization $\ge 98\%$ and coverage at 70–80% of steady floor
 
 ---
 
@@ -564,7 +646,7 @@ At high, steady throughput. Lambda charges a premium per GB-second plus per-invo
 
 ## Free PDF Notes
 
-[SD-V-014.pdf](https://backendroadmap.com/notes/system-design/SD-V-014.pdf)
+[SD-V-014.pdf](/notes/system-design/SD-V-014.pdf)
 
 ---
 

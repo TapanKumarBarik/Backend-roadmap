@@ -1,15 +1,34 @@
 # Hybrid Retrieval & Reranking: BM25 + Vectors, RRF and Cross-Encoders
 
-> **Prerequisites:** [Lesson 10: Metadata Filtering in RAG](../10-metadata-filtering-in-rag/README.md) · [Lesson 07: Vector Indexes: HNSW, IVF, PQ](../09-vector-databases/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and ML platform engineers building production RAG pipelines, and candidates asked "why isn't pure vector search enough, and how do you combine keyword search with semantic search?"  
-> **Free PDF Notes:** [Download SD-S-011.pdf](https://backendroadmap.com/notes/system-design/SD-S-011.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 11 of 39** · Prerequisites: [Lesson 10: Metadata Filtering in RAG](../10-metadata-filtering-in-rag/README.md) · [Lesson 09: Vector Databases](../09-vector-databases/README.md)
 
-> [!NOTE]
-> **In one line:** **Hybrid retrieval** runs sparse lexical search (BM25) and dense vector search (bi-encoder ANN) in parallel, merges their candidate lists via **Reciprocal Rank Fusion (RRF)** without needing calibrated scores, and then refines the top-$K$ candidates with a **cross-encoder reranker** that attends jointly across query and document tokens for maximum precision.
+> [!sixty]
+> 1. **Run sparse BM25 and dense vector search in parallel, never sequentially.** Stage-1 latency is $\max(t_{\text{bm25}}, t_{\text{vec}})$ with bounded timeouts so one slow engine degrades gracefully to the other.
+> 2. **Fuse Stage-1 lists with Reciprocal Rank Fusion (RRF, $k=60$).** RRF ($\sum \frac{w_i}{k + r_i}$) avoids normalizing incompatible raw BM25 and cosine scales while rewarding consensus across both retrievers.
+> 3. **Narrow top-50 fused candidates to top-5 with a GPU cross-encoder reranker.** Cross-encoders jointly attend across `[CLS] query [SEP] doc [SEP]` to remove the bi-encoder information bottleneck within a 40–80 ms FP16 GPU budget.
+> 4. **Deduplicate overlapping chunks and enforce a post-rerank relevance floor.** Overlapping chunks crowd out diverse evidence, and a calibrated score threshold prevents the LLM from hallucinating on irrelevant hits.
+> 5. **Measure Recall@50 for Stage 1 and NDCG@5 for Stage 2.** A reranker cannot promote a relevant chunk that Stage 1 failed to retrieve.
 
 > [!TIP]
-> **The Golden Rule:** Never feed raw bi-encoder top-5 directly to an LLM in high-stakes RAG. Retrieve wide ($K \approx 50\text{–}100$ per retriever), fuse with RRF ($k = 60$), and cross-encoder rerank down to the final $5\text{–}10$ chunks within a strict 80–150 ms rerank budget.
+> **Free PDF Notes:** [Download SD-S-011.pdf](/notes/system-design/SD-S-011.pdf)
+
+## Roadmap
+
+Two-stage hybrid retrieval (wide parallel recall followed by narrow cross-encoder precision) is the standard architecture behind production search and enterprise RAG.
+
+After this lecture you will be able to:
+- Explain why pure dense vectors fail on exact codes/SKUs and pure BM25 fails on synonyms.
+- Fuse parallel BM25 and HNSW results using Reciprocal Rank Fusion (RRF) and know when learned $\alpha$-blending beats RRF.
+- Size Stage-1 ($K=50\text{–}100$) and Stage-2 ($K=25\text{–}50$) candidate pools using Recall@K and GPU latency budgets.
+- Deduplicate overlapping chunks with MMR/span-merging and enforce a calibrated reranker abstention threshold.
+- Compare cross-encoders against ColBERT late-interaction models on latency, storage, and token-level precision.
+
+> [!key]
+> **Hybrid retrieval** runs sparse lexical search (BM25) and dense vector search (bi-encoder ANN) in parallel, merges their candidate lists via **Reciprocal Rank Fusion (RRF)** without needing calibrated scores, and then refines the top-$K$ candidates with a **cross-encoder reranker** that attends jointly across query and document tokens for maximum precision.
+
+> [!model]
+> **Mental Model — Wide Net, Fine Sieve:** Stage 1 (BM25 + HNSW + RRF) casts a wide, fast net to gather the top 50–100 plausible candidates in `< 40 ms`. Stage 2 (Cross-Encoder) runs a fine-grained inspection on only those 50 candidates so the LLM's top-5 context slots contain maximum signal.
 
 ---
 
@@ -637,29 +656,89 @@ Overlapping chunks waste Stage-2 reranker compute and crowd out diverse evidence
 Always run them **in parallel** so Stage-1 latency is $\max(t_{\text{bm25}}, t_{\text{vec}})$ rather than $t_{\text{bm25}} + t_{\text{vec}}$. Use bounded timeouts (e.g., 40 ms) and degraded-mode logic: if BM25 times out, proceed with Dense-only candidates (and vice versa) rather than failing the user request.
 </details>
 
+> [!pitfall]
+> **Common Pitfall — CPU Reranking & Missing Timeout Fallbacks:** Running a cross-encoder reranker on CPU over 50 chunks in the hot path takes 500–2,000 ms and destroys TTFT. Always run FP16 batched inference on GPU with a ~100 ms timeout that falls back cleanly to RRF top-5 if overloaded.
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does pure dense vector search struggle on enterprise support queries, and how does hybrid search fix it?**  
+> Dense bi-encoders compress a query into a single vector, blurring exact identifiers like `ERR_TLS_CERT_904`, SKUs, and version numbers (`v2.4.1`). Running sparse BM25 in parallel captures exact lexical matches while dense HNSW captures semantic paraphrases, and RRF merges both ranked lists without score calibration.
+
+> [!interview]
+> **How do you choose Stage-1 $K$ (per retriever) and Stage-2 $K$ (sent to the cross-encoder)?**  
+> Measure Recall@K on your golden set and pick Stage-1 $K$ (typically 50–100 per retriever) where Recall@K exceeds 90–95%, since the reranker cannot promote a missing chunk. Then pick Stage-2 $K$ (typically 25–50) at the NDCG@5 vs GPU latency knee of your 80–150 ms rerank budget.
+
+> [!interview]
+> **When does ColBERT (late interaction) make sense compared to a cross-encoder, and what does it cost?**  
+> ColBERT precomputes per-token document vectors offline and computes fast query-to-doc MaxSim at query time—preserving token-level phrase/code matching without $O(K)$ full transformer passes, at the cost of 10x–30x larger vector index storage.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Hybrid Retrieval & Reranking Quiz](/practice/quizzes/ai-hybrid-retrieval-reranking/).
+
+<details>
+<summary><strong>1. Why can't you simply add raw BM25 scores (e.g., 14.2) and cosine similarities (e.g., 0.83) together?</strong></summary>
+
+Their scales and distributions are completely incompatible; BM25 is unbounded and corpus-dependent while cosine is bounded in `[-1, 1]`. RRF avoids this by fusing rank positions instead of raw scores.
+</details>
+
+<details>
+<summary><strong>2. In the RRF formula $\text{RRF}(d) = \sum \frac{1}{k + r_i(d)}$, what is the standard default for $k$?</strong></summary>
+
+$k = 60$, which dampens the impact of extreme rank-1 outliers while rewarding documents that appear high across multiple retrievers.
+</details>
+
+<details>
+<summary><strong>3. Why do cross-encoders outperform bi-encoders on precision?</strong></summary>
+
+A cross-encoder ingests `[CLS] query [SEP] doc [SEP]` jointly, allowing full token-by-token cross-attention between query and passage instead of compressing each into an independent vector.
+</details>
+
+<details>
+<summary><strong>4. What happens if 3 overlapping chunks from the same PDF page land in the RRF top-10?</strong></summary>
+
+They waste Stage-2 reranker compute and crowd out diverse evidence from other documents; deduplicate or apply MMR/span-merging before passing top-5 to the LLM.
+</details>
+
+<details>
+<summary><strong>5. How should Stage 1 behave if the BM25 cluster times out at 40 ms?</strong></summary>
+
+Run BM25 and Dense in parallel with bounded timeouts and degrade gracefully to Dense-only candidates (and vice versa) instead of failing the user query.
+</details>
+
+<details>
+<summary><strong>6. What should happen if all 5 chunks returned by the cross-encoder score below your calibrated relevance threshold?</strong></summary>
+
+Short-circuit the LLM or instruct it to abstain rather than letting it hallucinate an answer from low-relevance noise.
+</details>
+
 ---
 
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    HYBRID RETRIEVAL & RERANKING — MASTER CHEAT SHEET                                    |
-+---------------------------------------------------------------------------------------------------------+
-| 1. STAGE 1 (RECALL): Run BM25 (exact IDs/codes) + Bi-Encoder HNSW (semantics) IN PARALLEL.              |
-|    Pull K = 50-100 from each. Apply tenant/ACL metadata filters BEFORE Stage 1.                         |
-+---------------------------------------------------------------------------------------------------------+
-| 2. FUSION (RRF): RRF(d) = sum( w_i / (k + rank_i(d)) ), default k = 60.                                 |
-|    No score normalization needed; rewards consensus across sparse and dense retrievers.                 |
-+---------------------------------------------------------------------------------------------------------+
-| 3. STAGE 2 (PRECISION): Cross-Encoder scores [CLS] query [SEP] doc [SEP] on Top-30..50 unique chunks.   |
-|    GPU FP16 batching (~40-80 ms); NEVER run large cross-encoders on CPU in the hot path.                |
-+---------------------------------------------------------------------------------------------------------+
-| 4. GUARDRAILS: Deduplicate overlapping chunks · Set 100 ms rerank timeout -> fallback to RRF Top-5.     |
-|    Apply calibrated relevance floor post-rerank to prevent LLM hallucination on irrelevant hits.        |
-+---------------------------------------------------------------------------------------------------------+
-| 5. METRICS: Recall@50 (Stage 1 ceiling) · NDCG@5 (Stage 2 quality) · Rerank p95 · Retriever Overlap.    |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Hybrid Retrieval & Reranking — Master Cheat Sheet
+> ### 1. Stage 1: Wide Parallel Recall
+> - **Parallel Execution:** Run BM25 (exact IDs/codes) + Bi-Encoder HNSW (semantics) in parallel ($\max(t_{\text{bm25}}, t_{\text{vec}})$).
+> - **Pre-Filter First:** Apply `tenant_id` and ACL metadata filters *before* Stage-1 top-$K$ ($K=50\text{–}100$ each).
+>
+> ### 2. Fusion (RRF) & Stage 2 (Rerank)
+> - **RRF:** $\text{RRF}(d) = \sum \frac{w_i}{k + r_i(d)}$ with default $k = 60$; no score normalization needed.
+> - **Cross-Encoder:** Score `[CLS] query [SEP] doc [SEP]` on top 25–50 unique chunks using FP16 GPU batching (~40–80 ms).
+>
+> ### 3. Guardrails & Metrics
+> - **Degradation:** Enforce a ~100 ms rerank timeout $\to$ fall back to RRF top-5; deduplicate overlapping chunks with MMR.
+> - **Abstention:** Apply a calibrated post-rerank score floor to stop hallucinations on irrelevant hits.
+>
+> ### 4. Production Retrieval Checklist
+> - [ ] Never run large cross-encoders on CPU in the hot serving path
+> - [ ] Set bounded 40 ms Stage-1 timeouts so BM25/Dense degrade independently
+> - [ ] Track Recall@50 (Stage-1 ceiling), NDCG@5 (Stage-2 quality), and rerank p95
+> - [ ] Consider learned $\alpha$-blending or ColBERT only after RRF + cross-encoder baseline is measured
 
 ---
 
@@ -674,7 +753,7 @@ Always run them **in parallel** so Stage-1 latency is $\max(t_{\text{bm25}}, t_{
 
 ## Free PDF Notes
 
-[SD-S-011.pdf](https://backendroadmap.com/notes/system-design/SD-S-011.pdf)
+[SD-S-011.pdf](/notes/system-design/SD-S-011.pdf)
 
 ---
 

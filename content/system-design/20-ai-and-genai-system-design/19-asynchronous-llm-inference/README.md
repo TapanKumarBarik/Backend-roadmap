@@ -1,12 +1,31 @@
 # Asynchronous LLM Inference: Job Queues, Priority Lanes & Batch APIs
 
-> **Prerequisites:** [Lesson 18: Streaming LLM Responses](../18-streaming-llm-responses/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and ML platform engineers building document pipelines, deep-research agents, and bulk enrichment systems, and candidates asked "when and how do you move LLM calls off the synchronous HTTP path?"  
-> **Free PDF Notes:** [Download SD-S-019.pdf](https://backendroadmap.com/notes/system-design/SD-S-019.pdf)
+<!-- hero: hld -->
+**Track 20: AI & GenAI System Design · Lesson 19 of 39** · Prerequisites: [Lesson 18: Streaming LLM Responses](../18-streaming-llm-responses/README.md) · [Track: AI & GenAI System Design](../README.md)
 
-> [!NOTE]
-> **In one line:** Move slow, multi-step, or bulk LLM workloads off the synchronous HTTP request path onto **durable job queues with priority lanes** (`202 Accepted` + status polling/webhooks) for 10s–10m tasks, and onto **provider Batch APIs** (JSONL upload, 24h SLA, **50% cost discount**) for offline workloads.
+> [!sixty]
+> 1. **Move >15s, multi-step, and bulk LLM tasks off HTTP.** Return `202 Accepted` with `{job_id, status_url}` so 30–60s ALB timeouts and browser refreshes never trigger duplicate runs.
+> 2. **Never use in-process `BackgroundTasks` for paid LLM jobs.** Pod scale-downs or `SIGTERM` deploys silently kill in-memory tasks; persist jobs in SQS, Kafka, RabbitMQ, or Postgres `SKIP LOCKED`.
+> 3. **Isolate priority lanes (`P0` > `P1` > `P2`).** Reserve 70–80% of real-time TPM for interactive `P0` chat and pace `P1`/`P2` workers on spare TPM so bulk uploads never cause live `429` outages.
+> 4. **Use Provider Batch APIs for 24h offline workloads.** Uploading `.jsonl` files (sharded $\le 50\text{k}$ lines) gives a **50% flat discount** and uses a separate quota pool with zero impact on real-time TPM.
+> 5. **Prevent double-billing with long `VisibilityTimeout` and atomic claims.** Set `VisibilityTimeout >= 3x p99` runtime, claim jobs atomically (`queued -> running`), and checkpoint multi-step agent outputs.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-S-019.pdf](/notes/system-design/SD-S-019.pdf)
+
+## Roadmap
+
+Slow document pipelines, deep-research agents, and bulk enrichment jobs break synchronous HTTP servers and exhaust shared TPM quotas unless decoupled into priority-paced durable queues and Batch APIs.
+
+After this lecture you will be able to:
+- Decide when to use Sync/SSE (`<15s`), `P1` interactive async queues, `P2` bulk queues, or Provider Batch APIs (24h SLA, 50% off).
+- Calculate queue drain time $T_{\text{drain}} = (M \cdot \bar{T}) / \text{TPM}_{\text{spare}}$ and enforce queue backpressure before breaching SLAs.
+- Eliminate duplicate LLM execution using `Idempotency-Key`, `VisibilityTimeout >= 3x p99`, and atomic DB state claims.
+- Design checkpointed multi-step agent workers, cancellation via Redis Pub/Sub, and DLQ handling for poison pills.
+- Process Batch API `output_file_id` and `error_file_id` results reliably by `custom_id`.
+
+> [!key]
+> **Asynchronous LLM inference** protects interactive latency and cuts offline costs by 50% using **`202 Accepted` + durable priority-lane queues** (`P1`/`P2` paced on spare TPM with atomic claims and DLQs) and **Provider Batch APIs** for 24h offline workloads.
 
 > [!TIP]
 > **The Golden Rule:** If an LLM task takes >15 seconds, involves multi-agent loops, or runs in bulk (thousands of documents), never hold an HTTP request open. Return `202 Accepted` with a `job_id`, enqueue into a **priority-partitioned queue** with idempotent workers, and reserve synchronous TPM strictly for interactive chat.
@@ -65,8 +84,11 @@ flowchart TD
 | **Job Queue (P2 Throttled Bulk)** | 5 min – 2 hours | 100% (spare TPM) | Medium | Webhook enrichment, CRM sync |
 | **Provider Batch API** | Up to 24 hours | **50% off** | Medium | Evals, embeddings backfill, nightly summaries |
 
-> [!WARNING]
+> [!pitfall]
 > **Never use in-process background tasks (`BackgroundTasks` / `go func()`) for paid LLM jobs.** When Kubernetes scales down a pod or deploys a new release (`SIGTERM`), every in-flight background task is killed mid-inference—losing user work without a retry or DLQ entry. Always persist jobs in a durable broker (SQS, RabbitMQ, Kafka, or Postgres `SKIP LOCKED`) before returning `202 Accepted`.
+
+> [!model]
+> **Three-Lane Traffic Model:** Treat your LLM TPM quota like a highway with an express lane (`P0` sync/SSE), a carpool lane (`P1` user-waiting async jobs), and an overnight freight lane (`P2` bulk / `P3` Batch API). Freight only moves on spare capacity or dedicated overnight roads—never blocking express traffic.
 
 ---
 
@@ -641,25 +663,81 @@ Track `estimated_drain_seconds = (queue_depth * avg_tokens_per_job) / (spare_tpm
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **An async SQS worker takes 75 seconds to run an LLM chain, and SQS redelivers the job at 30 seconds, causing double billing. How do you fix it?**  
+> Two defenses together: (1) Set `VisibilityTimeout >= 3x p99` job duration (e.g., 300s) and send `ChangeMessageVisibility` heartbeats while running; (2) Enforce an **atomic DB claim** (`UPDATE jobs SET status='running' WHERE id=$1 AND status='queued'`) so any redelivered duplicate sees 0 rows updated and exits immediately.
+
+> [!interview]
+> **How do you prevent nightly bulk enrichment jobs from degrading live interactive chat latency?**  
+> Isolate them into **priority lanes**: route bulk jobs to a `P2` queue or the Provider Batch API (which has its own separate quota pool and 50% discount). In the LLM Gateway's Redis token bucket, reserve 70–80% of real-time TPM exclusively for `P0` interactive chat and pause `P2` workers whenever `P0` `429`s rise.
+
+> [!interview]
+> **A worker crashes *after* calling the LLM and receiving the response, but *before* committing to Postgres. How do you avoid paying twice on retry?**  
+> Checkpoint intermediate step outputs in S3 or Redis keyed by `(job_id, step_index)`. When the queue redelivers the job, the restarted worker loads completed checkpoints and resumes from the failed step instead of re-running earlier LLM calls.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Asynchronous LLM Inference Quiz](/practice/quizzes/ai-asynchronous-llm-inference/).
+
+<details>
+<summary><strong>1. When should an LLM call move from synchronous/streaming HTTP to an async job queue?</strong></summary>
+
+When latency exceeds ~15 seconds (risking 30–60s ALB timeouts), involves multi-step agent loops, or runs in bulk across hundreds/thousands of items.
+</details>
+
+<details>
+<summary><strong>2. Why is FastAPI `BackgroundTasks` or an un-tracked goroutine unsafe for durable LLM jobs?</strong></summary>
+
+In-memory tasks vanish on pod scale-down, OOM kill, or rolling deploy `SIGTERM` with no retry or DLQ recovery.
+</details>
+
+<details>
+<summary><strong>3. What two major advantages does a Provider Batch API offer over self-managed `P2` worker queues?</strong></summary>
+
+A flat **50% cost discount** on input and output tokens, plus a **separate high-capacity quota pool** that consumes zero real-time `P0` TPM.
+</details>
+
+<details>
+<summary><strong>4. Why must a Batch API post-processor parse *both* `output_file_id` and `error_file_id`?</strong></summary>
+
+Individual lines in a batch `.jsonl` can fail (`context_length_exceeded`, content filter, bad JSON) even when the overall batch job completes; joining by `custom_id` lets you retry or DLQ failed rows.
+</details>
+
+<details>
+<summary><strong>5. How do you support cancelling an in-flight async LLM job (`DELETE /v1/jobs/{id}`)?</strong></summary>
+
+Mark `status = 'cancelling'` in the DB and publish `cancel:{job_id}` over Redis Pub/Sub; workers subscribe and abort their `context.Context` / `httpx` stream immediately.
+</details>
+
+<details>
+<summary><strong>6. How do you enforce backpressure when `P1` async queue drain time exceeds its 2-minute SLA?</strong></summary>
+
+Compute `estimated_drain_seconds = (queue_depth * avg_tokens) / (spare_tpm / 60)`, shed `P2` bulk traffic to zero, spill to secondary regions, or return `503 Service Unavailable` with `Retry-After`.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  ASYNCHRONOUS LLM INFERENCE — MASTER CHEAT SHEET                                        |
-+---------------------------------------------------------------------------------------------------------+
-| 1. WHEN TO GO ASYNC: Latency > 15s (beats 30-60s ALB timeout), multi-step agents, or bulk pipelines.    |
-|    API Pattern: Validate -> Persist + Enqueue durably -> Return 202 Accepted {job_id, status_url}.      |
-+---------------------------------------------------------------------------------------------------------+
-| 2. PRIORITY LANES: P0 (Interactive Sync) > P1 (User-Waiting Async) > P2 (Bulk) > P3 (Batch API).        |
-|    Drain Time = (Jobs * Avg_Tokens) / Spare_TPM. Never let P2 starve P0!                                |
-+---------------------------------------------------------------------------------------------------------+
-| 3. BATCH API: Upload .jsonl -> 24h SLA -> 50% flat discount + separate quota pool.                      |
-|    Shard at <= 50k lines/file; parse BOTH output_file_id and error_file_id by custom_id.                |
-+---------------------------------------------------------------------------------------------------------+
-| 4. WORKER SAFETY: VisibilityTimeout >= 3x p99 runtime + atomic DB claim (queued -> running) + DLQ.      |
-|    Store large payloads in S3/GCS, pass pointers in queue messages; checkpoint multi-step agents.       |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Asynchronous LLM Inference — Master Cheat Sheet
+> ### 1. Lane Selection & API Contract
+> - **`P0` Sync / SSE (<15s):** Live chat, inline edits; strict TPM reservation.
+> - **`P1` Async Queue (15s–5m):** `202 Accepted {job_id, status_url}` + durable broker (SQS/Kafka/Postgres `SKIP LOCKED`).
+> - **`P2` Bulk / `P3` Batch API (Hours–24h):** Drain on spare TPM, or upload `.jsonl` ($\le 50\text{k}$ lines/file) for **50% off** + separate quota.
+>
+> ### 2. Capacity & Drain Math
+> - **Drain Time:** $T_{\text{drain}} = (M \cdot \bar{T}) / \text{TPM}_{\text{spare}}$ where $\text{TPM}_{\text{spare}} = \text{TPM}_{\max} - \text{TPM}_{\text{P0}}$.
+> - **Backpressure:** Shed `P2`, spill regions, or return `503 + Retry-After` when $T_{\text{drain}} > \text{SLA}$.
+>
+> ### 3. Worker Safety Checklist
+> - [ ] Never use in-memory `BackgroundTasks` / `go func()` for paid LLM jobs
+> - [ ] Set `VisibilityTimeout >= 3x p99` runtime (or heartbeat) + atomic DB claim (`queued -> running`)
+> - [ ] Store large PDFs/outputs in S3/GCS (pass pointers in queue messages) and checkpoint agent steps
+> - [ ] Parse both `output_file_id` and `error_file_id` by `custom_id` for Batch API jobs
 
 ---
 
@@ -674,7 +752,7 @@ Track `estimated_drain_seconds = (queue_depth * avg_tokens_per_job) / (spare_tpm
 
 ## Free PDF Notes
 
-[SD-S-019.pdf](https://backendroadmap.com/notes/system-design/SD-S-019.pdf)
+[SD-S-019.pdf](/notes/system-design/SD-S-019.pdf)
 
 ---
 

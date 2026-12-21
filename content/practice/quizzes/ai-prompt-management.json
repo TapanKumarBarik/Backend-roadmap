@@ -1,0 +1,211 @@
+{
+  "title": "Prompt Management: Templates, Versioning & Safe Prompt Rollouts",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/20-ai-and-genai-system-design/03-prompt-management/README.md",
+  "description": "Immutable prompt artifacts, prompt registries, CI golden-set eval gates, sticky canary rollouts, and prompt injection defenses.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What should be bundled together inside an immutable Prompt Artifact?",
+      "options": [
+        { "id": "a", "text": "Template text, target model ID, temperature, max_tokens, and output schema" },
+        { "id": "b", "text": "Only the system prompt string" },
+        { "id": "c", "text": "User passwords and database credentials" },
+        { "id": "d", "text": "Only the CSS styling of the chat widget" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prompts are tightly coupled to model weights and sampling settings; bundling them under one prompt_version_id makes behavior reproducible."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "Editing a prompt string directly inside a live production admin panel is a safe best practice because it avoids microservice redeploys.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Mutable live edits bypass CI golden-set evals, lack canary blast-radius limits, and cause untraceable production regressions."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do you keep a Prompt Registry from becoming a runtime Single Point of Failure (SPOF)?",
+      "options": [
+        { "id": "a", "text": "Use an L1 in-memory cache (30-60 s TTL) backed by a compiled fallback bundle shipped in the container" },
+        { "id": "b", "text": "Return HTTP 500 whenever the registry takes more than 5 ms" },
+        { "id": "c", "text": "Have the browser fetch prompts directly from GitHub on every page load" },
+        { "id": "d", "text": "Store prompts only in a single unbacked Redis node with no fallback" }
+      ],
+      "answer": ["a"],
+      "explanation": "L1 caching plus a local compiled fallback ensures app servers continue serving prompts even if the registry is temporarily unreachable."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In a Prompt Registry, how should versions and environments be modeled?",
+      "options": [
+        { "id": "a", "text": "Immutable numbered versions (e.g., v14, v15) pointed to by mutable aliases (prod, canary)" },
+        { "id": "b", "text": "A single mutable row named 'latest' overwritten on each save" },
+        { "id": "c", "text": "Hardcoded f-strings across 12 microservices" },
+        { "id": "d", "text": "Random UUIDs with no environment pointers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Immutable versions preserve auditability and instant rollback by simply swinging the prod alias back to v14."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should canary prompt routing hash conversation_id rather than request_id?",
+      "options": [
+        { "id": "a", "text": "So multi-turn conversations stay pinned to one prompt version and don't switch tone or format mid-chat" },
+        { "id": "b", "text": "Because request_id is not allowed in HTTP headers" },
+        { "id": "c", "text": "To force 100% of users onto the canary immediately" },
+        { "id": "d", "text": "To bypass CI golden evals" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sticky routing per conversation_id keeps multi-turn user experience consistent and yields cleaner A/B metrics."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Roughly how many requests per variant are needed to detect a 4% accuracy drop (96% to 92%) at 95% confidence and 80% power?",
+      "options": [
+        { "id": "a", "text": "~550 requests per variant" },
+        { "id": "b", "text": "5 requests per variant" },
+        { "id": "c", "text": "500,000 requests per variant" },
+        { "id": "d", "text": "1 request total" }
+      ],
+      "answer": ["a"],
+      "explanation": "Two-proportion power analysis yields ~550 samples per variant for a 4% drop, while severe 10x schema spikes can be caught in under 50 requests."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What should happen before any new prompt version is eligible for even a 5% canary rollout?",
+      "options": [
+        { "id": "a", "text": "It must pass an automated CI eval gate against 100-1,000 golden test cases and schema checks" },
+        { "id": "b", "text": "It should be tested manually on 1 example in Slack" },
+        { "id": "c", "text": "It should be pushed straight to 100% prod to gather data faster" },
+        { "id": "d", "text": "Output schema validation should be disabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "Automated offline evals catch obvious regressions and schema breaks in CI before any live user is impacted."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you safely roll out a prompt change that requires a new tool-calling parameter in the backend?",
+      "options": [
+        { "id": "a", "text": "Expand-and-contract: deploy backend support for both old and new schemas first, then canary the prompt, then remove the old schema" },
+        { "id": "b", "text": "Promote the new prompt first and update backend code next week" },
+        { "id": "c", "text": "Delete the old tool schema before deploying the new prompt" },
+        { "id": "d", "text": "Disable tool calling during the rollout" }
+      ],
+      "answer": ["a"],
+      "explanation": "Expand-and-contract prevents schema mismatches while old and new prompt versions coexist during canary rollout."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Where should untrusted user input and retrieved RAG chunks be placed when rendering a prompt template?",
+      "options": [
+        { "id": "a", "text": "In the user role, wrapped in explicit delimiters such as XML or JSON tags" },
+        { "id": "b", "text": "Interpolated directly into the system prompt" },
+        { "id": "c", "text": "Concatenated into the model_id field" },
+        { "id": "d", "text": "Passed inside the temperature parameter" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping instructions in the system role and delimiting untrusted data in the user role reduces prompt-injection risk."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "A prompt tuned on Model A can be safely switched to Model B without re-running golden-set evaluations.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Prompts are tightly coupled to model weights; switching models often shifts formatting, verbosity, and accuracy."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why must every production LLM trace log prompt_version_id?",
+      "options": [
+        { "id": "a", "text": "For instant regression bisection and reproducibility when latency, cost, or accuracy shifts" },
+        { "id": "b", "text": "To increase GPU memory bandwidth" },
+        { "id": "c", "text": "Because OpenAI requires it for TLS handshakes" },
+        { "id": "d", "text": "To replace vector databases" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tagging traces with prompt_version_id lets engineers correlate metrics directly to the exact artifact deployed."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why must prompt evals measure cost and latency alongside accuracy?",
+      "options": [
+        { "id": "a", "text": "A prompt that gains 2% accuracy by tripling output tokens can blow latency SLOs and triple spend" },
+        { "id": "b", "text": "Accuracy is never affected by prompt length" },
+        { "id": "c", "text": "Longer outputs are always free on cloud APIs" },
+        { "id": "d", "text": "Latency is independent of output token count" }
+      ],
+      "answer": ["a"],
+      "explanation": "Production prompt selection optimizes the Pareto frontier of Quality x Cost x Latency."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What triggers an automatic rollback during a prompt canary rollout?",
+      "options": [
+        { "id": "a", "text": "Spikes in JSON schema failures, guardrail blocks, p99 latency, or user retry rates" },
+        { "id": "b", "text": "A single cache hit in Redis" },
+        { "id": "c", "text": "A 0.1% improvement in TTFT" },
+        { "id": "d", "text": "Completion of 100% of CI unit tests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Automated rollback watches leading failure indicators (schema breaks, latency, retries) and reverts the canary pointer immediately."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When migrating from Model A to Model B, what is the recommended rollout sequence?",
+      "options": [
+        { "id": "a", "text": "Create a new artifact bound to Model B, pass golden evals, tune formatting, run a 5% canary comparing TTFT/cost/quality, then ramp" },
+        { "id": "b", "text": "Swap the model string in an environment variable across 100% of prod traffic" },
+        { "id": "c", "text": "Skip golden evals because Model B has a higher benchmark score" },
+        { "id": "d", "text": "Turn off schema validation during migration" }
+      ],
+      "answer": ["a"],
+      "explanation": "Binding Model B to a new artifact and validating both offline and via canary prevents silent production regressions."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Typed template variable validation helps prevent malformed inputs or unexpected objects from corrupting rendered prompts.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Validating template inputs (types, lengths, required fields) before rendering catches bugs early and limits injection vectors."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which tool is commonly used to detect severe schema failure spikes in fewer than 50 canary requests?",
+      "options": [
+        { "id": "a", "text": "Sequential / SPRT (Sequential Probability Ratio Test) anomaly checks" },
+        { "id": "b", "text": "Annual manual spreadsheet audits" },
+        { "id": "c", "text": "DNS round-robin caching" },
+        { "id": "d", "text": "Disabling structured outputs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sequential checks catch large failure-rate jumps (e.g., 10x schema errors) rapidly without waiting for full fixed-horizon sample sizes."
+    }
+  ]
+}
