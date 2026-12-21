@@ -168817,6 +168817,447 @@
     }
    ]
   },
+  "python-errors-files-and-modules": {
+   "title": "Python: errors, files and modules",
+   "topic": "python",
+   "difficulty": "beginner",
+   "module": "learn/00-python-refresher/07-errors-files-and-modules/README.md",
+   "description": "Reading a traceback, try, except, else and finally, raising errors, with open and pathlib, JSON, import and the __main__ idiom.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Which line of a traceback tells you what went wrong?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The last line: the error type and message"
+      },
+      {
+       "id": "b",
+       "text": "The first line"
+      },
+      {
+       "id": "c",
+       "text": "The line with the file name"
+      },
+      {
+       "id": "d",
+       "text": "The blank line"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Read from the bottom up: what, then where, then how you got there."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What does `int(\"2.5\")` raise?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`TypeError`"
+      },
+      {
+       "id": "b",
+       "text": "`ValueError`"
+      },
+      {
+       "id": "c",
+       "text": "`ZeroDivisionError`"
+      },
+      {
+       "id": "d",
+       "text": "Nothing; it gives 2"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The value is text, so the type is right, but the content is not a whole number."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does `int(None)` raise?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`ValueError`"
+      },
+      {
+       "id": "b",
+       "text": "`AttributeError`"
+      },
+      {
+       "id": "c",
+       "text": "`TypeError`"
+      },
+      {
+       "id": "d",
+       "text": "Nothing; it gives 0"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "`None` is not text or a number at all, which is a wrong type, not a wrong value."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "When does the `else` of a `try` run?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only when an error happened"
+      },
+      {
+       "id": "b",
+       "text": "Always, after `finally`"
+      },
+      {
+       "id": "c",
+       "text": "Only when `finally` is missing"
+      },
+      {
+       "id": "d",
+       "text": "Only when no error happened"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "`else` is the success path, so a bug in it is not hidden by the `except`."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "When does `finally` run?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No matter what, even when the `try` has already hit a `return`"
+      },
+      {
+       "id": "b",
+       "text": "Only after an error"
+      },
+      {
+       "id": "c",
+       "text": "Only when there is no error"
+      },
+      {
+       "id": "d",
+       "text": "Never when the function returns"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "That is why it is the place for tidy-up."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What does opening an existing file with mode `\"w\"` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Adds to the end"
+      },
+      {
+       "id": "b",
+       "text": "Erases it and starts again"
+      },
+      {
+       "id": "c",
+       "text": "Raises an error"
+      },
+      {
+       "id": "d",
+       "text": "Reads it"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Use `\"a\"` to add to the end."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What does `json.loads(json.dumps({\"p\": (1, 2)}))` give?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`{\"p\": (1, 2)}`"
+      },
+      {
+       "id": "b",
+       "text": "`{\"p\": \"1, 2\"}`"
+      },
+      {
+       "id": "c",
+       "text": "`{\"p\": [1, 2]}`"
+      },
+      {
+       "id": "d",
+       "text": "An error is raised"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "JSON has no tuples, so a tuple comes back as a list. Integer keys also come back as text."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What does `if __name__ == \"__main__\":` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Runs the block only when the file is imported"
+      },
+      {
+       "id": "b",
+       "text": "Makes the file a module"
+      },
+      {
+       "id": "c",
+       "text": "Imports a module called `__main__`"
+      },
+      {
+       "id": "d",
+       "text": "Runs the block only when the file is run directly, not when it is imported"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Python sets `__name__` to `\"__main__\"` for the file you run, and to the module name when it is imported."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Why is `except Exception: pass` a bad habit?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It hides real bugs by swallowing every error silently"
+      },
+      {
+       "id": "b",
+       "text": "It is slow"
+      },
+      {
+       "id": "c",
+       "text": "It only catches `ValueError`"
+      },
+      {
+       "id": "d",
+       "text": "It is a syntax error"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Catch the specific error you planned for, and let the rest surface."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "A function cannot do its job because its input is wrong. What is better than returning `-1`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Return `None` and hope the caller checks"
+      },
+      {
+       "id": "b",
+       "text": "`raise ValueError(\"why\")`"
+      },
+      {
+       "id": "c",
+       "text": "Print a message and carry on"
+      },
+      {
+       "id": "d",
+       "text": "Use `exit()`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "An exception cannot be ignored by accident, and the caller can decide what to do."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What does `with open(path) as f:` guarantee?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The file is read in full"
+      },
+      {
+       "id": "b",
+       "text": "The file is created if missing"
+      },
+      {
+       "id": "c",
+       "text": "The file is closed when the block ends, even after an error"
+      },
+      {
+       "id": "d",
+       "text": "The file is locked for other programs"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "`with` is a context manager: it cleans up on the way out."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Which is the safest way to read a very large text file?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`f.read()` into one string"
+      },
+      {
+       "id": "b",
+       "text": "`f.readlines()` into a list"
+      },
+      {
+       "id": "c",
+       "text": "Open it with mode `\"w\"`"
+      },
+      {
+       "id": "d",
+       "text": "Loop over the file: `for line in f:`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Looping gives one line at a time, so memory use stays small."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What does `raise RuntimeError(\"x\") from e` add?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The original error is kept as the cause"
+      },
+      {
+       "id": "b",
+       "text": "The error is hidden"
+      },
+      {
+       "id": "c",
+       "text": "The error is ignored"
+      },
+      {
+       "id": "d",
+       "text": "The program exits silently"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The traceback then tells the whole story: this happened because of that."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What happens when a module is imported a second time?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It runs again from the start"
+      },
+      {
+       "id": "b",
+       "text": "Nothing: Python reuses the module it already loaded"
+      },
+      {
+       "id": "c",
+       "text": "It raises an error"
+      },
+      {
+       "id": "d",
+       "text": "It is deleted and reloaded"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Python caches modules in `sys.modules`, so a module's top level runs once."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Which `except` clause is the best for `int(text)` when `text` comes from a person?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`except:`"
+      },
+      {
+       "id": "b",
+       "text": "`except Exception:`"
+      },
+      {
+       "id": "c",
+       "text": "`except ValueError:`"
+      },
+      {
+       "id": "d",
+       "text": "`except BaseException:`"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Name the error you expect, so a typo or a real bug still crashes loudly."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is `Path(\"reports\") / \"today.txt\"`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A division of two strings"
+      },
+      {
+       "id": "b",
+       "text": "A syntax error"
+      },
+      {
+       "id": "c",
+       "text": "The text `reports/today.txt` as a plain string"
+      },
+      {
+       "id": "d",
+       "text": "A path that joins the folder and the file name"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "`pathlib` overloads `/` to join parts, and it works the same on every system."
+    }
+   ]
+  },
   "python-functions": {
    "title": "Python: functions",
    "topic": "python",
@@ -248846,6 +249287,51 @@
    "solution": "import re\n\n\nclass Version:\n    def __init__(self, text):\n        if not isinstance(text, str) or not re.fullmatch(r\"[0-9]+(\\.[0-9]+)*\", text):\n            raise ValueError(\"Bad version\")\n        self._text = text\n        self._parts = tuple(int(piece) for piece in text.split(\".\"))\n        trimmed = list(self._parts)\n        while trimmed and trimmed[-1] == 0:\n            trimmed.pop()\n        self._key = tuple(trimmed)\n\n    def __str__(self):\n        return self._text\n\n    def __repr__(self):\n        return f\"Version({self._text!r})\"\n\n    def __eq__(self, other):\n        if not isinstance(other, Version):\n            return NotImplemented\n        return self._key == other._key\n\n    def __hash__(self):\n        return hash(self._key)\n\n    def __lt__(self, other):\n        if not isinstance(other, Version):\n            return NotImplemented\n        return self._key < other._key\n\n    def __le__(self, other):\n        if not isinstance(other, Version):\n            return NotImplemented\n        return self._key <= other._key\n\n    def __gt__(self, other):\n        if not isinstance(other, Version):\n            return NotImplemented\n        return self._key > other._key\n\n    def __ge__(self, other):\n        if not isinstance(other, Version):\n            return NotImplemented\n        return self._key >= other._key\n\n    def bump(self, part):\n        if part not in (\"major\", \"minor\", \"patch\"):\n            raise ValueError(\"Bad part\")\n        major, minor, patch = (list(self._parts) + [0, 0, 0])[:3]\n        if part == \"major\":\n            return Version(f\"{major + 1}.0.0\")\n        if part == \"minor\":\n            return Version(f\"{major}.{minor + 1}.0\")\n        return Version(f\"{major}.{minor}.{patch + 1}\")\n",
    "explanation": "**The idea.** This is the same value-object discipline as `Money`, with a more interesting **equality**: `1.0` and `1.0.0` are the same version. The trick is to compare a *canonical form*, here the integer parts with trailing zeros stripped, and to use that one form for `==`, ordering and `hash`. When all three read the same field, they cannot disagree.\n\n**Why not compare strings?** `\"1.10\" < \"1.9\"` is `True` as text (the character `1` comes before `9`). Version numbers are lists of numbers that happen to be written with dots, so parse them once, in the constructor.\n\n**Tuples do the work.** Python compares tuples lexicographically, and a tuple that is a prefix of another is smaller. After stripping trailing zeros, `(1,)` vs `(1, 0, 1)` orders as `1 < 1.0.1`, which is right, with no special cases.\n\n**Immutability, again.** `bump` returns a new object. Code that held the old `Version` (a lock file, a cache key) keeps seeing the old value. If `bump` mutated in place it would be a bug that only appears under load.\n\n**Mistakes the tests catch:** string comparison; `__eq__` without a matching `__hash__` (a set then keeps both `1.0` and `1.0.0`); a regular expression that matches *part* of the text (`\" 1.2\"`, `\"1.\"`); `bump(\"minor\")` that forgets to reset the patch.\n\n**Going further.** Real versions have pre-release tags (`1.0.0-rc.1` sorts before `1.0.0`) and build metadata. Where would you add the tag to the canonical key?"
   },
+  "load-scores": {
+   "title": "Load Scores",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "learn/00-python-refresher/07-errors-files-and-modules/README.md",
+   "description": "Read lines like \"Asha,72\" into a dictionary, and report the numbers of the lines that are wrong instead of crashing.",
+   "related": [
+    {
+     "slug": "sum-valid-numbers",
+     "why": "The same try and except around one risky line."
+    },
+    {
+     "slug": "to-int-or-default",
+     "why": "The one-value version."
+    }
+   ],
+   "statement": "A text file holds one score per line, written `name,score`. Write `load_scores(text)` which takes the **whole text** and returns a pair `(scores, bad_lines)`:\n\n- `scores` is a dictionary from name to the score as an `int`. A name that appears twice keeps its **last** score.\n- `bad_lines` is a list of the **line numbers** (counting from 1) that could not be read, in order. A line is bad if it has no comma, **more than one** comma, an empty name, or a score that is not a whole number.\n- Spaces around the name and the score are ignored. **Blank lines are skipped** and are not bad, but they still count when numbering lines.\n\n**Examples**\n\n```python\nload_scores(\"Asha,72\\nRavi,85\\nMeena,90\")   # ({'Asha': 72, 'Ravi': 85, 'Meena': 90}, [])\nload_scores(\"Asha,72\\nbad line\\nRavi,x\\n\")   # ({'Asha': 72}, [2, 3])\nload_scores(\"\")                               # ({}, [])\n```",
+   "starter": "def load_scores(text):\n    \"\"\"Return (scores, bad_lines) read from lines of 'name,score'.\"\"\"\n    ...\n",
+   "tests": [
+    "assert load_scores(\"Asha,72\\nRavi,85\\nMeena,90\") == ({\"Asha\": 72, \"Ravi\": 85, \"Meena\": 90}, [])",
+    "assert load_scores(\"Asha,72\\nbad line\\nRavi,x\\n\") == ({\"Asha\": 72}, [2, 3])",
+    "assert load_scores(\"\") == ({}, [])",
+    "assert load_scores(\"\\n\\n\") == ({}, [])",
+    "assert load_scores(\"Asha,72\\n\\nRavi,85\") == ({\"Asha\": 72, \"Ravi\": 85}, [])",
+    "assert load_scores(\"\\nbad\") == ({}, [2])",
+    "assert load_scores(\" Asha , 72 \") == ({\"Asha\": 72}, [])",
+    "assert load_scores(\"Asha,72\\nAsha,80\") == ({\"Asha\": 80}, [])",
+    "assert load_scores(\"Asha,1,2\") == ({}, [1])",
+    "assert load_scores(\",5\") == ({}, [1])",
+    "assert load_scores(\"Asha,\") == ({}, [1])",
+    "assert load_scores(\"Asha,7.5\") == ({}, [1])",
+    "assert load_scores(\"Asha,-4\") == ({\"Asha\": -4}, [])",
+    "assert load_scores(\"a,1\\r\\nb,2\\r\\n\") == ({\"a\": 1, \"b\": 2}, [])",
+    "assert load_scores(\"x\\ny\\nz,3\\nw\") == ({\"z\": 3}, [1, 2, 4])",
+    "lines = [\"n%d,%d\" % (i, i) if i % 5 else \"bad\" for i in range(1, 50001)]\nscores, bad = load_scores(\"\\n\".join(lines))",
+    "assert len(scores) == 40000 and len(bad) == 10000 and bad[:2] == [5, 10] and scores[\"n1\"] == 1"
+   ],
+   "hints": [
+    "`text.splitlines()` and `enumerate(..., start=1)` give you each line and its number.",
+    "Skip blank lines with `continue`, but they still use up a line number.",
+    "Only `int(...)` can raise here. Keep the `try` around it alone, and catch `ValueError`."
+   ],
+   "solution": "def load_scores(text):\n    scores = {}\n    bad_lines = []\n    for number, line in enumerate(text.splitlines(), start=1):\n        if not line.strip():\n            continue\n        parts = line.split(\",\")\n        if len(parts) != 2:\n            bad_lines.append(number)\n            continue\n        name = parts[0].strip()\n        try:\n            score = int(parts[1])\n        except ValueError:\n            bad_lines.append(number)\n            continue\n        if not name:\n            bad_lines.append(number)\n            continue\n        scores[name] = score\n    return scores, bad_lines\n",
+   "explanation": "`splitlines()` cuts the text into lines (and copes with `\\r\\n`), and `enumerate(..., start=1)` numbers them from 1 as a person counts, so blank lines are skipped by `continue` and still counted. A line with a different number of commas than one cannot be a name and a score. The only line that can raise is `int(parts[1])`, so only that one is in the `try`, and only `ValueError` is caught.\n\nPutting the dictionary assignment after the checks means a bad line never leaves half a record behind."
+  },
   "logistic-regression-step": {
    "title": "One Step of Logistic Regression",
    "topic": "ml-from-scratch",
@@ -262711,6 +263197,47 @@
    "solution": "MOD = 10**9 + 7\n\n\ndef sum_of_differences(nums):\n    b = sorted(nums)\n    n = len(b)\n    power = [1] * n                     # power[i] = 2**i mod MOD\n    for i in range(1, n):\n        power[i] = power[i - 1] * 2 % MOD\n    total = 0\n    for i, v in enumerate(b):\n        # largest in 2**i subsets, smallest in 2**(n - 1 - i) subsets\n        total += v * (power[i] - power[n - 1 - i])\n    return total % MOD\n",
    "explanation": "**The idea.** The slow way lists the 2ⁿ - 1 subsets and, for each, takes the largest minus the smallest: fine for 12 values (4,095 subsets), impossible for 100,000. But it builds each subset only to keep two of its values. So ask directly how many subsets each value is the largest of, and how many it is the smallest of.\n\n**The count.** Sort the list, and tell equal values apart by position. The value at position `i` is the largest of a subset exactly when `i` is the highest position in it, and the other members are any choice from the `i` positions before it: **2ⁱ** subsets (including the subset of that value alone). It is the smallest exactly when `i` is the lowest position, and the rest is any choice from the `n - 1 - i` positions after it: **2ⁿ⁻¹⁻ⁱ** subsets. Every subset has exactly one highest and one lowest position, so each is counted once on each side, and the total is the sum of `b[i] * (2^i - 2^(n-1-i))`.\n\n**Check on [1, 2, 3].** The terms are `1 * (1 - 4) = -3`, `2 * (2 - 2) = 0` and `3 * (4 - 1) = 9`: 6, the same as listing the seven subsets.\n\n**The modulus.** The powers of two are built in a loop, `power[i] = power[i - 1] * 2 % MOD`, so each is below 10⁹ + 7. A term is a value up to 10⁹ times a number below 10⁹ + 7, about 10¹⁸: that fits a signed 64-bit integer. The terms for small `i` are negative, so take the remainder at the end in a way that is never negative (Python's `%` already is; in C++, Java or JavaScript add the modulus back).\n\n**Complexity.** O(n log n) for the sort, O(n) for the powers and the sum: O(n log n) time, O(n) extra memory.\n\n**Where it is used.** Counting each element's contribution to a total over all subsets, instead of listing the subsets, is the standard way to handle \"sum over all subsets or subarrays\" questions: the same idea gives the sum of the minimums of all subarrays and the total number of times each item is used.\n\n**Mistakes to avoid.** Listing the subsets. Forgetting to sort. Using `2^i` for both sides. Printing a negative remainder. A running power without a modulus, which grows to about 30,000 digits."
   },
+  "sum-valid-numbers": {
+   "title": "Sum the Valid Numbers",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "learn/00-python-refresher/07-errors-files-and-modules/README.md",
+   "description": "Add up the whole numbers in a list of text items and report which items were skipped, with a narrow try and except inside a loop.",
+   "related": [
+    {
+     "slug": "to-int-or-default",
+     "why": "The same idea for one value."
+    },
+    {
+     "slug": "load-scores",
+     "why": "The same idea for the lines of a text."
+    }
+   ],
+   "statement": "Write `sum_valid(items)` which looks at a list of values (usually text) and returns a pair `(total, skipped)`:\n\n- `total` is the sum of the items that are whole numbers (`\"10\"`, `\" 7 \"`, `\"-3\"`, or real `int`s),\n- `skipped` is a list of the other items, **as they were given**, in their original order.\n- Do not stop at the first bad item. `items` can be empty.\n\n**Examples**\n\n```python\nsum_valid([\"10\", \"x\", \"5\", \"\", \"2.5\", \"7\"])    # (22, ['x', '', '2.5'])\nsum_valid([])                                   # (0, [])\nsum_valid([1, \"2\", None])                       # (3, [None])\n```",
+   "starter": "def sum_valid(items):\n    \"\"\"Return (sum of the whole numbers, list of the items that were skipped).\"\"\"\n    ...\n",
+   "tests": [
+    "assert sum_valid([\"10\", \"x\", \"5\", \"\", \"2.5\", \"7\"]) == (22, [\"x\", \"\", \"2.5\"])",
+    "assert sum_valid([]) == (0, [])",
+    "assert sum_valid([1, \"2\", None]) == (3, [None])",
+    "assert sum_valid([\"a\", \"b\"]) == (0, [\"a\", \"b\"])",
+    "assert sum_valid([\"1\", \"2\", \"3\"]) == (6, [])",
+    "assert sum_valid([\" 7 \", \"-3\", \"+4\"]) == (8, [])",
+    "assert sum_valid([\"1e3\"]) == (0, [\"1e3\"])",
+    "assert sum_valid([[1], {}, 5]) == (5, [[1], {}])",
+    "assert sum_valid([\"0\", \"-0\"]) == (0, [])",
+    "items = [\"1\", \"x\"]\nsum_valid(items)",
+    "assert items == [\"1\", \"x\"]",
+    "big = [\"1\", \"x\"] * 50000\ntotal, skipped = sum_valid(big)",
+    "assert total == 50000 and len(skipped) == 50000"
+   ],
+   "hints": [
+    "Where must the `try` go so that a bad item does not end the loop?",
+    "Which two errors can `int(item)` raise for the items in this problem?",
+    "Keep the item itself in `skipped`, not a changed version of it."
+   ],
+   "solution": "def sum_valid(items):\n    total = 0\n    skipped = []\n    for item in items:\n        try:\n            total += int(item)\n        except (ValueError, TypeError):\n            skipped.append(item)\n    return total, skipped\n",
+   "explanation": "The `try` goes **inside** the loop, around the one line that can fail, so a bad item is skipped and the loop carries on with the next. A `try` around the whole loop would stop at the first bad item. Only `ValueError` (text that is not a number) and `TypeError` (`None`, a list) are caught: nothing else is expected, so nothing else is hidden.\n\n`total += int(item)` is inside the `try`, but only `int(item)` can raise, so adding there is safe. `skipped` keeps the original items, not their text."
+  },
   "swap-list-nodes-in-pairs": {
    "title": "Swap List Nodes in pairs",
    "topic": "linked-lists-and-trees",
@@ -263121,6 +263648,53 @@
    ],
    "solution": "def time_to_equality(nums):\n    top = max(nums)                      # everything must reach it\n    return top * len(nums) - sum(nums)   # = sum of (top - x)\n",
    "explanation": "**The idea.** Since values can only increase, the final common value is at least the largest one, and stopping exactly there costs least. Each value x then needs `top - x` seconds, one second per unit, and the total is the sum of those gaps. Adding them up is the same as `top × n - sum(nums)`.\n\n**Complexity.** One pass for the maximum and one for the sum: O(n) time, O(1) extra space. The answer can reach 2 × 10⁹ × 10⁵ = 2 × 10¹⁴: Python's integers grow as needed; in C++ or Java you would need a 64-bit integer, and in JavaScript it still fits under 2⁵³.\n\n**Where it is used.** \"How much do I need to top everything up to the highest level?\" appears as levelling inventory, padding records to the longest length, and computing how many updates a lagging replica needs.\n\n**Mistakes to avoid.** Using the minimum instead of the maximum. Starting a hand-written maximum at 0, which is wrong when every value is negative. Overflowing a 32-bit integer in other languages: the totals exceed 2³¹."
+  },
+  "to-int-or-default": {
+   "title": "Whole Number or Default",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "learn/00-python-refresher/07-errors-files-and-modules/README.md",
+   "description": "Turn text into a whole number, and give back a default for anything that is not one, catching only the errors you expect.",
+   "related": [
+    {
+     "slug": "sum-valid-numbers",
+     "why": "The same try and except, used for every item of a list."
+    },
+    {
+     "slug": "load-scores",
+     "why": "Reads lines of text and reports the bad ones instead of crashing."
+    }
+   ],
+   "statement": "Write `to_int(value, default=0)` which returns `value` as a whole number, or `default` when that is not possible.\n\n- `\"42\"`, `\" 42 \"` and `\"-7\"` are fine (`int` already ignores spaces round the number).\n- `\"abc\"`, `\"\"`, `\"2.5\"` and `None` are not: return `default`.\n- A whole number given as an `int` is returned as it is. A `float` such as `3.0` is not text: return `default` unless it has no fraction, then return `int(value)`.\n- Catch **only** the errors you expect, so that a real bug is not hidden. (Think: which error does `int(\"abc\")` raise, and which one does `int(None)` raise?)\n\n**Examples**\n\n```python\nto_int(\"42\")              # 42\nto_int(\"2.5\")             # 0\nto_int(\"abc\", default=-1) # -1\nto_int(None)              # 0\n```",
+   "starter": "def to_int(value, default=0):\n    \"\"\"Return value as an int, or default when it is not a whole number.\"\"\"\n    ...\n",
+   "tests": [
+    "assert to_int(\"42\") == 42",
+    "assert to_int(\" 42 \") == 42",
+    "assert to_int(\"-7\") == -7",
+    "assert to_int(\"+3\") == 3",
+    "assert to_int(\"abc\") == 0",
+    "assert to_int(\"\") == 0",
+    "assert to_int(\"2.5\") == 0",
+    "assert to_int(\"abc\", default=-1) == -1",
+    "assert to_int(\"\", -1) == -1",
+    "assert to_int(None) == 0",
+    "assert to_int(None, default=5) == 5",
+    "assert to_int(12) == 12",
+    "assert to_int(3.0) == 3",
+    "assert to_int(3.5) == 0",
+    "assert to_int(True) == 1",
+    "assert to_int(\"1_000\") == 1000",
+    "assert to_int(\"0x10\") == 0",
+    "assert to_int([1]) == 0",
+    "assert to_int(\"9\" * 30) == int(\"9\" * 30)"
+   ],
+   "hints": [
+    "Which error does `int(\"abc\")` raise? And which does `int(None)` raise?",
+    "Catch those errors by name in an `except`, and `return default` there.",
+    "Floats are a special case: `int(3.5)` does not raise, it quietly cuts. Check floats before the `try`."
+   ],
+   "solution": "def to_int(value, default=0):\n    if isinstance(value, float):\n        return int(value) if value == int(value) else default\n    try:\n        return int(value)\n    except (ValueError, TypeError):\n        return default\n",
+   "explanation": "`int` raises `ValueError` when the text is not a whole number (`int(\"abc\")`, `int(\"2.5\")`, `int(\"\")`) and `TypeError` when the value is not text or a number at all (`int(None)`, `int([1])`). Naming those two errors handles every expected case and lets a real bug (a `NameError` from a typo, say) surface.\n\n`int(3.5)` would cut the fraction off without complaint (`3`), which is not what \"is this a whole number?\" means, so a float is checked first. A bare `except:` would also swallow `KeyboardInterrupt` and your own mistakes."
   },
   "token-bucket-rate-limiter": {
    "title": "Token Bucket Rate Limiter",

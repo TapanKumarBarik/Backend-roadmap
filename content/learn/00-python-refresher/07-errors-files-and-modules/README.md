@@ -1,30 +1,86 @@
 # Module 07: Errors, Files and Modules
 
-> **Prerequisites:** [Module 06](../06-names-references-and-mutability/README.md): names and objects, and [Module 05](../05-functions/README.md): functions.  
-> **Estimated Reading Time:** 30 minutes  
-> **Who this is for:** Anyone who wants to read error messages calmly, handle problems on purpose, and have programs that read and write real files.  
-> **Interview relevance:** Interviewers ask about exceptions, context managers and the import system to judge production habits.
+<!-- hero: program -->
+**Python Refresher · Lecture 8 of 9 · 35 minutes** · Prerequisites: [Module 06](../06-names-references-and-mutability/README.md), names and objects, and [Module 05](../05-functions/README.md), functions.
 
-> [!key]
-> An **error** is Python telling you exactly what went wrong and where. Read it, from the bottom up. When you *expect* something to go wrong, such as a missing file or text that is not a number, **catch** that one error and carry on. When something is not your function's job to fix, **raise** an error so the caller knows.
+> [!sixty]
+> 1. **An error is Python telling you what went wrong and where. Read a traceback from the bottom up:** the last line is the error type and message (*what*), the line above it is the code that failed (*where*), and the lines above that are the calls that led there (*how you got there*).
+> 2. **Catch the one error you expect, and nothing else.** `try: ... except ValueError: ...` handles `int("abc")` and lets a typo crash loudly. `else` runs only when nothing went wrong, and `finally` always runs. Never write a bare `except:` or `except Exception: pass`.
+> 3. **If your function cannot do its job, `raise` an error; do not return a magic value like `-1`.** `raise ValueError("amount must be positive")`. A custom error type is one line: `class InsufficientFunds(Exception): pass`.
+> 4. **Open files with `with open(path, "w", encoding="utf-8") as f:`.** The file is closed even if something fails. `"w"` erases the file, `"a"` adds to the end, and `for line in f` reads one line at a time, however big the file is. `pathlib.Path` joins paths with `/`.
+> 5. **`json.dumps`/`loads` turn data into text and back (`dump`/`load` for files).** Tuples come back as lists and keys as text. And `import` runs a module **once**; `if __name__ == "__main__":` keeps a file's own demo code from running when it is imported.
 
-> [!note]
-> Catch narrow exceptions, clean up with `with`, chain errors with `raise ... from`, and remember that imports run a module once.
+## Roadmap
 
-> [!tip]
-> Never write `except: pass` in an interview answer. If you must catch broadly, log it and say why.
+Real programs meet bad input, missing files and other people's code. This lesson is the production habits: reading an error calmly, handling the expected ones on purpose, raising your own, and saving data in files. As before, each topic goes **by hand**, then the slow or wrong way (with what it costs), then **one change at a time**. Every example runs on the page.
 
-## What you will be able to do
+After this lesson you will be able to:
 
-- Read a traceback and find the line to fix.
-- Handle an expected error with `try` and `except`, and raise your own.
-- Read and write text files safely with `with open(...)`, and with `pathlib`.
-- Save and load data as JSON.
-- Use `import`, and explain `if __name__ == "__main__":`.
+- read a traceback and find the line to fix
+- handle an expected error with `try` and `except`, and raise your own
+- read and write text files safely with `with open(...)`, and with `pathlib`
+- save and load data as JSON, and say what JSON quietly changes
+- use `import`, and explain `if __name__ == "__main__":`
 
-## 1. Reading an error
+> [!key] An **error** is Python telling you exactly what went wrong and where. Read it, from the bottom up. When you *expect* something to go wrong, such as a missing file or text that is not a number, **catch** that one error and carry on. When something is not your function's job to fix, **raise** an error so the caller knows.
+
+## A puzzle: the finally that wins
+
+A function tries to parse a number and has a `finally` block that also returns. What does this print?
+
+```python
+def parse(text):
+    try:
+        return int(text)
+    except ValueError:
+        return -1
+    finally:
+        print("finally runs")
+
+print(parse("42"))
+print(parse("abc"))
+```
+
+Make your guess before you open the answer.
+
+<details>
+<summary>Answer</summary>
+
+```text
+finally runs
+42
+finally runs
+-1
+```
+
+**`finally runs` is printed both times, before the answer.** The `return` in the `try` does not leave at once: Python first runs the `finally` block, and only then hands back the value. `finally` runs **no matter what**, which is why it is the place for tidy-up such as closing a file. By the end of this lesson you will know `try`, `except`, `else` and `finally`, and when `with` does the tidy-up for you.
+
+</details>
+
+## Reading an error
 
 When Python cannot continue, it stops and reports what happened. Here is a small program with a bug: it averages an empty list.
+
+### By hand
+
+Look at this program and say which line will fail, and why, before you run it.
+
+```text
+def average(numbers):
+    return total(numbers) / len(numbers)
+
+scores = []
+print(average(scores))
+```
+
+<details>
+<summary>Answer</summary>
+
+The division on line 2. `len([])` is 0, so `total(numbers) / 0` is a `ZeroDivisionError`. The mistake started earlier, with the call that passed an empty list, but this is the line that fails.
+
+</details>
+
+### Step 1: run it and read the last line
 
 ```python
 # raises
@@ -62,7 +118,7 @@ ZeroDivisionError: division by zero
 
 (That is a real trace from Python 3.13. Your line numbers and file names will differ, and the `~~~^^^` marks that underline the exact spot appear from Python 3.11 on.)
 
-**Read a traceback from the bottom up:**
+### Step 2: read it from the bottom up
 
 1. **The last line** is the error: its *type* (`ZeroDivisionError`) and its *message* (`division by zero`). That tells you *what* went wrong.
 2. **The line above it** is *where*: file, line number and the code that was running. Here it is line 2, inside `average`: dividing by `len(numbers)`, which is 0.
@@ -70,23 +126,11 @@ ZeroDivisionError: division by zero
 
 ```mermaid
 flowchart BT
-    Bottom["1. Bottom Line: ZeroDivisionError (WHAT happened)"] --> Middle["2. Frame Above: line 2 in average (WHERE it failed)"]
-    Middle --> Top["3. Top Frames: line 13 in <module> (HOW you got there)"]
+    Bottom["1. last line: ZeroDivisionError (WHAT happened)"] --> Middle["2. the frame above: line 2 in average (WHERE it failed)"]
+    Middle --> Top["3. the top frames: line 13 in module (HOW you got there)"]
 ```
 
-The fix here is not in `average` at all. It was called with an empty list, which is the caller's decision. We will fix it at the end of the next section.
-
-```mermaid
-sequenceDiagram
-    participant Module as "<module> (line 13)"
-    participant Avg as "average([]) (line 2)"
-    participant Tot as "total([])"
-    Module->>Avg: average(scores)
-    Avg->>Tot: total(numbers)
-    Tot-->>Avg: returns 0
-    Note over Avg: 0 / len([]) -> divide by 0
-    Avg-->>Module: raises ZeroDivisionError
-```
+The fix here is not in `average` at all. It was called with an empty list, which is the caller's decision. We fix it at the end of the next section.
 
 ### The errors you will meet most
 
@@ -125,9 +169,24 @@ AttributeError: 'NoneType' object has no attribute 'upper'
 
 The second is the most common error in everyday Python: something you expected to be text is `None`, usually because a function returned nothing (Module 05) or a lookup found nothing.
 
-## 2. Handling errors with `try` and `except`
+## Handling errors with try and except
 
-Sometimes you *expect* a problem: the user types words where a number belongs. Put the risky line in a `try` block, and say what to do for that error in `except`:
+Sometimes you *expect* a problem: the user types words where a number belongs.
+
+### By hand
+
+`int("42")` works and `int("abc")` raises `ValueError`. If `int(text)` is in a `try` with `except ValueError: print("not a number")`, what is printed for `"42"`? For `"abc"`?
+
+<details>
+<summary>Answer</summary>
+
+For `"42"` nothing is printed: no error happened, so the `except` block is skipped. For `"abc"` it prints `not a number`: Python jumps from the failing line straight to the `except`, and carries on after the whole block.
+
+</details>
+
+### Step 1: try and except
+
+Put the risky line in a `try` block, and say what to do for that error in `except`:
 
 ```python
 text = "abc"
@@ -146,7 +205,7 @@ not a number: abc
 the program carries on
 ```
 
-If nothing goes wrong, the `except` block is skipped. If a `ValueError` happens, Python jumps straight to `except`, and then the program continues after the whole block. Here is the same idea as a reusable function:
+### Step 2: make it a function
 
 ```python
 def parse_age(text):
@@ -170,6 +229,8 @@ None
 None
 ```
 
+### Step 3: several errors, and as
+
 You can handle several errors differently, and keep the error itself with `as`:
 
 ```python
@@ -192,6 +253,8 @@ print(divide("10", 2))
 cannot divide by zero
 bad input: unsupported operand type(s) for /: 'str' and 'int'
 ```
+
+### Step 4: else and finally
 
 Two more clauses complete the picture. `else` runs only if **no** error happened, and `finally` runs **no matter what**, which makes it the place for tidy-up:
 
@@ -239,7 +302,7 @@ None
 > [!tip]
 > Prefer checking in advance when that is simple (`if not numbers`), and use `try` when the check would be as hard as the operation itself, such as "is this text a valid number?". Python programmers say *"easier to ask forgiveness than permission"* for the second style.
 
-## 3. Raising your own errors
+## Raising your own errors
 
 When *your* function is given something it cannot work with, do not return a magic value like `-1` that the caller might not check. **Raise** an error:
 
@@ -288,12 +351,47 @@ except InsufficientFunds as error:
 Declined: need 30 more
 ```
 
+### Keep the cause
+
+`raise ... from e` keeps the original error attached, so the traceback tells the whole story:
+
+```python
+def read_config(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except FileNotFoundError as e:
+        raise RuntimeError(f"config {path!r} is required") from e
+
+try:
+    read_config("definitely-missing.cfg")
+except RuntimeError as e:
+    print(e, "| caused by", type(e.__cause__).__name__)
+```
+
+```text
+config 'definitely-missing.cfg' is required | caused by FileNotFoundError
+```
+
 > [!pitfall]
 > **A bare `except:` or `except Exception: pass` hides bugs.** It catches every error, including the ones you did not expect, and says nothing. Catch the **specific** error you planned for, keep the `try` block as small as possible, and never silently swallow the rest.
 
-## 4. Files
+## Files
 
-Programs remember things by reading and writing files. The safe way is a `with` block, which closes the file for you even if something goes wrong:
+Programs remember things by reading and writing files. The safe way is a `with` block, which closes the file for you even if something goes wrong.
+
+### By hand
+
+You write `"first line\n"` and `"second line\n"` to a file and read it back with `read()`. How many characters are in the text?
+
+<details>
+<summary>Answer</summary>
+
+23: `first line` is 10, `second line` is 11, and each has a `\n` at the end, which is one character each.
+
+</details>
+
+### Step 1: write, then read
 
 ```python
 with open("notes.txt", "w", encoding="utf-8") as file:
@@ -324,6 +422,8 @@ second line
 
 Always pass `encoding="utf-8"` for text so the file reads the same on every computer.
 
+### Step 2: one line at a time
+
 You can read a file one line at a time by looping over it, which works for files too big to fit in memory:
 
 ```python
@@ -346,7 +446,11 @@ Meena 90
 total 247
 ```
 
-Each line still ends in `"\n"`, so `strip()` removes it before `split(",")` breaks the line at the comma. Reading a file that does not exist raises `FileNotFoundError`, which is a good moment for `try`:
+Each line still ends in `"\n"`, so `strip()` removes it before `split(",")` breaks the line at the comma.
+
+### Step 3: a file that is not there
+
+Reading a file that does not exist raises `FileNotFoundError`, which is a good moment for `try`:
 
 ```python
 try:
@@ -364,7 +468,7 @@ no file yet, starting empty
 ''
 ```
 
-### Paths with `pathlib`
+### Paths with pathlib
 
 For folders, file names and checking whether something exists, use `pathlib`. A `Path` object joins parts with `/`, and works the same on Windows, Mac and Linux:
 
@@ -391,7 +495,29 @@ all good
 > [!note]
 > In the Run button of this page, files live in a small temporary area inside your browser tab and disappear when you reload. On your own computer they are real files next to your program.
 
-## 5. JSON: saving structured data
+### Text that acts like a file
+
+`io.StringIO` is text with the same interface as a file. It is handy for trying code without making a file, and for tests:
+
+```python
+import io
+
+with io.StringIO("line one\nline two\n") as f:     # stands in for a file
+    for line in f:                                  # lazy: one line at a time
+        print(repr(line.rstrip("\n")))
+print(f.closed)
+```
+
+```text
+'line one'
+'line two'
+True
+```
+
+> [!tip]
+> `with` closes the file even if an exception happens inside the block. Iterate over the file object instead of calling `read()` when the file might be large.
+
+## JSON: saving structured data
 
 Lists, dictionaries, text, numbers, `True`/`False` and `None` can all be written as **JSON**, the text format that web APIs, configuration files and many databases use. The `json` module converts back and forth:
 
@@ -449,16 +575,20 @@ JSON has no tuples, and its keys are always text, so a round trip can change you
 ```python
 import json
 
-print(json.dumps({"point": (3, 4), 1: "one"}))
-print(json.loads('{"point": [3, 4]}'))
+original = {"point": (1, 2), 1: "one"}
+loaded = json.loads(json.dumps(original))
+print(loaded)
+print(loaded == original)
 ```
 
 ```text
-{"point": [3, 4], "1": "one"}
-{'point': [3, 4]}
+{'point': [1, 2], '1': 'one'}
+False
 ```
 
-## 6. Modules and `import`
+JSON has no tuples and only text keys, so the tuple came back as a list and `1` as `"1"`. If you need exact types, convert explicitly on load.
+
+## Modules and import
 
 A **module** is a Python file you can reuse. Python ships with a large **standard library**, a set of ready-made modules, and `import` brings one in:
 
@@ -523,6 +653,22 @@ print(start.strftime("%d %B %Y"), start.weekday())
 
 Adding two days to 28 February gave 1 March, because 2024 is a leap year. The module knows. `weekday()` counts Monday as 0, so 2 is a Wednesday.
 
+### Imports run once
+
+```python
+import math
+import math as m
+from math import sqrt
+
+print(math is m, sqrt(16), __name__)
+```
+
+```text
+True 4.0 __main__
+```
+
+Importing a module twice does not run it twice: Python keeps the first copy, and every `import` shares it.
+
 ### Your own modules
 
 Any `.py` file is a module. Put a function in `shapes.py`:
@@ -546,134 +692,56 @@ From another file in the same folder you could now write `import shapes` and cal
 
 Third-party packages (`requests`, `pandas` and so on) are installed with `pip install`, usually inside a **virtual environment**, a private folder of packages for one project. That is how real projects keep their dependencies from clashing, and it is outside what the Run button can show.
 
-## Common mistakes
+## Which tool?
 
-> [!pitfall]
-> **Naming your file after a standard module.** A file called `random.py` or `json.py` in your folder hides the real one, and `import random` loads *your* file. Pick a different name.
+| You want to... | Use | Why |
+|----------------|-----|-----|
+| handle a problem you expect | `try` / `except ValueError` | the program carries on |
+| run code only on success | `else:` after the `except` | a bug in it is not hidden by the `except` |
+| always clean up | `finally:` or `with` | runs even when an error happens |
+| tell the caller you cannot do the job | `raise ValueError("why")` | cannot be ignored by accident |
+| tell your failure apart from others | `class MyError(Exception): pass` | callers can catch exactly it |
+| read or write text | `with open(p, encoding="utf-8")` | closed for you |
+| add to a file | mode `"a"` | `"w"` erases |
+| join paths | `Path("a") / "b.txt"` | the same on every system |
+| save structured data | `json.dump` / `json.load` | text any language reads |
+| reuse code | `import` | runs once per program |
 
-> [!pitfall]
-> **Opening with `"w"` to add to a file.** `"w"` erases what was there. To add to the end, use `"a"`.
+## A recipe
 
-> [!pitfall]
-> **Catching too much.** A `try` block around fifty lines with `except Exception` turns every bug into a quiet mystery. Wrap only the line that can fail, and name the error you expect.
+For "read some input, and cope with bad parts":
 
-> [!pitfall]
-> **Reading a whole huge file with `read()`.** It loads everything into memory. For big files loop over the lines instead.
-
-## Practice
-
-### 1. A forgiving number reader
-
-Write `to_int(text, default=0)` that returns the integer in `text`, or `default` if it is not a whole number.
-
-<details>
-<summary>Answer</summary>
+```mermaid
+flowchart TD
+    A["open the source<br/>with open(...)"] --> B{"next item"}
+    B --> C["try: convert / check it"]
+    C -- "works" --> D["use it"]
+    C -- "expected error" --> E["record it as bad<br/>(do not stop)"]
+    D --> B
+    E --> B
+    B -- "no more" --> F["return the good ones<br/>and the list of bad ones"]
+```
 
 ```python
-def to_int(text, default=0):
+lines = ["Asha,72", "Ravi,x", "Meena,90"]
+good = {}
+bad = []
+for number, line in enumerate(lines, start=1):
+    name, score = line.split(",")
     try:
-        return int(text)
+        good[name] = int(score)
     except ValueError:
-        return default
-
-
-print(to_int("42"), to_int("abc"), to_int("2.5"), to_int("", default=-1))
+        bad.append(number)
+print(good, bad)
 ```
 
 ```text
-42 0 0 -1
+{'Asha': 72, 'Meena': 90} [2]
 ```
 
-`int("2.5")` is also a `ValueError`, because `int` does not accept a decimal point in text.
+## Tricks and traps
 
-</details>
-
-### 2. Add up what you can
-
-Add up the whole numbers in `["10", "x", "5", "", "2.5", "7"]` and list what you skipped.
-
-<details>
-<summary>Answer</summary>
-
-```python
-items = ["10", "x", "5", "", "2.5", "7"]
-total = 0
-skipped = []
-for item in items:
-    try:
-        total += int(item)
-    except ValueError:
-        skipped.append(item)
-print(total)
-print(skipped)
-```
-
-```text
-22
-['x', '', '2.5']
-```
-
-</details>
-
-### 3. Count lines and words
-
-Write three lines to a file, then read it back and report how many lines and words it holds.
-
-<details>
-<summary>Answer</summary>
-
-```python
-lines_to_write = ["the quick brown fox", "jumps over", "the lazy dog"]
-with open("story.txt", "w", encoding="utf-8") as file:
-    for line in lines_to_write:
-        file.write(line + "\n")
-
-line_count = 0
-word_count = 0
-with open("story.txt", encoding="utf-8") as file:
-    for line in file:
-        line_count += 1
-        word_count += len(line.split())
-print(line_count, word_count)
-```
-
-```text
-3 9
-```
-
-</details>
-
-### 4. Save and reload a to-do list
-
-Save `[{"task": "write", "done": True}, {"task": "test", "done": False}]` as JSON, load it back, and print the tasks that are not done.
-
-<details>
-<summary>Answer</summary>
-
-```python
-import json
-
-todos = [{"task": "write", "done": True}, {"task": "test", "done": False}]
-
-with open("todos.json", "w", encoding="utf-8") as file:
-    json.dump(todos, file)
-
-with open("todos.json", encoding="utf-8") as file:
-    loaded = json.load(file)
-
-print([item["task"] for item in loaded if not item["done"]])
-```
-
-```text
-['test']
-```
-
-</details>
-
-## Edge cases interviewers poke at
-
-> [!pitfall]
-> **Catch the narrowest error you can handle, in the right order; `finally` always runs (even over a `return`); JSON quietly changes tuples and integer keys; and open files with `with` and an explicit encoding.**
+### The puzzle, answered
 
 ```python
 def parse_age(text):
@@ -705,47 +773,31 @@ None
 - Order `except` clauses from most specific to most general, because the first match wins.
 - A bare `except:` or `except Exception: pass` hides real bugs, including typos. Catch what you can handle, and let everything else crash loudly.
 
+### Parent errors
+
 ```python
 try:
     {}["missing"]
 except LookupError as e:                 # parent of KeyError and IndexError
     print("caught", type(e).__name__)
-
-
-def read_config(path):
-    try:
-        with open(path, encoding="utf-8") as f:
-            return f.read()
-    except FileNotFoundError as e:
-        raise RuntimeError(f"config {path!r} is required") from e
-
-try:
-    read_config("definitely-missing.cfg")
-except RuntimeError as e:
-    print(e, "| caused by", type(e.__cause__).__name__)
 ```
 
 ```text
 caught KeyError
-config 'definitely-missing.cfg' is required | caused by FileNotFoundError
 ```
 
-`raise ... from e` keeps the original error attached, so the traceback tells the whole story.
-
-Files and JSON with a temporary directory (nothing is left behind):
+### JSON round trip through a file
 
 ```python
 import json
-import tempfile
 from pathlib import Path
 
-with tempfile.TemporaryDirectory() as folder:
-    path = Path(folder) / "data.json"
-    original = {"point": (1, 2), 1: "one"}
-    path.write_text(json.dumps(original), encoding="utf-8")
-    loaded = json.loads(path.read_text(encoding="utf-8"))
-    print(loaded)
-    print(loaded == original)
+path = Path("data.json")
+original = {"point": (1, 2), 1: "one"}
+path.write_text(json.dumps(original), encoding="utf-8")
+loaded = json.loads(path.read_text(encoding="utf-8"))
+print(loaded)
+print(loaded == original)
 ```
 
 ```text
@@ -753,76 +805,316 @@ with tempfile.TemporaryDirectory() as folder:
 False
 ```
 
-JSON has no tuples and only text keys, so the tuple came back as a list and `1` as `"1"`. If you need exact types, convert explicitly on load.
+> [!pitfall]
+> **Naming your file after a standard module.** A file called `random.py` or `json.py` in your folder hides the real one, and `import random` loads *your* file. Pick a different name.
+
+> [!pitfall]
+> **Opening with `"w"` to add to a file.** `"w"` erases what was there. To add to the end, use `"a"`.
+
+> [!pitfall]
+> **Catching too much.** A `try` block around fifty lines with `except Exception` turns every bug into a quiet mystery. Wrap only the line that can fail, and name the error you expect.
+
+> [!pitfall]
+> **Reading a whole huge file with `read()`.** It loads everything into memory. For big files loop over the lines instead.
+
+## Real-world examples
+
+- **A web API handler.** It validates the request and `raise`s a `ValueError` for bad input; a framework layer catches it and turns it into a `400` response.
+- **A data import.** A loop over ten thousand CSV rows converts each one inside a narrow `try`, collects the bad row numbers, and reports them at the end instead of dying on row 4,017.
+- **Configuration.** An app reads `settings.json` with `json.load`, falls back to defaults on `FileNotFoundError`, and fails loudly on malformed JSON.
+- **Scripts that are also libraries.** `if __name__ == "__main__": main()` is at the bottom of nearly every command-line tool, so its functions can be imported and tested.
+
+## Practice
+
+Try each one before you open the answer.
+
+### 1. By hand
+
+Which exception does each line raise? `[1, 2][5]`, `{"a": 1}["b"]`, `int("x")`, `"a" + 1`, `1 / 0`, `None.append(1)`.
+
+<details>
+<summary>Answer</summary>
 
 ```python
-import io
-
-with io.StringIO("line one\nline two\n") as f:     # stands in for a file
-    for line in f:                                  # lazy: one line at a time
-        print(repr(line.rstrip("\n")))
-print(f.closed)
+tests = [
+    lambda: [1, 2][5],
+    lambda: {"a": 1}["b"],
+    lambda: int("x"),
+    lambda: "a" + 1,
+    lambda: 1 / 0,
+    lambda: None.append(1),
+]
+for test in tests:
+    try:
+        test()
+    except Exception as error:
+        print(type(error).__name__)
 ```
 
 ```text
-'line one'
-'line two'
-True
+IndexError
+KeyError
+ValueError
+TypeError
+ZeroDivisionError
+AttributeError
 ```
 
-> [!tip]
-> `with` closes the file even if an exception happens inside the block. Iterate over the file object instead of calling `read()` when the file might be large.
+`IndexError`, `KeyError`, `ValueError`, `TypeError`, `ZeroDivisionError`, `AttributeError`. (`except Exception` is acceptable here only because this loop is a demonstration that names the error.)
 
-Imports run a module **once**; `if __name__ == "__main__":` keeps demo code from running when the file is imported:
+</details>
+
+### 2. A forgiving number reader
+
+Write `to_int(text, default=0)` that returns the integer in `text`, or `default` if it is not a whole number.
+
+<details>
+<summary>Answer</summary>
 
 ```python
-import math
-import math as m
-from math import sqrt
+def to_int(text, default=0):
+    try:
+        return int(text)
+    except ValueError:
+        return default
 
-print(math is m, sqrt(16), __name__)
+
+print(to_int("42"), to_int("abc"), to_int("2.5"), to_int("", default=-1))
 ```
 
 ```text
-True 4.0 __main__
+42 0 0 -1
 ```
+
+`int("2.5")` is also a `ValueError`, because `int` does not accept a decimal point in text.
+
+</details>
+
+### 3. Add up what you can
+
+Add up the whole numbers in `["10", "x", "5", "", "2.5", "7"]` and list what you skipped.
+
+<details>
+<summary>Answer</summary>
+
+```python
+items = ["10", "x", "5", "", "2.5", "7"]
+total = 0
+skipped = []
+for item in items:
+    try:
+        total += int(item)
+    except ValueError:
+        skipped.append(item)
+print(total)
+print(skipped)
+```
+
+```text
+22
+['x', '', '2.5']
+```
+
+</details>
+
+### 4. Count lines and words
+
+Write three lines to a file, then read it back and report how many lines and words it holds.
+
+<details>
+<summary>Answer</summary>
+
+```python
+lines_to_write = ["the quick brown fox", "jumps over", "the lazy dog"]
+with open("story.txt", "w", encoding="utf-8") as file:
+    for line in lines_to_write:
+        file.write(line + "\n")
+
+line_count = 0
+word_count = 0
+with open("story.txt", encoding="utf-8") as file:
+    for line in file:
+        line_count += 1
+        word_count += len(line.split())
+print(line_count, word_count)
+```
+
+```text
+3 9
+```
+
+</details>
+
+### 5. Save and reload a to-do list
+
+Save `[{"task": "write", "done": True}, {"task": "test", "done": False}]` as JSON, load it back, and print the tasks that are not done.
+
+<details>
+<summary>Answer</summary>
+
+```python
+import json
+
+todos = [{"task": "write", "done": True}, {"task": "test", "done": False}]
+
+with open("todos.json", "w", encoding="utf-8") as file:
+    json.dump(todos, file)
+
+with open("todos.json", encoding="utf-8") as file:
+    loaded = json.load(file)
+
+print([item["task"] for item in loaded if not item["done"]])
+```
+
+```text
+['test']
+```
+
+</details>
+
+### 6. Find the bug
+
+This should print `0` when the text is not a number, but it crashes with a `NameError` and the real mistake is hidden. What is wrong?
+
+```python
+def to_number(text):
+    try:
+        return int(txt)
+    except:
+        return 0
+
+print(to_number("42"))
+```
+
+<details>
+<summary>Answer</summary>
+
+The `try` block uses `txt`, a typo for `text`, which is a `NameError`. The bare `except:` catches it and quietly returns `0`, so `to_number("42")` gives `0` and nothing tells you why. Catch only the error you expect:
+
+```python
+def to_number(text):
+    try:
+        return int(text)
+    except ValueError:
+        return 0
+
+print(to_number("42"), to_number("abc"))
+```
+
+```text
+42 0
+```
+
+With `except ValueError`, a typo such as `txt` would crash loudly with a `NameError`, which is what you want.
+
+</details>
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Whole Number or Default](/practice/code/to-int-or-default/):** catch only the errors you expect.
+- **[Sum the Valid Numbers](/practice/code/sum-valid-numbers/):** a narrow `try` inside a loop, and a report of what was skipped.
+- **[Load Scores](/practice/code/load-scores/):** read `name,score` lines and report the numbers of the bad ones.
+
+## Project: a safe notebook
+
+Write a program that keeps notes in a JSON file:
+
+1. `load_notes(path)` returns the list of notes, or an empty list if the file does not exist yet, and raises a clear error (with `raise ... from`) if the file holds bad JSON,
+2. `add_note(path, text)` loads, adds a dictionary with the text and a date, and saves again with `json.dump` inside a `with`,
+3. `show_notes(path)` prints each note numbered from 1,
+4. a `main()` function called from `if __name__ == "__main__":`, so another file can import the functions without running anything.
+
+A challenge: write a custom `NotebookError(Exception)` and make `main()` catch only that, printing a friendly message.
 
 ## Mini interview Q&A
 
-<details>
-<summary><strong>1. How do <code>try</code>, <code>except</code>, <code>else</code> and <code>finally</code> fit together? [BASIC]</strong></summary>
+> [!interview] "How do `try`, `except`, `else` and `finally` fit together?"
+> `try` holds the risky code; `except` handles a matching error; `else` runs only if nothing was raised; `finally` always runs, for cleanup. Prefer `with` for cleanup of files and locks, since it does the same job with less code.
 
-`try` holds the risky code; `except` handles a matching error; `else` runs only if nothing was raised; `finally` always runs, for cleanup. Prefer `with` for cleanup of files and locks, since it does the same job with less code.
+> [!interview] "Why not write `except Exception: pass`?"
+> It swallows every error, including programming mistakes (`NameError`, `TypeError`), so failures turn into silent wrong behaviour. Catch specific exceptions, log or re-raise anything you cannot handle, and let the rest surface.
+
+> [!interview] "When should a function raise instead of returning an error value?"
+> When it cannot do its job and the caller is in the best position to decide what to do. Returning `None` or `-1` is easy to ignore; an exception cannot be ignored by accident. Use a custom exception class when callers need to tell your failures apart.
+
+> [!interview] "What does `with open(...) as f` do?"
+> It is a **context manager**: the file is opened on entering the block and closed on leaving it, whether normally or through an exception. Always pass `encoding="utf-8"` for text so behaviour does not depend on the machine.
+
+> [!interview] "What happens when you import a module twice?"
+> Nothing the second time: Python caches the module in `sys.modules`, so the file runs **once** per program and every `import` shares that one module object. That is why top-level code in a module should be definitions, not actions, and why scripts use `if __name__ == "__main__":`.
+
+## Quiz
+
+1. Which line of a traceback tells you *what* went wrong?
+   - A) The first line
+   - B) The last line
+   - C) The line with the file name
+   - D) The blank line
+2. What does `int("2.5")` raise?
+   - A) `TypeError`
+   - B) `ZeroDivisionError`
+   - C) `ValueError`
+   - D) Nothing; it gives 2
+3. When does the `else` of a `try` run?
+   - A) Only when an error happened
+   - B) Always
+   - C) Only when the `finally` is missing
+   - D) Only when no error happened
+4. When does `finally` run?
+   - A) Only after an error
+   - B) Only when there is no error
+   - C) No matter what, even over a `return`
+   - D) Never when the function returns
+5. What does opening a file with mode `"w"` do to an existing file?
+   - A) Adds to the end
+   - B) Erases it and starts again
+   - C) Raises an error
+   - D) Reads it
+6. What does `json.loads(json.dumps({"p": (1, 2)}))` give?
+   - A) `{"p": (1, 2)}`
+   - B) `{"p": [1, 2]}`
+   - C) `{"p": "1, 2"}`
+   - D) An error
+7. What does `if __name__ == "__main__":` do?
+   - A) Runs the block only when the file is run directly, not when imported
+   - B) Runs the block only when the file is imported
+   - C) Makes the file a module
+   - D) Imports `__main__`
+8. Why is `except Exception: pass` a bad habit?
+   - A) It is slow
+   - B) It only catches `ValueError`
+   - C) It is a syntax error
+   - D) It hides real bugs by swallowing every error silently
+
+<details>
+<summary>Show Answer Key</summary>
+
+1. **B**: the last line is the error type and message.
+2. **C**: right type, wrong content.
+3. **D**: `else` is the success path.
+4. **C**: `finally` always runs.
+5. **B**: `"w"` erases; `"a"` appends.
+6. **B**: JSON has no tuples, so the tuple becomes a list.
+7. **A**: only when the file is run directly.
+8. **D**: it hides bugs.
 
 </details>
 
-<details>
-<summary><strong>2. Why not write <code>except Exception: pass</code>? [BASIC]</strong></summary>
+For more practice, take the full quiz set [Errors, files and modules](/practice/quiz/python-errors-files-and-modules/) (16 questions).
 
-It swallows every error, including programming mistakes (`NameError`, `TypeError`), so failures turn into silent wrong behaviour. Catch specific exceptions, log or re-raise anything you cannot handle, and let the rest surface.
+## Glossary
 
-</details>
-
-<details>
-<summary><strong>3. When should a function raise instead of returning an error value? [SCENARIO]</strong></summary>
-
-When it cannot do its job and the caller is in the best position to decide what to do. Returning `None` or `-1` is easy to ignore; an exception cannot be ignored by accident. Use a custom exception class when callers need to tell your failures apart.
-
-</details>
-
-<details>
-<summary><strong>4. What does <code>with open(...) as f</code> do? [BASIC]</strong></summary>
-
-It is a **context manager**: the file is opened on entering the block and closed on leaving it, whether normally or through an exception. Always pass `encoding="utf-8"` for text so behaviour does not depend on the machine.
-
-</details>
-
-<details>
-<summary><strong>5. What happens when you import a module twice? [TRICKY]</strong></summary>
-
-Nothing the second time: Python caches the module in `sys.modules`, so the file runs **once** per program and every `import` shares that one module object. That is why top-level code in a module should be definitions, not actions, and why scripts use `if __name__ == "__main__":`.
-
-</details>
+- **Exception:** an error object that interrupts the program unless it is caught.
+- **Traceback:** the report of the calls that led to an error.
+- **Raise:** to start an exception on purpose.
+- **Context manager:** an object used with `with` that sets up and cleans up.
+- **Encoding:** how characters become bytes; use `utf-8`.
+- **JSON:** a text format for lists, dictionaries, text, numbers, booleans and null.
+- **Module:** a Python file you can `import`.
+- **Standard library:** the modules that come with Python.
+- **Virtual environment:** a private folder of packages for one project.
 
 ## Cheat sheet
 
@@ -848,6 +1140,12 @@ Scripts         if __name__ == "__main__":  main()
 > - I can open a file with `with`, and I know the difference between `"w"` and `"a"`
 > - I can turn a dictionary into JSON and back
 > - I can explain what `if __name__ == "__main__":` is for
+
+## Go deeper on the site
+
+- [Capstone: an expense tracker](../08-capstone-expense-tracker/README.md): the next lesson, which uses all of this
+- [Functions](../05-functions/README.md): where the idea of returning or raising starts
+- [Python refresher: topic guide](../README.md): the nine lessons together
 
 ## Further reading and sources
 

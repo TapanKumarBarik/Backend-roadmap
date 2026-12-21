@@ -1,0 +1,45 @@
+{
+  "title": "Load Scores",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/07-errors-files-and-modules/README.md",
+  "description": "Read lines like \"Asha,72\" into a dictionary, and report the numbers of the lines that are wrong instead of crashing.",
+  "related": [
+    {
+      "slug": "sum-valid-numbers",
+      "why": "The same try and except around one risky line."
+    },
+    {
+      "slug": "to-int-or-default",
+      "why": "The one-value version."
+    }
+  ],
+  "statement": "A text file holds one score per line, written `name,score`. Write `load_scores(text)` which takes the **whole text** and returns a pair `(scores, bad_lines)`:\n\n- `scores` is a dictionary from name to the score as an `int`. A name that appears twice keeps its **last** score.\n- `bad_lines` is a list of the **line numbers** (counting from 1) that could not be read, in order. A line is bad if it has no comma, **more than one** comma, an empty name, or a score that is not a whole number.\n- Spaces around the name and the score are ignored. **Blank lines are skipped** and are not bad, but they still count when numbering lines.\n\n**Examples**\n\n```python\nload_scores(\"Asha,72\\nRavi,85\\nMeena,90\")   # ({'Asha': 72, 'Ravi': 85, 'Meena': 90}, [])\nload_scores(\"Asha,72\\nbad line\\nRavi,x\\n\")   # ({'Asha': 72}, [2, 3])\nload_scores(\"\")                               # ({}, [])\n```",
+  "starter": "def load_scores(text):\n    \"\"\"Return (scores, bad_lines) read from lines of 'name,score'.\"\"\"\n    ...\n",
+  "tests": [
+    "assert load_scores(\"Asha,72\\nRavi,85\\nMeena,90\") == ({\"Asha\": 72, \"Ravi\": 85, \"Meena\": 90}, [])",
+    "assert load_scores(\"Asha,72\\nbad line\\nRavi,x\\n\") == ({\"Asha\": 72}, [2, 3])",
+    "assert load_scores(\"\") == ({}, [])",
+    "assert load_scores(\"\\n\\n\") == ({}, [])",
+    "assert load_scores(\"Asha,72\\n\\nRavi,85\") == ({\"Asha\": 72, \"Ravi\": 85}, [])",
+    "assert load_scores(\"\\nbad\") == ({}, [2])",
+    "assert load_scores(\" Asha , 72 \") == ({\"Asha\": 72}, [])",
+    "assert load_scores(\"Asha,72\\nAsha,80\") == ({\"Asha\": 80}, [])",
+    "assert load_scores(\"Asha,1,2\") == ({}, [1])",
+    "assert load_scores(\",5\") == ({}, [1])",
+    "assert load_scores(\"Asha,\") == ({}, [1])",
+    "assert load_scores(\"Asha,7.5\") == ({}, [1])",
+    "assert load_scores(\"Asha,-4\") == ({\"Asha\": -4}, [])",
+    "assert load_scores(\"a,1\\r\\nb,2\\r\\n\") == ({\"a\": 1, \"b\": 2}, [])",
+    "assert load_scores(\"x\\ny\\nz,3\\nw\") == ({\"z\": 3}, [1, 2, 4])",
+    "lines = [\"n%d,%d\" % (i, i) if i % 5 else \"bad\" for i in range(1, 50001)]\nscores, bad = load_scores(\"\\n\".join(lines))",
+    "assert len(scores) == 40000 and len(bad) == 10000 and bad[:2] == [5, 10] and scores[\"n1\"] == 1"
+  ],
+  "hints": [
+    "`text.splitlines()` and `enumerate(..., start=1)` give you each line and its number.",
+    "Skip blank lines with `continue`, but they still use up a line number.",
+    "Only `int(...)` can raise here. Keep the `try` around it alone, and catch `ValueError`."
+  ],
+  "solution": "def load_scores(text):\n    scores = {}\n    bad_lines = []\n    for number, line in enumerate(text.splitlines(), start=1):\n        if not line.strip():\n            continue\n        parts = line.split(\",\")\n        if len(parts) != 2:\n            bad_lines.append(number)\n            continue\n        name = parts[0].strip()\n        try:\n            score = int(parts[1])\n        except ValueError:\n            bad_lines.append(number)\n            continue\n        if not name:\n            bad_lines.append(number)\n            continue\n        scores[name] = score\n    return scores, bad_lines\n",
+  "explanation": "`splitlines()` cuts the text into lines (and copes with `\\r\\n`), and `enumerate(..., start=1)` numbers them from 1 as a person counts, so blank lines are skipped by `continue` and still counted. A line with a different number of commas than one cannot be a name and a score. The only line that can raise is `int(parts[1])`, so only that one is in the `try`, and only `ValueError` is caught.\n\nPutting the dictionary assignment after the checks means a bad line never leaves half a record behind."
+}

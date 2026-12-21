@@ -1,0 +1,41 @@
+{
+  "title": "Sum the Valid Numbers",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/07-errors-files-and-modules/README.md",
+  "description": "Add up the whole numbers in a list of text items and report which items were skipped, with a narrow try and except inside a loop.",
+  "related": [
+    {
+      "slug": "to-int-or-default",
+      "why": "The same idea for one value."
+    },
+    {
+      "slug": "load-scores",
+      "why": "The same idea for the lines of a text."
+    }
+  ],
+  "statement": "Write `sum_valid(items)` which looks at a list of values (usually text) and returns a pair `(total, skipped)`:\n\n- `total` is the sum of the items that are whole numbers (`\"10\"`, `\" 7 \"`, `\"-3\"`, or real `int`s),\n- `skipped` is a list of the other items, **as they were given**, in their original order.\n- Do not stop at the first bad item. `items` can be empty.\n\n**Examples**\n\n```python\nsum_valid([\"10\", \"x\", \"5\", \"\", \"2.5\", \"7\"])    # (22, ['x', '', '2.5'])\nsum_valid([])                                   # (0, [])\nsum_valid([1, \"2\", None])                       # (3, [None])\n```",
+  "starter": "def sum_valid(items):\n    \"\"\"Return (sum of the whole numbers, list of the items that were skipped).\"\"\"\n    ...\n",
+  "tests": [
+    "assert sum_valid([\"10\", \"x\", \"5\", \"\", \"2.5\", \"7\"]) == (22, [\"x\", \"\", \"2.5\"])",
+    "assert sum_valid([]) == (0, [])",
+    "assert sum_valid([1, \"2\", None]) == (3, [None])",
+    "assert sum_valid([\"a\", \"b\"]) == (0, [\"a\", \"b\"])",
+    "assert sum_valid([\"1\", \"2\", \"3\"]) == (6, [])",
+    "assert sum_valid([\" 7 \", \"-3\", \"+4\"]) == (8, [])",
+    "assert sum_valid([\"1e3\"]) == (0, [\"1e3\"])",
+    "assert sum_valid([[1], {}, 5]) == (5, [[1], {}])",
+    "assert sum_valid([\"0\", \"-0\"]) == (0, [])",
+    "items = [\"1\", \"x\"]\nsum_valid(items)",
+    "assert items == [\"1\", \"x\"]",
+    "big = [\"1\", \"x\"] * 50000\ntotal, skipped = sum_valid(big)",
+    "assert total == 50000 and len(skipped) == 50000"
+  ],
+  "hints": [
+    "Where must the `try` go so that a bad item does not end the loop?",
+    "Which two errors can `int(item)` raise for the items in this problem?",
+    "Keep the item itself in `skipped`, not a changed version of it."
+  ],
+  "solution": "def sum_valid(items):\n    total = 0\n    skipped = []\n    for item in items:\n        try:\n            total += int(item)\n        except (ValueError, TypeError):\n            skipped.append(item)\n    return total, skipped\n",
+  "explanation": "The `try` goes **inside** the loop, around the one line that can fail, so a bad item is skipped and the loop carries on with the next. A `try` around the whole loop would stop at the first bad item. Only `ValueError` (text that is not a number) and `TypeError` (`None`, a list) are caught: nothing else is expected, so nothing else is hidden.\n\n`total += int(item)` is inside the `try`, but only `int(item)` can raise, so adding there is safe. `skipped` keeps the original items, not their text."
+}

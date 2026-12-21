@@ -1,0 +1,441 @@
+{
+  "title": "Python: errors, files and modules",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/07-errors-files-and-modules/README.md",
+  "description": "Reading a traceback, try, except, else and finally, raising errors, with open and pathlib, JSON, import and the __main__ idiom.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which line of a traceback tells you what went wrong?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The last line: the error type and message"
+        },
+        {
+          "id": "b",
+          "text": "The first line"
+        },
+        {
+          "id": "c",
+          "text": "The line with the file name"
+        },
+        {
+          "id": "d",
+          "text": "The blank line"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Read from the bottom up: what, then where, then how you got there."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does `int(\"2.5\")` raise?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`TypeError`"
+        },
+        {
+          "id": "b",
+          "text": "`ValueError`"
+        },
+        {
+          "id": "c",
+          "text": "`ZeroDivisionError`"
+        },
+        {
+          "id": "d",
+          "text": "Nothing; it gives 2"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The value is text, so the type is right, but the content is not a whole number."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `int(None)` raise?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`ValueError`"
+        },
+        {
+          "id": "b",
+          "text": "`AttributeError`"
+        },
+        {
+          "id": "c",
+          "text": "`TypeError`"
+        },
+        {
+          "id": "d",
+          "text": "Nothing; it gives 0"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`None` is not text or a number at all, which is a wrong type, not a wrong value."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When does the `else` of a `try` run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only when an error happened"
+        },
+        {
+          "id": "b",
+          "text": "Always, after `finally`"
+        },
+        {
+          "id": "c",
+          "text": "Only when `finally` is missing"
+        },
+        {
+          "id": "d",
+          "text": "Only when no error happened"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`else` is the success path, so a bug in it is not hidden by the `except`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When does `finally` run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No matter what, even when the `try` has already hit a `return`"
+        },
+        {
+          "id": "b",
+          "text": "Only after an error"
+        },
+        {
+          "id": "c",
+          "text": "Only when there is no error"
+        },
+        {
+          "id": "d",
+          "text": "Never when the function returns"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "That is why it is the place for tidy-up."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does opening an existing file with mode `\"w\"` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Adds to the end"
+        },
+        {
+          "id": "b",
+          "text": "Erases it and starts again"
+        },
+        {
+          "id": "c",
+          "text": "Raises an error"
+        },
+        {
+          "id": "d",
+          "text": "Reads it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Use `\"a\"` to add to the end."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `json.loads(json.dumps({\"p\": (1, 2)}))` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`{\"p\": (1, 2)}`"
+        },
+        {
+          "id": "b",
+          "text": "`{\"p\": \"1, 2\"}`"
+        },
+        {
+          "id": "c",
+          "text": "`{\"p\": [1, 2]}`"
+        },
+        {
+          "id": "d",
+          "text": "An error is raised"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "JSON has no tuples, so a tuple comes back as a list. Integer keys also come back as text."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does `if __name__ == \"__main__\":` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Runs the block only when the file is imported"
+        },
+        {
+          "id": "b",
+          "text": "Makes the file a module"
+        },
+        {
+          "id": "c",
+          "text": "Imports a module called `__main__`"
+        },
+        {
+          "id": "d",
+          "text": "Runs the block only when the file is run directly, not when it is imported"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Python sets `__name__` to `\"__main__\"` for the file you run, and to the module name when it is imported."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is `except Exception: pass` a bad habit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It hides real bugs by swallowing every error silently"
+        },
+        {
+          "id": "b",
+          "text": "It is slow"
+        },
+        {
+          "id": "c",
+          "text": "It only catches `ValueError`"
+        },
+        {
+          "id": "d",
+          "text": "It is a syntax error"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Catch the specific error you planned for, and let the rest surface."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A function cannot do its job because its input is wrong. What is better than returning `-1`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Return `None` and hope the caller checks"
+        },
+        {
+          "id": "b",
+          "text": "`raise ValueError(\"why\")`"
+        },
+        {
+          "id": "c",
+          "text": "Print a message and carry on"
+        },
+        {
+          "id": "d",
+          "text": "Use `exit()`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An exception cannot be ignored by accident, and the caller can decide what to do."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `with open(path) as f:` guarantee?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The file is read in full"
+        },
+        {
+          "id": "b",
+          "text": "The file is created if missing"
+        },
+        {
+          "id": "c",
+          "text": "The file is closed when the block ends, even after an error"
+        },
+        {
+          "id": "d",
+          "text": "The file is locked for other programs"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`with` is a context manager: it cleans up on the way out."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which is the safest way to read a very large text file?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`f.read()` into one string"
+        },
+        {
+          "id": "b",
+          "text": "`f.readlines()` into a list"
+        },
+        {
+          "id": "c",
+          "text": "Open it with mode `\"w\"`"
+        },
+        {
+          "id": "d",
+          "text": "Loop over the file: `for line in f:`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Looping gives one line at a time, so memory use stays small."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does `raise RuntimeError(\"x\") from e` add?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The original error is kept as the cause"
+        },
+        {
+          "id": "b",
+          "text": "The error is hidden"
+        },
+        {
+          "id": "c",
+          "text": "The error is ignored"
+        },
+        {
+          "id": "d",
+          "text": "The program exits silently"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The traceback then tells the whole story: this happened because of that."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens when a module is imported a second time?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It runs again from the start"
+        },
+        {
+          "id": "b",
+          "text": "Nothing: Python reuses the module it already loaded"
+        },
+        {
+          "id": "c",
+          "text": "It raises an error"
+        },
+        {
+          "id": "d",
+          "text": "It is deleted and reloaded"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Python caches modules in `sys.modules`, so a module's top level runs once."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which `except` clause is the best for `int(text)` when `text` comes from a person?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`except:`"
+        },
+        {
+          "id": "b",
+          "text": "`except Exception:`"
+        },
+        {
+          "id": "c",
+          "text": "`except ValueError:`"
+        },
+        {
+          "id": "d",
+          "text": "`except BaseException:`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Name the error you expect, so a typo or a real bug still crashes loudly."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is `Path(\"reports\") / \"today.txt\"`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A division of two strings"
+        },
+        {
+          "id": "b",
+          "text": "A syntax error"
+        },
+        {
+          "id": "c",
+          "text": "The text `reports/today.txt` as a plain string"
+        },
+        {
+          "id": "d",
+          "text": "A path that joins the folder and the file name"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`pathlib` overloads `/` to join parts, and it works the same on every system."
+    }
+  ]
+}

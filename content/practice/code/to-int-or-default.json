@@ -1,0 +1,47 @@
+{
+  "title": "Whole Number or Default",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/07-errors-files-and-modules/README.md",
+  "description": "Turn text into a whole number, and give back a default for anything that is not one, catching only the errors you expect.",
+  "related": [
+    {
+      "slug": "sum-valid-numbers",
+      "why": "The same try and except, used for every item of a list."
+    },
+    {
+      "slug": "load-scores",
+      "why": "Reads lines of text and reports the bad ones instead of crashing."
+    }
+  ],
+  "statement": "Write `to_int(value, default=0)` which returns `value` as a whole number, or `default` when that is not possible.\n\n- `\"42\"`, `\" 42 \"` and `\"-7\"` are fine (`int` already ignores spaces round the number).\n- `\"abc\"`, `\"\"`, `\"2.5\"` and `None` are not: return `default`.\n- A whole number given as an `int` is returned as it is. A `float` such as `3.0` is not text: return `default` unless it has no fraction, then return `int(value)`.\n- Catch **only** the errors you expect, so that a real bug is not hidden. (Think: which error does `int(\"abc\")` raise, and which one does `int(None)` raise?)\n\n**Examples**\n\n```python\nto_int(\"42\")              # 42\nto_int(\"2.5\")             # 0\nto_int(\"abc\", default=-1) # -1\nto_int(None)              # 0\n```",
+  "starter": "def to_int(value, default=0):\n    \"\"\"Return value as an int, or default when it is not a whole number.\"\"\"\n    ...\n",
+  "tests": [
+    "assert to_int(\"42\") == 42",
+    "assert to_int(\" 42 \") == 42",
+    "assert to_int(\"-7\") == -7",
+    "assert to_int(\"+3\") == 3",
+    "assert to_int(\"abc\") == 0",
+    "assert to_int(\"\") == 0",
+    "assert to_int(\"2.5\") == 0",
+    "assert to_int(\"abc\", default=-1) == -1",
+    "assert to_int(\"\", -1) == -1",
+    "assert to_int(None) == 0",
+    "assert to_int(None, default=5) == 5",
+    "assert to_int(12) == 12",
+    "assert to_int(3.0) == 3",
+    "assert to_int(3.5) == 0",
+    "assert to_int(True) == 1",
+    "assert to_int(\"1_000\") == 1000",
+    "assert to_int(\"0x10\") == 0",
+    "assert to_int([1]) == 0",
+    "assert to_int(\"9\" * 30) == int(\"9\" * 30)"
+  ],
+  "hints": [
+    "Which error does `int(\"abc\")` raise? And which does `int(None)` raise?",
+    "Catch those errors by name in an `except`, and `return default` there.",
+    "Floats are a special case: `int(3.5)` does not raise, it quietly cuts. Check floats before the `try`."
+  ],
+  "solution": "def to_int(value, default=0):\n    if isinstance(value, float):\n        return int(value) if value == int(value) else default\n    try:\n        return int(value)\n    except (ValueError, TypeError):\n        return default\n",
+  "explanation": "`int` raises `ValueError` when the text is not a whole number (`int(\"abc\")`, `int(\"2.5\")`, `int(\"\")`) and `TypeError` when the value is not text or a number at all (`int(None)`, `int([1])`). Naming those two errors handles every expected case and lets a real bug (a `NameError` from a typo, say) surface.\n\n`int(3.5)` would cut the fraction off without complaint (`3`), which is not what \"is this a whole number?\" means, so a float is checked first. A bare `except:` would also swallow `KeyboardInterrupt` and your own mistakes."
+}
