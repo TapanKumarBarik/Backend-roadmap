@@ -1,0 +1,45 @@
+{
+  "title": "Count Distinct Objects",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/06-names-references-and-mutability/README.md",
+  "description": "Count how many different objects a set of names points at, using identity (id) and not equality.",
+  "related": [
+    {
+      "slug": "independent-settings",
+      "why": "The reason a shallow copy shares inner objects."
+    },
+    {
+      "slug": "top-scores",
+      "why": "Another job about what is shared and what is new."
+    }
+  ],
+  "statement": "Write `distinct_objects(*items)` which returns how many **different objects** the arguments are. Two arguments that are the very same object count once, even if they are passed twice; two **equal** but separate objects count twice.\n\n- Compare by identity, the question `is` asks, and not by `==`.\n- Do not use `set(items)`: lists cannot go in a set, and a set uses `==` for items that can.\n- Any objects can be passed, including lists, dictionaries and numbers.\n\n**Examples**\n\n```python\na = [1]\nb = a\nc = [1]\ndistinct_objects(a, b, c)     # 2   (a and b are one list, c is another)\ndistinct_objects()            # 0\ndistinct_objects(a, a, a)     # 1\n```",
+  "starter": "def distinct_objects(*items):\n    \"\"\"Return how many different objects (by identity) were passed in.\"\"\"\n    ...\n",
+  "tests": [
+    "a = [1]\nb = a\nc = [1]",
+    "assert distinct_objects(a, b, c) == 2",
+    "assert distinct_objects() == 0",
+    "assert distinct_objects(a, a, a) == 1",
+    "assert distinct_objects([], []) == 2",
+    "assert distinct_objects({}, {}, {}) == 3",
+    "d = {\"k\": [1]}",
+    "assert distinct_objects(d, d[\"k\"], d[\"k\"], d) == 2",
+    "assert distinct_objects(None, None) == 1",
+    "assert distinct_objects(a, c, [1], [1]) == 4",
+    "e = [1]\nf = [e, e]",
+    "assert distinct_objects(f, f[0], f[1], e) == 2",
+    "assert distinct_objects(*[a] * 1000) == 1",
+    "assert distinct_objects(*[[i] for i in range(1000)]) == 1000",
+    "one = [0]",
+    "assert distinct_objects(*([one] * 500 + [[0]] * 1)) == 2",
+    "assert distinct_objects(True, True) == 1"
+  ],
+  "hints": [
+    "`is` asks \"same object?\". Which built-in gives a number for that?",
+    "Collect those numbers in a set: a set drops repeats.",
+    "Do not put the objects themselves in the set: lists are not hashable."
+  ],
+  "solution": "def distinct_objects(*items):\n    return len({id(item) for item in items})\n",
+  "explanation": "`id(obj)` is a number that is the same for the same object and different for two objects that are alive at the same time. So collecting the `id`s in a set and counting them counts objects by identity. A set of the objects themselves would ask `==` and `hash`, which fails for lists and would merge `[1]` and `[1]` in other cases.\n\nAll the arguments are alive during the call, so no two of them can share an `id` unless they are the same object."
+}

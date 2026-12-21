@@ -170319,6 +170319,447 @@
     }
    ]
   },
+  "python-names-references-and-mutability": {
+   "title": "Python: names, references and mutability",
+   "topic": "python",
+   "difficulty": "beginner",
+   "module": "learn/00-python-refresher/06-names-references-and-mutability/README.md",
+   "description": "Names stuck on objects, aliasing, is and ==, mutable and immutable types, += against + on lists, shallow and deep copies, and what a function can change.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "After `a = [1, 2]`, `b = a` and `b.append(3)`, what is `a`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`[1, 2, 3]`"
+      },
+      {
+       "id": "b",
+       "text": "`[1, 2]`"
+      },
+      {
+       "id": "c",
+       "text": "`[3]`"
+      },
+      {
+       "id": "d",
+       "text": "An error is raised"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`b = a` made a second name for the same list, so a change through `b` is seen through `a`."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What does `[1, 2] is [1, 2]` give?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`True`"
+      },
+      {
+       "id": "b",
+       "text": "`False`"
+      },
+      {
+       "id": "c",
+       "text": "`None`"
+      },
+      {
+       "id": "d",
+       "text": "An error is raised"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "They are two separate lists with equal contents. `==` would give `True`, `is` asks about identity."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Which of these is immutable?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`list`"
+      },
+      {
+       "id": "b",
+       "text": "`dict`"
+      },
+      {
+       "id": "c",
+       "text": "`tuple`"
+      },
+      {
+       "id": "d",
+       "text": "`set`"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A tuple cannot be changed in place. A list, a dictionary and a set can."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "After `a = [1, 2]`, `b = a` and `a = a + [3]`, what is `b`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`[1, 2, 3]`"
+      },
+      {
+       "id": "b",
+       "text": "`[3]`"
+      },
+      {
+       "id": "c",
+       "text": "`[]`"
+      },
+      {
+       "id": "d",
+       "text": "`[1, 2]`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "`a + [3]` builds a new list and points `a` at it, so `b` still names the old one."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "After `a = [1, 2]`, `b = a` and `a += [3]`, what is `b`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`[1, 2, 3]`"
+      },
+      {
+       "id": "b",
+       "text": "`[1, 2]`"
+      },
+      {
+       "id": "c",
+       "text": "`[3]`"
+      },
+      {
+       "id": "d",
+       "text": "`[]`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`+=` on a list changes it in place, and `b` names the same list."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "A function runs `items = [\"new\"]` on its own parameter. What happens to the caller's list?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It becomes `[\"new\"]`"
+      },
+      {
+       "id": "b",
+       "text": "Nothing: only the local name moved"
+      },
+      {
+       "id": "c",
+       "text": "It is emptied"
+      },
+      {
+       "id": "d",
+       "text": "An error is raised"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Re-pointing a parameter never moves the caller's name. `items.append(...)` would change the shared list."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What does `original.copy()` do to the lists inside `[[1, 2], [3]]`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Copies them too"
+      },
+      {
+       "id": "b",
+       "text": "Empties them"
+      },
+      {
+       "id": "c",
+       "text": "Shares them with the original"
+      },
+      {
+       "id": "d",
+       "text": "Raises an error"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A shallow copy makes a new outer list holding the same inner lists."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Which one copies nested lists all the way down?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`list(x)`"
+      },
+      {
+       "id": "b",
+       "text": "`x[:]`"
+      },
+      {
+       "id": "c",
+       "text": "`x.copy()`"
+      },
+      {
+       "id": "d",
+       "text": "`copy.deepcopy(x)`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "`list(x)`, `x[:]` and `x.copy()` are all shallow."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "After `x = 5`, `y = x` and `y += 1`, what are `x` and `y`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`5` and `6`"
+      },
+      {
+       "id": "b",
+       "text": "`6` and `6`"
+      },
+      {
+       "id": "c",
+       "text": "`5` and `5`"
+      },
+      {
+       "id": "d",
+       "text": "`6` and `5`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "An `int` cannot change. `y += 1` points `y` at a new number and `x` is untouched."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What is true for `t = ([1], 2)` and `t[0].append(3)`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It raises `TypeError`, because tuples are immutable"
+      },
+      {
+       "id": "b",
+       "text": "It works: the tuple is not changed, but the list inside it is"
+      },
+      {
+       "id": "c",
+       "text": "It changes the number 2"
+      },
+      {
+       "id": "d",
+       "text": "It makes a new tuple"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A tuple cannot change which objects it holds, but a list inside it can change."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What does `grid = [[0] * 3] * 3` make?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Three separate rows"
+      },
+      {
+       "id": "b",
+       "text": "One row, with no names"
+      },
+      {
+       "id": "c",
+       "text": "Three names for one row of three zeros"
+      },
+      {
+       "id": "d",
+       "text": "A 3 by 3 tuple"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Use `[[0] * 3 for _ in range(3)]` for separate rows."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does `a = b = []` followed by `a.append(1)` leave in `b`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`[]`"
+      },
+      {
+       "id": "b",
+       "text": "`[[1]]`"
+      },
+      {
+       "id": "c",
+       "text": "`None`"
+      },
+      {
+       "id": "d",
+       "text": "`[1]`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "One list with two names, not two lists."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "When should you use `is`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To compare two numbers"
+      },
+      {
+       "id": "b",
+       "text": "To compare with `None`, as in `if x is None:`"
+      },
+      {
+       "id": "c",
+       "text": "To compare two strings"
+      },
+      {
+       "id": "d",
+       "text": "Whenever you want a stronger `==`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`is` asks about identity. For values, `==` is what you mean."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Python passes arguments to functions...",
+     "options": [
+      {
+       "id": "a",
+       "text": "By assignment: the parameter is a new name for the same object"
+      },
+      {
+       "id": "b",
+       "text": "By copying every object"
+      },
+      {
+       "id": "c",
+       "text": "By value, always, as in C"
+      },
+      {
+       "id": "d",
+       "text": "By reference to the caller's variable"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A function can change a mutable argument in place, but it cannot move the caller's name."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What does `top = sorted(scores, reverse=True)[:3]` do to `scores`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Sorts it in place"
+      },
+      {
+       "id": "b",
+       "text": "Empties it"
+      },
+      {
+       "id": "c",
+       "text": "Nothing: `sorted` returns a new list"
+      },
+      {
+       "id": "d",
+       "text": "Raises an error"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "`scores.sort()` would have changed it. `sorted` builds a new list."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Why does `defaults.copy()` not stop two users sharing a `tags` list that lives inside `defaults`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`copy` does not work on dictionaries"
+      },
+      {
+       "id": "b",
+       "text": "Lists cannot be copied"
+      },
+      {
+       "id": "c",
+       "text": "`copy` copies only the keys"
+      },
+      {
+       "id": "d",
+       "text": "It is a shallow copy: the inner list is the same object"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Use `copy.deepcopy(defaults)` so each user gets their own inner objects."
+    }
+   ]
+  },
   "python-running-python-values-and-types": {
    "title": "Python: running Python, values and types",
    "topic": "python",
@@ -233483,6 +233924,51 @@
    "solution": "def count_close_pairs(nums, k):\n    count = 0\n    i = 0                                # the first position close to j\n    for j in range(len(nums)):\n        while nums[j] - nums[i] > k:     # too far apart: move i on\n            i += 1\n        count += j - i                   # nums[i..j-1] are all close\n    return count\n",
    "explanation": "**The idea.** For each right end `j`, the left ends `i` that work are the positions whose value is at least `nums[j] - k`. The list is sorted, so they form one block, from some position up to `j - 1`, and `j` adds the size of that block. As `j` moves right, `nums[j]` grows, so the block's start can only move right too. Keep it in `i`, and move `i` forward while `nums[j] - nums[i] > k`.\n\n**Why it is O(n), with a loop inside a loop.** `i` is never reset, and it never passes `j`. So across the whole run it moves at most n times: the inner `while` does at most n rounds **in total**, not n rounds per `j`. Add the n rounds of the outer loop: O(n). Counting the inner work over the whole run instead of per round is the lecture's main warning about nested loops.\n\n**Complexity.** O(n) time, O(1) extra space. Checking every pair is O(n²): about 5 × 10⁹ steps for 10⁵ numbers.\n\n**Other ways.** For each `j`, find the block's start with a binary search (`bisect.bisect_left(nums, nums[j] - k)`): O(n log n), also fast enough.\n\n**Mistakes to avoid.** Moving `i` while the difference is `>= k`, which drops the pairs exactly `k` apart. Adding `j - i + 1`, which counts `j` paired with itself. Resetting `i` to 0 for every `j`: still correct, and O(n²) again."
   },
+  "count-distinct-objects": {
+   "title": "Count Distinct Objects",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "learn/00-python-refresher/06-names-references-and-mutability/README.md",
+   "description": "Count how many different objects a set of names points at, using identity (id) and not equality.",
+   "related": [
+    {
+     "slug": "independent-settings",
+     "why": "The reason a shallow copy shares inner objects."
+    },
+    {
+     "slug": "top-scores",
+     "why": "Another job about what is shared and what is new."
+    }
+   ],
+   "statement": "Write `distinct_objects(*items)` which returns how many **different objects** the arguments are. Two arguments that are the very same object count once, even if they are passed twice; two **equal** but separate objects count twice.\n\n- Compare by identity, the question `is` asks, and not by `==`.\n- Do not use `set(items)`: lists cannot go in a set, and a set uses `==` for items that can.\n- Any objects can be passed, including lists, dictionaries and numbers.\n\n**Examples**\n\n```python\na = [1]\nb = a\nc = [1]\ndistinct_objects(a, b, c)     # 2   (a and b are one list, c is another)\ndistinct_objects()            # 0\ndistinct_objects(a, a, a)     # 1\n```",
+   "starter": "def distinct_objects(*items):\n    \"\"\"Return how many different objects (by identity) were passed in.\"\"\"\n    ...\n",
+   "tests": [
+    "a = [1]\nb = a\nc = [1]",
+    "assert distinct_objects(a, b, c) == 2",
+    "assert distinct_objects() == 0",
+    "assert distinct_objects(a, a, a) == 1",
+    "assert distinct_objects([], []) == 2",
+    "assert distinct_objects({}, {}, {}) == 3",
+    "d = {\"k\": [1]}",
+    "assert distinct_objects(d, d[\"k\"], d[\"k\"], d) == 2",
+    "assert distinct_objects(None, None) == 1",
+    "assert distinct_objects(a, c, [1], [1]) == 4",
+    "e = [1]\nf = [e, e]",
+    "assert distinct_objects(f, f[0], f[1], e) == 2",
+    "assert distinct_objects(*[a] * 1000) == 1",
+    "assert distinct_objects(*[[i] for i in range(1000)]) == 1000",
+    "one = [0]",
+    "assert distinct_objects(*([one] * 500 + [[0]] * 1)) == 2",
+    "assert distinct_objects(True, True) == 1"
+   ],
+   "hints": [
+    "`is` asks \"same object?\". Which built-in gives a number for that?",
+    "Collect those numbers in a set: a set drops repeats.",
+    "Do not put the objects themselves in the set: lists are not hashable."
+   ],
+   "solution": "def distinct_objects(*items):\n    return len({id(item) for item in items})\n",
+   "explanation": "`id(obj)` is a number that is the same for the same object and different for two objects that are alive at the same time. So collecting the `id`s in a set and counting them counts objects by identity. A set of the objects themselves would ask `==` and `hash`, which fails for lists and would merge `[1]` and `[1]` in other cases.\n\nAll the arguments are alive during the call, so no two of them can share an `id` unless they are the same object."
+  },
   "count-duplicates": {
    "title": "Count Duplicates",
    "topic": "arrays-and-hashing",
@@ -240115,6 +240601,52 @@
    ],
    "solution": "def power(x, n, d):\n    if n == 0:\n        return 1 % d\n    half = power(x, n // 2, d)\n    result = half * half % d\n    if n % 2 == 1:\n        result = result * x % d\n    return result\n",
    "explanation": "**The idea.** `x ** n` is the square of `x ** (n // 2)`, times `x` when `n` is odd. So the answer for `n` needs the answer for `n // 2`, which needs the one for `n // 4`, and so on, down to `n == 0`: about log2(n) calls. For 10**18 that is 61 calls, against 10**18 for one factor at a time.\n\n**Use the half once.** `half = power(x, n // 2, d)` is worked out once and used twice. Writing `power(x, n // 2, d) * power(x, n // 2, d)` makes two calls at every level, a tree with about n leaves, and the speed is gone.\n\n**The remainder.** `(a * b) % d == ((a % d) * (b % d)) % d`, so every product can be reduced at once and no number grows beyond `d * d`. In Python a negative `x` is fine: `%` with a positive `d` always gives 0 to `d - 1`.\n\n**Complexity.** O(log n) time and O(log n) memory for the frames. Python's built-in `pow(x, n, d)` does the same; write the recursion to know what is behind it.\n\n**Mistakes to avoid.** A base case of `1` instead of `1 % d`, which is wrong when `d` is 1. Forgetting the extra `x` for an odd exponent. Not reducing the product, so the numbers grow as large as `x ** n`. Calling the function twice for the half."
+  },
+  "independent-settings": {
+   "title": "Independent Settings",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "learn/00-python-refresher/06-names-references-and-mutability/README.md",
+   "description": "Give each user their own copy of nested default settings, so that changing one user never changes another, with a deep copy.",
+   "related": [
+    {
+     "slug": "top-scores",
+     "why": "Also about not changing what the caller gave you."
+    },
+    {
+     "slug": "count-distinct-objects",
+     "why": "Asks what is the same object and what only looks the same."
+    }
+   ],
+   "statement": "Every new user starts from the same default settings, which hold lists and dictionaries inside a dictionary. Write `new_user_settings(defaults, **changes)` which returns a **new** settings dictionary:\n\n- it starts as a copy of `defaults`, and **no inner list or dictionary is shared** with `defaults` or with any other user,\n- then every key in `changes` replaces the key of the same name (`new_user_settings(d, theme=\"dark\")`),\n- `defaults` is never changed.\n\n**Examples**\n\n```python\ndefaults = {\"theme\": \"light\", \"tags\": [\"new\"]}\nasha = new_user_settings(defaults)\nasha[\"tags\"].append(\"admin\")\ndefaults[\"tags\"]                                  # ['new']\nnew_user_settings(defaults, theme=\"dark\")[\"theme\"]  # 'dark'\n```",
+   "starter": "def new_user_settings(defaults, **changes):\n    \"\"\"Return an independent copy of defaults with the changes applied.\"\"\"\n    ...\n",
+   "tests": [
+    "defaults = {\"theme\": \"light\", \"tags\": [\"new\"], \"limits\": {\"files\": [1, 2]}}\nasha = new_user_settings(defaults)\nravi = new_user_settings(defaults)",
+    "assert asha == defaults and ravi == defaults",
+    "asha[\"tags\"].append(\"admin\")",
+    "assert defaults[\"tags\"] == [\"new\"] and ravi[\"tags\"] == [\"new\"]",
+    "asha[\"limits\"][\"files\"].append(3)",
+    "assert defaults[\"limits\"][\"files\"] == [1, 2] and ravi[\"limits\"][\"files\"] == [1, 2]",
+    "assert asha is not defaults and asha[\"tags\"] is not defaults[\"tags\"] and asha[\"limits\"] is not defaults[\"limits\"]",
+    "dark = new_user_settings(defaults, theme=\"dark\")",
+    "assert dark[\"theme\"] == \"dark\" and defaults[\"theme\"] == \"light\"",
+    "extra = new_user_settings(defaults, theme=\"dark\", beta=True)",
+    "assert extra[\"beta\"] is True and \"beta\" not in defaults",
+    "assert new_user_settings({}) == {}",
+    "assert new_user_settings({\"a\": 1}, a=2) == {\"a\": 2}",
+    "shared = [\"x\"]\nmine = new_user_settings({\"a\": 1}, tags=shared)",
+    "assert mine[\"tags\"] == [\"x\"]",
+    "assert defaults == {\"theme\": \"light\", \"tags\": [\"new\"], \"limits\": {\"files\": [1, 2]}}",
+    "deep = {\"a\": {\"b\": {\"c\": [0]}}}\ncopy_of = new_user_settings(deep)\ncopy_of[\"a\"][\"b\"][\"c\"].append(1)",
+    "assert deep == {\"a\": {\"b\": {\"c\": [0]}}}"
+   ],
+   "hints": [
+    "`defaults.copy()` copies only one level. What is shared after it?",
+    "The `copy` module has a function that copies everything all the way down.",
+    "Apply `changes` to the copy, never to `defaults`. `dict.update` can do it."
+   ],
+   "solution": "import copy\n\n\ndef new_user_settings(defaults, **changes):\n    settings = copy.deepcopy(defaults)\n    settings.update(changes)\n    return settings\n",
+   "explanation": "`defaults.copy()` is **shallow**: it makes a new outer dictionary, but the inner lists and dictionaries are the same objects, so `asha[\"tags\"].append(...)` would change everyone's tags. `copy.deepcopy` copies all the way down, so each user gets their own inner objects.\n\nThe changes are applied **after** the copy, to the copy. `update` replaces keys of the same name. Doing it the other way round (updating `defaults` and then copying) would change the defaults for everybody."
   },
   "infix-to-postfix": {
    "title": "Infix to Postfix",
@@ -262853,6 +263385,52 @@
    ],
    "solution": "def _keep(probs, indexes):\n    \"\"\"Zero every probability whose index is not in `indexes`, then renormalise.\"\"\"\n    kept = [p if i in indexes else 0.0 for i, p in enumerate(probs)]\n    total = sum(kept)\n    return [p / total for p in kept]\n\n\ndef filter_probs(probs, top_k=None, top_p=None):\n    if top_k is not None and top_k < 1:\n        raise ValueError(\"top_k must be at least 1\")\n    if top_p is not None and not 0 < top_p <= 1:\n        raise ValueError(\"top_p must be in (0, 1]\")\n    result = list(probs)\n    if top_k is not None:\n        order = sorted(range(len(result)), key=lambda i: (-result[i], i))\n        result = _keep(result, set(order[:top_k]))\n    if top_p is not None:\n        order = sorted(range(len(result)), key=lambda i: (-result[i], i))\n        total, keep = 0.0, set()\n        for i in order:\n            keep.add(i)\n            total += result[i]\n            if total >= top_p:\n                break\n        result = _keep(result, keep)\n    return result\n",
    "explanation": "**The idea.** *Top-k* always keeps a fixed number of candidates, however sure or unsure the model is. *Top-p* (nucleus sampling) keeps as many as it takes to cover a share `p` of the probability: one token when the model is confident, many when it is not. After cutting, the remaining probabilities must be **renormalised** so they sum to 1 again, and only then do you draw a token.\n\n**Order matters.** Applying top-p to the original numbers gives a different answer than applying it after top-k has removed some mass. The test with both parameters fixes the order: top-k first, then top-p on the renormalised result (this is also what common libraries do).\n\n**Why it exists.** With the full distribution, a long tail of thousands of unlikely tokens adds up to a real chance of a bad pick at every step, and over hundreds of steps the text wanders. Temperature reshapes the distribution; top-k and top-p remove the tail. They are usually combined, e.g. temperature 0.7 with top-p 0.9.\n\n**Complexity.** O(n log n) for the sorts.\n\n**Usual mistakes.** Forgetting to renormalise; stopping *before* the cumulative probability reaches `top_p` instead of at the token that reaches it; keeping zero tokens when the first one already exceeds `top_p`; ties resolved differently each call."
+  },
+  "top-scores": {
+   "title": "Top Scores",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "learn/00-python-refresher/06-names-references-and-mutability/README.md",
+   "description": "Return the best n scores from a list without sorting or otherwise changing the list the caller passed in.",
+   "related": [
+    {
+     "slug": "independent-settings",
+     "why": "Also about handing back something new instead of changing the input."
+    },
+    {
+     "slug": "count-distinct-objects",
+     "why": "Asks which names point at the same object."
+    }
+   ],
+   "statement": "Write `top_scores(scores, n)` which returns a **new list** with the `n` biggest scores, biggest first.\n\n- If there are fewer than `n` scores, return all of them (still biggest first). `n >= 0`.\n- The list `scores` must come back **exactly as it was**: same items in the same order. `scores.sort()` would change it.\n- Equal scores can both appear.\n\n**Examples**\n\n```python\nmarks = [70, 95, 60, 88, 91]\ntop_scores(marks, 3)    # [95, 91, 88]\nmarks                   # [70, 95, 60, 88, 91]   (unchanged)\ntop_scores([5, 5, 1], 2)    # [5, 5]\n```",
+   "starter": "def top_scores(scores, n):\n    \"\"\"Return the n biggest scores, biggest first, without changing scores.\"\"\"\n    ...\n",
+   "tests": [
+    "marks = [70, 95, 60, 88, 91]",
+    "assert top_scores(marks, 3) == [95, 91, 88]",
+    "assert marks == [70, 95, 60, 88, 91]",
+    "assert top_scores([5, 5, 1], 2) == [5, 5]",
+    "assert top_scores([3, 1, 2], 10) == [3, 2, 1]",
+    "assert top_scores([3, 1, 2], 0) == []",
+    "assert top_scores([], 3) == []",
+    "assert top_scores([1], 1) == [1]",
+    "assert top_scores([-1, -5, -3], 2) == [-1, -3]",
+    "assert top_scores([2.5, 2, 3.5], 2) == [3.5, 2.5]",
+    "data = [4, 2, 9, 7]\nout = top_scores(data, 4)",
+    "assert data == [4, 2, 9, 7] and out == [9, 7, 4, 2] and out is not data",
+    "out.append(0)",
+    "assert data == [4, 2, 9, 7]",
+    "frozen = (3, 1, 2)",
+    "assert top_scores(frozen, 2) == [3, 2]",
+    "big = [(i * 7919) % 100003 for i in range(100000)]\nkeep = big[:]",
+    "assert top_scores(big, 3) == sorted(big, reverse=True)[:3] and big == keep"
+   ],
+   "hints": [
+    "Which one makes a new list: `list.sort` or `sorted`?",
+    "Take the first `n` of the sorted list with a slice. What does a slice do when `n` is too big?",
+    "Make sure `scores` is the same after the call as before it."
+   ],
+   "solution": "def top_scores(scores, n):\n    return sorted(scores, reverse=True)[:n]\n",
+   "explanation": "`sorted(scores, reverse=True)` returns a **new** list, so the caller's list is left alone, and a slice `[:n]` takes the first `n` (a slice never raises, so asking for more than there are is fine). `scores.sort(reverse=True)` would sort the caller's list in place, which is a change nobody asked for, and it returns `None`.\n\nIt also works for a tuple, because `sorted` accepts anything you can loop over."
   },
   "top-three-products": {
    "title": "The Three Most Expensive Products",

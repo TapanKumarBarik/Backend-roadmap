@@ -1,0 +1,441 @@
+{
+  "title": "Python: names, references and mutability",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/06-names-references-and-mutability/README.md",
+  "description": "Names stuck on objects, aliasing, is and ==, mutable and immutable types, += against + on lists, shallow and deep copies, and what a function can change.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "After `a = [1, 2]`, `b = a` and `b.append(3)`, what is `a`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`[1, 2, 3]`"
+        },
+        {
+          "id": "b",
+          "text": "`[1, 2]`"
+        },
+        {
+          "id": "c",
+          "text": "`[3]`"
+        },
+        {
+          "id": "d",
+          "text": "An error is raised"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`b = a` made a second name for the same list, so a change through `b` is seen through `a`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does `[1, 2] is [1, 2]` give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`True`"
+        },
+        {
+          "id": "b",
+          "text": "`False`"
+        },
+        {
+          "id": "c",
+          "text": "`None`"
+        },
+        {
+          "id": "d",
+          "text": "An error is raised"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "They are two separate lists with equal contents. `==` would give `True`, `is` asks about identity."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which of these is immutable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`list`"
+        },
+        {
+          "id": "b",
+          "text": "`dict`"
+        },
+        {
+          "id": "c",
+          "text": "`tuple`"
+        },
+        {
+          "id": "d",
+          "text": "`set`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A tuple cannot be changed in place. A list, a dictionary and a set can."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "After `a = [1, 2]`, `b = a` and `a = a + [3]`, what is `b`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`[1, 2, 3]`"
+        },
+        {
+          "id": "b",
+          "text": "`[3]`"
+        },
+        {
+          "id": "c",
+          "text": "`[]`"
+        },
+        {
+          "id": "d",
+          "text": "`[1, 2]`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`a + [3]` builds a new list and points `a` at it, so `b` still names the old one."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "After `a = [1, 2]`, `b = a` and `a += [3]`, what is `b`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`[1, 2, 3]`"
+        },
+        {
+          "id": "b",
+          "text": "`[1, 2]`"
+        },
+        {
+          "id": "c",
+          "text": "`[3]`"
+        },
+        {
+          "id": "d",
+          "text": "`[]`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`+=` on a list changes it in place, and `b` names the same list."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A function runs `items = [\"new\"]` on its own parameter. What happens to the caller's list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It becomes `[\"new\"]`"
+        },
+        {
+          "id": "b",
+          "text": "Nothing: only the local name moved"
+        },
+        {
+          "id": "c",
+          "text": "It is emptied"
+        },
+        {
+          "id": "d",
+          "text": "An error is raised"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Re-pointing a parameter never moves the caller's name. `items.append(...)` would change the shared list."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `original.copy()` do to the lists inside `[[1, 2], [3]]`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copies them too"
+        },
+        {
+          "id": "b",
+          "text": "Empties them"
+        },
+        {
+          "id": "c",
+          "text": "Shares them with the original"
+        },
+        {
+          "id": "d",
+          "text": "Raises an error"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A shallow copy makes a new outer list holding the same inner lists."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which one copies nested lists all the way down?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`list(x)`"
+        },
+        {
+          "id": "b",
+          "text": "`x[:]`"
+        },
+        {
+          "id": "c",
+          "text": "`x.copy()`"
+        },
+        {
+          "id": "d",
+          "text": "`copy.deepcopy(x)`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`list(x)`, `x[:]` and `x.copy()` are all shallow."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "After `x = 5`, `y = x` and `y += 1`, what are `x` and `y`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`5` and `6`"
+        },
+        {
+          "id": "b",
+          "text": "`6` and `6`"
+        },
+        {
+          "id": "c",
+          "text": "`5` and `5`"
+        },
+        {
+          "id": "d",
+          "text": "`6` and `5`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "An `int` cannot change. `y += 1` points `y` at a new number and `x` is untouched."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is true for `t = ([1], 2)` and `t[0].append(3)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It raises `TypeError`, because tuples are immutable"
+        },
+        {
+          "id": "b",
+          "text": "It works: the tuple is not changed, but the list inside it is"
+        },
+        {
+          "id": "c",
+          "text": "It changes the number 2"
+        },
+        {
+          "id": "d",
+          "text": "It makes a new tuple"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A tuple cannot change which objects it holds, but a list inside it can change."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `grid = [[0] * 3] * 3` make?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Three separate rows"
+        },
+        {
+          "id": "b",
+          "text": "One row, with no names"
+        },
+        {
+          "id": "c",
+          "text": "Three names for one row of three zeros"
+        },
+        {
+          "id": "d",
+          "text": "A 3 by 3 tuple"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Use `[[0] * 3 for _ in range(3)]` for separate rows."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `a = b = []` followed by `a.append(1)` leave in `b`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`[]`"
+        },
+        {
+          "id": "b",
+          "text": "`[[1]]`"
+        },
+        {
+          "id": "c",
+          "text": "`None`"
+        },
+        {
+          "id": "d",
+          "text": "`[1]`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "One list with two names, not two lists."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When should you use `is`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To compare two numbers"
+        },
+        {
+          "id": "b",
+          "text": "To compare with `None`, as in `if x is None:`"
+        },
+        {
+          "id": "c",
+          "text": "To compare two strings"
+        },
+        {
+          "id": "d",
+          "text": "Whenever you want a stronger `==`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`is` asks about identity. For values, `==` is what you mean."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Python passes arguments to functions...",
+      "options": [
+        {
+          "id": "a",
+          "text": "By assignment: the parameter is a new name for the same object"
+        },
+        {
+          "id": "b",
+          "text": "By copying every object"
+        },
+        {
+          "id": "c",
+          "text": "By value, always, as in C"
+        },
+        {
+          "id": "d",
+          "text": "By reference to the caller's variable"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A function can change a mutable argument in place, but it cannot move the caller's name."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does `top = sorted(scores, reverse=True)[:3]` do to `scores`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sorts it in place"
+        },
+        {
+          "id": "b",
+          "text": "Empties it"
+        },
+        {
+          "id": "c",
+          "text": "Nothing: `sorted` returns a new list"
+        },
+        {
+          "id": "d",
+          "text": "Raises an error"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`scores.sort()` would have changed it. `sorted` builds a new list."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does `defaults.copy()` not stop two users sharing a `tags` list that lives inside `defaults`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`copy` does not work on dictionaries"
+        },
+        {
+          "id": "b",
+          "text": "Lists cannot be copied"
+        },
+        {
+          "id": "c",
+          "text": "`copy` copies only the keys"
+        },
+        {
+          "id": "d",
+          "text": "It is a shallow copy: the inner list is the same object"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Use `copy.deepcopy(defaults)` so each user gets their own inner objects."
+    }
+  ]
+}

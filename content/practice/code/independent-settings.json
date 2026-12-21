@@ -1,0 +1,46 @@
+{
+  "title": "Independent Settings",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/06-names-references-and-mutability/README.md",
+  "description": "Give each user their own copy of nested default settings, so that changing one user never changes another, with a deep copy.",
+  "related": [
+    {
+      "slug": "top-scores",
+      "why": "Also about not changing what the caller gave you."
+    },
+    {
+      "slug": "count-distinct-objects",
+      "why": "Asks what is the same object and what only looks the same."
+    }
+  ],
+  "statement": "Every new user starts from the same default settings, which hold lists and dictionaries inside a dictionary. Write `new_user_settings(defaults, **changes)` which returns a **new** settings dictionary:\n\n- it starts as a copy of `defaults`, and **no inner list or dictionary is shared** with `defaults` or with any other user,\n- then every key in `changes` replaces the key of the same name (`new_user_settings(d, theme=\"dark\")`),\n- `defaults` is never changed.\n\n**Examples**\n\n```python\ndefaults = {\"theme\": \"light\", \"tags\": [\"new\"]}\nasha = new_user_settings(defaults)\nasha[\"tags\"].append(\"admin\")\ndefaults[\"tags\"]                                  # ['new']\nnew_user_settings(defaults, theme=\"dark\")[\"theme\"]  # 'dark'\n```",
+  "starter": "def new_user_settings(defaults, **changes):\n    \"\"\"Return an independent copy of defaults with the changes applied.\"\"\"\n    ...\n",
+  "tests": [
+    "defaults = {\"theme\": \"light\", \"tags\": [\"new\"], \"limits\": {\"files\": [1, 2]}}\nasha = new_user_settings(defaults)\nravi = new_user_settings(defaults)",
+    "assert asha == defaults and ravi == defaults",
+    "asha[\"tags\"].append(\"admin\")",
+    "assert defaults[\"tags\"] == [\"new\"] and ravi[\"tags\"] == [\"new\"]",
+    "asha[\"limits\"][\"files\"].append(3)",
+    "assert defaults[\"limits\"][\"files\"] == [1, 2] and ravi[\"limits\"][\"files\"] == [1, 2]",
+    "assert asha is not defaults and asha[\"tags\"] is not defaults[\"tags\"] and asha[\"limits\"] is not defaults[\"limits\"]",
+    "dark = new_user_settings(defaults, theme=\"dark\")",
+    "assert dark[\"theme\"] == \"dark\" and defaults[\"theme\"] == \"light\"",
+    "extra = new_user_settings(defaults, theme=\"dark\", beta=True)",
+    "assert extra[\"beta\"] is True and \"beta\" not in defaults",
+    "assert new_user_settings({}) == {}",
+    "assert new_user_settings({\"a\": 1}, a=2) == {\"a\": 2}",
+    "shared = [\"x\"]\nmine = new_user_settings({\"a\": 1}, tags=shared)",
+    "assert mine[\"tags\"] == [\"x\"]",
+    "assert defaults == {\"theme\": \"light\", \"tags\": [\"new\"], \"limits\": {\"files\": [1, 2]}}",
+    "deep = {\"a\": {\"b\": {\"c\": [0]}}}\ncopy_of = new_user_settings(deep)\ncopy_of[\"a\"][\"b\"][\"c\"].append(1)",
+    "assert deep == {\"a\": {\"b\": {\"c\": [0]}}}"
+  ],
+  "hints": [
+    "`defaults.copy()` copies only one level. What is shared after it?",
+    "The `copy` module has a function that copies everything all the way down.",
+    "Apply `changes` to the copy, never to `defaults`. `dict.update` can do it."
+  ],
+  "solution": "import copy\n\n\ndef new_user_settings(defaults, **changes):\n    settings = copy.deepcopy(defaults)\n    settings.update(changes)\n    return settings\n",
+  "explanation": "`defaults.copy()` is **shallow**: it makes a new outer dictionary, but the inner lists and dictionaries are the same objects, so `asha[\"tags\"].append(...)` would change everyone's tags. `copy.deepcopy` copies all the way down, so each user gets their own inner objects.\n\nThe changes are applied **after** the copy, to the copy. `update` replaces keys of the same name. Doing it the other way round (updating `defaults` and then copying) would change the defaults for everybody."
+}
