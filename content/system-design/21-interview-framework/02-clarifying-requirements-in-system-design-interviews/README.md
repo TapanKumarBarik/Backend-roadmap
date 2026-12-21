@@ -1,15 +1,31 @@
 # Clarifying Requirements in System Design Interviews: What to Ask First
 
-> **Prerequisites:** [Lesson 01: System Design Interview Framework](../01-system-design-interview-framework/README.md) · [Track Overview](../README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Candidates who freeze during the first 5 minutes of a system design interview or ask generic questions that yield zero architectural signal.  
-> **Free PDF Notes:** [Download SD-T-002.pdf](https://backendroadmap.com/notes/system-design/SD-T-002.pdf)
+<!-- hero: hld -->
+**Track 21: Interview Framework · Lesson 2 of 15** · Prerequisites: [Lesson 01: System Design Interview Framework](../01-system-design-interview-framework/README.md) · [Track Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** Clarifying requirements is **not small talk**; it is **constraint discovery**. Every question you ask in the first 5 minutes must directly change a box, a database, a protocol, or a consistency guarantee in your upcoming architecture.
+> [!sixty]
+> 1. **Ask only design-fork questions.** Every question in the first 5 minutes must directly select a box, database, protocol, or consistency model—skip language, cloud, and UI trivia.
+> 2. **Run the 4-Bucket Funnel in 4–6 turns.** Cover (1) Users & Flows, (2) Scale & Read/Write Ratio, (3) Latency & Consistency, and (4) Durability & Retention before drawing.
+> 3. **Use Propose-and-Confirm instead of open-ended quizzes.** State a sensible default and its architectural consequence (*"100:1 reads -> Redis cache, OK?"*) to save turns and show judgment.
+> 4. **Anchor consistency to product behavior.** Translate CAP jargon into user experience: *"Can Bob see Alice's post 2 seconds late, or must checkout prevent double-booking?"*
+> 5. **Write agreed NFRs and out-of-scope items on the board.** Locking numbers visibly prevents late-stage rewrites at minute 28.
 
 > [!TIP]
-> **The Golden Rule:** Never ask a question whose answer doesn't change your design. Instead of *"What's the budget?"* or *"What language do we use?"*, ask *"Can a user tolerate 5 seconds of stale feed data, or do they need read-your-own-writes immediately?"*
+> **Free PDF Notes:** [Download SD-T-002.pdf](/notes/system-design/SD-T-002.pdf)
+
+## Roadmap
+
+The first five minutes of a system design interview determine whether you build the right system or spend 30 minutes solving the wrong problem.
+
+After this lecture you will be able to:
+- Separate high-leverage architectural questions from low-leverage implementation trivia.
+- Walk systematically through the 4-Bucket Question Funnel (Flows, Scale, SLOs, Durability) in under 5 minutes.
+- Apply the Propose-and-Confirm turn pattern to collapse design ambiguity quickly.
+- Map read/write ratios and consistency answers directly to transport, storage, and caching choices.
+- Prevent minute-25 architectural rewrites by catching hidden durability and concurrency constraints early.
+
+> [!key]
+> Clarifying requirements is not small talk—it is **constraint discovery** where every question you ask in the first 5 minutes must directly change a box, database, protocol, or consistency guarantee in your architecture.
 
 ---
 
@@ -61,6 +77,12 @@ flowchart LR
 
 > [!WARNING]
 > **The #1 Trap: The Checklist Interrogation.** Candidates who mechanically ask *"What's the DAU? What's the QPS? What's the latency? What's the availability?"* without explaining *why* they're asking sound scripted. Always tie your question to a concrete design fork: *"Are reads 100x writes? That'll tell us whether to optimize for read-through caching or write throughput."*
+
+> [!model]
+> Think of requirement clarification as **binary search over the architecture space**: each high-leverage question cuts the remaining candidate topologies in half (1 bit of information gain), whereas trivia questions eliminate almost nothing.
+
+> [!pitfall]
+> **Asking "Do we need multi-region?" without guardrails.** An unframed question invites *"sure, why not"*, forcing you into active-active cross-region conflict resolution in a 45-minute round. Instead propose single-region multi-AZ first and defer multi-region to Phase 4.
 
 ---
 
@@ -471,25 +493,83 @@ Treat it as a realistic production pivot, not a trap. Identify *which* assumptio
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you avoid sounding like you are reading a checklist during Phase 1 requirement clarification?**  
+> Bundle questions by the 4 buckets and tie each one to an architectural fork using Propose-and-Confirm—for example, *"With a 100:1 read/write ratio and `< 50 ms` p99, I'll plan a Redis read-through cache; does that match?"*
+
+> [!interview]
+> **What is the most dangerous bucket to skip in an inventory, booking, or payment prompt?**  
+> Bucket 3 (Latency & Consistency). Skipping whether double-booking or stale reads are tolerable can force a complete rewrite from eventual NoSQL to ACID/serializable locking at minute 28.
+
+> [!interview]
+> **What should you do when an interviewer replies "you tell me" to your scale or SLO question?**  
+> Propose a concrete, industry-realistic baseline (e.g., 10M DAU, 10k peak QPS, 99.99% availability), state its architectural implication, confirm once, and move on immediately.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Clarifying Requirements Quiz](/practice/quizzes/fw-clarifying-requirements/).
+
+<details>
+<summary><strong>1. What are the four buckets in the Phase 1 Question Funnel?</strong></summary>
+
+1. Users & Core Flows, 2. Scale & Traffic Shape, 3. Latency & Consistency, and 4. Durability & Retention.
+</details>
+
+<details>
+<summary><strong>2. Why is "Should we use Go or Python?" a low-leverage Phase 1 question?</strong></summary>
+
+Programming language choice rarely changes distributed topology, database selection, caching strategy, or consistency guarantees.
+</details>
+
+<details>
+<summary><strong>3. How does the Propose-and-Confirm pattern improve Phase 1?</strong></summary>
+
+It pairs a sensible default with its architectural consequence, saving turns and demonstrating product/systems judgment while still letting the interviewer override.
+</details>
+
+<details>
+<summary><strong>4. When should you avoid proposing defaults and ask directly instead?</strong></summary>
+
+In regulated or high-stakes domains (payments, healthcare, legal compliance) where guessing wrong on durability (`RPO=0`) or auditability breaks core correctness.
+</details>
+
+<details>
+<summary><strong>5. How does a 1:100 read-to-write ratio (IoT telemetry) change your design compared to 100:1 (social feed)?</strong></summary>
+
+Write-heavy 1:100 workloads favor write buffering, batching, and LSM-tree/time-series stores, whereas 100:1 read-heavy workloads favor CDNs, Redis caches, and read replicas.
+</details>
+
+<details>
+<summary><strong>6. Why should you write agreed FRs, NFRs, and "Out of Scope" items visibly on the board?</strong></summary>
+
+It keeps your SLOs anchored throughout Phases 2–4 and prevents scope creep or forgetting your latency/consistency targets during deep dives.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|               CLARIFYING REQUIREMENTS IN INTERVIEWS — MASTER CHEAT SHEET                                |
-+---------------------------------------------------------------------------------------------------------+
-| 1. GOLDEN RULE: Never ask a question whose answer doesn't change a box, DB, protocol, or SLO.           |
-+---------------------------------------------------------------------------------------------------------+
-| 2. THE 4-BUCKET FUNNEL (4-6 turns, < 5 minutes):                                                        |
-|    - Bucket 1 (Flows):       Top 3 user actions, actors, client types -> defines APIs.                  |
-|    - Bucket 2 (Scale):       DAU, QPS, Read:Write ratio, payload KB -> defines sharding & cache.        |
-|    - Bucket 3 (SLOs):        p99 latency, availability %, consistency -> defines sync/async & quorum.   |
-|    - Bucket 4 (Durability):  RPO=0 vs best-effort, retention, compliance -> defines replication & tier. |
-+---------------------------------------------------------------------------------------------------------+
-| 3. PROPOSE-AND-CONFIRM: State a sensible default + its consequence, then ask "Does that sound right?"   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. AVOID: Language/cloud trivia, open-ended interrogations, skipping consistency, > 6 min in Phase 1.   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Clarifying Requirements in Interviews — Master Cheat Sheet
+> ### 1. Golden Rule
+> Never ask a question whose answer does not change a box, database, protocol, or consistency guarantee.
+>
+> ### 2. The 4-Bucket Funnel (4–6 turns, < 5 min)
+> - **Bucket 1 — Users & Flows:** Top 3 actions, actors, client types -> defines APIs & transport.
+> - **Bucket 2 — Scale & Shape:** DAU, QPS, Read:Write ratio, payload KB -> defines sharding & cache.
+> - **Bucket 3 — Latency & Consistency:** $p_{99}$ target, availability %, strong vs eventual -> defines sync/async & quorum.
+> - **Bucket 4 — Durability & Retention:** `RPO=0` vs best-effort, TTL, compliance -> defines replication & archival.
+>
+> ### 3. Propose-and-Confirm Pattern
+> State a sensible default + its architectural consequence, then ask *"Does that sound right?"*
+>
+> ### 4. Phase 1 Exit Checklist
+> - [ ] Covered all 4 buckets without language/cloud trivia
+> - [ ] Wrote agreed FRs, numeric NFRs, and "Out of Scope" on the board
+> - [ ] Kept clarification under 6 minutes
 
 ---
 
@@ -503,7 +583,7 @@ Treat it as a realistic production pivot, not a trap. Identify *which* assumptio
 
 ## Free PDF Notes
 
-[SD-T-002.pdf](https://backendroadmap.com/notes/system-design/SD-T-002.pdf)
+[SD-T-002.pdf](/notes/system-design/SD-T-002.pdf)
 
 ---
 

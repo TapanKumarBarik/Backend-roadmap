@@ -1,0 +1,211 @@
+{
+  "title": "Answering with Situation, Task, Action and Result",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/24-career-and-behavioural-interviews/02-answering-with-situation-task-action-and-result/README.md",
+  "description": "Mastering the 2.5-minute STAR timing budget (Headline + 20/60/20), trimming backstory, highlighting trade-offs, and handling follow-up probes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In a 2.5-minute STAR answer, roughly how should you allocate your speaking time?",
+      "options": [
+        { "id": "a", "text": "60% Situation/Task, 20% Action, 20% Result" },
+        { "id": "b", "text": "20% Situation/Task (~30s), 60% Action (~90s), 20% Result + Lesson (~30s)" },
+        { "id": "c", "text": "90% Situation, 10% Result" },
+        { "id": "d", "text": "Equal 25% for each letter regardless of complexity" }
+      ],
+      "answer": ["b"],
+      "explanation": "Interviewers score your decisions and trade-offs, so ~60% of your answer should live in Action while Situation + Task stay under 30 seconds."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should you open a STAR answer with a 1-sentence 'headline' (TL;DR)?",
+      "options": [
+        { "id": "a", "text": "It anchors the interviewer's note-taking and ensures they know the stakes and outcome immediately" },
+        { "id": "b", "text": "It lets you skip the Action section" },
+        { "id": "c", "text": "It replaces the Result section" },
+        { "id": "d", "text": "It prevents the interviewer from asking follow-ups" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 10-second headline gives the interviewer immediate routing context before you dive into details."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Spending 2 minutes explaining your company's 5-year legacy architecture history helps interviewers appreciate the difficulty of your Situation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Excessive backstory steals time from your Action section and follow-up probes. Give only the minimum context needed to understand the constraint."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the best test to decide whether a background sentence belongs in Situation/Task?",
+      "options": [
+        { "id": "a", "text": "Does it mention at least three frameworks?" },
+        { "id": "b", "text": "If I delete this sentence, will the Action still make sense?" },
+        { "id": "c", "text": "Does it praise my former team?" },
+        { "id": "d", "text": "Is it longer than 30 words?" }
+      ],
+      "answer": ["b"],
+      "explanation": "Cut every historical or org-chart detail that is not strictly required to understand the constraint in Action."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What separates a Senior Action section from a Junior Action section?",
+      "options": [
+        { "id": "a", "text": "Listing every git commit and library name" },
+        { "id": "b", "text": "Explaining which options you compared, why you rejected alternatives, and how you aligned stakeholders" },
+        { "id": "c", "text": "Using 'we' for every sentence" },
+        { "id": "d", "text": "Speaking for 8 minutes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Seniority is shown in trade-off analysis, risk mitigation, and cross-functional alignment—not a list of coding steps."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is a tight 2.5-minute initial answer better than a 6-minute exhaustive monologue?",
+      "options": [
+        { "id": "a", "text": "It lets the interview end early" },
+        { "id": "b", "text": "It leaves 4–6 minutes for follow-up probes, where Strong Hire depth is earned" },
+        { "id": "c", "text": "Interviewers can only type for 3 minutes" },
+        { "id": "d", "text": "Short answers hide lack of metrics" }
+      ],
+      "answer": ["b"],
+      "explanation": "A 45-minute loop covers 3–4 questions (~10 min each); leaving room for follow-up probes lets the interviewer verify depth."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If an interviewer interrupts your STAR answer mid-way to ask 'Why didn't you shard Postgres instead?', what should you do?",
+      "options": [
+        { "id": "a", "text": "Say 'Wait, let me finish my story first'" },
+        { "id": "b", "text": "Answer their trade-off question directly right away" },
+        { "id": "c", "text": "Restart from the Situation" },
+        { "id": "d", "text": "Change to a different story" }
+      ],
+      "answer": ["b"],
+      "explanation": "An interruption means they have enough context and want to probe a specific signal—answer directly."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "If your project failed or a metric didn't improve, you should reframe the Result to sound like a win anyway.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Never spin a failure into a fake win; state the real outcome, what telemetry revealed, and the concrete fix you shipped afterward."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When an interviewer probes 'What did YOU specifically do vs your teammate?', what are they testing?",
+      "options": [
+        { "id": "a", "text": "Whether you dislike your teammates" },
+        { "id": "b", "text": "Attribution accuracy—isolating your actual engineering contribution" },
+        { "id": "c", "text": "Your memory of teammate names" },
+        { "id": "d", "text": "Whether you worked overtime" }
+      ],
+      "answer": ["b"],
+      "explanation": "Interviewers must distinguish individual ownership from passive participation on a team project."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which answer to 'What would you do differently next time?' scores highest?",
+      "options": [
+        { "id": "a", "text": "'Nothing, the launch was flawless.'" },
+        { "id": "b", "text": "'I would work even harder and sleep less.'" },
+        { "id": "c", "text": "'I would add production-cardinality seed data to staging and an automated query-plan check in CI before rollout.'" },
+        { "id": "d", "text": "'I would tell the PM to stop changing requirements.'" }
+      ],
+      "answer": ["c"],
+      "explanation": "Naming a specific technical or process guardrail shows real engineering maturity."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the 30-Second Context Drill, roughly how many spoken words should your Situation + Task take?",
+      "options": [
+        { "id": "a", "text": "65 to 75 words" },
+        { "id": "b", "text": "300 to 400 words" },
+        { "id": "c", "text": "10 words" },
+        { "id": "d", "text": "600 words" }
+      ],
+      "answer": ["a"],
+      "explanation": "At normal conversational pace (~130–150 wpm), 30 seconds is roughly 65–75 crisp words."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What makes the Redis reservation story in Lesson 3 strong?",
+      "options": [
+        { "id": "a", "text": "It only mentions Redis without explaining risks" },
+        { "id": "b", "text": "It explains why DB sharding was rejected (10-day limit), how Redis drift risk was mitigated (TTL + reconciliation), and how the PM was aligned with a $80k risk estimate" },
+        { "id": "c", "text": "It blames the Django monolith for everything" },
+        { "id": "d", "text": "It omits all latency numbers" }
+      ],
+      "answer": ["b"],
+      "explanation": "It hits every senior signal: constraint, rejected alternative, risk mitigation, stakeholder alignment, and verified production metrics."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "The 'I' Audit checks whether your Action section explicitly states options compared, rejected alternatives, alignment conversations, and what you personally built.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Auditing your Action section against those four questions guarantees high rubric signal."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What should you do if your Result had no revenue metric?",
+      "options": [
+        { "id": "a", "text": "Skip the Result section" },
+        { "id": "b", "text": "Use concrete engineering outcomes (p99 latency, error rate, oversells, MTTR, or team adoption)" },
+        { "id": "c", "text": "Make up a percentage" },
+        { "id": "d", "text": "Repeat the Situation" }
+      ],
+      "answer": ["b"],
+      "explanation": "Engineering metrics and observable operational changes are completely valid and often more credible than guessed revenue numbers."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How many core behavioural questions are typically covered in a 45-minute behavioural round?",
+      "options": [
+        { "id": "a", "text": "1 question" },
+        { "id": "b", "text": "3 to 4 core questions plus follow-ups and candidate Q&A" },
+        { "id": "c", "text": "12 questions" },
+        { "id": "d", "text": "20 rapid-fire questions" }
+      ],
+      "answer": ["b"],
+      "explanation": "With 5–10 minutes for intros and candidate questions, each of 3–4 questions gets ~8–10 minutes including probes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is the 'Why Not Option B?' practice drill effective?",
+      "options": [
+        { "id": "a", "text": "It prepares a crisp 20-second trade-off defense for the most likely follow-up probe" },
+        { "id": "b", "text": "It helps you memorize 500-word essays" },
+        { "id": "c", "text": "It teaches you to avoid mentioning trade-offs" },
+        { "id": "d", "text": "It replaces coding practice" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prepping the #1 rejected alternative ensures you sound decisive and analytical when probed."
+    }
+  ]
+}

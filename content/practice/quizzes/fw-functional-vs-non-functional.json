@@ -1,0 +1,213 @@
+{
+  "title": "Functional vs Non-Functional Requirements",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/21-interview-framework/03-functional-vs-non-functional-requirements-in-system-design-i/README.md",
+  "description": "Separating FRs from NFRs, SLIs/SLOs/SLAs, serial vs parallel availability math, error budgets, and PACELC trade-offs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which statement best contrasts Functional Requirements (FRs) and Non-Functional Requirements (NFRs)?",
+      "options": [
+        { "id": "a", "text": "FRs define what the system does (APIs/features); NFRs define how well it behaves under load and failure (latency, availability, consistency)" },
+        { "id": "b", "text": "FRs are for databases; NFRs are for frontend CSS" },
+        { "id": "c", "text": "FRs require Kafka and Redis; NFRs only apply to single-server apps" },
+        { "id": "d", "text": "NFRs are optional qualitative adjectives like 'fast' and 'modern'" }
+      ],
+      "answer": ["a"],
+      "explanation": "FRs shape APIs and data models, while NFRs drive 80% of distributed systems topology (caching, sharding, replication, queues)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which of the following is an NFR rather than an implementation choice or FR?",
+      "options": [
+        { "id": "a", "text": "p99 redirect latency under 20 ms at 100,000 reads/sec with 99.99% availability" },
+        { "id": "b", "text": "Must use Apache Kafka and Kubernetes" },
+        { "id": "c", "text": "Users can submit a long URL and receive a 7-character code" },
+        { "id": "d", "text": "Use PostgreSQL 16 as the database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Quantified latency, throughput, and availability are NFRs; Kafka/Kubernetes/PostgreSQL are implementation choices."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the relationship between an SLI, an SLO, and an SLA?",
+      "options": [
+        { "id": "a", "text": "SLI is the measured metric, SLO is the internal target threshold, and SLA is the external contract with penalties" },
+        { "id": "b", "text": "SLA is internal, SLO is legal, and SLI is the database schema" },
+        { "id": "c", "text": "They are three identical synonyms for uptime" },
+        { "id": "d", "text": "SLI applies only to databases, SLO only to caches" }
+      ],
+      "answer": ["a"],
+      "explanation": "SLIs measure behavior, SLOs set engineering targets, and SLAs define customer-facing contractual commitments."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Over a 30-day month (43,200 minutes), how much downtime does a 99.9% (three nines) SLO allow?",
+      "options": [
+        { "id": "a", "text": "43.2 minutes" },
+        { "id": "b", "text": "4.32 minutes" },
+        { "id": "c", "text": "26 seconds" },
+        { "id": "d", "text": "7.2 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "(1 - 0.999) × 43,200 = 0.001 × 43,200 = 43.2 minutes/month."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Over a 30-day month, how much downtime does a 99.99% (four nines) SLO allow?",
+      "options": [
+        { "id": "a", "text": "4.32 minutes" },
+        { "id": "b", "text": "43.2 minutes" },
+        { "id": "c", "text": "4.32 hours" },
+        { "id": "d", "text": "0 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Four nines allows 0.0001 × 43,200 = 4.32 minutes/month (~52.6 minutes/year)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A synchronous request depends serially on Gateway (99.99%), Order Service (99.95%), and Payment Provider (99.9%). What is the composite availability?",
+      "options": [
+        { "id": "a", "text": "~99.84% (the product of the three availabilities)" },
+        { "id": "b", "text": "99.99% (the highest component)" },
+        { "id": "c", "text": "99.95% (the average)" },
+        { "id": "d", "text": "100%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Serial dependencies multiply: 0.9999 × 0.9995 × 0.9990 = 0.99840 (69.1 min/month downtime), which violates a 99.9% SLO."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If you run two active-active parallel instances of a 99.95% service behind a health-checked LB, what is the effective availability of that tier?",
+      "options": [
+        { "id": "a", "text": "1 - (1 - 0.9995)^2 = 99.999975%" },
+        { "id": "b", "text": "0.9995 × 0.9995 = 99.90%" },
+        { "id": "c", "text": "99.95% unchanged" },
+        { "id": "d", "text": "50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Parallel redundancy multiplies unavailability (0.0005 × 0.0005), dramatically increasing effective tier availability."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the Checkout war story, why did adding a synchronous call to a 99.5% Rewards service cause an outage?",
+      "options": [
+        { "id": "a", "text": "It coupled Checkout's 99.99% critical path to Rewards' 99.5% availability, dropping Checkout to ~99.48%" },
+        { "id": "b", "text": "PostgreSQL cannot store reward points" },
+        { "id": "c", "text": "Kafka rejected the synchronous HTTP call" },
+        { "id": "d", "text": "It reduced cross-AZ latency below 0.5 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Non-critical FRs like loyalty points should be decoupled via a transactional outbox and async worker so they never drag down critical-path availability."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does the 'Else' in PACELC state?",
+      "options": [
+        { "id": "a", "text": "Even when the network is healthy (no partition), systems must trade off Latency vs Consistency" },
+        { "id": "b", "text": "Else use eventual consistency everywhere" },
+        { "id": "c", "text": "Else disable replication to save disk" },
+        { "id": "d", "text": "Else switch from TCP to UDP" }
+      ],
+      "answer": ["a"],
+      "explanation": "PACELC extends CAP by noting that even without partitions, synchronous replication for strong consistency adds latency."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does a cross-region RTT of 70–100 ms prohibit synchronous cross-region ACID locks on every interactive request?",
+      "options": [
+        { "id": "a", "text": "Every round-trip consensus lock adds 70–100+ ms directly to tail latency, breaking sub-50 ms p99 SLOs" },
+        { "id": "b", "text": "TCP packets cannot cross oceans" },
+        { "id": "c", "text": "ACID databases only work on single-core CPUs" },
+        { "id": "d", "text": "Cross-region RTT is faster than L1 RAM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Speed-of-light RTT across continents makes synchronous cross-region locks incompatible with low-latency interactive SLOs."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "If a page load fans out in parallel to 10 backend services, each with a 1% chance of hitting slow tail latency (p99 = 200 ms), what is the probability at least one call is slow?",
+      "options": [
+        { "id": "a", "text": "1 - 0.99^10 ≈ 9.56% (nearly 1 in 10 requests)" },
+        { "id": "b", "text": "1%" },
+        { "id": "c", "text": "0.1%" },
+        { "id": "d", "text": "100%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tail latency amplifies across parallel fan-out because the overall response waits on the slowest of the 10 calls."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "All endpoints in a system should share the exact same consistency and latency NFRs to keep the architecture uniform.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Read paths (e.g., social feed, catalog) typically optimize for low latency with eventual consistency, while write paths (checkout, balances) require strong consistency and durability."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does a 7-year compliance retention NFR impact storage architecture?",
+      "options": [
+        { "id": "a", "text": "It drives tiered storage: e.g., 90 days in hot SSD DB + lifecycle archival to compressed cold object storage (S3/Glacier)" },
+        { "id": "b", "text": "It requires keeping all 7 years of data in Redis RAM" },
+        { "id": "c", "text": "It eliminates the need for backups" },
+        { "id": "d", "text": "It forces every read to scan 7 years of logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tiered hot/warm/cold storage satisfies long-term compliance at a fraction of operational SSD database cost."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When is eventual consistency NOT acceptable?",
+      "options": [
+        { "id": "a", "text": "Financial ledger balances, seat/inventory locks, unique username claims, and security ACL revocations" },
+        { "id": "b", "text": "View counters on a viral video" },
+        { "id": "c", "text": "Social media follower feed updates" },
+        { "id": "d", "text": "Asynchronous click-tracking analytics" }
+      ],
+      "answer": ["a"],
+      "explanation": "Whenever two users can conflict on mutable state or security/money correctness depends on the latest write, strong consistency is required."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "A system with 99.99% availability automatically guarantees zero data loss (RPO = 0).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Availability measures whether the service responds; durability (RPO=0) requires synchronous replication / fsync / WAL so committed writes survive crashes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should you NOT put Kafka in front of `POST /orders` if the user needs immediate confirmation of stock reservation?",
+      "options": [
+        { "id": "a", "text": "Async ingestion cannot synchronously confirm whether inventory reservation succeeded before returning 201" },
+        { "id": "b", "text": "Kafka does not support JSON payloads" },
+        { "id": "c", "text": "Kafka can only process 10 messages per second" },
+        { "id": "d", "text": "HTTP POST cannot trigger backend writes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Synchronous user-facing invariants (stock/payment confirmation) must commit atomically before acknowledging, using an async outbox only for downstream side effects."
+    }
+  ]
+}

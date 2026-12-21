@@ -1,15 +1,31 @@
 # System Design Interview Framework: How to Structure 45 Minutes
 
-> **Prerequisites:** [Track 20, Lesson 39: AI Data Privacy & Compliance](../../20-ai-and-genai-system-design/39-ai-data-privacy-compliance/README.md) · [Track Overview](../README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and full-stack engineers preparing for L4–L7 system design interviews, and staff engineers coaching candidates on time-boxed architecture communication.  
-> **Free PDF Notes:** [Download SD-T-001.pdf](https://backendroadmap.com/notes/system-design/SD-T-001.pdf)
+<!-- hero: hld -->
+**Track 21: Interview Framework · Lesson 1 of 15** · Prerequisites: [Track 20, Lesson 39: AI Data Privacy & Compliance](../../20-ai-and-genai-system-design/39-ai-data-privacy-compliance/README.md) · [Track Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** A 45-minute system design interview is not a knowledge trivia test; it is a **time-boxed engineering simulation** where you convert an ambiguous prompt into a scoped, quantified, and resilient architecture across four disciplined phases: **Clarify & Scope (5 min)**, **High-Level Design & APIs (12 min)**, **Deep Dive & Trade-offs (20 min)**, and **Bottlenecks & Wrap-Up (8 min)**.
+> [!sixty]
+> 1. **Treat the 45 minutes as a time-boxed engineering simulation.** Allocate ~5 min to Clarify & Scope, ~12 min to APIs/Data Model/HLD, ~20 min to Deep Dive & Trade-offs, and ~8 min to Bottlenecks & Wrap-Up.
+> 2. **Never draw a database or load balancer before minute 5.** Lock functional scope, numeric non-functional SLOs, and order-of-magnitude QPS first so you do not design the wrong system at high fidelity.
+> 3. **Cap your initial HLD at 5–8 core boxes.** Trace one write and one read vertical slice end-to-end; defer auth, billing, and peripheral analytics unless the prompt centers on them.
+> 4. **Deep dives decide L5/L6 calibration (~40% of rubric weight).** Spending 25+ minutes on a shallow HLD starves the 20-minute deep dive where trade-offs, partitioning, and failure modes are proven.
+> 5. **Use explicit checkpoints to co-steer with the interviewer.** Pause at minutes 5, 17, and 37 to confirm scope, pick the highest-value deep-dive targets, and verify NFRs.
 
 > [!TIP]
-> **The Golden Rule:** Never draw a single database or load balancer before minute 5. Spend the first 5 minutes locking down functional scope, non-functional SLOs, and scale—because designing the wrong system at high fidelity is an automatic no-hire.
+> **Free PDF Notes:** [Download SD-T-001.pdf](/notes/system-design/SD-T-001.pdf)
+
+## Roadmap
+
+A 45-minute system design round tests whether you can turn an open-ended prompt into a scoped, quantified, and resilient architecture under strict time pressure.
+
+After this lecture you will be able to:
+- Budget a 45-minute interview across four phases (5 / 12 / 20 / 8 min) with clear exit gates.
+- Avoid the #1 trap—the 25-minute shallow HLD—by tracing a 5–8 box vertical slice first.
+- Apply diminishing-returns math to maximize rubric signal density across all four evaluation dimensions.
+- Use explicit interviewer checkpoints to pivot cleanly when redirected or when time slips.
+- Reserve the final 8 minutes for SPOF elimination, backpressure, observability, and NFR verification.
+
+> [!key]
+> A 45-minute system design interview is a time-boxed engineering simulation where you convert an ambiguous prompt into a scoped, quantified, and resilient architecture across four disciplined phases: **Clarify & Scope (5 min)**, **High-Level Design & APIs (12 min)**, **Deep Dive & Trade-offs (20 min)**, and **Bottlenecks & Wrap-Up (8 min)**.
 
 ---
 
@@ -54,6 +70,12 @@ In a standard 45-minute loop, 3–5 minutes are consumed by introductions at the
 
 > [!WARNING]
 > **The #1 Trap: The 25-Minute HLD.** Candidates often spend half the interview drawing every microservice, auth gateway, CDN, and analytics pipeline at a shallow level. By minute 30, there is no time left for the deep dive—and without deep-dive signal, interviewers cannot calibrate you at Senior (L5) or Staff (L6).
+
+> [!model]
+> Think of the 45-minute framework as an **expedition ascent with fixed base-camp cutoffs**: Phase 1 sets the target peak, Phase 2 establishes the main trail (5–8 boxes), Phase 3 climbs the steepest technical pitches (2–3 deep dives), and Phase 4 checks weather and anchors (SPOFs and observability) before descent.
+
+> [!pitfall]
+> **Silent whiteboarding or buzzword bingo.** Dropping Kafka, Cassandra, or Kubernetes without stating the QPS, latency, or durability number that justifies them—or going silent for > 15 seconds while drawing—deprives the interviewer of decision-making signal.
 
 ---
 
@@ -505,31 +527,85 @@ Synthesize end-to-end operational readiness: Single Points of Failure (SPOFs), t
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How should you allocate time in a standard 45-minute system design interview?**  
+> Spend 5 minutes clarifying scope, NFRs, and order-of-magnitude scale; 12 minutes on core APIs, primary schema, and a 5–8 box HLD happy path; 20 minutes deep-diving into 2–3 core subsystems with quantitative trade-offs; and 8 minutes on bottlenecks, SPOFs, observability, and NFR verification.
+
+> [!interview]
+> **You are at minute 19 and still adding boxes to your High-Level Design. What should you do?**  
+> Cut peripheral boxes immediately. Tell the interviewer you will treat auth, billing, or analytics as black boxes so you can trace the core write/read path and protect the 20-minute deep-dive phase—then ask which 2 subsystems they want to inspect first.
+
+> [!interview]
+> **Why does spending 28 minutes on an accurate HLD still result in a down-level or no-hire at L5/L6?**  
+> Senior and Staff rubrics weight deep-dive technical rigor and trade-off/failure analysis at ~60% combined. Extra HLD boxes yield diminishing marginal signal while starving the deep-dive and reliability phases.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question System Design Interview Framework Quiz](/practice/quizzes/fw-system-design-interview-framework/).
+
+<details>
+<summary><strong>1. Why should you never draw a database or load balancer before minute 5?</strong></summary>
+
+Without locking functional scope, read/write ratio, latency SLOs, and QPS first, you risk designing the wrong system at high fidelity or adding unnecessary distributed components.
+</details>
+
+<details>
+<summary><strong>2. What is the maximum recommended number of boxes in an initial Phase 2 HLD diagram?</strong></summary>
+
+Five to eight core boxes covering the happy-path write and read flows; peripheral services like auth, billing, and analytics are deferred unless central to the prompt.
+</details>
+
+<details>
+<summary><strong>3. Which phase carries the highest rubric weight (~40%) for Senior and Staff calibration?</strong></summary>
+
+Phase 3: Deep Dive & Trade-offs (17–37 min), where you justify storage engines, partitioning, caching, or consensus choices with concrete numbers.
+</details>
+
+<details>
+<summary><strong>4. What should you do if the interviewer says "skip the capacity math, let's move on"?</strong></summary>
+
+Stop calculating immediately, acknowledge the takeaway (e.g., single-node limits are exceeded so we will partition), and transition directly into APIs and HLD.
+</details>
+
+<details>
+<summary><strong>5. How do you handle capacity arithmetic during Phase 1 without wasting 4 minutes?</strong></summary>
+
+Use powers-of-10 rounding—for example, `86,400 s/day ≈ 10^5`, so `100M req/day ≈ 1,000 QPS` average and `3,000–5,000 QPS` peak.
+</details>
+
+<details>
+<summary><strong>6. What must you verify in the final 8 minutes (Phase 4)?</strong></summary>
+
+Single Points of Failure (SPOFs), tail-latency amplification, backpressure/load shedding, golden-signal observability, and that the final architecture satisfies all Phase 1 NFRs.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  SYSTEM DESIGN INTERVIEW FRAMEWORK (45 MIN) — MASTER CHEAT SHEET                        |
-+---------------------------------------------------------------------------------------------------------+
-| 1. PHASE 1: CLARIFY & SCOPE (0-5 min)                                                                   |
-|    - 3-4 Functional Reqs (vertical slice) + 3-4 NFRs (latency, consistency, availability, durability)   |
-|    - Round powers of 10: 86,400 s/day ~ 10^5 -> 100M req/day ~ 1,000 QPS avg (3-5x peak).               |
-|    - CHECKPOINT: Confirm scope and scale with interviewer before drawing a single box.                  |
-+---------------------------------------------------------------------------------------------------------+
-| 2. PHASE 2: API, DATA MODEL & HLD (5-17 min)                                                            |
-|    - Define 2-4 core endpoints + primary DB schema/access patterns.                                     |
-|    - Draw 5-8 boxes max for the happy path; trace 1 write and 1 read end-to-end.                        |
-|    - CHECKPOINT: "Which 2-3 areas should we deep dive first?"                                           |
-+---------------------------------------------------------------------------------------------------------+
-| 3. PHASE 3: DEEP DIVE & TRADE-OFFS (17-37 min)                                                          |
-|    - ~45% of total time. Pick the hardest NFRs (sharding, caching, fan-out, consensus, backpressure).   |
-|    - Always state: Problem -> Option A vs Option B -> Choice + Quantitative Justification.              |
-+---------------------------------------------------------------------------------------------------------+
-| 4. PHASE 4: BOTTLENECKS & WRAP-UP (37-45 min)                                                           |
-|    - SPOFs, thundering herds, hot keys, replication lag, circuit breakers, DLQs, Golden Signals.        |
-|    - Map final architecture back to Phase 1 NFRs.                                                       |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] System Design Interview Framework (45 Min) — Master Cheat Sheet
+> ### 1. Phase 1: Clarify & Scope (0–5 min)
+> - Lock 3–4 functional requirements (vertical slice) + 3–4 numeric NFRs (latency, consistency, availability, durability).
+> - Use powers-of-10 math (`86,400 s/day ≈ 10^5`; `100M req/day ≈ 1,000 QPS` avg, `3–5×` peak).
+> - **Checkpoint 1:** Confirm scope and scale before drawing a single box.
+>
+> ### 2. Phase 2: API, Data Model & HLD (5–17 min)
+> - Define 2–4 core endpoints + primary DB schema and access patterns.
+> - Draw 5–8 boxes max for the happy path; trace 1 write and 1 read end-to-end.
+> - **Checkpoint 2:** Ask *"Which 2–3 areas should we deep dive first?"*
+>
+> ### 3. Phase 3: Deep Dive & Trade-offs (17–37 min)
+> - ~45% of total time; focus on the hardest NFRs (sharding, caching, fan-out, consensus, backpressure).
+> - Frame every decision as: Problem -> Option A vs Option B -> Choice + Quantitative Justification.
+>
+> ### 4. Phase 4: Bottlenecks & Wrap-Up (37–45 min)
+> - [ ] Eliminate Single Points of Failure (SPOFs) and identify hot keys / thundering herds
+> - [ ] Add circuit breakers, Dead Letter Queues (DLQs), and backpressure
+> - [ ] Name Golden Signals (latency, traffic, errors, saturation) and map back to Phase 1 NFRs
 
 ---
 
@@ -544,7 +620,7 @@ Synthesize end-to-end operational readiness: Single Points of Failure (SPOFs), t
 
 ## Free PDF Notes
 
-[SD-T-001.pdf](https://backendroadmap.com/notes/system-design/SD-T-001.pdf)
+[SD-T-001.pdf](/notes/system-design/SD-T-001.pdf)
 
 ---
 

@@ -1,14 +1,30 @@
 # Behavioral Architecture Stories: STAR Answers for Design Decisions
 
-> **Prerequisites:** [Previous lesson: GenAI System Design Mock Interview: What Interviewers Look For](../10-genai-system-design-mock-interview/README.md).
-> **Estimated Reading Time:** 24–27 minutes
-> **Target Audience:** Candidates preparing the behavioural half of senior loops, where design decisions are discussed as stories.
+<!-- hero: hld -->
+**Track 23: Revision & Mock Interviews · Lesson 11 of 13** · Prerequisites: [Lesson 10: GenAI System Design Mock Interview: What Interviewers Look For](../10-genai-system-design-mock-interview/README.md) · Estimated Reading Time: 24–27 minutes
 
-> [!NOTE]
-> **In one line:** A good architecture story answers **what was decided, why, what it cost, and what you learned**, in about two minutes, with numbers.
+> [!sixty]
+> 1. **Use STAR-D, not plain STAR.** Add **D (Decision Reflection)**—explicitly naming rejected alternatives, the trade-off you accepted, and what you would change with hindsight.
+> 2. **Fit the core story into ~2 minutes (~280 words at 140 wpm).** Budget `S (20s) -> T (10s) -> A (60s) -> R (20s) -> D (20s)`, and keep a 4-minute technical deep dive ready for follow-ups.
+> 3. **Speak in "I", never hide behind "We".** Interviewers must isolate your personal technical judgment from your team's collective output.
+> 4. **Anchor every Result in before/after metrics.** *"p95 latency dropped from 3.2 s to 420 ms and DB CPU fell 35%"* proves impact; *"everyone was happy"* scores zero.
+> 5. **Prepare 6 core stories to cover almost any Senior/Staff prompt.** Scaling, Outage, Technical Disagreement, Migration, Wrong Trade-Off, and Influence Without Authority.
 
 > [!TIP]
-> **The Golden Rule:** Be specific about **your** decision and your reasoning. 'We' hides your contribution; vague outcomes hide your impact.
+> **Free PDF Notes:** [Download SD-W-011.pdf](/notes/system-design/SD-W-011.pdf) · [Phase 9, Revision & Mock Interviews (PDF)](/notes/system-design/Phase9_Revision_Mock_Interviews_Notes.pdf)
+
+## Roadmap
+
+In Senior and Staff loops, the behavioral round verifies that your real-world production judgment matches what you draw on a whiteboard.
+
+After this lecture you will be able to:
+- Structure behavioral architecture answers using the 5-part **STAR-D** arc within a 2-minute spoken budget.
+- Replace vague *"we"* framing with clear personal ownership (*"I"*) and before/after production metrics.
+- Build a 6-story matrix (Scaling, Outage, Disagreement, Migration, Wrong Trade-Off, Influence) that maps to 90%+ of Senior+ prompts.
+- Handle tricky follow-ups on cancelled projects, confounding metrics, and candid retrospectives.
+
+> [!key]
+> A strong architecture story answers **what was decided, why, what it cost, and what you learned** in ~2 minutes with concrete numbers and clear personal ownership.
 
 ---
 
@@ -498,28 +514,88 @@ Saying *"Honestly, it worked out great and I wouldn't change anything."* Even su
 
 ---
 
+> [!model]
+> **STAR-D Pacing:** Budget ~280 words at 140 wpm (`S 20s -> T 10s -> A 60s -> R 20s -> D 20s`) so you land the full arc cleanly in 2 minutes and leave room for deep-dive probes.
+
+> [!pitfall]
+> **The "Wouldn't Change Anything" Red Flag:** Claiming *"everything worked out great and I wouldn't change a thing"* in Decision Reflection signals lack of production maturity—always name one concrete thing you'd improve earlier.
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|             BEHAVIORAL ARCHITECTURE STORIES (STAR-D) CHEAT SHEET            |
-+-----------------------------------------------------------------------------+
-| STRUCTURE : S (20s) -> T (10s) -> A (60s) -> R (20s) -> D (20s) = ~2 mins   |
-| WORD CAP  : ~280 words total at 140 wpm (keep a 4-min deep-dive ready)      |
-| 6 STORIES : 1. Scaling  2. Outage  3. Disagreement  4. Migration            |
-|             5. Wrong Trade-Off     6. Influence Without Authority           |
-| MUST HAVE : "I" ownership, 2+ options compared, before/after metric, lesson |
-| AVOID     : "We"-only language, no numbers, blaming others, 5-min monologues|
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] Behavioral Architecture Stories (STAR-D) — Master Cheat Sheet
+> ### 1. The 2-Minute STAR-D Structure
+> - **Arc:** `S (20s) -> T (10s) -> A (60s) -> R (20s) -> D (20s)` (~2 min total)
+> - **Word Cap:** ~280 words at 140 wpm (keep a 4-minute technical deep dive ready)
+>
+> ### 2. The 6-Story Coverage Matrix
+> - **Core 6:** 1. Scaling | 2. Outage | 3. Disagreement | 4. Migration | 5. Wrong Trade-Off | 6. Influence Without Authority
+> - **Must Include:** `"I"` ownership, 2+ options compared with data, before/after metric, trade-off accepted, candid lesson
+>
+> ### 3. Anti-Patterns to Eliminate
+> - **Avoid:** `"We"`-only language, vague outcomes (*"much faster"*), blaming others, 5-minute monologues, skipping failures
+>
+> ### 4. Interview Checklist
+> - [ ] Time all 6 STAR-D stories aloud so each finishes around 2 minutes
+> - [ ] Verify every Result cites concrete before/after metrics (latency, cost, error rate)
+> - [ ] Prepare a candid Decision Reflection ("what I'd change next time") for every story
 
-| Topic | Remember |
-| :--- | :--- |
-| **Structure** | Situation, Task, Action, Result, Decision reflection |
-| **Prepare** | Scaling, reliability failure, disagreement, migration, wrong trade-off, influence |
-| **Include** | Your actions, rejected options, a measured metric, a trade-off, a candid lesson |
-| **Time** | ~2 minutes spoken, with a 4-minute technical deep dive ready |
-| **Avoid** | We-only language, vague outcomes, skipping failures |
+---
+
+## Interview questions
+
+> [!interview]
+> **What if the interviewer challenges your Result metric and asks how you isolated it from other changes?**  
+> Be candid about confounding factors. Explain how you used feature flags, A/B holdouts, or endpoint-specific before/after time-series correlation—and if other changes shipped simultaneously, acknowledge them honestly.
+
+> [!interview]
+> **How do you talk about a major architecture project that was cancelled before launch?**  
+> Focus on why stopping was the right engineering or business call, what you learned during prototyping or shadow testing, and how you salvaged reusable components, benchmarks, or documentation for the organization.
+
+> [!interview]
+> **What is the biggest red flag in the Decision Reflection ("D") part of STAR-D?**  
+> Saying *"Honestly, it worked out great and I wouldn't change anything."* Even successful architectures accumulate tech debt, operational toil, or observability gaps—naming one concrete improvement signals true production maturity.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Behavioral Architecture Stories Quiz](/practice/quizzes/rev-behavioral-architecture-stories/).
+
+<details>
+<summary><strong>1. What does the "D" in STAR-D stand for, and why is it essential at Senior/Staff levels?</strong></summary>
+
+**Decision Reflection**: naming the alternatives you rejected, the trade-off you accepted, and what you would change with hindsight. Without it, stories sound junior or rehearsed.
+</details>
+
+<details>
+<summary><strong>2. Roughly how many words fit into a natural 2-minute spoken STAR-D story?</strong></summary>
+
+About **280 words** at ~140 words per minute, with `Action` taking ~60 seconds (about half the story).
+</details>
+
+<details>
+<summary><strong>3. What are the 6 core stories that cover most Senior/Staff behavioral prompts?</strong></summary>
+
+Scaling, Outage/Reliability Failure, Technical Disagreement, Migration, Wrong Trade-Off, and Influence Without Authority.
+</details>
+
+<details>
+<summary><strong>4. Why is using "We" throughout a behavioral answer a problem?</strong></summary>
+
+`"We"` hides your personal technical judgment and ownership; interviewers need to hear what *you* evaluated, decided, and drove.
+</details>
+
+<details>
+<summary><strong>5. How should you frame a "Wrong Trade-Off" or failure story without sounding incompetent?</strong></summary>
+
+Own the misjudgment directly without blaming others, explain what signal was missing at the time, show how you detected and mitigated it in production, and state the lasting engineering guardrail you put in place.
+</details>
+
+<details>
+<summary><strong>6. Why should you prepare a 4-minute technical deep dive behind each 2-minute STAR-D story?</strong></summary>
+
+Senior interviewers routinely follow a 2-minute summary with deep technical probes (*"Why did you pick Kafka over SQS there? How did you handle backpressure?"*); having the 4-minute layer ready proves you actually built it.
+</details>
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "Revise Reliability and Security Patterns: Breakers, DR, RTO/RPO, OAuth",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/23-revision-and-mock-interviews/04-revise-reliability-and-security-patterns/README.md",
+  "description": "Retry storms, circuit breakers, bulkheads, deadline propagation, RPO/RTO DR tiers, fencing tokens, OAuth 2.0/OIDC, and SLO burn rates.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A 3-layer synchronous microservice chain (A -> B -> C) allows 3 retries at each layer (4 total attempts per hop). What is the worst-case traffic amplification on C?",
+      "options": [
+        { "id": "a", "text": "64x normal traffic" },
+        { "id": "b", "text": "9x normal traffic" },
+        { "id": "c", "text": "12x normal traffic" },
+        { "id": "d", "text": "3x normal traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Amplification is (1 + r)^k = (1 + 3)^3 = 64x normal traffic, which causes catastrophic retry storms."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do you prevent retry storms across a multi-hop microservice graph?",
+      "options": [
+        { "id": "a", "text": "Retry at one layer only (with exponential backoff + jitter) and enforce a ~10% retry budget" },
+        { "id": "b", "text": "Retry 5 times at every hop with fixed 0 ms delay" },
+        { "id": "c", "text": "Remove timeouts so requests never fail" },
+        { "id": "d", "text": "Disable circuit breakers during peak load" }
+      ],
+      "answer": ["a"],
+      "explanation": "Single-layer retries with jitter and a retry budget cap amplification while letting downstream services recover."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does a Circuit Breaker do when it transitions to the Open state?",
+      "options": [
+        { "id": "a", "text": "Fails fast immediately without calling the unhealthy downstream dependency" },
+        { "id": "b", "text": "Doubles the retry count to force the dependency back online" },
+        { "id": "c", "text": "Drops TLS encryption to save CPU" },
+        { "id": "d", "text": "Routes all traffic to the primary database" }
+      ],
+      "answer": ["a"],
+      "explanation": "An open circuit breaker protects caller thread pools and gives the failing dependency breathing room to recover."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is deadline propagation important in a microservice call chain?",
+      "options": [
+        { "id": "a", "text": "It lets downstream services abort orphaned work immediately once the caller's deadline has expired" },
+        { "id": "b", "text": "It guarantees zero network latency between AZs" },
+        { "id": "c", "text": "It automatically increases database IOPS" },
+        { "id": "d", "text": "It replaces the need for authentication" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without remaining_deadline propagation, downstream services waste CPU and DB connections finishing requests the caller already timed out."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the purpose of the Bulkhead pattern?",
+      "options": [
+        { "id": "a", "text": "Isolate thread/connection pools per dependency so one slow downstream cannot starve unrelated endpoints" },
+        { "id": "b", "text": "Compress all HTTP responses with gzip" },
+        { "id": "c", "text": "Merge all microservices into a single database schema" },
+        { "id": "d", "text": "Rotate JWT signing keys every second" }
+      ],
+      "answer": ["a"],
+      "explanation": "Named after ship compartments, bulkheads contain failure blast radius to a single pool."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the difference between RPO and RTO in Disaster Recovery?",
+      "options": [
+        { "id": "a", "text": "RPO is maximum acceptable data loss (time); RTO is maximum acceptable downtime" },
+        { "id": "b", "text": "RPO is recovery downtime; RTO is data loss" },
+        { "id": "c", "text": "RPO measures CPU load; RTO measures memory usage" },
+        { "id": "d", "text": "They are identical metrics for cache hit rate" }
+      ],
+      "answer": ["a"],
+      "explanation": "RPO bounds how much recent data can be lost; RTO bounds how fast the service must be restored."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which DR topology keeps core data replicated in a standby region with compute scaled down until failover?",
+      "options": [
+        { "id": "a", "text": "Pilot Light" },
+        { "id": "b", "text": "Cold Backup & Restore" },
+        { "id": "c", "text": "Multi-Region Active-Active" },
+        { "id": "d", "text": "Single-AZ Monolith" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pilot Light replicates data continuously while keeping standby compute minimal until failover."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What problem does a fencing token solve during DR failover or distributed lock expiration?",
+      "options": [
+        { "id": "a", "text": "It lets storage reject stale writes from a demoted primary or paused lock holder using a monotonic epoch" },
+        { "id": "b", "text": "It speeds up TLS handshakes by 50%" },
+        { "id": "c", "text": "It compresses WAL logs before replication" },
+        { "id": "d", "text": "It eliminates the need for backups" }
+      ],
+      "answer": ["a"],
+      "explanation": "Storage checks the monotonic epoch token and rejects any write from an older, superseded leader."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Over a 30-day month (43,200 minutes), how much error budget does a 99.9% SLO allow?",
+      "options": [
+        { "id": "a", "text": "43.2 minutes" },
+        { "id": "b", "text": "4.32 minutes" },
+        { "id": "c", "text": "432 minutes" },
+        { "id": "d", "text": "0.43 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "0.001 * 43,200 minutes = 43.2 minutes of allowed downtime or error budget per 30-day window."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why do SRE teams alert on multi-window SLO burn rates instead of static raw error-rate thresholds?",
+      "options": [
+        { "id": "a", "text": "Burn-rate alerts catch real budget-draining incidents fast while avoiding noisy pages on brief blips" },
+        { "id": "b", "text": "Raw error rates cannot be measured in Prometheus" },
+        { "id": "c", "text": "Burn-rate alerts automatically fix database deadlocks" },
+        { "id": "d", "text": "Burn-rate alerts eliminate the need for distributed tracing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-window burn-rate alerting ties paging directly to how fast the 30-day error budget is being consumed."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In modern identity architecture, what is the role of OAuth 2.0 compared to OpenID Connect (OIDC)?",
+      "options": [
+        { "id": "a", "text": "OAuth 2.0 handles authorization (delegated access); OIDC adds authentication (identity via ID token)" },
+        { "id": "b", "text": "OAuth 2.0 is for encryption at rest; OIDC is for TLS" },
+        { "id": "c", "text": "OIDC replaces HTTPS" },
+        { "id": "d", "text": "OAuth 2.0 is only for database passwords" }
+      ],
+      "answer": ["a"],
+      "explanation": "OAuth 2.0 delegates scoped API access via access tokens, whereas OIDC layers an ID token on top to authenticate the user."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which OAuth 2.0 grant flow is recommended for SPAs and mobile apps?",
+      "options": [
+        { "id": "a", "text": "Authorization Code flow with PKCE" },
+        { "id": "b", "text": "Implicit grant flow" },
+        { "id": "c", "text": "Resource Owner Password Credentials flow" },
+        { "id": "d", "text": "Unauthenticated bearer tokens in query strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Authorization Code + PKCE prevents token exposure in URL fragments and binds code exchange to a cryptographic verifier."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Stateless JWTs can be revoked immediately without any server-side state.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Purely stateless JWTs remain valid until expiry; immediate revocation requires short TTLs paired with a shared Redis denylist (jti)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does the RED method measure in service observability?",
+      "options": [
+        { "id": "a", "text": "Rate, Errors, and Duration (latency)" },
+        { "id": "b", "text": "Replication, Encryption, and Disk" },
+        { "id": "c", "text": "Retries, Evictions, and Deadlocks" },
+        { "id": "d", "text": "Routing, Egress, and DNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "RED (Request Rate, Error rate, Duration/latency) captures user-facing service health."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "If an API's downstream dependency is overloaded, load shedding (returning 503/429 early at the edge) helps preserve capacity for healthy requests.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Shedding excess low-priority or unauthenticated traffic prevents queue buildup and total collapse."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which security principle dictates that a service or token should only hold the minimum permissions required for its job?",
+      "options": [
+        { "id": "a", "text": "Principle of Least Privilege" },
+        { "id": "b", "text": "Optimistic Concurrency Control" },
+        { "id": "c", "text": "Consistent Hashing" },
+        { "id": "d", "text": "Little's Law" }
+      ],
+      "answer": ["a"],
+      "explanation": "Least privilege limits the blast radius if a single service, key, or credential is compromised."
+    }
+  ]
+}

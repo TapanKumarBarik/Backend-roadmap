@@ -1,0 +1,211 @@
+{
+  "title": "Offers and Negotiation",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/24-career-and-behavioural-interviews/05-offers-and-negotiation/README.md",
+  "description": "Evaluating Total Compensation (TC), Year-1 vs Year-2 steady-state income, startup options vs public RSUs, negotiation sequencing, and non-base levers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which components make up standard Annual Total Compensation (TC)?",
+      "options": [
+        { "id": "a", "text": "Base salary only" },
+        { "id": "b", "text": "Base salary + Target bonus + Annualized equity + Prorated sign-on (Year 1 only)" },
+        { "id": "c", "text": "Base salary + total 4-year equity grant added into Year 1" },
+        { "id": "d", "text": "Only equity" }
+      ],
+      "answer": ["b"],
+      "explanation": "Divide multi-year equity grants by vesting years (typically 4) and treat sign-on bonuses as Year-1-only cash."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the 'Year-1 cliff' trap when comparing two offers?",
+      "options": [
+        { "id": "a", "text": "Counting a one-time Year-1 sign-on bonus as permanent income, masking a Year-2 TC drop" },
+        { "id": "b", "text": "Starting work in January" },
+        { "id": "c", "text": "Receiving a raise after 12 months" },
+        { "id": "d", "text": "Having a 4-year vesting schedule" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always compare both Year-1 TC and Year-2 steady-state TC so a one-time sign-on doesn't distort your long-term comparison."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Private startup stock options should be valued identically to liquid public-company RSUs when comparing offers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Public RSUs are liquid cash-equivalents on vest; private options carry strike price costs, dilution, and liquidity risk."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should you avoid giving a specific salary number during an initial recruiter screen?",
+      "options": [
+        { "id": "a", "text": "Recruiters will hang up immediately" },
+        { "id": "b", "text": "You don't yet know your calibrated level or full role scope, so an early number anchors you low or prices you out" },
+        { "id": "c", "text": "It is illegal in all countries" },
+        { "id": "d", "text": "Salary bands don't exist" }
+      ],
+      "answer": ["b"],
+      "explanation": "Deferring compensation numbers until you have an offer lets your interview performance establish your level and leverage."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When is your negotiation leverage highest?",
+      "options": [
+        { "id": "a", "text": "Before submitting your resume" },
+        { "id": "b", "text": "During the coding screen" },
+        { "id": "c", "text": "Right after the company extends an offer, before you sign" },
+        { "id": "d", "text": "Six months after starting" }
+      ],
+      "answer": ["c"],
+      "explanation": "Once the team decides they want to hire you, they have invested interview hours and are motivated to close."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If a recruiter tells you base salary is capped at the top of the L5 band, what other levers can you negotiate?",
+      "options": [
+        { "id": "a", "text": "Nothing—you must accept as-is" },
+        { "id": "b", "text": "Sign-on bonus, additional RSU/equity grant, level calibration, or start date/stipend" },
+        { "id": "c", "text": "Demand 100% of the company" },
+        { "id": "d", "text": "Skip the background check" }
+      ],
+      "answer": ["b"],
+      "explanation": "Sign-on cash and equity bands frequently have much more flexibility than base salary caps."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Fabricating a fake competing offer is a standard, low-risk way to boost your compensation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Lying about competing offers risks requests for written proof or pricing yourself out; use honest market data or real offers."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should you bundle all your counter-offer requests into one unified message?",
+      "options": [
+        { "id": "a", "text": "Piecemeal requests (base Tuesday, sign-on Thursday, PTO Friday) frustrate recruiters and slow compensation approvals" },
+        { "id": "b", "text": "Recruiters only read one email per candidate" },
+        { "id": "c", "text": "It hides your equity ask" },
+        { "id": "d", "text": "It guarantees a 50% raise" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single clear package ask lets the recruiter take one clean proposal to the hiring manager and compensation committee."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a 'post-termination exercise window' (PTEW) on startup stock options?",
+      "options": [
+        { "id": "a", "text": "The time you have after leaving the company to pay to exercise vested options before forfeiting them" },
+        { "id": "b", "text": "Your annual gym stipend" },
+        { "id": "c", "text": "The notice period before resigning" },
+        { "id": "d", "text": "The 1-year vesting cliff" }
+      ],
+      "answer": ["a"],
+      "explanation": "A short 90-day PTEW can force you to spend large cash out-of-pocket when leaving a private startup."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What should you always check in a sign-on bonus clause?",
+      "options": [
+        { "id": "a", "text": "The font size" },
+        { "id": "b", "text": "The clawback terms (whether you must repay part or all if you leave within 12–24 months)" },
+        { "id": "c", "text": "Whether it is paid in company swag" },
+        { "id": "d", "text": "Whether it expires after 1 day" }
+      ],
+      "answer": ["b"],
+      "explanation": "Sign-on bonuses almost always include a 12- or 24-month prorated or full repayment clause if you depart early."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What should you say immediately when a recruiter calls with a verbal offer?",
+      "options": [
+        { "id": "a", "text": "'I accept right now!'" },
+        { "id": "b", "text": "'That's way too low, no thanks.'" },
+        { "id": "c", "text": "'Thank you, I'm very excited! Please send the written details so I can review and respond in 24–48 hours.'" },
+        { "id": "d", "text": "'Send me a $50k bump in 5 minutes.'" }
+      ],
+      "answer": ["c"],
+      "explanation": "Expressing enthusiasm while asking for written details gives you time to model TC calmly without rushing."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Verbal promises like 'we will bump your salary after 6 months' are legally guaranteed even if your manager changes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Only terms written into the formal offer letter are binding; verbal promises rarely survive reorgs or budget freezes."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Lesson 6's comparison matrix, Offer A has $185k base, 15% bonus ($27.75k), $60k/yr RSUs, and $25k sign-on. What is Year-2 steady-state TC?",
+      "options": [
+        { "id": "a", "text": "$297,750" },
+        { "id": "b", "text": "$272,750" },
+        { "id": "c", "text": "$185,000" },
+        { "id": "d", "text": "$212,750" }
+      ],
+      "answer": ["b"],
+      "explanation": "Year-2 steady-state excludes the one-time $25k sign-on: $185,000 + $27,750 + $60,000 = $272,750."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When should you resign from your current employer?",
+      "options": [
+        { "id": "a", "text": "Right after the verbal offer call" },
+        { "id": "b", "text": "Only after the written offer is signed and any background checks/contingencies have cleared" },
+        { "id": "c", "text": "Before the final onsite" },
+        { "id": "d", "text": "Before negotiating" }
+      ],
+      "answer": ["b"],
+      "explanation": "Resigning before a signed contract and cleared background check exposes you to rescinded or delayed offers."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What tone works best in a counter-offer email?",
+      "options": [
+        { "id": "a", "text": "Collaborative, enthusiastic about the team, and anchored in clear market/competing data" },
+        { "id": "b", "text": "Hostile ultimatum ('Pay me X or I walk')" },
+        { "id": "c", "text": "Apologetic ('Sorry to bother you, maybe $1k more?')" },
+        { "id": "d", "text": "Passive-aggressive" }
+      ],
+      "answer": ["a"],
+      "explanation": "Warmth plus data-backed clarity makes recruiters want to advocate for you."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does '1-year cliff' mean in a 4-year equity vesting schedule?",
+      "options": [
+        { "id": "a", "text": "You receive 100% of your equity on day 1" },
+        { "id": "b", "text": "0% vests until you complete 12 months, at which point 25% vests at once" },
+        { "id": "c", "text": "Your equity expires after 1 year" },
+        { "id": "d", "text": "You cannot sell equity for 4 years" }
+      ],
+      "answer": ["b"],
+      "explanation": "A standard 1-year cliff means leaving before 12 months yields 0% vested equity; at month 12, the first 25% vests."
+    }
+  ]
+}

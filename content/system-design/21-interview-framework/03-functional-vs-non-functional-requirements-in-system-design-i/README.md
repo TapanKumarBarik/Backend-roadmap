@@ -1,15 +1,31 @@
 # Functional vs Non-Functional Requirements in System Design Interviews
 
-> **Prerequisites:** [Lesson 02: Clarifying Requirements in System Design Interviews](../02-clarifying-requirements-in-system-design-interviews/README.md) · [Track Overview](../README.md).  
-> **Estimated Reading Time:** 23–27 minutes  
-> **Target Audience:** Backend engineers who know *what* features to build but struggle to translate vague quality goals ("fast", "reliable", "scalable") into concrete distributed systems primitives.  
-> **Free PDF Notes:** [Download SD-T-003.pdf](https://backendroadmap.com/notes/system-design/SD-T-003.pdf)
+<!-- hero: hld -->
+**Track 21: Interview Framework · Lesson 3 of 15** · Prerequisites: [Lesson 02: Clarifying Requirements in System Design Interviews](../02-clarifying-requirements-in-system-design-interviews/README.md) · [Track Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** **Functional Requirements (FRs)** define *what the system does* (endpoints, schemas, business rules); **Non-Functional Requirements (NFRs)** define *how well it behaves under load and failure* (latency $p_{99}$, availability, consistency, durability)—and **NFRs are what actually drive 80% of your distributed systems architecture**.
+> [!sixty]
+> 1. **NFRs drive 80% of your distributed architecture.** Anyone can satisfy Functional Requirements (FRs) on a single laptop; Redis, Kafka, sharding, and Raft exist solely to satisfy Non-Functional Requirements (NFRs).
+> 2. **Quantify every NFR with numbers.** Replace *"fast"* or *"highly available"* with concrete SLOs like `p99 < 50 ms`, `100k QPS`, `99.99%` availability (`4.32 min/mo`), and `RPO = 0`.
+> 3. **Separate read NFRs from write NFRs.** Read paths (e.g., feed) usually optimize for `p99 < 50 ms` with eventual consistency; write paths (e.g., payments/orders) optimize for durability and strong consistency.
+> 4. **Mind serial availability multiplication.** Chaining a `99.99%` checkout service synchronously to a `99.5%` optional loyalty service drops composite availability to `99.49%`—decouple non-critical work via async outbox/queues.
+> 5. **Tie every infrastructure box to an NFR.** Never say *"I'll add Kafka"*; say *"I'm adding an outbox + Kafka to keep checkout latency under 150 ms without losing reward events."*
 
 > [!TIP]
-> **The Golden Rule:** Anyone can build a CRUD app that satisfies all Functional Requirements on a single server. You only need sharding, Redis, Kafka, Raft, or CDNs because of **Non-Functional Requirements**. Always trace every major infrastructure box back to a specific NFR.
+> **Free PDF Notes:** [Download SD-T-003.pdf](/notes/system-design/SD-T-003.pdf)
+
+## Roadmap
+
+Understanding the split between what a system does (FRs) and how well it behaves under load and failure (NFRs) is what separates CRUD coding from distributed systems design.
+
+After this lecture you will be able to:
+- Separate Functional Requirements (APIs & schemas) from Non-Functional Requirements (SLOs, scale, durability, consistency).
+- Compute serial and parallel composite availability and translate availability nines into monthly error budgets.
+- Spot and resolve NFR conflicts (e.g., PACELC latency vs consistency) by splitting read and write paths.
+- Protect critical-path SLOs by decoupling non-critical synchronous dependencies into async outbox/queue flows.
+- Justify every cache, shard, queue, and replica in your HLD by tracing it back to a quantified NFR.
+
+> [!key]
+> **Functional Requirements (FRs)** define *what the system does* (endpoints, schemas, business rules); **Non-Functional Requirements (NFRs)** define *how well it behaves under load and failure* (latency $p_{99}$, availability, consistency, durability)—and **NFRs are what drive 80% of your distributed systems architecture**.
 
 ---
 
@@ -68,6 +84,12 @@ flowchart LR
 
 > [!WARNING]
 > **The #1 Trap: Unquantified NFRs.** Writing *"High availability, low latency, scalable"* on the whiteboard is meaningless. If you don't attach numbers ($99.9\%$ vs $99.999\%$, $p_{99} < 50\text{ ms}$ vs $< 2\text{ s}$), you cannot justify whether you need single-region multi-AZ or global active-active multi-region.
+
+> [!model]
+> Think of **FRs as the blueprint of rooms** (what actions exist) and **NFRs as the structural engineering loads** (earthquake tolerance, occupancy, water pressure). The rooms determine the API; the structural loads determine whether you need steel beams, caches, shards, and multi-AZ redundancy.
+
+> [!pitfall]
+> **Listing tools as NFRs.** *"Must use Kafka and Kubernetes"* is an implementation choice, not a requirement. State the NFR first (*"Zero lost events under 10x bursts, p99 < 100 ms"*), then justify the tool.
 
 ---
 
@@ -506,26 +528,81 @@ Ask whether *two different users* can conflict on the same mutable state (e.g., 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why do Non-Functional Requirements drive more architectural complexity than Functional Requirements?**  
+> Almost any FR can be satisfied on a single server with a local SQLite or PostgreSQL database at low scale. Distributed components—caches, CDNs, read replicas, sharding, queues, and consensus—exist solely to satisfy NFRs like $p_{99}$ latency, throughput, availability, and durability.
+
+> [!interview]
+> **Your `99.99%` checkout service synchronously calls a `99.5%` loyalty rewards service. What is the impact and how do you fix it?**  
+> Serial availability multiplies (`0.9999 × 0.995 ≈ 99.49%`), blowing the `4.32 min/month` error budget up to `~220 min/month`. Fix it by writing an `OrderCompleted` row in a transactional outbox and processing rewards asynchronously via a message broker and DLQ.
+
+> [!interview]
+> **How do you resolve conflicting NFRs like ultra-low read latency (`p99 < 20 ms`) and zero data loss (`RPO = 0`) on writes?**  
+> Split the read and write paths: use ACID synchronous multi-AZ commits on the write path (`RPO = 0`) and serve reads from a Redis read-through cache or read replicas with bounded staleness.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Functional vs Non-Functional Requirements Quiz](/practice/quizzes/fw-functional-vs-non-functional/).
+
+<details>
+<summary><strong>1. What is the difference between an SLI, an SLO, and an SLA?</strong></summary>
+
+An SLI is the measured metric (e.g., `p99` latency), an SLO is the internal target threshold (e.g., `p99 < 50 ms` over 30 days), and an SLA is the external contract with legal or financial penalties if breached.
+</details>
+
+<details>
+<summary><strong>2. How much monthly downtime does a 99.99% availability SLO allow (over a 30-day, 43,200-minute month)?</strong></summary>
+
+`0.0001 × 43,200 = 4.32 minutes/month` (or `~52.6 minutes/year`).
+</details>
+
+<details>
+<summary><strong>3. If a request synchronously calls two services with 99.9% availability each, is composite availability higher or lower than 99.9%?</strong></summary>
+
+Lower: `0.999 × 0.999 = 0.998001` (`99.8%`), because serial synchronous dependencies multiply their availabilities and are limited by the weakest link.
+</details>
+
+<details>
+<summary><strong>4. Why does adding a parallel active-active replica improve availability?</strong></summary>
+
+Because unavailability multiplies instead of availability: two parallel `99.95%` nodes yield `1 - (0.0005)^2 = 99.999975%` availability.
+</details>
+
+<details>
+<summary><strong>5. According to PACELC, what trade-off exists even when there is NO network partition?</strong></summary>
+
+The **Else** clause: you still trade **Latency vs Consistency** (e.g., waiting for synchronous cross-AZ quorum writes increases $p_{99}$ latency).
+</details>
+
+<details>
+<summary><strong>6. Why is "Use Kafka" NOT a valid Non-Functional Requirement?</strong></summary>
+
+Kafka is an implementation technology. The NFR is the underlying constraint—such as *"Zero lost events (`RPO=0`) under 10x burst traffic while keeping producer `p99 < 50 ms`."*
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|            FUNCTIONAL VS NON-FUNCTIONAL REQUIREMENTS — MASTER CHEAT SHEET                               |
-+---------------------------------------------------------------------------------------------------------+
-| 1. FRs (WHAT): Endpoints, schemas, user actions. Drives APIs & Data Model.                              |
-| 2. NFRs (HOW WELL): Latency p99, QPS, Availability, Consistency, Durability. Drives Topology!           |
-+---------------------------------------------------------------------------------------------------------+
-| 3. AVAILABILITY MATH:                                                                                   |
-|    - Serial sync chain: A_total = A1 * A2 * ... * An (weakest link dominates!).                         |
-|    - Parallel k nodes:  A_eff   = 1 - (1 - A)^k.                                                        |
-|    - 99.9% = 43.2 min/mo | 99.99% = 4.32 min/mo | 99.999% = 26 sec/mo.                                  |
-+---------------------------------------------------------------------------------------------------------+
-| 4. GOLDEN RULES:                                                                                        |
-|    - Quantify every NFR (no "fast" or "scalable" without numbers).                                      |
-|    - Never couple a 99.99% critical path synchronously to a 99.5% optional service.                     |
-|    - Split Read NFRs (low latency, cached) from Write NFRs (durable, atomic/async).                     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Functional vs Non-Functional Requirements — Master Cheat Sheet
+> ### 1. FRs vs NFRs
+> - **FRs (What):** Endpoints, schemas, user actions -> drives **APIs & Data Model**.
+> - **NFRs (How Well):** Latency $p_{99}$, QPS, Availability, Consistency, Durability -> drives **Topology**.
+>
+> ### 2. Availability & Error Budget Math
+> - **Serial sync chain:** $A_{\text{total}} = \prod A_i$ (weakest link dominates).
+> - **Parallel $k$ nodes:** $A_{\text{eff}} = 1 - (1 - A)^k$.
+> - **Monthly budgets:** `99.9%` = `43.2 min/mo` | `99.99%` = `4.32 min/mo` | `99.999%` = `26 sec/mo`.
+>
+> ### 3. NFR Design Rules
+> - [ ] Quantify every NFR (never write "fast" or "scalable" without numbers)
+> - [ ] Split Read NFRs (low latency, cached) from Write NFRs (durable, atomic/async)
+> - [ ] Decouple non-critical `99.5%` dependencies off `99.99%` critical paths via outbox/queues
+> - [ ] Trace every major HLD box back to a specific NFR
 
 ---
 
@@ -540,7 +617,7 @@ Ask whether *two different users* can conflict on the same mutable state (e.g., 
 
 ## Free PDF Notes
 
-[SD-T-003.pdf](https://backendroadmap.com/notes/system-design/SD-T-003.pdf)
+[SD-T-003.pdf](/notes/system-design/SD-T-003.pdf)
 
 ---
 

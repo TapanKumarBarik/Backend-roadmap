@@ -1,15 +1,31 @@
 # Senior vs Staff System Design Interviews: What Changes?
 
-> **Prerequisites:** [Lesson 14: Communicating Design Decisions Clearly: Signposting and Check-ins](../14-communicating-design-decisions-clearly/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Senior (L5) engineers targeting Staff/Principal (L6/L7) loops, and candidates calibrating what interviewers expect at each level on the exact same prompt.  
-> **Free PDF Notes:** [Download SD-T-015.pdf](https://backendroadmap.com/notes/system-design/SD-T-015.pdf)
+<!-- hero: hld -->
+**Track 21: Interview Framework · Lesson 15 of 15** · Prerequisites: [Lesson 14: Communicating Design Decisions Clearly: Signposting and Check-ins](../14-communicating-design-decisions-clearly/README.md) · [Track Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** A **Senior** interview tests whether you can **build a clean, scalable, fault-tolerant system** for a bounded problem; a **Staff** interview tests whether you can **define the ambiguous problem, align cross-team boundaries, design evolutionary migrations, and optimize total cost of ownership (TCO) and organizational leverage**.
+> [!sixty]
+> 1. **Same fundamentals, higher altitude.** Staff (L6+) does not skip QPS math, sharding, or SPOFs—it clears the L5 technical bar *and* adds ambiguity framing, org boundaries, TCO, and evolution.
+> 2. **Design for multi-team evolution, not just greenfield.** Use Conway's Law (domain-owned APIs/events, no shared DBs) and 4-stage strangler-fig migrations with $<0.001\%$ parity checks.
+> 3. **Quantify cloud economics (TCO).** Tiering $200\text{ TB}$ into 7 days NVMe ($\$150/\text{TB/mo}$) + 358 days S3 ($\$23/\text{TB/mo}$) cuts annual storage cost by $83\%$ ($\$360\text{k} \rightarrow \$61\text{k/yr}$).
+> 4. **Contain tail latency and blast radius at platform scale.** At $N=20$ parallel calls with $p_{99}$ leaves, $18.2\%$ of composite requests hit the tail; isolate failures with cellular cells ($1/C$ impact) and priority queues.
+> 5. **Exercise judgment over buzzwords.** Sometimes the Staff-level answer is deleting complexity—proposing a modular monolith or buying a managed service over building a distributed cluster.
 
 > [!TIP]
-> **The Golden Rule:** At Senior, you solve the **technical puzzle** on the whiteboard. At Staff, you zoom out to ask *"Should we even build this, how do 5 teams own and evolve it without stepping on each other, and how do we migrate zero-downtime from the legacy system?"*
+> **Free PDF Notes:** [Download SD-T-015.pdf](/notes/system-design/SD-T-015.pdf)
+
+## Roadmap
+
+Strong Senior (L5) engineers are frequently down-leveled in Staff (L6+) loops because they deliver a clean greenfield design without addressing cross-team ownership, migration risk, or total cost of ownership.
+
+After this lecture you will be able to:
+- Contrast Senior (L5) and Staff (L6+) expectations across problem framing, architecture, scale, migration, and autonomy.
+- Quantify TCO reductions via hot/warm/cold storage tiering and cross-AZ/region egress awareness.
+- Calculate composite tail-latency amplification ($1 - 0.99^N$) across microservice fan-outs and mitigate it with hedged requests or coarser boundaries.
+- Design zero-downtime strangler-fig migrations using shadow reads, CDC/outbox backfills, parity comparators, and canary cutovers.
+- Apply cellular isolation and priority-tiered queues to prevent noisy neighbors and bound blast radius.
+
+> [!key]
+> A Senior interview tests whether you can build a clean, scalable, fault-tolerant system for a bounded problem; a Staff interview tests whether you can define the ambiguous problem, align cross-team boundaries, design evolutionary migrations, and optimize TCO and organizational leverage.
 
 ---
 
@@ -73,6 +89,9 @@ Notice how **L6 includes L5** (you still need Kafka, DLQ, idempotency, and rate 
 
 Staff engineers quantify **economics (TCO)** and **cross-team tail latency**, not just QPS.
 
+> [!model]
+> **The L5 + L6 Layering Model:** Think of L6 as **L5 Fluency + 4 Altitude Multipliers**: (1) Problem Framing & Non-Goals, (2) Multi-Team Contracts & Noisy-Neighbor Isolation, (3) TCO / Egress Economics, and (4) Evolutionary Strangler-Fig Migration.
+
 ### Model A: Storage & Compute TCO Optimization
 
 Suppose an observability/audit system ingests $\lambda = 50{,}000\text{ events/s}$ at $500\text{ B/event}$ ($25\text{ MB/s} \approx 2.16\text{ TB/day}$), retained for $365\text{ days}$ ($788\text{ TB/year}$ raw, or $\sim 200\text{ TB/year}$ compressed $4\times$):
@@ -122,6 +141,9 @@ A Staff candidate asked to replace a legacy billing monolith doesn't say *"We'll
 | **Unbounded hot storage** | Fast queries | $300k/yr surprise cloud bill | Hot/warm/cold lifecycle tiering |
 
 ---
+
+> [!pitfall]
+> **The "Over-Abstracted Platform" Trap:** Forcing multi-team governance, service meshes, or cellular routing onto a 100-RPS internal tool reads as over-engineering, not Staff judgment. Staff engineers know when a boring modular monolith or managed service is the highest-leverage choice.
 
 ## 6. Numbers Every Engineer Must Know
 
@@ -469,25 +491,81 @@ Track both technical SLOs ($p_{99}$ latency, error budget burn, TCO per million 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why do strong Senior (L5) engineers most often get down-leveled to L5 when interviewing for Staff (L6)?**  
+> They solve the greenfield technical puzzle well (services, sharding, caching, SPOFs) but need prompting to drive the agenda and omit Staff-level dimensions: problem framing/non-goals, cross-team API contracts, hot/cold TCO math, noisy-neighbor isolation, and zero-downtime migration.
+
+> [!interview]
+> **How do you migrate a legacy billing monolith to a new service without a risky "big-bang" weekend cutover?**  
+> Use a 4-stage Strangler-Fig migration: 1) Shadow mode with a parity comparator, 2) CDC/Outbox dual-write + idempotent historical backfill until mismatch $<0.001\%$, 3) Canary cutover ($1\% \rightarrow 10\% \rightarrow 50\% \rightarrow 100\%$) with instant rollback, and 4) Decommission legacy after 14 clean days.
+
+> [!interview]
+> **Why is application-level dual-write (write to Legacy DB, then write to New DB) risky during a migration, and what replaces it?**  
+> App-level dual writes are non-atomic and drift silently on partial failures or concurrent out-of-order updates. Replace them with Change Data Capture (CDC, e.g., Debezium tailing the primary WAL) or a Transactional Outbox to stream committed changes in exact order.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Senior vs Staff System Design Quiz](/practice/quizzes/fw-senior-vs-staff-interviews/).
+
+<details>
+<summary><strong>1. In the TCO worked example, how much does tiering 200 TB (7 days NVMe + 358 days S3) reduce the annual storage bill?</strong></summary>
+
+By **83%** (from $\$360{,}000/\text{yr}$ for hot-only NVMe down to $\sim \$61{,}000/\text{yr}$, saving $\$299{,}000/\text{yr}$).
+</details>
+
+<details>
+<summary><strong>2. If a Staff-designed gateway fans out to $N=20$ independent services in parallel, each with $p_{99}$ latency, what % of composite requests hit the tail?</strong></summary>
+
+$1 - 0.99^{20} = 18.2\%$ of requests hit the $p_{99}$ tail (and at $N=50$, $39.5\%$ hit the tail).
+</details>
+
+<details>
+<summary><strong>3. How does a Staff engineer prevent a 10M-message marketing blast from delaying 2FA OTPs in a shared notification platform?</strong></summary>
+
+Separate Kafka topics/queues by priority tier (OTP vs Marketing) and enforce per-tenant quotas and cellular isolation so noisy neighbors cannot starve critical traffic.
+</details>
+
+<details>
+<summary><strong>4. How do you express Conway's Law constructively as a technical boundary in an L6 interview?</strong></summary>
+
+Give each team domain-owned APIs and versioned event contracts (e.g., `InvoiceIssued`) with zero shared database tables across teams, preventing coupled deploys and schema locks.
+</details>
+
+<details>
+<summary><strong>5. What metrics prove a Staff-designed internal platform succeeded 6 months after launch?</strong></summary>
+
+Both technical SLOs ($p_{99}$, error budget burn, TCO per million ops) and organizational leverage metrics (time-to-onboard a new team, self-serve adoption rate, and fewer cross-team incident pages).
+</details>
+
+<details>
+<summary><strong>6. When is a boring modular monolith the right Staff-level answer?</strong></summary>
+
+When team size, traffic (e.g., 100 RPS), and domain coupling do not justify distributed network hops, cross-team RPC overhead, and operational toil.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|               SENIOR VS STAFF SYSTEM DESIGN — MASTER CHEAT SHEET                                        |
-+---------------------------------------------------------------------------------------------------------+
-| 1. ALTITUDE SHIFT: L5 = clean, scalable single system. L6 = L5 bar + ambiguity, org, TCO, evolution.    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. STAFF SIGNALS: Priority-tiered isolation · Cellular blast radius · Hot/cold TCO · Team contracts.    |
-+---------------------------------------------------------------------------------------------------------+
-| 3. MIGRATIONS: Never big-bang. Strangler-fig: CDC/dual-write -> backfill -> shadow parity -> canary.    |
-+---------------------------------------------------------------------------------------------------------+
-| 4. TAIL AT SCALE: N=20 parallel calls @ p99 => 18.2% hit tail. Mitigate: pre-compute, hedge, degrade.   |
-+---------------------------------------------------------------------------------------------------------+
-| 5. TCO MATH: Tiering 200 TB (7d NVMe + 358d S3) cuts annual storage bill by 83% ($360k -> $61k/yr).     |
-+---------------------------------------------------------------------------------------------------------+
-| 6. JUDGMENT: Sometimes the Staff answer is a modular monolith or buying a managed service.              |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Senior vs Staff System Design — Master Cheat Sheet
+> ### 1. The Altitude Shift (L5 vs L6+)
+> - **Senior (L5):** Clean, scalable, fault-tolerant single system for a bounded problem.
+> - **Staff (L6+):** Clears L5 bar + ambiguity framing, cross-team contracts, TCO economics, and evolutionary migration.
+>
+> ### 2. Staff Quantitative Signals
+> - **TCO Tiering:** 7d NVMe ($\$150/\text{TB/mo}$) + 358d S3 ($\$23/\text{TB/mo}$) cuts 200 TB bill by $83\%$.
+> - **Tail at Scale:** $N=20$ parallel calls at $p_{99}$ $\Rightarrow 18.2\%$ hit tail; mitigate via hedging, pre-compute, or coarser boundaries.
+> - **Cellular Isolation:** 20 cells $\times 5\%$ traffic caps blast radius to $5\%$.
+> - **Strangler-Fig:** Shadow comparator $\rightarrow$ CDC/outbox + backfill ($<0.001\%$ diff) $\rightarrow$ Canary ($1\rightarrow 10\rightarrow 50\rightarrow 100\%$).
+>
+> ### 3. Staff Interview Checklist
+> - [ ] Drive all 5 phases autonomously with zero hand-holding
+> - [ ] Define explicit non-goals, priority tiers, and domain-owned APIs (no shared DBs)
+> - [ ] Include a 90-second TCO check and a zero-downtime migration plan where relevant
 
 ---
 
@@ -502,7 +580,7 @@ Track both technical SLOs ($p_{99}$ latency, error budget burn, TCO per million 
 
 ## Free PDF Notes
 
-[SD-T-015.pdf](https://backendroadmap.com/notes/system-design/SD-T-015.pdf)
+[SD-T-015.pdf](/notes/system-design/SD-T-015.pdf)
 
 ---
 

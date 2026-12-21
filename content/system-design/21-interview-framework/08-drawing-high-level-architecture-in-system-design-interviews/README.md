@@ -1,15 +1,31 @@
 # Drawing High-Level Architecture in System Design Interviews
 
-> **Prerequisites:** [Lesson 07: Data Modeling in System Design Interviews: From Access Patterns to Schema](../07-data-modeling-in-system-design-interviews/README.md) · [Track: Interview Framework](../README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Backend engineers and interview candidates learning how to draw clean, readable, left-to-right system diagrams on a whiteboard or Excalidraw without spaghetti arrows.  
-> **Free PDF Notes:** [Download SD-T-008.pdf](https://backendroadmap.com/notes/system-design/SD-T-008.pdf)
+<!-- hero: hld -->
+**Track 21: Interview Framework · Lesson 8 of 15** · Prerequisites: [Lesson 07: Data Modeling in System Design Interviews: From Access Patterns to Schema](../07-data-modeling-in-system-design-interviews/README.md) · [Track: Interview Framework](../README.md)
 
-> [!NOTE]
-> **In one line:** A high-level architecture diagram is a **visual narrative**, not a microservice inventory. Start with a minimal **walking skeleton** (Client → Edge → Core Service → DB) in 3 minutes, then layer **caching, async queues, and read/write separation** one requirement at a time so the interviewer follows every box you add.
+> [!sixty]
+> 1. **Start with a 3–4 box walking skeleton in 3 minutes.** Draw `Client -> Edge/LB -> Core Service -> Primary DB` first to prove the core happy path works before adding scale layers.
+> 2. **Layer components only as capacity math demands them.** Never drop Kafka, Redis, or Elasticsearch upfront—state the bottleneck each new box solves (`> 10 Gbps -> CDN`, `> 15k read QPS -> Redis`).
+> 3. **Draw left-to-right and separate Write Path from Read Path.** Use consistent shapes (cylinders for state, rounded boxes for stateless services) and label every arrow with sync/async + protocol.
+> 4. **Separate the Control Plane from the Data Plane.** Keep > 1 MB media uploads/downloads off API pods via pre-signed S3 URLs and CDN edge delivery.
+> 5. **Keep synchronous critical paths <= 3–4 hops.** Serial sync calls multiply failure rates ($A = \prod a_i$) and sum tail latencies; offload non-critical side effects via an async broker + DLQ.
 
 > [!TIP]
-> **The Golden Rule:** Draw **left-to-right**, separate the **Write Path** from the **Read Path**, label **protocols/data on arrows**, and never draw a box (like Kafka or Redis) until you state the exact bottleneck it solves.
+> **Free PDF Notes:** [Download SD-T-008.pdf](/notes/system-design/SD-T-008.pdf)
+
+## Roadmap
+
+A high-level architecture diagram is a visual narrative that lets your interviewer follow every request, bottleneck, and boundary at a glance.
+
+After this lecture you will be able to:
+- Build a clean 6–10 box architecture progressively from a 3-box walking skeleton.
+- Separate Read Paths from Write Paths and Control Planes from Data Planes (pre-signed S3 URLs + CDN).
+- Keep synchronous critical paths lean ($\le 3\text{–}4$ hops) using async outbox/broker decoupling.
+- Represent multi-region architectures and stateful WebSocket tiers cleanly without spaghetti arrows.
+- Avoid shared-database coupling and missing Dead-Letter Queue (DLQ) boundaries.
+
+> [!key]
+> A high-level architecture diagram is a **visual narrative**, not a microservice inventory. Start with a minimal **walking skeleton** (`Client → Edge → Core Service → DB`) in 3 minutes, then layer **caching, async queues, and read/write separation** one requirement at a time so the interviewer follows every box you add.
 
 ---
 
@@ -78,6 +94,12 @@ flowchart TD
 
 > [!WARNING]
 > **The #1 Diagramming Trap: Crossing Arrows & Unlabeled Boxes.** A diagram with 12 unlabeled rectangles and bidirectional arrows everywhere forces the interviewer to constantly ask *"Which way does data flow here?"* Keep flow strictly **left-to-right** (or top-to-bottom), use **distinct shapes** (cylinder for DB, queue/pipe for broker, rounded box for stateless service), and label every arrow.
+
+> [!model]
+> Think of progressive diagramming like **architectural overlays**: Layer 1 is the structural frame (walking skeleton), Layer 2 adds plumbing (CDN/S3 data plane), Layer 3 adds insulation (Redis cache & replicas), and Layer 4 adds overflow drains (async queues & DLQs).
+
+> [!pitfall]
+> **Coupling stateful WebSocket gateways with stateless REST APIs.** Deploying stateless REST code restarts pods and drops millions of persistent WebSocket connections; draw them as separate compute tiers connected via Redis Pub/Sub or Kafka.
 
 ---
 
@@ -483,25 +505,80 @@ Point to the fallback path on the diagram: Redis should run in replicated/cluste
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What should you draw first in Phase 2, and how do you avoid overwhelming the canvas?**  
+> Draw a 3–4 box walking skeleton (`Client -> Edge/LB -> Core Service -> Primary DB`) in 3 minutes to trace the core happy path, then layer CDN/S3, Redis, Read Replicas, and Async Queues one at a time as capacity numbers demand—capping the main diagram at 6–10 boxes.
+
+> [!interview]
+> **How do you explain Control Plane vs Data Plane separation on a whiteboard for media-heavy apps?**  
+> Show the Control Plane (`Client -> Upload Service -> DB`) issuing a short-lived pre-signed S3 URL for metadata coordination, while the Data Plane (`Client -> S3 / CDN`) transfers heavy video/image bytes directly without touching API pods.
+
+> [!interview]
+> **An interviewer asks: "Why not draw Monitoring, Auth, and CI/CD boxes on the diagram?" How do you answer?**  
+> Explain that unless the prompt centers on observability or IAM, those are commoditized cross-cutting concerns—handling TLS/JWT/rate-limiting at the Edge API Gateway box and mentioning OpenTelemetry metrics verbally in 10 seconds keeps the canvas focused on the hard scaling paths.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Drawing High-Level Architecture Quiz](/practice/quizzes/fw-drawing-high-level-architecture/).
+
+<details>
+<summary><strong>1. Why should you limit synchronous critical-path hops to <= 3–4 internal RPCs?</strong></summary>
+
+Serial synchronous calls multiply unavailability (`0.999^6 = 99.40%` vs `0.999^3 = 99.70%`) and sum $p_{99}$ tail latencies.
+</details>
+
+<details>
+<summary><strong>2. At what payload threshold should you bypass app servers with pre-signed S3/GCS URLs?</strong></summary>
+
+For payloads `> 1 MB` (images, videos, large exports), so heavy byte streams do not saturate API Gateway and application NICs/memory.
+</details>
+
+<details>
+<summary><strong>3. How do you draw a WebSocket-based chat system without coupling stateful and stateless tiers?</strong></summary>
+
+Separate stateless HTTP APIs (login, history, upload) from the stateful WebSocket Gateway tier, and connect gateways via a Redis Pub/Sub or Kafka routing layer.
+</details>
+
+<details>
+<summary><strong>4. How do you represent a multi-region active-active architecture cleanly without drawing 25 boxes?</strong></summary>
+
+Draw one `Region A` bounding box in full detail, then draw a compact mirrored `Region B` box connected via `Geo-DNS / Anycast LB` at the edge and `Async Cross-Region Replication` between storage/brokers.
+</details>
+
+<details>
+<summary><strong>5. What happens if 5 microservices read and write directly to the same PostgreSQL database?</strong></summary>
+
+You create a "distributed monolith" with shared-database coupling—schema changes break 5 teams and heavy batch queries can exhaust the OLTP connection pool (as in the fintech war story).
+</details>
+
+<details>
+<summary><strong>6. What fallback should you point to on your diagram if the interviewer asks "What if Redis goes down?"</strong></summary>
+
+Point to multi-AZ Redis clustering/replication, plus a circuit breaker and request coalescing layer that protects the Primary DB from a thundering-herd stampede while degrading gracefully.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|            DRAWING HIGH-LEVEL ARCHITECTURE IN INTERVIEWS — MASTER CHEAT SHEET                           |
-+---------------------------------------------------------------------------------------------------------+
-| 1. START SIMPLE: 3-4 box Walking Skeleton (Client -> Edge -> Service -> DB) in first 3 minutes.         |
-+---------------------------------------------------------------------------------------------------------+
-| 2. LAYER BY NEED: Add CDN/S3 -> Redis Cache -> Read Replicas -> Async Queue only when QPS/latency asks. |
-+---------------------------------------------------------------------------------------------------------+
-| 3. VISUAL GRAMMAR: Left-to-right flow | 6-10 boxes max | Label every arrow (sync/async + protocol).     |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SPLIT PATHS: Separate Write Path from Read Path; separate Control Plane from Data Plane (S3).       |
-+---------------------------------------------------------------------------------------------------------+
-| 5. KEEP SYNC LEAN: <= 3-4 serial sync hops; availability = product(a_i), latency = sum(L_i).            |
-+---------------------------------------------------------------------------------------------------------+
-| 6. AVOID CLUTTER: Mention Auth, Logging, Metrics verbally in 10s unless asked to design them.           |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Drawing High-Level Architecture — Master Cheat Sheet
+> ### 1. Progressive Layering
+> - **Start simple:** 3–4 box Walking Skeleton (`Client -> Edge -> Service -> DB`) in first 3 minutes.
+> - **Layer by need:** Add `CDN/S3` -> `Redis Cache` -> `Read Replicas` -> `Async Queue` only when QPS/latency demands it.
+>
+> ### 2. Visual Grammar & Path Separation
+> - **Left-to-right flow** | **6–10 boxes max** | **Label every arrow** (sync vs async + protocol).
+> - **Split paths:** Separate **Write Path** from **Read Path**, and **Control Plane** from **Data Plane** (pre-signed S3 URLs for `> 1 MB` blobs).
+>
+> ### 3. Reliability & Canvas Checklist
+> - [ ] Kept synchronous critical path `<= 3–4` hops ($A = \prod a_i$, $L = \sum L_i$)
+> - [ ] Separated stateful WebSocket gateways from stateless REST tiers
+> - [ ] Included DLQ/retry boundaries on async workers and multi-AZ redundancy (no SPOFs)
+> - [ ] Mentioned Auth, Logging, and Golden Signals verbally in 10s without cluttering the board
 
 ---
 
@@ -516,7 +593,7 @@ Point to the fallback path on the diagram: Redis should run in replicated/cluste
 
 ## Free PDF Notes
 
-[SD-T-008.pdf](https://backendroadmap.com/notes/system-design/SD-T-008.pdf)
+[SD-T-008.pdf](/notes/system-design/SD-T-008.pdf)
 
 ---
 

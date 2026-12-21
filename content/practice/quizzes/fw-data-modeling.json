@@ -1,0 +1,215 @@
+{
+  "title": "Data Modeling in System Design Interviews",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/21-interview-framework/07-data-modeling-in-system-design-interviews/README.md",
+  "description": "Access-pattern-driven data modeling: storage engine selection, partition & sort keys, time-bucketing, write-sharding, and Snowflake/ULID keys.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What should you establish FIRST before choosing a database or drawing tables in an interview?",
+      "options": [
+        { "id": "a", "text": "Your top 3–4 read/write access patterns with expected QPS, latency, and consistency needs" },
+        { "id": "b", "text": "Whether you prefer MongoDB or PostgreSQL syntax" },
+        { "id": "c", "text": "A 10-table 3NF ER diagram with all foreign keys" },
+        { "id": "d", "text": "Your Kubernetes StatefulSet YAML" }
+      ],
+      "answer": ["a"],
+      "explanation": "Access patterns and consistency requirements objectively determine the right storage engine, partition key, and sort key."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What two questions must every table you draw on a whiteboard answer immediately?",
+      "options": [
+        { "id": "a", "text": "How is it partitioned (Partition Key) and how is it queried without a full scan (Sort/Composite Key)?" },
+        { "id": "b", "text": "What ORM library queries it and how many columns are nullable?" },
+        { "id": "c", "text": "Whether column names are camelCase or snake_case" },
+        { "id": "d", "text": "Which cloud region hosts the developer laptops" }
+      ],
+      "answer": ["a"],
+      "explanation": "Partitioning and indexing prove you understand distributed data placement and query efficiency."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is partitioning a chat messages table solely by `sender_id` or `date` an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "sender_id forces scatter-gather across all shards for channel reads; date puts 100% of today's writes on one hot shard" },
+        { "id": "b", "text": "Databases cannot index date columns" },
+        { "id": "c", "text": "sender_id is always 128 bits long" },
+        { "id": "d", "text": "Wide-column stores only allow integer keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Align the partition key with the primary read/write unit—such as `(channel_id, yyyy_mm)`—to isolate reads and distribute writes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why do random UUIDv4 primary keys hurt write throughput on large B-Tree tables?",
+      "options": [
+        { "id": "a", "text": "Random keys scatter inserts across all leaf pages, causing buffer-pool misses, random disk I/O, and page splits" },
+        { "id": "b", "text": "UUIDv4 strings cannot be compared for equality" },
+        { "id": "c", "text": "PostgreSQL rejects UUID primary keys over 1M rows" },
+        { "id": "d", "text": "UUIDv4 requires distributed 2PC locks on every insert" }
+      ],
+      "answer": ["a"],
+      "explanation": "Time-ordered IDs like Snowflake, ULID, or UUIDv7 append sequentially to the rightmost B-Tree pages."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which storage engine best fits massive append/time-series writes (e.g., 100k+ writes/s) with range scans by `(entity_id, timestamp)`?",
+      "options": [
+        { "id": "a", "text": "Wide-Column Store (Cassandra / ScyllaDB / DynamoDB)" },
+        { "id": "b", "text": "Single-node MySQL with 3NF joins" },
+        { "id": "c", "text": "Object Storage (S3) for individual 200-byte rows" },
+        { "id": "d", "text": "In-memory Redis without persistence" }
+      ],
+      "answer": ["a"],
+      "explanation": "LSM-tree wide-column stores excel at high-throughput append writes and sequential clustering-key range reads."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the recommended maximum partition size in Cassandra before compaction and latency degrade?",
+      "options": [
+        { "id": "a", "text": "< 100 MB (or < 100k rows)" },
+        { "id": "b", "text": "100 GB" },
+        { "id": "c", "text": "1 TB" },
+        { "id": "d", "text": "10 KB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unbounded partitions exceeding hundreds of MB trigger compaction stalls and p99 spikes; time-bucketing bounds partition growth."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What are the per-partition throughput limits of DynamoDB?",
+      "options": [
+        { "id": "a", "text": "3,000 RCU / 1,000 WCU / 10 GB" },
+        { "id": "b", "text": "300,000 RCU / 100,000 WCU" },
+        { "id": "c", "text": "10 RCU / 5 WCU" },
+        { "id": "d", "text": "Unlimited per partition" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exceeding 3,000 RCU or 1,000 WCU on a single key triggers throttling even when the rest of the cluster is idle."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does 'write-sharding' mitigate a hot partition key in DynamoDB or Cassandra?",
+      "options": [
+        { "id": "a", "text": "Appending a bounded suffix (e.g., `celebrity_id#0..19`) spreads writes across 20 physical partitions" },
+        { "id": "b", "text": "Disabling replication factor on the hot node" },
+        { "id": "c", "text": "Converting all writes into SQL JOINs" },
+        { "id": "d", "text": "Replacing the partition key with a constant string" }
+      ],
+      "answer": ["a"],
+      "explanation": "Write-sharding distributes hot-key write load across N partitions at the cost of scattering reads across those N suffixes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Discord's trillion-message war story, what two changes eliminated hot-channel GC cascades?",
+      "options": [
+        { "id": "a", "text": "Migrating from Cassandra to ScyllaDB (C++ shard-per-core) and adding Rust request coalescing" },
+        { "id": "b", "text": "Moving all messages back to a single MongoDB node" },
+        { "id": "c", "text": "Switching primary keys from Snowflake IDs to UUIDv4" },
+        { "id": "d", "text": "Storing messages inside S3 buckets without an index" }
+      ],
+      "answer": ["a"],
+      "explanation": "ScyllaDB eliminated JVM GC pauses, and request coalescing collapsed 100 concurrent identical channel reads into 1 DB query."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens when you have a single-column index on `(user_id)` and run `WHERE user_id = ? ORDER BY created_at DESC LIMIT 20` for a user with 50,000 orders?",
+      "options": [
+        { "id": "a", "text": "The DB fetches all 50,000 rows and sorts them in memory (`filesort`), saturating CPU" },
+        { "id": "b", "text": "The DB automatically converts the query into O(1) Redis lookup" },
+        { "id": "c", "text": "The query skips the index and returns faster" },
+        { "id": "d", "text": "The DB refuses to return more than 1 row" }
+      ],
+      "answer": ["a"],
+      "explanation": "A composite index on `(user_id, created_at DESC)` lets the DB read the top 20 rows in index order with zero filesort."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Storing user-uploaded images and videos directly inside PostgreSQL bytea columns is recommended so backups stay in one place.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Media blobs bloat DB backups, evict hot metadata from RAM buffer pools, and bypass CDN edge caching. Store blobs in S3/GCS and keep only the URI in the DB."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you keep a denormalized read table or Elasticsearch index in sync with a normalized SQL write table without distributed 2PC?",
+      "options": [
+        { "id": "a", "text": "Transactional Outbox or Change Data Capture (CDC) streaming updates idempotently with version checks" },
+        { "id": "b", "text": "Best-effort dual writes from the application controller" },
+        { "id": "c", "text": "Nightly full-table CSV exports" },
+        { "id": "d", "text": "Disabling Elasticsearch indexing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Outbox/CDC guarantees at-least-once propagation from the committed source of truth without silent dual-write drift."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why are Global Secondary Indexes (GSIs) with low cardinality (e.g., `status = 'PENDING'`) dangerous in DynamoDB?",
+      "options": [
+        { "id": "a", "text": "All 'PENDING' items route to a single GSI partition, creating a hot spot that can backpressure writes on the base table" },
+        { "id": "b", "text": "GSIs are always strongly consistent and lock the base table" },
+        { "id": "c", "text": "GSIs cannot store string attributes" },
+        { "id": "d", "text": "GSIs delete base table rows automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "GSIs are asynchronously replicated and share the same per-partition throughput limits—low-cardinality GSI keys throttle writes."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you model a 2D 'Nearby Drivers' geospatial index when standard B-Trees cannot efficiently query 2D bounding boxes?",
+      "options": [
+        { "id": "a", "text": "Use Geohash or Uber H3 cell IDs as the partition/index key in Redis/in-memory KV with a short TTL" },
+        { "id": "b", "text": "Run `SELECT * FROM drivers` and compute Haversine distance in Python" },
+        { "id": "c", "text": "Partition drivers by `driver_name`" },
+        { "id": "d", "text": "Store coordinates in S3 Parquet files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Geohash/H3 maps 2D coordinates into 1D string/integer cell prefixes for fast neighbor lookups."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When is denormalization a bad idea?",
+      "options": [
+        { "id": "a", "text": "For strongly consistent, mutable financial balances or inventory stock counts where duplicated copies risk race conditions" },
+        { "id": "b", "text": "For caching author display names in an immutable social timeline" },
+        { "id": "c", "text": "For pre-computing read-heavy product catalog views" },
+        { "id": "d", "text": "For search index projections" }
+      ],
+      "answer": ["a"],
+      "explanation": "High-integrity mutable state should have a single ACID source of truth."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the B-Tree depth for 1 billion rows with a typical fan-out of B = 200–500 keys per page?",
+      "options": [
+        { "id": "a", "text": "3–4 levels (ceil(log_B(10^9)))" },
+        { "id": "b", "text": "50–100 levels" },
+        { "id": "c", "text": "1,000 levels" },
+        { "id": "d", "text": "1 level" }
+      ],
+      "answer": ["a"],
+      "explanation": "Even 1 billion rows only requires 3–4 B-Tree hops, making indexed lookups O(log N) and sub-millisecond when upper levels sit in RAM."
+    }
+  ]
+}

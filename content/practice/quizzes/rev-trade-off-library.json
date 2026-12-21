@@ -1,0 +1,211 @@
+{
+  "title": "Build a Trade-off Library for System Design Interviews",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/23-revision-and-mock-interviews/06-build-a-trade-off-library-for-system-design-interviews/README.md",
+  "description": "The 4-part trade-off template, quantitative switch thresholds, handling interviewer pushback, and building a personal card deck.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which four elements belong in the canonical trade-off sentence template?",
+      "options": [
+        { "id": "a", "text": "Choice + requirement, explicit cost/downside, mitigation, and switch condition" },
+        { "id": "b", "text": "Vendor name, benchmark score, cloud pricing, and logo" },
+        { "id": "c", "text": "Only the pros of the chosen technology" },
+        { "id": "d", "text": "A 5-minute history of the database" }
+      ],
+      "answer": ["a"],
+      "explanation": "A complete trade-off states what you gain, what you pay, how you mitigate the cost, and what condition would flip your choice."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "Volunteering the downside of your chosen component before the interviewer asks is a strong Staff-level signal.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Proactively naming costs and mitigations shows production maturity and prevents interviewers from having to drag trade-offs out of you."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What should you do when an interviewer pushes back with 'What if traffic is 10x higher?'",
+      "options": [
+        { "id": "a", "text": "Acknowledge the changed constraint, identify the new bottleneck, and execute the switch condition to the next architecture" },
+        { "id": "b", "text": "Argue that 10x traffic is unrealistic and keep your original diagram" },
+        { "id": "c", "text": "Say 'Redis handles everything' without changing anything" },
+        { "id": "d", "text": "Start the requirements section over from scratch" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pushback tests whether you know the boundary condition where Option A flips to Option B."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When does cache-aside with a popular celebrity key cause a database CPU spike?",
+      "options": [
+        { "id": "a", "text": "When the hot key expires and thousands of concurrent misses stampede the database simultaneously" },
+        { "id": "b", "text": "When the cache hit rate reaches 99.9%" },
+        { "id": "c", "text": "When TTL jitter is enabled" },
+        { "id": "d", "text": "When singleflight coalescing is active" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hot-key expiration triggers a cache stampede unless mitigated by singleflight coalescing, probabilistic early expiration, or stale-while-revalidate."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is simply saying 'we will use eventual consistency' an incomplete trade-off answer?",
+      "options": [
+        { "id": "a", "text": "It does not bound how stale reads can be or specify session guarantees like read-your-writes and monotonic reads" },
+        { "id": "b", "text": "Eventual consistency cannot be implemented in distributed systems" },
+        { "id": "c", "text": "Eventual consistency always requires 2-Phase Commit" },
+        { "id": "d", "text": "It forces every query to use a B-Tree" }
+      ],
+      "answer": ["a"],
+      "explanation": "Strong candidates bound staleness (e.g., < 500 ms) and state which session invariants (read-your-writes, monotonic reads) still hold."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In a social feed design, above roughly what follower count does fan-out-on-write typically switch to pull-on-read (hybrid)?",
+      "options": [
+        { "id": "a", "text": "~100,000+ followers (celebrity accounts)" },
+        { "id": "b", "text": "5 followers" },
+        { "id": "c", "text": "10 followers" },
+        { "id": "d", "text": "50 followers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pushing a celebrity post to millions of timelines creates extreme write amplification; pulling celebrity posts at read time bounds write cost."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When does choosing Microservices over a Modular Monolith typically hurt reliability and velocity?",
+      "options": [
+        { "id": "a", "text": "When a small team (< 20 engineers) splits a tightly coupled domain over the network too early" },
+        { "id": "b", "text": "When two services have completely independent scaling and compliance boundaries" },
+        { "id": "c", "text": "When an org has 300 engineers stepping on one deployment pipeline" },
+        { "id": "d", "text": "When GPU inference must scale independently from CRUD APIs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Premature microservices replace reliable in-process calls with partial network failures, distributed transactions, and heavy operational toil."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When should you choose strong consistency (CP, e.g., Spanner/Raft) over async multi-region active-active (AP)?",
+      "options": [
+        { "id": "a", "text": "When double-spending, overselling, or split-brain writes are catastrophic (ledgers, inventory locks)" },
+        { "id": "b", "text": "For approximate video view counts and social likes" },
+        { "id": "c", "text": "Whenever < 50 ms local write latency globally is the top priority over strict agreement" },
+        { "id": "d", "text": "For static CDN image assets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pay the consensus RTT cost when invariants cannot tolerate conflicting writes; otherwise prefer local latency with CRDTs or LWW."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Up to roughly what sustained write QPS and dataset size can a single well-indexed PostgreSQL node often handle before sharding?",
+      "options": [
+        { "id": "a", "text": "< 10,000-15,000 writes/sec and < ~4 TB" },
+        { "id": "b", "text": "50 writes/sec and 10 GB" },
+        { "id": "c", "text": "1,000,000 writes/sec and 500 TB" },
+        { "id": "d", "text": "5 writes/sec and 1 MB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Knowing single-node capacity thresholds prevents premature sharding on moderate workloads."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Saying 'I'll use Cassandra because it scales' is a complete Staff-level trade-off justification.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "You must tie Cassandra to a specific write/access pattern, state its costs (no joins, eventual consistency), and name the switch condition."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When in a 45-minute interview should you recap your top 3 architectural trade-offs?",
+      "options": [
+        { "id": "a", "text": "During the closing 2-minute summary (minutes 43-45)" },
+        { "id": "b", "text": "Before clarifying functional requirements at minute 0" },
+        { "id": "c", "text": "Never mention them at the end" },
+        { "id": "d", "text": "Only if the interviewer asks after time expires" }
+      ],
+      "answer": ["a"],
+      "explanation": "Closing with requirements met, top 3 trade-offs, and biggest remaining risk leaves a crisp final impression."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the best workflow for building your personal trade-off library?",
+      "options": [
+        { "id": "a", "text": "Extract the top 2-3 decisions after every practice problem into 4-column cards and drill them aloud" },
+        { "id": "b", "text": "Memorize 200 database vendor marketing pages" },
+        { "id": "c", "text": "Wait until the night before the interview to list pros and cons" },
+        { "id": "d", "text": "Copy someone else's notes without practicing speaking them" }
+      ],
+      "answer": ["a"],
+      "explanation": "Building cards from your own mocks ensures you can articulate the exact trade-offs you actually use under pressure."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What latency threshold typically separates synchronous HTTP/gRPC calls from asynchronous queue-backed workflows?",
+      "options": [
+        { "id": "a", "text": "Sync < ~200 ms vs. Async > ~500 ms (or heavy/flaky external work)" },
+        { "id": "b", "text": "Sync < 1 ns vs. Async > 10 ns" },
+        { "id": "c", "text": "Sync < 60 s vs. Async > 1 hour" },
+        { "id": "d", "text": "Always use synchronous calls regardless of latency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Slow (> 500 ms) or failure-prone work should move off the synchronous request path onto a durable queue."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is 'write-through' sometimes chosen over 'cache-aside' despite higher write latency?",
+      "options": [
+        { "id": "a", "text": "It keeps the cache warm and consistent on every write when stale reads are unacceptable" },
+        { "id": "b", "text": "It eliminates the database completely" },
+        { "id": "c", "text": "It requires zero network calls on writes" },
+        { "id": "d", "text": "It prevents all cache evictions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Write-through trades extra write-path latency for fresher cache state and fewer cold-cache misses."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Every trade-off card should be practiced aloud in ~30 seconds so it becomes automatic under interview time pressure.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Speaking cards aloud builds active recall and prevents rambling when an interviewer probes a choice."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If you choose Redis over an in-process Python dictionary for caching behind a load balancer, what cost do you accept?",
+      "options": [
+        { "id": "a", "text": "An extra ~0.5-1 ms intra-DC network hop and operating a shared Redis cluster" },
+        { "id": "b", "text": "Split-brain cache state across app replicas" },
+        { "id": "c", "text": "Inability to scale app servers horizontally" },
+        { "id": "d", "text": "Loss of TTL expiration support" }
+      ],
+      "answer": ["a"],
+      "explanation": "Externalizing cache state eliminates replica split-brain at the cost of a sub-millisecond network hop and Redis operations."
+    }
+  ]
+}

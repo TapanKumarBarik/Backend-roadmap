@@ -1,15 +1,31 @@
 # Prioritizing Under Time Pressure in System Design Interviews
 
-> **Prerequisites:** [Lesson 12: Failures and Security in System Design Interviews: A Compact Pass](../12-failures-and-security-in-system-design-interviews/README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Candidates who run out of time before reaching the deep dive, or get bogged down in low-value details (login forms, CSS, boilerplate CRUD) during a 45-minute loop.  
-> **Free PDF Notes:** [Download SD-T-013.pdf](https://backendroadmap.com/notes/system-design/SD-T-013.pdf)
+<!-- hero: hld -->
+**Track 21: Interview Framework · Lesson 13 of 15** · Prerequisites: [Lesson 12: Failures and Security in System Design Interviews: A Compact Pass](../12-failures-and-security-in-system-design-interviews/README.md) · [Track Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** Prioritizing under time pressure means **allocating your 45 minutes strictly by rubric weight**: spend ~5 min scoping, ~5 min estimating, ~12 min on an end-to-end high-level design, ~18 min on the 2 hardest bottlenecks, and ~5 min on failures, trade-offs, and wrap-up—never spending 15 minutes on commodity boilerplate.
+> [!sixty]
+> 1. **Budget for ~38 real design minutes.** A 45-minute slot leaves ~38 minutes after intros and Q&A—allocate 5m Scope, 5m Math, 12m HLD, 16–18m Deep Dives, and 4m Failure + Security Sweep.
+> 2. **Hit the Minute-22 HLD checkpoint.** A working end-to-end baseline with 2 deep dives passes; an incomplete "perfect" diagram with no storage or deep dive fails automatically.
+> 3. **Black-box commodity components in 10 seconds.** State standard OAuth2/JWT auth, CDN, or metrics in one sentence and invest 75% of your clock in the top 2 architectural bottlenecks.
+> 4. **Cap math at 5 minutes using $10^5\text{ s/day}$.** Exact byte arithmetic has zero rubric weight; round to orders of magnitude to derive Peak QPS and 5-year storage quickly.
+> 5. **Recover aloud if behind schedule.** At Minute 25 without an HLD, cut secondary flows explicitly and jump straight to Bottleneck #1 with the interviewer.
 
 > [!TIP]
-> **The Golden Rule:** Get a working end-to-end diagram on the board by **minute 22**. An incomplete "perfect" design with no storage or deep dive fails the rubric; a working baseline with 2 deep dives passes.
+> **Free PDF Notes:** [Download SD-T-013.pdf](/notes/system-design/SD-T-013.pdf)
+
+## Roadmap
+
+Strong engineers often fail system design loops not from lack of knowledge, but from burning 25 minutes on commodity CRUD and running out of time before reaching scaling, bottlenecks, or failure modes.
+
+After this lecture you will be able to:
+- Allocate a 45-minute interview across 6 time-boxed phases aligned with hiring rubric weights.
+- Enforce the 3 hard clock checkpoints (Minute 10, Minute 22, Minute 38) to stay on pace.
+- Triage features into critical path, commodity black-box, and deferred scope without silent skipping.
+- Apply the $86{,}400 \approx 10^5\text{ s/day}$ shortcut to finish capacity math in under 5 minutes.
+- Execute a mid-interview recovery pivot when behind schedule or redirected by the interviewer.
+
+> [!key]
+> Prioritizing under time pressure means allocating your 45 minutes strictly by rubric weight: ~5m scope, ~5m math, ~12m end-to-end HLD, ~18m on the 2 hardest bottlenecks, and ~5m on failures, trade-offs, and wrap-up—never wasting time on commodity boilerplate.
 
 ---
 
@@ -79,6 +95,9 @@ Here $w_k$ is the rubric weight and $\tau_k$ is the saturation time constant:
 - **Auth / Boilerplate CRUD:** $w_{\text{crud}} \approx 0.05$, $\tau \approx 1\text{ min}$. Spending $t = 8\text{ min}$ yields $0.05 \times (1 - e^{-8}) = 0.050$, whereas spending $t = 1\text{ min}$ yields $0.032$. Those extra 7 minutes buy **$0.018$ points**.
 - **Deep Dives & Bottlenecks:** $w_{\text{deep}} \approx 0.40$, $\tau \approx 8\text{ min}$. Moving those 7 minutes from CRUD to Deep Dives increases deep-dive time from $11\text{ min}$ to $18\text{ min}$, raising its score from $0.40(1 - e^{-11/8}) = 0.299$ to $0.40(1 - e^{-18/8}) = 0.358$ (**$+0.059$ points**, over $3\times$ higher ROI)—plus it prevents a $0$ in the Failure/Security category at the end!
 
+> [!model]
+> **The Marginal-ROI Triage Model:** Every minute spent polishing Auth or CRUD ($w \approx 0.05$) has tiny rubric ROI compared to moving that minute into Deep Dives ($w \approx 0.40$) or Failure/Security sweeps. Always invest your next minute in the highest-weight unstarted rubric bucket.
+
 ### Expected Value of Triage (45-Minute Budget)
 
 $$\text{ROI}(t_k) = \frac{\partial S}{\partial t_k} = \frac{w_k}{\tau_k} e^{-t_k / \tau_k}$$
@@ -103,6 +122,9 @@ Always invest the next minute where $\text{ROI}(t_k)$ is highest: an unstarted c
 - **Where to SPEND minutes 22–38:** (1) Geospatial indexing (Geohash/S2/H3) for high-frequency driver location updates ($500\text{k}$ writes/s) and nearby-driver search, and (2) Distributed trip-matching lock / double-dispatch prevention.
 
 ---
+
+> [!pitfall]
+> **The Silent Scope-Cut Trap:** Never quietly drop a requirement you agreed to in Minute 3 just because you're running late. Always negotiate cuts aloud: *"To protect time for the storage deep dive, I'm deferring analytics and billing—is that okay?"*
 
 ## 5. Compounding & Failure Modes of Poor Pacing
 
@@ -459,23 +481,83 @@ State *both* what you are skipping and *the standard pattern* you would use: *"I
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **It is Minute 24 of a 45-minute interview and you are still detailing the User Auth and Profile schemas. How do you recover?**  
+> Trigger the recovery pivot aloud: *"To protect time for our core bottlenecks, I'm going to black-box Auth as standard OAuth2/JWT at the gateway and defer profile editing. Looking at our numbers, the two hardest problems are write throughput and hot-key skew—which should we dive into first?"*
+
+> [!interview]
+> **Why is "bottom-up" designing (starting from SQL tables or Java classes at Minute 2) dangerous under time pressure?**  
+> Without locking QPS, read:write ratio, and latency SLAs first, you often discover at Minute 25 that a single relational table cannot sustain the write rate, forcing a costly mid-interview redesign. Always go top-down: Scope $\rightarrow$ Math $\rightarrow$ HLD $\rightarrow$ Deep Dive.
+
+> [!interview]
+> **How do you signal seniority when intentionally skipping a subsystem like payments or push notifications?**  
+> Name *both* what you are skipping and the standard production pattern you would use (*"I'll treat push delivery as a standard async worker calling APNs/FCM so we can focus on the geospatial index"*). This proves competence without burning clock.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Prioritizing Under Time Pressure Quiz](/practice/quizzes/fw-prioritizing-under-time-pressure/).
+
+<details>
+<summary><strong>1. How many minutes of actual design time do you typically have in a 45-minute system design interview?</strong></summary>
+
+About 36–38 minutes after introductions at the start and candidate Q&A at the end.
+</details>
+
+<details>
+<summary><strong>2. What should be on the whiteboard by the hard Minute-22 checkpoint?</strong></summary>
+
+A complete, working end-to-end High-Level Design (Client $\rightarrow$ Edge $\rightarrow$ Service $\rightarrow$ Cache/Queue/DB) for the primary flow, ready to transition into Deep Dives.
+</details>
+
+<details>
+<summary><strong>3. In the Uber 45-minute worked example, where should you spend Minutes 22–38?</strong></summary>
+
+On the two domain-specific bottlenecks: 1) geospatial indexing (Geohash/S2/H3) for $500\text{k}$ driver location writes/s, and 2) distributed trip-matching locking / double-dispatch prevention—while black-boxing Auth, Stripe, and APNs/FCM.
+</details>
+
+<details>
+<summary><strong>4. Why should you round $86{,}400\text{ seconds/day}$ to $10^5$ during capacity estimation?</strong></summary>
+
+Exact arithmetic has zero rubric weight; rounding to powers of 10 keeps math under 4–5 minutes and still gives accurate order-of-magnitude QPS and storage sizing.
+</details>
+
+<details>
+<summary><strong>5. According to the Signal-ROI model, why does moving 7 minutes from CRUD ($w=0.05$) to Deep Dives ($w=0.40$) help so much?</strong></summary>
+
+Deep Dives have much higher rubric weight and a longer saturation constant ($\tau \approx 8\text{ min}$), yielding over $3\times$ higher marginal score ROI and protecting time for the Failure/Security sweep.
+</details>
+
+<details>
+<summary><strong>6. What is the emergency landing script if you reach Minute 40 with no Failure or Security coverage yet?</strong></summary>
+
+Stop the deep dive immediately and run a 3-minute sweep: 90 seconds on SPOFs, retries, and circuit breakers + 90 seconds on rate limiting and object-level AuthZ.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|             PRIORITIZING UNDER TIME PRESSURE — MASTER CHEAT SHEET                                       |
-+---------------------------------------------------------------------------------------------------------+
-| 1. 45-MIN CLOCK: 0-5m Scope | 5-10m Math | 10-22m HLD | 22-38m Deep Dives | 38-43m Fail+Sec | 43-45 Wrap|
-+---------------------------------------------------------------------------------------------------------+
-| 2. HARD CHECKPOINT: Working end-to-end HLD on the board by Minute 22.                                   |
-+---------------------------------------------------------------------------------------------------------+
-| 3. TRIAGE RULE: Black-box commodity (Auth, CDN, CRUD) in 10s; invest 75% of time in top 2 bottlenecks.  |
-+---------------------------------------------------------------------------------------------------------+
-| 4. MATH SHORTCUT: 1 day = 10^5 s. Round aggressively to orders of magnitude; cap math at 5 minutes.    |
-+---------------------------------------------------------------------------------------------------------+
-| 5. RECOVERY SCRIPT: If behind at min 25, cut secondary flows aloud and jump straight to bottleneck #1.  |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Prioritizing Under Time Pressure — Master Cheat Sheet
+> ### 1. The 45-Minute Clock (~38 Min Real Design)
+> - **0–5m Scope:** 3–4 core functional reqs + 3 NFRs (QPS, latency, consistency).
+> - **5–10m Math:** $10^5\text{ s/day}$ shortcut → Peak QPS + 5-yr storage.
+> - **10–22m HLD:** End-to-end walking skeleton on board (**hard Minute-22 checkpoint**).
+> - **22–38m Deep Dives:** Top 2 bottlenecks (75% of remaining energy).
+> - **38–43m Failure + Security:** 90s SPOFs/retries + 90s rate-limit/AuthZ.
+> - **43–45m Wrap-up:** 30s summary + interviewer Q&A.
+>
+> ### 2. Triage & Recovery Rules
+> - **Black-Box Commodity:** Auth (OAuth2/JWT), CDN, and generic CRUD get $\le 30\text{ s}$.
+> - **Recovery Pivot:** If behind at Min 25, defer secondary flows aloud and jump to Bottleneck #1.
+>
+> ### 3. Pacing Self-Check
+> - [ ] Write the 5-phase agenda on the whiteboard corner at Minute 0
+> - [ ] Confirm Deep Dive priorities with the interviewer at Minute 22
+> - [ ] Reserve the final 4–5 minutes for Failures, Security, and Trade-offs
 
 ---
 
@@ -489,7 +571,7 @@ State *both* what you are skipping and *the standard pattern* you would use: *"I
 
 ## Free PDF Notes
 
-[SD-T-013.pdf](https://backendroadmap.com/notes/system-design/SD-T-013.pdf)
+[SD-T-013.pdf](/notes/system-design/SD-T-013.pdf)
 
 ---
 

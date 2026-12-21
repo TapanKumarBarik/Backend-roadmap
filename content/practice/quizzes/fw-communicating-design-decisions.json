@@ -1,0 +1,213 @@
+{
+  "title": "Communicating Design Decisions Clearly: Signposting and Check-ins",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/21-interview-framework/14-communicating-design-decisions-clearly/README.md",
+  "description": "The 90-second Signpost -> BLUF -> Mechanism -> Trade-off -> Check-in micro-loop, chunking retention math (+67% signal), 3 whiteboard zones, and handling pushback.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the correct order of the 90-second communication micro-loop?",
+      "options": [
+        { "id": "a", "text": "Signpost (5s) -> BLUF (10s) -> Mechanism (45s) -> Trade-off (20s) -> Check-in (5s)" },
+        { "id": "b", "text": "10-minute monologue -> Apologize -> Erase diagram -> Ask for hints" },
+        { "id": "c", "text": "Mechanism (5m) -> Trade-off -> Signpost -> Never check in" },
+        { "id": "d", "text": "Ask permission for each box -> Draw silently -> End" }
+      ],
+      "answer": ["a"],
+      "explanation": "Signpost announces where you are, BLUF gives the decision upfront, Mechanism + Trade-off deliver depth, and Check-in keeps alignment."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does BLUF stand for?",
+      "options": [
+        { "id": "a", "text": "Bottom Line Up Front (state your decision in the first 10 words, then justify)" },
+        { "id": "b", "text": "Build Large Unsharded Files" },
+        { "id": "c", "text": "Balanced Load Under Failure" },
+        { "id": "d", "text": "Broadly Listed User Flows" }
+      ],
+      "answer": ["a"],
+      "explanation": "BLUF ensures the interviewer knows your architectural choice immediately instead of waiting through a 2-minute backstory."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the mathematical model of interviewer comprehension, how much does breaking a 10-minute monologue into five 2-minute chunks with check-ins improve mean retention?",
+      "options": [
+        { "id": "a", "text": "From 51.8% to 86.4% (+67% retained signal)" },
+        { "id": "b", "text": "From 90% down to 20%" },
+        { "id": "c", "text": "No change (50% in both)" },
+        { "id": "d", "text": "From 10% to 12%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Check-ins reset attention decay at each 2-minute boundary, raising mean comprehension from 51.8% to 86.4%."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How should you organize your whiteboard or Excalidraw canvas into 3 zones?",
+      "options": [
+        { "id": "a", "text": "Left = Scope & Math | Center = Numbered Diagram (5-8 boxes) | Right = Deep Dive & Schemas" },
+        { "id": "b", "text": "Erase requirements after Minute 5 and scatter 20 boxes across the whole board" },
+        { "id": "c", "text": "Put only SQL schemas in the center and no arrows" },
+        { "id": "d", "text": "Draw everything in a single vertical column of 18 boxes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping Scope & Math permanently on the left lets you reference QPS/NFRs continuously while keeping the center diagram clean."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the maximum recommended number of boxes in your High-Level Design diagram before it becomes unreadable?",
+      "options": [
+        { "id": "a", "text": "5-8 boxes" },
+        { "id": "b", "text": "25-30 boxes" },
+        { "id": "c", "text": "1 box" },
+        { "id": "d", "text": "50 boxes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Above ~8-10 boxes, crossing arrows create visual spaghetti and overload the interviewer's working memory."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the maximum silent gap (dead air) you should allow before narrating what you are thinking?",
+      "options": [
+        { "id": "a", "text": "10-15 seconds" },
+        { "id": "b", "text": "3 minutes" },
+        { "id": "c", "text": "5 minutes" },
+        { "id": "d", "text": "1 millisecond" }
+      ],
+      "answer": ["a"],
+      "explanation": "Silence is completely fine when announced ('Give me 15 seconds to check the partitioning key'); unannounced silence >15s reads as being stuck."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is asking 'Can I draw a cache now?' weak, and how should you rephrase it?",
+      "options": [
+        { "id": "a", "text": "It sounds passive; instead state intent + reason + invite alignment ('I'm adding Redis cache-aside to cut DB reads 90%—want to dig into invalidation?')" },
+        { "id": "b", "text": "Never mention caches at all" },
+        { "id": "c", "text": "Draw the cache silently without telling the interviewer" },
+        { "id": "d", "text": "Ask 'Is Redis allowed in this company?'" }
+      ],
+      "answer": ["a"],
+      "explanation": "Peer-level check-ins state a clear recommendation while inviting course correction at phase boundaries or key trade-offs."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "You should check in and ask 'Is that okay?' after every single minor box you draw, including a standard load balancer.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Save check-ins for phase transitions and one-way-door decisions; asking permission on every trivial box wastes time and sounds junior."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "If you realize during the Deep Dive that your earlier single-Postgres choice won't handle 100k append-only writes/s, what should you do?",
+      "options": [
+        { "id": "a", "text": "Own the discovery aloud as a positive engineering moment and swap the telemetry store to Cassandra/Timescale" },
+        { "id": "b", "text": "Hide the math and pretend Postgres handles 100k random writes easily" },
+        { "id": "c", "text": "Blame the interviewer for not stopping you earlier" },
+        { "id": "d", "text": "End the interview immediately" }
+      ],
+      "answer": ["a"],
+      "explanation": "Catching your own scaling flaw with math and adapting cleanly is strong Senior/Staff engineering judgment."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What should you do if an interviewer stays completely silent for 15 minutes and gives no hints?",
+      "options": [
+        { "id": "a", "text": "Keep running Signpost -> BLUF -> Check-in every 2 minutes anyway, stating your assumed defaults explicitly" },
+        { "id": "b", "text": "Stop talking until they speak" },
+        { "id": "c", "text": "Ask them if their microphone is muted every 30 seconds" },
+        { "id": "d", "text": "Skip the Deep Dive phase" }
+      ],
+      "answer": ["a"],
+      "explanation": "Some interviewers stay quiet intentionally to test Senior/Staff autonomy; clear signposting and stated assumptions keep them aligned."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How should you label arrows on your High-Level Design diagram?",
+      "options": [
+        { "id": "a", "text": "Numbered step + Verb + Protocol (e.g., '1. POST /v1/orders (HTTPS)')" },
+        { "id": "b", "text": "Unlabeled dotted lines crossing each other" },
+        { "id": "c", "text": "Only arrow heads with no text" },
+        { "id": "d", "text": "Full 20-line SQL queries on every arrow" }
+      ],
+      "answer": ["a"],
+      "explanation": "Numbered arrows with verb and protocol let you trace the flow cleanly and give the interviewer clear headings for their debrief notes."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the 3-step pattern for responding to interviewer pushback?",
+      "options": [
+        { "id": "a", "text": "Validate the axis -> Re-evaluate switching trigger -> Adapt cleanly" },
+        { "id": "b", "text": "Interrupt -> Defend -> Ignore" },
+        { "id": "c", "text": "Agree blindly -> Erase everything -> Stay silent" },
+        { "id": "d", "text": "Switch to a different programming language" }
+      ],
+      "answer": ["a"],
+      "explanation": "Validating their constraint and re-evaluating your switching trigger turns pushback into collaborative architecture."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does a 45-minute system design interview map to Google's Design Doc or Amazon's 6-Pager culture?",
+      "options": [
+        { "id": "a", "text": "Signposting = section headers, BLUF = executive summary, Check-ins = live design-review Q&A" },
+        { "id": "b", "text": "You must type a 6-page Word document instead of drawing" },
+        { "id": "c", "text": "You must hide the conclusion until Minute 44" },
+        { "id": "d", "text": "They are completely unrelated" }
+      ],
+      "answer": ["a"],
+      "explanation": "Top engineering orgs value top-down structured communication so reviewers grasp decisions and trade-offs immediately."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the ideal length of an uninterrupted explanation chunk before pausing for a check-in?",
+      "options": [
+        { "id": "a", "text": "60-90 seconds (up to 2 minutes max)" },
+        { "id": "b", "text": "8-10 minutes" },
+        { "id": "c", "text": "15 minutes" },
+        { "id": "d", "text": "5 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "60-90 second chunks maximize comprehension and give the interviewer natural openings to steer or confirm."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Signposting and BLUF help the interviewer write a stronger debrief packet because they provide clean headings and clear decisions while you speak.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Interviewers take live notes for the hiring committee; structured signposts and BLUF make your strengths easy to document."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What should you deliver at Minute 43 to close the interview strongly?",
+      "options": [
+        { "id": "a", "text": "A 30-second executive recap of what you built, the key bottlenecks solved, and remaining trade-offs" },
+        { "id": "b", "text": "A brand-new 10-minute deep dive" },
+        { "id": "c", "text": "Erase the whiteboard" },
+        { "id": "d", "text": "Recite Big-O sorting complexities" }
+      ],
+      "answer": ["a"],
+      "explanation": "A crisp 30-second wrap-up leaves a polished final impression and hands the floor back cleanly."
+    }
+  ]
+}

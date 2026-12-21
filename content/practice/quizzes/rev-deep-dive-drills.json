@@ -1,0 +1,213 @@
+{
+  "title": "Deep-Dive Drills: Go Three Levels Deep on Any Component",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/23-revision-and-mock-interviews/09-deep-dive-drills/README.md",
+  "description": "The 3-level deep-dive drill (What/How/Break), consistent hashing math, fencing tokens, Kafka partitions, Snowflake clock skew, and cursor pagination.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the three levels of a structured Deep-Dive Drill?",
+      "options": [
+        { "id": "a", "text": "Level 1: What (API/purpose), Level 2: How (data structures/algorithms), Level 3: Break (failure mode, fix, and trade-off)" },
+        { "id": "b", "text": "Level 1: Vendor pricing, Level 2: Logo color, Level 3: Marketing pitch" },
+        { "id": "c", "text": "Level 1: HTML, Level 2: CSS, Level 3: JavaScript" },
+        { "id": "d", "text": "Level 1: Clarify, Level 2: Estimate, Level 3: End interview" }
+      ],
+      "answer": ["a"],
+      "explanation": "Descending through What, How, and Break in ~3 minutes proves you understand internals and production failure modes."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When scaling a cache cluster from 10 nodes to 11 nodes, roughly what fraction of keys move under consistent hashing vs. modulo hashing (hash(k) % N)?",
+      "options": [
+        { "id": "a", "text": "Consistent hashing moves ~9% (1/11); modulo hashing moves ~91% (10/11)" },
+        { "id": "b", "text": "Consistent hashing moves ~91%; modulo hashing moves ~9%" },
+        { "id": "c", "text": "Both move 50% of keys" },
+        { "id": "d", "text": "Neither moves any keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consistent hashing limits key movement to ~1/(N+1), avoiding massive cache-miss storms when adding or removing nodes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why do distributed locks require fencing tokens even when backed by a TTL lease?",
+      "options": [
+        { "id": "a", "text": "A paused client (e.g., long GC pause) can wake up after its lease expired and issue stale writes unless storage checks a monotonic epoch" },
+        { "id": "b", "text": "Fencing tokens encrypt the lock key in Redis" },
+        { "id": "c", "text": "Fencing tokens eliminate network latency" },
+        { "id": "d", "text": "TTL leases never expire" }
+      ],
+      "answer": ["a"],
+      "explanation": "Wall-clock leases alone cannot stop a paused process from acting after expiry; the storage resource must reject older fencing tokens."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is setting partitions = 10,000 on every Kafka topic 'just in case' an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "Too many partitions exhaust file handles/buffers, slow broker failover recovery, raise p99 produce latency, and slow rebalances" },
+        { "id": "b", "text": "Kafka only supports 1 partition per topic" },
+        { "id": "c", "text": "10,000 partitions disable message ordering within a single partition" },
+        { "id": "d", "text": "Partitions cannot be replicated across brokers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each partition carries per-file and metadata overhead; size partition count to actual consumer parallelism and throughput targets."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How should a Snowflake ID generator handle an NTP clock stepping backward by 50 ms?",
+      "options": [
+        { "id": "a", "text": "Detect now < last_timestamp: spin-wait for tiny skews (<5 ms), or refuse/fail health check (or borrow sequence bits) on larger jumps" },
+        { "id": "b", "text": "Ignore the clock and emit duplicate IDs" },
+        { "id": "c", "text": "Switch to random UUIDv4 mid-flight without changing schema" },
+        { "id": "d", "text": "Delete all previously generated IDs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Preventing backward-clock duplicate IDs is critical for monotonic ID uniqueness."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is OFFSET 100000 LIMIT 20 an anti-pattern on a 10-shard database or search cluster?",
+      "options": [
+        { "id": "a", "text": "Every shard must sort and return 100,020 rows (1,000,200 total) to the coordinator just to discard the first 1,000,000" },
+        { "id": "b", "text": "SQL does not support OFFSET above 1,000" },
+        { "id": "c", "text": "LIMIT 20 disables all indexes" },
+        { "id": "d", "text": "It only queries shard 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use keyset/cursor pagination (WHERE (score, id) < (last_score, last_id) LIMIT 20 or search_after) to jump directly in O(log N)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why are virtual nodes (vnodes) added to a consistent hash ring?",
+      "options": [
+        { "id": "a", "text": "To smooth uneven key distribution and spread rebalance traffic across physical nodes" },
+        { "id": "b", "text": "To double the size of each cached value" },
+        { "id": "c", "text": "To replace TCP with UDP" },
+        { "id": "d", "text": "To disable node failure detection" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multiple virtual positions per physical server prevent hot arcs on the hash ring."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does Kafka achieve high disk throughput for message streaming?",
+      "options": [
+        { "id": "a", "text": "Sequential append-only log segments, OS page cache, and zero-copy sendfile to the NIC" },
+        { "id": "b", "text": "Random B-Tree page updates on every produce call" },
+        { "id": "c", "text": "Storing every message as a separate JSON file on S3 synchronously" },
+        { "id": "d", "text": "Running a full table scan before each append" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sequential writes and zero-copy transfer bypass user-space buffer copies and random disk seeks."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In a deep dive, naming a component like 'Redis' or 'Consistent Hashing' without explaining its internal data structure and failure mode is sufficient for a Senior/Staff rubric.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Simply naming boxes is 'box-dropping'; Senior/Staff depth requires Level 2 internals and Level 3 failure modes."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which 7 dimensions form the Deep-Dive Component Checklist?",
+      "options": [
+        { "id": "a", "text": "Data, Read/Write Path, Consistency, Scaling, Failure, Operations, Cost" },
+        { "id": "b", "text": "Font, Color, Margin, Padding, Border, Shadow, Icon" },
+        { "id": "c", "text": "Git, Docker, YAML, JSON, XML, CSV, TOML" },
+        { "id": "d", "text": "HR, Legal, Sales, Marketing, Finance, Support, PR" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking these 7 dimensions ensures no blind spot remains on a critical component."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens in a Kafka consumer group when one consumer crashes or stops heartbeating?",
+      "options": [
+        { "id": "a", "text": "A consumer rebalance reassigns its partitions to surviving consumers, which may redeliver uncommitted messages" },
+        { "id": "b", "text": "All messages in the topic are permanently deleted" },
+        { "id": "c", "text": "The producer immediately stops accepting writes" },
+        { "id": "d", "text": "The topic converts into a relational table" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rebalances trigger redelivery from the last committed offset, which is why consumers must be idempotent."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In a distributed rate limiter using Redis, why is a Lua script or atomic INCR + EXPIRE preferred over separate GET and SET calls?",
+      "options": [
+        { "id": "a", "text": "Separate GET and SET suffer from read-modify-write race conditions under concurrent requests" },
+        { "id": "b", "text": "Lua scripts compress network packets by 90%" },
+        { "id": "c", "text": "Redis does not support GET and SET" },
+        { "id": "d", "text": "Lua scripts bypass Redis single-threaded execution" }
+      ],
+      "answer": ["a"],
+      "explanation": "Executing the check-and-increment atomically inside Redis prevents race conditions across stateless API servers."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Every deep dive should finish by naming a concrete failure mode and the trade-off of your chosen mitigation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Level 3 (Break) is what separates production systems engineers from diagram memorizers."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How long should a single 3-level component deep dive take in a live interview?",
+      "options": [
+        { "id": "a", "text": "~3 minutes per component (leaving room for 2-3 deep dives in minutes 25-38)" },
+        { "id": "b", "text": "25 minutes on a single component" },
+        { "id": "c", "text": "10 seconds" },
+        { "id": "d", "text": "45 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Delivering What/How/Break crisply in ~3 minutes keeps pacing sharp and leaves time for follow-up probes."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which components belong in the 12-component Deep-Dive Drill rotation?",
+      "options": [
+        { "id": "a", "text": "Cache, Queue, Rate Limiter, Consistent Hashing, Sharding, Replication, Search, Dist Lock, Snowflake ID, CDN, WebSocket, Object Storage" },
+        { "id": "b", "text": "Only CSS Flexbox and React hooks" },
+        { "id": "c", "text": "Only single-node SQLite" },
+        { "id": "d", "text": "Only BIOS bootloaders" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mastering these 12 core building blocks covers ~90% of bottlenecks across system design interviews."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the primary trade-off of synchronous replication across Availability Zones for a database primary?",
+      "options": [
+        { "id": "a", "text": "Zero RPO (strong durability) at the cost of ~1-2 ms extra write latency per commit" },
+        { "id": "b", "text": "Zero write latency at the cost of losing all data" },
+        { "id": "c", "text": "Automatic cross-continent 150 ms read speedups" },
+        { "id": "d", "text": "Elimination of primary keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Intra-region cross-AZ RTT is ~1-2 ms, making sync replication affordable for zero-RPO durability."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "GenAI System Design Mock Interview: What Interviewers Look For",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/23-revision-and-mock-interviews/10-genai-system-design-mock-interview/README.md",
+  "description": "45-minute GenAI mock pacing, token cost and HNSW RAM math, ACL pre-filtering, retrieval vs generation debugging, and safe rollouts.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the biggest difference between a classic backend mock interview and a GenAI system design mock interview?",
+      "options": [
+        { "id": "a", "text": "The same 45-minute framework applies, but you must wrap a slow, expensive, probabilistic model with evals, ACLs, cost budgets, and guardrails" },
+        { "id": "b", "text": "GenAI interviews skip requirements clarification and estimation" },
+        { "id": "c", "text": "GenAI systems do not need timeouts or circuit breakers" },
+        { "id": "d", "text": "You only draw a single box labeled 'GPT-4'" }
+      ],
+      "answer": ["a"],
+      "explanation": "Interviewers look for deterministic controls, economic math, and evaluation discipline around the probabilistic LLM."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do you estimate HNSW vector index RAM for N vectors of dimension d?",
+      "options": [
+        { "id": "a", "text": "N * d * bytes_per_dim * ~1.4 (accounting for HNSW graph overhead)" },
+        { "id": "b", "text": "N * 8 bytes regardless of dimension" },
+        { "id": "c", "text": "d * 100 KB total" },
+        { "id": "d", "text": "N / d bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each float32 dimension takes 4 bytes (or 2 bytes for fp16), plus ~40% overhead for HNSW graph edges and metadata."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does post-filtering ACLs after top-10 global vector search fail in production?",
+      "options": [
+        { "id": "a", "text": "All 10 returned chunks may be unauthorized for that user, yielding 0 results (false negative) while wasting compute" },
+        { "id": "b", "text": "Vector databases cannot store user IDs" },
+        { "id": "c", "text": "Post-filtering exposes raw GPU weights" },
+        { "id": "d", "text": "It doubles the embedding dimension" }
+      ],
+      "answer": ["a"],
+      "explanation": "Push acl_principals into the index as a pre-filter before ANN traversal so top-k results are always authorized."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What composite key must scope every semantic cache lookup and write?",
+      "options": [
+        { "id": "a", "text": "(tenant_id, acl_group_hash, index_version)" },
+        { "id": "b", "text": "(query_text_only)" },
+        { "id": "c", "text": "(http_status_code)" },
+        { "id": "d", "text": "(gpu_temperature)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exact-match partitioning by tenant, ACL group, and index version prevents cross-tenant data leaks and stale permissions."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you diagnose whether a bad RAG answer was caused by retrieval or generation?",
+      "options": [
+        { "id": "a", "text": "Check logged retrieved chunk IDs: if ground-truth is absent (Recall@5 == 0), fix retrieval; if present but ignored, fix generation/prompt" },
+        { "id": "b", "text": "Always increase temperature to 1.5" },
+        { "id": "c", "text": "Delete the evaluation dataset" },
+        { "id": "d", "text": "Switch from SSE to polling" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating retrieval metrics (Recall@k, MRR) from generation metrics (Faithfulness) pinpoints the exact failing stage."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Saying 'We will eyeball a few examples to check quality' is a major red flag in a GenAI system design interview.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Interviewers expect an automated offline golden set in CI, LLM-as-judge or human-calibrated metrics, and shadow/canary rollouts."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the recommended safe rollout sequence for a new prompt or model version?",
+      "options": [
+        { "id": "a", "text": "Offline Golden Set Eval -> Shadow -> Canary -> A/B with auto-rollback" },
+        { "id": "b", "text": "Deploy directly to 100% of production traffic on Friday evening" },
+        { "id": "c", "text": "Canary -> Skip offline eval -> Delete logs" },
+        { "id": "d", "text": "Manual QA on 2 queries only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Gating on an offline golden set before shadow and canary traffic prevents silent quality and cost regressions."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does TTLT stand for in LLM streaming latency?",
+      "options": [
+        { "id": "a", "text": "Time to Last Token (total completion time across all generated tokens)" },
+        { "id": "b", "text": "Time to Load Tables" },
+        { "id": "c", "text": "Total TCP Link Time" },
+        { "id": "d", "text": "Token-to-Layer Transfer" }
+      ],
+      "answer": ["a"],
+      "explanation": "TTFT governs perceived responsiveness (when streaming starts), while TTLT governs total end-to-end duration."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which signal demonstrates strong engineering judgment in a GenAI interview?",
+      "options": [
+        { "id": "a", "text": "Knowing when NOT to use an LLM (using regex, rules, classifiers, or classic search for simple tasks)" },
+        { "id": "b", "text": "Routing every single HTTP health check through a frontier LLM" },
+        { "id": "c", "text": "Omitting token math so the budget looks smaller" },
+        { "id": "d", "text": "Relying solely on the system prompt to block prompt injection" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deterministic code and lightweight classifiers are faster, cheaper, and 100% predictable for simple tasks."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you defend a tool-using GenAI system against indirect prompt injection?",
+      "options": [
+        { "id": "a", "text": "Delimit untrusted retrieved data, strip tool privileges on untrusted content, validate parameters deterministically, and require HITL for mutations" },
+        { "id": "b", "text": "Ask the model politely in bold text to ignore malicious documents" },
+        { "id": "c", "text": "Disable vector search" },
+        { "id": "d", "text": "Increase max_tokens to 32,000" }
+      ],
+      "answer": ["a"],
+      "explanation": "Architectural isolation and deterministic parameter validation contain prompt-injection blast radius."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a practical graceful degradation fallback if both primary and backup LLM providers are down?",
+      "options": [
+        { "id": "a", "text": "Trip the circuit breaker and return lexical/hybrid search-only snippets with citations (or cached canonical answers)" },
+        { "id": "b", "text": "Hang every user connection for 5 minutes" },
+        { "id": "c", "text": "Return raw database stack traces" },
+        { "id": "d", "text": "Retry infinitely without backoff" }
+      ],
+      "answer": ["a"],
+      "explanation": "Search-only snippets preserve user utility even when generative inference is unavailable."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the daily GenAI cost formula 86400 * Q * (1 - h) * (Tin*Pin + Tout*Pout) / 1e6, what does (1 - h) represent?",
+      "options": [
+        { "id": "a", "text": "The cache miss fraction (requests that actually invoke the LLM)" },
+        { "id": "b", "text": "The GPU utilization percentage" },
+        { "id": "c", "text": "The HNSW graph overhead" },
+        { "id": "d", "text": "The number of shards" }
+      ],
+      "answer": ["a"],
+      "explanation": "If exact + semantic cache hit rate is h, only (1 - h) of queries reach the inference provider."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Chunking documents by fixed 500-character boundaries without respecting headings, tables, or code blocks is ideal for enterprise RAG.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Structure-aware chunking preserves semantic boundaries (headings, paragraphs, tables) and dramatically improves retrieval precision."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why should a GenAI backend enforce per-tenant token and USD rate limits at the AI Gateway?",
+      "options": [
+        { "id": "a", "text": "To prevent a single tenant or runaway agent loop from exhausting shared provider quotas and spiking daily spend" },
+        { "id": "b", "text": "To eliminate the need for TLS" },
+        { "id": "c", "text": "To force all prompts to be 10 tokens long" },
+        { "id": "d", "text": "To replace vector embeddings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Token/USD rate limiting protects both unit economics and noisy-neighbor availability."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the 45-minute GenAI mock interview plan, how much time is allocated to Deep Dives?",
+      "options": [
+        { "id": "a", "text": "15 minutes" },
+        { "id": "b", "text": "2 minutes" },
+        { "id": "c", "text": "40 minutes" },
+        { "id": "d", "text": "0 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reserving ~15 minutes for deep dives (retrieval/ACLs, evals, cost/caching) lets you prove production depth."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should every RAG response include verifiable source citations?",
+      "options": [
+        { "id": "a", "text": "Citations let users verify claims against authoritative docs and surface grounding failures immediately" },
+        { "id": "b", "text": "Citations reduce HNSW RAM usage by 50%" },
+        { "id": "c", "text": "Citations eliminate the need for authentication" },
+        { "id": "d", "text": "Citations speed up prefill by 10x" }
+      ],
+      "answer": ["a"],
+      "explanation": "Citations build user trust and make faithfulness auditing concrete."
+    }
+  ]
+}

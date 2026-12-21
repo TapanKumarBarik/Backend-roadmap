@@ -1,0 +1,213 @@
+{
+  "title": "Prioritizing Under Time Pressure in System Design Interviews",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/21-interview-framework/13-prioritizing-under-time-pressure-in-system-design-interviews/README.md",
+  "description": "Time-boxing a 45-minute interview (~38 min real design), Minute-22 HLD checkpoint, 10^5 s/day math shortcut, black-boxing commodity services, and recovery pivots.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many minutes of actual design time do you typically have in a 45-minute system design interview slot?",
+      "options": [
+        { "id": "a", "text": "36-38 minutes (after intros and candidate Q&A)" },
+        { "id": "b", "text": "45 full minutes" },
+        { "id": "c", "text": "15 minutes" },
+        { "id": "d", "text": "60 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Introductions and final Q&A consume ~7-9 minutes, so plan your pacing around 38 real design minutes."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the hard Minute-22 checkpoint in a 45-minute interview?",
+      "options": [
+        { "id": "a", "text": "A complete working end-to-end High-Level Design + DB schema on the board, ready for Deep Dives" },
+        { "id": "b", "text": "Finishing the Scope and NFRs phase" },
+        { "id": "c", "text": "Writing unit tests for the Auth service" },
+        { "id": "d", "text": "Ending the interview" }
+      ],
+      "answer": ["a"],
+      "explanation": "Getting a working baseline on the board by Minute 22 leaves ~16 minutes for Deep Dives and ~5 minutes for Failures/Security."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How much time should you spend explaining a commodity component like OAuth2/JWT Auth or static CDN?",
+      "options": [
+        { "id": "a", "text": "<= 30 seconds (black-box it and move on)" },
+        { "id": "b", "text": "10-12 minutes" },
+        { "id": "c", "text": "15 minutes designing password reset flows" },
+        { "id": "d", "text": "Half of the Deep Dive phase" }
+      ],
+      "answer": ["a"],
+      "explanation": "Commodity infrastructure yields minimal rubric signal; state the standard pattern in one sentence and invest 75% of your clock in the top 2 bottlenecks."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What shortcut keeps capacity estimation under 4-5 minutes?",
+      "options": [
+        { "id": "a", "text": "Round 86,400 s/day to 10^5 s/day and compute orders of magnitude for Peak QPS and 5-year storage" },
+        { "id": "b", "text": "Calculate exact HTTP header byte lengths and gzip compression ratios" },
+        { "id": "c", "text": "Skip math completely and guess 'millions of QPS'" },
+        { "id": "d", "text": "Write a Python script to benchmark SSDs during the interview" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exact arithmetic has zero rubric weight; powers-of-10 rounding gives accurate order-of-magnitude sizing in 60-120 seconds."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the Signal-ROI model, why does moving 7 minutes from CRUD/Auth (w=0.05) to Deep Dives (w=0.40) dramatically boost your score?",
+      "options": [
+        { "id": "a", "text": "Deep Dives carry 8x higher rubric weight and saturate slower, yielding >3x higher score ROI" },
+        { "id": "b", "text": "CRUD has negative rubric weight" },
+        { "id": "c", "text": "Interviewers ignore the Deep Dive phase" },
+        { "id": "d", "text": "Auth is illegal in system design interviews" }
+      ],
+      "answer": ["a"],
+      "explanation": "Investing minutes where marginal ROI (w_k / tau_k * e^(-t/tau_k)) is highest maximizes Senior/Staff rubric signal."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In a 45-minute 'Design Uber' interview, where should you spend Minutes 22-38?",
+      "options": [
+        { "id": "a", "text": "Geospatial indexing (Geohash/S2/H3) for 500k driver updates/s and distributed trip-matching locking" },
+        { "id": "b", "text": "Driver onboarding forms, receipt PDF generation, and trip rating UI" },
+        { "id": "c", "text": "Stripe webhook retry boilerplate and JWT refresh tokens" },
+        { "id": "d", "text": "CSS styling for the rider mobile app" }
+      ],
+      "answer": ["a"],
+      "explanation": "Geospatial write throughput and double-dispatch prevention are the unique, high-risk distributed problems in Uber."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "If you are running behind schedule at Minute 25, you should quietly skip requirements you agreed to in Minute 3 without telling the interviewer.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Never cut agreed scope silently; negotiate deferrals aloud so the interviewer knows it was deliberate triage, not forgetfulness."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you signal seniority when intentionally skipping a detail like authentication or push notifications?",
+      "options": [
+        { "id": "a", "text": "Name both what you are skipping and the standard production pattern you would use (e.g., OAuth2/JWT at gateway)" },
+        { "id": "b", "text": "Say 'That is not important in real systems'" },
+        { "id": "c", "text": "Draw 10 empty boxes without naming them" },
+        { "id": "d", "text": "Spend 10 minutes explaining why you are skipping it" }
+      ],
+      "answer": ["a"],
+      "explanation": "Naming the standard pattern in one sentence proves you know how it works while protecting time for hard bottlenecks."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is 'bottom-up' designing (starting with SQL schemas or class definitions at Minute 2) risky under time pressure?",
+      "options": [
+        { "id": "a", "text": "Without QPS and latency targets first, you may discover at Minute 25 that a single RDBMS can't handle the write rate" },
+        { "id": "b", "text": "SQL schemas are not allowed on whiteboards" },
+        { "id": "c", "text": "Bottom-up designs cannot use caches" },
+        { "id": "d", "text": "It finishes the interview in 5 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always go top-down: Requirements -> Math -> HLD -> Deep Dive so storage choices match actual scale."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What should you do if it is Minute 40 and you haven't covered Failures or Security yet?",
+      "options": [
+        { "id": "a", "text": "Trigger the 3-minute emergency landing script: 90s on SPOFs/retries + 90s on rate limiting/AuthZ" },
+        { "id": "b", "text": "Keep deep-diving on database indexes until time expires" },
+        { "id": "c", "text": "Start a brand-new capacity math calculation" },
+        { "id": "d", "text": "Say nothing and wait for the call to end" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 3-minute compact Failure + Security sweep protects the final rubric categories before the clock runs out."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is 'bike-shedding' in a system design interview?",
+      "options": [
+        { "id": "a", "text": "Spending 10 minutes debating trivial details like REST vs GraphQL or UUIDv4 vs UUIDv7 too early" },
+        { "id": "b", "text": "Calculating Peak QPS using 10^5 s/day" },
+        { "id": "c", "text": "Drawing a clean left-to-right walking skeleton" },
+        { "id": "d", "text": "Running a 4-minute failure sweep" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bike-shedding burns precious minutes on low-leverage choices while starving high-weight bottleneck analysis."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What should you do if the interviewer redirects you away from your planned Deep Dive?",
+      "options": [
+        { "id": "a", "text": "Follow their lead immediately—they are signaling which rubric box they still need to evaluate" },
+        { "id": "b", "text": "Refuse and finish your planned script first" },
+        { "id": "c", "text": "Restart from Minute 0 requirements" },
+        { "id": "d", "text": "Ask them why they interrupted you" }
+      ],
+      "answer": ["a"],
+      "explanation": "Interviewers redirect you toward ungraded rubric items or areas where they want stronger signal; pivoting immediately helps you pass."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How long should you cap the combined Scope + Capacity Math phases?",
+      "options": [
+        { "id": "a", "text": "<= 10 minutes total" },
+        { "id": "b", "text": "20-25 minutes" },
+        { "id": "c", "text": "30 minutes" },
+        { "id": "d", "text": "0 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Spending more than 10-12 minutes before drawing the HLD steals time directly from Deep Dives and Failure Handling."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Writing the 5-phase agenda on the corner of the whiteboard at Minute 0 helps both you and the interviewer track time.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A visible 5-phase agenda aligns expectations and makes phase transitions effortless."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the #1 reason strong backend engineers get a No-Hire or Down-level in the 'Incomplete Whiteboard' anti-pattern?",
+      "options": [
+        { "id": "a", "text": "Spending 32 minutes on exhaustive math and boilerplate services, leaving only 3 minutes for scaling and failures" },
+        { "id": "b", "text": "Using powers-of-10 rounding" },
+        { "id": "c", "text": "Drawing a walking skeleton by Minute 20" },
+        { "id": "d", "text": "Asking the interviewer to co-prioritize bottlenecks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without depth on distributed bottlenecks and failure modes, the hiring committee lacks Senior/Staff signal."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "At Minute 22, how should you transition into the Deep Dive phase?",
+      "options": [
+        { "id": "a", "text": "Name the top 1-2 bottlenecks proven by your numbers and ask the interviewer which to dive into first" },
+        { "id": "b", "text": "Sit silently and wait for the interviewer to pick a random box" },
+        { "id": "c", "text": "Start writing CSS for the frontend" },
+        { "id": "d", "text": "Erase the HLD diagram and start over" }
+      ],
+      "answer": ["a"],
+      "explanation": "Proactively naming the top 2 risks and co-prioritizing demonstrates Staff-level ownership and keeps alignment tight."
+    }
+  ]
+}

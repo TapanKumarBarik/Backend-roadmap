@@ -1,14 +1,31 @@
 # GenAI System Design Mock Interview: What Interviewers Look For
 
-> **Prerequisites:** [Previous lesson: Deep-Dive Drills: Go Three Levels Deep on Any Component](../09-deep-dive-drills/README.md).
-> **Estimated Reading Time:** 25–28 minutes
-> **Target Audience:** Candidates preparing for AI and GenAI system design rounds, where the usual framework is applied to model-backed systems.
+<!-- hero: hld -->
+**Track 23: Revision & Mock Interviews · Lesson 10 of 13** · Prerequisites: [Lesson 9: Deep-Dive Drills: Go Three Levels Deep on Any Component](../09-deep-dive-drills/README.md) · Estimated Reading Time: 25–28 minutes
 
-> [!NOTE]
-> **In one line:** A GenAI design interview is **the normal 9-step framework with a model in the middle**, and interviewers look for control, evaluation, and cost awareness.
+> [!sixty]
+> 1. **Use the same 45-minute framework with a probabilistic core.** `5m` Clarify, `5m` Estimate (QPS, TPS, daily USD, vector RAM), `10m` Arch, `15m` Deep Dives, `5m` Failures/Safety, `5m` Summary.
+> 2. **Separate deterministic boundaries from LLM inference.** Auth, ACL pre-filtering, schema validation, rate limiting, and tool-parameter checks must be deterministic code—never prompt instructions.
+> 3. **Do the token and vector-RAM math aloud.** Compute `Daily Cost = 86400 * Q * (1 - h) * (Tin*Pin + Tout*Pout) / 1e6` and `Vector RAM = N * d * bytes * 1.4` (HNSW overhead).
+> 4. **Prevent cross-tenant leaks in retrieval and caches.** Pre-filter `acl_principals` before ANN traversal and partition semantic caches by `(tenant_id, acl_group_hash, index_version)`.
+> 5. **Prove quality with an evaluation loop and know when NOT to use an LLM.** Ship via Offline Golden Set (`Recall@k`, `Faithfulness`) $\to$ Shadow $\to$ Canary, and route simple rules/classification away from frontier models.
 
 > [!TIP]
-> **The Golden Rule:** Treat the model as a slow, expensive, probabilistic dependency. Show how you evaluate it, bound it, secure it, and pay for it.
+> **Free PDF Notes:** [Download SD-W-010.pdf](/notes/system-design/SD-W-010.pdf) · [Phase 9, Revision & Mock Interviews (PDF)](/notes/system-design/Phase9_Revision_Mock_Interviews_Notes.pdf)
+
+## Roadmap
+
+GenAI system design interviews test whether you can wrap an expensive, high-latency, non-deterministic model inside observable, secure, and economically viable backend infrastructure.
+
+After this lecture you will be able to:
+- Pace a 45-minute GenAI mock interview across framing, token/vector math, architecture, deep dives, safety, and rollout.
+- Calculate daily token throughput, inference spend, and HNSW vector RAM in under 3 minutes.
+- Design ACL pre-filtered hybrid RAG and tenant-partitioned semantic caching without cross-tenant leaks.
+- Debug whether a bad RAG answer came from retrieval (`Recall@k == 0`) or generation (`Faithfulness` drop).
+- Defend indirect prompt-injection boundaries and multi-provider circuit-breaker fallbacks.
+
+> [!key]
+> A GenAI design interview is **the standard system design framework with a slow, expensive, probabilistic dependency in the middle**—interviewers grade how you evaluate, bound, secure, and pay for it.
 
 ---
 
@@ -580,29 +597,91 @@ Log the exact retrieved chunk IDs and reranker scores alongside the prompt and o
 
 ---
 
+> [!model]
+> **Deterministic Guardrails Around Probabilistic Inference:** Never rely on the LLM's system prompt to enforce security, permissions, or budgets—enforce them in deterministic gateway and index code.
+
+> [!pitfall]
+> **Post-Filtering ACLs & Unbounded Frontier Calls:** Fetching top-10 vectors globally and filtering by `user_id` afterward causes 0-result false negatives and wasted compute; calling a frontier LLM for trivial regex or intent routing burns $40K+/day unnecessarily.
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|                GENAI SYSTEM DESIGN INTERVIEW CHEAT SHEET                    |
-+-----------------------------------------------------------------------------+
-| 45-MIN PLAN: 5 Clarify | 5 Estimate | 10 Arch | 15 Deep Dive | 5 Fail | 5 Sum|
-| GOLDEN RULE: Treat the LLM as a slow, expensive, probabilistic dependency.  |
-| COST MATH  : Daily = 86400 * Q * (1-h) * (Tin*Pin + Tout*Pout) / 1e6        |
-| VECTOR RAM : N * d * bytes_per_dim * 1.4 (HNSW overhead)                    |
-| RETRIEVAL  : Structural chunks + ACL pre-filter + BM25/Dense RRF + Rerank   |
-| EVAL LOOP  : Offline Golden Set (Recall@k, Faithfulness) -> Shadow -> Canary|
-| SAFETY     : PII redact -> Data/Instr separation -> Tool confirmation -> Log|
-| FALLBACK   : Timeout + Circuit Breaker -> Backup Model -> Search-Only Snips |
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] GenAI System Design Mock Interview — Master Cheat Sheet
+> ### 1. 45-Minute GenAI Plan & Math
+> - **Plan:** `5m` Clarify | `5m` Estimate | `10m` Arch | `15m` Deep Dive | `5m` Failures/Safety | `5m` Summary
+> - **Cost Math:** $\text{Daily} = 86400 \cdot Q \cdot (1 - h) \cdot (T_{\text{in}} P_{\text{in}} + T_{\text{out}} P_{\text{out}}) / 10^6$
+> - **Vector RAM:** $N \cdot d \cdot \text{bytes\_per\_dim} \cdot 1.4$ (HNSW overhead)
+>
+> ### 2. Retrieval, Evaluation & Safety
+> - **Retrieval:** Structural chunks + `acl_principals` pre-filter + BM25/Dense RRF + Cross-Encoder Rerank
+> - **Eval Loop:** Offline Golden Set (`Recall@k`, `Faithfulness`) $\to$ Shadow $\to$ Canary $\to$ A/B w/ auto-rollback
+> - **Safety:** PII redaction $\to$ Data/Instruction separation $\to$ Scoped tools + HITL confirmation $\to$ Audit log
+>
+> ### 3. Cost & Reliability Levers
+> - **Cost:** Prefix/semantic caching (keyed by `tenant_id + acl_group_hash`), tiered model routing, `max_tokens`, context cap
+> - **Fallback:** Timeout + Circuit Breaker $\to$ Backup Model/Provider $\to$ Lexical Search-Only Snippets
+>
+> ### 4. Interview Checklist
+> - [ ] Clarify TTFT vs. TTLT, ACL requirements, and quality/cost bar in the first 5 minutes
+> - [ ] Show explicit token cost and HNSW RAM calculations before picking caching/routing
+> - [ ] Explain how to separate retrieval failures (`Recall@k`) from generation failures (`Faithfulness`)
 
-| Topic | Remember |
-| :--- | :--- |
-| **Framework** | Same 9 steps, probabilistic model in the middle |
-| **Signals** | Framing, retrieval + ACLs, evaluation, safety, cost, reliability, judgment |
-| **Cost Levers** | Prefix/semantic caching, tiered model routing, `max_tokens`, context cap |
-| **Rollout** | Offline eval -> Shadow -> Canary -> A/B with auto-rollback |
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does post-filtering ACLs after vector search fail in production, and how do you fix it?**  
+> If you fetch top-10 vectors globally and filter by `user_id` afterward, all 10 chunks may belong to restricted documents, leaving 0 results (false negative) while wasting compute. Push `acl_principals` into the index as a pre-filter before ANN graph traversal, or isolate sensitive tenants into dedicated namespaces.
+
+> [!interview]
+> **How do you prevent a semantic cache from leaking data across tenants or stale permissions?**  
+> Scope every semantic cache lookup and write by `(tenant_id, acl_group_hash, index_version)`. Never run a global vector cache lookup on query text alone, and pair it with short TTLs or event-driven invalidation when ACLs change.
+
+> [!interview]
+> **How do you debug whether a bad RAG answer was caused by retrieval or generation?**  
+> Log the retrieved chunk IDs and reranker scores alongside the prompt and output. If the ground-truth document is missing from the top-5 chunks (`Recall@5 == 0`), it is a chunking, retrieval, or ACL issue. If the right chunk was in the prompt but ignored or contradicted, it is a prompt, context-rot, or model-capacity issue.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question GenAI Mock Interview Quiz](/practice/quizzes/rev-genai-mock-interview/).
+
+<details>
+<summary><strong>1. What 1.4x multiplier is used when estimating HNSW vector index RAM?</strong></summary>
+
+$\text{Vector RAM} = N \times d \times \text{bytes\_per\_dim} \times 1.4$, where `1.4` accounts for HNSW graph edges and metadata overhead.
+</details>
+
+<details>
+<summary><strong>2. What is the difference between TTFT and TTLT in a streaming GenAI UX?</strong></summary>
+
+**TTFT (Time to First Token)** is how long the user waits before streaming begins (prefill-bound); **TTLT (Time to Last Token)** is total completion time across all output tokens (decode-bound).
+</details>
+
+<details>
+<summary><strong>3. Name three red flags that immediately hurt a candidate in a GenAI mock interview.</strong></summary>
+
+1. Saying *"We'll eyeball a few examples"* instead of building an offline golden eval set; 2. Ignoring token cost/TTFT math; 3. Using fixed 500-char chunks with no ACL filtering or prompt-injection defenses.
+</details>
+
+<details>
+<summary><strong>4. What is the safe rollout pipeline for a new prompt or model version?</strong></summary>
+
+**Offline Golden Set Eval** (CI gate) $\to$ **Shadow traffic** $\to$ **Canary** (small % with auto-rollback) $\to$ **A/B test** on online metrics.
+</details>
+
+<details>
+<summary><strong>5. How do you defend against indirect prompt injection inside retrieved documents?</strong></summary>
+
+Treat retrieved text as untrusted data inside explicit delimiters, strip tool-execution privileges when processing untrusted external content, validate tool parameters deterministically, and require human confirmation for state-mutating actions.
+</details>
+
+<details>
+<summary><strong>6. What is a good graceful degradation path when all LLM providers are unavailable?</strong></summary>
+
+Trip the circuit breaker and fall back to **lexical/hybrid search-only snippets** with citations (or cached canonical answers) rather than returning a 500 error.
+</details>
 
 ---
 

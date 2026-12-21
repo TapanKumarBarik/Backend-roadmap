@@ -1,14 +1,30 @@
 # Peer Mock Interviews for System Design: Rubric and Feedback
 
-> **Prerequisites:** [Previous lesson: Timed Solo Practice: Run a 45-Minute System Design Mock Alone](../07-timed-solo-practice/README.md).
-> **Estimated Reading Time:** 22–28 minutes
-> **Target Audience:** Candidates who have practised alone and now need real feedback from another person, and the people willing to give it.
+<!-- hero: hld -->
+**Track 23: Revision & Mock Interviews · Lesson 8 of 13** · Prerequisites: [Lesson 7: Timed Solo Practice: Run a 45-Minute System Design Mock Alone](../07-timed-solo-practice/README.md) · Estimated Reading Time: 22–28 minutes
 
-> [!NOTE]
-> **In one line:** A peer mock works when **one person interviews, one is interviewed, and both score against the same written rubric**, then swap.
+> [!sixty]
+> 1. **Treat peer mocks as calibrated evaluations, not casual chats.** Keep strict role separation: 45 minutes in character with zero teaching, followed by a 15-minute rubric debrief.
+> 2. **Score both sides against the 8-row, 32-point rubric.** Measure Requirements, Estimation, API/Data, Architecture, Depth, Trade-offs, Reliability/Security, and Communication (`1–4` each; `>= 24` Hire, `>= 27` Strong).
+> 3. **Fix any `1` (floor veto) before polishing `3`s into `4`s.** A `24/32` with a `1/4` in Reliability or Depth often triggers a No Hire veto.
+> 4. **Give timestamped, rubric-tied feedback.** Candidate self-assesses first, then interviewer gives 2 strengths with timestamps, 3 specific gaps (row + minute), and 1 concrete alternative phrasing.
+> 5. **Receive feedback with zero defensiveness.** Write it down, pick ONE fix to apply, and redo the same prompt within 7 days.
 
 > [!TIP]
-> **The Golden Rule:** Feedback must be specific and tied to a rubric line. 'That was good' helps nobody; 'you never stated a cost for choosing Kafka' does.
+> **Free PDF Notes:** [Download SD-W-008.pdf](/notes/system-design/SD-W-008.pdf) · [Phase 9, Revision & Mock Interviews (PDF)](/notes/system-design/Phase9_Revision_Mock_Interviews_Notes.pdf)
+
+## Roadmap
+
+Solo practice fixes pacing, but only a human partner can test how you handle unscripted interruptions, requirement changes, and pushback under a real rubric.
+
+After this lecture you will be able to:
+- Structure a 90-minute peer mock session (`5m` setup, `45m` mock, `15m` debrief, `5m` break, `20m` swapped mini-mock).
+- Score any interview objectively using the 8-row, 32-point rubric and spot floor-bar vetoes.
+- Deliver actionable, timestamped feedback and separate content gaps from delivery gaps.
+- Run a calibrated interviewer script with prepared numbers and 3 probe questions.
+
+> [!key]
+> A peer mock works when **one person interviews, one is interviewed, and both score against the same written 8-row rubric** before swapping roles.
 
 ---
 
@@ -506,30 +522,89 @@ Use engineering study cohorts, alumni Slack/Discord channels, or structured mock
 
 ---
 
+> [!model]
+> **Rubric-Driven Calibration:** Feedback must be specific and tied to a rubric line and timestamp. *"That was good"* helps nobody; *"At minute 22 you chose Kafka without stating the operational cost or partition key"* fixes the gap.
+
+> [!pitfall]
+> **Polite Praise & Floor-Bar Blindness:** Casual friends who say *"looked solid!"* or teach mid-round waste your 45-minute window—and ignoring a single `1/4` row in Reliability or Depth masks a hiring-committee veto.
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|                    PEER MOCK INTERVIEWS MASTER CHEAT SHEET                  |
-+-----------------------------------------------------------------------------+
-| 1. 90M SPLIT  : 5m Setup | 45m Mock (no teaching!) | 15m Debrief |          |
-|                 5m Break | 20m Swapped Mini-Mock                            |
-| 2. 8-ROW BAR  : Reqs, Est, API/Data, Arch, Depth, Trade-offs, Rel/Sec, Comm |
-|                 Score 1-4 each (Max 32). >=24 Hire | >=27 Strong | Fix 1s!  |
-| 3. FEEDBACK   : Candidate self-assesses FIRST -> 2 Strengths (w/ timestamps)|
-|                 -> 3 Gaps (row + minute) -> 1 Concrete Alt Phrasing         |
-| 4. RECEIVING  : Zero defense -> Write it down -> Pick ONE fix -> Redo in 7d |
-| 5. INTERVIEWER: Prep prompt + numbers + 3 probes; log timestamps; stay in   |
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] Peer Mock Interviews — Master Cheat Sheet
+> ### 1. 90-Minute Session Split
+> - **Schedule:** `5m` Setup | `45m` Mock (zero teaching!) | `15m` Debrief | `5m` Break | `20m` Swapped Mini-Mock
+> - **Interviewer Prep:** 1-page prompt + reference numbers + 3 probes; log timestamps; stay in character
+>
+> ### 2. The 8-Row, 32-Point Rubric
+> - **Rows:** Requirements, Estimation, API/Data, Architecture, Depth, Trade-offs, Reliability/Security, Communication
+> - **Scoring:** `1–4` per row (Max `32`) | `>= 24` Hire | `>= 27` Strong Hire | **Fix any `1`s first!**
+>
+> ### 3. Debrief & Iteration Protocol
+> - **Order:** Candidate self-assesses FIRST $\to$ 2 Strengths (w/ timestamps) $\to$ 3 Gaps (row + minute) $\to$ 1 Concrete Alt Phrasing
+> - **Receiving:** Zero defense $\to$ Write it down $\to$ Pick ONE fix $\to$ Redo prompt within 7 days
+>
+> ### 4. Interview Checklist
+> - [ ] Send the 8-row rubric to your partner before the session starts
+> - [ ] Enforce the 45-minute no-teaching rule so time pressure stays realistic
+> - [ ] Distinguish content gaps from delivery gaps during debrief and schedule a drill if needed
 
-| Topic | Remember |
-| :--- | :--- |
-| **Structure** | 5 prompt, 45 mock, 15 feedback, swap roles |
-| **Rubric** | Requirements, estimation, API/data, architecture, depth, trade-offs, reliability/security, communication |
-| **Feedback** | Strengths first, three specific gaps with moments, a concrete alternative |
-| **Receive** | Do not defend; change one thing; redo the prompt |
-| **Partners** | Rotate, swap roles |
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is a `24/32` score with one `1` worse than a flat `22/32` across all rows?**  
+> Real hiring committees enforce minimum floor bars: a `1` (Missing) in *Reliability & Security* or *Depth* can trigger an automatic No Hire veto even if *Architecture* and *Communication* are `4/4`. Always fix any `1` row before polishing `3`s into `4`s.
+
+> [!interview]
+> **How do you separate a "content gap" from a "delivery gap" during a peer debrief?**  
+> Ask the candidate calmly after the mock: *"Explain in 30 seconds how Kafka partitions work."* If they answer accurately without clock pressure, it was a **delivery/pacing gap**. If they still cannot explain it, it is a **content gap** requiring a targeted Deep-Dive Drill.
+
+> [!interview]
+> **How do you filter for calibrated peer mock partners if you don't have colleagues preparing?**  
+> Send the 8-row rubric beforehand and require each partner to prepare a 1-page prompt with numbers and 3 probes. Anyone willing to prepare and score a written rubric is a serious, calibrated partner.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Peer Mock Interviews Quiz](/practice/quizzes/rev-peer-mock-interviews/).
+
+<details>
+<summary><strong>1. Why must the interviewer avoid teaching or giving unsolicited hints during the 45-minute mock?</strong></summary>
+
+Teaching mid-round breaks time pressure and hides whether the candidate can navigate ambiguity, budget time, and recover on their own.
+</details>
+
+<details>
+<summary><strong>2. What are the 8 rows of the 32-point peer mock rubric?</strong></summary>
+
+Requirements, Estimation, API/Data, Architecture, Depth, Trade-offs, Reliability/Security, and Communication.
+</details>
+
+<details>
+<summary><strong>3. Who speaks first in the 15-minute debrief, and why?</strong></summary>
+
+The **candidate** self-assesses first, which reveals whether they noticed their own pacing leaks and blind spots before hearing the interviewer's timestamps.
+</details>
+
+<details>
+<summary><strong>4. What total score thresholds correspond to Hire and Strong Hire on the 32-point rubric?</strong></summary>
+
+`>= 24/32` for Hire and `>= 27/32` for Strong Hire (assuming no row is `1/4`).
+</details>
+
+<details>
+<summary><strong>5. Why is swapping roles to act as the interviewer valuable for your own performance?</strong></summary>
+
+Watching someone else design under pressure immediately calibrates your ear for clear signposting, crisp trade-offs, and what makes an interviewer's note-taking easy.
+</details>
+
+<details>
+<summary><strong>6. What is the single best action after receiving 3 specific gaps in a debrief?</strong></summary>
+
+Pick **one** concrete fix, drill it, and redo the same prompt under a timer within 7 days to verify the behavior changed.
+</details>
 
 ---
 

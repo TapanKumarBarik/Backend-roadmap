@@ -1,0 +1,215 @@
+{
+  "title": "Drawing High-Level Architecture in System Design Interviews",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/21-interview-framework/08-drawing-high-level-architecture-in-system-design-interviews/README.md",
+  "description": "Progressive HLD layering from walking skeleton to scaled topology, read/write separation, control vs data plane, and clean visual grammar.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What should you draw in the first 3 minutes of the High-Level Design phase?",
+      "options": [
+        { "id": "a", "text": "A 3–4 box walking skeleton (Client -> Edge/LB -> Core Service -> Primary DB) proving the core flow" },
+        { "id": "b", "text": "14 microservices including Kafka, Flink, Prometheus, and Elasticsearch" },
+        { "id": "c", "text": "Internal Java class hierarchies" },
+        { "id": "d", "text": "Only CI/CD and Kubernetes deployment pipelines" }
+      ],
+      "answer": ["a"],
+      "explanation": "Starting with a walking skeleton establishes an end-to-end working path before layering caches, queues, and replicas."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the ideal number of core boxes on an HLD whiteboard diagram?",
+      "options": [
+        { "id": "a", "text": "6–10 boxes (more than 12 signals clutter or premature over-engineering)" },
+        { "id": "b", "text": "20–30 boxes" },
+        { "id": "c", "text": "1–2 boxes" },
+        { "id": "d", "text": "50+ boxes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Visual complexity grows with V + E; 6–10 boxes keeps arrows clean and readable."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the difference between the Control Plane and the Data Plane in a video upload architecture?",
+      "options": [
+        { "id": "a", "text": "Control Plane issues metadata & pre-signed S3 URLs; Data Plane transfers heavy video bytes directly between Client and S3/CDN" },
+        { "id": "b", "text": "Control Plane runs in Go; Data Plane runs in SQL" },
+        { "id": "c", "text": "Data Plane handles JWT login; Control Plane streams 4K video" },
+        { "id": "d", "text": "They are identical terms for the API Gateway" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating Control and Data planes keeps 100+ MB media streams off API Gateway and application pods."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Above what payload size should you bypass app servers with pre-signed S3/GCS URLs?",
+      "options": [
+        { "id": "a", "text": "> 1 MB" },
+        { "id": "b", "text": "> 10 bytes" },
+        { "id": "c", "text": "> 100 GB only" },
+        { "id": "d", "text": "Never—always proxy uploads through app pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "Routing > 1 MB media files through app servers wastes RAM, threads, and NIC egress bandwidth."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Comparing 6 serial sync hops vs 3 serial sync hops (each 99.9% available), how does composite availability change?",
+      "options": [
+        { "id": "a", "text": "6 hops = 99.40% (52.5 hrs/yr downtime) vs 3 hops = 99.70% (~26 hrs/yr)" },
+        { "id": "b", "text": "Both stay at 99.9%" },
+        { "id": "c", "text": "6 hops is more available than 3 hops" },
+        { "id": "d", "text": "Hops only affect disk space, not availability" }
+      ],
+      "answer": ["a"],
+      "explanation": "Serial synchronous dependencies multiply availability (0.999^k) and sum p99 latencies, so keep sync paths <= 3–4 hops."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the fintech startup war story, what caused live checkout payments to hit 1,800 ms p99?",
+      "options": [
+        { "id": "a", "text": "PDF and fraud batch cron jobs shared the same primary OLTP Postgres DB, exhausting connections and IOPS" },
+        { "id": "b", "text": "They used Kafka outbox events" },
+        { "id": "c", "text": "They drew their diagram left-to-right" },
+        { "id": "d", "text": "They used pre-signed S3 URLs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Isolating heavy async/batch workloads onto an outbox + Kafka + read replica dropped checkout p99 from 1,800 ms to 45 ms."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should you separate stateful WebSocket gateway boxes from stateless REST API boxes on your diagram?",
+      "options": [
+        { "id": "a", "text": "Deploying stateless REST code restarts pods and would otherwise drop millions of active WebSocket connections" },
+        { "id": "b", "text": "WebSockets cannot use TLS" },
+        { "id": "c", "text": "REST servers cannot connect to Redis" },
+        { "id": "d", "text": "WebSockets do not use TCP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stateless REST tiers scale on CPU/QPS with frequent deploys; stateful WebSocket tiers scale on open-connection memory and route via Pub/Sub."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "At what read-to-write ratio should you typically introduce a Redis cache or CDN layer on your HLD?",
+      "options": [
+        { "id": "a", "text": ">= 5:1 (read-heavy)" },
+        { "id": "b", "text": "1:100 (write-only)" },
+        { "id": "c", "text": "Only at 1,000,000:1" },
+        { "id": "d", "text": "Never—always add DB shards before caching" }
+      ],
+      "answer": ["a"],
+      "explanation": "Caching absorbs read load far more cheaply than adding database shards when reads outnumber writes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you avoid drawing a 'distributed monolith' when splitting services?",
+      "options": [
+        { "id": "a", "text": "Give each service ownership of its own database, keep sync chains <= 2 hops, and use async events across domains" },
+        { "id": "b", "text": "Have 5 services read and write the exact same SQL tables" },
+        { "id": "c", "text": "Chain 8 synchronous gRPC calls per user request" },
+        { "id": "d", "text": "Eliminate all message queues" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shared-database coupling across microservices creates lock contention and coordinated deployment nightmares."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Where should TLS termination, JWT validation, and rate limiting sit on your HLD diagram?",
+      "options": [
+        { "id": "a", "text": "At the Edge / API Gateway layer before traffic reaches internal services" },
+        { "id": "b", "text": "Inside the primary PostgreSQL database" },
+        { "id": "c", "text": "Inside async Dead-Letter Queue workers" },
+        { "id": "d", "text": "Only on the client browser" }
+      ],
+      "answer": ["a"],
+      "explanation": "Centralizing auth and rate limiting at the API Gateway rejects abusive traffic before it consumes backend compute or DB connections."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How should you represent a multi-region active-active architecture on a whiteboard without making it unreadable?",
+      "options": [
+        { "id": "a", "text": "Draw Region A in full detail, a compact mirrored Region B box, Geo-DNS/Anycast at the edge, and Async Replication between stores" },
+        { "id": "b", "text": "Draw every microservice twice in full detail with 40 crossing arrows" },
+        { "id": "c", "text": "Ignore Region B completely" },
+        { "id": "d", "text": "Draw only the DNS server" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounding-box symmetry keeps the diagram clean while clearly showing global routing and cross-region replication."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "You should spend 5–8 minutes drawing Prometheus, Grafana, Vault, and CI/CD boxes on your main HLD diagram in every interview.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Mention observability and auth verbally in 10 seconds unless the prompt specifically targets them, keeping the canvas focused on core data paths."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens if an async Kafka consumer pipeline on your diagram lacks a Dead-Letter Queue (DLQ)?",
+      "options": [
+        { "id": "a", "text": "A single poison-pill malformed message can crash-loop the consumer and block the partition indefinitely" },
+        { "id": "b", "text": "Kafka automatically deletes the topic" },
+        { "id": "c", "text": "Throughput doubles" },
+        { "id": "d", "text": "API Gateway stops validating TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounded retries + a DLQ isolate poison-pill messages so healthy events keep flowing."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is left-to-right flow with distinct shapes (cylinders for state, rectangles for stateless services) recommended?",
+      "options": [
+        { "id": "a", "text": "It mirrors natural reading order, minimizes crossing arrows, and makes stateless vs stateful tiers obvious at a glance" },
+        { "id": "b", "text": "Mermaid cannot render top-to-bottom diagrams" },
+        { "id": "c", "text": "It reduces database disk usage" },
+        { "id": "d", "text": "Interviewers require UML 2.0 compliance" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consistent visual grammar lowers cognitive load for the interviewer."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should you draw the Write Path and Read Path separately on your HLD diagram?",
+      "options": [
+        { "id": "a", "text": "Read traffic is often 10–100x higher than writes and scales independently via caches and read replicas" },
+        { "id": "b", "text": "Databases cannot handle both reads and writes" },
+        { "id": "c", "text": "REST APIs do not support both GET and POST" },
+        { "id": "d", "text": "To double the number of API Gateways" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating read and write paths makes caching, replication lag, and fan-out immediately clear."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If Redis goes down completely in your HLD, what prevents a thundering-herd stampede from crashing the Primary DB?",
+      "options": [
+        { "id": "a", "text": "Multi-AZ Redis failover plus circuit breakers, request coalescing, and graceful rate-limiting/degradation" },
+        { "id": "b", "text": "Retrying failed DB queries in an infinite tight loop" },
+        { "id": "c", "text": "Disabling connection pooling" },
+        { "id": "d", "text": "Routing all traffic to the DLQ" }
+      ],
+      "answer": ["a"],
+      "explanation": "Circuit breakers and request coalescing protect the origin DB when the cache tier is degraded."
+    }
+  ]
+}

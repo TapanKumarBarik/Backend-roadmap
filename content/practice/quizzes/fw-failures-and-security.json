@@ -1,0 +1,213 @@
+{
+  "title": "Failures and Security in System Design Interviews: A Compact Pass",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/21-interview-framework/12-failures-and-security-in-system-design-interviews/README.md",
+  "description": "4-minute Failure + Security Sweep, serial/parallel availability, retry storms, circuit breakers, blast-radius cells, AuthN vs AuthZ (IDOR), and PII crypto-shredding.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How long should a compact Failure and Security Sweep take at the end of a system design interview?",
+      "options": [
+        { "id": "a", "text": "3-5 minutes (two quick left-to-right passes)" },
+        { "id": "b", "text": "25 minutes of full OWASP threat modeling" },
+        { "id": "c", "text": "0 minutes unless the interviewer asks" },
+        { "id": "d", "text": "15 minutes explaining AES key schedules" }
+      ],
+      "answer": ["a"],
+      "explanation": "A proactive 3-5 minute two-pass sweep (Failures + Security) covers 90% of interviewer follow-ups without derailing the clock."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "If 4 serial dependencies each have 99.9% availability, what is the combined serial availability?",
+      "options": [
+        { "id": "a", "text": "99.60% (~35 hours/year downtime)" },
+        { "id": "b", "text": "99.9999%" },
+        { "id": "c", "text": "99.9%" },
+        { "id": "d", "text": "90.0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Serial availability multiplies: 0.999^4 ≈ 99.60%."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Adding a parallel redundant replica across independent AZs (each 99.9% available) raises that stage's availability to:",
+      "options": [
+        { "id": "a", "text": "99.9999% (six nines)" },
+        { "id": "b", "text": "99.8%" },
+        { "id": "c", "text": "99.9%" },
+        { "id": "d", "text": "99.0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Parallel availability is 1 - (1 - 0.999)^2 = 1 - 0.001^2 = 99.9999%, assuming independent failure domains."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In a 3-hop chain where every hop retries 3 times on timeout, what is the worst-case load amplification on the DB?",
+      "options": [
+        { "id": "a", "text": "64x" },
+        { "id": "b", "text": "9x" },
+        { "id": "c", "text": "12x" },
+        { "id": "d", "text": "4x" }
+      ],
+      "answer": ["a"],
+      "explanation": "(1 + r)^d = (1 + 3)^3 = 64x traffic hitting the struggling database."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "If you partition users across C = 16 isolated cells with independent failure domains, what is the blast radius of one cell failing?",
+      "options": [
+        { "id": "a", "text": "6.25% of users" },
+        { "id": "b", "text": "100% of users" },
+        { "id": "c", "text": "50% of users" },
+        { "id": "d", "text": "16% of users" }
+      ],
+      "answer": ["a"],
+      "explanation": "Blast radius = 1 / C = 1 / 16 = 6.25%, leaving 93.75% of customers unaffected."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In a circuit breaker state machine, what happens when the cooldown timer expires in the Open state?",
+      "options": [
+        { "id": "a", "text": "It enters HalfOpen and sends limited probe requests to test recovery" },
+        { "id": "b", "text": "It immediately sends 100% of traffic back to the failing dependency" },
+        { "id": "c", "text": "It deletes the database" },
+        { "id": "d", "text": "It stays Open permanently until a server reboot" }
+      ],
+      "answer": ["a"],
+      "explanation": "HalfOpen allows a few probe requests (e.g., 5); if they succeed it closes, otherwise it trips back to Open."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is failing over 100% of traffic to a cold standby region often dangerous in production?",
+      "options": [
+        { "id": "a", "text": "Empty caches (0% hit rate) and uncalibrated pools trigger a cache stampede that crashes the standby DB" },
+        { "id": "b", "text": "Standby regions cannot accept HTTPS traffic" },
+        { "id": "c", "text": "DNS TTLs are always 0 seconds" },
+        { "id": "d", "text": "Cold standbys automatically run DROP TABLE" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keep standbys warm or exercise multi-region traffic continuously (e.g., 5-10% canary) so caches and pools are ready."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Where should Authentication (AuthN) vs Object-Level Authorization (AuthZ) happen?",
+      "options": [
+        { "id": "a", "text": "AuthN (verify JWT) at the API Gateway; AuthZ (owner_id == user_id) in the owning microservice" },
+        { "id": "b", "text": "Both exclusively in the browser client" },
+        { "id": "c", "text": "AuthZ at the CDN edge without checking database ownership" },
+        { "id": "d", "text": "Neither is needed if HTTPS is enabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "The gateway verifies identity (AuthN), while the owning service must verify resource ownership (AuthZ) to stop IDOR attacks."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What vulnerability allows a logged-in user to read another user's order by changing /v1/orders/101 to /v1/orders/102?",
+      "options": [
+        { "id": "a", "text": "IDOR / Broken Object Level Authorization (BOLA)" },
+        { "id": "b", "text": "Cache stampede" },
+        { "id": "c", "text": "Split-brain consensus" },
+        { "id": "d", "text": "TCP slow start" }
+      ],
+      "answer": ["a"],
+      "explanation": "IDOR (OWASP API1) happens when an endpoint checks valid AuthN (logged in) but fails to check object ownership (AuthZ)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "If the Redis rate-limiter cluster goes down, how should a general product API vs a password-reset endpoint behave?",
+      "options": [
+        { "id": "a", "text": "General API fails-open to a local per-pod cap; password-reset fails-closed or uses strict local limits" },
+        { "id": "b", "text": "General API returns 500 to all users; password-reset allows unlimited requests" },
+        { "id": "c", "text": "Both disable TLS" },
+        { "id": "d", "text": "Both crash their Kubernetes pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fail-open preserves core availability for general traffic, while high-risk auth/payment paths fail-closed against brute force."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you satisfy GDPR 'right to be forgotten' in an immutable Kafka event architecture?",
+      "options": [
+        { "id": "a", "text": "Keep raw PII out of Kafka; use a mutable encrypted PII vault or per-user KMS crypto-shredding" },
+        { "id": "b", "text": "Rewrite every Kafka segment across all brokers on each delete" },
+        { "id": "c", "text": "Store plaintext emails in Kafka and ignore deletion requests" },
+        { "id": "d", "text": "Set Kafka retention to 1 second" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deleting the user's PII vault record or per-user KMS key renders historical events unreadable without mutating Kafka topics."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How much annual downtime does 99.99% (four 9s) availability allow?",
+      "options": [
+        { "id": "a", "text": "~52.6 minutes/year" },
+        { "id": "b", "text": "~8.76 hours/year" },
+        { "id": "c", "text": "~3.65 days/year" },
+        { "id": "d", "text": "~31.5 seconds/year" }
+      ],
+      "answer": ["a"],
+      "explanation": "99.9% is 8.76 hours/year; 99.99% is 52.6 minutes/year; 99.999% is 5.26 minutes/year."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Bcrypt/Argon2 password hashing takes 50-250 ms of CPU time, so login endpoints must be strictly rate-limited to prevent CPU DoS.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because adaptive password hashing is intentionally slow and CPU-bound, unthrottled login floods easily exhaust API CPU."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens in a metastable failure if 3 immediate retries per hop hit a DB experiencing a 30-second GC pause?",
+      "options": [
+        { "id": "a", "text": "Retry backlog keeps DB saturated even after the GC pause ends, preventing automatic recovery" },
+        { "id": "b", "text": "The DB recovers in 0 seconds as soon as GC finishes" },
+        { "id": "c", "text": "The circuit breaker automatically speeds up GC" },
+        { "id": "d", "text": "Traffic drops by 90%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without retry budgets, jitter, and circuit breakers, amplified retry queues trap the system in a self-sustaining outage."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does a sudden spike in 401/403 responses typically indicate in production?",
+      "options": [
+        { "id": "a", "text": "Credential stuffing, token expiry bug, or IDOR probing" },
+        { "id": "b", "text": "A 100% cache hit ratio" },
+        { "id": "c", "text": "Successful multi-AZ failover" },
+        { "id": "d", "text": "Low CPU utilization" }
+      ],
+      "answer": ["a"],
+      "explanation": "401/403 spikes signal authentication attacks (credential stuffing) or authorization probing (IDOR)."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In a general system design interview, you should spend 10 minutes explaining TLS 1.3 handshake cryptography and AES block modes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Unless the prompt is specifically a security/auth system, state the standard controls (TLS 1.3, KMS AES-256, short-lived IAM) and move on."
+    }
+  ]
+}

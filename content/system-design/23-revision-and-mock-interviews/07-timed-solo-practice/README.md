@@ -1,14 +1,30 @@
 # Timed Solo Practice: Run a 45-Minute System Design Mock Alone
 
-> **Prerequisites:** [Previous lesson: Build a Trade-off Library for System Design Interviews](../06-build-a-trade-off-library-for-system-design-interviews/README.md).
-> **Estimated Reading Time:** 22–28 minutes
-> **Target Audience:** Candidates who understand the material but have never practised the full 45 minutes under a clock.
+<!-- hero: hld -->
+**Track 23: Revision & Mock Interviews · Lesson 7 of 13** · Prerequisites: [Lesson 6: Build a Trade-off Library for System Design Interviews](../06-build-a-trade-off-library-for-system-design-interviews/README.md) · Estimated Reading Time: 22–28 minutes
 
-> [!NOTE]
-> **In one line:** Timed solo practice is **a full mock interview run alone**: a prompt, a timer, a whiteboard, and you speaking aloud as if someone were listening.
+> [!sixty]
+> 1. **Passive reading creates an illusion of competence.** Timed solo practice trains pacing, continuous verbalization, and self-recovery on a blank whiteboard before you ever book a peer mock.
+> 2. **Follow a strict 45-minute checkpoint budget.** `0–5` Clarify, `5–10` Estimate, `10–15` API/Data, `15–25` HLD, `25–38` Deep Dives (2–3), `38–43` Failures/Security, `43–45` Summary.
+> 3. **Speak aloud continuously (< 10 s silence).** Dead air while thinking reads as stuck in a real remote interview; narrate your trade-offs as you draw.
+> 4. **Use the 4-step stuck-recovery protocol.** Name the blocker, state 2 viable options, pick 1 with an explicit cost, and move on—never freeze for 3 minutes.
+> 5. **Audit your recording at 1.25x speed.** Score your output against an 8-point checklist and drill only your 2 lowest-scoring items next.
 
 > [!TIP]
-> **The Golden Rule:** Speak aloud and stop when the timer says stop. A design you only think through teaches far less than one you say and draw against a clock.
+> **Free PDF Notes:** [Download SD-W-007.pdf](/notes/system-design/SD-W-007.pdf) · [Phase 9, Revision & Mock Interviews (PDF)](/notes/system-design/Phase9_Revision_Mock_Interviews_Notes.pdf)
+
+## Roadmap
+
+System design interviews fail most often from time-management collapse and unpracticed verbalization—not from lack of knowledge. Timed solo practice fixes both mechanics before you spend a peer mock.
+
+After this lecture you will be able to:
+- Execute the 45-minute `5/5/5/10/13/5/2` time-allocation budget with hard phase transitions.
+- Maintain continuous verbalization while drawing on a blank whiteboard without notes.
+- Recover cleanly when an interviewer skips estimation or when you spot a hot-shard flaw mid-round.
+- Audit your recorded solo session against an objective 8-point checklist.
+
+> [!key]
+> Timed solo practice is a **full mock interview run alone**—an unseen prompt, a 45-minute timer, a blank whiteboard, and you speaking aloud until the timer stops.
 
 ---
 
@@ -546,29 +562,90 @@ Keep the exact same `5/5/5/10/13/5/2` skeleton, but shift Estimation (Step 2) to
 
 ---
 
+> [!model]
+> **Opportunity-Cost Budgeting:** Every extra minute spent on early clarification or arithmetic steals directly from Deep Dives (`25–38`), which carry the highest weight in Senior/Staff rubrics.
+
+> [!pitfall]
+> **Cookie-Cutter Boxes & Silent Thinking:** Drawing Redis or Kafka from memory without tying them to a minute-7 QPS/latency number—or staying silent for 20+ seconds while thinking—immediately lowers your signal.
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|                    TIMED SOLO PRACTICE MASTER CHEAT SHEET                   |
-+-----------------------------------------------------------------------------+
-| 1. SETUP      : Unseen prompt + 45m timer + whiteboard + audio recorder     |
-| 2. BUDGET     : 0-5 Clarify | 5-10 Estimate | 10-15 API/Data | 15-25 HLD    |
-|                 25-38 Deep Dives (2-3) | 38-43 Failures/Sec | 43-45 Summary |
-| 3. MATH SHORT : 1 day ~ 10^5 sec | Peak ~ 3-5x Avg | 5 yrs ~ 2,000 days     |
-| 4. HARD RULES : Speak aloud continuously (<10s silence) | Hard stop at 45m  |
-| 5. STUCK FIX  : Name block -> State 2 options -> Pick 1 + cost -> Move on   |
-| 6. AUDIT      : Listen at 1.25x -> Score 8-pt checklist -> Fix lowest 2     |
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] Timed Solo Practice — Master Cheat Sheet
+> ### 1. Setup & 45-Minute Checkpoint Budget
+> - **Setup:** Unseen prompt + 45m hard timer + blank whiteboard + audio recorder
+> - **Budget:** `0–5` Clarify | `5–10` Estimate | `10–15` API/Data | `15–25` HLD | `25–38` Deep Dives (2–3) | `38–43` Failures/Security | `43–45` Summary
+>
+> ### 2. Execution & Recovery Rules
+> - **Math Shortcuts:** `1 day ≈ 10^5 s` | `Peak ≈ 3–5x Avg` | `5 yrs ≈ 2,000 days`
+> - **Hard Rules:** Speak aloud continuously (`< 10 s` silence) | Hard stop at 45m
+> - **Stuck Protocol:** Name blocker $\to$ State 2 options $\to$ Pick 1 + cost $\to$ Move on
+>
+> ### 3. Post-Session Audit Loop
+> - **Review:** Listen at `1.25x` $\to$ Score 8-point checklist $\to$ Drill lowest 2 items
+> - **Weekly Cadence:** 2 timed solo sessions + 1 review + 1 targeted drill per week
+>
+> ### 4. Interview Checklist
+> - [ ] Justify every box on the whiteboard using a requirement or number from minutes `0–10`
+> - [ ] Protect minutes `25–38` for 2–3 deep dives and `38–43` for failure modes
+> - [ ] Stop at 45 minutes sharp and audit the recording objectively
 
-| Topic | Remember |
-| :--- | :--- |
-| **Setup** | Prompt, 45 min timer, whiteboard, audio recording |
-| **Budget** | 5 clarify, 5 estimate, 5 API/data, 10 HLD, 13 deep dives, 5 failures, 2 summary |
-| **Review** | Eight-item checklist, note two weakest |
-| **Rhythm** | Two sessions, one review and one drill per week |
-| **Rule** | Speak aloud, stop at the timer |
+---
+
+## Interview questions
+
+> [!interview]
+> **In a real interview, the interviewer interrupts your estimation at minute 6 and says "Skip the math, let's see the architecture." How do you respond?**  
+> Transition cleanly without getting rattled: ask for the 1–2 load assumptions that govern the topology (*"Got it—should I assume 100:1 read-heavy or write-heavy?"*) and jump straight to the API and HLD.
+
+> [!interview]
+> **What if you realize at minute 32 that your minute-13 partition key creates a massive hot shard?**  
+> Treat it as a win, not a mistake. Call it out aloud (*"Looking at celebrity traffic, partitioning by `author_id` alone creates a hot shard—let's salt the key or isolate celebrity reads"*). Self-correcting during a deep dive is a strong Staff signal.
+
+> [!interview]
+> **How should the 45-minute time budget shift for a GenAI system design prompt?**  
+> Keep the exact `5/5/5/10/13/5/2` skeleton, but focus Estimation (`5–10`) on token volume, TTFT/TPOT, and USD/day, and dedicate Deep Dives (`25–38`) to RAG ACLs/reranking, evaluation harnesses, and cost/guardrail controls.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Timed Solo Practice Quiz](/practice/quizzes/rev-timed-solo-practice/).
+
+<details>
+<summary><strong>1. Why do minutes 25–38 (Deep Dives) suffer most when you overrun early phases?</strong></summary>
+
+Because the 45-minute clock is fixed—every extra minute spent on requirements or storage math steals directly from Deep Dives, which carry the highest weight in Senior/Staff rubrics.
+</details>
+
+<details>
+<summary><strong>2. What is the maximum acceptable silence window during a remote system design interview?</strong></summary>
+
+Keep silences under **10 seconds**; narrate what you are deciding or calculating so the interviewer knows you are reasoning, not stuck.
+</details>
+
+<details>
+<summary><strong>3. What are the four steps of the stuck-recovery protocol?</strong></summary>
+
+1. Name the blocker aloud, 2. State two viable options, 3. Pick one with its explicit cost, and 4. Move on.
+</details>
+
+<details>
+<summary><strong>4. How do you prevent drawing "cookie-cutter" diagrams during solo practice?</strong></summary>
+
+Tie every component box (Redis, Kafka, CDN) aloud to a specific QPS, latency, or durability requirement from minutes `0–10`; if no requirement demands it, erase the box.
+</details>
+
+<details>
+<summary><strong>5. Why should you record audio during timed solo practice?</strong></summary>
+
+Listening back at 1.25x exposes filler words, dead air, skipped failure modes, and unjustified boxes that memory alone glosses over.
+</details>
+
+<details>
+<summary><strong>6. What should you do if the 45-minute timer rings before you finish?</strong></summary>
+
+Stop immediately—do not keep polishing for 10 extra minutes—so you feel the real time pressure and fix the pacing leak in your next session.
+</details>
 
 ---
 

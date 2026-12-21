@@ -1,14 +1,30 @@
 # Deep-Dive Drills: Go Three Levels Deep on Any Component
 
-> **Prerequisites:** [Previous lesson: Peer Mock Interviews for System Design: Rubric and Feedback](../08-peer-mock-interviews-for-system-design/README.md).
-> **Estimated Reading Time:** 22–28 minutes
-> **Target Audience:** Candidates who draw a good high-level diagram but run out of depth when the interviewer asks 'how does that actually work?'
+<!-- hero: hld -->
+**Track 23: Revision & Mock Interviews · Lesson 9 of 13** · Prerequisites: [Lesson 8: Peer Mock Interviews for System Design: Rubric and Feedback](../08-peer-mock-interviews-for-system-design/README.md) · Estimated Reading Time: 22–28 minutes
 
-> [!NOTE]
-> **In one line:** A deep dive is **going three levels down on one component**: what it does, how it does it, and what breaks.
+> [!sixty]
+> 1. **High-level boxes are table stakes; deep dives win Senior/Staff offers.** Anyone can draw `LB -> API -> Cache -> DB + Kafka`; interviews are decided when the interviewer points at one box and asks how it works and breaks.
+> 2. **Descend 3 levels on any component in under 3 minutes.** Level 1: **What** (interface & contract), Level 2: **How** (data structures & algorithms), Level 3: **Break** (failure mode, fix, and trade-off).
+> 3. **Anchor every drill in real math.** Know that modulo hashing `hash(k) % N` moves ~91% of keys when scaling 10 $\to$ 11 nodes, while consistent hashing moves $\approx \frac{1}{N+1} \approx 9\%$.
+> 4. **Never trust wall clocks for distributed locks.** Leases expire during GC pauses; enforce monotonic **fencing tokens** at the storage resource to reject stale writes.
+> 5. **Rotate through the 12 core component drills.** Cache, Queue, Rate Limiter, Consistent Hashing, Sharding, Replication, Search, Distributed Lock, Snowflake ID, CDN, WebSocket, and Object Storage.
 
 > [!TIP]
-> **The Golden Rule:** For any box you draw, be ready to answer: what is the data structure, what is the failure mode, and what is the trade-off. If you cannot, you drew a label, not a design.
+> **Free PDF Notes:** [Download SD-W-009.pdf](/notes/system-design/SD-W-009.pdf) · [Phase 9, Revision & Mock Interviews (PDF)](/notes/system-design/Phase9_Revision_Mock_Interviews_Notes.pdf)
+
+## Roadmap
+
+High-level diagrams get you to minute 25; going three levels deep on any component's internals and failure modes is what earns a Senior or Staff hire.
+
+After this lecture you will be able to:
+- Execute the 3-level deep-dive drill (**What $\to$ How $\to$ Break**) on any infrastructure component in under 3 minutes.
+- Run the 7-point component checklist (Data, Read/Write Path, Consistency, Scaling, Failure, Operations, Cost).
+- Explain internal mechanics and failure mitigations for distributed locks (fencing tokens), consistent hashing, Kafka partitions, Snowflake IDs, and keyset pagination.
+- Structure targeted 15-minute component drills to eliminate Depth rubric gaps.
+
+> [!key]
+> A deep dive is **going three levels down on one component**—what it does, how it works internally, and what breaks—finished with a concrete failure mode and trade-off.
 
 ---
 
@@ -515,31 +531,89 @@ On a sharded database or search cluster with 10 shards, fetching `OFFSET 100000 
 
 ---
 
+> [!model]
+> **Three-Level Descent:** For every box you draw, be ready to state: (1) its contract/API, (2) its internal data structure or algorithm, and (3) its sharpest failure mode + mitigation + trade-off.
+
+> [!pitfall]
+> **Clock-Based Locks & Deep `OFFSET`:** Trusting Redis TTLs without fencing tokens causes split-brain corruption during GC pauses, and `OFFSET 100000 LIMIT 20` across 10 shards forces 1,000,200 rows to be sorted and discarded.
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|                      DEEP-DIVE DRILLS MASTER CHEAT SHEET                    |
-+-----------------------------------------------------------------------------+
-| 1. 3-LEVELS   : Level 1 WHAT (API) -> Level 2 HOW (Data Struct) ->          |
-|                 Level 3 BREAK (Failure + Fix + Trade-off)  [~3 min total]   |
-| 2. 7-PT CHECK : Data | Read/Write Path | Consistency | Scaling | Failure |  |
-|                 Operations | Cost                                           |
-| 3. 12 DRILLS  : Cache, Queue, Rate Limit, Consistent Hash, Sharding, Repl,  |
-|                 Search, Dist Lock, Snowflake ID, CDN, WebSocket, Object S3  |
-| 4. LOCK RULE  : Leases expire during GC pauses -> ALWAYS enforce monotonic  |
-|                 FENCING TOKENS at the resource; never trust wall clocks!    |
-| 5. HASH RULE  : Modulo % N moves ~91% on 10->11; Consistent Hash moves ~9%  |
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] Deep-Dive Drills — Master Cheat Sheet
+> ### 1. The 3-Level Drill & 7-Point Checklist
+> - **3 Levels (~3 min total):** Level 1 **WHAT** (API/contract) $\to$ Level 2 **HOW** (data structures/algos) $\to$ Level 3 **BREAK** (failure + fix + trade-off)
+> - **7-Point Check:** Data | Read/Write Path | Consistency | Scaling | Failure | Operations | Cost
+>
+> ### 2. The 12 Core Component Drills
+> - **Rotate:** Cache, Queue (Kafka), Rate Limiter, Consistent Hashing, Sharding, Replication, Search, Distributed Lock, Snowflake ID, CDN, WebSocket, Object Storage (S3)
+>
+> ### 3. High-Yield Failure & Math Rules
+> - **Lock Rule:** Leases expire during GC pauses $\to$ ALWAYS enforce monotonic **fencing tokens** at the resource; never trust wall clocks
+> - **Hashing Rule:** Modulo `% N` moves ~91% on `10 -> 11` nodes; Consistent Hashing moves $\approx \frac{1}{N+1} \approx 9\%$
+> - **Pagination & Partitions:** Use keyset/cursor pagination (`WHERE (score, id) < ...`) over `OFFSET`; avoid `10,000` Kafka partitions per topic
+>
+> ### 4. Interview Checklist
+> - [ ] Never draw a box whose internal data structure and failure mode you cannot explain
+> - [ ] Always finish a deep dive with a concrete failure mode and its trade-off
+> - [ ] Run 15-minute timed drills on 2 weakest components per week until Level 3 is automatic
 
-| Topic | Remember |
-| :--- | :--- |
-| **Three levels** | What, how, break |
-| **Checklist** | Data, paths, consistency, scaling, failure, operations, cost |
-| **Rotate** | Cache, queue, limiter, hashing, sharding, replication, search, lock, IDs, CDN, WebSocket, object storage |
-| **Lock** | Lease plus fencing token; do not trust clocks |
-| **Rule** | Always finish with a failure mode and a trade-off |
+---
+
+## Interview questions
+
+> [!interview]
+> **In Kafka, why can't you just set `partitions = 10,000` on every topic "just in case we scale"?**  
+> Each partition consumes open file handles (`.log`, `.index`, `.timeindex`), memory buffers, KRaft/ZooKeeper metadata, and replication overhead. Excessive partitions slow broker failover recovery, raise p99 `produce` latency, and bog down consumer group rebalances.
+
+> [!interview]
+> **What happens to a Snowflake ID generator if NTP steps the system clock backward by 50 ms?**  
+> Stepping backward risks generating duplicate IDs for already-issued timestamps. Production generators detect `now < last_timestamp`: for tiny skews (`< 5 ms`), spin-wait until time catches up; for larger jumps, fail health checks/refuse requests or borrow from reserved sequence bits.
+
+> [!interview]
+> **Why is `OFFSET 100000 LIMIT 20` a deep-dive anti-pattern in sharded databases and search clusters?**  
+> Across 10 shards, `OFFSET 100000 LIMIT 20` forces every shard to sort and return `100,020` rows (`1,000,200` rows total) to the coordinator just to discard the first `1,000,000`. Fix it with keyset/cursor pagination (`WHERE (score, id) < (last_score, last_id) LIMIT 20` or `search_after`).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Deep-Dive Drills Quiz](/practice/quizzes/rev-deep-dive-drills/).
+
+<details>
+<summary><strong>1. What are the three levels of a Deep-Dive Drill?</strong></summary>
+
+1. **What** (purpose and API contract), 2. **How** (internal data structures and algorithms), and 3. **Break** (failure modes, mitigations, and trade-offs).
+</details>
+
+<details>
+<summary><strong>2. Why do distributed locks require fencing tokens even when backed by Redis `SET NX PX` or etcd leases?</strong></summary>
+
+A client holding a lease can experience a long GC pause, allowing its lease to expire and a second client to acquire the lock; when the first client wakes up, only a monotonic **fencing token** checked by the storage layer rejects its stale write.
+</details>
+
+<details>
+<summary><strong>3. When scaling from 10 to 11 cache nodes, roughly what fraction of keys move under consistent hashing vs. `hash(key) % N`?</strong></summary>
+
+Consistent hashing moves only $\approx \frac{1}{11} \approx 9\%$ of keys, whereas modulo hashing moves $\approx \frac{10}{11} \approx 91\%$ of keys.
+</details>
+
+<details>
+<summary><strong>4. Why do virtual nodes (vnodes) matter in a consistent hash ring?</strong></summary>
+
+With few physical nodes, random hash placement creates uneven ring arcs (hotspots); adding 100–200 vnodes per physical node smooths key distribution and spreads rebalance load evenly.
+</details>
+
+<details>
+<summary><strong>5. How does Kafka achieve high sequential throughput on disk?</strong></summary>
+
+It appends to partitioned log segments sequentially, leverages the OS page cache, and uses zero-copy `sendfile` to stream bytes from page cache to the NIC without user-space copies.
+</details>
+
+<details>
+<summary><strong>6. What replaces `OFFSET 100000 LIMIT 20` for deep pagination at scale?</strong></summary>
+
+**Keyset (cursor) pagination**, which seeks directly to the last seen `(sort_key, id)` in $O(\log N)$ index time instead of scanning and discarding 100,000 rows per shard.
+</details>
 
 ---
 

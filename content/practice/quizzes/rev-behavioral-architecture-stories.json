@@ -1,0 +1,211 @@
+{
+  "title": "Behavioral Architecture Stories: STAR Answers for Design Decisions",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/23-revision-and-mock-interviews/11-behavioral-architecture-stories/README.md",
+  "description": "STAR-D structure, 2-minute spoken word budget, 'I' vs 'We' ownership, measurable metrics, and the 6 core Senior/Staff architecture stories.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the 'D' in STAR-D stand for in Senior/Staff behavioral architecture stories?",
+      "options": [
+        { "id": "a", "text": "Decision Reflection (rejected alternatives, accepted trade-offs, and what you would change with hindsight)" },
+        { "id": "b", "text": "Deployment Script" },
+        { "id": "c", "text": "Database Sharding" },
+        { "id": "d", "text": "Duration of Meeting" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decision Reflection separates Senior/Staff answers by showing you weighed options, accepted explicit costs, and learned from outcomes."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "At a natural pace of ~140 words/minute, roughly how many words fit into a 2-minute STAR-D story?",
+      "options": [
+        { "id": "a", "text": "~280 words" },
+        { "id": "b", "text": "~1,200 words" },
+        { "id": "c", "text": "~50 words" },
+        { "id": "d", "text": "~800 words" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping the core story around ~280 words prevents rambling and leaves time for interviewer follow-up probes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which part of a 2-minute STAR-D story should receive the largest share of time (~60 seconds)?",
+      "options": [
+        { "id": "a", "text": "Action (your personal technical choices, options compared, and safe rollout)" },
+        { "id": "b", "text": "Situation (background history of the company)" },
+        { "id": "c", "text": "Task (one-sentence mandate)" },
+        { "id": "d", "text": "Small talk before the story" }
+      ],
+      "answer": ["a"],
+      "explanation": "Interviewers want to spend half the story on what YOU evaluated, decided, and executed."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Saying 'We decided to add Redis' throughout a behavioral interview is better than saying 'I evaluated Redis vs. in-process caching and proposed Redis because...'",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Overusing 'We' hides your individual contribution and technical judgment."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which Result statement gives the strongest Senior/Staff signal?",
+      "options": [
+        { "id": "a", "text": "'p95 checkout latency dropped from 3.2 s to 420 ms and DB CPU fell 35% during peak traffic'" },
+        { "id": "b", "text": "'Everyone on the team was really happy with the new system'" },
+        { "id": "c", "text": "'The service became much faster and better'" },
+        { "id": "d", "text": "'We shipped it on Friday'" }
+      ],
+      "answer": ["a"],
+      "explanation": "Before/after production metrics prove you measured real impact rather than guessing."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What are the 6 core behavioral architecture stories that cover most Senior/Staff prompts?",
+      "options": [
+        { "id": "a", "text": "Scaling, Outage, Disagreement, Migration, Wrong Trade-Off, and Influence Without Authority" },
+        { "id": "b", "text": "HTML, CSS, SQL, Git, Docker, and Kubernetes" },
+        { "id": "c", "text": "Six variations of 'I fixed a typo'" },
+        { "id": "d", "text": "Six whiteboard LeetCode problems" }
+      ],
+      "answer": ["a"],
+      "explanation": "Having 6 well-rehearsed stories across these themes lets you adapt cleanly to nearly any behavioral prompt."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the biggest red flag in the Decision Reflection ('D') section of STAR-D?",
+      "options": [
+        { "id": "a", "text": "Saying 'Everything worked out great and I wouldn't change a thing'" },
+        { "id": "b", "text": "Naming one piece of tech debt or missing observability you'd fix earlier next time" },
+        { "id": "c", "text": "Stating the operational cost of the chosen database" },
+        { "id": "d", "text": "Explaining why Option B was rejected" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every real architecture has trade-offs and lessons; pretending nothing could be improved signals low self-awareness."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How should you respond if an interviewer asks how you isolated your Result metric from other simultaneous changes?",
+      "options": [
+        { "id": "a", "text": "Be candid about confounding factors and explain feature flags, A/B holdouts, or endpoint-specific time-series correlation" },
+        { "id": "b", "text": "Claim no other engineer touched the codebase that quarter" },
+        { "id": "c", "text": "Change the metric on the spot" },
+        { "id": "d", "text": "Refuse to answer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Honesty about measurement hygiene and confounding variables builds high trust with Staff interviewers."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How should you frame a story about a project that was cancelled before launch?",
+      "options": [
+        { "id": "a", "text": "Focus on why stopping was the right call, what prototyping/shadow testing revealed, and what reusable artifacts were salvaged" },
+        { "id": "b", "text": "Blame product management for 5 minutes" },
+        { "id": "c", "text": "Pretend it launched to 10M users" },
+        { "id": "d", "text": "Skip the Result and Decision Reflection completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Demonstrating sound engineering judgment when killing or pivoting a project is a strong Senior/Staff signal."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should you prepare a 4-minute technical deep dive behind each 2-minute STAR-D story?",
+      "options": [
+        { "id": "a", "text": "Interviewers routinely probe your story's internals (schemas, failure modes, rollouts) right after the 2-minute summary" },
+        { "id": "b", "text": "You should always deliver a 6-minute monologue without pausing" },
+        { "id": "c", "text": "To memorize 500 lines of source code" },
+        { "id": "d", "text": "Because behavioral rounds have no follow-up questions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Landing the 2-minute arc invites deep-dive follow-ups that verify you truly owned the architecture."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In a 'Technical Disagreement' story, you should portray the other engineer as unreasonable and yourself as 100% right.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Show respect for the other perspective's valid constraints and explain how data, prototypes, or shared goals resolved the disagreement."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What belongs in the 'Action' section of a strong architecture story?",
+      "options": [
+        { "id": "a", "text": "2-3 concrete options evaluated with data, why you picked one, and how you rolled it out safely" },
+        { "id": "b", "text": "A single sentence: 'I added Redis'" },
+        { "id": "c", "text": "Only the final cloud bill" },
+        { "id": "d", "text": "Your team's org chart" }
+      ],
+      "answer": ["a"],
+      "explanation": "Comparing alternatives and describing safe rollout (canary/shadow/backfill) proves real-world engineering rigor."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How much time should 'Situation' take in a 2-minute STAR-D answer?",
+      "options": [
+        { "id": "a", "text": "~20 seconds (just enough scale and urgency for context)" },
+        { "id": "b", "text": "90 seconds" },
+        { "id": "c", "text": "5 minutes" },
+        { "id": "d", "text": "0 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keep Situation crisp (~20s) so you reach Action and Results before the interviewer loses focus."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In a 'Wrong Trade-Off' story, what should you emphasize most?",
+      "options": [
+        { "id": "a", "text": "Direct ownership, how you detected the downside in production, the fix, and the guardrail you added" },
+        { "id": "b", "text": "How a junior teammate forced you into it" },
+        { "id": "c", "text": "That the trade-off didn't actually matter" },
+        { "id": "d", "text": "That you never make mistakes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Accountability plus systemic guardrails (tests, alerts, checklists) shows growth and reliability."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is 'Influence Without Authority' a core Staff-level story category?",
+      "options": [
+        { "id": "a", "text": "Staff engineers align multiple teams around shared standards or migrations without direct reporting authority" },
+        { "id": "b", "text": "Staff engineers manage 100 direct reports" },
+        { "id": "c", "text": "It tests whether you can write CSS" },
+        { "id": "d", "text": "It replaces all system design rounds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-team alignment through RFCs, prototypes, and shared incentives is central to Staff+ impact."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Practicing your 6 STAR-D stories aloud with a 2-minute timer is one of the fastest ways to eliminate 5-minute rambling monologues.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Timed spoken rehearsal builds natural pacing and crisp transitions."
+    }
+  ]
+}

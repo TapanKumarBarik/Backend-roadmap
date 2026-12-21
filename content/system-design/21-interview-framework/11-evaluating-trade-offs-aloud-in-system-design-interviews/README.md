@@ -1,15 +1,31 @@
 # Evaluating Trade-offs Aloud in System Design Interviews
 
-> **Prerequisites:** [Lesson 10: Deep Dives and Bottlenecks](../10-deep-dives-and-bottlenecks/README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Senior and Staff backend candidates who know the building blocks but lose points by stating choices ("I'll use Kafka and Redis") without justifying *why*, *at what cost*, and *when they would flip*.  
-> **Free PDF Notes:** [Download SD-T-011.pdf](https://backendroadmap.com/notes/system-design/SD-T-011.pdf)
+<!-- hero: hld -->
+**Track 21: Interview Framework · Lesson 11 of 15** · Prerequisites: [Lesson 10: Deep Dives and Bottlenecks](../10-deep-dives-and-bottlenecks/README.md) · [Track Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** Evaluating trade-offs aloud means **comparing at least two viable options across explicit axes** (latency, consistency, cost, operational complexity), **quantifying the delta**, **picking one for the stated requirements**, and **naming the trigger that would make you switch**.
+> [!sixty]
+> 1. **Use the 4-Step Trade-off Loop.** Name **2 viable options**, score them on **3–4 NFR axes**, **commit and state what you give up**, and name the **quantitative switching trigger**.
+> 2. **Never present a free-lunch architecture.** Every gain in read latency or availability is paid for in staleness, write amplification, dollar cost, or operational toil.
+> 3. **Replace adjectives with multipliers.** Quantify deltas—like push vs pull ($w \cdot \bar{F} + r$ vs $w + r \cdot \bar{K}$) or RAM:SSD:S3 cost ($\sim 100:10:1$).
+> 4. **Spend 80% of your time on one-way doors.** Cache TTLs and page sizes are two-way doors (10 seconds to pick); sharding keys and consistency models are one-way doors (deep-dive).
+> 5. **Use hybrids only when skew breaks both pure options.** Introduce a second code path only when Zipfian skew (e.g., $0.1\%$ celebrities) overwhelms pure push or pure pull.
 
 > [!TIP]
-> **The Golden Rule:** Never name a technology or pattern without naming what you are *giving up* to get it. In an interview, an unexamined choice reads as cargo-culting; a quantified trade-off reads as production experience.
+> **Free PDF Notes:** [Download SD-T-011.pdf](/notes/system-design/SD-T-011.pdf)
+
+## Roadmap
+
+At Senior and Staff levels, Trade-offs and Justification typically carry 25–35% of the hiring rubric; naming tools without explaining their costs caps your signal at Mid-level.
+
+After this lecture you will be able to:
+- Structure any architectural comparison aloud using the 4-Step Trade-off Loop in 45–90 seconds.
+- Quantify write amplification, read amplification, and consistency lag instead of using vague adjectives.
+- Classify decisions into one-way doors (irreversible) and two-way doors (reversible) to allocate interview time wisely.
+- Identify quantitative switching triggers that turn pure designs into justified hybrids under Zipfian skew.
+- Estimate relative cloud cost multipliers (RAM vs SSD vs S3, intra-AZ vs cross-region egress) without memorizing pricing tables.
+
+> [!key]
+> Evaluating trade-offs aloud means comparing at least two viable options across explicit axes (latency, consistency, cost, ops complexity), quantifying the delta, picking one for the stated requirements, and naming the trigger that would make you switch.
 
 ---
 
@@ -67,6 +83,9 @@ Instead of jumping straight to *"Let's use Redis"*, run the 4-step loop in 45–
 ## 3. Mathematical Model: Quantifying the Trade-off Delta
 
 To evaluate trade-offs aloud convincingly, replace adjectives (*"fast"*, *"expensive"*, *"heavy"*) with back-of-the-envelope equations.
+
+> [!model]
+> **The One-Way vs Two-Way Door Filter:** Before spending 3 minutes debating a choice, ask how hard it is to reverse. Two-way doors (cache TTL, batch size, reverse proxy choice) deserve 10 seconds; one-way doors (partition key, consistency model, storage engine) deserve the full 4-Step Trade-off Loop.
 
 ### Model A: Fan-out-on-Write (Push) vs Fan-out-on-Read (Pull)
 
@@ -126,6 +145,9 @@ What happens when a candidate picks an option without evaluating its failure mod
 The compounding lesson: **trade-off costs are non-linear.** A 5 ms lock or a 200-follower fan-out looks free at 100 RPS and becomes the primary outage vector at 10,000 RPS.
 
 ---
+
+> [!pitfall]
+> **The False Dichotomy & Tie-Breaking Trap:** Treating push vs pull or pessimistic vs optimistic locking as all-or-nothing often fails under Zipfian skew, and listing "pros and cons" without picking a winner leaves the interviewer guessing. Commit to one option, disclose its #1 cost, and if two options tie on merit ($|\Delta S| < 0.5$), pick lower operational complexity and higher reversibility.
 
 ## 6. Numbers Every Engineer Must Know
 
@@ -490,25 +512,82 @@ Compare *relative resource multipliers*: RAM vs SSD vs S3 (~100:10:1 cost ratio 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **The interviewer asks: "Why did you choose PostgreSQL here instead of DynamoDB?" How do you answer in 45 seconds?**  
+> Compare the two on 3 axes tied to requirements: *"Our checkout needs multi-row ACID transactions and ad-hoc relational queries at 5k WPS—Postgres gives us strong consistency and joins out of the box, whereas DynamoDB would force complex single-table modeling or transactional limits. We give up effortless horizontal write sharding above ~50k WPS; if write volume crosses 30k WPS, our switching trigger is to shard by `tenant_id` or offload append-only events to DynamoDB/Kafka."*
+
+> [!interview]
+> **Why is "Option A is fast and Option B is slow" weak in a system design interview, and how do you upgrade it?**  
+> Vague adjectives hide the mechanism and the cost. Replace them with operational math and costs: e.g., *"Fan-out-on-write gives $O(1)$ feed reads under 10 ms at 100k RPS, whereas fan-out-on-read multiplies reads by 200 followees (20M ops/s). We pay for that with $200\times$ write amplification and up to 500 ms async queue lag—and we switch accounts above 10k followers to pull."*
+
+> [!interview]
+> **When two architectural options score almost identically on your NFRs, how should you break the tie aloud?**  
+> Choose the option with **lower operational complexity** and **higher reversibility (two-way door)**—for example, starting with a managed relational DB or modular monolith rather than introducing a self-hosted distributed cluster that adds on-call toil without proven need.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Evaluating Trade-offs Aloud Quiz](/practice/quizzes/fw-evaluating-trade-offs-aloud/).
+
+<details>
+<summary><strong>1. What are the 4 steps of the Trade-off Loop?</strong></summary>
+
+1) Name 2 viable options, 2) compare them across 3–4 NFR axes, 3) commit to one and state its #1 downside, and 4) state the quantitative switching trigger.
+</details>
+
+<details>
+<summary><strong>2. In the social feed worked example ($\lambda_w = 5\text{k/s}, \bar{F} = 200, \lambda_r = 100\text{k/s}, \bar{K} = 200$), why does Push beat Pull by $18.2\times$ fewer operations?</strong></summary>
+
+Push does $5{,}000 \times 200 + 100{,}000 = 1.1\text{M ops/s}$, whereas Pull does $5{,}000 + 100{,}000 \times 200 = 20.005\text{M ops/s}$ because reads outnumber writes $20:1$.
+</details>
+
+<details>
+<summary><strong>3. When should you switch a hot flash-sale SKU from Optimistic Concurrency Control (OCC) to an atomic Redis reservation?</strong></summary>
+
+When contention on that SKU exceeds ~20%, because OCC retry amplification thrashes the database with failed update attempts.
+</details>
+
+<details>
+<summary><strong>4. Which of these is a one-way door decision: cache TTL (60s vs 300s) or database sharding key (`user_id` vs `region_id`)?</strong></summary>
+
+The database sharding key (`user_id` vs `region_id`) is a one-way door requiring weeks or months of data migration to reverse; cache TTL is a two-way door.
+</details>
+
+<details>
+<summary><strong>5. How do you estimate storage cost trade-offs in an interview without memorizing cloud pricing?</strong></summary>
+
+Use durable relative resource multipliers: RAM vs SSD vs Object Storage (S3) is roughly `100 : 10 : 1` per GB, and cross-AZ/region network egress costs far more than intra-AZ traffic.
+</details>
+
+<details>
+<summary><strong>6. When should you NOT run a full 4-step trade-off comparison?</strong></summary>
+
+On commodity choices that are neither a bottleneck nor a differentiator (e.g., JSON vs Protobuf on a 50 RPS internal admin API)—state a sensible default in 5 seconds and move on.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  EVALUATING TRADE-OFFS ALOUD — MASTER CHEAT SHEET                                       |
-+---------------------------------------------------------------------------------------------------------+
-| 1. 4-STEP LOOP: (1) Name 2 options -> (2) Score 3-4 axes -> (3) Commit + state cost -> (4) Trigger.     |
-+---------------------------------------------------------------------------------------------------------+
-| 2. NEVER FREE-LUNCH: Every gain (latency, scale, avail) has a cost (staleness, write amp, ops, $$).     |
-+---------------------------------------------------------------------------------------------------------+
-| 3. QUANTIFY DELTAS: Push vs Pull = w*F + r vs w + r*K. Celebrity skew flips Push -> Hybrid at F > 10k.   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. DOOR RULE: Two-way doors (TTL, page size) = 10s. One-way doors (shard key, consistency) = deep dive. |
-+---------------------------------------------------------------------------------------------------------+
-| 5. HYBRIDS: Only add a second code path when Zipfian skew breaks both pure options.                      |
-+---------------------------------------------------------------------------------------------------------+
-| 6. TIE-BREAKER: When options tie, pick lower operational complexity and higher reversibility.           |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Evaluating Trade-offs Aloud — Master Cheat Sheet
+> ### 1. The 4-Step Spoken Trade-off Loop
+> 1. **Name 2 viable options** (avoid strawman comparisons).
+> 2. **Score 3–4 NFR axes** (latency, write/read amplification, consistency, cost, ops toil).
+> 3. **Commit & disclose cost** ("We pick A, accepting X downside to hit Y SLO").
+> 4. **State the switching trigger** (exact threshold where you flip or hybridize).
+>
+> ### 2. Key Ratios & Rules
+> - **Push vs Pull Math:** $\lambda_w \cdot \bar{F} + \lambda_r$ vs $\lambda_w + \lambda_r \cdot \bar{K}$; switch celebrities ($F > 10\text{k}$) to pull.
+> - **Relative Storage Cost:** RAM : SSD : S3 $\approx 100 : 10 : 1$ per GB.
+> - **Door Classification:** Spend 80% of trade-off time on **one-way doors** (shard key, consistency); 10s on **two-way doors** (TTL, page size).
+>
+> ### 3. Trade-off Self-Check
+> - [ ] Disclose the #1 downside of your chosen design before the interviewer asks
+> - [ ] Propose a hybrid only when Zipfian skew breaks both pure options
+> - [ ] Break technical ties with lower operational complexity and higher reversibility
 
 ---
 
@@ -523,7 +602,7 @@ Compare *relative resource multipliers*: RAM vs SSD vs S3 (~100:10:1 cost ratio 
 
 ## Free PDF Notes
 
-[SD-T-011.pdf](https://backendroadmap.com/notes/system-design/SD-T-011.pdf)
+[SD-T-011.pdf](/notes/system-design/SD-T-011.pdf)
 
 ---
 

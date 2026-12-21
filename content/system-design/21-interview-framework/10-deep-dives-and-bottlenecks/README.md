@@ -1,15 +1,31 @@
 # Deep Dives and Bottlenecks: What Breaks First at 10x Traffic?
 
-> **Prerequisites:** [Lesson 09: Explaining Component Interactions: Walk Through a Request End to End](../09-explaining-component-interactions/README.md) · [Track: Interview Framework](../README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Senior & Staff backend interview candidates mastering the 15-minute Deep Dive phase—where hiring levels are decided by identifying bottlenecks at 10x scale and engineering concrete fixes.  
-> **Free PDF Notes:** [Download SD-T-010.pdf](https://backendroadmap.com/notes/system-design/SD-T-010.pdf)
+<!-- hero: hld -->
+**Track 21: Interview Framework · Lesson 10 of 15** · Prerequisites: [Lesson 09: Explaining Component Interactions: Walk Through a Request End to End](../09-explaining-component-interactions/README.md) · [Track Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** The Deep Dive (minutes 25–40) is where you **stress-test your own diagram at 10x traffic**. Instead of waiting for the interviewer to poke holes, proactively hunt for **the first resource to saturate** (DB connections, hot keys, fan-out amplification, tail latency, or network egress), prove it with math, and propose targeted mitigations.
+> [!sixty]
+> 1. **Hunt the 1–2 true bottlenecks at 10x scale.** Multiply QPS and data volume by $10\times$ and check CPU, RAM, IOPS, NIC, locks, and key skew instead of guessing.
+> 2. **Never "just autoscale pods" into a stateful bottleneck.** Adding stateless API pods against a saturated DB connection pool or single-threaded Redis hot shard accelerates collapse.
+> 3. **Prove saturation with Little's Law and USL.** $L = \lambda \times W$ exposes connection-pool exhaustion when latency spikes; Universal Scalability Law ($\alpha, \beta$) shows when contention causes retrograde scaling.
+> 4. **Use the 5 classic deep-dive fixes.** Hybrid fan-out for celebrities, 2–5s L1 in-process cache for hot keys, virtual inventory buckets for hot row locks, PgBouncer for connections, and hedged requests for scatter-gather tails.
+> 5. **Always name the trade-off of your fix.** L1 caching introduces brief staleness; inventory bucketing complicates exact `COUNT(*)`; hedged requests add extra read load.
 
 > [!TIP]
-> **The Golden Rule:** Every system has **1–2 true bottlenecks** at $10\times$ scale. Use **Little's Law, Amdahl's Law, and Universal Scalability** to pinpoint *which* box saturates first—and spend your final 15 minutes going deep on those exact 2 boxes, not 10 shallow topics.
+> **Free PDF Notes:** [Download SD-T-010.pdf](/notes/system-design/SD-T-010.pdf)
+
+## Roadmap
+
+Mid-level candidates stop at the high-level diagram; Senior and Staff candidates prove their design survives $10\times$ load by finding what saturates first and engineering targeted mitigations.
+
+After this lecture you will be able to:
+- Run the 10x Bottleneck Hunting Loop across CPU, RAM, IOPS, network, locks, and key skew.
+- Apply Little's Law ($L = \lambda \times W$), the Universal Scalability Law, and tail amplification ($1 - (1-p)^k$) to prove bottlenecks mathematically.
+- Solve hot-key Redis meltdowns with short-TTL L1 in-process caches and flash-sale row-lock contention with virtual buckets.
+- Design hybrid fan-out (push for normal users, pull-merge for celebrities) to eliminate write amplification.
+- Bound scatter-gather $p_{99}$ tail latency using hedged requests and shard pruning.
+
+> [!key]
+> The Deep Dive phase (minutes 25–40) stress-tests your architecture at $10\times$ traffic: pinpoint the 1–2 resources that saturate first with math, fix them with targeted patterns, and state the trade-offs aloud.
 
 ---
 
@@ -79,6 +95,9 @@ If one shard has probability $p = 0.01$ ($p_{99}$) of being slow, querying $k$ s
 
 $$P(\text{slow}) = 1 - (1 - p)^k$$
 
+> [!model]
+> **The 70% Headroom Rule:** Queueing delay explodes non-linearly above $70\text{–}80\%$ utilization. Designing for $\le 70\%$ peak utilization leaves margin for traffic bursts and single-AZ failover without hitting the hockey-stick latency cliff.
+
 ### Worked Numerical Example (Scatter-Gather Tail Latency)
 Suppose a search query fans out to $k = 50$ shards in parallel, where each individual shard has $p_{99} = 200\text{ ms}$ ($p = 0.01$ of exceeding $200\text{ ms}$):
 - $P(\text{at least 1 shard} > 200\text{ ms}) = 1 - (1 - 0.01)^{50} = 1 - 0.99^{50} \approx 39.5\%$!
@@ -112,6 +131,9 @@ An e-commerce site sells $10{,}000$ concert tickets (`sku_id = 99`) at $5{,}000\
 | **Metrics Ingestion** | $50\text{k}$ data points/s | $500\text{k}$ points/s → B-Tree random I/O thrashes disk | Switch to **LSM-Tree / TSDB** + in-memory batching before flush |
 
 ---
+
+> [!pitfall]
+> **The "Autoscale Kubernetes" Reflex:** When an interviewer asks *"What breaks at 10x traffic?"*, saying *"We'll autoscale stateless pods"* is a red flag if the bottleneck is a single-primary DB connection pool, a hot inventory row lock, or a single-threaded Redis shard. More pods simply open more connections and hammer the bottleneck faster.
 
 ## 6. Numbers Every Engineer Must Know
 
@@ -483,26 +505,83 @@ Pick the bottleneck that is **most unique to the problem domain** and **proven b
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Your URL shortener scales from 40 to 400 API pods during a live event, yet users see `504 Gateway Timeout`. What broke first?**  
+> A viral link hashed to a single Redis Cluster shard (single-threaded core capped at $\sim 90\text{k–}120\text{k ops/s}$). Autoscaling pods only increased connection and read pressure on that one shard. Adding a $2\text{–}5\text{ s}$ L1 in-process LRU cache on the API pods absorbs $>99\%$ of reads locally.
+
+> [!interview]
+> **During a flash sale, your 64-core Postgres database hits a 100 TPS ceiling on `UPDATE inventory SET qty = qty - 1 WHERE sku_id = 99`. Why?**  
+> Row-level locking serializes all updates to `sku_id = 99`. If each transaction holds the row lock for $10\text{ ms}$, max throughput is $1000 / 10 = 100\text{ TPS}$ regardless of CPU cores. Splitting `sku_id = 99` into 100 virtual buckets (`bucket = 0..99`) raises throughput $100\times$ to $10{,}000\text{ TPS}$.
+
+> [!interview]
+> **A search query fans out to 50 shards in parallel, each with a $p_{99}$ of 200 ms. Why do nearly 40% of user searches take >200 ms?**  
+> By tail amplification, $P(\text{at least 1 slow shard}) = 1 - (1 - 0.01)^{50} \approx 39.5\%$. You mitigate this by routing to fewer shards (document-partitioned keys) or using hedged requests (retrying a slow shard's replica after e.g. $30\text{ ms}$ and taking the first reply).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Deep Dives and Bottlenecks Quiz](/practice/quizzes/fw-deep-dives-and-bottlenecks/).
+
+<details>
+<summary><strong>1. According to Little's Law ($L = \lambda \times W$), what happens to required DB connections if $\lambda = 5{,}000\text{ req/s}$ and query time jumps from $10\text{ ms}$ to $200\text{ ms}$?</strong></summary>
+
+Required concurrent connections jump from $5{,}000 \times 0.01 = 50$ to $5{,}000 \times 0.20 = 1{,}000$, instantly exhausting a $200$-connection pool.
+</details>
+
+<details>
+<summary><strong>2. In the Universal Scalability Law, what does a non-zero $\beta$ (coherency delay) cause as you add more nodes?</strong></summary>
+
+Retrograde scaling: beyond $N_{\max} = \sqrt{(1-\alpha)/\beta}$, adding more nodes actually *decreases* total system throughput due to cross-node coordination overhead.
+</details>
+
+<details>
+<summary><strong>3. Why does pure fan-out-on-write (push) break for celebrity accounts with 20M followers?</strong></summary>
+
+A single post triggers $20\text{M}$ Redis timeline writes, saturating fan-out workers and delaying normal users' feeds for minutes. Hybrid fan-out pushes for normal users ($<10\text{k}$ followers) and merges celebrity posts on read.
+</details>
+
+<details>
+<summary><strong>4. What is the main trade-off of adding a 2-second L1 in-process cache on API pods in front of Redis?</strong></summary>
+
+Updates or deletes can remain stale for up to 2 seconds on individual pods until their local L1 TTL expires.
+</details>
+
+<details>
+<summary><strong>5. Why do autoscaling stateless pods often crash a relational database during traffic spikes?</strong></summary>
+
+Each new pod opens its own connection pool, pushing Postgres past its healthy $\sim 200\text{–}500$ direct connection limit and causing context-switch thrashing. Transaction-mode pooling (PgBouncer / RDS Proxy) prevents this.
+</details>
+
+<details>
+<summary><strong>6. How much of your 45-minute interview should you spend on the top 1–2 bottlenecks?</strong></summary>
+
+Roughly 10–15 minutes going deep on the 1–2 true bottlenecks proven by your capacity math, rather than skimming 6 shallow topics.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|            DEEP DIVES AND BOTTLENECKS AT 10X TRAFFIC — MASTER CHEAT SHEET                               |
-+---------------------------------------------------------------------------------------------------------+
-| 1. DON'T GUESS: Multiply QPS & data by 10x -> check CPU, RAM, IOPS, NIC, Locks, and Key Skew.           |
-+---------------------------------------------------------------------------------------------------------+
-| 2. NEVER "JUST AUTOSCALE PODS": Scaling stateless compute into a saturated DB/lock accelerates collapse. |
-+---------------------------------------------------------------------------------------------------------+
-| 3. 5 CLASSIC BOTTLENECKS & FIXES:                                                                       |
-|    - Hot Key (Redis) -> 2s L1 in-process cache + read replicas                                          |
-|    - Fan-Out (Feeds) -> Hybrid push (normal) + pull-merge (celebrities)                                 |
-|    - Row Lock (Flash Sale) -> Virtual inventory buckets (sku#0..99)                                     |
-|    - Conn Pool (Postgres) -> PgBouncer transaction pooling                                              |
-|    - Scatter-Gather Tail -> Hedged requests + shard pruning (1 - 0.99^k)                                |
-+---------------------------------------------------------------------------------------------------------+
-| 4. ALWAYS NAME THE TRADE-OFF: L1 cache = brief staleness; buckets = harder exact COUNT(*).              |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Deep Dives & Bottlenecks at 10x Traffic — Master Cheat Sheet
+> ### 1. The 10x Hunting Loop
+> - **Multiply & Check:** Scale QPS and data $10\times$ → inspect **CPU, RAM, IOPS, NIC, Locks, Key Skew**.
+> - **Prove with Math:** Little's Law ($L = \lambda W$), USL ($\alpha, \beta$), Tail Amplification ($1 - (1-p)^k$).
+> - **Headroom Rule:** Keep steady-state utilization $\le 70\%$ so bursts and failover don't hit the queueing cliff.
+>
+> ### 2. 5 Classic Bottlenecks & Fixes
+> - **Redis Hot Key:** $2\text{–}5\text{ s}$ L1 in-process LRU cache + read replicas (trade-off: brief staleness).
+> - **Celebrity Fan-Out:** Hybrid push ($<10\text{k}$ followers) + pull-merge ($\ge 10\text{k}$ followers).
+> - **Flash-Sale Row Lock:** Virtual inventory buckets (`sku#0..99`) (trade-off: aggregated `COUNT(*)`).
+> - **DB Connection Exhaustion:** PgBouncer / RDS Proxy in `transaction` pooling mode.
+> - **Scatter-Gather Tail:** Hedged requests + shard-key pruning.
+>
+> ### 3. Deep-Dive Checklist
+> - [ ] Proactively name the 1–2 boxes that saturate first at $10\times$ load
+> - [ ] Never propose "just autoscale pods" for a stateful or lock bottleneck
+> - [ ] State the exact operational or consistency trade-off of every mitigation
 
 ---
 
@@ -517,7 +596,7 @@ Pick the bottleneck that is **most unique to the problem domain** and **proven b
 
 ## Free PDF Notes
 
-[SD-T-010.pdf](https://backendroadmap.com/notes/system-design/SD-T-010.pdf)
+[SD-T-010.pdf](/notes/system-design/SD-T-010.pdf)
 
 ---
 

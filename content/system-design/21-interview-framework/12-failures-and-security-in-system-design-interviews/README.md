@@ -1,15 +1,31 @@
 # Failures and Security in System Design Interviews: A Compact Pass
 
-> **Prerequisites:** [Lesson 11: Evaluating Trade-offs Aloud in System Design Interviews](../11-evaluating-trade-offs-aloud-in-system-design-interviews/README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Backend engineers preparing for the final 5–8 minutes of a system design interview where interviewers probe failure modes, blast radius, and security boundaries.  
-> **Free PDF Notes:** [Download SD-T-012.pdf](https://backendroadmap.com/notes/system-design/SD-T-012.pdf)
+<!-- hero: hld -->
+**Track 21: Interview Framework · Lesson 12 of 15** · Prerequisites: [Lesson 11: Evaluating Trade-offs Aloud in System Design Interviews](../11-evaluating-trade-offs-aloud-in-system-design-interviews/README.md) · [Track Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** A compact failure and security pass is a **3-to-5 minute structured sweep** across your diagram that eliminates single points of failure (SPOFs), bounds cascading retries, and closes the top abuse vectors (authN/authZ, rate limiting, data-at-rest/in-transit) without derailing the interview.
+> [!sixty]
+> 1. **Run a 4-minute Two-Pass Sweep.** Walk your diagram left-to-right twice: **Pass 1 = Failures (2 min)** to eliminate SPOFs and cascades; **Pass 2 = Security (2 min)** to close trust-boundary gaps.
+> 2. **Stop $(1+r)^d$ retry storms.** Keep retries at a single layer with exponential backoff + full jitter, a $\le 10\%$ retry budget, deadline propagation, and circuit breakers.
+> 3. **Contain blast radius with cells and bulkheads.** Partitioning users across $C$ isolated cells caps any single failure's impact to $1/C$ (e.g., $6.25\%$ for $C=16$).
+> 4. **Authenticate at the edge, authorize at the resource.** Verify JWTs/sessions at the API Gateway (AuthN), and enforce `resource.owner_id == jwt.sub` in the owning service (AuthZ) to stop IDOR.
+> 5. **Keep raw PII out of immutable logs and streams.** Use a mutable encrypted PII vault or per-user KMS crypto-shredding so GDPR deletion works without rewriting Kafka.
 
 > [!TIP]
-> **The Golden Rule:** Don't wait for the interviewer to ask *"What happens if this crashes?"* or *"How do you prevent abuse?"* Proactively run a 4-minute **Failure + Security Sweep** right after your deep dive—it is the fastest way to signal Senior/Staff production ownership.
+> **Free PDF Notes:** [Download SD-T-012.pdf](/notes/system-design/SD-T-012.pdf)
+
+## Roadmap
+
+Happy-path diagrams are table stakes; Senior and Staff candidates proactively close production failure modes and security boundaries in the final 5 minutes before the interviewer has to ask.
+
+After this lecture you will be able to:
+- Execute the 4-minute Failure + Security Sweep across Edge, Compute, Async, Cache, and Database layers.
+- Compute serial availability ($\prod a_i$), parallel redundancy ($1 - (1-a)^2$), retry amplification ($(1+r)^d$), and cellular blast radius ($1/C$).
+- Prevent metastable retry storms using bounded timeouts, 10% retry budgets, jitter, and circuit breakers with graceful degradation.
+- Place AuthN (gateway), object-level AuthZ (owning service), multi-tier rate limiting, and encryption at the right trust boundaries.
+- Design GDPR-compliant deletion in event-driven systems without mutating immutable Kafka logs.
+
+> [!key]
+> A compact failure and security pass is a 3-to-5 minute structured sweep across your diagram that eliminates single points of failure, bounds cascading retries, isolates blast radius, and closes top abuse vectors without derailing the interview.
 
 ---
 
@@ -74,6 +90,9 @@ Walk your diagram **left-to-right** (Edge $\rightarrow$ Compute $\rightarrow$ Da
 
 ## 3. Mathematical Model: Availability, Retry Amplification & Blast Radius
 
+> [!model]
+> **Fail-Open vs Fail-Closed Rule:** Non-critical dependencies (recommendations, analytics, general product rate limiting when Redis dies) should **fail-open** or degrade to a local fallback so the core product stays up; high-risk security/money paths (OTP, password reset, fund transfers) should **fail-closed** or enforce strict local caps.
+
 ### Model A: Serial Availability & Redundancy
 
 If a request requires $n$ serial components with availability $a_i$, total availability is:
@@ -135,6 +154,9 @@ Consider a database with capacity $C = 1{,}000\text{ QPS}$ receiving $\lambda = 
 **Lesson:** Without bounded retries and circuit breakers, a 30-second hiccup becomes a 2-hour metastable outage.
 
 ---
+
+> [!pitfall]
+> **The Cold-Standby Failover Trap:** Failing over 100% of traffic to a cold standby region with empty caches (0% hit rate) and uncalibrated connection pools often triggers an immediate secondary outage from cache stampede. Keep standbys warm or continuously route 5–10% canary traffic across regions.
 
 ## 6. Numbers Every Engineer Must Know
 
@@ -542,25 +564,80 @@ Avoid putting raw PII in immutable event logs (like Kafka). Instead, store PII i
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **An interviewer asks: "How do you prevent a brief 15-second database slowdown from causing a 45-minute site outage?"**  
+> Remove nested retries from intermediate microservices so retries only occur at one layer, pair exponential backoff with full jitter, enforce a $\le 10\%$ token-bucket retry budget, propagate context deadlines, and trip a circuit breaker when errors exceed e.g. $50\%$ over 10 s.
+
+> [!interview]
+> **Your API Gateway validates JWTs cleanly, yet an attacker can still read another user's invoice by changing `/v1/invoices/1042` to `/v1/invoices/1043`. What is missing?**  
+> Object-level authorization (AuthZ) inside the Invoice Service—the classic IDOR (Broken Object Level Authorization) vulnerability. The gateway proves *who* the caller is (AuthN), but the owning service must verify `invoice.user_id == jwt.sub` before returning data.
+
+> [!interview]
+> **How do you satisfy GDPR "right to be forgotten" if user events are stored in immutable Kafka topics?**  
+> Never store raw PII directly in immutable event streams. Store PII in a mutable, encrypted PII vault keyed by `user_id` (or encrypt each user's event fields with a per-user KMS key—"crypto-shredding") so deleting the vault row or KMS key renders historical events unreadable.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Failures and Security Quiz](/practice/quizzes/fw-failures-and-security/).
+
+<details>
+<summary><strong>1. If 4 serial components each have 99.9% availability, what is the combined serial availability?</strong></summary>
+
+$0.999^4 \approx 99.60\%$, which equates to ~35 hours of downtime per year.
+</details>
+
+<details>
+<summary><strong>2. Why does partitioning users across 16 isolated cells reduce blast radius?</strong></summary>
+
+Each cell has independent compute, storage, and failure domains, capping a single cell's outage to $1/16 = 6.25\%$ of users while $93.75\%$ remain healthy.
+</details>
+
+<details>
+<summary><strong>3. In the circuit breaker state machine, how does an `Open` circuit recover safely?</strong></summary>
+
+After a cooldown timer (e.g., 30 s), it transitions to `HalfOpen` and allows a small number of probe requests (e.g., 5). If they succeed, it closes; if any fails, it trips back to `Open`.
+</details>
+
+<details>
+<summary><strong>4. If your Redis rate limiter crashes, should a general read API fail-open or fail-closed?</strong></summary>
+
+**Fail-open** to a local per-instance fallback cap so a Redis outage does not take down the entire API, while reserving **fail-closed** for high-risk endpoints like password resets or fund transfers.
+</details>
+
+<details>
+<summary><strong>5. Where should AuthN happen vs AuthZ?</strong></summary>
+
+AuthN (verifying JWT/session identity) belongs at the API Gateway/Edge; AuthZ (checking `resource.owner_id == user_id`) belongs in the owning microservice.
+</details>
+
+<details>
+<summary><strong>6. Why should you avoid spending 10 minutes explaining TLS handshake math in a standard HLD interview?</strong></summary>
+
+Unless the prompt is specifically a security/auth system, interviewers want the compact 4-minute pass: name standard controls (`TLS 1.3`, `KMS AES-256`, `JWT + IDOR check`, `rate limiting`) and move on.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|               FAILURES & SECURITY COMPACT PASS — MASTER CHEAT SHEET                                     |
-+---------------------------------------------------------------------------------------------------------+
-| 1. 4-MIN SWEEP: Walk diagram left-to-right twice: Pass 1 = Failures (2m), Pass 2 = Security (2m).       |
-+---------------------------------------------------------------------------------------------------------+
-| 2. NO SPOFs: Multi-AZ LB + stateless compute + replicated DB + fallback for cache/non-critical deps.    |
-+---------------------------------------------------------------------------------------------------------+
-| 3. STOP RETRY STORMS: Bounded timeouts + 1 retry layer + exponential backoff + full jitter + 10% budget. |
-|    Amplification = (1 + r)^d. Circuit breaker + graceful degradation keep core flows alive.             |
-+---------------------------------------------------------------------------------------------------------+
-| 4. BLAST RADIUS: Shard/cell isolation (1/C users impacted) + per-tenant bulkheads & rate limits.        |
-+---------------------------------------------------------------------------------------------------------+
-| 5. SECURITY ESSENTIALS: Edge WAF/rate-limit -> Gateway AuthN (JWT) -> Service AuthZ (stop IDOR) ->      |
-|    TLS 1.3 in transit + KMS at rest + no raw PII in logs/immutable streams.                             |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Failures & Security Compact Pass — Master Cheat Sheet
+> ### 1. The 4-Minute Two-Pass Sweep
+> - **Pass 1 — Failures (2 min):** Walk Edge → Compute → Async → Cache → DB to remove SPOFs and add fallbacks.
+> - **Pass 2 — Security (2 min):** Verify WAF/rate limits, Gateway AuthN, Service AuthZ (IDOR), TLS 1.3, and KMS.
+>
+> ### 2. Resilience Math & Controls
+> - **Serial vs Parallel:** $A_{\text{serial}} = \prod a_i$; $A_{\text{parallel}} = 1 - (1-a)^2$ across independent AZs.
+> - **Stop Retry Storms:** Single-layer retries + exponential backoff + full jitter + $\le 10\%$ retry budget (prevents $(1+r)^d$).
+> - **Blast Radius:** Cellular isolation caps impact to $1/C$; circuit breakers (`Closed -> Open -> HalfOpen`) shed failing deps.
+>
+> ### 3. Compact Sweep Checklist
+> - [ ] Multi-AZ load balancers, stateless compute, and replicated DBs with warm standbys
+> - [ ] Bounded timeouts + deadline propagation + graceful degradation on non-critical deps
+> - [ ] Object-level AuthZ (`owner_id == jwt.sub`) on every resource endpoint and no raw PII in Kafka/logs
 
 ---
 
@@ -575,7 +652,7 @@ Avoid putting raw PII in immutable event logs (like Kafka). Instead, store PII i
 
 ## Free PDF Notes
 
-[SD-T-012.pdf](https://backendroadmap.com/notes/system-design/SD-T-012.pdf)
+[SD-T-012.pdf](/notes/system-design/SD-T-012.pdf)
 
 ---
 

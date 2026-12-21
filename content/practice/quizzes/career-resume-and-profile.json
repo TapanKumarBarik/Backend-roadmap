@@ -1,0 +1,211 @@
+{
+  "title": "A Resume and Profile That Gets Interviews",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/24-career-and-behavioural-interviews/00-a-resume-and-profile-that-gets-interviews/README.md",
+  "description": "Writing impact-driven engineering resume bullets, calibrating scope to L4/L5/L6, using defensible proxy metrics, and aligning LinkedIn and GitHub.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How long do recruiters and hiring managers typically spend on an initial resume scan?",
+      "options": [
+        { "id": "a", "text": "15 to 90 seconds" },
+        { "id": "b", "text": "10 to 15 minutes" },
+        { "id": "c", "text": "30 minutes reading every bullet and GitHub repo" },
+        { "id": "d", "text": "Only after the coding round finishes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Initial recruiter scans take 15–30 seconds and hiring manager scans take 45–90 seconds, so your highest-impact scope must sit in the top third of page one."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which resume bullet best demonstrates Senior Backend Engineering impact?",
+      "options": [
+        { "id": "a", "text": "Responsible for maintaining REST APIs and fixing bugs in Python." },
+        { "id": "b", "text": "Worked with the team to improve database performance." },
+        { "id": "c", "text": "Replaced offset pagination with keyset cursors on /orders, cutting p99 latency from 680 ms to 45 ms at 8,500 RPS." },
+        { "id": "d", "text": "Used PostgreSQL, Redis, Kafka, Docker, Kubernetes, and AWS." }
+      ],
+      "answer": ["c"],
+      "explanation": "Option C follows Action + Mechanism + Scale/Constraint + Measured Result, proving both technical judgment and production impact."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Listing 30+ programming languages and frameworks in a skills matrix improves your chances even if you only used half of them in tutorials.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Every technology on your resume is fair game for deep technical probing; failing basic operational questions on a listed tool undermines credibility."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What should you use in a resume bullet when your company does not share revenue metrics with engineers?",
+      "options": [
+        { "id": "a", "text": "Estimate a plausible revenue number yourself" },
+        { "id": "b", "text": "Omit all numbers from your resume" },
+        { "id": "c", "text": "Use verifiable engineering proxy metrics like p99 latency, error rate, CI duration, or on-call page volume" },
+        { "id": "d", "text": "Copy industry benchmark percentages from blog posts" }
+      ],
+      "answer": ["c"],
+      "explanation": "Verifiable engineering metrics (latency, 5xx rate, infra cost, CI time, incident count) are accurate, defensible, and directly meaningful to engineering leaders."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How should you attribute a metric on a 4-person team launch?",
+      "options": [
+        { "id": "a", "text": "Claim you built the entire system solo to look stronger" },
+        { "id": "b", "text": "Use 'we' for every bullet without naming your part" },
+        { "id": "c", "text": "State the specific component you owned and how it contributed to the team outcome" },
+        { "id": "d", "text": "Leave the project off your resume completely" }
+      ],
+      "answer": ["c"],
+      "explanation": "Isolating your specific owned slice while crediting the team outcome is honest and survives follow-up probing."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why do single-column PDF resumes outperform complex multi-column templates with skill progress bars?",
+      "options": [
+        { "id": "a", "text": "Multi-column layouts and graphic bars frequently break ATS parsers and waste space" },
+        { "id": "b", "text": "ATS systems cannot read PDFs at all" },
+        { "id": "c", "text": "Recruiters prefer 5-page resumes" },
+        { "id": "d", "text": "Single-column resumes hide employment dates" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clean single-column layouts parse reliably in ATS software and match natural top-to-bottom scanning."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the recommended maximum length for a resume with 0–7 years of experience?",
+      "options": [
+        { "id": "a", "text": "Half a page" },
+        { "id": "b", "text": "1 page" },
+        { "id": "c", "text": "3 pages" },
+        { "id": "d", "text": "5 pages" }
+      ],
+      "answer": ["b"],
+      "explanation": "For 0–7 years of experience, a crisp 1-page resume forces prioritization of your highest-signal engineering work."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Internal company codenames like 'Migrated Phoenix to Hydra v2' are helpful on a resume because they show domain depth.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "External readers have no idea what internal codenames mean; translate them into plain-English system descriptions (e.g., 'real-time fraud scoring pipeline')."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which bullet best signals Staff-level (L6+) scope rather than Mid-level (L4) scope?",
+      "options": [
+        { "id": "a", "text": "Fixed unit tests in the billing repository." },
+        { "id": "b", "text": "Implemented a paginated GET /invoices endpoint." },
+        { "id": "c", "text": "Designed multi-region active-active failover across 6 payment services, cutting regional RTO from 45 min to < 90 sec." },
+        { "id": "d", "text": "Attended daily standups and sprint retrospectives." }
+      ],
+      "answer": ["c"],
+      "explanation": "Staff-level scope involves cross-service, multi-team architectural direction and business-critical risk reduction."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When is linking your GitHub profile on a resume counterproductive?",
+      "options": [
+        { "id": "a", "text": "When it has 2–3 pinned projects with architecture READMEs" },
+        { "id": "b", "text": "When it contains only empty forks, tutorial clones, or undocumented scripts" },
+        { "id": "c", "text": "When you use Go or Python" },
+        { "id": "d", "text": "When you have more than 3 years of experience" }
+      ],
+      "answer": ["b"],
+      "explanation": "An uncurated GitHub full of tutorial clones and empty forks hurts signal; either curate 2–3 well-documented repos or omit the link."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens if your resume job dates and titles contradict your LinkedIn profile?",
+      "options": [
+        { "id": "a", "text": "Nothing, nobody checks LinkedIn" },
+        { "id": "b", "text": "It triggers skepticism during hiring manager review and delays background checks" },
+        { "id": "c", "text": "It automatically upgrades your target level" },
+        { "id": "d", "text": "ATS systems merge them automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "Resume, LinkedIn, and GitHub should act as one consistent source of truth for dates, titles, and core stack."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How many bullets should you typically include for your most recent engineering role?",
+      "options": [
+        { "id": "a", "text": "1 bullet" },
+        { "id": "b", "text": "3 to 5 high-signal bullets" },
+        { "id": "c", "text": "15 to 20 bullets covering every sprint" },
+        { "id": "d", "text": "Zero bullets, only a paragraph" }
+      ],
+      "answer": ["b"],
+      "explanation": "Three to five 1–2 line bullets per recent role maximize signal density without overwhelming the reader."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "You should never paste proprietary internal customer names or NDA-protected revenue figures onto a public resume.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Generalize confidential details safely (e.g., 'a Tier-1 European bank') while keeping your architectural contribution concrete."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the primary goal of the top third of page one of your resume?",
+      "options": [
+        { "id": "a", "text": "List hobbies and college coursework" },
+        { "id": "b", "text": "Surface your target level, core stack, and highest-impact recent outcomes immediately" },
+        { "id": "c", "text": "Include a generic 'Objective' paragraph" },
+        { "id": "d", "text": "Display a headshot photo" }
+      ],
+      "answer": ["b"],
+      "explanation": "Readers scan top-down; putting your strongest role and measurable impact in the top third captures attention within 30 seconds."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which phrase is a red flag that a bullet describes a duty rather than impact?",
+      "options": [
+        { "id": "a", "text": "Cut duplicate charge incidents from 4/week to 0..." },
+        { "id": "b", "text": "Executed an online expand-contract migration on a 1.8 TB table..." },
+        { "id": "c", "text": "Responsible for participating in agile ceremonies and writing code..." },
+        { "id": "d", "text": "Right-sized Kafka consumer pools, saving $14,000/month..." }
+      ],
+      "answer": ["c"],
+      "explanation": "'Responsible for' followed by generic tasks describes job expectations rather than engineering outcomes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What will a Staff or Peer interviewer typically do with the bullets on your resume before a technical screen?",
+      "options": [
+        { "id": "a", "text": "Ignore them completely" },
+        { "id": "b", "text": "Pick 2–3 impressive claims and probe their architecture, trade-offs, and metrics in depth" },
+        { "id": "c", "text": "Only check spelling" },
+        { "id": "d", "text": "Use them to calculate your base salary" }
+      ],
+      "answer": ["b"],
+      "explanation": "Every bullet on your resume is an invitation for a 10–15 minute technical deep dive during the interview loop."
+    }
+  ]
+}

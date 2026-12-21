@@ -1,0 +1,213 @@
+{
+  "title": "Revise Caching, Messaging and Consistency: Outbox, Sagas, Idempotency",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/23-revision-and-mock-interviews/03-revise-caching-messaging-and-consistency/README.md",
+  "description": "Cache-aside, stampede prevention, Transactional Outbox + CDC, idempotent consumers, Sagas, and quorum consistency.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is writing to a database and publishing to Kafka in two separate network calls an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "A crash or timeout between the two calls leaves the database and message broker out of sync (dual-write bug)" },
+        { "id": "b", "text": "Kafka does not support JSON messages" },
+        { "id": "c", "text": "Databases cannot commit transactions when Kafka is running" },
+        { "id": "d", "text": "It reduces cache hit rates by 50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without an atomic boundary, either the DB commits and Kafka fails (lost event) or Kafka publishes and the DB rolls back (phantom event)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does the Transactional Outbox pattern solve the dual-write problem?",
+      "options": [
+        { "id": "a", "text": "It inserts the domain record and the outbox event in the same local ACID transaction, then relays events asynchronously" },
+        { "id": "b", "text": "It uses a global 2-Phase Commit across PostgreSQL and Kafka" },
+        { "id": "c", "text": "It stores all domain data inside Kafka topics instead of a database" },
+        { "id": "d", "text": "It disables database durability during message publishing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because both writes share one local ACID transaction, the event is recorded if and only if the state change commits."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do you eliminate database polling overhead in a Transactional Outbox implementation?",
+      "options": [
+        { "id": "a", "text": "Use CDC (Change Data Capture) such as Debezium to tail the database WAL/binlog" },
+        { "id": "b", "text": "Poll the outbox table every 1 millisecond from 50 threads" },
+        { "id": "c", "text": "Move the outbox table into Redis" },
+        { "id": "d", "text": "Disable database indexes on the outbox table" }
+      ],
+      "answer": ["a"],
+      "explanation": "CDC log tailing reads the WAL/binlog asynchronously with minimal load on the primary database."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In a read-heavy system with 50,000 RPS, how much does improving the cache hit rate from 90% to 99% reduce database read QPS?",
+      "options": [
+        { "id": "a", "text": "10x reduction (from 5,000 RPS to 500 RPS)" },
+        { "id": "b", "text": "9% reduction (from 5,000 RPS to 4,550 RPS)" },
+        { "id": "c", "text": "2x reduction (from 5,000 RPS to 2,500 RPS)" },
+        { "id": "d", "text": "No reduction in database QPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Database traffic equals (1 - h) * QPS: moving from 10% misses to 1% misses cuts DB load by a factor of 10."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What combination best prevents a cache stampede (thundering herd) when a popular key expires?",
+      "options": [
+        { "id": "a", "text": "Singleflight request coalescing + TTL jitter" },
+        { "id": "b", "text": "Setting TTL to 1 second on all keys" },
+        { "id": "c", "text": "Disabling Redis persistence" },
+        { "id": "d", "text": "Retrying failed DB queries 10 times without backoff" }
+      ],
+      "answer": ["a"],
+      "explanation": "TTL jitter spreads expirations over time, and singleflight ensures only one worker recomputes an expired hot key."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True cross-system exactly-once message delivery is impossible over an unreliable network, so systems achieve an exactly-once effect via at-least-once delivery plus idempotent consumers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because acknowledgments can be lost, producers and brokers retry; idempotency keys or processed_events tables ensure duplicate deliveries have no duplicate side effects."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Kafka, what level of message ordering is guaranteed out of the box?",
+      "options": [
+        { "id": "a", "text": "Strict ordering per partition (messages sharing the same partition key)" },
+        { "id": "b", "text": "Global total ordering across all partitions in a 32-partition topic" },
+        { "id": "c", "text": "Ordering across different topics and clusters" },
+        { "id": "d", "text": "No ordering guarantees even within a single partition" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kafka guarantees append order only within a single partition; partition by entity ID (e.g., order_id) when ordering matters."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What should a consumer do with a poison-pill message that fails processing repeatedly?",
+      "options": [
+        { "id": "a", "text": "Retry a bounded number of times with backoff, then route it to a Dead Letter Queue (DLQ)" },
+        { "id": "b", "text": "Retry infinitely in a tight loop on the main consumer thread" },
+        { "id": "c", "text": "Silently commit the offset and discard the message without logging" },
+        { "id": "d", "text": "Shut down the entire Kafka cluster" }
+      ],
+      "answer": ["a"],
+      "explanation": "Infinite retries block the partition; routing to a DLQ unblocks healthy traffic while preserving the payload for inspection."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "With N = 3 replicas, which quorum setting guarantees strong read/write overlap (R + W > N)?",
+      "options": [
+        { "id": "a", "text": "W = 2, R = 2" },
+        { "id": "b", "text": "W = 1, R = 1" },
+        { "id": "c", "text": "W = 2, R = 1" },
+        { "id": "d", "text": "W = 1, R = 2" }
+      ],
+      "answer": ["a"],
+      "explanation": "2 + 2 = 4 > 3, so every read quorum overlaps at least one replica that acknowledged the latest write."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is an Orchestrated Saga usually preferred over 2-Phase Commit (2PC) across microservices?",
+      "options": [
+        { "id": "a", "text": "2PC holds distributed locks across network boundaries and blocks on coordinator failure, whereas Sagas use local TXs + compensations" },
+        { "id": "b", "text": "Sagas guarantee strict serializability without compensations" },
+        { "id": "c", "text": "2PC cannot work with relational databases" },
+        { "id": "d", "text": "Sagas eliminate the need for idempotency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sagas avoid long-lived distributed locks by executing local ACID transactions and rolling back via compensating actions on failure."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In a Saga, what must be true if a compensating transaction fails?",
+      "options": [
+        { "id": "a", "text": "Compensations must be idempotent and retried until they succeed (with DLQ/alerting if stuck)" },
+        { "id": "b", "text": "The Saga silently ignores the failed compensation" },
+        { "id": "c", "text": "The database automatically rolls back all previously committed local transactions" },
+        { "id": "d", "text": "The client must manually call 2PC" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because prior local transactions are already committed, compensations must eventually succeed."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does the 'E' in PACELC stand for?",
+      "options": [
+        { "id": "a", "text": "Else (when there is no network partition), trade Latency vs. Consistency" },
+        { "id": "b", "text": "Eventual consistency only during partitions" },
+        { "id": "c", "text": "Encryption vs. Availability" },
+        { "id": "d", "text": "Elasticity vs. Cost" }
+      ],
+      "answer": ["a"],
+      "explanation": "PACELC extends CAP: if Partitioned choose A or C; Else (normal operation) choose Latency or Consistency."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Deleting a cache key on write (cache invalidation) is generally safer against race conditions than updating the cache value directly from concurrent writers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Concurrent cache-setters can overwrite newer values out of order; deleting the key forces the next read to reload fresh state."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which consistency model guarantees a user immediately sees their own profile edit, even if other users see it a second later?",
+      "options": [
+        { "id": "a", "text": "Read-your-writes consistency" },
+        { "id": "b", "text": "Linearizability" },
+        { "id": "c", "text": "Strict serializability" },
+        { "id": "d", "text": "Pure eventual consistency with no session guarantees" }
+      ],
+      "answer": ["a"],
+      "explanation": "Read-your-writes (a session guarantee) ensures the author sees their own updates without paying global linearizability cost."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should Redis cache TTLs include a random jitter?",
+      "options": [
+        { "id": "a", "text": "To prevent large batches of keys loaded at the same time from expiring simultaneously" },
+        { "id": "b", "text": "To encrypt cache keys against unauthorized reads" },
+        { "id": "c", "text": "To increase Redis single-threaded CPU clock speed" },
+        { "id": "d", "text": "To guarantee linearizable reads" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adding random jitter staggers key expirations, avoiding synchronized cache-miss spikes on the database."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When is Orchestration preferred over Choreography for a Saga?",
+      "options": [
+        { "id": "a", "text": "When the workflow has 3+ steps, complex branching, or strict rollback ordering" },
+        { "id": "b", "text": "When services must never know about any coordinator" },
+        { "id": "c", "text": "When there is only a single local database table" },
+        { "id": "d", "text": "When messages do not need compensating actions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Orchestration keeps multi-step workflow state, timeouts, and compensation order explicit and easy to observe."
+    }
+  ]
+}

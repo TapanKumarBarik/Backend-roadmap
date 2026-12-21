@@ -1,15 +1,31 @@
 # Capacity Estimation in System Design Interviews: Numbers That Matter
 
-> **Prerequisites:** [Lesson 04: Defining Scope in System Design Interviews](../04-defining-scope-in-system-design-interviews/README.md) · [Track Overview](../README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Engineers who get bogged down in tedious back-of-the-envelope arithmetic during interviews, or who compute numbers without connecting them to actual architectural decisions.  
-> **Free PDF Notes:** [Download SD-T-005.pdf](https://backendroadmap.com/notes/system-design/SD-T-005.pdf)
+<!-- hero: hld -->
+**Track 21: Interview Framework · Lesson 5 of 15** · Prerequisites: [Lesson 04: Defining Scope in System Design Interviews](../04-defining-scope-in-system-design-interviews/README.md) · [Track Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** Capacity estimation is **not an arithmetic exam**; it is a **90-second order-of-magnitude sanity check** that tells you whether your system fits on 1 machine, requires a Redis cache, saturates a single NIC, or needs horizontal sharding.
+> [!sixty]
+> 1. **Treat capacity math as a 90-second sanity check, not an arithmetic exam.** Round everything to powers of 10 (`86,400 s/day ≈ 10^5`, `5 years ≈ 2,000 days`) using scientific notation so you never drop a zero.
+> 2. **Compute only the 4 numbers that change architecture.** Focus on **Peak QPS**, **5-Year Replicated Storage**, **Hot Cache RAM (80/20)**, and **Peak Egress Bandwidth (Gbps)**.
+> 3. **End every number with "therefore, we need X."** Never leave orphan numbers on the board—tie `> 5k write QPS` to DB sharding, `> 15k read QPS` to Redis/replicas, and `> 10 Gbps` egress to a CDN.
+> 4. **Separate metadata from media blobs.** 1 KB SQL rows over 5 years might total 10 TB (sharded DB), while 500 KB images total 5 PB (S3 + CDN).
+> 5. **Size for peak load, replication, and Little's Law.** Apply a `3×–10×` peak multiplier, `3×` replication + `1.3×` index overhead, and `L = λW` for open connections.
 
 > [!TIP]
-> **The Golden Rule:** Round everything to powers of 10 ($86{,}400\text{ s/day} \approx 10^5$), compute only the **4 numbers that change architecture** (**Peak QPS**, **5-Year Storage**, **Cache RAM (80/20)**, **Network Bandwidth**), and explicitly state the design decision each number forces.
+> **Free PDF Notes:** [Download SD-T-005.pdf](/notes/system-design/SD-T-005.pdf)
+
+## Roadmap
+
+Back-of-the-envelope estimation quickly reveals whether a system fits on one machine or saturates a database, cache, or network interface.
+
+After this lecture you will be able to:
+- Execute a 90-second capacity pass using powers-of-10 shortcuts and scientific notation.
+- Compute Peak QPS, 5-Year Replicated Storage, Hot Cache RAM, and Peak Egress Bandwidth without unit errors.
+- Apply Little's Law ($L = \lambda W$) to size concurrent upload connections, WebSocket gateways, and worker pools.
+- Avoid the $8\times$ bytes-vs-bits trap and account for Redis/DB replication and index overhead.
+- Map each computed metric directly to a concrete architectural threshold (single DB vs sharding vs Redis vs CDN).
+
+> [!key]
+> Capacity estimation is a **90-second order-of-magnitude sanity check** that tells you whether your system fits on 1 machine, requires a Redis cache, saturates a single NIC, or needs horizontal sharding.
 
 ---
 
@@ -65,6 +81,12 @@ flowchart LR
 
 > [!WARNING]
 > **The #1 Trap: Math Without Decisions.** Never recite *"Storage is 18.25 TB, QPS is 2,314"* and then draw a generic diagram. Every number must end with **"therefore..."**: *"Peak read QPS is 50k and payload is 50 KB, which is 20 Gbps egress—therefore we MUST put a CDN in front of object storage."*
+
+> [!model]
+> Think of capacity estimation as **structural load testing on a napkin**: you are not trying to predict the exact cloud bill to the penny—you are checking which beam (DB writes, DB reads, RAM, or network NIC) snaps first at $10\times$ scale.
+
+> [!pitfall]
+> **Sizing for average QPS and raw bytes.** Sizing for daily average instead of $3\times\text{–}10\times$ peak, forgetting $3\times$ replication + $1.3\times$ index overhead, or confusing GB/s with Gbps ($8\times$ error) causes day-one saturation in production.
 
 ---
 
@@ -507,25 +529,82 @@ Acknowledge it honestly (*"At 200 QPS and 50 GB over 5 years, a single primary +
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What are the four numbers you should compute in a 90-second capacity estimation, and what decision does each unlock?**  
+> 1. **Peak QPS** (drives DB sharding vs single primary and Redis/replicas), 2. **5-Year Replicated Storage** (drives DB sharding vs S3 blob offloading), 3. **Hot Cache RAM** via 80/20 (drives single Redis vs Redis Cluster), and 4. **Peak Egress Bandwidth** in Gbps (drives CDN edge caching).
+
+> [!interview]
+> **How do you use Little's Law ($L = \lambda W$) in a system design interview?**  
+> Multiply peak arrival rate ($\lambda$) by average request duration ($W$) to find concurrent in-flight connections or workers. For example, 1,000 req/s taking 200 ms needs 200 active threads/sockets (400+ with headroom), and 250 uploads/s taking 2s needs 500 open sockets—justifying pre-signed S3 URLs.
+
+> [!interview]
+> **What should you do if your capacity math reveals the entire workload fits on a single PostgreSQL node?**  
+> State it honestly (200 QPS and 50 GB fits on one primary), add a standby replica across AZs for High Availability, and ask the interviewer if they'd like to scale the prompt $100\times$ to explore sharding and caching.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capacity Estimation Quiz](/practice/quizzes/fw-capacity-estimation/).
+
+<details>
+<summary><strong>1. Why do we approximate 86,400 seconds/day as 100,000 (10^5) in interviews?</strong></summary>
+
+It lets you divide daily request counts mentally in 2 seconds using powers of 10, and the ~14% difference is dwarfed by the `3×–5×` peak multiplier.
+</details>
+
+<details>
+<summary><strong>2. What is the peak egress bandwidth in Gbps for 25,000 read QPS serving 500 KB images?</strong></summary>
+
+`25,000 × 500 KB = 12.5 GB/s`; multiply by `8` bits/byte to get `100 Gbps`—far beyond a 10 Gbps NIC, making a CDN mandatory.
+</details>
+
+<details>
+<summary><strong>3. What storage multipliers should you apply to raw 5-year database writes?</strong></summary>
+
+Multiply raw storage by `3×` for replication and `~1.3×` for B-tree/index/WAL overhead (`~3.9×` total).
+</details>
+
+<details>
+<summary><strong>4. Why does a 10 Gbps NIC only transfer ~1.1–1.25 GB/s?</strong></summary>
+
+Because `1 byte = 8 bits` (`10 Gbps / 8 = 1.25 GB/s`), minus ~10% TCP/TLS framing overhead.
+</details>
+
+<details>
+<summary><strong>5. According to Little's Law, if 500 QPS hits a downstream DB that slows from 50 ms to 2 seconds, how many concurrent threads/connections pile up?</strong></summary>
+
+`L = 500 × 2 = 1,000` concurrent in-flight requests (up from 25), which can quickly exhaust thread or DB connection pools.
+</details>
+
+<details>
+<summary><strong>6. Why does the naive 80/20 formula (`0.2 × daily_reads × item_size`) often overestimate Redis RAM?</strong></summary>
+
+Because 20% of daily read *requests* repeatedly hit the same viral/hot keys; deduplicating by *unique* active keys gives a much tighter RAM bound.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  CAPACITY ESTIMATION — NUMBERS THAT MATTER CHEAT SHEET                                  |
-+---------------------------------------------------------------------------------------------------------+
-| 1. SHORTCUTS: 1 day = 86,400 s ~ 10^5 s | 5 years ~ 2,000 days | Peak = 3x-10x Avg | 1 GB/s = 8 Gbps.   |
-+---------------------------------------------------------------------------------------------------------+
-| 2. THE 4 METRICS -> DECISIONS:                                                                          |
-|    - Peak QPS    = (Daily / 10^5) * PeakK       | > 5k W -> Shard DB | > 15k R -> Redis/Replicas        |
-|    - 5-Yr Disk   = Daily * Bytes * 2000 * 3*1.3 | > 5 TB -> Shard    | Blobs -> S3 Object Storage       |
-|    - Hot RAM     = 20% Daily Read Working Set   | > 64 GB -> Redis Cluster                              |
-|    - Peak Egress = PeakReadQPS * Payload * 8    | > 10 Gbps -> CDN Mandatory                            |
-+---------------------------------------------------------------------------------------------------------+
-| 3. LITTLE'S LAW: Concurrency L = ArrivalRate * LatencySec (size thread pools & WebSocket gateways).     |
-+---------------------------------------------------------------------------------------------------------+
-| 4. GOLDEN RULE: 90 seconds max. Scientific notation. Every number ends with "therefore, we need X."     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Capacity Estimation: Numbers That Matter — Master Cheat Sheet
+> ### 1. Mental Math Shortcuts
+> - `1 day` = `86,400 s ≈ 10^5 s` | `5 years ≈ 2,000 days` | `Peak = 3×–10× Avg` | `1 GB/s = 8 Gbps`.
+> - Use scientific notation ($a \times 10^b$) to avoid dropped-zero errors.
+>
+> ### 2. The 4 Metrics -> Architecture Decisions
+> - **Peak QPS** = `(Daily / 10^5) × PeakK` -> `> 5k W` shard DB; `> 15k R` add Redis/replicas.
+> - **5-Yr Storage** = `Daily × Bytes × 2000 × 3 × 1.3` -> `> 5 TB` shard DB; blobs -> S3.
+> - **Hot Cache RAM** = `20%` daily working set (deduplicated) -> `> 64 GB` Redis Cluster.
+> - **Peak Egress** = `PeakReadQPS × Payload × 8` -> `> 10 Gbps` CDN mandatory.
+>
+> ### 3. Concurrency & Checklist
+> - **Little's Law:** $L = \lambda \cdot W$ (size thread pools, upload sockets, WebSocket gateways).
+> - [ ] Finish capacity pass in 90 seconds max
+> - [ ] Separate metadata (KB in DB) from blobs (MB in S3)
+> - [ ] End every calculation with *"therefore, we need X"*
 
 ---
 
@@ -540,7 +619,7 @@ Acknowledge it honestly (*"At 200 QPS and 50 GB over 5 years, a single primary +
 
 ## Free PDF Notes
 
-[SD-T-005.pdf](https://backendroadmap.com/notes/system-design/SD-T-005.pdf)
+[SD-T-005.pdf](/notes/system-design/SD-T-005.pdf)
 
 ---
 

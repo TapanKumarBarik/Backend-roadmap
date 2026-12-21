@@ -1,0 +1,213 @@
+{
+  "title": "Capacity Estimation: Numbers That Matter",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/21-interview-framework/05-capacity-estimation-in-system-design-interviews/README.md",
+  "description": "90-second back-of-the-envelope estimation: powers-of-10 QPS, 5-year replicated storage, 80/20 cache RAM, egress Gbps, and Little's Law.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the 4 core capacity metrics you should compute in a 90-second Phase 1 estimation?",
+      "options": [
+        { "id": "a", "text": "Peak QPS, 5-Year Replicated Storage, Hot Cache RAM (80/20), and Peak Egress Bandwidth (Gbps)" },
+        { "id": "b", "text": "Lines of code, unit test count, Docker image size, and CI build time" },
+        { "id": "c", "text": "Exact byte count of every boolean column, JWT length, and CSS bundle size" },
+        { "id": "d", "text": "CPU clock speed, L1 cache line size, and PCIe lanes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Those four metrics directly select DB sharding, Redis cluster sizing, object storage tiering, and CDN requirements."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "If a service receives 500M daily requests, what is its average QPS using the 10^5 s/day shortcut, and peak QPS at 5x?",
+      "options": [
+        { "id": "a", "text": "5,000 QPS average, 25,000 QPS peak" },
+        { "id": "b", "text": "500 QPS average, 2,500 QPS peak" },
+        { "id": "c", "text": "50,000 QPS average, 250,000 QPS peak" },
+        { "id": "d", "text": "50 QPS average, 250 QPS peak" }
+      ],
+      "answer": ["a"],
+      "explanation": "5 × 10^8 / 10^5 = 5,000 QPS average; × 5 = 25,000 QPS peak."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the peak egress bandwidth for 25,000 read QPS serving 500 KB images?",
+      "options": [
+        { "id": "a", "text": "100 Gbps (12.5 GB/s × 8 bits/byte)" },
+        { "id": "b", "text": "12.5 Gbps" },
+        { "id": "c", "text": "1.25 Gbps" },
+        { "id": "d", "text": "800 Mbps" }
+      ],
+      "answer": ["a"],
+      "explanation": "25,000 × 500 KB = 12.5 GB/s; multiplying by 8 converts bytes to bits, giving 100 Gbps—requiring a CDN."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How much usable throughput does a standard 10 Gbps cloud NIC deliver in Gigabytes per second (GB/s)?",
+      "options": [
+        { "id": "a", "text": "~1.1 to 1.25 GB/s (10 Gbps / 8 bits/byte minus framing overhead)" },
+        { "id": "b", "text": "10 GB/s" },
+        { "id": "c", "text": "80 GB/s" },
+        { "id": "d", "text": "100 MB/s" }
+      ],
+      "answer": ["a"],
+      "explanation": "Confusing bytes and bits is an 8x sizing error: 10 Gbps is 1.25 GB/s theoretical max."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should you multiply raw 5-year database storage by ~3.9x (3x replication × 1.3x index/WAL overhead)?",
+      "options": [
+        { "id": "a", "text": "Without replication and B-tree/WAL overhead, disks hit 100% years earlier than planned" },
+        { "id": "b", "text": "Because SSDs only format 25% of their capacity" },
+        { "id": "c", "text": "Because UTF-8 characters always take 4 bytes" },
+        { "id": "d", "text": "To artificially inflate the cloud budget" }
+      ],
+      "answer": ["a"],
+      "explanation": "3x durability replication plus index/WAL amplification are real production storage costs."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "According to Little's Law (L = λW), if peak arrival rate is 250 uploads/s and each upload takes 2 seconds, how many concurrent upload connections are open?",
+      "options": [
+        { "id": "a", "text": "500 concurrent connections" },
+        { "id": "b", "text": "125 concurrent connections" },
+        { "id": "c", "text": "250 concurrent connections" },
+        { "id": "d", "text": "2,000 concurrent connections" }
+      ],
+      "answer": ["a"],
+      "explanation": "L = 250 req/s × 2 s = 500 concurrent connections (which pre-signed S3 URLs offload from app servers)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the Redis 'Dropped Zero' war story, why did a 3.2 GB raw dataset OOM a 13 GB Redis node?",
+      "options": [
+        { "id": "a", "text": "Per-key hash/redisObject overhead, serialization expansion, replica buffers, and fork() CoW headroom pushed actual RAM needed past 14 GB" },
+        { "id": "b", "text": "Redis cannot store more than 1 million keys" },
+        { "id": "c", "text": "TCP headers are stored inside Redis RAM permanently" },
+        { "id": "d", "text": "Redis automatically replicates 10 copies on the same host" }
+      ],
+      "answer": ["a"],
+      "explanation": "Raw payload size underestimates Redis RAM; apply a ~2.5x safety factor and keep maxmemory below 75%."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When is 5-year cumulative storage (`daily_bytes × 2,000`) misleading?",
+      "options": [
+        { "id": "a", "text": "For TTL/ephemeral data (24-hour stories, 30-day session logs, rate-limit windows) where steady state is `daily_bytes × TTL_days`" },
+        { "id": "b", "text": "For immutable financial ledgers" },
+        { "id": "c", "text": "For permanent photo uploads" },
+        { "id": "d", "text": "For 7-year compliance audit logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Asking about retention/TTL in Phase 1 can shrink storage estimates by 60x for ephemeral datasets."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should you separate metadata storage from media blob storage during estimation?",
+      "options": [
+        { "id": "a", "text": "Metadata (1 KB/row -> ~10 TB) fits in sharded SQL/NoSQL, while blobs (500 KB -> ~5 PB) belong in S3 + CDN" },
+        { "id": "b", "text": "PostgreSQL cannot store binary strings" },
+        { "id": "c", "text": "S3 cannot store files larger than 1 MB" },
+        { "id": "d", "text": "Separating them doubles network egress" }
+      ],
+      "answer": ["a"],
+      "explanation": "Metadata and media blobs have radically different sizes, access patterns, and storage engines."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the typical sustained read/write QPS capacity of a single PostgreSQL/MySQL node before sharding or caching is needed?",
+      "options": [
+        { "id": "a", "text": "5k–15k reads/s and 1k–5k writes/s" },
+        { "id": "b", "text": "500k writes/s" },
+        { "id": "c", "text": "10 reads/s and 2 writes/s" },
+        { "id": "d", "text": "1M reads/s on HDD" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exceeding ~5k write QPS or ~15k read QPS signals the need for sharding, read replicas, or Redis caching."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A chat app has 10M concurrent WebSocket users sending 1 small message/min. What is the primary bottleneck?",
+      "options": [
+        { "id": "a", "text": "Socket concurrency (L = 10M open TCP connections requiring 100–200 gateway nodes)" },
+        { "id": "b", "text": "Message egress bandwidth" },
+        { "id": "c", "text": "5-year disk storage for 10M users" },
+        { "id": "d", "text": "DNS resolution latency" }
+      ],
+      "answer": ["a"],
+      "explanation": "166k msg/s of 500-byte messages is modest bandwidth (~660 Mbps), but 10M persistent TCP connections require substantial gateway memory and fan-out routing."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In a fan-out-on-write system like Twitter, API write QPS equals internal cache/database write QPS.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A single tweet from a celebrity with 1M followers triggers 10^6 internal timeline writes—you must account for the fan-out multiplier F."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does `0.20 × daily_reads × item_size` often overestimate unique cache RAM needed?",
+      "options": [
+        { "id": "a", "text": "The same hot keys are read repeatedly, so counting read requests double-counts the same objects" },
+        { "id": "b", "text": "Redis compresses all keys by 100x automatically" },
+        { "id": "c", "text": "80% of reads never hit RAM" },
+        { "id": "d", "text": "Cache items expire every 10 milliseconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sizing by unique active keys (`active_users × timeline_size`) avoids overcounting repeated hits on viral items."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What should you do if your capacity math shows the system only needs 200 QPS and 50 GB over 5 years?",
+      "options": [
+        { "id": "a", "text": "Acknowledge it fits on a single multi-AZ primary+standby DB, then ask if the interviewer wants to scale 100x to explore sharding" },
+        { "id": "b", "text": "Add 16 shards and Kafka anyway to look senior" },
+        { "id": "c", "text": "Change your math secretly to 200,000 QPS" },
+        { "id": "d", "text": "End the interview early" }
+      ],
+      "answer": ["a"],
+      "explanation": "Honest right-sizing plus offering to explore a 100x scale-up shows maturity and avoids over-engineering."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When is full 5-year disk estimation NOT the right focus?",
+      "options": [
+        { "id": "a", "text": "Algorithmic/in-memory prompts like 'Design an In-Memory LRU Cache' or 'Rate Limiter Library', where O(N) RAM and O(1) CPU matter" },
+        { "id": "b", "text": "Designing a photo-sharing platform" },
+        { "id": "c", "text": "Designing an IoT telemetry ingestion pipeline" },
+        { "id": "d", "text": "Designing a URL shortener" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tailor your estimation to the bottleneck of the prompt rather than running a blind template."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Spending 7 minutes doing exact byte-by-byte column math in Phase 1 is worth it if your numbers are accurate to 3 decimal places.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Order-of-magnitude math in 90 seconds gives the exact same architectural decisions while protecting 5+ minutes for Phase 3 deep dives."
+    }
+  ]
+}

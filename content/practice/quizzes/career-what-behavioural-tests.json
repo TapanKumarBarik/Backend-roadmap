@@ -1,0 +1,211 @@
+{
+  "title": "What a Behavioural Interview Tests",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/24-career-and-behavioural-interviews/01-what-a-behavioural-interview-tests/README.md",
+  "description": "Understanding competency rubrics, Mid vs Senior vs Staff leveling signals, evidence vs hypotheticals, and how hiring committees score behavioural loops.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary purpose of a structured behavioural interview in a backend engineering loop?",
+      "options": [
+        { "id": "a", "text": "A casual chat to see if you are friendly" },
+        { "id": "b", "text": "Gathering verifiable past evidence across competencies to predict job performance and calibrate level" },
+        { "id": "c", "text": "Testing memorization of company trivia" },
+        { "id": "d", "text": "Replacing system design rounds" }
+      ],
+      "answer": ["b"],
+      "explanation": "Behavioural rounds map past actions under real constraints onto anchored competency rubrics for hire/no-hire and leveling decisions."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which five core signal pillars appear in almost all engineering behavioural rubrics?",
+      "options": [
+        { "id": "a", "text": "Typing speed, syntax recall, GPA, hobbies, and age" },
+        { "id": "b", "text": "Ownership, Judgment/Trade-offs, Collaboration, Navigating Ambiguity, and Learning from Failure" },
+        { "id": "c", "text": "Only algorithm complexity and SQL syntax" },
+        { "id": "d", "text": "Number of frameworks listed on LinkedIn" }
+      ],
+      "answer": ["b"],
+      "explanation": "Regardless of company branding, engineering rubrics evaluate ownership, judgment, collaboration, ambiguity, and growth."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "A candidate who passes coding and system design can still be down-leveled if their behavioural stories show only Mid-level (L4) scope.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Coding and HLD test sandbox capability; behavioural rounds verify your real-world operating radius, cross-team alignment, and ownership level."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why do hypothetical answers ('I would probably talk to the PM...') score near zero on behavioural rubrics?",
+      "options": [
+        { "id": "a", "text": "Interviewers dislike PMs" },
+        { "id": "b", "text": "Hypotheticals state idealized intentions rather than verifiable past behaviour under real constraints" },
+        { "id": "c", "text": "They take too long to say" },
+        { "id": "d", "text": "They use first-person pronouns" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rubrics require concrete historical evidence—what you actually did, what broke, and what resulted."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which story best demonstrates Senior (L5) rather than Mid-Level (L4) signal?",
+      "options": [
+        { "id": "a", "text": "Completed a well-specified Jira ticket on time." },
+        { "id": "b", "text": "Fixed a flaky unit test in a local branch." },
+        { "id": "c", "text": "Diagnosed Friday checkout timeouts, proposed moving batch exports to a read replica, aligned PM to delay a feature 3 days, and cut 5xxs from 3% to 0.02%." },
+        { "id": "d", "text": "Asked my manager to tell me which database to use." }
+      ],
+      "answer": ["c"],
+      "explanation": "Diagnosing systemic bottlenecks, driving cross-functional trade-offs, and delivering measurable production impact are classic L5 Senior signals."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In an interviewer's scorecard, what is the difference between 'observation' and 'interpretation'?",
+      "options": [
+        { "id": "a", "text": "There is no difference" },
+        { "id": "b", "text": "Observation is verbatim facts/quotes; interpretation is the rubric score derived from them" },
+        { "id": "c", "text": "Observation is only for coding rounds" },
+        { "id": "d", "text": "Interpretation is written by the candidate" }
+      ],
+      "answer": ["b"],
+      "explanation": "Structured interviewers record verbatim evidence first and apply anchored rubric ratings afterward."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How should you balance 'we' and 'I' in a behavioural answer?",
+      "options": [
+        { "id": "a", "text": "Use 'we' for the entire story to appear humble" },
+        { "id": "b", "text": "Use 'we' briefly for team context, then 'I' for your specific decisions, analysis, and execution" },
+        { "id": "c", "text": "Never mention teammates at all" },
+        { "id": "d", "text": "Use third-person pronouns" }
+      ],
+      "answer": ["b"],
+      "explanation": "Saying 'we' for everything hides your personal signal; use 'we' for team context and 'I' for your own contributions."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Telling only smooth, zero-conflict 'happy path' stories is the safest way to get a Strong Hire rating.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Zero-conflict stories give interviewers no evidence of how you handle pushback, ambiguity, or production setbacks."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What usually moves an answer from 'Hire' to 'Strong Hire'?",
+      "options": [
+        { "id": "a", "text": "Speaking for 10 minutes straight without pausing" },
+        { "id": "b", "text": "Unprompted trade-offs, clear 'I' attribution, calm follow-up depth, and honest reflection" },
+        { "id": "c", "text": "Claiming you never made a mistake" },
+        { "id": "d", "text": "Repeating your resume verbatim" }
+      ],
+      "answer": ["b"],
+      "explanation": "Strong Hire candidates explain why alternatives were rejected, handle deep probes effortlessly, and show mature self-reflection."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens in a hiring debrief if two interviewers receive contradictory accounts of your role on the same project?",
+      "options": [
+        { "id": "a", "text": "They average the scores and ignore it" },
+        { "id": "b", "text": "It triggers an integrity/consistency red flag that often leads to a No Hire" },
+        { "id": "c", "text": "They promote you to Staff" },
+        { "id": "d", "text": "They discard the behavioural rounds" }
+      ],
+      "answer": ["b"],
+      "explanation": "Hiring committees cross-check timelines and ownership across the loop; inconsistencies erode trust."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which behaviour is an immediate 'No Hire' red flag in a behavioural round?",
+      "options": [
+        { "id": "a", "text": "Admitting a past bug and explaining the CI check you added" },
+        { "id": "b", "text": "Blaming 'clueless PMs' or 'incompetent teammates' for every problem" },
+        { "id": "c", "text": "Taking 3 seconds to think before answering" },
+        { "id": "d", "text": "Asking clarifying questions about the prompt" }
+      ],
+      "answer": ["b"],
+      "explanation": "Blame-shifting signals low accountability and poor cross-functional collaboration."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do interviewers verify whether a behavioural story is real rather than fabricated?",
+      "options": [
+        { "id": "a", "text": "By asking second-order follow-up probes about metrics, rejected options, and rollout hiccups" },
+        { "id": "b", "text": "By calling your former coworkers during the interview" },
+        { "id": "c", "text": "By checking your typing speed" },
+        { "id": "d", "text": "They cannot tell at all" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fabricated or exaggerated stories fall apart under specific follow-up probes about constraints, trade-offs, and numbers."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which signal best characterizes Staff (L6+) behavioural scope?",
+      "options": [
+        { "id": "a", "text": "Writing clean functions inside one microservice" },
+        { "id": "b", "text": "Setting multi-team technical direction, resolving org-wide bottlenecks, and creating systemic leverage" },
+        { "id": "c", "text": "Closing the most Jira tickets per sprint" },
+        { "id": "d", "text": "Memorizing every AWS service name" }
+      ],
+      "answer": ["b"],
+      "explanation": "Staff engineers multiply effectiveness across multiple teams and align architecture with long-term business risk."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Saying 'I worked too hard and cared too much' is an effective way to demonstrate Growth & Learning.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Disguised brags signal lack of self-awareness; interviewers want a real mistake and a concrete systemic improvement."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If an interviewer asks 'Tell me about a time you dealt with ambiguity,' what are they testing?",
+      "options": [
+        { "id": "a", "text": "Whether you wait passively for a perfect spec or create structure with data and RFCs" },
+        { "id": "b", "text": "Whether you can guess random numbers" },
+        { "id": "c", "text": "Whether you refuse to work without a PRD" },
+        { "id": "d", "text": "Whether you write code without tests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Senior engineers turn vague goals into hypotheses, 1-page RFCs, and measurable milestones."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should you always close a behavioural story with a Result and a concrete Lesson?",
+      "options": [
+        { "id": "a", "text": "To fill extra time on the clock" },
+        { "id": "b", "text": "To prove your actions worked in production and show how you improved your engineering process afterward" },
+        { "id": "c", "text": "Because STAR requires exactly 10 minutes" },
+        { "id": "d", "text": "To avoid follow-up questions" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without a Result, the interviewer doesn't know if your fix succeeded; without a Lesson, they can't score Growth & Learning."
+    }
+  ]
+}

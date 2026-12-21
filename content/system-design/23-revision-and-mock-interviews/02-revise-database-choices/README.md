@@ -1,14 +1,31 @@
 # Revise Database Choices: SQL vs NoSQL, Indexes, Isolation, Sharding
 
-> **Prerequisites:** [Previous lesson: System Design Numbers to Memorize: Latency, Nines and Powers of Two](../01-system-design-numbers-to-memorize/README.md).
-> **Estimated Reading Time:** 22–28 minutes
-> **Target Audience:** Candidates who know each database type but hesitate when asked which one to choose and why.
+<!-- hero: hld -->
+**Track 23: Revision & Mock Interviews · Lesson 2 of 13** · Prerequisites: [Lesson 1: System Design Numbers to Memorize: Latency, Nines and Powers of Two](../01-system-design-numbers-to-memorize/README.md) · Estimated Reading Time: 22–28 minutes
 
-> [!NOTE]
-> **In one line:** Choose a database by **access pattern and consistency need first**, size second, and brand last.
+> [!sixty]
+> 1. **Start from the queries, not the vendor.** State exact read/write patterns, consistency invariants, and growth rate before naming PostgreSQL, DynamoDB, or Cassandra.
+> 2. **Know your storage engine trade-offs.** B-Trees (PostgreSQL/InnoDB) optimize point and range reads (~3–4 page hops for 300M rows) at higher write amplification; LSM-Trees (Cassandra/RocksDB) absorb massive sequential writes via MemTable + WAL.
+> 3. **Climb the scaling ladder in order.** Tune queries and add covering/composite indexes first, then add caching, read replicas, and vertical scaling—only shard when a single primary hits write or storage limits.
+> 4. **Use monotonic primary keys and high-cardinality shard keys.** Random `UUIDv4` fragments InnoDB clustered B-Trees (`UUIDv7` fixes this), and raw timestamps create hot write shards.
+> 5. **Right-size isolation and connection pools.** Default to Read Committed or Snapshot Isolation, reserve `SERIALIZABLE` or `SELECT ... FOR UPDATE` for critical invariants, and put PgBouncer in front of Postgres.
 
 > [!TIP]
-> **The Golden Rule:** Start from the queries: what you read by, what you write, how often, and what must never be wrong. The data model follows the queries, not the other way round.
+> **Free PDF Notes:** [Download SD-W-002.pdf](/notes/system-design/SD-W-002.pdf) · [Phase 9, Revision & Mock Interviews (PDF)](/notes/system-design/Phase9_Revision_Mock_Interviews_Notes.pdf)
+
+## Roadmap
+
+Database selection in a system design interview is never about reciting brand names—it is about matching workload characteristics to storage engines, indexing strategies, isolation levels, and partitioning boundaries.
+
+After this lecture you will be able to:
+- Map access patterns, ACID invariants, and scale to SQL, wide-column KV, search, time-series, or object stores.
+- Contrast B-Tree and LSM-Tree read, write, and space amplification trade-offs.
+- Design leftmost-prefix composite and covering indexes and explain why `UUIDv4` hurts clustered B-Trees.
+- Choose appropriate transaction isolation levels and connection pooling topologies.
+- Execute a zero-downtime dual-write + CDC shard migration without hot-shard traps.
+
+> [!key]
+> Choose a database by **access pattern and consistency need first**, size second, and brand last—and climb the scaling ladder (indexing, caching, replicas, vertical scale) before sharding.
 
 ---
 
@@ -564,33 +581,93 @@ Serializable isolation (whether 2PL or SSI) incurs higher lock contention or ser
 
 ---
 
+> [!model]
+> **Query-First Selection:** The data model follows the queries, not the other way round. Always state what you read by, what you write, how often, and what must never be wrong before picking a storage engine.
+
+> [!pitfall]
+> **Premature Sharding & Random Primary Keys:** Jumping to sharding at 100 RPS adds cross-shard joins and operational pain for zero gain; meanwhile, using random `UUIDv4` as a clustered primary key in InnoDB destroys buffer-pool locality at 50M+ rows.
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|                DATABASE CHOICES: ONE-PAGE MASTER CHEAT SHEET                |
-+-----------------------------------------------------------------------------+
-| SELECTION ORDER: Access Pattern -> Consistency -> Scale -> Product          |
-|   ACID + Joins: PostgreSQL / MySQL    |  Massive KV: DynamoDB / Cassandra   |
-|   Full-Text:    Elasticsearch         |  Hot State:  Redis / Valkey         |
-|   Analytics:    ClickHouse / BigQuery |  Blobs:      S3 / Object Storage    |
-|                                                                             |
-| INDEXES & ENGINES                                                           |
-|   B-Tree: Read-optimized, in-place, O(log_B N) ~3-4 hops for 300M rows      |
-|   LSM:    Write-optimized, MemTable + WAL -> SSTables, compaction overhead  |
-|   Composite (a,b,c): Leftmost prefix (a), (a,b), (a,b,c); INCLUDE = cover   |
-|                                                                             |
-| SCALING LADDER (IN ORDER!)                                                  |
-|   1. Tune/Index -> 2. Cache -> 3. Read Replicas -> 4. Vertical -> 5. Shard  |
-|   Isolation: Read Committed (default) | Serializable/FOR UPDATE (invariants)|
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] Revise Database Choices — Master Cheat Sheet
+> ### 1. Selection Order & Store Mapping
+> - **Order:** Access Pattern $\to$ Consistency $\to$ Scale $\to$ Product
+> - **ACID + Joins:** PostgreSQL / MySQL | **Massive KV:** DynamoDB / Cassandra
+> - **Full-Text Search:** Elasticsearch | **Hot State:** Redis / Valkey
+> - **Analytics:** ClickHouse / BigQuery | **Blobs:** S3 / Object Storage
+>
+> ### 2. Storage Engines & Indexes
+> - **B-Tree:** Read-optimized, in-place page updates, $O(\log_B N)$ (~3–4 hops for 300M rows)
+> - **LSM-Tree:** Write-optimized, MemTable + WAL $\to$ SSTables, compaction overhead
+> - **Composite Index `(a, b, c)`:** Leftmost prefix `(a)`, `(a, b)`, `(a, b, c)`; use `INCLUDE` for covering scans
+>
+> ### 3. Scaling Ladder & Invariants
+> - **Ladder (in order):** 1. Tune/Index $\to$ 2. Cache $\to$ 3. Read Replicas $\to$ 4. Vertical $\to$ 5. Shard
+> - **Isolation:** Read Committed (default) | `SERIALIZABLE` or `FOR UPDATE` (invariants)
+> - **Keys & Pools:** Monotonic PK (`BIGINT`, `Snowflake`, `UUIDv7`), high-cardinality shard key, PgBouncer (`2–4x` CPU cores)
+>
+> ### 4. Interview Checklist
+> - [ ] State exact read/write queries and consistency needs before naming a database
+> - [ ] Justify why a single primary DB is or isn't sufficient before proposing sharding
+> - [ ] Verify shard key avoids hot partitions (never raw timestamp) and supports primary lookups
 
-| Rule | Remember |
-| :--- | :--- |
-| **Shard Key** | High cardinality, even spread, matches primary query; never raw timestamp |
-| **Primary Key** | Prefer monotonic (`BIGINT`, `Snowflake`, `UUIDv7`) over random `UUIDv4` |
-| **Connections** | Always use PgBouncer / proxy; keep active DB backends ~2–4x CPU cores |
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does `UUIDv4` hurt MySQL InnoDB write performance at 50M+ rows, and how do you fix it?**  
+> InnoDB clusters table rows physically by the primary key. Random `UUIDv4` values insert into random B-tree leaf pages across the entire dataset, causing buffer-pool cache misses, page splits, and heavy random disk I/O. Switching to time-ordered `UUIDv7` or Snowflake IDs restores sequential appends.
+
+> [!interview]
+> **How do you migrate a 2 TB unsharded table to 8 shards with zero downtime?**  
+> Use dual-write plus CDC backfill: deploy shadow writes to the new sharded cluster, backfill historical rows via CDC/snapshot while verifying checksums, shadow-read to compare outputs, gradually shift read traffic (1% to 100%), and cut over primary writes before decommissioning the old table.
+
+> [!interview]
+> **Why can't you just run `SERIALIZABLE` isolation everywhere to prevent anomalies?**  
+> Serializable isolation (via 2PL or SSI) increases lock contention or serialization abort rates (`40001`), forcing frequent client retries and capping throughput under hot-row contention. Default to Read Committed or Snapshot Isolation and reserve `SERIALIZABLE` or `SELECT ... FOR UPDATE` for critical invariants.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Database Choices Revision Quiz](/practice/quizzes/rev-database-choices/).
+
+<details>
+<summary><strong>1. Why does an LSM-Tree absorb high write throughput better than a B-Tree?</strong></summary>
+
+An LSM-Tree appends writes sequentially to an in-memory MemTable and a write-ahead log (WAL), avoiding random in-place 4–16 KB page rewrites on disk.
+</details>
+
+<details>
+<summary><strong>2. What queries can use a composite index on `(tenant_id, status, created_at)`?</strong></summary>
+
+Queries filtering on the leftmost prefixes: `(tenant_id)`, `(tenant_id, status)`, or `(tenant_id, status, created_at)`. A query filtering only on `status` cannot use the B-Tree ordering efficiently.
+</details>
+
+<details>
+<summary><strong>3. What is the correct order of the database scaling ladder before sharding?</strong></summary>
+
+1. Query tuning and indexing $\to$ 2. Caching $\to$ 3. Read replicas $\to$ 4. Vertical scaling $\to$ 5. Sharding.
+</details>
+
+<details>
+<summary><strong>4. Why is `created_at` a poor shard key for an append-heavy events table?</strong></summary>
+
+Because all new writes target the current timestamp range, routing 100% of write traffic to a single hot shard while leaving older shards idle.
+</details>
+
+<details>
+<summary><strong>5. Why do you put PgBouncer in front of PostgreSQL when scaling stateless app servers?</strong></summary>
+
+Each PostgreSQL backend process consumes memory and context-switching overhead; PgBouncer multiplexes thousands of app connections onto a small, optimal pool of active DB backends (~2–4x CPU cores).
+</details>
+
+<details>
+<summary><strong>6. When should you choose ClickHouse or BigQuery over PostgreSQL?</strong></summary>
+
+When the workload is OLAP—large analytical scans, aggregations, and time-series rollups over billions of rows where columnar compression and vectorized execution outperform row-oriented OLTP stores.
+</details>
 
 ---
 

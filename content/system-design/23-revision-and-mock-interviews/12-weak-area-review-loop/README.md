@@ -1,14 +1,30 @@
 # Weak-Area Review Loop: Find and Fix Your System Design Gaps
 
-> **Prerequisites:** [Previous lesson: Behavioral Architecture Stories: STAR Answers for Design Decisions](../11-behavioral-architecture-stories/README.md).
-> **Estimated Reading Time:** 24–27 minutes
-> **Target Audience:** Candidates who have done several mocks and want a systematic way to turn feedback into improvement.
+<!-- hero: hld -->
+**Track 23: Revision & Mock Interviews · Lesson 12 of 13** · Prerequisites: [Lesson 11: Behavioral Architecture Stories: STAR Answers for Design Decisions](../11-behavioral-architecture-stories/README.md) · Estimated Reading Time: 24–27 minutes
 
-> [!NOTE]
-> **In one line:** A weak-area loop is **measure, pick one gap, study it, test it, repeat**, with a log that shows progress.
+> [!sixty]
+> 1. **Unstructured mock grinding plateaus fast.** Improve your lowest-scoring rubric row using a deliberate loop: **Evidence (3 mocks) $\to$ Pattern $\to$ 1 Narrow Gap $\to$ 60m Fix $\to$ Timed Retest $\to$ Log**.
+> 2. **You are only as strong as your minimum rubric row.** A `1/4` in Estimation or Failures triggers a No Hire veto even if Architecture is `4/4`.
+> 3. **Use a 3-session rolling average and strict WIP limit.** Filter prompt noise with a 3-mock rolling mean ($\bar{S}_c$), break ties with $\text{Priority}(c) = (4 - \bar{S}_c) \cdot L_c$, and keep **1 active fix** (max 3 open).
+> 4. **Run a structured 60-minute Fix Block.** Spend `15m` reading the targeted module, `20m` on micro-drills (3 prompts), `20m` on a timed slice, and `5m` logging.
+> 5. **Close a gap only on proof, and spot-check for regression.** A weakness closes only after **two consecutive $\ge 3/4$ passes** on fresh prompts—then spot-check at 14 days.
 
 > [!TIP]
-> **The Golden Rule:** Fix one weakness at a time and prove the fix with a fresh attempt. Studying everything equally is how weak areas stay weak.
+> **Free PDF Notes:** [Download SD-W-012.pdf](/notes/system-design/SD-W-012.pdf) · [Phase 9, Revision & Mock Interviews (PDF)](/notes/system-design/Phase9_Revision_Mock_Interviews_Notes.pdf)
+
+## Roadmap
+
+Most candidates plateau after 3–4 mocks because they repeat full prompts without isolating the specific rubric row holding back their offer.
+
+After this lecture you will be able to:
+- Compute a 3-mock rolling average and Priority Score to pick the highest-leverage gap to fix next.
+- Separate knowledge gaps from process/pacing gaps before choosing a drill.
+- Execute a 60-minute targeted Fix Block (`15m Read + 20m Micro-Drills + 20m Timed Slice + 5m Log`).
+- Enforce a strict WIP limit (`1 Active`, `max 3 Open`) and the 2-pass closure rule (`>= 3/4` twice).
+
+> [!key]
+> A weak-area loop is **measure, pick one narrow gap, study and drill it, retest under a timer, and log progress**—because studying everything equally is how weak areas stay weak.
 
 ---
 
@@ -484,28 +500,91 @@ Compress the cycle: run 1 diagnostic mock on Day 1, pick **only the single lowes
 
 ---
 
+> [!model]
+> **Deliberate Practice Bottleneck:** Define gaps as observable behaviors (*"I compute QPS at minute 6 and never use it to size caches/shards at minute 22"*), not vague labels like *"communication"*.
+
+> [!pitfall]
+> **Comfort-Zone Studying & Multi-Tasking Fixes:** Re-reading topics you already enjoy (like Kafka or caching) while trying to fix 5 weaknesses at once leaves your `1/4` floor rows stuck at `1/4`.
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|                  WEAK-AREA REVIEW LOOP MASTER CHEAT SHEET                   |
-+-----------------------------------------------------------------------------+
-| THE LOOP  : Evidence (3 mocks) -> Pattern -> 1 Narrow Gap -> 60m Fix ->     |
-|             Timed Retest -> Log (Close after 2 consecutive >= 3/4 passes)   |
-| WIP LIMIT : 1 Active fix at a time | Max 3 Open items in the log            |
-| TIE-BREAK : Priority = (4 - RollingAvg) * ImpactLeverage (Clarify/Est first)|
-| FIX BLOCK : 15m Read + 20m Micro-Drills (3 prompts) + 20m Timed Slice + Log |
-| RETENTION : Spot-check closed items at 14 days to prevent regression        |
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] Weak-Area Review Loop — Master Cheat Sheet
+> ### 1. The 6-Step Loop & WIP Limits
+> - **The Loop:** Evidence (3 mocks) $\to$ Pattern $\to$ 1 Narrow Gap $\to$ 60m Fix $\to$ Timed Retest $\to$ Log
+> - **WIP Limit:** **1 Active** fix at a time | **Max 3 Open** items in the log
+> - **Close Rule:** Two consecutive $\ge 3/4$ retests on different, fresh prompts
+>
+> ### 2. Prioritization & Fix Block Anatomy
+> - **Tie-Break:** $\text{Priority}(c) = (4 - \bar{S}_c) \cdot L_c$ (fix early-cascade rows like Clarify/Estimate first)
+> - **60m Fix Block:** `15m` Read + `20m` Micro-Drills (3 prompts) + `20m` Timed Slice + `5m` Log
+> - **Retention:** Spot-check closed items at 14 days to prevent regression
+>
+> ### 3. Log Fields & Lesson Matching
+> - **Log Fields:** Date, observable weakness, evidence, fix block, retest result, status
+> - **Match:** Use the weakness-to-lesson table to target the exact module
+>
+> ### 4. Interview Checklist
+> - [ ] Track rubric scores over a 3-mock rolling window instead of reacting to one noisy prompt
+> - [ ] Separate knowledge gaps from pacing/process gaps before choosing your 60m Fix Block
+> - [ ] Reopen any closed weakness immediately if a later mock regresses below `3/4`
 
-| Topic | Remember |
-| :--- | :--- |
-| **Loop** | Evidence, pattern, one narrow weakness, study/drill, retest, log |
-| **Log Fields** | Date, observable weakness, evidence, fix block, retest result, status |
-| **Close Rule** | Two consecutive $\ge 3/4$ retests on different prompts |
-| **WIP Limit** | One active, at most three open |
-| **Match** | Use the weakness-to-lesson table to target the exact gap |
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is a 3-session rolling average better than reacting to your latest mock score?**  
+> Prompt variance is high—an unfamiliar domain like Geospatial or GenAI can cause a one-off dip. A 3-session rolling window filters out prompt noise while still reacting quickly within a 2–3 week prep cycle.
+
+> [!interview]
+> **What should you do if a previously "Closed" weakness regresses two weeks later?**  
+> Reopen it immediately, demote it to `ActiveFix`, and diagnose *why* it regressed—usually because a new habit (like spending extra time on GenAI evaluation) crowded out your failure-mode timebox.
+
+> [!interview]
+> **How do you run a Weak-Area Loop when you only have 5 days before an interview?**  
+> Compress the cycle: run 1 diagnostic mock on Day 1, pick **only the single lowest-scoring row** (often Estimation, Timeboxing, or Failures), run two 60-minute fix blocks on Days 2–3, run 1 validation mock on Day 4, and rest on Day 5.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Weak-Area Review Loop Quiz](/practice/quizzes/rev-weak-area-review-loop/).
+
+<details>
+<summary><strong>1. Why does random mock grinding plateau after 3–4 sessions?</strong></summary>
+
+Without a rubric log and targeted drills, candidates repeat the same pacing and depth mistakes on every prompt instead of fixing the lowest-scoring sub-skill.
+</details>
+
+<details>
+<summary><strong>2. How do you distinguish a knowledge gap from a process/pacing gap?</strong></summary>
+
+Ask yourself: *"Could I explain this clearly in 10 calm minutes right now?"* If yes, it is a **process/pacing gap** (drill timeboxing); if no, it is a **knowledge gap** (study the module and run micro-drills).
+</details>
+
+<details>
+<summary><strong>3. What is the WIP limit in the Weak-Area Review Loop?</strong></summary>
+
+**1 Active** fix at a time and at most **3 Open** items in the review log.
+</details>
+
+<details>
+<summary><strong>4. When can you mark a weakness as "Closed" in your log?</strong></summary>
+
+Only after **two consecutive $\ge 3/4$ scores** on that rubric row across different, fresh timed prompts.
+</details>
+
+<details>
+<summary><strong>5. How is a 60-minute Fix Block divided?</strong></summary>
+
+`15 min` targeted reading + `20 min` micro-drills across 3 prompts + `20 min` timed slice + `5 min` logging results.
+</details>
+
+<details>
+<summary><strong>6. When two rubric rows tie for the lowest rolling average, which one do you fix first?</strong></summary>
+
+The one with higher **Impact Leverage ($L_c$)**—earlier-phase gaps like Clarification or Estimation cascade into every later section of the 45-minute interview.
+</details>
 
 ---
 

@@ -1,0 +1,211 @@
+{
+  "title": "Building a Story Bank",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/24-career-and-behavioural-interviews/03-building-a-story-bank/README.md",
+  "description": "Selecting 8 versatile career stories, indexing by primary and secondary signals, writing bullet cards instead of scripts, and rotating stories across a loop.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many well-chosen stories typically cover 90%+ of engineering behavioural interview prompts?",
+      "options": [
+        { "id": "a", "text": "2 stories" },
+        { "id": "b", "text": "6 to 8 stories" },
+        { "id": "c", "text": "30 to 40 memorized scripts" },
+        { "id": "d", "text": "100 stories" }
+      ],
+      "answer": ["b"],
+      "explanation": "Eight distinct story archetypes indexed by primary and secondary signals cover almost every behavioural prompt without overwhelming recall."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should you store each story as concise bullet cards rather than word-for-word paragraphs?",
+      "options": [
+        { "id": "a", "text": "Bullet cards lock in facts and metrics while letting you speak naturally and pivot when interrupted" },
+        { "id": "b", "text": "Paragraphs are illegal in interviews" },
+        { "id": "c", "text": "Bullets let you invent different metrics on the fly" },
+        { "id": "d", "text": "Bullet cards take longer to review" }
+      ],
+      "answer": ["a"],
+      "explanation": "Memorized speeches sound robotic and break when an interviewer interrupts with a follow-up question."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "It is fine to tell the exact same project story in all 4 rounds of an onsite loop as long as it was a big launch.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Repeating one 'hero story' across every round limits the breadth of evidence in the debrief and can signal you only have one notable achievement."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does 'indexing a story by secondary signals' mean?",
+      "options": [
+        { "id": "a", "text": "Hiding the story from recruiters" },
+        { "id": "b", "text": "Tagging one project with multiple competencies (e.g., #architecture, #conflict, #ambiguity) so you know which angle to emphasize" },
+        { "id": "c", "text": "Changing the metrics to match the prompt" },
+        { "id": "d", "text": "Deleting old stories" }
+      ],
+      "answer": ["b"],
+      "explanation": "A rich project has multiple angles; secondary tags help you pick the right 60-second emphasis for any prompt."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When adapting one story to answer a different prompt, what must remain 100% immutable?",
+      "options": [
+        { "id": "a", "text": "Which 60 seconds you spend more time on" },
+        { "id": "b", "text": "The underlying facts: timelines, metrics, and who owned which decision" },
+        { "id": "c", "text": "Your opening headline sentence" },
+        { "id": "d", "text": "The order of your bullet card" }
+      ],
+      "answer": ["b"],
+      "explanation": "Shifting emphasis is smart; altering metrics or ownership facts to fit a prompt is fabrication."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should your story bank include at least two 'non-happy-path' stories?",
+      "options": [
+        { "id": "a", "text": "To make the interviewer feel bad" },
+        { "id": "b", "text": "Because loops almost always probe a genuine failure/outage and a serious disagreement" },
+        { "id": "c", "text": "Because happy-path stories are never asked" },
+        { "id": "d", "text": "To prove your former company was terrible" }
+      ],
+      "answer": ["b"],
+      "explanation": "Failure, conflict, and ambiguity are standard rubric requirements for Senior and Staff roles."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which archetype is missing if your 8 stories are all greenfield architecture launches?",
+      "options": [
+        { "id": "a", "text": "Failure/outage, cross-team conflict, ambiguity, mentorship, and proactive tech-debt stories" },
+        { "id": "b", "text": "More greenfield launches" },
+        { "id": "c", "text": "College homework projects" },
+        { "id": "d", "text": "Salary negotiation scripts" }
+      ],
+      "answer": ["a"],
+      "explanation": "A balanced story bank spans architecture, failure, conflict, ambiguity, tight deadlines, mentorship, pushback, and initiative."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "For Senior/Staff roles, recent stories from the last 2–3 years carry more weight than stories from 7+ years ago.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Interviewers want evidence of your current operating level and recent technical judgment."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What belongs in the 'Follow-Ups' section of a Story Bank bullet card?",
+      "options": [
+        { "id": "a", "text": "Salary expectations" },
+        { "id": "b", "text": "2–3 tough probing questions an interviewer might ask and your concise factual answers" },
+        { "id": "c", "text": "Full source code of the project" },
+        { "id": "d", "text": "A list of all 50 coworkers" }
+      ],
+      "answer": ["b"],
+      "explanation": "Anticipating probes like 'Why didn't staging catch it?' keeps you calm and sharp under deep questioning."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How often should you update your Story Bank / 'brag document'?",
+      "options": [
+        { "id": "a", "text": "Only once every 5 years" },
+        { "id": "b", "text": "Every quarter while metrics, RFCs, and trade-off rationales are fresh" },
+        { "id": "c", "text": "The night before your onsite" },
+        { "id": "d", "text": "Never write anything down" }
+      ],
+      "answer": ["b"],
+      "explanation": "Quarterly updates preserve exact before/after metrics and design rationales before memory fades."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the S1 (Event-Driven Billing Migration) adaptation example, what do you emphasize when asked about 'navigating ambiguity'?",
+      "options": [
+        { "id": "a", "text": "Only the Kafka consumer group config" },
+        { "id": "b", "text": "Starting with a vague goal ('reduce billing discrepancies'), auditing 3 months of logs, and defining SLOs yourself" },
+        { "id": "c", "text": "How you negotiated your bonus" },
+        { "id": "d", "text": "The color of the dashboard" }
+      ],
+      "answer": ["b"],
+      "explanation": "Highlighting how you turned a vague goal into data-backed root causes and measurable SLOs directly answers the ambiguity prompt."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the biggest risk of relying on 'improvising' stories during an interview?",
+      "options": [
+        { "id": "a", "text": "Blanking out under pressure or picking a low-signal story with missing metrics" },
+        { "id": "b", "text": "Sounding too concise" },
+        { "id": "c", "text": "Finishing the interview too fast" },
+        { "id": "d", "text": "Having too many metrics" }
+      ],
+      "answer": ["a"],
+      "explanation": "Under interview stress, unindexed recall often picks the first memory that comes to mind rather than the highest-signal example."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In Lesson 4's S2 example (Cache Stampede Outage), noting why staging didn't catch the bug is a useful pre-prepared follow-up.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "'Why didn't testing/staging catch this?' is one of the most common follow-up questions on outage stories."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which Story Bank archetype best covers 'Tell me about a time you raised the bar for your team'?",
+      "options": [
+        { "id": "a", "text": "S6 (Mentorship / Bar-Raising) or S8 (Unasked Tech Debt / Quality Initiative)" },
+        { "id": "b", "text": "Only S5 (Tight Deadline)" },
+        { "id": "c", "text": "A story where you worked alone in a silo" },
+        { "id": "d", "text": "A story about quitting a job" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mentoring peers through RFCs or proactively fixing flaky CI/rollbacks directly demonstrates raising engineering standards."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is the Story Bank likened to a normalized database with secondary indexes?",
+      "options": [
+        { "id": "a", "text": "Because you store each project's canonical facts once and tag it by multiple signals for fast O(1) lookup" },
+        { "id": "b", "text": "Because you should store it in PostgreSQL" },
+        { "id": "c", "text": "Because you duplicate the same text 10 times" },
+        { "id": "d", "text": "Because interviewers query you with SQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Single source of truth for facts + multiple signal tags lets you retrieve the right story rapidly without duplicating or drifting details."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How long should it take to review your entire 8-story bullet bank before an interview?",
+      "options": [
+        { "id": "a", "text": "5 to 10 minutes" },
+        { "id": "b", "text": "3 hours" },
+        { "id": "c", "text": "2 full days" },
+        { "id": "d", "text": "30 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compact 1-card-per-story bullet notes can be refreshed in 5–10 minutes right before a call."
+    }
+  ]
+}

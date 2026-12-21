@@ -1,14 +1,32 @@
 # System Design Numbers to Memorize: Latency, Nines and Powers of Two
 
-> **Prerequisites:** [Lesson 37: Design a Multi-Tenant SaaS Platform](../../22-interview-design-problems/37-design-a-multi-tenant-saas-platform/README.md).
-> **Estimated Reading Time:** 22–28 minutes
-> **Target Audience:** Anyone who freezes when asked to estimate, and wants a small set of numbers to carry into every interview.
+<!-- hero: hld -->
+**Track 23: Revision & Mock Interviews · Lesson 1 of 13** · Prerequisites: [Lesson 37: Design a Multi-Tenant SaaS Platform](../../22-interview-design-problems/37-design-a-multi-tenant-saas-platform/README.md) · Estimated Reading Time: 22–28 minutes
 
-> [!NOTE]
-> **In one line:** You do not need exact figures, only **orders of magnitude** you can trust: how long things take, how big powers of two are, and what each extra "nine" of availability costs.
+> [!sixty]
+> 1. **Memorize orders of magnitude, not digits.** RAM (~100 ns) is ~1,000x faster than NVMe SSD random reads (~100 us), which is ~5x faster than an intra-DC hop (~0.5 ms), which is ~100–300x faster than a cross-ocean RTT (~150 ms).
+> 2. **Round aggressively in capacity math.** Use $1\text{ day} = 86,400\text{ s} \approx 10^5\text{ s}$ so `1M req/day ≈ 12 RPS` and `100M req/day ≈ 1,200 RPS`, then multiply by a 3–5x peak factor.
+> 3. **Size concurrency with Little's Law ($L = \lambda W$).** A 2,000 RPS service at 50 ms holds 100 connections; if DB latency degrades to 2 s, concurrency jumps to 4,000 and exhausts pools.
+> 4. **Availability multiplies in series and complements in parallel.** Two 99.9% services in series drop to 99.8%; two independent 99% replicas in parallel reach 99.99% only without shared fate.
+> 5. **Watch tail latency amplification on fan-out.** Across 100 shards each with p99 = 50 ms, $1 - 0.99^{100} \approx 63.4\%$ of user requests will hit at least one slow shard.
 
 > [!TIP]
-> **The Golden Rule:** Memorise ratios, not decimals. Knowing that memory is about 1,000 times faster than SSD and SSD about 100 times faster than a cross-region call is worth more than any single exact number.
+> **Free PDF Notes:** [Download SD-W-001.pdf](/notes/system-design/SD-W-001.pdf) · [Phase 9, Revision & Mock Interviews (PDF)](/notes/system-design/Phase9_Revision_Mock_Interviews_Notes.pdf)
+
+## Roadmap
+
+Back-of-the-envelope numbers are not trivia—they are a feasibility filter that proves whether your architecture survives its latency, bandwidth, storage, and availability budgets.
+
+After this lecture you will be able to:
+- Recite the latency hierarchy from CPU L1 cache (1 ns) to cross-ocean RTT (150 ms) by order of magnitude.
+- Convert daily request volume into average and peak QPS, egress bandwidth (Gbps), and 5-year storage in under 90 seconds.
+- Compute series and parallel availability nines and spot shared-fate traps.
+- Apply Little's Law ($L = \lambda W$) and fan-out tail probability ($1 - 0.99^N$) to catch pool exhaustion and scatter-gather bottlenecks.
+
+> [!key]
+> You do not need exact figures in a system design interview—only trustworthy **orders of magnitude**, quick daily-to-RPS conversions, and availability nines to justify caching, batching, and redundancy decisions.
+
+<!-- play: boe-capacity-calculator -->
 
 ---
 
@@ -570,34 +588,92 @@ Sending 10 KB over 100 Mbps (~10 MB/s) takes ~1,000 us (1 ms). Compressing it 3x
 
 ---
 
+> [!model]
+> **Physical Intuition:** Memorise ratios, not decimals. Memory (~100 ns) is ~1,000x faster than NVMe SSD (~100 us), and SSD is ~1,000x faster than a cross-ocean round trip (~150 ms).
+
+> [!pitfall]
+> **Bits vs. Bytes & Average vs. Peak:** Mixing `Gbps` with `GB/s` causes an 8x sizing error on NICs, and sizing servers for daily average QPS instead of 3–5x peak QPS guarantees evening outages.
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|                SYSTEM DESIGN NUMBERS: ONE-PAGE CHEAT SHEET                  |
-+-----------------------------------------------------------------------------+
-| LATENCY HIERARCHY (10x - 1000x JUMPS)                                       |
-|   L1 Cache: 1 ns  ->  RAM: 100 ns  ->  NVMe SSD: 100 us  ->  DC RTT: 0.5 ms |
-|   HDD Seek: 10 ms ->  Cross-Continent: 50-100 ms  ->  Cross-Ocean: 150 ms   |
-|                                                                             |
-| TRAFFIC & SIZE SHORTCUTS                                                    |
-|   1 day = 86,400 s (~10^5 s)    |  1M req/day = 11.6 RPS (~12 RPS)          |
-|   1 month = 2.6M s              |  1 year = 31.5M s                         |
-|   1 Gbps = 125 MB/s (~100 MB/s) |  62^7 = 3.5 trillion IDs                  |
-|                                                                             |
-| AVAILABILITY NINES & FORMULAS                                               |
-|   99%     = 3.65 days/yr  (7.2 h/mo)   |  Series:   A1 * A2                 |
-|   99.9%   = 8.76 hours/yr (43.8 m/mo)  |  Parallel: 1 - (1 - A1)(1 - A2)    |
-|   99.99%  = 52.6 min/yr   (4.4 m/mo)   |  Little's Law: L = lambda * W      |
-|   99.999% = 5.26 min/yr   (26.3 s/mo)  |  Fan-out Tail: 1 - (0.99)^N        |
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] System Design Numbers to Memorize — Master Cheat Sheet
+> ### 1. Latency Hierarchy (10x–1000x Jumps)
+> - **L1 Cache:** ~1 ns | **RAM:** ~100 ns | **NVMe SSD (4 KB):** ~100 us
+> - **Intra-DC RTT:** ~0.5 ms | **HDD Seek:** ~10 ms | **Cross-Continent:** 50–100 ms | **Cross-Ocean:** ~150 ms
+>
+> ### 2. Traffic, Size & Throughput Shortcuts
+> - **Time:** `1 day = 86,400 s (~10^5 s)` | `1 month ≈ 2.6M s` | `1 year ≈ 31.5M s`
+> - **QPS:** `1M req/day ≈ 12 RPS` | `100M req/day ≈ 1,200 RPS` | `Peak = 3–5x Avg`
+> - **Sizes & NIC:** `1 KB × 1M = 1 GB` | `1 Gbps ≈ 125 MB/s (~100 MB/s usable)` | `62^7 ≈ 3.5T IDs`
+> - **Nodes:** API Server: 1–10K RPS | Redis: ~100K ops/s | RDBMS: 2–15K QPS
+>
+> ### 3. Availability & Concurrency Formulas
+> - **Nines:** `99%` = 3.65 d/yr | `99.9%` = 8.76 h/yr | `99.99%` = 52.6 min/yr | `99.999%` = 5.26 min/yr
+> - **Series:** $A = A_1 \times A_2$ | **Parallel:** $A = 1 - (1 - A_1)(1 - A_2)$
+> - **Little's Law:** $L = \lambda \cdot W$ | **Fan-out Tail:** $1 - (0.99)^N$
+>
+> ### 4. Interview Estimation Checklist
+> - [ ] State assumptions aloud before multiplying (`peak = 3–5x avg`, `86,400 s ≈ 10^5 s`)
+> - [ ] Separate egress bandwidth (`Gbps` bits) from storage (`TB/PB` bytes with 3x replication)
+> - [ ] Finish every estimate by naming what architectural decision the number drives
 
-| Category | Rule of Thumb |
-| :--- | :--- |
-| **Throughput** | API Server: 1–10K RPS; Redis: ~100K ops/s; RDBMS: 2–15K QPS |
-| **Object Sizes** | Tweet: ~300 B; UUID: 16 B (36 text); Photo: 2–5 MB; Video: 50–100 MB/min |
-| **Scaling** | Always size for 3–10x peak QPS and 3x storage replication + 20% headroom |
+---
+
+## Interview questions
+
+> [!interview]
+> **How many requests per second is 100M requests/day, and how do you size servers from it?**  
+> Divide $10^8 / 86,400 \approx 1,157\text{ RPS}$ (round to ~1,200 RPS average). Multiply by a 3–5x peak factor (~3,600–6,000 peak RPS). At ~1,000 RPS per stateless API instance at 60% target utilization, you need ~6–10 instances spread across 3 AZs.
+
+> [!interview]
+> **Two services at 99.9% availability are called synchronously in series. What is the combined availability, and how do you fix it?**  
+> Series availability multiplies: $0.999 \times 0.999 = 0.998001$ (99.8%, doubling downtime to 17.5 hours/year). Fix it by removing one call from the synchronous critical path (async queue), caching with stale-while-revalidate, or adding graceful fallback degradation.
+
+> [!interview]
+> **A search query fans out to 100 shards each with p99 = 50 ms. What fraction of user searches exceed 50 ms?**  
+> By tail latency amplification, $1 - 0.99^{100} \approx 63.4\%$ of searches wait longer than 50 ms. Mitigate with hedged requests, scatter-gather deadlines returning partial results, or reducing shard fan-out via routing keys.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question System Design Numbers Quiz](/practice/quizzes/rev-numbers-to-memorize/).
+
+<details>
+<summary><strong>1. Roughly how much faster is a main memory (RAM) read than an NVMe SSD 4 KB random read?</strong></summary>
+
+About **1,000x faster** (~100 ns for RAM vs. ~100 us for an NVMe SSD random read).
+</details>
+
+<details>
+<summary><strong>2. What is the annual downtime budget for 99.99% (four nines) availability?</strong></summary>
+
+About **52.6 minutes per year** (roughly 4.4 minutes per month).
+</details>
+
+<details>
+<summary><strong>3. If an API handles 2,000 RPS with 50 ms average latency, how many concurrent requests are in flight?</strong></summary>
+
+By Little's Law ($L = \lambda W$), $2,000 \times 0.05 = 100$ concurrent requests.
+</details>
+
+<details>
+<summary><strong>4. Why does 50,000 RPS of 20 KB responses require a 10 Gbps NIC rather than a 1 Gbps NIC?</strong></summary>
+
+$50,000 \times 20\text{ KB} = 1\text{ GB/s} = 8\text{ Gbps}$ of egress, which exceeds a 1 Gbps NIC (~100 MB/s usable) by 8–10x.
+</details>
+
+<details>
+<summary><strong>5. Why don't two 99.9% database replicas automatically guarantee 99.9999% availability?</strong></summary>
+
+Because the parallel formula assumes independent failures; in production, **shared fate** (bad migrations, control-plane bugs, or single-AZ/region outages) causes correlated failures.
+</details>
+
+<details>
+<summary><strong>6. Why is 7-character Base62 ($62^7$) the standard choice for a URL shortener?</strong></summary>
+
+$62^7 \approx 3.52 \times 10^{12}$ (3.5 trillion) unique IDs—enough for 1,000 new URLs/second for over 110 years.
+</details>
 
 ---
 

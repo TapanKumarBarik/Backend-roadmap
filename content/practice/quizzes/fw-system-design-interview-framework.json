@@ -1,0 +1,211 @@
+{
+  "title": "System Design Interview Framework (45 Min)",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/21-interview-framework/01-system-design-interview-framework/README.md",
+  "description": "Structuring a 45-minute system design interview across four phases, checkpoints, rubric signal density, and slippage recovery.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the recommended time allocation across the four phases of a 45-minute system design interview?",
+      "options": [
+        { "id": "a", "text": "5 min Clarify & Scope, 12 min API/Schema/HLD, 20 min Deep Dive, 8 min Bottlenecks & Wrap-up" },
+        { "id": "b", "text": "15 min Clarify & Scope, 20 min HLD, 5 min Deep Dive, 5 min Wrap-up" },
+        { "id": "c", "text": "2 min Clarify & Scope, 28 min HLD, 12 min Deep Dive, 3 min Wrap-up" },
+        { "id": "d", "text": "10 min Clarify & Scope, 10 min HLD, 10 min Deep Dive, 15 min Coding" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 5 / 12 / 20 / 8 split protects the high-weight Deep Dive phase (~45% of time) while leaving 8 minutes for SPOFs and NFR verification."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "You should start drawing load balancers and databases in the first 2 minutes so the interviewer sees technical progress quickly.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Drawing boxes before locking functional scope, NFRs, and scale risks designing the wrong system at high fidelity."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which phase typically carries the largest rubric weight (~40%) for Senior (L5) and Staff (L6) calibration?",
+      "options": [
+        { "id": "a", "text": "Phase 3: Deep Dive & Trade-offs" },
+        { "id": "b", "text": "Phase 1: Clarify & Scope" },
+        { "id": "c", "text": "Phase 2: Drawing peripheral microservices" },
+        { "id": "d", "text": "Capacity arithmetic precision" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deep dives into 2–3 core subsystems with quantitative trade-offs provide the strongest Senior/Staff engineering signal."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the diminishing-returns rubric model, what happens when a candidate spends 28 minutes polishing their HLD instead of 12 minutes?",
+      "options": [
+        { "id": "a", "text": "Phase 2 gains almost nothing while Phases 3 and 4 lose critical rubric score" },
+        { "id": "b", "text": "The total interview score increases linearly with every extra microservice drawn" },
+        { "id": "c", "text": "Interviewers automatically waive the deep-dive requirement" },
+        { "id": "d", "text": "Phase 1 score doubles retroactively" }
+      ],
+      "answer": ["a"],
+      "explanation": "HLD exhibits diminishing marginal returns beyond ~12 minutes; extra HLD time steals directly from the higher-weighted Deep Dive and Wrap-up phases."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How many boxes should your initial Phase 2 High-Level Design diagram contain?",
+      "options": [
+        { "id": "a", "text": "5–8 core boxes covering the happy-path write and read flows" },
+        { "id": "b", "text": "15–20 microservices including auth, billing, and BI pipelines" },
+        { "id": "c", "text": "1–2 boxes with no database or client shown" },
+        { "id": "d", "text": "Only class diagrams for internal controllers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping the initial HLD to 5–8 boxes lets you trace a complete vertical slice by minute 17 and preserve time for deep dives."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is a 'vertical slice' in Phase 2?",
+      "options": [
+        { "id": "a", "text": "Tracing one end-to-end core request from client to storage and back before adding edge features" },
+        { "id": "b", "text": "Partitioning a database table by user_id" },
+        { "id": "c", "text": "Splitting a monolith into 12 microservices on minute 6" },
+        { "id": "d", "text": "Calculating byte-by-byte column sizes for every table" }
+      ],
+      "answer": ["a"],
+      "explanation": "A vertical slice establishes a working end-to-end happy path early so you can expand or deep-dive with confidence."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "At minute 19, you are still adding peripheral boxes to your HLD. What is the best recovery move?",
+      "options": [
+        { "id": "a", "text": "Abstract auth/analytics as black boxes immediately, trace the core path, and ask which subsystem to deep-dive" },
+        { "id": "b", "text": "Keep drawing until every microservice is labeled, even if it takes until minute 32" },
+        { "id": "c", "text": "Erase the board and restart Phase 1" },
+        { "id": "d", "text": "Stay silent for 2 minutes to finish drawing faster" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cutting peripheral scope mid-HLD protects Phase 3 and shows senior time awareness."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Using powers-of-10 rounding (86,400 s/day ≈ 10^5), 100M requests/day is approximately what average QPS?",
+      "options": [
+        { "id": "a", "text": "1,000 QPS" },
+        { "id": "b", "text": "10,000 QPS" },
+        { "id": "c", "text": "100 QPS" },
+        { "id": "d", "text": "100,000 QPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "10^8 requests / 10^5 seconds = 10^3 = 1,000 QPS average (typically 3,000–5,000 QPS at peak)."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "If an interviewer says 'skip capacity math and focus on the storage engine,' you should still finish your QPS calculation to show thoroughness.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The 5/12/20/8 framework is a compass, not a straitjacket. Always follow interviewer redirects immediately."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the purpose of explicit checkpoints at minutes 5, 17, and 37?",
+      "options": [
+        { "id": "a", "text": "To confirm alignment and let the interviewer steer toward the highest-value deep-dive areas" },
+        { "id": "b", "text": "To ask the interviewer to design the system for you" },
+        { "id": "c", "text": "To pause the interview timer for 2 minutes" },
+        { "id": "d", "text": "To avoid discussing trade-offs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checkpoints turn the interview into a collaborative design review and prevent spending 15 minutes on a subsystem the interviewer doesn't care about."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which statement best demonstrates high 'signal density'?",
+      "options": [
+        { "id": "a", "text": "'At 40k write QPS, we pick an LSM-tree store over a B-tree to avoid random disk I/O, accepting higher read amplification.'" },
+        { "id": "b", "text": "'We'll use Kafka, Redis, Kubernetes, and Cassandra because they are fast and scalable.'" },
+        { "id": "c", "text": "'Let's spend 5 minutes naming every HTTP status code in RFC 9110.'" },
+        { "id": "d", "text": "'We'll add a load balancer because every system needs one.'" }
+      ],
+      "answer": ["a"],
+      "explanation": "High signal density pairs quantified constraints with explicit architectural choices and rejected alternatives."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the 'Design Uber' war story, why was a 7-year senior candidate down-leveled to L4?",
+      "options": [
+        { "id": "a", "text": "They spent 28 minutes drawing 14 microservices, leaving only 9 minutes for geospatial indexing and failure modes" },
+        { "id": "b", "text": "They used H3 hexagonal indexing instead of Quadtrees" },
+        { "id": "c", "text": "They finished Phase 1 in 4 minutes" },
+        { "id": "d", "text": "They wrote two APIs on the board" }
+      ],
+      "answer": ["a"],
+      "explanation": "Over-scoping Phase 2 starved the core deep dive (geospatial indexing and driver disconnect handling), resulting in insufficient Senior/Staff depth."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What should you do if you realize at minute 24 that your Phase 2 schema cannot support a key query?",
+      "options": [
+        { "id": "a", "text": "Openly self-correct, explain why the access pattern needs a different key, and update the schema" },
+        { "id": "b", "text": "Hope the interviewer doesn't notice" },
+        { "id": "c", "text": "Claim the query is out of scope without explaining" },
+        { "id": "d", "text": "Switch to a completely unrelated system" }
+      ],
+      "answer": ["a"],
+      "explanation": "Proactive self-correction based on access patterns is a strong positive engineering signal."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When an interviewer refuses to give scale numbers ('you tell me'), what is the best response?",
+      "options": [
+        { "id": "a", "text": "Propose reasonable anchored assumptions (e.g., 10M DAU, 1,000 QPS avg) and ask if that ballpark works" },
+        { "id": "b", "text": "Refuse to proceed until they give exact numbers" },
+        { "id": "c", "text": "Assume 1 QPS so you don't need distributed systems" },
+        { "id": "d", "text": "Skip straight to writing Go code" }
+      ],
+      "answer": ["a"],
+      "explanation": "Proposing sensible assumptions and confirming them demonstrates ownership and product intuition."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What are the four Golden Signals you can reference during Phase 4 observability wrap-up?",
+      "options": [
+        { "id": "a", "text": "Latency, traffic, errors, and saturation" },
+        { "id": "b", "text": "CPU, RAM, DNS, and SSL" },
+        { "id": "c", "text": "REST, gRPC, GraphQL, and WebSockets" },
+        { "id": "d", "text": "Sharding, caching, replication, and partitioning" }
+      ],
+      "answer": ["a"],
+      "explanation": "Google SRE's four Golden Signals—latency, traffic, errors, and saturation—cover end-to-end service health."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Skipping Phase 4 (Bottlenecks & Wrap-up) completely has almost no effect on your rubric score if your Phase 3 deep dive was strong.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Phase 4 accounts for ~20% of the rubric; skipping SPOF review, backpressure, and monitoring leaves your design looking fragile in production."
+    }
+  ]
+}

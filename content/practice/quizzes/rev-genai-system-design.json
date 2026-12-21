@@ -1,0 +1,213 @@
+{
+  "title": "Revise GenAI System Design: RAG, Evaluation, Guardrails and Cost",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/23-revision-and-mock-interviews/05-revise-genai-system-design/README.md",
+  "description": "Prefill vs decode latency, hybrid RAG with ACL pre-filtering, semantic cache partitioning, cost levers, evaluation harnesses, and agent guardrails.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which LLM inference phase determines Time to First Token (TTFT)?",
+      "options": [
+        { "id": "a", "text": "Prefill (compute-bound parallel processing of all input tokens)" },
+        { "id": "b", "text": "Decode (memory-bandwidth-bound autoregressive token generation)" },
+        { "id": "c", "text": "Vector index compaction" },
+        { "id": "d", "text": "TLS session resumption" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prefill processes the entire input prompt in parallel to populate the KV-cache and emit the first token."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What typically caps high-concurrency LLM serving on a GPU before compute FLOPs run out?",
+      "options": [
+        { "id": "a", "text": "KV-cache VRAM consumption during the decode phase" },
+        { "id": "b", "text": "CPU L1 cache size" },
+        { "id": "c", "text": "DNS lookup latency" },
+        { "id": "d", "text": "JSON serialization overhead" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each active request holds a growing KV-cache in GPU HBM, making decode memory-bandwidth and VRAM-capacity bound."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Where must document access control lists (ACLs) be enforced in an enterprise RAG pipeline?",
+      "options": [
+        { "id": "a", "text": "As a mandatory pre-filter inside the retrieval index before ANN/BM25 scoring" },
+        { "id": "b", "text": "Inside the LLM system prompt ('do not show restricted docs')" },
+        { "id": "c", "text": "Only in the frontend UI after rendering" },
+        { "id": "d", "text": "Post-filtered after fetching global top-5 chunks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prompt-only rules are vulnerable to prompt injection, and post-filtering can return zero results when top-k hits are unauthorized."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is a global semantic cache keyed only by query embedding a P0 security risk?",
+      "options": [
+        { "id": "a", "text": "A user can receive a cached private answer originally generated for a different tenant or ACL group" },
+        { "id": "b", "text": "It doubles Time to First Token" },
+        { "id": "c", "text": "It disables streaming SSE" },
+        { "id": "d", "text": "It converts dense vectors into BM25 tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always partition semantic cache lookups by (tenant_id, acl_group_hash) as an exact-match key before vector similarity."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why might increasing retrieved RAG chunks from k = 5 to k = 25 degrade answer accuracy?",
+      "options": [
+        { "id": "a", "text": "Noise dilution and 'lost in the middle' attention decay across long contexts" },
+        { "id": "b", "text": "Vectors cannot be sorted past k = 10" },
+        { "id": "c", "text": "Cross-encoders crash when k > 5" },
+        { "id": "d", "text": "BM25 stops working above 5 chunks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Overstuffing the context window buries relevant facts in noise; use a cross-encoder reranker to keep k small and precise."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you migrate 50M live documents to a new embedding model with zero downtime?",
+      "options": [
+        { "id": "a", "text": "Dual-index (blue-green): backfill embedding_v2, dual-write updates, shadow-eval Recall@k, then flip reads atomically" },
+        { "id": "b", "text": "Query the v1 index directly with v2 query vectors" },
+        { "id": "c", "text": "Truncate the v1 index and re-embed synchronously on user queries" },
+        { "id": "d", "text": "Normalize v2 vectors by dividing by 2" }
+      ],
+      "answer": ["a"],
+      "explanation": "Different embedding models occupy incompatible vector spaces, so a dual-index backfill and atomic cutover are required."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which two metrics primarily evaluate the retrieval stage of a RAG system?",
+      "options": [
+        { "id": "a", "text": "Recall@k and MRR (Mean Reciprocal Rank)" },
+        { "id": "b", "text": "TTFT and TPOT" },
+        { "id": "c", "text": "RPO and RTO" },
+        { "id": "d", "text": "B-Tree fan-out and write amplification" }
+      ],
+      "answer": ["a"],
+      "explanation": "Recall@k and MRR measure whether the right chunks are retrieved and ranked near the top, independent of LLM generation."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which cost optimization reuses KV-cache state for shared system prompts and few-shot examples?",
+      "options": [
+        { "id": "a", "text": "Prefix / prompt caching" },
+        { "id": "b", "text": "Increasing max_tokens" },
+        { "id": "c", "text": "Disabling streaming" },
+        { "id": "d", "text": "Running a frontier model for intent routing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prefix caching cuts input token costs by 75-90% and speeds up TTFT when prompts share a static prefix."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Output tokens are typically priced 3x to 5x higher than input tokens because autoregressive decode is memory-bandwidth-bound.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Decode generates one token per forward pass while reading weights and KV-cache each step, making output tokens significantly costlier."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does Hybrid Search (BM25 + dense vector) outperform dense vector search alone in enterprise RAG?",
+      "options": [
+        { "id": "a", "text": "BM25 captures exact IDs, SKUs, error codes, and rare terms that dense embeddings often blur" },
+        { "id": "b", "text": "BM25 eliminates the need for chunking" },
+        { "id": "c", "text": "Dense vectors cannot store English text" },
+        { "id": "d", "text": "BM25 automatically enforces tenant ACLs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Combining lexical (BM25) and semantic (dense) retrieval with Reciprocal Rank Fusion handles both exact identifiers and conceptual queries."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does indirect prompt injection occur in a RAG or tool-using agent?",
+      "options": [
+        { "id": "a", "text": "Malicious instructions embedded inside a retrieved document or external web page hijack the model's next action" },
+        { "id": "b", "text": "A user runs SQL injection against Redis" },
+        { "id": "c", "text": "The GPU runs out of HBM bandwidth" },
+        { "id": "d", "text": "An OAuth token expires mid-request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because data and instructions share the same token stream, untrusted retrieved text must be delimited and stripped of tool-execution authority."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What controls must bound an autonomous GenAI agent loop in production?",
+      "options": [
+        { "id": "a", "text": "Max step/iteration cap, USD/token budget, wall-clock timeout, loop detection, and HITL for state-mutating tools" },
+        { "id": "b", "text": "Infinite retries with temperature = 2.0" },
+        { "id": "c", "text": "Unscoped admin API keys for all tool calls" },
+        { "id": "d", "text": "Disabling OpenTelemetry tracing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hard budgets, loop detection, and human-in-the-loop confirmation prevent runaway bills and unauthorized mutations."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Using a frontier LLM for every simple intent-classification or regex-extractable step is a red flag in GenAI system design interviews.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Interviewers look for judgment on when NOT to use an LLM—routing simple tasks to rules, classifiers, or smaller models."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the primary purpose of tiered model routing in an AI Gateway?",
+      "options": [
+        { "id": "a", "text": "Send simple queries to fast, cheap small models and escalate only complex reasoning to frontier models" },
+        { "id": "b", "text": "Send every query to three frontier models in parallel by default" },
+        { "id": "c", "text": "Bypass input guardrails for low-latency requests" },
+        { "id": "d", "text": "Avoid using SSE streaming" }
+      ],
+      "answer": ["a"],
+      "explanation": "Model routing cuts average latency and inference spend dramatically while preserving quality on hard queries."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In RAG evaluation, what does 'Faithfulness' measure?",
+      "options": [
+        { "id": "a", "text": "Whether every claim in the generated answer is grounded in the retrieved context without hallucination" },
+        { "id": "b", "text": "How fast the vector database builds an HNSW graph" },
+        { "id": "c", "text": "The uptime of the API gateway" },
+        { "id": "d", "text": "The number of chunks stored per document" }
+      ],
+      "answer": ["a"],
+      "explanation": "Faithfulness checks that the generator did not invent unsupported facts outside the retrieved evidence."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What should an AI Gateway do when the primary LLM provider returns sustained 429 or 5xx errors?",
+      "options": [
+        { "id": "a", "text": "Trip a circuit breaker and fail over to a backup model/provider or graceful lexical-search fallback" },
+        { "id": "b", "text": "Retry 10 times synchronously without backoff" },
+        { "id": "c", "text": "Flush the semantic cache" },
+        { "id": "d", "text": "Disable ACL filtering" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-provider failover and graceful degradation keep the user experience intact during single-provider outages."
+    }
+  ]
+}

@@ -111,4 +111,7 @@ npm run dev
 - [x] **Track 12: `12-architecture-patterns` (20 / 20 modules complete)** — `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 20 new 16-question `arch-*.json` quiz sets.
 - [x] **Track 13: `13-security` (20 / 20 modules complete)** — `tls-handshake` (`08`) interactive widget, `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 20 new 16-question `sec-*.json` quiz sets.
 - [x] **Track 14: `14-observability-and-delivery` (18 / 18 modules complete)** — `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 18 new 16-question `obs-*.json` quiz sets.
+- [x] **Track 21: `21-interview-framework` (15 / 15 modules complete)** — `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 15 new 16-question `fw-*.json` quiz sets.
+- [x] **Track 23: `23-revision-and-mock-interviews` (13 / 13 modules complete)** — `boe-capacity-calculator` (`01`) interactive widget, `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 13 new 16-question `rev-*.json` quiz sets.
+- [x] **Track 24: `24-career-and-behavioural-interviews` (7 / 7 modules authored & complete)** — 9 verified Mermaid diagrams, concrete STAR/negotiation/story-bank scripts, `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 7 new 16-question `career-*.json` quiz sets.
 - [ ] **Track 15: `15-storage` (0 / 13 modules)** — Next up.

@@ -1,0 +1,215 @@
+{
+  "title": "API Design in System Design Interviews",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/21-interview-framework/06-api-design-in-system-design-interviews/README.md",
+  "description": "3-5 minute API contract boundaries: REST vs gRPC vs WebSockets/SSE, cursor pagination, Idempotency-Key, 202 Accepted, and payload egress math.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How much time should you spend on API design in a 45-minute system design interview?",
+      "options": [
+        { "id": "a", "text": "3–5 minutes on the 2–4 core endpoints, protocol, pagination, and idempotency" },
+        { "id": "b", "text": "15 minutes writing full OpenAPI YAML and every HTTP status code" },
+        { "id": "c", "text": "10 minutes designing /login, /logout, and /health" },
+        { "id": "d", "text": "Skip APIs completely in every interview" }
+      ],
+      "answer": ["a"],
+      "explanation": "API design is a 3–5 minute contract boundary that feeds your data model and HLD without starving the deep dive."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is OFFSET pagination (`?page=500&limit=20`) avoided on live feeds and timelines?",
+      "options": [
+        { "id": "a", "text": "It forces O(N) row scans and causes duplicate or skipped items when new posts arrive" },
+        { "id": "b", "text": "HTTP GET requests do not support integer query parameters" },
+        { "id": "c", "text": "OFFSET is incompatible with SQL databases" },
+        { "id": "d", "text": "It compresses responses too aggressively" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cursor (keyset) pagination seeks directly to the last seen keyset in O(log N) and remains stable under concurrent inserts."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which protocol combination is the standard default for public edge APIs vs internal microservice meshes?",
+      "options": [
+        { "id": "a", "text": "REST/HTTP+JSON at the public edge; gRPC/Protobuf internally" },
+        { "id": "b", "text": "gRPC/Protobuf at the public browser edge; SOAP internally" },
+        { "id": "c", "text": "WebSockets for every static GET request" },
+        { "id": "d", "text": "Raw UDP packets from mobile browsers" }
+      ],
+      "answer": ["a"],
+      "explanation": "REST/JSON works seamlessly with browsers and CDNs at the edge, while gRPC/Protobuf gives 2.5–4x smaller payloads and HTTP/2 multiplexing internally."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When is Server-Sent Events (SSE) preferred over WebSockets?",
+      "options": [
+        { "id": "a", "text": "Unidirectional server-to-client push such as live feeds, notifications, or LLM token streaming" },
+        { "id": "b", "text": "Bidirectional multiplayer gaming with binary frames" },
+        { "id": "c", "text": "Uploading 500 MB video files" },
+        { "id": "d", "text": "Batch nightly ETL jobs" }
+      ],
+      "answer": ["a"],
+      "explanation": "SSE runs over standard HTTP and is simpler than WebSockets whenever only the server pushes updates."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does an `Idempotency-Key` header prevent double-charging on mobile retries?",
+      "options": [
+        { "id": "a", "text": "The server stores the key and response (24h TTL) and replays the cached result if a retry arrives with the same key" },
+        { "id": "b", "text": "It disables TCP retransmissions on the client" },
+        { "id": "c", "text": "It tells the CDN to cache all POST requests for 30 days" },
+        { "id": "d", "text": "It automatically refunds the user after 5 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Storing the idempotency key with a short execution lock ensures at-most-once side effects across network retries."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What should the server do if a client sends the same `Idempotency-Key` with a DIFFERENT request body?",
+      "options": [
+        { "id": "a", "text": "Reject with 422 Unprocessable Entity or 409 Conflict after comparing the stored SHA-256 payload hash" },
+        { "id": "b", "text": "Silently execute the new payload under the old key" },
+        { "id": "c", "text": "Return 200 OK with the old response without checking" },
+        { "id": "d", "text": "Delete the user's account" }
+      ],
+      "answer": ["a"],
+      "explanation": "Validating the payload hash catches client bugs where an idempotency key was accidentally reused for a different operation."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What HTTP status code should an API return for a video transcoding or report export job taking 10+ seconds?",
+      "options": [
+        { "id": "a", "text": "202 Accepted with a job ID and Location polling endpoint (or webhook)" },
+        { "id": "b", "text": "200 OK after holding the HTTP thread open for 10 seconds" },
+        { "id": "c", "text": "301 Moved Permanently" },
+        { "id": "d", "text": "404 Not Found" }
+      ],
+      "answer": ["a"],
+      "explanation": "Returning 202 Accepted frees gateway threads and avoids mobile/proxy timeouts."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the Unbounded List Endpoint war story, what caused API pods to crash in a rolling OOM cascade?",
+      "options": [
+        { "id": "a", "text": "A merchant passed `?limit=100000` on an endpoint with no server-side `max_limit` cap, marshaling 85 MB JSON per request" },
+        { "id": "b", "text": "The merchant used cursor pagination" },
+        { "id": "c", "text": "The database ran out of disk space" },
+        { "id": "d", "text": "Protobuf payloads exceeded 100 GB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always clamp `limit = min(requested_limit, 100)` on the server and use cursor pagination."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should a pagination cursor be an opaque base64-encoded token rather than a raw SQL column name?",
+      "options": [
+        { "id": "a", "text": "So clients cannot couple to internal sort keys or database schema details" },
+        { "id": "b", "text": "Because base64 encrypts the data with AES-256" },
+        { "id": "c", "text": "Because HTTP URLs cannot contain numbers" },
+        { "id": "d", "text": "Because SQL databases only understand base64" }
+      ],
+      "answer": ["a"],
+      "explanation": "Opaque cursors hide internal schema and allow backend sorting/sharding changes without breaking clients."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "At 1,000,000 active users, why does short polling every 2 seconds fail compared to WebSockets/SSE?",
+      "options": [
+        { "id": "a", "text": "It generates 500,000 req/s where ~98% of responses are empty/304, wasting massive CPU and DB reads" },
+        { "id": "b", "text": "Short polling cannot use HTTPS" },
+        { "id": "c", "text": "WebSockets use zero server RAM" },
+        { "id": "d", "text": "Short polling is blocked by all JSON parsers" }
+      ],
+      "answer": ["a"],
+      "explanation": "SSE/WebSockets hold open TCP connections (~16–64 KB RAM each) and push only when actual events occur."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How much gateway RAM is required for 1M concurrent WebSocket connections at 32 KB per connection?",
+      "options": [
+        { "id": "a", "text": "~32 GB of RAM across the gateway fleet" },
+        { "id": "b", "text": "~32 MB of RAM" },
+        { "id": "c", "text": "~3.2 TB of RAM" },
+        { "id": "d", "text": "0 GB (WebSockets are stateless)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Gateway RAM = N_conn × M_conn = 10^6 × 32 KB = 32 GB."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why can unguarded GraphQL endpoints cause outages on public high-QPS systems?",
+      "options": [
+        { "id": "a", "text": "POST /graphql bypasses CDN HTTP caching and deeply nested queries can trigger exponential N+1 database load" },
+        { "id": "b", "text": "GraphQL does not support HTTP headers" },
+        { "id": "c", "text": "GraphQL can only return XML" },
+        { "id": "d", "text": "GraphQL cannot query relational databases" }
+      ],
+      "answer": ["a"],
+      "explanation": "Public GraphQL requires DataLoader batching, max query depth, complexity budgets, and persisted queries."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a URL shortener, what is the key API difference between returning `301` vs `302` on `GET /{short_code}`?",
+      "options": [
+        { "id": "a", "text": "301 is cached permanently by browsers (reduces server load, loses click analytics); 302 hits the server every time (accurate analytics)" },
+        { "id": "b", "text": "301 is an error code; 302 means Created" },
+        { "id": "c", "text": "301 only works on mobile; 302 only on desktop" },
+        { "id": "d", "text": "302 requires WebSockets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Choosing 301 vs 302 directly trades origin read QPS against click-tracking accuracy."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "You should expose internal database column names directly as your public API DTOs so you don't have to write mapping code.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Separating edge DTOs from internal DB schemas allows you to refactor or shard tables without breaking external API contracts."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should rate limiting on APIs be cost-weighted rather than uniform across all endpoints?",
+      "options": [
+        { "id": "a", "text": "A cached GET /feed costs 1 unit while POST /search or POST /export may cost 50x more DB/CPU resources" },
+        { "id": "b", "text": "GET requests cannot return 429 Too Many Requests" },
+        { "id": "c", "text": "Uniform rate limiting is illegal under HTTP/2" },
+        { "id": "d", "text": "Weighted token buckets eliminate the need for authentication" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cost-based token buckets protect expensive compute/query endpoints from exhaustion."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How do you evolve a `/v1/` API safely when mobile clients take months to update?",
+      "options": [
+        { "id": "a", "text": "Make additive-only optional field changes, ignore unknown fields, and use Sunset/Deprecation headers before retiring old versions" },
+        { "id": "b", "text": "Rename existing JSON fields in place every week" },
+        { "id": "c", "text": "Block all mobile versions older than 24 hours" },
+        { "id": "d", "text": "Switch from JSON to Protobuf on /v1/ without changing the version" }
+      ],
+      "answer": ["a"],
+      "explanation": "Additive-only evolution keeps existing mobile clients working without breaking contracts."
+    }
+  ]
+}

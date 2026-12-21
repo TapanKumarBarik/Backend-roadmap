@@ -1,0 +1,213 @@
+{
+  "title": "Peer Mock Interviews for System Design: Rubric and Feedback",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/23-revision-and-mock-interviews/08-peer-mock-interviews-for-system-design/README.md",
+  "description": "90-minute peer mock structure, 8-row 32-point rubric, floor-bar vetoes, timestamped debriefs, and separating content vs delivery gaps.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the biggest reason unstructured 'casual chat' peer mocks fail?",
+      "options": [
+        { "id": "a", "text": "Partners teach mid-session and give vague praise ('looked solid!') instead of scoring a written rubric" },
+        { "id": "b", "text": "They always use Excalidraw" },
+        { "id": "c", "text": "They last 45 minutes" },
+        { "id": "d", "text": "They include a 5-minute break" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without strict role separation and a written rubric, mocks turn into unhelpful chats with no actionable signal."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the recommended structure for a full 90-minute peer mock session?",
+      "options": [
+        { "id": "a", "text": "5m setup + 45m mock + 15m debrief + 5m break + 20m swapped mini-mock" },
+        { "id": "b", "text": "90m of uninterrupted lecturing" },
+        { "id": "c", "text": "10m mock + 80m debating databases" },
+        { "id": "d", "text": "45m silent coding + 45m break" }
+      ],
+      "answer": ["a"],
+      "explanation": "This split preserves a realistic 45-minute mock, a structured 15-minute debrief, and reciprocal practice."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How many rows and maximum points are in the standard peer mock rubric?",
+      "options": [
+        { "id": "a", "text": "8 rows, scored 1-4 each (32 points max)" },
+        { "id": "b", "text": "3 rows, scored 1-10 each (30 points max)" },
+        { "id": "c", "text": "20 rows, pass/fail only" },
+        { "id": "d", "text": "1 row for diagram neatness" }
+      ],
+      "answer": ["a"],
+      "explanation": "The 8 rows cover Requirements, Estimation, API/Data, Architecture, Depth, Trade-offs, Reliability/Security, and Communication."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is a 24/32 score with a single '1' often worse than a flat 22/32 across all rows?",
+      "options": [
+        { "id": "a", "text": "Hiring committees enforce minimum floor bars where a '1' in Reliability or Depth can trigger an automatic No Hire veto" },
+        { "id": "b", "text": "22 is mathematically larger than 24" },
+        { "id": "c", "text": "Communication scores are multiplied by zero" },
+        { "id": "d", "text": "A '1' means the interview ended in 5 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always eliminate any '1' (Missing) row before polishing '3's into '4's."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Who should speak first during the 15-minute post-mock debrief?",
+      "options": [
+        { "id": "a", "text": "The candidate self-assesses first, before hearing the interviewer's scores" },
+        { "id": "b", "text": "The interviewer reads a 10-minute monologue first" },
+        { "id": "c", "text": "Neither speaks; they only chat via email next week" },
+        { "id": "d", "text": "Both immediately jump to a new prompt without debriefing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Self-assessing first reveals whether the candidate noticed their own pacing leaks and missed trade-offs."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which feedback format is most actionable during a debrief?",
+      "options": [
+        { "id": "a", "text": "2 strengths with timestamps, 3 gaps tied to rubric row + minute, and 1 concrete alternative phrasing" },
+        { "id": "b", "text": "'Everything looked great, good luck!'" },
+        { "id": "c", "text": "'You failed because you didn't use my favorite database'" },
+        { "id": "d", "text": "Listing 25 minor typos without priorities" }
+      ],
+      "answer": ["a"],
+      "explanation": "Timestamped, rubric-tied observations plus one concrete rephrasing give the candidate an exact behavior to fix."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you distinguish a 'content gap' from a 'delivery gap' after a mock?",
+      "options": [
+        { "id": "a", "text": "Ask the candidate calmly post-mock; if they explain it accurately without clock pressure, it was a delivery gap" },
+        { "id": "b", "text": "Assume every stumble is a permanent content gap" },
+        { "id": "c", "text": "Blame the whiteboard software" },
+        { "id": "d", "text": "Check their GitHub commit history" }
+      ],
+      "answer": ["a"],
+      "explanation": "Delivery gaps need timed pacing practice; content gaps need focused Deep-Dive Drills."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "During the 45-minute mock, the peer interviewer should interrupt to teach the candidate better patterns whenever they make a suboptimal choice.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The interviewer must stay in character—logging timestamped notes and probing bottlenecks—without teaching during the 45 minutes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What score on the 32-point rubric typically corresponds to a 'Hire' and 'Strong Hire' bar?",
+      "options": [
+        { "id": "a", "text": ">= 24/32 for Hire and >= 27/32 for Strong Hire (with no '1's)" },
+        { "id": "b", "text": ">= 10/32 for Hire and >= 15/32 for Strong Hire" },
+        { "id": "c", "text": "32/32 only" },
+        { "id": "d", "text": ">= 16/32 regardless of '1's" }
+      ],
+      "answer": ["a"],
+      "explanation": "Averaging 3+ across all 8 rows yields 24+, while 27+ reflects strong Senior/Staff execution."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should you respond when receiving critical feedback in a debrief?",
+      "options": [
+        { "id": "a", "text": "Zero defensiveness: write it down, pick ONE fix, and redo the same prompt within 7 days" },
+        { "id": "b", "text": "Argue for 10 minutes about why your choice was actually fine" },
+        { "id": "c", "text": "Ignore the rubric and book 5 more random mocks tomorrow" },
+        { "id": "d", "text": "Stop doing peer mocks altogether" }
+      ],
+      "answer": ["a"],
+      "explanation": "Accepting feedback objectively and re-running the prompt turns critique into measurable skill growth."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What should a peer interviewer prepare before a 90-minute session?",
+      "options": [
+        { "id": "a", "text": "A 1-page prompt, reference numbers (QPS/scale), and 3 follow-up probes" },
+        { "id": "b", "text": "Nothing—improvise a vague prompt on the spot" },
+        { "id": "c", "text": "A 50-slide PowerPoint deck" },
+        { "id": "d", "text": "A LeetCode Hard dynamic programming problem" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consistent numbers and prepared probes let the interviewer answer clarifying questions realistically and test depth."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Acting as the interviewer in peer mocks improves your own performance as a candidate.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Evaluating someone else reveals what makes signposting, trade-offs, and failure passes easy to grade."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How can you filter for serious peer mock partners online?",
+      "options": [
+        { "id": "a", "text": "Send the 8-row rubric beforehand and ask them to prepare a 1-page prompt and score in writing" },
+        { "id": "b", "text": "Only practice with partners who promise to give 32/32" },
+        { "id": "c", "text": "Skip scheduling and just message random chat rooms" },
+        { "id": "d", "text": "Refuse to swap roles" }
+      ],
+      "answer": ["a"],
+      "explanation": "Requiring rubric prep filters out casual partners who won't take the 45-minute simulation seriously."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the purpose of the 20-minute swapped mini-mock at the end of a 90-minute session?",
+      "options": [
+        { "id": "a", "text": "Give the other partner a chance to practice HLD + one deep dive while keeping total session fatigue manageable" },
+        { "id": "b", "text": "Run a full 45-minute mock in 20 minutes at 2x speed" },
+        { "id": "c", "text": "Replace the 15-minute debrief" },
+        { "id": "d", "text": "Test typing speed" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 20-minute mini-mock (or 2-day rotation) keeps cognitive fatigue low while giving both peers live practice."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which rubric row is being tested when an interviewer asks 'What happens if your Redis cluster splits?' at minute 28?",
+      "options": [
+        { "id": "a", "text": "Depth and Reliability/Security" },
+        { "id": "b", "text": "Requirements Clarification" },
+        { "id": "c", "text": "API Endpoint Naming" },
+        { "id": "d", "text": "Estimation Arithmetic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Probing failure modes of a core component tests both architectural Depth and Reliability."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should you rotate mock partners rather than practicing exclusively with the same friend?",
+      "options": [
+        { "id": "a", "text": "Different partners bring varied interviewing styles, interruptions, and domain biases" },
+        { "id": "b", "text": "Friends are not allowed to use rubrics" },
+        { "id": "c", "text": "Rotating partners doubles your internet bandwidth" },
+        { "id": "d", "text": "You only need one mock if you rotate" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exposure to different styles prepares you for real hiring panels."
+    }
+  ]
+}

@@ -1,14 +1,31 @@
 # Revise GenAI System Design: RAG, Evaluation, Guardrails and Cost
 
-> **Prerequisites:** [Previous lesson: Revise Reliability and Security Patterns: Breakers, DR, RTO/RPO, OAuth](../04-revise-reliability-and-security-patterns/README.md).
-> **Estimated Reading Time:** 22–28 minutes
-> **Target Audience:** Candidates revising the GenAI patterns interviewers now ask about: RAG, evaluation, guardrails, cost and agents.
+<!-- hero: hld -->
+**Track 23: Revision & Mock Interviews · Lesson 5 of 13** · Prerequisites: [Lesson 4: Revise Reliability and Security Patterns: Breakers, DR, RTO/RPO, OAuth](../04-revise-reliability-and-security-patterns/README.md) · Estimated Reading Time: 22–28 minutes
 
-> [!NOTE]
-> **In one line:** A GenAI system is an ordinary distributed system with a **slow, expensive and non-deterministic component** in the middle, so most of the design is controlling it.
+> [!sixty]
+> 1. **Treat an LLM as a slow, expensive, probabilistic dependency.** Wrap it with deterministic auth, ACL pre-filtering, schema validation, and per-tenant token budgets.
+> 2. **Separate prefill (TTFT) from decode (TPOT).** Prefill is compute-bound on input tokens; decode is memory-bandwidth-bound reading weights and KV-cache VRAM on every output token.
+> 3. **Enforce ACLs in retrieval, never in the prompt.** Pre-filter `(tenant_id, acl_group_hash)` inside the vector/BM25 index and partition semantic caches by the same key to prevent cross-tenant leaks.
+> 4. **Attack cost with caching and routing.** Combine prefix caching (75–90% input discount), tiered model routing, semantic caching, and `max_tokens` caps (output tokens cost 3–5x input).
+> 5. **Evaluate retrieval and generation separately.** Gate CI/CD on offline golden datasets (`Recall@k`, `MRR`, `Faithfulness`) before shadow or canary rollouts.
 
 > [!TIP]
-> **The Golden Rule:** Measure quality with an evaluation set before you change anything, put permissions in retrieval not the prompt, and bound cost and latency with budgets and caches.
+> **Free PDF Notes:** [Download SD-W-005.pdf](/notes/system-design/SD-W-005.pdf) · [Phase 9, Revision & Mock Interviews (PDF)](/notes/system-design/Phase9_Revision_Mock_Interviews_Notes.pdf)
+
+## Roadmap
+
+GenAI system design rounds test whether you can wrap probabilistic, token-billed inference inside deterministic, secure, and economically viable backend infrastructure.
+
+After this lecture you will be able to:
+- Separate TTFT (prefill) from TPOT (decode) and size KV-cache VRAM and daily token spend.
+- Design a hybrid RAG pipeline (BM25 + dense vector + cross-encoder rerank) with mandatory ACL pre-filtering.
+- Partition semantic caches by tenant and ACL hash and execute zero-downtime embedding migrations.
+- Build a two-stage evaluation harness (retrieval vs. generation) and bound autonomous agents with step, USD, and time limits.
+- Defend against indirect prompt injection using data/instruction separation and scoped tool execution.
+
+> [!key]
+> A GenAI system is an ordinary distributed system with a **slow, expensive, and non-deterministic component** in the middle—measure quality with an evaluation set first, enforce permissions in retrieval, and bound cost and latency with budgets and caches.
 
 ---
 
@@ -586,34 +603,90 @@ Embeddings from different models live in incompatible vector spaces—you cannot
 
 ---
 
+> [!model]
+> **Deterministic Wrapper:** Put deterministic controls around the probabilistic core—ACL pre-filtering in retrieval, schema validation on outputs, and hard token/USD budgets in the AI Gateway.
+
+> [!pitfall]
+> **Global Semantic Caches & Prompt-Only ACLs:** Indexing a semantic cache solely by query embedding leaks private answers across tenants, and telling an LLM *"don't reveal restricted docs"* in the system prompt fails under prompt injection.
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|                    GENAI SYSTEM DESIGN MASTER CHEAT SHEET                   |
-+-----------------------------------------------------------------------------+
-| 1. PIPELINE   : Gateway -> Input Guard -> SemCache -> Hybrid RAG + Rerank   |
-|                 -> Model Router -> LLM -> Output Guard -> SSE Stream        |
-| 2. RAG RULES  : Structure chunks (300-800 tok) | BM25+Vector+Rerank |       |
-|                 ACL pre-filter in index (NEVER prompt-only) | Citations     |
-| 3. LATENCY    : TTFT = Prefill (compute-bound) | TPOT = Decode (BW-bound)   |
-|                 KV-Cache VRAM caps concurrency before FLOPs do              |
-| 4. COST LEVERS: Prefix cache (75-90% off) > Model Router > Semantic Cache   |
-|                 > Context pruning > Output token cap (out = 3-5x in price)  |
-| 5. EVALUATION : Separate Retrieval (Recall@k, MRR) vs Generation (Faithful) |
-|                 Offline golden set in CI + LLM-as-judge + online sampling   |
-| 6. AGENTS     : Step/USD/Time budgets + Loop detect + Scoped tools + HITL   |
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] Revise GenAI System Design — Master Cheat Sheet
+> ### 1. End-to-End Pipeline & Retrieval
+> - **Pipeline:** AI Gateway $\to$ Input Guard $\to$ SemCache $\to$ Hybrid RAG + Rerank $\to$ Model Router $\to$ LLM $\to$ Output Guard $\to$ SSE Stream
+> - **RAG Rules:** Structure-aware chunks (300–800 tokens) | BM25 + Vector + Cross-Encoder Rerank | ACL pre-filter in index (never prompt-only) | Citations
+>
+> ### 2. Latency, Cost & Evaluation
+> - **Latency:** `TTFT` = Prefill (compute-bound) | `TPOT` = Decode (memory-BW-bound); KV-cache VRAM caps concurrency before FLOPs
+> - **Cost Levers:** Prefix cache (75–90% off) $>$ Model Router $>$ Semantic Cache $>$ Context pruning $>$ Output token cap (output = 3–5x input price)
+> - **Evaluation:** Separate Retrieval (`Recall@k`, `MRR`) vs. Generation (`Faithfulness`); offline golden set in CI + LLM-as-judge + online sampling
+>
+> ### 3. Safety & Agent Guardrails
+> - **Agents:** Hard step/USD/time budgets + loop detection + scoped tools + HITL for mutations
+> - **Security:** Partition semantic cache by `(tenant_id, acl_group_hash)`, PII redaction, data/instruction delimiters
+>
+> ### 4. Interview Checklist
+> - [ ] Separate TTFT from TPOT and estimate daily token cost (`input + 3–5x output`)
+> - [ ] Enforce tenant/ACL filtering inside the vector/BM25 index before retrieval
+> - [ ] Specify offline golden-set evaluation and multi-provider fallback/circuit breakers
 
-| Topic | Remember |
-| :--- | :--- |
-| **Pipeline** | Gateway, orchestration, retrieval, model, guardrails, observability |
-| **RAG** | Structure-aware chunks, hybrid search, re-rank, ACL filter, citations |
-| **Latency** | Prefill versus decode; stream; prompt length drives TTFT |
-| **Cost** | Input x price + output x price; cache, route, shorten |
-| **Evaluation** | Labelled set, retrieval and generation separately |
-| **Safety** | Injection defences, schema validation, PII redaction, budgets |
+---
+
+## Interview questions
+
+> [!interview]
+> **Your semantic cache achieves a 30% hit rate, but a security audit flags it as a P0 vulnerability. Why, and how do you fix it?**  
+> A naive semantic cache indexes only by query embedding, so User B asking a similar question can receive User A's cached private response. Make `(tenant_id, acl_group_hash)` a mandatory exact-match partition key before any vector similarity lookup.
+
+> [!interview]
+> **Why might increasing retrieved chunks from $k = 5$ to $k = 25$ actually lower RAG answer accuracy?**  
+> Extra marginal chunks dilute signal-to-noise and trigger "lost in the middle" attention decay, where models miss facts buried in long contexts. Keep $k$ small (3–5) by using a cross-encoder reranker over top-50 hybrid candidates.
+
+> [!interview]
+> **How do you roll out a new embedding model across 50M live documents with zero downtime?**  
+> Use dual-indexing (blue-green): create a new `embedding_v2` index, backfill all 50M chunks asynchronously, dual-write new updates to both indexes, validate `Recall@k` on shadow traffic, flip reads atomically, and decommission `v1`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question GenAI System Design Revision Quiz](/practice/quizzes/rev-genai-system-design/).
+
+<details>
+<summary><strong>1. Which LLM inference phase determines Time to First Token (TTFT), and what is its hardware bottleneck?</strong></summary>
+
+The **prefill** phase determines TTFT and is **compute-bound** (processing all input prompt tokens in parallel).
+</details>
+
+<details>
+<summary><strong>2. Why is post-filtering ACLs after vector search unsafe or unreliable?</strong></summary>
+
+Fetching top-$k$ globally and filtering afterward can leave 0 authorized results (false negatives) while wasting compute; ACLs must be pre-filtered inside the index before ANN traversal.
+</details>
+
+<details>
+<summary><strong>3. Which cost-reduction lever typically yields the largest immediate discount on shared system prompts?</strong></summary>
+
+**Prefix / prompt caching**, which reuses cached KV states for identical system prompt prefixes at a 75–90% input token discount.
+</details>
+
+<details>
+<summary><strong>4. Why should RAG evaluation measure Retrieval and Generation separately?</strong></summary>
+
+Because if `Recall@k` is 0, no prompt engineering will fix the answer (a chunking/retrieval failure); if `Recall@k` is high but `Faithfulness` is low, the issue is generation or context noise.
+</details>
+
+<details>
+<summary><strong>5. Why can't you query an existing `v1` vector index using embeddings from a newly deployed `v2` embedding model?</strong></summary>
+
+Different embedding models produce incompatible vector spaces; similarity scores between `v1` and `v2` vectors are meaningless, requiring a dual-index backfill.
+</details>
+
+<details>
+<summary><strong>6. What three hard budgets must every autonomous LLM agent loop enforce?</strong></summary>
+
+**Step/iteration limit**, **USD/token budget**, and **wall-clock timeout** (plus loop detection and human-in-the-loop confirmation for destructive tool calls).
+</details>
 
 ---
 

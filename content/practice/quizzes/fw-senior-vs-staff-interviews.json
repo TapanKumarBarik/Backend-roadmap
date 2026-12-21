@@ -1,0 +1,213 @@
+{
+  "title": "Senior vs Staff System Design Interviews: What Changes?",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/21-interview-framework/15-senior-vs-staff-system-design-interviews/README.md",
+  "description": "L5 vs L6+ altitude shift, hot/cold TCO optimization, tail-at-scale fan-out math, cellular blast radius, Conway's Law boundaries, and Strangler-Fig migrations.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the #1 reason strong Senior (L5) engineers get down-leveled to L5 when interviewing for Staff (L6)?",
+      "options": [
+        { "id": "a", "text": "They give a solid greenfield technical design without addressing ambiguity framing, org boundaries, TCO, or migration" },
+        { "id": "b", "text": "They know too much about PostgreSQL" },
+        { "id": "c", "text": "They finish QPS math in under 5 minutes" },
+        { "id": "d", "text": "They draw left-to-right diagrams" }
+      ],
+      "answer": ["a"],
+      "explanation": "L6 requires clearing the L5 technical bar AND adding Staff altitude: problem framing, multi-team contracts, economics, and evolution."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "At the Staff (L6) level, you can skip QPS math, partitioning, and failure handling as long as you talk about org alignment and TCO.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "'Staff-level hand-waving' without clearing the L5 distributed-systems bar results in an outright rejection."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the 200 TB/year storage TCO model, how much does tiering (7 days NVMe at $150/TB/mo + 358 days S3 at $23/TB/mo) reduce the annual bill vs hot-only NVMe?",
+      "options": [
+        { "id": "a", "text": "83% reduction ($360,000/yr down to ~$61,000/yr)" },
+        { "id": "b", "text": "10% reduction" },
+        { "id": "c", "text": "0% (same cost)" },
+        { "id": "d", "text": "Increases cost by 2x" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tiering 98% of cold data to S3 ($23/TB/mo) while keeping 7 days hot on NVMe ($150/TB/mo) saves ~$299,000/yr."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "If a gateway fans out in parallel to N = 20 independent team services, each with p99 leaf latency, what % of composite requests hit the tail?",
+      "options": [
+        { "id": "a", "text": "18.2% (1 - 0.99^20)" },
+        { "id": "b", "text": "1.0%" },
+        { "id": "c", "text": "0.05%" },
+        { "id": "d", "text": "99.0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "P(all N <= t_99) = 0.99^20 = 0.818, so 18.2% of composite requests experience at least one p99 slow leaf."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does a Staff engineer prevent a 10M-message marketing blast from delaying 2FA OTPs on a shared notification platform?",
+      "options": [
+        { "id": "a", "text": "Separate Kafka topics by priority tier (OTP vs Marketing) and enforce per-tenant quotas" },
+        { "id": "b", "text": "Put all messages in a single FIFO queue so marketing blocks OTPs" },
+        { "id": "c", "text": "Delete all marketing messages" },
+        { "id": "d", "text": "Disable consumer groups" }
+      ],
+      "answer": ["a"],
+      "explanation": "Priority-tiered queues and per-tenant quotas isolate noisy neighbors so bulk traffic never starves latency-critical paths."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the correct 4-stage sequence for a zero-downtime Strangler-Fig migration from a legacy monolith?",
+      "options": [
+        { "id": "a", "text": "Shadow Mode + Comparator -> CDC/Dual-Write + Backfill (<0.001% diff) -> Canary Cutover -> Decommission after 14 clean days" },
+        { "id": "b", "text": "Shut down legacy DB on Friday -> Deploy new service -> Hope data matches" },
+        { "id": "c", "text": "Decommission legacy first -> Backfill later" },
+        { "id": "d", "text": "Share one database table across both teams forever" }
+      ],
+      "answer": ["a"],
+      "explanation": "Strangler-fig de-risks migrations with shadow parity verification, idempotent backfills, progressive canarying, and instant rollback."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is application-level dual-write (writing to Legacy DB then New DB in code) risky during migration, and what replaces it?",
+      "options": [
+        { "id": "a", "text": "Non-atomic partial failures and out-of-order writes cause silent data drift; use CDC (WAL tailing) or an Outbox instead" },
+        { "id": "b", "text": "SQL databases cannot accept two writes per second" },
+        { "id": "c", "text": "Dual-writes automatically encrypt PII" },
+        { "id": "d", "text": "CDC is slower than manual CSV exports" }
+      ],
+      "answer": ["a"],
+      "explanation": "Change Data Capture (e.g., Debezium reading the primary WAL) streams committed changes reliably in exact commit order."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does cellular architecture (AWS Builders' Library) minimize blast radius at platform scale?",
+      "options": [
+        { "id": "a", "text": "Partitions users into independent cells (e.g., 20 cells x 5% each) behind a thin router so one bad deploy/poison pill hits <= 5%" },
+        { "id": "b", "text": "Puts 100% of global traffic into one giant shared cluster" },
+        { "id": "c", "text": "Removes all load balancers" },
+        { "id": "d", "text": "Runs all services on a single VM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Independent failure domains cap blast radius to 1/C of customers even during severe config or poison-pill incidents."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you apply Conway's Law constructively when designing multi-team boundaries in an L6 interview?",
+      "options": [
+        { "id": "a", "text": "Give each team domain-owned APIs and versioned event contracts with zero shared database tables" },
+        { "id": "b", "text": "Let 5 teams run migrations against the same shared Postgres tables" },
+        { "id": "c", "text": "Require all 5 teams to deploy simultaneously in lockstep" },
+        { "id": "d", "text": "Avoid defining any API contracts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Domain-owned schemas and versioned contracts (e.g., Protobuf + InvoiceIssued events) enable independent team velocity."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which pair of metrics best measures whether a Staff-designed internal platform succeeded 6 months post-launch?",
+      "options": [
+        { "id": "a", "text": "Technical SLOs (p99, TCO/1M ops) + organizational leverage (time-to-onboard a team, self-serve adoption, fewer cross-team pages)" },
+        { "id": "b", "text": "Total lines of YAML written and number of microservices" },
+        { "id": "c", "text": "Number of meetings held per week" },
+        { "id": "d", "text": "Peak CPU temperature" }
+      ],
+      "answer": ["a"],
+      "explanation": "Staff impact combines technical reliability/economics with measurable developer velocity and reduced operational toil."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In a Staff interview, proposing a boring modular monolith or buying a managed service can be the highest-judgment answer when scale and team count don't justify distributed complexity.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Staff engineers delete unnecessary complexity and evaluate build-vs-buy and TCO rather than chasing resume-driven microservices."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How much prompting should a Staff (L6+) candidate need compared to a Senior (L5) candidate?",
+      "options": [
+        { "id": "a", "text": "Zero hand-holding—L6 self-drives scope, deep dives, failures, TCO, and migration autonomously" },
+        { "id": "b", "text": "Constant step-by-step hints from the interviewer" },
+        { "id": "c", "text": "L6 candidates should wait for the interviewer to draw the diagram" },
+        { "id": "d", "text": "L5 needs zero prompting while L6 needs heavy prompting" }
+      ],
+      "answer": ["a"],
+      "explanation": "Autonomy is a core L6+ signal: treat the interviewer as a VP/Peer Staff partner and drive the agenda proactively."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the typical cloud cost of cross-AZ or cross-region network egress per GB?",
+      "options": [
+        { "id": "a", "text": "$0.01-$0.09 per GB (making chatty cross-region sync calls expensive)" },
+        { "id": "b", "text": "$0.00 forever across all continents" },
+        { "id": "c", "text": "$500 per GB" },
+        { "id": "d", "text": "$10 per KB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-region and cross-AZ egress adds up rapidly at high throughput, favoring AZ-local routing and batch compression."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Google's 'The Tail at Scale', what happens at N = 100 parallel backend calls if each leaf is 99% fast?",
+      "options": [
+        { "id": "a", "text": "63% of composite requests hit the tail (1 - 0.99^100)" },
+        { "id": "b", "text": "1% of composite requests hit the tail" },
+        { "id": "c", "text": "0% hit the tail" },
+        { "id": "d", "text": "99% finish in 0 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Wide fan-out amplifies leaf tail latency dramatically, requiring hedged requests, canary requests, or coarser service boundaries."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If an interviewer asks a basic L5 question (like 'how do you shard this table?') in an L6 loop, how should you answer?",
+      "options": [
+        { "id": "a", "text": "Nail the L5 answer crisply in 30 seconds, then bridge to the L6 layer (tenant isolation, rebalancing, zero-downtime cutover)" },
+        { "id": "b", "text": "Say 'That is a Senior question, I only answer Staff questions'" },
+        { "id": "c", "text": "Spend 25 minutes on basic consistent hashing only" },
+        { "id": "d", "text": "Skip the question completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prove L5 fluency fast, then layer L6 operational, multi-tenant, and evolutionary rigor on top."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is a safe progressive canary rollout schedule before decommissioning a legacy system?",
+      "options": [
+        { "id": "a", "text": "1% -> 10% -> 50% -> 100% with automated rollback on error-budget burn, then 14 clean days before archive" },
+        { "id": "b", "text": "0% -> 100% immediately and drop legacy tables the same hour" },
+        { "id": "c", "text": "100% cutover with no monitoring" },
+        { "id": "d", "text": "0.001% for 5 years" }
+      ],
+      "answer": ["a"],
+      "explanation": "Progressive canarying with automated SLO rollback and a warm legacy fallback minimizes customer-facing migration risk."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Evaluating Trade-offs Aloud in System Design Interviews",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/21-interview-framework/11-evaluating-trade-offs-aloud-in-system-design-interviews/README.md",
+  "description": "The 4-Step Trade-off Loop, quantifying write/read amplification, one-way vs two-way doors, relative cloud cost ratios, and switching triggers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the 4 steps of the Trade-off Loop?",
+      "options": [
+        { "id": "a", "text": "Name 2 viable options -> Score 3-4 NFR axes -> Commit and disclose cost -> State switching trigger" },
+        { "id": "b", "text": "Pick 1 tool -> List 10 features -> Draw Kubernetes -> Ask for hints" },
+        { "id": "c", "text": "Compare 6 databases -> Refuse to pick one -> Move to coding" },
+        { "id": "d", "text": "Recite CAP theorem -> Skip math -> End interview early" }
+      ],
+      "answer": ["a"],
+      "explanation": "The 4-step loop keeps trade-off explanations structured, quantified, decisive, and resilient to interviewer pushback."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "At Senior (L5) and Staff (L6) levels, roughly what fraction of the system design rubric is 'Trade-offs and Justification'?",
+      "options": [
+        { "id": "a", "text": "25-35%" },
+        { "id": "b", "text": "2-5%" },
+        { "id": "c", "text": "95%" },
+        { "id": "d", "text": "0% (only code syntax counts)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Drawing boxes without justifying why and at what cost caps candidates at Mid-level; trade-offs are 25-35% of the Senior/Staff rubric."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Saying 'We'll add a Redis cache so reads are fast and always consistent' is a strong trade-off statement.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "That is 'free-lunch architecture'—it ignores cache invalidation races, stale TTL windows, stampedes, and RAM cost."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Given 5,000 writes/s, 100,000 reads/s, average 200 followers, and 200 followees, how many total ops/s does Fan-out-on-Write (Push) vs Fan-out-on-Read (Pull) do?",
+      "options": [
+        { "id": "a", "text": "Push: 1.1M ops/s vs Pull: 20.005M ops/s (Push is 18.2x fewer ops)" },
+        { "id": "b", "text": "Push: 20.005M ops/s vs Pull: 1.1M ops/s" },
+        { "id": "c", "text": "Both do exactly 105,000 ops/s" },
+        { "id": "d", "text": "Push does 5,000 ops/s and Pull does 100,000 ops/s" }
+      ],
+      "answer": ["a"],
+      "explanation": "Push = (5,000 * 200) + 100,000 = 1.1M ops/s; Pull = 5,000 + (100,000 * 200) = 20.005M ops/s."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is a 'switching trigger' in a trade-off explanation?",
+      "options": [
+        { "id": "a", "text": "A quantitative threshold (e.g., F > 10k followers) where your design flips or hybridizes" },
+        { "id": "b", "text": "Restarting the database every midnight" },
+        { "id": "c", "text": "Switching programming languages mid-interview" },
+        { "id": "d", "text": "Asking the interviewer to pick the database for you" }
+      ],
+      "answer": ["a"],
+      "explanation": "Naming an explicit threshold proves you know the breaking point of your chosen design and turns pushback into collaboration."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which decision is a 'one-way door' that deserves deep justification rather than a 10-second pick?",
+      "options": [
+        { "id": "a", "text": "Database sharding/partition key and consistency model" },
+        { "id": "b", "text": "Redis cache TTL (60s vs 300s)" },
+        { "id": "c", "text": "API pagination page size (20 vs 50)" },
+        { "id": "d", "text": "Nginx vs Envoy for a generic stateless proxy" }
+      ],
+      "answer": ["a"],
+      "explanation": "Partition keys and consistency models take weeks or quarters to migrate (one-way doors), whereas TTLs and page sizes are trivial to tune."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the flash-sale inventory example, when should you switch hot SKUs from Optimistic Concurrency Control (OCC) to atomic Redis DECRBY?",
+      "options": [
+        { "id": "a", "text": "When contention exceeds ~20% and OCC retry storms thrash the database" },
+        { "id": "b", "text": "When a SKU gets 1 request per minute" },
+        { "id": "c", "text": "Never; OCC has zero overhead at 100% contention" },
+        { "id": "d", "text": "Only when the database has 0 rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "OCC shines under low contention, but at high contention (>20-85% conflicts), retry amplification thrashes the DB."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the approximate relative cost ratio per GB for RAM : SSD : Object Storage (S3)?",
+      "options": [
+        { "id": "a", "text": "100 : 10 : 1" },
+        { "id": "b", "text": "1 : 1 : 1" },
+        { "id": "c", "text": "1 : 10 : 100" },
+        { "id": "d", "text": "10 : 1000 : 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Relative resource multipliers (~100:10:1 for RAM:SSD:S3) let you argue storage cost trade-offs accurately without memorizing cloud pricing."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When two architectural options tie closely on weighted NFR scores (|delta S| < 0.5), how should you break the tie?",
+      "options": [
+        { "id": "a", "text": "Pick the option with lower operational complexity and higher reversibility" },
+        { "id": "b", "text": "Pick whichever has more microservices and message queues" },
+        { "id": "c", "text": "Refuse to choose and say both are equal" },
+        { "id": "d", "text": "Always pick multi-region active-active Raft" }
+      ],
+      "answer": ["a"],
+      "explanation": "Simpler operations and easier reversibility reduce on-call toil and future migration risk when technical merit is tied."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the typical cross-region RTT (e.g., US-East to US-West) compared to same-AZ RTT?",
+      "options": [
+        { "id": "a", "text": "60-80 ms cross-region vs 0.2-0.5 ms same-AZ" },
+        { "id": "b", "text": "0.5 ms cross-region vs 60 ms same-AZ" },
+        { "id": "c", "text": "2 ms cross-region vs 2 ms same-AZ" },
+        { "id": "d", "text": "500 ms same-AZ vs 1 ms cross-region" }
+      ],
+      "answer": ["a"],
+      "explanation": "Physics dictates 60-80 ms cross-region RTT, meaning strong multi-region consensus costs >= 70 ms per write."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should you avoid introducing a hybrid architecture unless skewed traffic breaks both pure options?",
+      "options": [
+        { "id": "a", "text": "A hybrid forces you to build, test, monitor, and maintain two code paths plus a routing layer" },
+        { "id": "b", "text": "Hybrids cannot run in Docker containers" },
+        { "id": "c", "text": "Interviewers forbid hybrid designs in all circumstances" },
+        { "id": "d", "text": "Hybrids double the speed of light" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hybrids add real engineering and operational complexity; justify them only when Zipfian skew (like 0.1% celebrities) breaks pure approaches."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "You should spend 2 full minutes running a 4-step trade-off comparison on whether to use JSON or Protobuf for a 50 RPS internal admin API.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Do not waste time on commodity choices that aren't bottlenecks or differentiators—state a sensible default in 5 seconds and move on."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does 'cargo-culting' mean in a system design interview?",
+      "options": [
+        { "id": "a", "text": "Picking trendy tools (e.g., Kafka + microservices for 50 RPS) without tying them to requirements" },
+        { "id": "b", "text": "Using Docker containers for deployment" },
+        { "id": "c", "text": "Writing down QPS math on the whiteboard" },
+        { "id": "d", "text": "Explaining the downside of your chosen database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unexamined buzzword choices without requirement-driven trade-offs signal cargo-culting rather than engineering judgment."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If an interviewer challenges your choice ('Why not use Option B instead?'), what is the best response?",
+      "options": [
+        { "id": "a", "text": "Validate the axis they are prioritizing and show how re-weighting that axis shifts the decision" },
+        { "id": "b", "text": "Argue that Option B is completely broken in every scenario" },
+        { "id": "c", "text": "Erase your entire diagram without explaining why" },
+        { "id": "d", "text": "Ignore the question and continue drawing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Acknowledging the weighted axis ('If cost outweighs p99 latency here, Option B wins') turns confrontation into collaborative design."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How many viable options should you typically compare in a spoken trade-off?",
+      "options": [
+        { "id": "a", "text": "2 (rarely 3)" },
+        { "id": "b", "text": "5 to 7" },
+        { "id": "c", "text": "1 (no comparison)" },
+        { "id": "d", "text": "10" }
+      ],
+      "answer": ["a"],
+      "explanation": "Comparing 2 viable options (rarely 3) across 3-4 axes fits cleanly in 45-90 seconds without blurring the decision."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the typical duration you should budget for a major spoken trade-off?",
+      "options": [
+        { "id": "a", "text": "45-90 seconds" },
+        { "id": "b", "text": "10-12 minutes" },
+        { "id": "c", "text": "3 seconds" },
+        { "id": "d", "text": "20 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "A crisp 45-90 second comparison delivers high signal density without starving the rest of the 45-minute interview."
+    }
+  ]
+}

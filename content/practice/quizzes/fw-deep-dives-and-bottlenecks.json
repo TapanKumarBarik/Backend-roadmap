@@ -1,0 +1,213 @@
+{
+  "title": "Deep Dives and Bottlenecks: What Breaks First at 10x Traffic?",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/21-interview-framework/10-deep-dives-and-bottlenecks/README.md",
+  "description": "10x bottleneck hunting with Little's Law, Universal Scalability Law, tail amplification, hybrid fan-out, L1 hot-key caches, inventory bucketing, and PgBouncer.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is 'we will just autoscale Kubernetes pods' a bad answer when asked what breaks first at 10x traffic?",
+      "options": [
+        { "id": "a", "text": "More stateless pods open more connections and hammer a saturated DB, lock, or hot Redis shard faster" },
+        { "id": "b", "text": "Kubernetes cannot run more than 10 pods in production" },
+        { "id": "c", "text": "Stateless pods automatically delete Redis keys on startup" },
+        { "id": "d", "text": "Autoscaling only works for UDP traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stateless compute rarely bottlenecks first; scaling pods into a stateful bottleneck (DB pool, hot row lock, single Redis core) accelerates collapse."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Using Little's Law (L = lambda * W), if arrival rate is 5,000 req/s and DB query time jumps from 10 ms to 200 ms, how many concurrent connections are needed?",
+      "options": [
+        { "id": "a", "text": "1,000 connections (up from 50)" },
+        { "id": "b", "text": "50 connections (unchanged)" },
+        { "id": "c", "text": "200 connections" },
+        { "id": "d", "text": "10,000 connections" }
+      ],
+      "answer": ["a"],
+      "explanation": "L = 5,000 * 0.20 s = 1,000 concurrent connections, instantly exhausting a typical 200-connection pool."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the Universal Scalability Law C(N) = N / (1 + alpha(N-1) + beta*N(N-1)), what causes retrograde scaling?",
+      "options": [
+        { "id": "a", "text": "Non-zero coherency delay (beta) from cross-node coordination overhead" },
+        { "id": "b", "text": "Adding a 2-second L1 in-memory cache" },
+        { "id": "c", "text": "Using PgBouncer in transaction mode" },
+        { "id": "d", "text": "Zero lock contention (alpha = 0, beta = 0)" }
+      ],
+      "answer": ["a"],
+      "explanation": "When beta > 0, adding nodes beyond N_max = sqrt((1 - alpha) / beta) decreases total throughput due to cross-node coordination."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "If a search query fans out in parallel to k = 50 shards and each shard has p99 = 200 ms (p = 0.01), roughly what % of searches exceed 200 ms?",
+      "options": [
+        { "id": "a", "text": "~39.5%" },
+        { "id": "b", "text": "1.0%" },
+        { "id": "c", "text": "5.0%" },
+        { "id": "d", "text": "99.0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tail amplification: 1 - (1 - 0.01)^50 = 1 - 0.99^50 ≈ 39.5% of requests hit at least one slow shard."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do hedged requests mitigate scatter-gather tail latency across shards?",
+      "options": [
+        { "id": "a", "text": "If a shard hasn't replied within a short threshold (e.g., 30 ms), send a duplicate request to its replica and take the first reply" },
+        { "id": "b", "text": "Query all 50 shards sequentially one after another" },
+        { "id": "c", "text": "Disable replicas and route all reads to a single primary" },
+        { "id": "d", "text": "Increase TCP keepalive to 1 hour" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hedged requests cut tail latency by racing a replica after a short delay, at the trade-off of slightly higher read load."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "During a flash sale, why does a 64-core Postgres DB hit a ~100 TPS ceiling on UPDATE inventory SET qty = qty - 1 WHERE sku_id = 99?",
+      "options": [
+        { "id": "a", "text": "Row-level locking serializes all transactions on sku_id = 99; 10 ms per lock = 100 TPS max" },
+        { "id": "b", "text": "PostgreSQL can only use 1 CPU core for all queries" },
+        { "id": "c", "text": "SQL WHERE clauses cannot use integer columns" },
+        { "id": "d", "text": "Network switches cap UDP packets at 100/s" }
+      ],
+      "answer": ["a"],
+      "explanation": "Even on 64 cores, a single hot row lock serializes updates to 1 / lock_hold_time."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do virtual inventory buckets (sku#0..99) fix flash-sale row-lock contention?",
+      "options": [
+        { "id": "a", "text": "Splits one hot row into 100 independent rows so 100 transactions can commit in parallel (100x TPS)" },
+        { "id": "b", "text": "Removes ACID transactions completely" },
+        { "id": "c", "text": "Stores inventory in browser localStorage" },
+        { "id": "d", "text": "Forces all users into a single-threaded queue" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharding the hot row into 100 buckets distributes lock contention 100x, with the trade-off that exact COUNT(*) requires summing across buckets."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the Viral Key Redis Shard Meltdown war story, 400 API pods sent 180k QPS for match_8812. Why did Redis Cluster time out?",
+      "options": [
+        { "id": "a", "text": "Key hashing pinned match_8812 to 1 single-threaded Redis shard (~90k ops/s ceiling)" },
+        { "id": "b", "text": "Redis Cluster requires at least 1,000 shards to store strings" },
+        { "id": "c", "text": "400 pods exceeded the maximum IPv4 address space" },
+        { "id": "d", "text": "Redis does not support GET commands" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single hot key always hashes to one Redis shard, saturating its single-threaded core while sibling shards sit nearly idle."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What fix dropped Redis Shard 3 traffic from 180k QPS to <1k QPS in the viral key war story, and what was its trade-off?",
+      "options": [
+        { "id": "a", "text": "A 2-second L1 in-process cache on API pods; trade-off is up to 2 seconds of staleness" },
+        { "id": "b", "text": "Switching from Redis to SQLite; trade-off is zero concurrency" },
+        { "id": "c", "text": "Removing TLS; trade-off is plaintext traffic" },
+        { "id": "d", "text": "Disabling health checks; trade-off is slower deploys" }
+      ],
+      "answer": ["a"],
+      "explanation": "A tiny 2-5s L1 LRU cache on each app pod absorbs >99% of hot-key reads locally at the cost of a brief staleness window."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does Hybrid Fan-Out solve celebrity write amplification in social feeds?",
+      "options": [
+        { "id": "a", "text": "Push-on-write to follower timelines for normal users (<10k followers), pull-merge on read for celebrities" },
+        { "id": "b", "text": "Push-on-write for celebrities and pull-on-read for normal users" },
+        { "id": "c", "text": "Delete tweets from users with >10k followers" },
+        { "id": "d", "text": "Store all timelines in a single unsharded CSV file" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hybrid fan-out avoids writing 20M Redis timeline entries per celebrity post while keeping 99.9% of reads fast."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the healthy steady-state utilization ceiling to target for CPU, IOPS, and connection pools?",
+      "options": [
+        { "id": "a", "text": "60-70% peak utilization" },
+        { "id": "b", "text": "95-99% peak utilization" },
+        { "id": "c", "text": "100% sustained utilization" },
+        { "id": "d", "text": "5% maximum utilization" }
+      ],
+      "answer": ["a"],
+      "explanation": "Above 70-80% utilization, queueing delay explodes non-linearly (hockey-stick cliff) and leaves zero headroom for bursts or AZ failover."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why do you put PgBouncer or RDS Proxy in transaction pooling mode in front of PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "To multiplex thousands of app pod connections onto ~200-500 healthy direct DB connections" },
+        { "id": "b", "text": "To replace SQL with GraphQL" },
+        { "id": "c", "text": "To shard tables automatically across regions" },
+        { "id": "d", "text": "To cache images at the CDN edge" }
+      ],
+      "answer": ["a"],
+      "explanation": "PostgreSQL degrades above ~200-500 direct connections due to process/context-switch overhead; transaction pooling keeps DB connections bounded."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In a 15-minute interview Deep Dive, it is better to skim 8 different components briefly than to go deep on the 1-2 bottlenecks proven by your math.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Every system has 1-2 true bottlenecks at 10x scale; Senior/Staff signal comes from deep, quantified engineering on those exact 1-2 boxes."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When metrics ingestion jumps from 50k to 500k points/s and B-Tree random disk I/O thrashes, what storage engine change fixes it?",
+      "options": [
+        { "id": "a", "text": "Switch to an LSM-Tree / Time-Series DB with in-memory batching before sequential flush" },
+        { "id": "b", "text": "Add more secondary B-Tree indexes on every column" },
+        { "id": "c", "text": "Move metrics to an unindexed JSON file" },
+        { "id": "d", "text": "Disable write-ahead logging" }
+      ],
+      "answer": ["a"],
+      "explanation": "LSM-Trees convert random write I/O into sequential memtable flushes and SSTable compactions, ideal for high-throughput time-series ingestion."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What p99 / p50 latency ratio typically signals GC pauses, lock contention, or scatter-gather tail skew?",
+      "options": [
+        { "id": "a", "text": "> 5x" },
+        { "id": "b", "text": "1.05x" },
+        { "id": "c", "text": "0.5x" },
+        { "id": "d", "text": "1.2x" }
+      ],
+      "answer": ["a"],
+      "explanation": "A p99/p50 ratio above 5x indicates severe tail skew from queueing, GC pauses, lock waits, or scatter-gather stragglers."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "When you propose a bottleneck mitigation in an interview, you should always state the trade-off or new failure mode it introduces.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Every fix has a price (e.g., L1 cache adds staleness; bucketing complicates exact counts); naming it proactively signals production maturity."
+    }
+  ]
+}

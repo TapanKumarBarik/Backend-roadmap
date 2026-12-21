@@ -1,0 +1,213 @@
+{
+  "title": "Timed Solo Practice: Run a 45-Minute System Design Mock Alone",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/23-revision-and-mock-interviews/07-timed-solo-practice/README.md",
+  "description": "45-minute checkpoint pacing, continuous verbalization, stuck recovery, self-auditing recordings, and avoiding cookie-cutter diagrams.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is passive reading of system design solutions insufficient for interview readiness?",
+      "options": [
+        { "id": "a", "text": "It trains recognition, not timed pacing, continuous verbalization, or blank-page recall under a 45-minute clock" },
+        { "id": "b", "text": "Books do not contain any architecture diagrams" },
+        { "id": "c", "text": "Interviewers only ask coding syntax questions" },
+        { "id": "d", "text": "Solo practice takes 10 hours per prompt" }
+      ],
+      "answer": ["a"],
+      "explanation": "Generating an API, estimates, HLD, deep dives, and failure modes aloud in 45 minutes is an active performance skill."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the 45-minute checkpoint budget, which window is reserved for Deep Dives?",
+      "options": [
+        { "id": "a", "text": "Minutes 25 to 38 (13 minutes)" },
+        { "id": "b", "text": "Minutes 0 to 5 (5 minutes)" },
+        { "id": "c", "text": "Minutes 43 to 45 (2 minutes)" },
+        { "id": "d", "text": "Minutes 5 to 10 (5 minutes)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deep Dives occupy minutes 25-38 and carry the heaviest weight in Senior/Staff grading."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the recommended time allocation for the first three phases (Clarify, Estimate, API/Data)?",
+      "options": [
+        { "id": "a", "text": "5 min Clarify, 5 min Estimate, 5 min API/Data (finished by minute 15)" },
+        { "id": "b", "text": "15 min Clarify, 15 min Estimate, 10 min API/Data" },
+        { "id": "c", "text": "0 min Clarify, 20 min Estimate, 15 min API/Data" },
+        { "id": "d", "text": "30 min Clarify, 5 min Estimate, 5 min API/Data" }
+      ],
+      "answer": ["a"],
+      "explanation": "Finishing scoping, math, and API/schema by minute 15 leaves 30 full minutes for HLD, deep dives, failures, and summary."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should you keep silent pauses under ~10 seconds during a remote mock?",
+      "options": [
+        { "id": "a", "text": "Extended silence while staring at a whiteboard reads as stuck to the interviewer" },
+        { "id": "b", "text": "Video conferencing disconnects after 10 seconds of silence" },
+        { "id": "c", "text": "Talking makes estimation arithmetic exact" },
+        { "id": "d", "text": "Silence deletes Excalidraw shapes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Narrating your options aloud keeps the interviewer aligned with your reasoning."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What should you do if you get stuck for 20 seconds during a timed solo practice?",
+      "options": [
+        { "id": "a", "text": "Name the blocker, state 2 viable options, pick 1 with an explicit cost, and move on" },
+        { "id": "b", "text": "Pause the timer and read a textbook for 20 minutes" },
+        { "id": "c", "text": "Restart the entire 45-minute session from minute 0" },
+        { "id": "d", "text": "Skip the rest of the interview" }
+      ],
+      "answer": ["a"],
+      "explanation": "The 4-step stuck-recovery protocol builds the habit of making pragmatic, reversible choices under pressure."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "When the 45-minute timer rings in a solo session, you should stop immediately rather than taking 10 extra minutes to finish your diagram.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A hard stop gives honest feedback about where your pacing leaked."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If an interviewer interrupts at minute 6 and says 'Skip the math, let's see the architecture,' what should you do?",
+      "options": [
+        { "id": "a", "text": "Ask for 1-2 governing load assumptions (e.g., read:write ratio) and transition directly to API and HLD" },
+        { "id": "b", "text": "Insist on finishing 5 more minutes of storage multiplication" },
+        { "id": "c", "text": "Freeze because your script was interrupted" },
+        { "id": "d", "text": "End the interview early" }
+      ],
+      "answer": ["a"],
+      "explanation": "Modular phase transitions let you grab the critical constraint and move straight into architecture."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you prevent drawing 'cookie-cutter' Redis/Kafka diagrams in solo practice?",
+      "options": [
+        { "id": "a", "text": "Justify every box aloud from a specific requirement or QPS/latency number from minutes 0-10; erase any unjustified box" },
+        { "id": "b", "text": "Always draw Kafka, Redis, and Elasticsearch on every problem" },
+        { "id": "c", "text": "Never draw caches or queues" },
+        { "id": "d", "text": "Avoid writing any numbers on the board" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every component must earn its place from the stated requirements and capacity estimates."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What should you do if you notice at minute 32 that your minute-13 partition key causes a hot shard?",
+      "options": [
+        { "id": "a", "text": "Call it out aloud and fix it (e.g., key salting or celebrity isolation)—self-correction is a strong Staff signal" },
+        { "id": "b", "text": "Hide it and hope the interviewer doesn't notice" },
+        { "id": "c", "text": "Erase the entire whiteboard" },
+        { "id": "d", "text": "Claim hot shards do not happen in distributed databases" }
+      ],
+      "answer": ["a"],
+      "explanation": "Catching and resolving your own bottleneck during a deep dive demonstrates production-grade engineering judgment."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should you record audio during timed solo practice?",
+      "options": [
+        { "id": "a", "text": "Listening back at 1.25x lets you audit dead air, unclear transitions, and missed trade-offs objectively" },
+        { "id": "b", "text": "To transcribe it into a 50-page document" },
+        { "id": "c", "text": "Because interviewers require MP3 submissions" },
+        { "id": "d", "text": "To test your microphone for 45 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Audio review reveals communication and pacing blind spots that memory alone hides."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "After auditing your solo recording against the 8-point checklist, what should you drill next?",
+      "options": [
+        { "id": "a", "text": "The 2 lowest-scoring items from that session" },
+        { "id": "b", "text": "Your highest-scoring topic because it feels comfortable" },
+        { "id": "c", "text": "All 469 lessons from the beginning" },
+        { "id": "d", "text": "Nothing until the day before the interview" }
+      ],
+      "answer": ["a"],
+      "explanation": "Targeting the lowest 2 items delivers the fastest improvement per hour invested."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens in minutes 38 to 43 of the 45-minute budget?",
+      "options": [
+        { "id": "a", "text": "Failure modes, reliability, security, and observability pass" },
+        { "id": "b", "text": "Functional requirements clarification" },
+        { "id": "c", "text": "Back-of-the-envelope QPS math" },
+        { "id": "d", "text": "Introductory small talk" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reserving minutes 38-43 ensures you always cover SPOFs, retries/breakers, auth, and monitoring before closing."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How should the 45-minute skeleton adapt for a GenAI system design prompt?",
+      "options": [
+        { "id": "a", "text": "Keep the 5/5/5/10/13/5/2 structure, shifting Estimation to tokens/TTFT/USD and Deep Dives to RAG ACLs, evals, and guardrails" },
+        { "id": "b", "text": "Skip HLD and spend 45 minutes writing Python prompts" },
+        { "id": "c", "text": "Eliminate failure modes because LLMs never fail" },
+        { "id": "d", "text": "Double the clarification phase to 25 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "The same pacing skeleton applies; only the estimation units and deep-dive topics shift to GenAI bottlenecks."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Timed solo practice can completely replace peer mock interviews for practicing unscripted human interruptions.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Solo practice fixes pacing and verbalization, while peer mocks train handling unscripted interruptions and pushback."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a healthy weekly rhythm for timed solo practice?",
+      "options": [
+        { "id": "a", "text": "Two timed solo sessions, one recording review, and one targeted drill per week" },
+        { "id": "b", "text": "Ten unreviewed mocks in a single Sunday" },
+        { "id": "c", "text": "One 5-minute sketch per month" },
+        { "id": "d", "text": "Reading solutions for 12 hours without a timer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Spacing two timed runs with review and targeted drills builds durable pacing without burnout."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What belongs in the final 2 minutes (43-45) of a timed session?",
+      "options": [
+        { "id": "a", "text": "A crisp summary of requirements met, top 3 trade-offs, and biggest remaining risk/next step" },
+        { "id": "b", "text": "Introducing three brand-new microservices" },
+        { "id": "c", "text": "Re-calculating powers of two" },
+        { "id": "d", "text": "Erasing the diagram" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ending with a structured 2-minute summary reinforces clarity and executive presence."
+    }
+  ]
+}

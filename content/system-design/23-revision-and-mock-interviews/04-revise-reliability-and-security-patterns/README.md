@@ -1,14 +1,31 @@
 # Revise Reliability and Security Patterns: Breakers, DR, RTO/RPO, OAuth
 
-> **Prerequisites:** [Previous lesson: Revise Caching, Messaging and Consistency: Outbox, Sagas, Idempotency](../03-revise-caching-messaging-and-consistency/README.md).
-> **Estimated Reading Time:** 22–28 minutes
-> **Target Audience:** Candidates revising circuit breakers, retries, disaster recovery and the security basics interviewers expect.
+<!-- hero: hld -->
+**Track 23: Revision & Mock Interviews · Lesson 4 of 13** · Prerequisites: [Lesson 3: Revise Caching, Messaging and Consistency: Outbox, Sagas, Idempotency](../03-revise-caching-messaging-and-consistency/README.md) · Estimated Reading Time: 22–28 minutes
 
-> [!NOTE]
-> **In one line:** Reliability is **designing for failure you know will happen**; security is **making the failure of one control not the failure of the system**.
+> [!sixty]
+> 1. **Contain blast radius before it cascades.** Pair bounded timeouts (< caller deadline) with single-layer retries, jitter, retry budgets ($\le 10\%$), circuit breakers, and bulkheads.
+> 2. **Avoid retry storms.** Retrying 3 times across 3 synchronous layers amplifies traffic by $(1 + 3)^3 = 64\times$; retry at one layer only on idempotent operations.
+> 3. **Quantify Disaster Recovery with RPO and RTO.** Match business tolerance to cost tiers: Backup/Restore ($), Pilot Light ($$), Warm Standby ($$$), or Multi-Region Active-Active ($$$$).
+> 4. **Enforce defense-in-depth for AuthN/AuthZ.** Use OAuth 2.0 (AuthZ) + OIDC (AuthN) with Authorization Code + PKCE, short-lived JWTs plus revocation denylists, TLS in transit, and KMS/Vault for secrets.
+> 5. **Alert on multi-window SLO burn rates.** Catch real error-budget consumption fast without paging on brief 10-second blips.
 
 > [!TIP]
-> **The Golden Rule:** Bound every wait, cap every retry, isolate every failure, and give every credential the least power it needs.
+> **Free PDF Notes:** [Download SD-W-004.pdf](/notes/system-design/SD-W-004.pdf) · [Phase 9, Revision & Mock Interviews (PDF)](/notes/system-design/Phase9_Revision_Mock_Interviews_Notes.pdf)
+
+## Roadmap
+
+A design that works on a happy-path diagram still collapses in production without overload protection, quantified disaster recovery, and layered security controls.
+
+After this lecture you will be able to:
+- Calculate retry storm amplification $(1 + r)^k$ and design bounded timeout, retry-budget, bulkhead, and circuit-breaker stacks.
+- Propagate request deadlines and enforce fencing tokens to prevent orphaned work and split-brain writes.
+- Select DR topologies (Backup, Pilot Light, Warm Standby, Active-Active) from RPO and RTO targets.
+- Distinguish OAuth 2.0 vs. OIDC, apply Authorization Code + PKCE, and handle JWT revocation.
+- Design RED observability and multi-window SLO burn-rate alerting.
+
+> [!key]
+> Reliability is **designing for failure you know will happen** (bounded waits, capped retries, tested DR); security is **making the failure of one control not the failure of the system**.
 
 ---
 
@@ -548,32 +565,91 @@ A fixed $1\%$ error threshold either misses slow burns or pages constantly on 10
 
 ---
 
+> [!model]
+> **The Resilience Stack:** Bound every wait (`timeout < caller deadline`), cap every retry (`1 layer, idempotent, jitter, <=10% budget`), isolate every failure (`bulkhead + circuit breaker`), and give every credential least privilege.
+
+> [!pitfall]
+> **Untested Backups & Multi-Layer Retries:** Retrying across multiple service hops multiplies outage load exponentially ($(1 + r)^k$), and a DR backup that has never been restored in a drill is not a backup.
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|           RELIABILITY & SECURITY PATTERNS: ONE-PAGE CHEAT SHEET             |
-+-----------------------------------------------------------------------------+
-| RESILIENCE STACK                                                            |
-|   Timeout (< caller deadline) -> Retry (1 layer, idempotent, jitter, 10%)   |
-|   -> Circuit Breaker (Closed/Open/Half-Open) -> Bulkhead -> Load Shedding   |
-|   Retry Storm Math: (1 + r)^k  (3 retries across 3 layers = 64x traffic!)   |
-|                                                                             |
-| DISASTER RECOVERY                                                           |
-|   RPO = Max Data Loss  |  RTO = Max Downtime                                |
-|   Backup ($) -> Pilot Light ($$) -> Warm Standby ($$$) -> Active-Active     |
-|                                                                             |
-| SECURITY & OBSERVABILITY                                                    |
-|   OAuth 2.0 (AuthZ) + OIDC (AuthN) + Auth Code w/ PKCE; short JWT + denylist|
-|   TLS in transit, KMS at rest, Vault secrets, least privilege, SLO burn rate|
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] Revise Reliability and Security Patterns — Master Cheat Sheet
+> ### 1. Resilience & Overload Stack
+> - **Chain:** Timeout ($<$ caller deadline) $\to$ Retry (1 layer, idempotent, jitter, $\le 10\%$ budget) $\to$ Circuit Breaker (Closed/Open/Half-Open) $\to$ Bulkhead $\to$ Load Shedding
+> - **Retry Storm Math:** $M = (1 + r)^k$ (3 retries across 3 layers = $64\times$ traffic!)
+> - **Deadlines & Fencing:** Propagate `remaining_deadline`; enforce monotonic fencing tokens on failover
+>
+> ### 2. Disaster Recovery (DR)
+> - **Metrics:** `RPO` = Max Data Loss | `RTO` = Max Downtime
+> - **Tiers:** Backup/Restore (`$`) $\to$ Pilot Light (`$$`) $\to$ Warm Standby (`$$$`) $\to$ Multi-Region Active-Active (`$$$$`)
+>
+> ### 3. Security & Observability
+> - **Auth:** OAuth 2.0 (AuthZ) + OIDC (AuthN) + Auth Code w/ PKCE; short-lived JWT + denylist
+> - **Controls:** TLS in transit, KMS at rest, Vault secrets, least privilege, multi-window SLO burn-rate alerts
+> - **Telemetry:** Metrics (RED), structured logs + `trace_id`, distributed traces
+>
+> ### 4. Interview Checklist
+> - [ ] Add timeouts, single-layer retries with jitter, and circuit breakers to every sync RPC
+> - [ ] State concrete RPO/RTO targets and verify DR failover uses fencing tokens
+> - [ ] Include AuthN/AuthZ boundaries, encryption, and graceful degradation in the final 5 minutes
 
-| Principle | Remember |
-| :--- | :--- |
-| **Graceful Degradation** | Serve cached/default data instead of crashing the whole page |
-| **DR Reality** | Untested backups are not backups; rehearse failover regularly |
-| **Observability** | Metrics (RED), Logs (structured + trace_id), Traces (distributed) |
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is deadline propagation critical in a microservice call graph?**  
+> Without deadline propagation, if the API gateway times out at 500 ms, downstream services continue executing expensive queries for orphaned requests—wasting CPU and DB IOPS during overload. Propagating `remaining_deadline` lets downstream services abort immediately when time expires.
+
+> [!interview]
+> **What is a fencing token and why does DR failover need it?**  
+> During network partitions or long GC pauses, a demoted primary database or lock holder can wake up and issue stale writes. A fencing token is a monotonically increasing epoch number checked by storage so writes with older epochs are rejected, preventing split-brain corruption.
+
+> [!interview]
+> **Why should you alert on SLO burn rate instead of a raw error-rate threshold?**  
+> A fixed 1% error threshold either misses slow error-budget burns or pages on brief 10-second blips. Multi-window burn-rate alerts (e.g., burning 2% of a 30-day budget in 1 hour) catch real user-impacting incidents quickly while eliminating noisy false-positive pages.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Reliability & Security Patterns Quiz](/practice/quizzes/rev-reliability-security-patterns/).
+
+<details>
+<summary><strong>1. If 3 synchronous service layers each retry 3 times on failure, what is the worst-case traffic multiplier?</strong></summary>
+
+$(1 + 3)^3 = 64\times$ normal traffic, which turns a minor slowdown into a cascading retry storm.
+</details>
+
+<details>
+<summary><strong>2. What is the difference between RPO and RTO?</strong></summary>
+
+**RPO (Recovery Point Objective)** is the maximum acceptable data loss measured in time; **RTO (Recovery Time Objective)** is the maximum acceptable downtime during recovery.
+</details>
+
+<details>
+<summary><strong>3. Which OAuth 2.0 flow should public web/mobile clients use, and why?</strong></summary>
+
+**Authorization Code + PKCE**, because it keeps tokens out of URL fragments and binds the authorization code to a cryptographic code verifier so intercepted codes cannot be exchanged.
+</details>
+
+<details>
+<summary><strong>4. What are the three states of a Circuit Breaker?</strong></summary>
+
+**Closed** (normal traffic), **Open** (fail-fast without calling the failing dependency), and **Half-Open** (allow a small probe of requests to test recovery).
+</details>
+
+<details>
+<summary><strong>5. How do you revoke a compromised stateless JWT before its natural expiry?</strong></summary>
+
+Keep access-token TTLs short (e.g., 5–15 minutes) and maintain a small Redis **denylist** of revoked `jti` token IDs (or user revocation timestamps) checked at the API gateway.
+</details>
+
+<details>
+<summary><strong>6. What is the difference between Warm Standby and Pilot Light DR?</strong></summary>
+
+Pilot Light keeps core data replicated with compute scaled to zero/minimal until failover; Warm Standby runs a scaled-down, always-on replica of the full stack for much faster RTO.
+</details>
 
 ---
 

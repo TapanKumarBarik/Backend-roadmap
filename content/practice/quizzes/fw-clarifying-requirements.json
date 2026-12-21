@@ -1,0 +1,213 @@
+{
+  "title": "Clarifying Requirements in System Design Interviews",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/21-interview-framework/02-clarifying-requirements-in-system-design-interviews/README.md",
+  "description": "High-leverage constraint discovery, the 4-bucket question funnel, information gain, and the Propose-and-Confirm pattern.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary goal of requirement clarification in the first 5 minutes of an interview?",
+      "options": [
+        { "id": "a", "text": "Constraint discovery that directly selects components, databases, protocols, or consistency guarantees" },
+        { "id": "b", "text": "Small talk to build rapport before starting the technical interview" },
+        { "id": "c", "text": "Choosing the programming language, IDE, and cloud vendor" },
+        { "id": "d", "text": "Listing every possible feature of the real-world product" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every Phase 1 question should act as an architectural fork that narrows the design space."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which set accurately lists the 4-Bucket Question Funnel?",
+      "options": [
+        { "id": "a", "text": "Users & Core Flows, Scale & Traffic Shape, Latency & Consistency, Durability & Retention" },
+        { "id": "b", "text": "Frontend, Backend, DevOps, and QA" },
+        { "id": "c", "text": "Language, Framework, Cloud Provider, and CI/CD" },
+        { "id": "d", "text": "DNS, TLS, Load Balancing, and Kubernetes" }
+      ],
+      "answer": ["a"],
+      "explanation": "The 4 buckets cover what the system does, how big it is, how fast/consistent it must be, and how durable the data must be."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which of the following is a HIGH-leverage clarifying question?",
+      "options": [
+        { "id": "a", "text": "'Are reads 100x writes, and can users tolerate 2 seconds of eventual consistency on the feed?'" },
+        { "id": "b", "text": "'Should the backend API use JSON or XML?'" },
+        { "id": "c", "text": "'Will the mobile app support dark mode?'" },
+        { "id": "d", "text": "'Are we deploying on AWS or GCP?'" }
+      ],
+      "answer": ["a"],
+      "explanation": "Read:write ratio and consistency tolerance directly dictate caching, replication, and database choices."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Using the 'Propose-and-Confirm' pattern means you state a sensible default and its architectural consequence, then invite the interviewer to confirm or adjust.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Propose-and-Confirm saves turns, avoids 'what do you think?' bounce-backs, and demonstrates product and systems judgment."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the Information Gain model, why do 4 high-leverage questions (1 bit each) outperform 10 trivia questions?",
+      "options": [
+        { "id": "a", "text": "Each 1-bit question halves the viable architecture space, eliminating 16x ambiguity in ~2 minutes" },
+        { "id": "b", "text": "Interviewers deduct points if you ask more than 4 questions" },
+        { "id": "c", "text": "Trivia questions always have zero latency" },
+        { "id": "d", "text": "Information gain only applies to SQL databases" }
+      ],
+      "answer": ["a"],
+      "explanation": "With only 8–10 turns in 5 minutes, maximizing bits of architectural clarity per second is essential."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the Ticketmaster war story, what caused the candidate to rewrite their entire storage layer at minute 28?",
+      "options": [
+        { "id": "a", "text": "Skipping Bucket 3 (consistency) and assuming eventual consistency for seat checkout, allowing double-booking" },
+        { "id": "b", "text": "Using HTTP/2 instead of gRPC" },
+        { "id": "c", "text": "Writing the requirements in the top-left corner of the board" },
+        { "id": "d", "text": "Proposing a CDN for static event images" }
+      ],
+      "answer": ["a"],
+      "explanation": "Event browsing can be eventually consistent, but seat reservation checkout requires strong consistency to prevent double-booking."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When should you NOT propose defaults and instead ask directly?",
+      "options": [
+        { "id": "a", "text": "Regulated domains like payments, healthcare, or legal compliance where durability (RPO=0) and auditability are strict" },
+        { "id": "b", "text": "When designing a URL shortener's analytics dashboard" },
+        { "id": "c", "text": "When estimating average payload size in bytes" },
+        { "id": "d", "text": "When choosing between REST and GraphQL for a blog" }
+      ],
+      "answer": ["a"],
+      "explanation": "Guessing wrong on financial or compliance durability can invalidate the entire architecture."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What architectural choice does a 1:100 read-to-write ratio (such as IoT telemetry) point toward?",
+      "options": [
+        { "id": "a", "text": "Write buffering, batching, and write-optimized LSM-tree / time-series databases" },
+        { "id": "b", "text": "Heavy edge CDN caching of every write" },
+        { "id": "c", "text": "100 read replicas in front of a single-writer B-tree" },
+        { "id": "d", "text": "Serving everything from static HTML files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Write-dominated workloads need sequential append/LSM storage and ingestion queues rather than read caches."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is asking 'Do we need multi-region?' without context dangerous in Phase 1?",
+      "options": [
+        { "id": "a", "text": "The interviewer may casually say yes, forcing you into complex active-active conflict resolution in 45 minutes" },
+        { "id": "b", "text": "Multi-region architectures cannot use load balancers" },
+        { "id": "c", "text": "It violates the HTTP/2 specification" },
+        { "id": "d", "text": "Multi-region systems never require clarification" }
+      ],
+      "answer": ["a"],
+      "explanation": "Propose single-region multi-AZ HA first and offer to discuss multi-region active-active in Phase 4 if time permits."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does Bucket 1 (Users & Core Flows) map into Phase 2?",
+      "options": [
+        { "id": "a", "text": "It maps 1:1 to your public API endpoints and client transport protocol (REST vs WebSocket)" },
+        { "id": "b", "text": "It determines your database compaction strategy" },
+        { "id": "c", "text": "It sets your Prometheus alert thresholds" },
+        { "id": "d", "text": "It replaces the need for an HLD diagram" }
+      ],
+      "answer": ["a"],
+      "explanation": "Core user actions define the API surface and whether real-time push (WebSockets) or request/response (REST/gRPC) is needed."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How should you translate 'What consistency model do we need?' into user-facing terms?",
+      "options": [
+        { "id": "a", "text": "'If Alice posts an update, must Bob see it within 100 ms, or is 2–5 seconds of eventual consistency fine?'" },
+        { "id": "b", "text": "'Do you prefer Raft, Paxos, or Zab?'" },
+        { "id": "c", "text": "'Should we enable TCP_NODELAY?'" },
+        { "id": "d", "text": "'Is PostgreSQL 16 installed?'" }
+      ],
+      "answer": ["a"],
+      "explanation": "Anchoring consistency to user-visible staleness windows avoids abstract jargon and clarifies product requirements."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Spending 8–10 minutes on requirement clarification is worthwhile if you cover every possible edge case before drawing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Over-clarifying past minute 6 starves Phase 2 (HLD) and Phase 3 (Deep Dive). Aim for 4–6 targeted turns in 3–5 minutes."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which availability target typically requires multi-AZ active-active deployment and automated failover?",
+      "options": [
+        { "id": "a", "text": "99.99% (~52 minutes downtime/year)" },
+        { "id": "b", "text": "90% (~36.5 days downtime/year)" },
+        { "id": "c", "text": "95% (~18 days downtime/year)" },
+        { "id": "d", "text": "50% (best-effort)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Four nines (99.99%) allows less than an hour of downtime per year, which cannot tolerate manual failover or single-AZ outages."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why should you clarify whether data is immutable/append-only vs heavily updated in-place?",
+      "options": [
+        { "id": "a", "text": "Append-only data scales easily with caching and partitioning, whereas in-place updates need locking or CAS/versioning" },
+        { "id": "b", "text": "Immutable data cannot be stored in relational databases" },
+        { "id": "c", "text": "In-place updates never require indexes" },
+        { "id": "d", "text": "It determines whether clients use TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Data mutability directly drives concurrency control, cache invalidation, and storage engine selection."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What should you do if an interviewer changes a requirement at minute 25 (e.g., 10x higher write volume)?",
+      "options": [
+        { "id": "a", "text": "Identify which assumption broke (e.g., single-primary DB saturation) and state the minimal architectural delta" },
+        { "id": "b", "text": "Remind them they agreed to the old number and refuse to change the diagram" },
+        { "id": "c", "text": "Erase the entire board and start over from Phase 1" },
+        { "id": "d", "text": "Ignore the new requirement and continue your previous explanation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Treating late pivots as realistic production evolution and applying targeted deltas is a strong senior signal."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the recommended 'Alert' threshold for the Design-Fork Ratio during Phase 1?",
+      "options": [
+        { "id": "a", "text": "Below 75% (too many questions are trivia rather than architectural drivers)" },
+        { "id": "b", "text": "Above 50%" },
+        { "id": "c", "text": "Exactly 100% is impossible" },
+        { "id": "d", "text": "Below 10%" }
+      ],
+      "answer": ["a"],
+      "explanation": "At least 75% of your clarifying questions should directly influence a component, protocol, or SLO."
+    }
+  ]
+}

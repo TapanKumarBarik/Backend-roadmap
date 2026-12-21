@@ -1,0 +1,213 @@
+{
+  "title": "Revise Database Choices: SQL vs NoSQL, Indexes, Isolation, Sharding",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/23-revision-and-mock-interviews/02-revise-database-choices/README.md",
+  "description": "Query-first database selection, B-Tree vs LSM-Tree storage engines, composite/covering indexes, isolation levels, and zero-downtime sharding.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What should drive database selection first in a system design interview?",
+      "options": [
+        { "id": "a", "text": "Access patterns (queries) and consistency invariants, followed by scale" },
+        { "id": "b", "text": "Whichever NoSQL brand is currently most popular" },
+        { "id": "c", "text": "Sharding every table into 64 partitions on day one" },
+        { "id": "d", "text": "Choosing the database with the most programming language SDKs" }
+      ],
+      "answer": ["a"],
+      "explanation": "The data model follows the queries: state what you read by, what you write, how often, and what invariants must hold before picking a store."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which workload characteristics favor an LSM-Tree engine (e.g., RocksDB, Cassandra) over a B-Tree engine (e.g., PostgreSQL, InnoDB)?",
+      "options": [
+        { "id": "a", "text": "Very high write throughput with sequential appends to MemTable + WAL" },
+        { "id": "b", "text": "Complex multi-table ACID joins with low write volume" },
+        { "id": "c", "text": "Zero background compaction overhead and minimal read amplification" },
+        { "id": "d", "text": "Ad-hoc range queries requiring zero Bloom filter checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "LSM-Trees convert random writes into sequential MemTable + WAL appends, trading higher read/compaction overhead for superior write throughput."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Roughly how many B-Tree page hops are needed for a point lookup in a 300-million-row table with 16 KB pages?",
+      "options": [
+        { "id": "a", "text": "3 to 4 hops" },
+        { "id": "b", "text": "30 to 40 hops" },
+        { "id": "c", "text": "300 hops" },
+        { "id": "d", "text": "1,000 hops" }
+      ],
+      "answer": ["a"],
+      "explanation": "With a fan-out of ~700 keys per 16 KB page, a 3-to-4 level B-Tree indexes hundreds of millions of rows in 3-4 hops."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does using random UUIDv4 as a clustered primary key hurt MySQL InnoDB write performance at 50M+ rows?",
+      "options": [
+        { "id": "a", "text": "Inserts land in random B-tree leaf pages, causing buffer-pool misses, page splits, and random disk I/O" },
+        { "id": "b", "text": "InnoDB cannot index strings longer than 16 characters" },
+        { "id": "c", "text": "UUIDv4 forces SERIALIZABLE isolation on every insert" },
+        { "id": "d", "text": "UUIDv4 disables the write-ahead log (WAL)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clustered primary keys dictate physical row order; random UUIDv4 scatters inserts across all leaf pages, whereas monotonic UUIDv7 restores sequential appends."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which query can efficiently use a composite B-Tree index defined on (user_id, status, created_at)?",
+      "options": [
+        { "id": "a", "text": "WHERE user_id = 42 AND status = 'paid'" },
+        { "id": "b", "text": "WHERE status = 'paid' AND created_at > '2026-01-01'" },
+        { "id": "c", "text": "WHERE created_at > '2026-01-01'" },
+        { "id": "d", "text": "WHERE status = 'paid'" }
+      ],
+      "answer": ["a"],
+      "explanation": "Composite B-Tree indexes follow the leftmost-prefix rule: queries must constrain user_id first to use the index order."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does adding an INCLUDE (payload_col) clause to a PostgreSQL index create?",
+      "options": [
+        { "id": "a", "text": "A covering index that enables index-only scans without fetching heap pages" },
+        { "id": "b", "text": "A full-text inverted index" },
+        { "id": "c", "text": "An automatic shard key across 8 nodes" },
+        { "id": "d", "text": "A foreign key constraint" }
+      ],
+      "answer": ["a"],
+      "explanation": "Covering indexes store extra non-key columns in the leaf pages so queries can be satisfied directly from the index."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the recommended order of the database scaling ladder?",
+      "options": [
+        { "id": "a", "text": "Tune/Index -> Cache -> Read Replicas -> Vertical Scaling -> Sharding" },
+        { "id": "b", "text": "Sharding -> Read Replicas -> Caching -> Indexing" },
+        { "id": "c", "text": "Vertical Scaling -> Sharding -> Caching -> Indexing" },
+        { "id": "d", "text": "Read Replicas -> Sharding -> Vertical Scaling -> Tuning" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exhaust low-complexity wins (indexes, caching, replicas, vertical scaling) before taking on the operational complexity of horizontal sharding."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "A raw timestamp (e.g., created_at) is an ideal shard key for a high-throughput write workload.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Monotonically increasing timestamps route all new writes to the single newest shard, creating a severe write hotspot."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why shouldn't you set every database transaction in an OLTP service to SERIALIZABLE isolation?",
+      "options": [
+        { "id": "a", "text": "It causes higher lock contention or serialization aborts (40001), capping throughput under hot-row contention" },
+        { "id": "b", "text": "SERIALIZABLE does not support primary key lookups" },
+        { "id": "c", "text": "SERIALIZABLE disables crash recovery" },
+        { "id": "d", "text": "PostgreSQL does not implement SERIALIZABLE" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use Read Committed or Snapshot Isolation by default and reserve SERIALIZABLE or SELECT ... FOR UPDATE for critical invariants like double-spend prevention."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the primary role of a connection pooler like PgBouncer in front of PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "Multiplexing thousands of app connections onto a small number of active DB backends (~2-4x CPU cores)" },
+        { "id": "b", "text": "Replacing B-Tree indexes with in-memory hash maps" },
+        { "id": "c", "text": "Automatically sharding tables across multiple regions" },
+        { "id": "d", "text": "Encrypting JSON payloads at rest" }
+      ],
+      "answer": ["a"],
+      "explanation": "PostgreSQL forks a process per connection; PgBouncer prevents connection exhaustion and context-switch thrashing."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which store is the best fit for full-text search with faceted filtering and relevance ranking?",
+      "options": [
+        { "id": "a", "text": "Elasticsearch / OpenSearch" },
+        { "id": "b", "text": "Redis" },
+        { "id": "c", "text": "Amazon S3" },
+        { "id": "d", "text": "ClickHouse" }
+      ],
+      "answer": ["a"],
+      "explanation": "Elasticsearch uses inverted indexes and BM25 scoring built specifically for full-text search and faceted aggregations."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you migrate a 2 TB unsharded table to 8 shards with zero downtime?",
+      "options": [
+        { "id": "a", "text": "Dual-write + CDC backfill, checksum verification, shadow reads, gradual read shift, then write cutover" },
+        { "id": "b", "text": "Take the database offline for 6 hours and run pg_dump/pg_restore" },
+        { "id": "c", "text": "Drop all secondary indexes and hope queries auto-route" },
+        { "id": "d", "text": "Switch from B-Tree to LSM-Tree in place" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dual-write + CDC backfill with shadow-read validation lets you verify data parity before cutting over production traffic."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which storage choice is best suited for immutable multi-megabyte media files (photos, videos, backups)?",
+      "options": [
+        { "id": "a", "text": "Object storage (e.g., S3) with metadata pointers stored in a database" },
+        { "id": "b", "text": "Storing raw binary BLOBs directly in Redis" },
+        { "id": "c", "text": "Storing multi-MB BLOBs in every PostgreSQL B-Tree index" },
+        { "id": "d", "text": "Elasticsearch document fields" }
+      ],
+      "answer": ["a"],
+      "explanation": "Object storage provides cheap, durable blob storage while keeping relational/KV databases lean with metadata and object keys."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In an LSM-Tree, deleted rows immediately free disk space on the spot.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "LSM-Trees write a tombstone marker; space is only reclaimed later when background compaction merges SSTables."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which database category is designed for large-scale columnar analytical aggregations (OLAP) over billions of event rows?",
+      "options": [
+        { "id": "a", "text": "ClickHouse or BigQuery" },
+        { "id": "b", "text": "Redis" },
+        { "id": "c", "text": "Memcached" },
+        { "id": "d", "text": "ZooKeeper" }
+      ],
+      "answer": ["a"],
+      "explanation": "Columnar OLAP engines like ClickHouse and BigQuery scan only needed columns with high compression and vectorized execution."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What problem does read-replica lag cause immediately after a user updates their profile and reloads the page?",
+      "options": [
+        { "id": "a", "text": "Stale reads violating read-your-own-writes consistency" },
+        { "id": "b", "text": "Permanent data loss on the primary" },
+        { "id": "c", "text": "B-Tree height doubling" },
+        { "id": "d", "text": "Deadlock across all shards" }
+      ],
+      "answer": ["a"],
+      "explanation": "Async replication lag means a subsequent read routed to a replica may miss the just-committed write unless pinned to the primary."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Defining Scope in System Design Interviews",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/21-interview-framework/04-defining-scope-in-system-design-interviews/README.md",
+  "description": "Slicing huge prompts into a 2-3 flow vertical slice, depth-ratio math, black-boxing commodities, and interviewer scope negotiation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When given a massive prompt like 'Design YouTube' or 'Design Amazon', what is your primary goal in the first 4 minutes?",
+      "options": [
+        { "id": "a", "text": "Carve a high-signal 2–3 flow vertical slice covering the hardest distributed problems and mark the rest Out of Scope" },
+        { "id": "b", "text": "Draw every subsystem the real company has in production" },
+        { "id": "c", "text": "Design the authentication and billing microservices first" },
+        { "id": "d", "text": "Cut all hard distributed problems so the design stays simple" }
+      ],
+      "answer": ["a"],
+      "explanation": "Depth beats breadth 10x: 2–3 core flows leave ~10+ minutes per subsystem for L5/L6 deep dives."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "With 32 minutes available for HLD + Deep Dive and 10 minutes needed for L5/L6 depth per subsystem, what happens if you keep 8 subsystems in scope?",
+      "options": [
+        { "id": "a", "text": "You get only 4.0 min/subsystem (40% depth ratio), resulting in shallow box-drawing" },
+        { "id": "b", "text": "You achieve 100% depth across all 8 subsystems" },
+        { "id": "c", "text": "The interviewer doubles your interview time" },
+        { "id": "d", "text": "Your HLD box count stays under 5" }
+      ],
+      "answer": ["a"],
+      "explanation": "32 / 8 = 4 minutes per subsystem, which is only enough to name tools without trade-offs, math, or failure modes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "For 'Design YouTube', which vertical slice gives the strongest distributed systems signal?",
+      "options": [
+        { "id": "a", "text": "Video Upload + Async Transcoding DAG + Adaptive HLS CDN Streaming" },
+        { "id": "b", "text": "User Registration + Comment Moderation + Ad Billing" },
+        { "id": "c", "text": "Creator Profile Settings + Email Notifications" },
+        { "id": "d", "text": "Channel Banner Upload + Copyright Form" }
+      ],
+      "answer": ["a"],
+      "explanation": "Chunked upload, async transcoding DAGs, and CDN delivery are the core differentiators of YouTube."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the #1 trap when slicing a broad prompt?",
+      "options": [
+        { "id": "a", "text": "Scoping out the core differentiator (e.g., removing OT/CRDTs from Google Docs or geo-indexing from Uber)" },
+        { "id": "b", "text": "Black-boxing Stripe for payment processing" },
+        { "id": "c", "text": "Writing an explicit Out of Scope list on the board" },
+        { "id": "d", "text": "Keeping HLD to 5–8 boxes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cutting the prompt's hardest distributed systems challenge turns the interview into a trivial CRUD exercise."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the 'Design Amazon' war story, why did the candidate receive a No-Hire despite drawing 12 accurate services?",
+      "options": [
+        { "id": "a", "text": "They spent 31 minutes on 12 services and never reached atomic inventory locking during flash-sale checkout" },
+        { "id": "b", "text": "They black-boxed auth and shipping" },
+        { "id": "c", "text": "They used Redis for catalog caching" },
+        { "id": "d", "text": "They finished Phase 1 in 3 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Failing to slice out non-core services left zero time for the defining problem: preventing overselling under contention."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How long should you spend on commoditized components like Auth, DNS, TLS, or Email in Phase 2?",
+      "options": [
+        { "id": "a", "text": "Under 60 seconds: draw 1 black-box component, state its role in 1 sentence, and move on" },
+        { "id": "b", "text": "10 minutes designing JWT key rotation and SMTP retries" },
+        { "id": "c", "text": "Skip mentioning them entirely without noting them as black boxes" },
+        { "id": "d", "text": "Make them your primary Phase 3 deep dive" }
+      ],
+      "answer": ["a"],
+      "explanation": "Commodities yield minimal rubric signal unless the prompt specifically asks for an Auth or Email system."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "If you are given a narrow prompt like 'Design a Distributed Rate Limiter', you should still aggressively cut half the problem out of scope.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Narrow prompts already define the core component; instead of cutting scope, clarify edge cases like hot keys, atomicity, and fail-open degradation."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "You propose scoping out Search in 'Design Slack', and the interviewer says 'Actually, I'd like to see Search.' What is the best response?",
+      "options": [
+        { "id": "a", "text": "Pivot smoothly without friction, swap Search into your core slice, and design the inverted index pipeline" },
+        { "id": "b", "text": "Argue that Search is out of scope for a 45-minute interview" },
+        { "id": "c", "text": "Keep all 8 subsystems in scope to satisfy both plans" },
+        { "id": "d", "text": "Skip Phase 2 and jump to Phase 4" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always give the interviewer veto power on scope and pivot cleanly when they steer toward a specific subsystem."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a 'Phase 4 hook' for deferred features like Analytics?",
+      "options": [
+        { "id": "a", "text": "A single dashed arrow to an async event sink (`[Kafka -> Analytics]`) that you can expand if time remains at the end" },
+        { "id": "b", "text": "A full star-schema data warehouse drawn in minute 8" },
+        { "id": "c", "text": "A synchronous RPC call to BigQuery on every checkout" },
+        { "id": "d", "text": "Ignoring analytics completely when asked" }
+      ],
+      "answer": ["a"],
+      "explanation": "A lightweight async hook shows production awareness without stealing Phase 2/3 time."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should you verbalize the full product landscape in 20 seconds BEFORE proposing your 2–3 flow slice?",
+      "options": [
+        { "id": "a", "text": "It proves you see the big picture (ads, billing, recs) and are choosing to focus intentionally rather than forgetting them" },
+        { "id": "b", "text": "It uses up extra time in Phase 1" },
+        { "id": "c", "text": "It eliminates the need for an HLD diagram" },
+        { "id": "d", "text": "It forces the interviewer to pick all 8 subsystems" }
+      ],
+      "answer": ["a"],
+      "explanation": "Naming the full surface briefly before slicing demonstrates senior product breadth and disciplined prioritization."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What target percentage of interview time should be spent on the core differentiator vs boilerplate?",
+      "options": [
+        { "id": "a", "text": "70–80%" },
+        { "id": "b", "text": "20–30%" },
+        { "id": "c", "text": "50%" },
+        { "id": "d", "text": "10%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Focusing 70–80% of your time on the core differentiator maximizes Senior/Staff rubric signal."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In 'Design Twitter', which pair of flows forms the ideal 45-minute vertical slice?",
+      "options": [
+        { "id": "a", "text": "Post Tweet (write + fan-out) and Home Timeline (read)" },
+        { "id": "b", "text": "Profile Avatar Upload and Direct Messages" },
+        { "id": "c", "text": "Ad Bidding and Account Suspension" },
+        { "id": "d", "text": "OAuth Login and Email Digest" }
+      ],
+      "answer": ["a"],
+      "explanation": "Posting and reading the home timeline exercise the core fan-out-on-write vs fan-out-on-read and celebrity hot-key trade-offs."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is it helpful to pick flows that exercise BOTH a primary write path and a primary read path?",
+      "options": [
+        { "id": "a", "text": "It naturally covers storage/durability on writes and caching/indexing/fan-out on reads" },
+        { "id": "b", "text": "It doubles the number of microservices you have to draw" },
+        { "id": "c", "text": "It avoids needing to discuss NFRs" },
+        { "id": "d", "text": "It guarantees strong consistency everywhere" }
+      ],
+      "answer": ["a"],
+      "explanation": "Covering one write and one read flow gives a complete end-to-end architectural story without sprawl."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Writing 'IN SCOPE' and 'OUT OF SCOPE' lists visibly on the whiteboard helps prevent accidental scope creep during Phase 2.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Visible scope boundaries keep both you and the interviewer anchored throughout the 45 minutes."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When is the best time to re-expand scope to a deferred feature like Trending or Multi-Region?",
+      "options": [
+        { "id": "a", "text": "In Phase 4, only after your core 2–3 flows, SPOFs, and metrics are rock-solid" },
+        { "id": "b", "text": "At minute 12 while still drawing the initial HLD" },
+        { "id": "c", "text": "Before clarifying NFRs" },
+        { "id": "d", "text": "Never mention deferred features even if you finish early" }
+      ],
+      "answer": ["a"],
+      "explanation": "Re-expanding cleanly in the final 4–5 minutes after nailing the core design earns bonus L6 breadth signal."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What question helps you identify the 'core differentiator' of any unfamiliar prompt?",
+      "options": [
+        { "id": "a", "text": "'What breaks first at 100x scale or breaks the product if inconsistent?'" },
+        { "id": "b", "text": "'Which framework has the most GitHub stars?'" },
+        { "id": "c", "text": "'How many fields are in the Users table?'" },
+        { "id": "d", "text": "'What color should the login button be?'" }
+      ],
+      "answer": ["a"],
+      "explanation": "The bottleneck at 100x scale or the strictest consistency invariant always points straight to the core differentiator."
+    }
+  ]
+}

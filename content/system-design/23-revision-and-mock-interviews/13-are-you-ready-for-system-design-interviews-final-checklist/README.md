@@ -1,14 +1,30 @@
 # Are You Ready for System Design Interviews? Final Checklist
 
-> **Prerequisites:** [Previous lesson: Weak-Area Review Loop: Find and Fix Your System Design Gaps](../12-weak-area-review-loop/README.md).
-> **Estimated Reading Time:** 24–28 minutes
-> **Target Audience:** Candidates a week or two before an interview loop, who want an honest self-check and a last-week plan.
+<!-- hero: hld -->
+**Track 23: Revision & Mock Interviews · Lesson 13 of 13** · Prerequisites: [Lesson 12: Weak-Area Review Loop: Find and Fix Your System Design Gaps](../12-weak-area-review-loop/README.md) · Estimated Reading Time: 24–28 minutes
 
-> [!NOTE]
-> **In one line:** You are ready when you can **run the framework in 45 minutes, defend your choices, and recover from a stumble**, not when you have memorised the most solutions.
+> [!sixty]
+> 1. **Readiness is a measurable gate, not a mood.** Pass bar: **3 consecutive timed mocks** with $\min_i s_i \ge 3.0$ across all 8 rubric rows (`Process`, `Estimation`, `Databases`, `Consistency`, `Reliability`, `GenAI`, `Depth`, `Communication`).
+> 2. **Minimum beats mean.** A `3.125` average with a `2` in Reliability can still fail if the interviewer probes failover, retries, and idempotency.
+> 3. **Execute the 7-day final taper.** `D7–6` Mocks $\to$ `D5` Fix #1 gap $\to$ `D4` Peer mock $\to$ `D3` Numbers/cards sheets $\to$ `D2` Stories + light mock $\to$ `D1` **REST (no new topics!)**.
+> 4. **Run the live-round pacing skeleton.** Clarify (`5m`) $\to$ Estimate (`5m`) $\to$ HLD (`12m`) $\to$ Check-in $\to$ Deep Dives (`15m`) $\to$ Failures & Security (`5m`) $\to$ Summary (`3m`).
+> 5. **Recover calmly and debrief within 60 minutes.** If stuck: name the blocker, offer 2 options, pick 1 with a trade-off; after the round, write a 10-line debrief into your Weak-Area Loop.
 
 > [!TIP]
-> **The Golden Rule:** Readiness is about reliable process under pressure. If you can do three timed mocks in a row with no row below a 3 on the rubric, you are ready.
+> **Free PDF Notes:** [Download SD-W-013.pdf](/notes/system-design/SD-W-013.pdf) · [Phase 9, Revision & Mock Interviews (PDF)](/notes/system-design/Phase9_Revision_Mock_Interviews_Notes.pdf)
+
+## Roadmap
+
+Waiting to feel "100% ready" delays interviews forever because system design has an unbounded surface area. This final checklist replaces guesswork with an objective pass bar and a calm 7-day taper plan.
+
+After this lecture you will be able to:
+- Apply the Readiness Gate formula ($\min_i s_i \ge 3.0$ across 3 consecutive mocks) to decide objectively when to book your loop.
+- Execute the 7-day final-week taper without last-minute cramming.
+- Run the 45-minute live-round pacing skeleton, check-ins, and calm stuck-recovery protocol.
+- Conduct a 10-line post-interview debrief within 60 minutes to feed continuous improvement.
+
+> [!key]
+> You are ready when you can **run the framework in 45 minutes, defend your choices, and recover from a stumble**—three timed mocks in a row with no rubric row below 3.
 
 ---
 
@@ -473,29 +489,89 @@ Keep diagrams minimal: boxes, arrows, and short labels (`Gateway`, `Kafka (12p)`
 
 ---
 
+> [!model]
+> **Floor Over Ceiling:** Hiring decisions depend on having **no rubric row below `3/4`** across three consecutive timed mocks—calm process under pressure beats memorizing 50 niche solutions.
+
+> [!pitfall]
+> **Last-Day Cramming & Pixel-Polishing:** Studying brand-new topics the day before an interview crowds out recall and hurts sleep; spending 5 minutes aligning Excalidraw colors steals time from Deep Dives and Failures.
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|                SYSTEM DESIGN FINAL READINESS CHEAT SHEET                    |
-+-----------------------------------------------------------------------------+
-| READY BAR  : 3 consecutive timed mocks with MIN(all rubric rows) >= 3.0     |
-| 7-DAY PLAN : D7-6 Mocks | D5 Fix #1 Gap | D4 Peer Mock | D3 Sheets |        |
-|              D2 Stories + Light Mock | D1 REST (no new topics!)             |
-| IN ROUND   : Clarify (5m) -> Estimate (5m) -> HLD (12m) -> Check-in ->      |
-|              Deep Dives (15m) -> Failures & Security (5m) -> Summary (3m)   |
-| STUCK RULE : Name blocker -> Offer 2 options -> Pick 1 with a trade-off     |
-| AFTER      : 10-line debrief within 60 mins -> feed Weak-Area Review Loop   |
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] System Design Final Readiness — Master Cheat Sheet
+> ### 1. The Readiness Gate & 7-Day Taper
+> - **Ready Bar:** 3 consecutive timed mocks with $\min(\text{all 8 rubric rows}) \ge 3.0$
+> - **7-Day Plan:** `D7–6` Mocks | `D5` Fix #1 Gap | `D4` Peer Mock | `D3` Sheets & Cards | `D2` Stories + Light Mock | `D1` **REST (no new topics!)**
+>
+> ### 2. Live-Round Execution & Recovery
+> - **In Round:** Clarify (`5m`) $\to$ Estimate (`5m`) $\to$ HLD (`12m`) $\to$ Check-in $\to$ Deep Dives (`15m`) $\to$ Failures & Security (`5m`) $\to$ Summary (`3m`)
+> - **Stuck Rule:** Name blocker $\to$ Offer 2 options $\to$ Pick 1 with a trade-off $\to$ Move on
+> - **Whiteboard:** Minimal boxes, arrows, and short labels (`Gateway`, `Kafka (12p)`, `Redis (LRU)`)
+>
+> ### 3. Post-Round Debrief
+> - **After:** Write a 10-line debrief within 60 minutes $\to$ feed any gaps into your Weak-Area Review Loop
+>
+> ### 4. Final Pre-Loop Checklist
+> - [ ] Pass 3 consecutive timed mocks with zero rubric rows below `3/4`
+> - [ ] Verify numbers sheet, 30+ trade-off cards, 10+ component drills, and 6 STAR-D stories
+> - [ ] Test video, mic, whiteboard tool, and backup internet the day before, then sleep early
 
-| Topic | Remember |
-| :--- | :--- |
-| **Ready bar** | Three timed mocks in a row, zero rubric rows below 3 |
-| **Checklist** | Process, knowledge, depth, communication |
-| **Last week** | Mocks, fix top gap, revision sheets, rest the day before |
-| **During** | Clarify, think aloud, write numbers, check in, recover calmly |
-| **After** | Write up within an hour and feed the Weak-Area Loop |
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you handle a Staff-level interview where the prompt is intentionally vague ("Design a global notifications platform")?**  
+> Spend the first 5 minutes shaping the ambiguity: propose concrete product tiers (transactional OTP vs. marketing bulk), define SLAs per tier, identify multi-region compliance and cost constraints, and get explicit alignment before drawing.
+
+> [!interview]
+> **How do you balance speed vs. completeness in a 45-minute remote whiteboard tool?**  
+> Keep diagrams minimal: boxes, arrows, and short labels (`Gateway`, `Kafka (12p)`, `Redis (LRU)`). Never spend time styling colors or aligning pixels; spend 80% of your energy speaking trade-offs, bottlenecks, and failure paths.
+
+> [!interview]
+> **What should you do if you don't get the offer after preparing thoroughly?**  
+> Write your 10-line debrief within an hour, separate process gaps from knowledge gaps, feed the exact stumbles into your Weak-Area Review Loop, and re-test. Interview variance exists—even strong Staff engineers fail individual loops due to calibration or prompt fit.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Final Readiness Checklist Quiz](/practice/quizzes/rev-final-readiness-checklist/).
+
+<details>
+<summary><strong>1. Why does the minimum rubric score matter more than the mean score in the Readiness Gate?</strong></summary>
+
+A `3.125` mean with a `2/4` in Reliability or Depth still fails if the interviewer spends 10 minutes probing failover, retries, or internals; readiness requires $\min_i s_i \ge 3.0$ across all 8 rows.
+</details>
+
+<details>
+<summary><strong>2. What should you do on Day 1 (the day before your interview loop)?</strong></summary>
+
+**Rest**: test your video/audio/whiteboard logistics, take a walk, stop studying after lunch, and sleep early—never cram brand-new topics.
+</details>
+
+<details>
+<summary><strong>3. What is the 4-step recovery rule if you freeze mid-interview?</strong></summary>
+
+Pause, name the blocker aloud, offer 2 viable options, pick 1 with an explicit trade-off, and keep moving (or ask a targeted clarifying question to restart).
+</details>
+
+<details>
+<summary><strong>4. Why should you avoid styling boxes and aligning pixels on a remote whiteboard?</strong></summary>
+
+Interviewers grade your architectural reasoning, trade-offs, numbers, and failure handling—not graphic design; keep shapes minimal with short labels.
+</details>
+
+<details>
+<summary><strong>5. How soon after a real interview should you write your 10-line debrief?</strong></summary>
+
+Within **60 minutes**, while the exact questions, probes, and stumbles are still fresh in memory.
+</details>
+
+<details>
+<summary><strong>6. What is the goal of the check-in right after drawing your High-Level Design (~minute 22)?</strong></summary>
+
+To align with the interviewer on which 2–3 bottlenecks or components they want you to deep-dive next rather than guessing blindly.
+</details>
 
 ---
 

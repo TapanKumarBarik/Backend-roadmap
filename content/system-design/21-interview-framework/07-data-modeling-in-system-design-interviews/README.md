@@ -1,15 +1,31 @@
 # Data Modeling in System Design Interviews: From Access Patterns to Schema
 
-> **Prerequisites:** [Lesson 06: API Design in System Design Interviews: How Much Detail Is Enough](../06-api-design-in-system-design-interviews/README.md) · [Track: Interview Framework](../README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers and interview candidates choosing between SQL, NoSQL, wide-column, and object stores—and justifying schemas, keys, and indexes aloud.  
-> **Free PDF Notes:** [Download SD-T-007.pdf](https://backendroadmap.com/notes/system-design/SD-T-007.pdf)
+<!-- hero: hld -->
+**Track 21: Interview Framework · Lesson 7 of 15** · Prerequisites: [Lesson 06: API Design in System Design Interviews: How Much Detail Is Enough](../06-api-design-in-system-design-interviews/README.md) · [Track: Interview Framework](../README.md)
 
-> [!NOTE]
-> **In one line:** Never pick a database by buzzword first. Start from your **top 3–4 read/write access patterns** (and QPS/consistency needs), choose the **storage engine** that matches them, and explicitly define **partition keys, sort keys, and secondary indexes** to avoid hot partitions and full-table scans.
+> [!sixty]
+> 1. **Start from your top 3–4 access patterns, never from a database brand.** List exact read/write queries, QPS, and consistency needs first—then pick SQL, Wide-Column, KV, Search, or Object Storage.
+> 2. **Every table must answer two questions immediately.** State its **Partition Key** (which physical node holds the row) and its **Sort / Clustering Key** (how it is queried without a full scan).
+> 3. **Use time-sortable IDs (Snowflake / ULID / UUIDv7) over random UUIDv4.** Random UUIDv4 keys fragment B-Tree leaf pages on inserts, whereas time-ordered IDs append sequentially and double as cursor sort keys.
+> 4. **Prevent hot partitions with time-bucketing and write-sharding.** Bound wide-column partitions via `(channel_id, yyyy_mm)` and spread celebrity hot keys via `entity_id#0..N` or Redis/request coalescing.
+> 5. **Keep media blobs out of SQL/NoSQL rows.** Store files/videos in S3/GCS behind a CDN, keep only the URI + metadata in your DB, and sync denormalized views via CDC/Outbox.
 
 > [!TIP]
-> **The Golden Rule:** Every table you draw on a whiteboard must answer two questions immediately: **1) How is it partitioned?** (where does a row live?) and **2) How is it queried without a full scan?** (what is the primary/composite index?).
+> **Free PDF Notes:** [Download SD-T-007.pdf](/notes/system-design/SD-T-007.pdf)
+
+## Roadmap
+
+Great data modeling in an interview proves you understand how storage engines, indexes, and partitions behave at 100k+ QPS and petabyte scale.
+
+After this lecture you will be able to:
+- Derive the right storage engine (SQL, Wide-Column, KV, Elasticsearch, S3) directly from access patterns and QPS.
+- Design composite `(partition_key, sort_key)` schemas that eliminate `filesort` and cross-shard scatter-gather queries.
+- Size cluster storage accurately with replication (`3×`) and B-Tree/WAL overhead (`1.3×`).
+- Prevent hot partitions and B-Tree fragmentation using time-bucketing, write-sharding, request coalescing, and Snowflake/ULID keys.
+- Keep denormalized read projections or search indexes in sync without distributed 2PC transactions via CDC / Transactional Outbox.
+
+> [!key]
+> Never pick a database by buzzword first. Start from your **top 3–4 read/write access patterns** (and QPS/consistency needs), choose the **storage engine** that matches them, and explicitly define **partition keys, sort keys, and secondary indexes** to avoid hot partitions and full-table scans.
 
 ---
 
@@ -55,6 +71,12 @@ Use this decision matrix to justify your database choice in 30 seconds:
 
 > [!WARNING]
 > **The #1 Data Modeling Trap: Choosing a Naive Partition Key.** Partitioning chat messages by `sender_id` makes "get all messages in channel X" a scatter-gather query across *every* shard. Partitioning by `date` puts 100% of today's writes on a single hot shard. Always align the partition key with your **primary read/write unit** (e.g., `(channel_id, month_bucket)`).
+
+> [!model]
+> Think of **Partition Key + Sort Key as a physical filing room**: the Partition Key picks which **cabinet** (shard/node) holds the folder, and the Sort Key keeps the papers **alphabetized or timestamped** inside that folder so you grab the top 50 without reading the whole cabinet.
+
+> [!pitfall]
+> **Dual-writing to SQL and Elasticsearch without an outbox.** Writing to Postgres and then making a best-effort HTTP call to Elasticsearch silently drops updates on network blips, causing permanent search drift. Use CDC (Debezium) or a Transactional Outbox instead.
 
 ---
 
@@ -460,26 +482,81 @@ Use the **Transactional Outbox** pattern or **Change Data Capture (CDC)** (e.g.,
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is the first thing you should do before choosing SQL vs NoSQL in a system design interview?**  
+> List your top 3–4 read/write access patterns along with their QPS, latency, and consistency requirements. Storage engine choice and schema keys fall out directly from those access patterns.
+
+> [!interview]
+> **Why do random UUIDv4 primary keys degrade write throughput on large B-Tree tables, and what should you use instead?**  
+> UUIDv4 inserts land on random leaf pages across the entire B-Tree, causing cache misses, random disk I/O, and page splits once the index exceeds RAM. Use time-sortable IDs (Snowflake, ULID, or UUIDv7) so inserts append sequentially to the rightmost pages.
+
+> [!interview]
+> **How do you prevent a single partition from melting down in Cassandra or DynamoDB for massive channels or celebrity users?**  
+> Bound append-only partitions with time-bucketing `(channel_id, yyyy_mm)`, spread hot-key writes with write-sharding (`entity_id#0..N`), and place a Redis cache with request coalescing in front of hot reads.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Data Modeling in Interviews Quiz](/practice/quizzes/fw-data-modeling/).
+
+<details>
+<summary><strong>1. What two questions must every table you draw on a whiteboard answer immediately?</strong></summary>
+
+1) **How is it partitioned?** (which node/shard holds the row via the partition key) and 2) **How is it queried without a full scan?** (what primary/composite sort key serves the `WHERE` and `ORDER BY` clauses).
+</details>
+
+<details>
+<summary><strong>2. Why is partitioning chat messages by `date` alone an anti-pattern?</strong></summary>
+
+100% of today's writes land on a single hot shard while all historical shards sit idle. Partitioning by `(channel_id, yyyy_mm)` distributes writes across channels while bounding partition growth.
+</details>
+
+<details>
+<summary><strong>3. What is the single-partition throughput ceiling in DynamoDB, and how do you handle a 100k RPS celebrity key?</strong></summary>
+
+A single DynamoDB partition caps at `3,000 RCU` / `1,000 WCU` (`10 GB`). Spread writes via write-sharding (`celebrity_id#0..19`) and absorb hot reads with Redis/CDN + request coalescing.
+</details>
+
+<details>
+<summary><strong>4. Why did Discord migrate from Cassandra to ScyllaDB and add Rust request coalescing?</strong></summary>
+
+Hot 10-day channel partitions triggered JVM garbage-collection pauses in Cassandra and redundant concurrent reads; ScyllaDB (C++ shard-per-core) eliminated GC stalls and coalescing collapsed 100 concurrent channel reads into 1 DB query.
+</details>
+
+<details>
+<summary><strong>5. Why are Global Secondary Indexes (GSIs) in distributed NoSQL databases risky on low-cardinality fields like `status = "PENDING"`?</strong></summary>
+
+GSIs are replicated asynchronously (eventually consistent), and a low-cardinality GSI partition key creates a single-partition hot spot that can backpressure writes on the base table.
+</details>
+
+<details>
+<summary><strong>6. When should you NOT denormalize data?</strong></summary>
+
+On low-QPS, strongly consistent financial or inventory fields (such as account balances or stock counts), where updating denormalized copies introduces race conditions and stale reads.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  DATA MODELING IN SYSTEM DESIGN INTERVIEWS — MASTER CHEAT SHEET                         |
-+---------------------------------------------------------------------------------------------------------+
-| 1. ORDER OF OPERATIONS: Access Patterns (QPS + Latency) -> Consistency -> Storage Engine -> Keys/Index. |
-+---------------------------------------------------------------------------------------------------------+
-| 2. EVERY TABLE NEEDS: (1) Partition Key (where it lives) + (2) Sort Key (how it's queried/ordered).     |
-+---------------------------------------------------------------------------------------------------------+
-| 3. ENGINE CHOICE: ACID/Joins -> SQL | High-write/Time-series -> Wide-column | Point KV -> Redis/DDB     |
-|    Full-text -> Elasticsearch | Media Blobs -> S3/GCS + CDN (never inside DB rows).                     |
-+---------------------------------------------------------------------------------------------------------+
-| 4. PREVENT HOT PARTITIONS: Time-bucketing (id, yyyy_mm) + Write-sharding (key#0..N) + Read caching.     |
-+---------------------------------------------------------------------------------------------------------+
-| 5. PRIMARY KEYS: Prefer time-sortable IDs (Snowflake/ULID/UUIDv7) over random UUIDv4 for B-Tree health. |
-+---------------------------------------------------------------------------------------------------------+
-| 6. STORAGE MATH: Total Disk = Writes/s * Row_Bytes * Retention_s * Replication_Factor(3) * Index(1.3).  |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Data Modeling in Interviews — Master Cheat Sheet
+> ### 1. Order of Operations
+> `Access Patterns (QPS + Latency)` -> `Consistency` -> `Storage Engine` -> `Partition Key + Sort Key`.
+>
+> ### 2. Engine Selection Matrix
+> - **SQL (Postgres/MySQL):** ACID transactions, complex joins, `< 50k` TPS (payments, orders, inventory).
+> - **Wide-Column (Cassandra/DynamoDB/ScyllaDB):** Massive append/time-series writes + range scans (`(pk, ck DESC)`).
+> - **KV / In-Memory (Redis):** Exact-key point lookups, sub-ms latency (sessions, rate limits, hot cache).
+> - **Search / Blobs:** Elasticsearch for full-text/facets; S3/GCS + CDN for media blobs (never inside DB rows).
+>
+> ### 3. Hot-Key & Index Checklist
+> - [ ] Answered: *Partition Key* (where it lives) + *Sort Key* (how it's queried without `filesort`)
+> - [ ] Used time-sortable IDs (`Snowflake` / `ULID` / `UUIDv7`) instead of random `UUIDv4`
+> - [ ] Bounded partitions via time-bucketing `(id, yyyy_mm)` and hot keys via write-sharding / coalescing
+> - [ ] Sized disk with `Writes/s × RowBytes × Retention × RF(3) × Index(1.3)`
 
 ---
 
@@ -494,7 +571,7 @@ Use the **Transactional Outbox** pattern or **Change Data Capture (CDC)** (e.g.,
 
 ## Free PDF Notes
 
-[SD-T-007.pdf](https://backendroadmap.com/notes/system-design/SD-T-007.pdf)
+[SD-T-007.pdf](/notes/system-design/SD-T-007.pdf)
 
 ---
 

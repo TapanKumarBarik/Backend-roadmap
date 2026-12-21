@@ -1,14 +1,31 @@
 # Revise Caching, Messaging and Consistency: Outbox, Sagas, Idempotency
 
-> **Prerequisites:** [Previous lesson: Revise Database Choices: SQL vs NoSQL, Indexes, Isolation, Sharding](../02-revise-database-choices/README.md).
-> **Estimated Reading Time:** 22–28 minutes
-> **Target Audience:** Candidates revising how cached, queued and distributed data stays correct, including outbox, sagas and idempotency.
+<!-- hero: hld -->
+**Track 23: Revision & Mock Interviews · Lesson 3 of 13** · Prerequisites: [Lesson 2: Revise Database Choices: SQL vs NoSQL, Indexes, Isolation, Sharding](../02-revise-database-choices/README.md) · Estimated Reading Time: 22–28 minutes
 
-> [!NOTE]
-> **In one line:** Caches, queues and distributed writes all trade **freshness and simplicity for speed and scale**; the patterns here are how you keep them correct.
+> [!sixty]
+> 1. **Never dual-write to a DB and a broker in separate calls.** Use the Transactional Outbox (same DB transaction) plus CDC log tailing (Debezium) so state and events never diverge.
+> 2. **Achieve exactly-once effect via at-least-once delivery + idempotency.** True cross-system exactly-once delivery is impossible; deduplicate consumers with an idempotency key or `processed_events` table.
+> 3. **Small cache hit-rate gains slash DB load.** Going from a 90% to a 99% cache hit rate cuts database read load by 10x ($1 - h$ drops from 10% to 1%).
+> 4. **Prevent cache stampedes and stale locks.** Pair cache-aside with delete-on-write, TTL jitter, and singleflight request coalescing so hot-key expiry never floods the DB.
+> 5. **Use Orchestrated Sagas over 2PC across services.** Coordinate multi-step workflows with local transactions and idempotent compensating actions that retry until they succeed.
 
 > [!TIP]
-> **The Golden Rule:** Assume every message can be delivered twice, every cache can be stale, and every step can fail halfway. Design each operation to be safe to repeat.
+> **Free PDF Notes:** [Download SD-W-003.pdf](/notes/system-design/SD-W-003.pdf) · [Phase 9, Revision & Mock Interviews (PDF)](/notes/system-design/Phase9_Revision_Mock_Interviews_Notes.pdf)
+
+## Roadmap
+
+Once a system outgrows a single database transaction, caches go stale, brokers deliver duplicates, and multi-service workflows fail mid-flight. This revision module connects the core patterns that keep asynchronous distributed state correct.
+
+After this lecture you will be able to:
+- Quantify cache hit-rate impact on effective latency and database load reduction.
+- Eliminate dual-write bugs using the Transactional Outbox and CDC log tailing.
+- Design idempotent consumers, partition-key ordering, and Dead Letter Queue (DLQ) handling.
+- Coordinate multi-service workflows with Orchestrated Sagas and idempotent compensations.
+- Apply quorum math ($R + W > N$), CAP, and PACELC to justify consistency choices.
+
+> [!key]
+> Caches, queues, and distributed writes trade **freshness and simplicity for speed and scale**—and you keep them correct with Outbox + CDC, idempotent consumers, singleflight caching, and Sagas.
 
 ---
 
@@ -492,32 +509,90 @@ CAP only talks about partitions, but PACELC reminds us that in normal operation 
 
 ---
 
+> [!model]
+> **Repeat-Safe Design:** Assume every message can be delivered twice, every cache can be stale, and every step can fail halfway. Design every mutation and consumer to be safe to repeat.
+
+> [!pitfall]
+> **The Dual-Write Trap:** Writing to PostgreSQL and then calling `kafka.produce()` in two separate network operations guarantees split-brain whenever the process crashes or the broker times out between the two calls.
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|           CACHING, MESSAGING & CONSISTENCY: ONE-PAGE CHEAT SHEET            |
-+-----------------------------------------------------------------------------+
-| CACHING                                                                     |
-|   Cache-Aside + Delete on Write + TTL + Jitter + Singleflight Coalescing    |
-|   Hit Rate Math: T_eff = h*T_cache + (1-h)*T_db  (90%->99% = 10x less DB)   |
-|                                                                             |
-| MESSAGING & DUAL WRITES                                                     |
-|   Never Dual-Write! Use Transactional Outbox (same DB tx) + CDC Relay       |
-|   Delivery: At-Least-Once + Idempotent Consumer (processed_events table)    |
-|   Ordering: Per Partition Key only; Poison Pills -> bounded retry -> DLQ    |
-|                                                                             |
-| DISTRIBUTED TRANSACTIONS & CONSISTENCY                                      |
-|   Saga: Local TXs + Idempotent Compensations (Orchestration > Choreography) |
-|   Quorum: R + W > N (Strong)  |  CAP: P -> C or A  |  PACELC: E -> L or C   |
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] Revise Caching, Messaging and Consistency — Master Cheat Sheet
+> ### 1. Caching Patterns & Math
+> - **Pattern:** Cache-Aside + Delete on Write + TTL + Jitter + Singleflight Coalescing
+> - **Hit-Rate Math:** $T_{\text{eff}} = h \cdot T_{\text{cache}} + (1 - h) \cdot T_{\text{DB}}$ (`90% -> 99%` = 10x less DB load)
+>
+> ### 2. Messaging & Dual-Write Elimination
+> - **Never Dual-Write:** Use Transactional Outbox (same DB tx) + CDC Relay (Debezium)
+> - **Delivery:** At-Least-Once + Idempotent Consumer (`processed_events` / idempotency key)
+> - **Ordering & Errors:** Ordering per Partition Key only; Poison Pills $\to$ bounded retry $\to$ DLQ
+>
+> ### 3. Distributed Transactions & Consistency
+> - **Saga:** Local TXs + Idempotent Compensations (Orchestration > Choreography for >2 steps)
+> - **Quorum & Models:** $R + W > N$ (Strong) | CAP: Partition $\to$ C or A | PACELC: Else $\to$ L or C
+>
+> ### 4. Interview Checklist
+> - [ ] Replace any `DB write + Kafka publish` dual write with Transactional Outbox + CDC
+> - [ ] Specify idempotency keys for retried mutations and consumer deduplication
+> - [ ] Name the exact consistency model (`linearizable`, `read-your-writes`, `eventual`) per data path
 
-| Pattern | When to Reach For It |
-| :--- | :--- |
-| **Transactional Outbox** | Any time a DB write must trigger an event or downstream service |
-| **Idempotency Key** | Any retried mutation (payments, bookings, webhooks, queue consumers) |
-| **Orchestrated Saga** | Multi-service workflows (>2 steps) requiring rollback on failure |
+---
+
+## Interview questions
+
+> [!interview]
+> **Polling an `outbox` table every 100 ms adds database load. How do you eliminate polling?**  
+> Use Transaction Log Tailing (CDC) with a tool like Debezium. It reads PostgreSQL's WAL or MySQL's binlog asynchronously with near-zero query overhead on the primary database and streams outbox inserts directly to Kafka.
+
+> [!interview]
+> **In a Saga, what happens if a compensating transaction itself fails?**  
+> Compensations execute after a failure and must eventually succeed. Make every compensating action idempotent, retry it indefinitely with exponential backoff, and route stuck compensations to a DLQ with operator alerting.
+
+> [!interview]
+> **What does PACELC tell you about DynamoDB or Cassandra when there is NO network partition?**  
+> Even during normal operation without a partition (`E`), a replicated store must trade Latency against Consistency: waiting for a quorum ($W = 2, R = 2$) adds cross-AZ latency compared to $W = 1, R = 1$.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Caching, Messaging & Consistency Quiz](/practice/quizzes/rev-caching-messaging-consistency/).
+
+<details>
+<summary><strong>1. If cache latency is 0.5 ms and DB latency is 25 ms, how does moving from a 90% to 99% hit rate affect DB traffic?</strong></summary>
+
+The DB miss fraction ($1 - h$) drops from 10% to 1%, cutting database read QPS by **10x** (and lowering effective latency from 2.95 ms to 0.745 ms).
+</details>
+
+<details>
+<summary><strong>2. Why is "exactly-once delivery" between a database and Kafka a myth without idempotency?</strong></summary>
+
+Network timeouts mean a consumer or producer cannot distinguish a lost ACK from a failed execution, so brokers guarantee at-least-once delivery and rely on idempotent consumers for an **exactly-once effect**.
+</details>
+
+<details>
+<summary><strong>3. What problem does singleflight request coalescing solve?</strong></summary>
+
+When a hot cache key expires, singleflight ensures only one in-flight request queries the database per key while concurrent waiters share its result, preventing a cache stampede.
+</details>
+
+<details>
+<summary><strong>4. With $N = 3$ replicas, which quorum configuration guarantees strong overlap ($R + W > N$)?</strong></summary>
+
+$W = 2, R = 2$ (since $2 + 2 = 4 > 3$), or $W = 3, R = 1$. Both tolerate fewer failures than $W = 1, R = 1$ but guarantee at least one replica in the read quorum holds the latest write.
+</details>
+
+<details>
+<summary><strong>5. Why is Orchestrated Saga preferred over Choreography for workflows with 4+ steps?</strong></summary>
+
+Choreography scatters state transitions across implicit event chains that become hard to trace and debug; an orchestrator centralizes state, timeouts, retries, and compensation order in one place.
+</details>
+
+<details>
+<summary><strong>6. What should happen to a poison-pill message that fails deserialization or validation on every retry?</strong></summary>
+
+After bounded retries with backoff, route it to a Dead Letter Queue (DLQ) with error metadata so it does not block the partition for healthy messages.
+</details>
 
 ---
 

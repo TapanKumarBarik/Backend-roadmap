@@ -1,15 +1,31 @@
 # Defining Scope in System Design Interviews: Handling Huge Prompts
 
-> **Prerequisites:** [Lesson 03: Functional vs Non-Functional Requirements in System Design Interviews](../03-functional-vs-non-functional-requirements-in-system-design-i/README.md) · [Track Overview](../README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Candidates overwhelmed by massive open-ended prompts like *"Design YouTube"*, *"Design Uber"*, or *"Design Amazon"* who try to cover everything and run out of time.  
-> **Free PDF Notes:** [Download SD-T-004.pdf](https://backendroadmap.com/notes/system-design/SD-T-004.pdf)
+<!-- hero: hld -->
+**Track 21: Interview Framework · Lesson 4 of 15** · Prerequisites: [Lesson 03: Functional vs Non-Functional Requirements in System Design Interviews](../03-functional-vs-non-functional-requirements-in-system-design-i/README.md) · [Track Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** Huge prompts like *"Design YouTube"* represent thousands of engineer-years of production systems; your job in a 45-minute interview is **not** to summarize the whole company, but to **carve a high-signal vertical slice** (the 2–3 core flows that carry the hardest distributed systems problems) and explicitly mark everything else **Out of Scope**.
+> [!sixty]
+> 1. **Carve a 2–3 flow vertical slice out of huge prompts.** Prompts like *"Design YouTube"* or *"Design Amazon"* span dozens of subsystems; keeping 2–3 core flows protects ~10+ minutes per subsystem for L5/L6 depth.
+> 2. **Depth beats breadth 10 times out of 10.** Designing Video Upload + Transcoding DAG + HLS Streaming deeply earns a Strong Hire; drawing 15 shallow boxes for ads, comments, and billing earns a No-Hire.
+> 3. **Never cut the prompt's core differentiator.** Do not strip geospatial matching from Uber or OT/CRDT concurrency from Google Docs—keep the hardest distributed problem in scope.
+> 4. **Black-box commoditized infrastructure in 10 seconds.** Defer Auth (OIDC), Billing (Stripe), Email (SendGrid), and Admin UIs behind single gateway/external boxes unless the prompt targets them.
+> 5. **Write `IN SCOPE` and `OUT OF SCOPE` lists visibly and get sign-off.** Verbalizing the full landscape in 20 seconds before slicing proves product awareness and invites clean interviewer pivots.
 
 > [!TIP]
-> **The Golden Rule:** Depth beats breadth 10 times out of 10. Designing **one** hard flow (e.g., video upload -> transcoding DAG -> adaptive HLS streaming) at L5/L6 depth earns a Strong Hire; drawing 15 shallow boxes for comments, ads, billing, recommendations, and live chat earns a No-Hire.
+> **Free PDF Notes:** [Download SD-T-004.pdf](/notes/system-design/SD-T-004.pdf)
+
+## Roadmap
+
+Huge open-ended prompts are designed to test whether you can prioritize high-signal engineering depth over superficial breadth in 45 minutes.
+
+After this lecture you will be able to:
+- Decompose massive prompts (*YouTube, Uber, Amazon, Slack*) into a 2–3 flow vertical slice in under 2 minutes.
+- Apply the depth-ratio formula ($T_{\text{avail}} / (N \cdot t_{\text{min}})$) to understand why $N > 3$ subsystems collapses interview depth.
+- Identify and preserve the prompt's core distributed differentiator while black-boxing commodities.
+- Negotiate scope cleanly with the interviewer and pivot without friction if they redirect.
+- Use lightweight "Phase 4 hooks" so deferred features (like analytics or trending) plug in cleanly if time remains.
+
+> [!key]
+> Huge prompts like *"Design YouTube"* represent thousands of engineer-years of production systems; your job in 45 minutes is not to summarize the whole company, but to **carve a high-signal vertical slice** (the 2–3 core flows carrying the hardest distributed systems problems) and explicitly mark everything else **Out of Scope**.
 
 ---
 
@@ -54,6 +70,12 @@ flowchart TD
 
 > [!WARNING]
 > **The #1 Trap: Cutting the Wrong Thing.** Never scope out the *core differentiator* of the prompt. If asked to *"Design Google Docs"*, you cannot scope out concurrent editing (OT/CRDTs) and just design file upload/download. Always keep the hardest distributed systems problem in scope.
+
+> [!model]
+> Think of scope slicing as **excavating a vertical core sample** rather than mowing the whole lawn: you drill deep through 2–3 representative flows (client -> API -> compute -> storage -> failure modes) instead of skimming 1 cm deep across 12 subsystems.
+
+> [!pitfall]
+> **Over-slicing an already narrow prompt.** When the prompt is specific (e.g., *"Design a Distributed Rate Limiter"* or *"Design a Consistent Hashing Ring"*), do not try to cut the core algorithm—focus instead on edge cases like hot keys, multi-region sync, and fail-open behavior.
 
 ---
 
@@ -471,24 +493,82 @@ Because Staff candidates aggressively scope out boilerplate boxes, treat standar
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you slice a massive prompt like "Design Amazon" or "Design YouTube" in the first 3 minutes?**  
+> Verbalize the full product landscape in 20 seconds to show awareness, then propose a 2–3 flow vertical slice covering the hardest distributed challenges (e.g., Video Upload + Transcoding DAG + HLS Streaming), black-box commodities (Auth, Billing), and ask the interviewer to confirm.
+
+> [!interview]
+> **What is the biggest mistake candidates make when trying to reduce scope?**  
+> Cutting the prompt's core differentiator—such as removing geospatial indexing/matching from "Design Uber" or removing concurrent editing (OT/CRDT) from "Design Google Docs"—which turns the interview into trivial CRUD.
+
+> [!interview]
+> **How should you handle an interviewer who asks about a feature you marked Out of Scope, like Analytics?**  
+> Show how it plugs into your architecture with a lightweight Phase 4 hook (e.g., a dashed arrow from an outbox/Kafka stream to an Analytics sink) and ask whether they want to dive into it now or stay on the core path.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Defining Scope Quiz](/practice/quizzes/fw-defining-scope/).
+
+<details>
+<summary><strong>1. With ~32 minutes for HLD and Deep Dive, why does keeping 8 subsystems in scope hurt your score?</strong></summary>
+
+Each subsystem gets only `32 / 8 = 4 minutes`—enough to draw boxes and name tools, but far below the ~10 minutes needed to reach L5/L6 deep-dive depth.
+</details>
+
+<details>
+<summary><strong>2. How many core user flows should you typically keep in scope for a 45-minute interview?</strong></summary>
+
+Two to three core flows (ideally spanning both a primary write path and a primary read path).
+</details>
+
+<details>
+<summary><strong>3. Which subsystems should almost always be black-boxed in Phase 1?</strong></summary>
+
+Commoditized infrastructure such as Authentication/JWT, Billing/Payments (Stripe), Email/SMS delivery, and internal Admin dashboards—unless the prompt specifically targets them.
+</details>
+
+<details>
+<summary><strong>4. What is the core differentiator you MUST keep in scope when asked to "Design Uber"?</strong></summary>
+
+Driver location ingestion (high-write geospatial indexing) and atomic rider-driver matching, rather than driver onboarding or receipt generation.
+</details>
+
+<details>
+<summary><strong>5. When should you NOT aggressively cut scope?</strong></summary>
+
+When the prompt is already narrow and focused (e.g., *"Design a Distributed Rate Limiter"*), where you should instead clarify edge cases like hot keys and fail-open behavior.
+</details>
+
+<details>
+<summary><strong>6. What is a "Phase 4 hook"?</strong></summary>
+
+A lightweight placeholder (like an async event arrow to `[Kafka -> Analytics]`) that acknowledges a deferred feature without derailing Phase 2/3, ready to expand if time remains in Phase 4.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|               DEFINING SCOPE IN HUGE PROMPTS — MASTER CHEAT SHEET                                       |
-+---------------------------------------------------------------------------------------------------------+
-| 1. GOLDEN RULE: Depth beats breadth 10x. Carve a 2-3 flow vertical slice; mark the rest Out of Scope.   |
-+---------------------------------------------------------------------------------------------------------+
-| 2. THE DEPTH MATH: ~32 min available for HLD + Deep Dive; each deep dive needs ~10 min.                 |
-|    - 2-3 flows = 100% depth | 8 flows = 4 min/flow (40% depth -> No-Hire).                              |
-+---------------------------------------------------------------------------------------------------------+
-| 3. WHAT TO KEEP vs CUT:                                                                                 |
-|    - KEEP: The core differentiator (fan-out, geo-index, seat locking, chunked sync, OT/CRDT).           |
-|    - CUT / BLACK-BOX: Auth, Billing, Admin UIs, ML Recs, Email/SMS, Deep Analytics.                     |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SCRIPT: "I see A, B, C, D, E. For 45 min, I propose focusing on A and B and black-boxing C-E. OK?"   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Defining Scope in Huge Prompts — Master Cheat Sheet
+> ### 1. Golden Rule
+> Depth beats breadth 10x. Carve a 2–3 flow vertical slice; explicitly mark the rest **Out of Scope**.
+>
+> ### 2. The Depth Math
+> - ~32 min available for HLD + Deep Dive; each deep dive needs ~10 min.
+> - **2–3 flows** = 100% depth | **8 flows** = 4 min/flow (40% depth -> No-Hire).
+>
+> ### 3. What to Keep vs Black-Box
+> - **Keep:** The core differentiator (fan-out, geo-index, seat locking, chunked sync, OT/CRDT).
+> - **Cut / Black-Box:** Auth, Billing, Admin UIs, ML Recs, Email/SMS, Deep Analytics (use a Phase 4 hook).
+>
+> ### 4. Scope Negotiation Checklist
+> - [ ] Verbalize the full product map in 20 seconds before slicing
+> - [ ] Write `IN SCOPE` and `OUT OF SCOPE` visibly on the board
+> - [ ] Confirm the slice with the interviewer and pivot smoothly if redirected
 
 ---
 
@@ -502,7 +582,7 @@ Because Staff candidates aggressively scope out boilerplate boxes, treat standar
 
 ## Free PDF Notes
 
-[SD-T-004.pdf](https://backendroadmap.com/notes/system-design/SD-T-004.pdf)
+[SD-T-004.pdf](/notes/system-design/SD-T-004.pdf)
 
 ---
 

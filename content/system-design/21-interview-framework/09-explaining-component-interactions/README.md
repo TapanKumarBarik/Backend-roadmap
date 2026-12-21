@@ -1,15 +1,31 @@
 # Explaining Component Interactions: Walk Through a Request End to End
 
-> **Prerequisites:** [Lesson 08: Drawing High-Level Architecture in System Design Interviews](../08-drawing-high-level-architecture-in-system-design-interviews/README.md) · [Track: Interview Framework](../README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Backend engineers and interview candidates transitioning from a static whiteboard diagram to a crisp, step-by-step runtime walkthrough of writes, reads, and failures.  
-> **Free PDF Notes:** [Download SD-T-009.pdf](https://backendroadmap.com/notes/system-design/SD-T-009.pdf)
+<!-- hero: hld -->
+**Track 21: Interview Framework · Lesson 9 of 15** · Prerequisites: [Lesson 08: Drawing High-Level Architecture in System Design Interviews](../08-drawing-high-level-architecture-in-system-design-interviews/README.md) · [Track Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** A diagram is only half the answer; interviewers hire engineers who can **trace a live request hop-by-hop**—explicitly naming **data transformations, cache hit/miss branches, timeouts, retries, and consistency handoffs** across both the **Happy Path** and the **Failure Path**.
+> [!sixty]
+> 1. **Walk three paths in numbered steps.** Never wave at boxes—trace **1) Write Path (Sync + Async)**, **2) Read Path (Hit vs Miss)**, and **3) Failure Path**, stating payload, protocol, and state mutation at every hop.
+> 2. **Separate critical path from async tail.** Return `201/202` after the durable local commit, and push emails, search indexing, and analytics off-path via an outbox + message broker.
+> 3. **Never raw dual-write to DB and Kafka.** Commit the business row and an `outbox` row inside the same local ACID transaction, then let a relay or CDC publish idempotently.
+> 4. **Propagate deadlines and cap retries.** Bound retry amplification $(1+r)^k$ with single-layer jittered retries ($\le 10\%$ retry budget) and `grpc-timeout` / `context.WithTimeout` propagation.
+> 5. **Handle cache misses and replica lag explicitly.** Coalesce concurrent cache misses with `singleflight` and route recent writers to the primary or write-through cache for read-your-own-writes.
 
 > [!TIP]
-> **The Golden Rule:** Walk through **1) Write Path**, **2) Read Path (Hit vs Miss)**, and **3) One Failure Path** in numbered steps (`Step 1 -> Step 2 -> ...`), stating the **payload, protocol, and state mutation** at every hop.
+> **Free PDF Notes:** [Download SD-T-009.pdf](/notes/system-design/SD-T-009.pdf)
+
+## Roadmap
+
+A static architecture diagram only proves you know the boxes; interviewers hire engineers who can trace live requests across network boundaries, caches, and partial failures.
+
+After this lecture you will be able to:
+- Narrate any system end-to-end using the 3-Path Walkthrough Framework (Write, Read Hit/Miss, Failure).
+- Eliminate dual-write split-brain bugs using Transactional Outbox or Change Data Capture (CDC).
+- Calculate critical-path latency budgets and bound $(1+r)^k$ retry amplification with deadline propagation.
+- Prevent cache stampedes with `singleflight` coalescing and solve read-replica lag with read-your-own-writes.
+- Propagate W3C `traceparent` correlation IDs across synchronous HTTP/gRPC and asynchronous Kafka hops.
+
+> [!key]
+> Explaining component interactions means tracing a live request hop-by-hop—explicitly naming data transformations, cache hit/miss branches, timeouts, retries, and consistency handoffs across the Happy Path and Failure Path.
 
 ---
 
@@ -80,6 +96,9 @@ Suppose a checkout request traverses $k = 3$ serial internal hops (Gateway → O
 - Network + TLS/gRPC overhead: $3 \times 1\text{ ms} = 3\text{ ms}$.
 - Gateway auth/rate-limit: $4\text{ ms}$; Order logic: $8\text{ ms}$; Payment external call: $120\text{ ms}$; Postgres commit: $12\text{ ms}$.
 - **Total $T_{\text{crit}}$:** $3 + 4 + 8 + 120 + 12 = 147\text{ ms}$.
+> [!model]
+> **The 3-Path Mental Model:** Treat every request walkthrough like a flight plan: **Write Path** (where truth is persisted and async events are queued), **Read Path** (fast-path cache hit vs slow-path singleflight miss), and **Failure Path** (where deadlines, circuit breakers, and fallbacks stop cascades).
+
 - Now suppose each layer retries $r = 2$ times ($3$ total attempts) when Postgres slows down: $(1 + 2)^3 = 27\times$ **load amplification** hitting Postgres! Fixing this in your walkthrough means stating: **retries only at the edge/client with exponential backoff + jitter, or bounded retry budgets ($\le 10\%$ extra traffic) with deadline propagation**.
 
 ---
@@ -99,6 +118,9 @@ Suppose a checkout request traverses $k = 3$ serial internal hops (Gateway → O
 A user posts a comment (`POST /v1/comments`) and immediately reloads the page (`GET /v1/comments`). The write committed to the Primary DB, but the `GET` hits a Read Replica lagging by $400\text{ ms}$—so the user's comment "disappears"! In your walkthrough, explicitly resolve this: *"For 2 seconds after a user writes, we set a `read-from-primary` cookie/session flag or read from the write-through Redis cache so the author always sees their own comment."*
 
 ---
+
+> [!pitfall]
+> **The Long-Transaction Trap:** Never hold a database transaction (`BEGIN ... COMMIT`) open while calling an external HTTP API like Stripe or Twilio ($100\text{–}500\text{ ms}$). Commit `PENDING` first, release the DB connection, call the external API, and then commit `CONFIRMED`—otherwise a slow third party exhausts your entire DB connection pool.
 
 ## 5. Compounding & Failure Modes: Cascading Timeouts Across Hops
 
@@ -477,25 +499,82 @@ On restart, the relay re-reads the un-marked row and publishes the message a sec
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **An interviewer asks: "Walk me through what happens when a user places an order on your diagram." How do you structure the first 60 seconds?**  
+> Narrate numbered steps along the critical path first (`1. Client -> Gateway` auth/rate-limit, `2. Order Service -> Postgres` local ACID transaction committing `order` + `outbox`), return `201 Created`, and then trace the off-path async tail (Outbox relay -> Kafka -> Notification/Analytics) before branching to the read path and one failure path.
+
+> [!interview]
+> **Why is writing to PostgreSQL and then immediately publishing to Kafka inside the same request handler a bug?**  
+> It is a non-atomic dual write: if Postgres commits and the Kafka publish fails (or the pod crashes in between), the database has the order but downstream services never receive the event. Using a Transactional Outbox in the same ACID transaction or CDC guarantees at-least-once event delivery.
+
+> [!interview]
+> **During a read walkthrough, 5,000 concurrent users request a newly expired celebrity feed key. What happens, and how do you stop it?**  
+> Without protection, all 5,000 requests miss Redis simultaneously and stampede the database. In-process `singleflight` (request coalescing) collapses those 5,000 concurrent misses per pod into 1 DB query, and soft-TTL / jittered expiry prevents synchronized expiration.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Explaining Component Interactions Quiz](/practice/quizzes/fw-explaining-component-interactions/).
+
+<details>
+<summary><strong>1. Which three paths should every complete component interaction walkthrough cover?</strong></summary>
+
+1) The Write Path (critical path + async tail), 2) the Read Path (both cache hit and cache miss branches), and 3) at least one Failure Path (timeout, retry, or fallback).
+</details>
+
+<details>
+<summary><strong>2. If 3 serial microservices each retry 2 times on a database timeout, what is the worst-case load multiplier on the database?</strong></summary>
+
+$(1 + 2)^3 = 27\times$ normal traffic, which turns a brief slowdown into a cascading retry storm.
+</details>
+
+<details>
+<summary><strong>3. How does a Transactional Outbox prevent dual-write inconsistency between PostgreSQL and Kafka?</strong></summary>
+
+The service inserts the domain row and an `outbox` event row inside the same local ACID transaction; an asynchronous relay or CDC process then reads committed outbox rows and publishes them to Kafka at-least-once.
+</details>
+
+<details>
+<summary><strong>4. Why should you never hold a database transaction open across an external payment API call?</strong></summary>
+
+External APIs take $100\text{–}500\text{ ms}$ (or seconds during outages), holding DB locks and connection pool slots open and rapidly exhausting the pool. Commit `PENDING`, release the connection, call the API, then commit `CONFIRMED`.
+</details>
+
+<details>
+<summary><strong>5. What does deadline propagation (`grpc-timeout` / `context.WithTimeout`) prevent?</strong></summary>
+
+It prevents downstream services and databases from executing doomed work after the upstream caller has already timed out and disconnected.
+</details>
+
+<details>
+<summary><strong>6. How do you solve read-your-own-writes when an asynchronous read replica lags by 400 ms?</strong></summary>
+
+Route that user's reads to the primary DB for a short post-write window (e.g., 2 seconds via a session/cookie flag) or serve their recent writes from a write-through cache.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|            EXPLAINING COMPONENT INTERACTIONS — MASTER CHEAT SHEET                                       |
-+---------------------------------------------------------------------------------------------------------+
-| 1. 3 REQUIRED PATHS: (1) Write Path (Sync + Async) -> (2) Read Path (Hit + Miss) -> (3) Failure Path.   |
-+---------------------------------------------------------------------------------------------------------+
-| 2. ATOMIC HANDOFF: Never raw dual-write (DB + Kafka). Use Transactional Outbox or CDC.                  |
-+---------------------------------------------------------------------------------------------------------+
-| 3. NO LONG TXS: Commit PENDING -> release DB lock -> call external API -> commit CONFIRMED.             |
-+---------------------------------------------------------------------------------------------------------+
-| 4. PREVENT CASCADES: Propagate deadlines (context/grpc-timeout) + single-layer jittered retries.        |
-+---------------------------------------------------------------------------------------------------------+
-| 5. PROTECT READS: Singleflight coalescing on cache miss + read-your-own-writes for lagging replicas.    |
-+---------------------------------------------------------------------------------------------------------+
-| 6. TRACEABILITY: Propagate W3C traceparent / X-Request-Id across every HTTP and Kafka hop.              |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Explaining Component Interactions — Master Cheat Sheet
+> ### 1. The 3-Path Walkthrough Framework
+> - **Write Path:** Client → Edge (Auth/RL) → Service → Atomic DB + Outbox → `201/202` → Async Workers.
+> - **Read Path:** Check Cache Hit (`~1 ms`) vs Cache Miss (`singleflight` coalescing → DB → best-effort `SET`).
+> - **Failure Path:** Bounded timeout → Single-layer jittered retry ($\le 10\%$ budget) → Circuit breaker / fallback.
+>
+> ### 2. Critical Interaction Rules
+> - **No Raw Dual-Writes:** Use Transactional Outbox or CDC so DB state and events never diverge.
+> - **No Long Transactions:** Commit `PENDING`, release DB lock, call external HTTP API, then commit `CONFIRMED`.
+> - **Read-Your-Own-Writes:** Pin recent writers to primary or write-through cache when replica lag is $10\text{–}200\text{ ms}$.
+>
+> ### 3. Interview Walkthrough Checklist
+> - [ ] Narrate numbered steps (`Step 1 -> Step 2 -> ...`) with protocol and payload at each hop
+> - [ ] Separate synchronous critical path from asynchronous off-path tail
+> - [ ] Propagate remaining deadline (`grpc-timeout` / `context`) and W3C `traceparent` across hops
+> - [ ] Cap retries at one layer with exponential backoff + full jitter ($\le 10\%$ retry budget)
 
 ---
 
@@ -510,7 +589,7 @@ On restart, the relay re-reads the un-marked row and publishes the message a sec
 
 ## Free PDF Notes
 
-[SD-T-009.pdf](https://backendroadmap.com/notes/system-design/SD-T-009.pdf)
+[SD-T-009.pdf](/notes/system-design/SD-T-009.pdf)
 
 ---
 

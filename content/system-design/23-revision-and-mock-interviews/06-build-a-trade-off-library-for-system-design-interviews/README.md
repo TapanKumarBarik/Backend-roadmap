@@ -1,14 +1,30 @@
 # Build a Trade-off Library for System Design Interviews
 
-> **Prerequisites:** [Previous lesson: Revise GenAI System Design: RAG, Evaluation, Guardrails and Cost](../05-revise-genai-system-design/README.md).
-> **Estimated Reading Time:** 22–28 minutes
-> **Target Audience:** Candidates who can name options but struggle to defend a choice under questioning.
+<!-- hero: hld -->
+**Track 23: Revision & Mock Interviews · Lesson 6 of 13** · Prerequisites: [Lesson 5: Revise GenAI System Design: RAG, Evaluation, Guardrails and Cost](../05-revise-genai-system-design/README.md) · Estimated Reading Time: 22–28 minutes
 
-> [!NOTE]
-> **In one line:** A trade-off library is **a personal list of decisions written as: what you gain, what you pay, and when you pick each side**.
+> [!sixty]
+> 1. **Never say "X is better" without a condition.** Use the canonical template: *"Choose [A] over [B] because [requirement]. It costs [downside], mitigated by [fix]. Switch to [B] if [condition changes]."*
+> 2. **Anchor trade-offs in numbers, not adjectives.** Use concrete thresholds—single DB `< 10–15K W/s & < 4 TB`, celebrity fan-out pull `> 100K followers`, monolith `< 20 engineers`.
+> 3. **Raise the downside before the interviewer asks.** Volunteering the cost of your own choice signals production maturity and defuses follow-up curveballs.
+> 4. **Never argue when an interviewer pushes back.** Treat *"What if traffic is 10x?"* as a changed condition—name the flipped requirement and execute the switch smoothly.
+> 5. **Build your library incrementally.** Extract the top 2–3 architectural decisions after every mock into 4-column cards (Gain, Cost, Mitigation, Switch Condition).
 
 > [!TIP]
-> **The Golden Rule:** Never say 'X is better'. Say 'X is better **when** this condition holds, and it costs this'. The condition is the answer.
+> **Free PDF Notes:** [Download SD-W-006.pdf](/notes/system-design/SD-W-006.pdf) · [Phase 9, Revision & Mock Interviews (PDF)](/notes/system-design/Phase9_Revision_Mock_Interviews_Notes.pdf)
+
+## Roadmap
+
+Senior and Staff interviews are graded on how clearly you weigh alternatives under constraints—not on reciting a fixed list of "best" tools.
+
+After this lecture you will be able to:
+- Articulate any architectural decision using the 4-part trade-off template (Choice, Cost, Mitigation, Switch Condition).
+- Replace vague adjectives with quantitative switch thresholds for databases, caching, fan-out, and service boundaries.
+- Handle interviewer pushback calmly by re-evaluating the changed constraint rather than defending a box.
+- Build and review a personal 30+ card trade-off library from your own mock interviews.
+
+> [!key]
+> A trade-off library is a personal set of decisions written as **what you gain, what you pay, how you mitigate it, and the exact condition that flips you to the other side**.
 
 ---
 
@@ -601,30 +617,91 @@ If double-spending or split-brain writes are catastrophic (ledgers, inventory lo
 
 ---
 
+> [!model]
+> **Condition-First Reasoning:** Every architectural choice transfers complexity from one dimension to another. The condition—not the technology name—is the real answer.
+
+> [!pitfall]
+> **Vague "Eventual Consistency" & Premature Microservices:** Saying *"we'll use eventual consistency"* without bounding staleness (`< 500 ms`) or session guarantees (`read-your-writes`) is incomplete; splitting a monolith under `< 20` engineers trades reliable function calls for distributed failure modes.
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|                  TRADE-OFF LIBRARY MASTER CHEAT SHEET                       |
-+-----------------------------------------------------------------------------+
-| 1. TEMPLATE   : Choose [A] over [B] because [Req]. Costs [Downside],        |
-|                 mitigated by [Fix]. Switch to [B] if [Condition changes].   |
-| 2. NEVER SAY  : "X is better" or "X has no downsides"                       |
-| 3. NUMBERS    : Single DB < 10-15K W/s & < 4TB | Celebrity pull > 100K foll |
-|                 Sync < 200ms vs Async > 500ms  | Monolith < 20 devs         |
-| 4. DELIVERY   : Raise trade-offs BEFORE asked; recap top 3 at minute 43-45  |
-| 5. PUSHBACK   : Never argue; name the changed requirement & execute switch  |
-| 6. BUILD LOOP : Extract top 3 decisions after every mock -> 4-column card   |
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] Build a Trade-off Library — Master Cheat Sheet
+> ### 1. The Canonical Sentence Template
+> - **Template:** *"Choose `[A]` over `[B]` because `[Requirement]`. It costs `[Downside]`, mitigated by `[Fix]`. Switch to `[B]` if `[Condition changes]`."*
+> - **Never Say:** *"X is better"* or *"X has no downsides"*
+>
+> ### 2. Quantitative Switch Thresholds
+> - **Storage:** Single DB (`< 10–15K W/s`, `< 4 TB`) vs. Sharded/NoSQL
+> - **Feed Fan-out:** Push on write vs. Pull on read (`> 100K` followers / celebrity)
+> - **Execution & Org:** Sync (`< 200 ms`) vs. Async (`> 500 ms`) | Modular Monolith (`< 20` devs) vs. Microservices
+>
+> ### 3. Delivery & Build Loop
+> - **In-Round:** Raise trade-offs BEFORE being asked; recap top 3 at minutes `43–45`
+> - **On Pushback:** Never argue—name the changed requirement and execute the switch
+> - **Build Loop:** Extract top 2–3 decisions after every mock into a 4-column card
+>
+> ### 4. Interview Checklist
+> - [ ] State gain, cost, mitigation, and switch condition for every major component
+> - [ ] Back every trade-off with a concrete threshold (QPS, latency, follower count, team size)
+> - [ ] Drill 10 random cards aloud at 30 seconds per card before interview week
 
-| Topic | Remember |
-| :--- | :--- |
-| **Template** | Choose A over B because X; costs Y; accept because Z; switch if W |
-| **Always state** | Gain, cost, mitigation and switch condition |
-| **Build** | Two to three entries after every practice problem |
-| **Use** | Raise it first; recap the top three at the end |
-| **Avoid** | 'Better' without a condition |
+---
+
+## Interview questions
+
+> [!interview]
+> **Your read-heavy system uses cache-aside, and a celebrity key just expired, pushing DB CPU to 100%. Why didn't your trade-off protect you?**  
+> That is the classic cost of cache-aside: a cache stampede (thundering herd). Mitigate it without abandoning cache-aside using singleflight request coalescing (1 DB query per key), probabilistic early expiration, or stale-while-revalidate.
+
+> [!interview]
+> **Why is "eventual consistency" often a dangerously incomplete trade-off answer?**  
+> It fails to specify how stale reads can be (50 ms vs. 5 minutes) or which anomalies are acceptable. Refine it: *"We accept `< 500 ms` follower staleness for feeds, but enforce monotonic reads and read-your-writes for the author."*
+
+> [!interview]
+> **How do you choose between strong consistency (Spanner/Raft) and async multi-region active-active?**  
+> If double-spending or split-brain writes are catastrophic (ledgers, inventory locks), pay the consensus RTT cost for strong consistency (CP). If `< 50 ms` local write latency and availability matter more (likes, carts), use async active-active (AP) with CRDTs or deterministic conflict resolution.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Trade-off Library Quiz](/practice/quizzes/rev-trade-off-library/).
+
+<details>
+<summary><strong>1. What are the four required elements of the canonical trade-off sentence template?</strong></summary>
+
+1. The choice and requirement (`Choose A over B because...`), 2. The explicit cost (`It costs...`), 3. The mitigation (`which I handle with...`), and 4. The switch condition (`If X changes, switch to B`).
+</details>
+
+<details>
+<summary><strong>2. When does fan-out-on-write break down in a social feed, forcing a hybrid pull switch?</strong></summary>
+
+For celebrity accounts (`> 100K` followers), writing a post to millions of follower timelines causes massive write amplification; switch those accounts to pull-on-read.
+</details>
+
+<details>
+<summary><strong>3. When does splitting into microservices actively hurt a small engineering organization?</strong></summary>
+
+When a small team (`< 20` engineers) splits a tightly coupled domain over the network prematurely, trading in-process calls for network failures, version skew, and 10x operational overhead.
+</details>
+
+<details>
+<summary><strong>4. How should you respond when an interviewer says "What if traffic grows 10x?"</strong></summary>
+
+Do not argue or cling to your original box—acknowledge the changed constraint, state which bottleneck breaks first, and execute the switch condition to the next tier.
+</details>
+
+<details>
+<summary><strong>5. What is the difference between a weak candidate's "I'll use Cassandra because it scales" and a Staff-level trade-off?</strong></summary>
+
+Staff candidates state the access pattern (e.g., 80K write QPS of time-ordered events), the cost (no cross-partition joins, eventual consistency by default), and the switch condition (CockroachDB/sharded Postgres if multi-row ACID is needed).
+</details>
+
+<details>
+<summary><strong>6. How many cards should you extract after each mock interview to grow your trade-off library?</strong></summary>
+
+Extract the **top 2 to 3 architectural decisions** from that mock into 4-column cards and drill them aloud in 30-second bursts.
+</details>
 
 ---
 

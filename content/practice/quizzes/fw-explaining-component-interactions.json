@@ -1,0 +1,213 @@
+{
+  "title": "Explaining Component Interactions: End-to-End Walkthroughs",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/21-interview-framework/09-explaining-component-interactions/README.md",
+  "description": "Tracing write, read (hit/miss), and failure paths end-to-end, Transactional Outbox, deadline propagation, singleflight coalescing, and read-your-own-writes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which three paths should a complete end-to-end component interaction walkthrough cover?",
+      "options": [
+        { "id": "a", "text": "Write Path (sync + async tail), Read Path (cache hit + miss), and Failure Path" },
+        { "id": "b", "text": "CI/CD pipeline, Terraform provisioning, and DNS registrar setup" },
+        { "id": "c", "text": "Class hierarchy, unit tests, and code formatting" },
+        { "id": "d", "text": "Only the happy-path read request from CDN to browser" }
+      ],
+      "answer": ["a"],
+      "explanation": "Interviewers look for numbered hops across the Write Path, Read Path (both hit and miss), and at least one Failure Path."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the 'critical path' in a write walkthrough?",
+      "options": [
+        { "id": "a", "text": "The synchronous hops the user actively waits on before receiving 201/202" },
+        { "id": "b", "text": "Background analytics and email jobs running 5 minutes later" },
+        { "id": "c", "text": "Nightly database backup snapshots" },
+        { "id": "d", "text": "Static asset compilation during Docker build" }
+      ],
+      "answer": ["a"],
+      "explanation": "The critical path determines user-perceived write latency; non-critical side effects (emails, search indexing) belong off-path asynchronously."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Writing to PostgreSQL and then immediately publishing an event to Kafka in the same request handler is atomic and safe against partial crashes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "This is a raw dual-write bug: if Postgres commits and the pod crashes before Kafka ACKs, downstream consumers never receive the event."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does the Transactional Outbox pattern solve the DB + Kafka dual-write problem?",
+      "options": [
+        { "id": "a", "text": "Commits the domain row and an outbox row in the same local ACID transaction, then relays events asynchronously" },
+        { "id": "b", "text": "Disables PostgreSQL durability so writes match Kafka speed" },
+        { "id": "c", "text": "Uses two-phase commit (2PC) across browser clients and Kafka" },
+        { "id": "d", "text": "Stores all business records exclusively inside Kafka topics" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because both rows share one local ACID transaction, either both commit or neither does, and a relay/CDC publishes to Kafka at-least-once."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "If an outbox relay publishes a message to Kafka and crashes before marking the outbox row SENT, what happens on restart?",
+      "options": [
+        { "id": "a", "text": "It republishes the message (at-least-once), so downstream consumers must deduplicate idempotently via event_id" },
+        { "id": "b", "text": "The message is permanently lost and cannot be recovered" },
+        { "id": "c", "text": "PostgreSQL automatically rolls back the committed order" },
+        { "id": "d", "text": "Kafka automatically deletes the duplicate partition" }
+      ],
+      "answer": ["a"],
+      "explanation": "Transactional Outbox provides at-least-once delivery; consumers achieve effectively-once processing using idempotent deduplication on event_id."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If k = 3 serial services each retry r = 2 times when a downstream database slows down, what is the worst-case load multiplier?",
+      "options": [
+        { "id": "a", "text": "27x" },
+        { "id": "b", "text": "6x" },
+        { "id": "c", "text": "9x" },
+        { "id": "d", "text": "3x" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unbounded nested retries multiply as (1 + r)^k = (1 + 2)^3 = 27x load on the struggling database."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the recommended maximum retry budget overhead to prevent cascading retry storms?",
+      "options": [
+        { "id": "a", "text": "<= 10% of normal traffic" },
+        { "id": "b", "text": "200% of normal traffic" },
+        { "id": "c", "text": "300% per hop without jitter" },
+        { "id": "d", "text": "Unlimited retries as long as HTTP status is 503" }
+      ],
+      "answer": ["a"],
+      "explanation": "A token-bucket retry budget capping retries at <= 10% of normal traffic plus single-layer jittered retries stops (1+r)^k amplification."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should you never hold a PostgreSQL transaction open while calling an external HTTP API like Stripe (100-500 ms)?",
+      "options": [
+        { "id": "a", "text": "Slow external calls hold DB locks and connection pool slots, exhausting the pool under load" },
+        { "id": "b", "text": "PostgreSQL rejects all TCP traffic when an HTTP call is active" },
+        { "id": "c", "text": "External APIs require PostgreSQL row locks to verify TLS certificates" },
+        { "id": "d", "text": "Holding a transaction open disables Redis TTL expiration" }
+      ],
+      "answer": ["a"],
+      "explanation": "Commit PENDING first, release the DB connection, call the external API with a bounded timeout, and then commit CONFIRMED."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What problem does deadline propagation (e.g., grpc-timeout or context.WithTimeout) solve?",
+      "options": [
+        { "id": "a", "text": "Downstream services abort doomed work immediately when the upstream caller has already timed out" },
+        { "id": "b", "text": "It eliminates the need for database indexes" },
+        { "id": "c", "text": "It guarantees zero network RTT across availability zones" },
+        { "id": "d", "text": "It automatically converts HTTP/1.1 into Kafka topics" }
+      ],
+      "answer": ["a"],
+      "explanation": "Passing remaining time (T_deadline - now) lets downstream hops skip expensive queries if insufficient budget remains."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "During a cache miss storm where 5,000 concurrent requests ask for the same expired key, what does singleflight coalescing do?",
+      "options": [
+        { "id": "a", "text": "Shares 1 in-flight DB query across concurrent callers on the same pod and fans out the result" },
+        { "id": "b", "text": "Drops 4,999 requests with HTTP 500 immediately" },
+        { "id": "c", "text": "Sends 5,000 parallel writes to the primary database" },
+        { "id": "d", "text": "Disables Redis for 60 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Singleflight collapses concurrent cache misses for the same key into one origin lookup per instance, preventing a DB stampede."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "If Redis SET fails during a cache-miss read path after PostgreSQL already returned the data, what should the service do?",
+      "options": [
+        { "id": "a", "text": "Log/emit a metric and still return 200 OK with the DB result (best-effort cache population)" },
+        { "id": "b", "text": "Return 500 Internal Server Error to the user" },
+        { "id": "c", "text": "Roll back the PostgreSQL read" },
+        { "id": "d", "text": "Retry Redis SET synchronously 10 times before responding" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cache population on read miss is best-effort; failing the user's read when the authoritative DB succeeded degrades availability unnecessarily."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A user posts a comment and reloads the page 100 ms later, but a read replica lags by 400 ms so the comment is missing. How do you fix this?",
+      "options": [
+        { "id": "a", "text": "Route that user's reads to the primary DB (or write-through cache) for a short post-write window" },
+        { "id": "b", "text": "Force the user to wait 5 seconds before reloading" },
+        { "id": "c", "text": "Remove all read replicas and run zero backups" },
+        { "id": "d", "text": "Disable W3C traceparent headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Read-your-own-writes consistency is achieved by pinning recent writers to the primary or reading from a write-through cache."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "You should retry non-idempotent POST writes automatically without an Idempotency-Key whenever a 504 timeout occurs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Retrying non-idempotent writes without an Idempotency-Key risks duplicate charges or orders if the first attempt actually succeeded before timing out."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the typical latency of an intra-AZ RPC or Redis hop compared to an external third-party API call?",
+      "options": [
+        { "id": "a", "text": "0.3-1.0 ms for intra-AZ Redis/RPC vs 100-500 ms for an external third-party API" },
+        { "id": "b", "text": "100-500 ms for intra-AZ Redis vs 0.3 ms for an external API" },
+        { "id": "c", "text": "Both take 50 ms on average" },
+        { "id": "d", "text": "Intra-AZ Redis takes 2 seconds due to TCP slow start" }
+      ],
+      "answer": ["a"],
+      "explanation": "Intra-AZ hops are sub-millisecond to 1 ms, whereas external APIs are 2-3 orders of magnitude slower and must never sit inside DB transactions."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which header standard is used to correlate a single request across HTTP/gRPC hops and Kafka messages?",
+      "options": [
+        { "id": "a", "text": "W3C traceparent (correlation/trace ID)" },
+        { "id": "b", "text": "Cache-Control: no-store" },
+        { "id": "c", "text": "Content-Disposition" },
+        { "id": "d", "text": "Accept-Encoding: gzip" }
+      ],
+      "answer": ["a"],
+      "explanation": "Propagating W3C traceparent (or X-Request-Id) across sync and async boundaries lets engineers trace an entire distributed request."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the Nested Retry Storm war story, what turned a 200 ms GC pause into a 45-minute total outage?",
+      "options": [
+        { "id": "a", "text": "Three serial services each retried 3 times with no jitter or deadline propagation (27x load amplification)" },
+        { "id": "b", "text": "A singleflight cache hit returned 200 OK too quickly" },
+        { "id": "c", "text": "The Transactional Outbox committed in 3 ms" },
+        { "id": "d", "text": "A read replica lagged by 15 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Nested retries without jitter, deadlines, or a retry budget kept the Auth Service saturated long after the 200 ms GC pause ended."
+    }
+  ]
+}

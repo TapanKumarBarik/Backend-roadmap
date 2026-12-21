@@ -1,0 +1,211 @@
+{
+  "title": "Hard Questions: Failure, Conflict and Ambiguity",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/24-career-and-behavioural-interviews/04-hard-questions-failure-conflict-and-ambiguity/README.md",
+  "description": "Handling high-stakes behavioural prompts on production failures, peer/manager disagreements, and ambiguous goals with senior accountability.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What three things does an interviewer test when asking 'Tell me about a time you failed'?",
+      "options": [
+        { "id": "a", "text": "Direct ownership, real stakes, and whether you shipped a systemic fix rather than just 'trying harder'" },
+        { "id": "b", "text": "Whether you never make mistakes" },
+        { "id": "c", "text": "Whether you can blame QA convincingly" },
+        { "id": "d", "text": "Whether you apologize for 5 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Failure prompts test blameless accountability, willingness to share real stakes, and systemic engineering remediation."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "Answering 'My biggest failure was caring too much about code quality' is a strong Senior-level response.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Disguised humble-brags signal low self-awareness and destroy interviewer trust."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "After rolling back a bad database migration that caused a production CPU spike, what elevates the 'Lesson' to Senior level?",
+      "options": [
+        { "id": "a", "text": "Saying 'I will be more careful next time'" },
+        { "id": "b", "text": "Adding an automated CI query-plan/migration linter and production-cardinality staging seed data" },
+        { "id": "c", "text": "Asking someone else to write all future migrations" },
+        { "id": "d", "text": "Deleting the migration history" }
+      ],
+      "answer": ["b"],
+      "explanation": "Senior engineers build automated guardrails so the entire class of failure cannot recur."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In a conflict story, how should you frame your colleague's opposing viewpoint?",
+      "options": [
+        { "id": "a", "text": "As incompetent or stubborn" },
+        { "id": "b", "text": "As optimizing for a legitimate constraint (e.g., delivery speed or schema flexibility)" },
+        { "id": "c", "text": "Ignore their viewpoint completely" },
+        { "id": "d", "text": "Say management forced them to be wrong" }
+      ],
+      "answer": ["b"],
+      "explanation": "Framing disagreements as two reasonable engineers optimizing for different constraints shows emotional maturity and respect."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the best way to resolve a technical deadlock over two architectural options?",
+      "options": [
+        { "id": "a", "text": "Argue louder in Slack until they give up" },
+        { "id": "b", "text": "Build a time-boxed prototype or benchmark to test assumptions with shared evidence" },
+        { "id": "c", "text": "Escalate to the VP immediately without talking to your peer" },
+        { "id": "d", "text": "Refuse to review their PRs" }
+      ],
+      "answer": ["b"],
+      "explanation": "Moving from opinion to shared data (benchmarks, prototypes, cost estimates) resolves tension objectively."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does 'Disagree and Commit' mean in an interview story?",
+      "options": [
+        { "id": "a", "text": "Quietly sabotaging a decision you didn't like" },
+        { "id": "b", "text": "Voicing your data-backed concern clearly, then executing the chosen path wholeheartedly with risk guardrails once decided" },
+        { "id": "c", "text": "Never disagreeing with your manager" },
+        { "id": "d", "text": "Quitting the team after losing an argument" }
+      ],
+      "answer": ["b"],
+      "explanation": "Disagree and Commit proves you can advocate strongly with data while still prioritizing team execution once a call is made."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "It is safe to criticize a former manager's incompetence in an interview if they truly made a bad technical call.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Trash-talking former colleagues or managers is a major red flag; narrate constraints objectively and focus on what you controlled."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the first step a Senior Engineer takes when given an ambiguous goal like 'improve developer onboarding' with no PRD?",
+      "options": [
+        { "id": "a", "text": "Wait 3 weeks for a PM to write a detailed spec" },
+        { "id": "b", "text": "Rewrite the entire developer portal immediately" },
+        { "id": "c", "text": "Measure and decompose the problem (audit support tickets, logs, and user pain) to find the top bottleneck" },
+        { "id": "d", "text": "Close the ticket as 'not enough info'" }
+      ],
+      "answer": ["c"],
+      "explanation": "Gathering baseline data turns vague goals into high-leverage hypotheses and measurable exit criteria."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "After decomposing an ambiguous problem, what artifact helps align stakeholders before writing months of code?",
+      "options": [
+        { "id": "a", "text": "A 1-page RFC with options, trade-offs, thin-slice scope, and measurable exit criteria" },
+        { "id": "b", "text": "A 50-page waterfall specification" },
+        { "id": "c", "text": "Zero documentation—just merge PRs" },
+        { "id": "d", "text": "A calendar invite with no agenda" }
+      ],
+      "answer": ["a"],
+      "explanation": "A crisp 1-page RFC invites fast feedback and gets PM/Security/Engineering alignment on a thin vertical slice."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the failure example from Lesson 5, why did staging fail to catch the unindexed WHERE clause?",
+      "options": [
+        { "id": "a", "text": "Staging used a different programming language" },
+        { "id": "b", "text": "Staging only had 5,000 rows compared to 40M rows in production, hiding the sequential scan latency" },
+        { "id": "c", "text": "Staging had no database" },
+        { "id": "d", "text": "PostgreSQL disables indexes in staging" }
+      ],
+      "answer": ["b"],
+      "explanation": "Small staging datasets mask O(N) sequential scans; checking EXPLAIN ANALYZE against production cardinality prevents this."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When is escalation appropriate during a cross-team technical disagreement?",
+      "options": [
+        { "id": "a", "text": "Before you have spoken to the other engineer" },
+        { "id": "b", "text": "After you have tried peer-level data/prototyping and a high-stakes deadlock still blocks delivery" },
+        { "id": "c", "text": "For every minor code-style nitpick" },
+        { "id": "d", "text": "Never under any circumstances" }
+      ],
+      "answer": ["b"],
+      "explanation": "Escalate cleanly with a written summary of options and trade-offs only after peer alignment fails."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "A story where you lost a technical argument but executed the chosen plan with monitoring guardrails can still earn a Strong Hire.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Demonstrating Disagree and Commit plus pragmatic risk mitigation is a classic Senior/Staff signal."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which phrase in a failure story immediately signals blame-shifting?",
+      "options": [
+        { "id": "a", "text": "'I skipped running EXPLAIN ANALYZE on production-scale data.'" },
+        { "id": "b", "text": "'My code reviewers didn't catch it, and QA never tested that path.'" },
+        { "id": "c", "text": "'I reverted the feature flag within 6 minutes.'" },
+        { "id": "d", "text": "'I added a migration linter to CI.'" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pointing fingers at reviewers or QA signals low personal ownership."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the ambiguity example from Lesson 5, how did the engineer avoid spending months building an unnecessary developer portal?",
+      "options": [
+        { "id": "a", "text": "By tagging 80 Slack #api-help threads to prove 65% of delays came from sandbox keys and webhook docs" },
+        { "id": "b", "text": "By refusing to talk to users" },
+        { "id": "c", "text": "By guessing what developers wanted" },
+        { "id": "d", "text": "By deleting Slack" }
+      ],
+      "answer": ["a"],
+      "explanation": "Empirical ticket triage isolated the 2 highest-leverage fixes and deferred a costly portal rewrite."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What should you critique in a conflict story?",
+      "options": [
+        { "id": "a", "text": "Your colleague's personality" },
+        { "id": "b", "text": "The architecture, operational risks, and timeline trade-offs" },
+        { "id": "c", "text": "Your former company's hiring bar" },
+        { "id": "d", "text": "Your manager's communication skills" }
+      ],
+      "answer": ["b"],
+      "explanation": "Separating technical trade-offs from personal judgment keeps the story objective and professional."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is 'analysis paralysis' when facing ambiguity?",
+      "options": [
+        { "id": "a", "text": "Spending weeks debating edge cases without shipping a time-boxed spike or thin slice to gather real feedback" },
+        { "id": "b", "text": "Writing a 1-page RFC in 2 days" },
+        { "id": "c", "text": "Running a 3-day ticket audit" },
+        { "id": "d", "text": "Defining measurable SLOs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Strong engineers balance discovery with time-boxed experiments to validate assumptions quickly."
+    }
+  ]
+}

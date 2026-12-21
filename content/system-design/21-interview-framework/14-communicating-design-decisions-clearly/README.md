@@ -1,15 +1,31 @@
 # Communicating Design Decisions Clearly: Signposting and Check-ins
 
-> **Prerequisites:** [Lesson 13: Prioritizing Under Time Pressure in System Design Interviews](../13-prioritizing-under-time-pressure-in-system-design-interviews/README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Engineers who have strong technical instincts but lose interviews because they ramble, jump between topics silently, or treat the interviewer as a passive grader instead of a design partner.  
-> **Free PDF Notes:** [Download SD-T-014.pdf](https://backendroadmap.com/notes/system-design/SD-T-014.pdf)
+<!-- hero: hld -->
+**Track 21: Interview Framework · Lesson 14 of 15** · Prerequisites: [Lesson 13: Prioritizing Under Time Pressure in System Design Interviews](../13-prioritizing-under-time-pressure-in-system-design-interviews/README.md) · [Track Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** Clear communication in a system design interview relies on **signposting** (announcing *where* you are going before you speak), **structured check-ins** (verifying alignment every 5–10 minutes), and **layered explanations** (headline first, mechanism second, trade-off third).
+> [!sixty]
+> 1. **Use the 90-Second Micro-Loop.** Signpost (5s) $\rightarrow$ BLUF decision (10s) $\rightarrow$ Mechanism (45s) $\rightarrow$ Trade-off (20s) $\rightarrow$ Check-in (5s).
+> 2. **Lead with BLUF (Bottom Line Up Front).** State your choice in the first 10 words (*"I'll use Postgres here because..."*), then give 2–3 supporting reasons.
+> 3. **Break monologues into 2-minute chunks.** Attention retention jumps from $51.8\%$ in a 10-minute monologue to $86.4\%$ in 2-minute chunked segments (+67% signal).
+> 4. **Keep 3 clean whiteboard zones.** Left = Scope & Math, Center = Numbered Diagram (5–8 boxes), Right = Deep Dive & Schemas—never erase your requirements.
+> 5. **Treat pushback as a collaborative pivot.** Never argue defensively; validate the interviewer's weighted axis, check your switching trigger, and adapt cleanly.
 
 > [!TIP]
-> **The Golden Rule:** Treat the interviewer like a **principal engineer teammate** in a design review, not an oral exam proctor. Tell them where you are on the map, invite course corrections early, and never go silent for more than 15 seconds without narrating your thought process.
+> **Free PDF Notes:** [Download SD-T-014.pdf](/notes/system-design/SD-T-014.pdf)
+
+## Roadmap
+
+Two candidates can draw the exact same architecture and receive opposite hiring scores purely based on cognitive load: clear signposting and peer-level check-ins make your reasoning effortless to follow and grade.
+
+After this lecture you will be able to:
+- Structure every explanation using the Signpost $\rightarrow$ BLUF $\rightarrow$ Mechanism $\rightarrow$ Trade-off $\rightarrow$ Check-in micro-loop.
+- Quantify why 2-minute chunked explanations retain 67% more architectural signal than 10-minute monologues.
+- Organize a clean 3-zone whiteboard with numbered arrows (`1 -> 2 -> 3`) and 5–8 bounded boxes.
+- Handle thinking pauses ($>10\text{ s}$) and interviewer pushback without sounding passive or defensive.
+- Deliver a crisp 30-second executive summary at Minute 43.
+
+> [!key]
+> Clear communication in a system design interview relies on signposting (announcing where you are going), structured check-ins (verifying alignment every 5–10 minutes), and BLUF layered explanations (decision first, mechanism second, trade-off third).
 
 ---
 
@@ -64,6 +80,9 @@ Every major design block follows this 85-second micro-loop:
 
 ---
 
+> [!model]
+> **The Live Design Doc Mental Model:** Your 45-minute interview is a **live, spoken Google Design Doc**. Signposts act as section headers, BLUF acts as the executive summary, and check-ins simulate a peer architecture review.
+
 ## 3. Mathematical Model: Information Transfer & Cognitive Load
 
 We can model interviewer comprehension as a channel with finite working-memory capacity $W$ (classic Miller's Law: $7 \pm 2$ chunks) and attention decay over uninterrupted monologue length $L$ (in minutes):
@@ -94,6 +113,9 @@ Chunking with check-ins increases retained architectural signal by **+67%** for 
 - **Signposted BLUF:** *"Let's trace the write path—step 1 through 4 on the diagram. For short-code generation, I'm choosing a **pre-allocated counter range from ZooKeeper/etcd encoded in Base62** rather than random hashing, because it guarantees zero collisions without a DB lookup. The trade-off is a small coordination dependency, which we mitigate by caching 10,000 IDs per pod. Should I trace the read/redirect path next?"*
 
 ---
+
+> [!pitfall]
+> **The Permission-Seeking vs Monologue Trap:** Asking *"Can I draw a load balancer now?"* after every box sounds passive, while talking for 8 minutes straight without a pause causes you to miss redirect cues. State your intent confidently (*"I'm adding Redis cache-aside here to cut DB reads 90%—let me know if you want to dig into invalidation"*) and check in at phase boundaries.
 
 ## 5. Compounding & Failure Modes of Poor Communication
 
@@ -411,23 +433,83 @@ Asking *"Can I draw a cache now?"* sounds passive. Instead, state your intent an
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **You realize 25 minutes into the interview that your earlier PostgreSQL single-primary choice cannot sustain the 100k WPS telemetry write rate. How do you communicate this?**  
+> Own the discovery aloud as a positive engineering moment: *"Actually, now that we've calculated 100k append-only writes/s, a single Postgres primary will bottleneck on IOPS. Let's swap the telemetry store to Cassandra/Timescale and keep Postgres only for relational metadata."*
+
+> [!interview]
+> **Your interviewer stays completely silent for 15 minutes and gives zero hints. How should you adapt your communication?**  
+> Keep running your Signpost $\rightarrow$ BLUF $\rightarrow$ Check-in loop every 2 minutes anyway, explicitly stating your defaults (*"I'll assume 500 ms feed staleness is acceptable unless you want strict consistency—moving on to partitioning..."*). Silent interviewers are often testing Senior/Staff autonomy.
+
+> [!interview]
+> **How do you respond without sounding defensive when an interviewer challenges your choice ("Why Cassandra instead of Postgres?")?**  
+> Use BLUF + switching triggers: *"BLUF: I picked Cassandra for 100k WPS linear write scaling. If our write rate is under 5k WPS and we need multi-row joins, Postgres wins—should we calibrate to 5k WPS?"*
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Communicating Design Decisions Clearly Quiz](/practice/quizzes/fw-communicating-design-decisions/).
+
+<details>
+<summary><strong>1. What does BLUF stand for, and how does it improve interview answers?</strong></summary>
+
+**Bottom Line Up Front**: state your architectural decision in the first 10 words, then follow with 2–3 supporting reasons and its trade-off so the interviewer never has to hunt for your point.
+</details>
+
+<details>
+<summary><strong>2. Why do 2-minute chunked explanations outperform a 10-minute uninterrupted monologue?</strong></summary>
+
+Check-ins at 2-minute boundaries reset interviewer attention, raising mean comprehension from $51.8\%$ to $86.4\%$ (+67% retained signal) for the exact same technical content.
+</details>
+
+<details>
+<summary><strong>3. How should you divide your whiteboard or Excalidraw canvas into 3 zones?</strong></summary>
+
+Left = Scope, NFRs, and Math (never erased); Center = Numbered Diagram (5–8 boxes); Right = Deep Dive mechanics and schemas.
+</details>
+
+<details>
+<summary><strong>4. When is silence acceptable during a system design interview?</strong></summary>
+
+When it is *announced* upfront (e.g., *"Let me take 15 seconds to check the partitioning math"*). Unannounced dead air $> 15\text{–}20\text{ s}$ reads as being stuck.
+</details>
+
+<details>
+<summary><strong>5. When should you use check-ins, and when should you NOT use them?</strong></summary>
+
+Use check-ins at phase transitions and one-way-door decisions (every 5–8 min or 60–120s chunks); do NOT ask permission for trivial commodity boxes like adding a load balancer.
+</details>
+
+<details>
+<summary><strong>6. What is the 3-step response pattern for handling interviewer pushback?</strong></summary>
+
+Validate the interviewer's axis $\rightarrow$ Re-evaluate against your switching trigger $\rightarrow$ Adapt cleanly if the constraint changed.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|            COMMUNICATING DESIGN DECISIONS CLEARLY — MASTER CHEAT SHEET                                  |
-+---------------------------------------------------------------------------------------------------------+
-| 1. MICRO-LOOP: Signpost (5s) -> BLUF (10s) -> Mechanism (45s) -> Trade-off (20s) -> Check-in (5s).      |
-+---------------------------------------------------------------------------------------------------------+
-| 2. BLUF RULE: State your decision in the first 10 words; justify second.                                |
-+---------------------------------------------------------------------------------------------------------+
-| 3. CHUNKING MATH: 2-min chunks = 86% retention vs 10-min monologue = 52% retention (+67% signal).       |
-+---------------------------------------------------------------------------------------------------------+
-| 4. WHITEBOARD ZONES: Left = Scope & Math | Center = Numbered Diagram (5-8 boxes) | Right = Deep Dive.   |
-+---------------------------------------------------------------------------------------------------------+
-| 5. SILENCE & PUSHBACK: Narrate pauses >10s. On pushback: Validate -> Re-evaluate trigger -> Adapt.      |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Communicating Design Decisions Clearly — Master Cheat Sheet
+> ### 1. The 90-Second Micro-Loop
+> - **Signpost (5s):** Announce phase or transition (*"Moving to the read path..."*).
+> - **BLUF (10s):** State the decision in the first 10 words.
+> - **Mechanism (45s):** Trace numbered steps (`1 -> 2 -> 3`) with protocol + payload.
+> - **Trade-off (20s):** Name the #1 cost and switching trigger.
+> - **Check-in (5s):** Invite alignment before moving on.
+>
+> ### 2. Signal & Whiteboard Hygiene
+> - **Chunking Math:** 2-min chunks = $86.4\%$ retention vs 10-min monologue = $51.8\%$ (+67% signal).
+> - **3 Whiteboard Zones:** Left = Scope & Math | Center = Diagram (5–8 boxes) | Right = Deep Dive.
+> - **Pushback Loop:** Validate axis $\rightarrow$ Re-evaluate trigger $\rightarrow$ Adapt cleanly.
+>
+> ### 3. Communication Checklist
+> - [ ] Never go silent for $>10\text{–}15\text{ s}$ without narrating your thought process
+> - [ ] Number every diagram arrow (`1. POST /v1/orders`) and read them in order
+> - [ ] Deliver a 30-second executive recap at Minute 43
 
 ---
 
@@ -441,7 +523,7 @@ Asking *"Can I draw a cache now?"* sounds passive. Instead, state your intent an
 
 ## Free PDF Notes
 
-[SD-T-014.pdf](https://backendroadmap.com/notes/system-design/SD-T-014.pdf)
+[SD-T-014.pdf](/notes/system-design/SD-T-014.pdf)
 
 ---
 

@@ -1,15 +1,31 @@
 # API Design in System Design Interviews: How Much Detail Is Enough
 
-> **Prerequisites:** [Lesson 05: Capacity Estimation in System Design Interviews: Numbers That Matter](../05-capacity-estimation-in-system-design-interviews/README.md) · [Track: Interview Framework](../README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Backend engineers and Staff/Senior interview candidates deciding how much API detail to write on a whiteboard without burning 15 minutes on boilerplate CRUD.  
-> **Free PDF Notes:** [Download SD-T-006.pdf](https://backendroadmap.com/notes/system-design/SD-T-006.pdf)
+<!-- hero: hld -->
+**Track 21: Interview Framework · Lesson 6 of 15** · Prerequisites: [Lesson 05: Capacity Estimation in System Design Interviews: Numbers That Matter](../05-capacity-estimation-in-system-design-interviews/README.md) · [Track: Interview Framework](../README.md)
 
-> [!NOTE]
-> **In one line:** In a system design interview, API design is not a Swagger spec—it is a **3-to-5-minute contract boundary** that locks down protocols (REST, gRPC, WebSockets), pagination, idempotency, rate-limiting headers, and payload shapes for the **2–3 core operations** that drive your data model and scaling bottlenecks.
+> [!sixty]
+> 1. **Cap API design at 3–5 minutes.** Write only the 2–4 core read/write endpoints that drive your architecture; skip `/login`, `/health`, and boilerplate CRUD unless asked.
+> 2. **Pick the right protocol per boundary.** Default to REST/JSON at the public edge, gRPC/Protobuf for internal low-latency microservice meshes, and WebSockets/SSE for real-time server push.
+> 3. **Never use `OFFSET` pagination on live feeds.** `OFFSET 10000` forces $O(N)$ scans and causes skipped/duplicate items; use opaque base64 cursor pagination with a server-side `max_limit` cap (e.g., 100).
+> 4. **Protect `POST` mutations with `Idempotency-Key`.** Store keys + payload hashes for 24h in Redis/DB so client retries on flaky mobile networks never double-charge or double-book.
+> 5. **Return `202 Accepted` for work > 2 seconds and link payload math to egress.** Connect response sizes directly to peak QPS (`QPS × Payload × 8 = Gbps`) to spot over-fetching early.
 
 > [!TIP]
-> **The Golden Rule:** Spend **5 minutes max** on APIs. Write only the **core read/write endpoints**, explicitly name **auth, pagination, and idempotency**, and immediately connect each endpoint to the **QPS and payload math** from capacity estimation.
+> **Free PDF Notes:** [Download SD-T-006.pdf](/notes/system-design/SD-T-006.pdf)
+
+## Roadmap
+
+In a system design interview, API design is a concise contract boundary—not a full OpenAPI specification—that locks down protocols, pagination, idempotency, and payload shapes before you draw your architecture.
+
+After this lecture you will be able to:
+- Define the 2–4 core endpoints and transport protocols (REST, gRPC, WebSockets, SSE) in under 5 minutes.
+- Replace `OFFSET` pagination with opaque cursor pagination and enforce `max_limit` caps to prevent OOM outages.
+- Design retry-safe `POST` mutations using `Idempotency-Key` headers, payload hash checks, and 24h TTL stores.
+- Handle long-running operations cleanly with `202 Accepted` + job status endpoints instead of blocking HTTP threads.
+- Calculate API egress bandwidth and persistent WebSocket gateway memory from your Phase 1 QPS and payload estimates.
+
+> [!key]
+> In a system design interview, API design is a **3-to-5-minute contract boundary** that locks down protocols (REST, gRPC, WebSockets), cursor pagination, idempotency, rate-limiting headers, and payload shapes for the **2–3 core operations** that drive your data model and scaling bottlenecks.
 
 ---
 
@@ -55,6 +71,12 @@ Notice how each step feeds the next architecture decision:
 
 > [!WARNING]
 > **The #1 API Trap in Interviews: `OFFSET` Pagination on Live Feeds.** Writing `GET /feed?page=500&limit=20` implies `OFFSET 10000`, which forces the database to scan and discard 10,000 rows and produces duplicate/skipped items when new posts arrive. Always default to **cursor (keyset) pagination** for timelines and feeds.
+
+> [!model]
+> Think of the interview API contract as a **loading dock specification**: you only specify the truck bay dimensions (REST/gRPC/WS), crate size limits (`max_limit`, payload KB), and duplicate-delivery receipt (`Idempotency-Key`)—not the color of the warehouse walls.
+
+> [!pitfall]
+> **Unbounded list endpoints and GraphQL N+1 exposure.** Missing a server-side `max_limit` lets clients request `?limit=100000` and OOM API pods; exposing unguarded GraphQL on public high-QPS endpoints bypasses CDN HTTP caching and invites exponential nested-query DoS.
 
 ---
 
@@ -544,25 +566,82 @@ Not all endpoints cost the same: a cached `GET /feed` costs 1 unit, while `POST 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How much detail should you write for APIs in a 45-minute system design interview?**  
+> Spend 3–5 minutes max on the 2–4 core endpoints that exercise the primary read and write paths. State the protocol (REST/gRPC/WebSocket), mention cursor pagination, `Idempotency-Key`, and rate limiting (`429`), and link payload size back to your bandwidth math.
+
+> [!interview]
+> **Why is `OFFSET` pagination problematic on live feeds, and how does cursor pagination fix it?**  
+> `OFFSET N` forces the database to scan and discard `N` rows ($O(N)$) and shifts page boundaries when new items are inserted, causing duplicates or skipped posts. Cursor pagination seeks directly via an indexed keyset (`WHERE (ts, id) < (:t, :id) LIMIT 20`), staying $O(\log N)$ and stable.
+
+> [!interview]
+> **How do you prevent double-charging when a mobile client retries a timed-out `POST /v1/payments` request?**  
+> Require an `Idempotency-Key` header (UUIDv4), store the key, SHA-256 request hash, and cached response in Redis/DB with a 24h TTL, and acquire a short lock during execution—returning the cached `201` on retries (or `422`/`409` if the payload hash differs).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question API Design in Interviews Quiz](/practice/quizzes/fw-api-design/).
+
+<details>
+<summary><strong>1. When should you choose SSE vs WebSockets for real-time updates?</strong></summary>
+
+Use **SSE** for unidirectional server-to-client streams (live feeds, stock tickers, LLM token streaming) and **WebSockets** for bidirectional real-time communication (chat, multiplayer gaming, collaborative editing).
+</details>
+
+<details>
+<summary><strong>2. What happens if you omit a server-side `max_limit` on a list endpoint like `GET /v1/orders`?</strong></summary>
+
+A client or cron job can pass `?limit=100000`, causing massive DB joins, multi-megabyte JSON marshaling spikes, GC pauses, and rolling `OOMKilled` pod crashes.
+</details>
+
+<details>
+<summary><strong>3. What HTTP status code and pattern should you use for an operation taking 10 seconds?</strong></summary>
+
+Return `202 Accepted` with a `job_id` and `Location: /v1/jobs/{id}` header for client polling or webhook notification, rather than holding an HTTP connection open.
+</details>
+
+<details>
+<summary><strong>4. Why does GraphQL require extra guardrails on public high-QPS APIs?</strong></summary>
+
+Because `POST /graphql` bypasses standard CDN HTTP caching and allows clients to craft deeply nested queries causing exponential N+1 DB load without query-cost limits and DataLoader batching.
+</details>
+
+<details>
+<summary><strong>5. How much gateway RAM do 1 million concurrent WebSocket connections require at 32 KB per connection?</strong></summary>
+
+`10^6 × 32 KB = 32 GB` of RAM across your WebSocket gateway fleet.
+</details>
+
+<details>
+<summary><strong>6. What should happen if a client reuses an `Idempotency-Key` with a different request payload?</strong></summary>
+
+Compare the incoming request's payload hash against the stored SHA-256 hash and reject with `422 Unprocessable Entity` or `409 Conflict` to catch client key-reuse bugs.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  API DESIGN IN SYSTEM DESIGN INTERVIEWS — MASTER CHEAT SHEET                            |
-+---------------------------------------------------------------------------------------------------------+
-| 1. TIME BUDGET: 3-5 minutes max. Write ONLY the 2-4 core endpoints; skip auth/CRUD boilerplate.         |
-+---------------------------------------------------------------------------------------------------------+
-| 2. PROTOCOLS: REST/JSON (public edge) | gRPC/Protobuf (internal RPC) | WebSockets/SSE (real-time push). |
-+---------------------------------------------------------------------------------------------------------+
-| 3. PAGINATION: Never OFFSET on live feeds. Use opaque cursor: ?cursor=base64&limit=20 (cap max=100).    |
-+---------------------------------------------------------------------------------------------------------+
-| 4. WRITE SAFETY: Idempotency-Key header on POST mutations (24h TTL + payload hash check).               |
-+---------------------------------------------------------------------------------------------------------+
-| 5. LONG TASKS (>2s): Return 202 Accepted + Location: /v1/jobs/{id} (never hold HTTP threads).           |
-+---------------------------------------------------------------------------------------------------------+
-| 6. MATH LINK: Egress = QPS * (Payload + Headers). Over-fetching 10x = 10x NIC & cloud egress cost.      |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] API Design in System Design Interviews — Master Cheat Sheet
+> ### 1. Time Budget & Scope
+> Spend **3–5 minutes max**. Write only the **2–4 core endpoints**; skip auth, `/health`, and CRUD boilerplate unless asked.
+>
+> ### 2. Protocols & Pagination
+> - **Edge:** REST/JSON (default, CDN-cacheable) | **Internal RPC:** gRPC/Protobuf (2.5–4x smaller) | **Push:** SSE (1-way) or WebSockets (2-way).
+> - **Pagination:** Never `OFFSET` on live feeds; use opaque base64 cursors (`?cursor=...&limit=20`, `max_limit=100`).
+>
+> ### 3. Write Safety & Long Tasks
+> - **Mutations:** Require `Idempotency-Key` on `POST` (24h TTL + SHA-256 payload hash check).
+> - **Long Tasks (> 2s):** Return `202 Accepted` + `Location: /v1/jobs/{id}`.
+>
+> ### 4. Contract Checklist
+> - [ ] Linked payload size & QPS to egress bandwidth (`QPS × Payload × 8`)
+> - [ ] Enforced `max_limit` on list endpoints and `429` + `Retry-After` rate limits
+> - [ ] Separated external DTOs from internal DB schemas for additive `/v1/` evolution
 
 ---
 
@@ -577,7 +656,7 @@ Not all endpoints cost the same: a cached `GET /feed` costs 1 unit, while `POST 
 
 ## Free PDF Notes
 
-[SD-T-006.pdf](https://backendroadmap.com/notes/system-design/SD-T-006.pdf)
+[SD-T-006.pdf](/notes/system-design/SD-T-006.pdf)
 
 ---
 

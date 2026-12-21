@@ -1,0 +1,213 @@
+{
+  "title": "Weak-Area Review Loop: Find and Fix Your System Design Gaps",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/23-revision-and-mock-interviews/12-weak-area-review-loop/README.md",
+  "description": "3-mock rolling averages, Priority Score tie-breaking, WIP limits, 60-minute Fix Blocks, and the 2-pass closure rule.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do most candidates plateau after 3-4 unstructured mock interviews?",
+      "options": [
+        { "id": "a", "text": "They repeat the same pacing and depth mistakes instead of isolating and drilling their lowest-scoring rubric row" },
+        { "id": "b", "text": "System design has no repeatable structure" },
+        { "id": "c", "text": "3 mocks are the maximum a human can do" },
+        { "id": "d", "text": "Rubrics do not apply to backend engineering" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deliberate practice isolates the weakest sub-skill, drills it, and retests under timed conditions."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is a 3-session rolling average preferred over reacting to your single latest mock score?",
+      "options": [
+        { "id": "a", "text": "It filters out single-prompt variance while still reacting quickly within a 2-3 week prep cycle" },
+        { "id": "b", "text": "You are not allowed to log scores until mock #3" },
+        { "id": "c", "text": "Rolling averages always equal 4.0" },
+        { "id": "d", "text": "It eliminates the need for timed retests" }
+      ],
+      "answer": ["a"],
+      "explanation": "An unfamiliar prompt can cause a noisy dip; a 3-mock rolling average reveals true structural gaps."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the recommended WIP (Work-In-Progress) limit in the Weak-Area Review Loop?",
+      "options": [
+        { "id": "a", "text": "1 Active fix at a time, and at most 3 Open items in the log" },
+        { "id": "b", "text": "10 Active fixes simultaneously" },
+        { "id": "c", "text": "0 Active fixes" },
+        { "id": "d", "text": "Unlimited Open items" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fixing one narrow weakness at a time ensures deep behavior change instead of scattered reading."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When two competencies tie for the lowest rolling average, how does Priority(c) = (4 - S_bar) * L_c break the tie?",
+      "options": [
+        { "id": "a", "text": "By Impact Leverage (L_c): fixing earlier-stage gaps (Clarify, Estimate) that cascade into the rest of the interview" },
+        { "id": "b", "text": "Alphabetical order" },
+        { "id": "c", "text": "Whichever topic is easiest to read" },
+        { "id": "d", "text": "Random coin flip" }
+      ],
+      "answer": ["a"],
+      "explanation": "Early-phase leaks (e.g., bad scoping or missing QPS math) poison every downstream phase."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the structure of a 60-minute Fix Block?",
+      "options": [
+        { "id": "a", "text": "15m targeted reading + 20m micro-drills (3 prompts) + 20m timed slice + 5m logging" },
+        { "id": "b", "text": "60m passive video watching" },
+        { "id": "c", "text": "60m reading unrelated blog posts" },
+        { "id": "d", "text": "5m reading + 55m break" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Fix Block moves rapidly from targeted theory into active micro-drills and a timed slice."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When should a weakness be marked 'Closed' in your review log?",
+      "options": [
+        { "id": "a", "text": "After two consecutive >= 3/4 retests on different, fresh timed prompts" },
+        { "id": "b", "text": "Immediately after reading the lesson summary once" },
+        { "id": "c", "text": "After one lucky 3/4 on the exact same prompt" },
+        { "id": "d", "text": "Never" }
+      ],
+      "answer": ["a"],
+      "explanation": "Two consecutive >= 3/4 passes on fresh prompts prove the habit holds under realistic load."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you separate a 'knowledge gap' from a 'process/pacing gap'?",
+      "options": [
+        { "id": "a", "text": "Ask if you could explain it clearly in 10 calm minutes; if yes, it is a pacing gap, otherwise a knowledge gap" },
+        { "id": "b", "text": "Every gap is a knowledge gap" },
+        { "id": "c", "text": "Every gap is a pacing gap" },
+        { "id": "d", "text": "Skip the diagnosis and redo the same mock" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pacing gaps need timeboxing drills; knowledge gaps need focused reading and 3-level component drills."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Naming a gap 'communication' is just as actionable as naming it 'I compute QPS at minute 6 and never use it to size caches/shards at minute 22'.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Observable, timestamped behaviors can be drilled and verified; vague labels cannot."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What should you do if a previously 'Closed' weakness regresses below 3/4 two weeks later?",
+      "options": [
+        { "id": "a", "text": "Reopen it immediately, demote to ActiveFix, and diagnose what crowded it out" },
+        { "id": "b", "text": "Ignore it because it was already closed once" },
+        { "id": "c", "text": "Delete the review log" },
+        { "id": "d", "text": "Switch to studying only LeetCode" }
+      ],
+      "answer": ["a"],
+      "explanation": "New habits often crowd out older ones (e.g., GenAI evals crowding out failure modes), so regressions must be reopened."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you run a compressed Weak-Area Loop with only 5 days left before an interview?",
+      "options": [
+        { "id": "a", "text": "Day 1 diagnostic mock -> Days 2-3 two 60m fix blocks on the single lowest row -> Day 4 validation mock -> Day 5 rest" },
+        { "id": "b", "text": "Cram 10 new topics on Day 5 until 2 AM" },
+        { "id": "c", "text": "Do zero mocks and only read textbooks" },
+        { "id": "d", "text": "Try to fix all 8 rubric rows in 1 day" }
+      ],
+      "answer": ["a"],
+      "explanation": "Targeting only the single lowest-scoring row maximizes score lift in 5 days while protecting rest."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should you spot-check closed weaknesses at 14 days?",
+      "options": [
+        { "id": "a", "text": "To verify retention and prevent silent regression before your real loop" },
+        { "id": "b", "text": "To reset all scores back to 1/4" },
+        { "id": "c", "text": "Because 14 days is the TTL of Redis" },
+        { "id": "d", "text": "To avoid doing any new mocks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Spaced spot-checks keep closed skills sharp over multi-week prep."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which fields belong in every Weak-Area Review Log entry?",
+      "options": [
+        { "id": "a", "text": "Date, observable weakness, evidence, fix block, retest result, and status" },
+        { "id": "b", "text": "Only the prompt title and a smiley face" },
+        { "id": "c", "text": "Full 10-page transcripts" },
+        { "id": "d", "text": "Only the interviewer's name" }
+      ],
+      "answer": ["a"],
+      "explanation": "Structured log fields make progress measurable across weeks."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In a real interview, a 4/4 in Architecture can safely mask a 1/4 in Reliability or Estimation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "You are only as strong as your minimum rubric row—severe blind spots trigger No Hire or down-level decisions."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is 'comfort-zone studying' in system design prep?",
+      "options": [
+        { "id": "a", "text": "Repeatedly re-reading familiar topics like caching or Kafka while leaving weak rows stuck at 1-2/4" },
+        { "id": "b", "text": "Running timed 45-minute mocks on your hardest topics" },
+        { "id": "c", "text": "Doing 15-minute deep-dive drills on unfamiliar components" },
+        { "id": "d", "text": "Rest and sleep the day before an interview" }
+      ],
+      "answer": ["a"],
+      "explanation": "Comfort-zone studying feels productive but produces zero lift on the rubric rows holding you back."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why do micro-drills in a 60m Fix Block test 3 different prompts for 20 minutes?",
+      "options": [
+        { "id": "a", "text": "To verify the skill transfers across different domains rather than being memorized for one prompt" },
+        { "id": "b", "text": "Because 1 prompt takes 1 second" },
+        { "id": "c", "text": "To skip HLD diagrams" },
+        { "id": "d", "text": "To avoid logging results" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-prompt repetition builds adaptable muscle memory."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the Golden Rule of the Weak-Area Review Loop?",
+      "options": [
+        { "id": "a", "text": "Fix one weakness at a time and prove the fix with a fresh timed attempt" },
+        { "id": "b", "text": "Study every topic equally every day" },
+        { "id": "c", "text": "Never re-test a topic once you read it" },
+        { "id": "d", "text": "Skip logging so you don't see low scores" }
+      ],
+      "answer": ["a"],
+      "explanation": "Focused, verified iteration turns feedback into reliable interview performance."
+    }
+  ]
+}

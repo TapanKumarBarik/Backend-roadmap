@@ -174526,6 +174526,423 @@
     }
    ]
   },
+  "rev-behavioral-architecture-stories": {
+   "title": "Behavioral Architecture Stories: STAR Answers for Design Decisions",
+   "topic": "system-design",
+   "difficulty": "intermediate",
+   "module": "system-design/23-revision-and-mock-interviews/11-behavioral-architecture-stories/README.md",
+   "description": "STAR-D structure, 2-minute spoken word budget, 'I' vs 'We' ownership, measurable metrics, and the 6 core Senior/Staff architecture stories.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does the 'D' in STAR-D stand for in Senior/Staff behavioral architecture stories?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Decision Reflection (rejected alternatives, accepted trade-offs, and what you would change with hindsight)"
+      },
+      {
+       "id": "b",
+       "text": "Deployment Script"
+      },
+      {
+       "id": "c",
+       "text": "Database Sharding"
+      },
+      {
+       "id": "d",
+       "text": "Duration of Meeting"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Decision Reflection separates Senior/Staff answers by showing you weighed options, accepted explicit costs, and learned from outcomes."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "At a natural pace of ~140 words/minute, roughly how many words fit into a 2-minute STAR-D story?",
+     "options": [
+      {
+       "id": "a",
+       "text": "~280 words"
+      },
+      {
+       "id": "b",
+       "text": "~1,200 words"
+      },
+      {
+       "id": "c",
+       "text": "~50 words"
+      },
+      {
+       "id": "d",
+       "text": "~800 words"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Keeping the core story around ~280 words prevents rambling and leaves time for interviewer follow-up probes."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Which part of a 2-minute STAR-D story should receive the largest share of time (~60 seconds)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Action (your personal technical choices, options compared, and safe rollout)"
+      },
+      {
+       "id": "b",
+       "text": "Situation (background history of the company)"
+      },
+      {
+       "id": "c",
+       "text": "Task (one-sentence mandate)"
+      },
+      {
+       "id": "d",
+       "text": "Small talk before the story"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Interviewers want to spend half the story on what YOU evaluated, decided, and executed."
+    },
+    {
+     "id": "q4",
+     "type": "truefalse",
+     "text": "Saying 'We decided to add Redis' throughout a behavioral interview is better than saying 'I evaluated Redis vs. in-process caching and proposed Redis because...'",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Overusing 'We' hides your individual contribution and technical judgment."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Which Result statement gives the strongest Senior/Staff signal?",
+     "options": [
+      {
+       "id": "a",
+       "text": "'p95 checkout latency dropped from 3.2 s to 420 ms and DB CPU fell 35% during peak traffic'"
+      },
+      {
+       "id": "b",
+       "text": "'Everyone on the team was really happy with the new system'"
+      },
+      {
+       "id": "c",
+       "text": "'The service became much faster and better'"
+      },
+      {
+       "id": "d",
+       "text": "'We shipped it on Friday'"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Before/after production metrics prove you measured real impact rather than guessing."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What are the 6 core behavioral architecture stories that cover most Senior/Staff prompts?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Scaling, Outage, Disagreement, Migration, Wrong Trade-Off, and Influence Without Authority"
+      },
+      {
+       "id": "b",
+       "text": "HTML, CSS, SQL, Git, Docker, and Kubernetes"
+      },
+      {
+       "id": "c",
+       "text": "Six variations of 'I fixed a typo'"
+      },
+      {
+       "id": "d",
+       "text": "Six whiteboard LeetCode problems"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Having 6 well-rehearsed stories across these themes lets you adapt cleanly to nearly any behavioral prompt."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is the biggest red flag in the Decision Reflection ('D') section of STAR-D?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Saying 'Everything worked out great and I wouldn't change a thing'"
+      },
+      {
+       "id": "b",
+       "text": "Naming one piece of tech debt or missing observability you'd fix earlier next time"
+      },
+      {
+       "id": "c",
+       "text": "Stating the operational cost of the chosen database"
+      },
+      {
+       "id": "d",
+       "text": "Explaining why Option B was rejected"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Every real architecture has trade-offs and lessons; pretending nothing could be improved signals low self-awareness."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How should you respond if an interviewer asks how you isolated your Result metric from other simultaneous changes?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Be candid about confounding factors and explain feature flags, A/B holdouts, or endpoint-specific time-series correlation"
+      },
+      {
+       "id": "b",
+       "text": "Claim no other engineer touched the codebase that quarter"
+      },
+      {
+       "id": "c",
+       "text": "Change the metric on the spot"
+      },
+      {
+       "id": "d",
+       "text": "Refuse to answer"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Honesty about measurement hygiene and confounding variables builds high trust with Staff interviewers."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "How should you frame a story about a project that was cancelled before launch?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Focus on why stopping was the right call, what prototyping/shadow testing revealed, and what reusable artifacts were salvaged"
+      },
+      {
+       "id": "b",
+       "text": "Blame product management for 5 minutes"
+      },
+      {
+       "id": "c",
+       "text": "Pretend it launched to 10M users"
+      },
+      {
+       "id": "d",
+       "text": "Skip the Result and Decision Reflection completely"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Demonstrating sound engineering judgment when killing or pivoting a project is a strong Senior/Staff signal."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Why should you prepare a 4-minute technical deep dive behind each 2-minute STAR-D story?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Interviewers routinely probe your story's internals (schemas, failure modes, rollouts) right after the 2-minute summary"
+      },
+      {
+       "id": "b",
+       "text": "You should always deliver a 6-minute monologue without pausing"
+      },
+      {
+       "id": "c",
+       "text": "To memorize 500 lines of source code"
+      },
+      {
+       "id": "d",
+       "text": "Because behavioral rounds have no follow-up questions"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Landing the 2-minute arc invites deep-dive follow-ups that verify you truly owned the architecture."
+    },
+    {
+     "id": "q11",
+     "type": "truefalse",
+     "text": "In a 'Technical Disagreement' story, you should portray the other engineer as unreasonable and yourself as 100% right.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Show respect for the other perspective's valid constraints and explain how data, prototypes, or shared goals resolved the disagreement."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What belongs in the 'Action' section of a strong architecture story?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2-3 concrete options evaluated with data, why you picked one, and how you rolled it out safely"
+      },
+      {
+       "id": "b",
+       "text": "A single sentence: 'I added Redis'"
+      },
+      {
+       "id": "c",
+       "text": "Only the final cloud bill"
+      },
+      {
+       "id": "d",
+       "text": "Your team's org chart"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Comparing alternatives and describing safe rollout (canary/shadow/backfill) proves real-world engineering rigor."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "How much time should 'Situation' take in a 2-minute STAR-D answer?",
+     "options": [
+      {
+       "id": "a",
+       "text": "~20 seconds (just enough scale and urgency for context)"
+      },
+      {
+       "id": "b",
+       "text": "90 seconds"
+      },
+      {
+       "id": "c",
+       "text": "5 minutes"
+      },
+      {
+       "id": "d",
+       "text": "0 seconds"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Keep Situation crisp (~20s) so you reach Action and Results before the interviewer loses focus."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "In a 'Wrong Trade-Off' story, what should you emphasize most?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Direct ownership, how you detected the downside in production, the fix, and the guardrail you added"
+      },
+      {
+       "id": "b",
+       "text": "How a junior teammate forced you into it"
+      },
+      {
+       "id": "c",
+       "text": "That the trade-off didn't actually matter"
+      },
+      {
+       "id": "d",
+       "text": "That you never make mistakes"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Accountability plus systemic guardrails (tests, alerts, checklists) shows growth and reliability."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Why is 'Influence Without Authority' a core Staff-level story category?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Staff engineers align multiple teams around shared standards or migrations without direct reporting authority"
+      },
+      {
+       "id": "b",
+       "text": "Staff engineers manage 100 direct reports"
+      },
+      {
+       "id": "c",
+       "text": "It tests whether you can write CSS"
+      },
+      {
+       "id": "d",
+       "text": "It replaces all system design rounds"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Cross-team alignment through RFCs, prototypes, and shared incentives is central to Staff+ impact."
+    },
+    {
+     "id": "q16",
+     "type": "truefalse",
+     "text": "Practicing your 6 STAR-D stories aloud with a 2-minute timer is one of the fastest ways to eliminate 5-minute rambling monologues.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Timed spoken rehearsal builds natural pacing and crisp transitions."
+    }
+   ]
+  },
   "rev-caching-messaging-consistency": {
    "title": "Revise Caching, Messaging and Consistency: Outbox, Sagas, Idempotency",
    "topic": "system-design",
@@ -175798,6 +176215,423 @@
       "a"
      ],
      "explanation": "Intra-region cross-AZ RTT is ~1-2 ms, making sync replication affordable for zero-RPO durability."
+    }
+   ]
+  },
+  "rev-final-readiness-checklist": {
+   "title": "Are You Ready for System Design Interviews? Final Checklist",
+   "topic": "system-design",
+   "difficulty": "intermediate",
+   "module": "system-design/23-revision-and-mock-interviews/13-are-you-ready-for-system-design-interviews-final-checklist/README.md",
+   "description": "The Readiness Gate formula, 7-day final taper, live-round pacing, handling vague Staff prompts, and 60-minute post-round debriefs.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is the objective Readiness Gate pass bar before booking a Senior/Staff interview loop?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Three consecutive timed mocks with every rubric row >= 3.0 (min >= 3.0)"
+      },
+      {
+       "id": "b",
+       "text": "Reading 50 system design blog posts without a timer"
+      },
+      {
+       "id": "c",
+       "text": "One mock with a 4/4 in Architecture and a 1/4 in Reliability"
+      },
+      {
+       "id": "d",
+       "text": "Memorizing 100 vendor names"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Readiness is a measurable trend: zero rubric rows below 3 across three consecutive timed mocks."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why does min(s_i) >= 3.0 matter more than the arithmetic mean >= 3.0 in the Readiness Gate?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A single low row (e.g., 2/4 in Reliability) can sink the round if the interviewer probes that area"
+      },
+      {
+       "id": "b",
+       "text": "Arithmetic means cannot be computed on 8 numbers"
+      },
+      {
+       "id": "c",
+       "text": "Interviewers ignore Architecture scores"
+      },
+      {
+       "id": "d",
+       "text": "Min is always higher than mean"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Floor bars mean one weak pillar outweighs strong performance elsewhere."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What should you do on the final day (Day 1) before your interview loop?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Rest, test video/mic/whiteboard logistics, walk, stop studying after lunch, and sleep early"
+      },
+      {
+       "id": "b",
+       "text": "Learn three brand-new distributed consensus protocols until midnight"
+      },
+      {
+       "id": "c",
+       "text": "Run four back-to-back 45-minute mocks"
+      },
+      {
+       "id": "d",
+       "text": "Rewrite your entire trade-off library from scratch"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Cramming new topics on the last day crowds out recall and degrades sleep; rest maximizes execution."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "In the 7-day final taper plan, when do you run your heaviest timed mocks?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Early in the week (Days 7, 6, and 4), leaving Days 3-1 for review, stories, and rest"
+      },
+      {
+       "id": "b",
+       "text": "Only at 11 PM the night before"
+      },
+      {
+       "id": "c",
+       "text": "Never during the final week"
+      },
+      {
+       "id": "d",
+       "text": "Every hour on Day 1"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Front-loading mocks leaves time to fix the top gap and consolidate before resting."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "How should you handle a Staff-level prompt that is intentionally vague (e.g., 'Design a global notifications platform')?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Spend the first 5 minutes shaping the ambiguity: propose product tiers, SLAs, and constraints, and align before drawing"
+      },
+      {
+       "id": "b",
+       "text": "Start drawing Kafka and Redis immediately without asking anything"
+      },
+      {
+       "id": "c",
+       "text": "Ask the interviewer to pick a simpler prompt"
+      },
+      {
+       "id": "d",
+       "text": "Design only a single-user CLI script"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Proposing structured scope and getting interviewer alignment is a core Staff-level signal."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What is the Stuck Rule if you freeze mid-interview?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Name the blocker, offer 2 viable options, pick 1 with an explicit trade-off, and keep moving"
+      },
+      {
+       "id": "b",
+       "text": "Sit silently for 90 seconds hoping an answer appears"
+      },
+      {
+       "id": "c",
+       "text": "Close the browser tab"
+      },
+      {
+       "id": "d",
+       "text": "Restart from requirements at minute 30"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Calm recovery with explicit trade-offs turns a stumble into a positive engineering signal."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "How should you keep diagrams fast and readable on a remote whiteboard tool?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Use minimal boxes, arrows, and short labels (e.g., 'Kafka (12p)', 'Redis (LRU)')—never waste time styling colors"
+      },
+      {
+       "id": "b",
+       "text": "Spend 15 minutes aligning pixel grids and color gradients"
+      },
+      {
+       "id": "c",
+       "text": "Draw zero boxes and only write paragraphs of text"
+      },
+      {
+       "id": "d",
+       "text": "Paste screenshots of unrelated architectures"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Spend 80% of your energy speaking trade-offs, bottlenecks, and failure paths rather than formatting shapes."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "When should you write your 10-line post-interview debrief?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Within 60 minutes after the interview, feeding any gaps into your Weak-Area Review Loop"
+      },
+      {
+       "id": "b",
+       "text": "Three months later"
+      },
+      {
+       "id": "c",
+       "text": "Never"
+      },
+      {
+       "id": "d",
+       "text": "Before the interview starts"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Writing down questions and stumbles within an hour preserves accurate data for improvement."
+    },
+    {
+     "id": "q9",
+     "type": "truefalse",
+     "text": "Checking in with the interviewer right after sketching your High-Level Design lets them steer deep dives toward what matters most to them.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "A brief check-in ensures you spend minutes 25-38 on the exact components the interviewer wants to probe."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What four readiness dimensions must all be green before your loop?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Process (45m framework), Knowledge (numbers & patterns), Depth (3 levels + trade-off cards), and Communication (mocks + STAR-D)"
+      },
+      {
+       "id": "b",
+       "text": "Only memorizing 100 LeetCode problems"
+      },
+      {
+       "id": "c",
+       "text": "Only CSS animations"
+      },
+      {
+       "id": "d",
+       "text": "Only reading one textbook chapter"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Balancing all four dimensions ensures no blind spot sinks your loop."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "In the live-round pacing skeleton, what follows Deep Dives (15m)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Failures & Security (5m), followed by Summary (3m)"
+      },
+      {
+       "id": "b",
+       "text": "Requirements Clarification (5m)"
+      },
+      {
+       "id": "c",
+       "text": "Back-of-the-envelope QPS math (5m)"
+      },
+      {
+       "id": "d",
+       "text": "Nothing—stop talking immediately"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Explicitly covering failure modes, security, and a 2-3 minute closing summary completes the Staff-level arc."
+    },
+    {
+     "id": "q12",
+     "type": "truefalse",
+     "text": "If you don't get an offer after thorough prep, it always means you lack technical knowledge.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Interview calibration and prompt variance exist; treat the debrief as data for your Weak-Area Loop, not a permanent verdict."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What should you do if you have 3 days left and one readiness criterion is still red?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Spend the remaining study blocks on that single red criterion with active drills and one re-test, letting everything else rest"
+      },
+      {
+       "id": "b",
+       "text": "Ignore the red criterion and study your strongest area"
+      },
+      {
+       "id": "c",
+       "text": "Start a brand-new 20-hour video course"
+      },
+      {
+       "id": "d",
+       "text": "Skip sleep to study 18 hours a day"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Focusing remaining energy on the single red criterion gives the highest probability of clearing the floor bar."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What logistics should you test the day before a remote system design interview?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Video tool, whiteboard tool, camera, microphone, and a backup internet connection"
+      },
+      {
+       "id": "b",
+       "text": "Only your keyboard RGB lighting"
+      },
+      {
+       "id": "c",
+       "text": "Installing a new OS update 10 minutes before the call"
+      },
+      {
+       "id": "d",
+       "text": "Nothing—test during minute 0 of the interview"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Eliminating technical glitches the day before keeps your mind calm on interview day."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What belongs in your 60-second closing summary at the end of a design round?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Requirements met, top key trade-offs, biggest remaining risk, and next step"
+      },
+      {
+       "id": "b",
+       "text": "A brand-new unvalidated architecture"
+      },
+      {
+       "id": "c",
+       "text": "Apologizing for every minor typo"
+      },
+      {
+       "id": "d",
+       "text": "Reciting powers of two"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A crisp closing summary leaves the interviewer with clear evidence of your judgment and priorities."
+    },
+    {
+     "id": "q16",
+     "type": "truefalse",
+     "text": "Two or three strong mock scores in a row (a trend) is a much more reliable readiness signal than one lucky good mock.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Consistent execution across multiple prompts proves repeatable readiness."
     }
    ]
   },
@@ -178765,6 +179599,431 @@
       "a"
      ],
      "explanation": "Externalizing cache state eliminates replica split-brain at the cost of a sub-millisecond network hop and Redis operations."
+    }
+   ]
+  },
+  "rev-weak-area-review-loop": {
+   "title": "Weak-Area Review Loop: Find and Fix Your System Design Gaps",
+   "topic": "system-design",
+   "difficulty": "intermediate",
+   "module": "system-design/23-revision-and-mock-interviews/12-weak-area-review-loop/README.md",
+   "description": "3-mock rolling averages, Priority Score tie-breaking, WIP limits, 60-minute Fix Blocks, and the 2-pass closure rule.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Why do most candidates plateau after 3-4 unstructured mock interviews?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They repeat the same pacing and depth mistakes instead of isolating and drilling their lowest-scoring rubric row"
+      },
+      {
+       "id": "b",
+       "text": "System design has no repeatable structure"
+      },
+      {
+       "id": "c",
+       "text": "3 mocks are the maximum a human can do"
+      },
+      {
+       "id": "d",
+       "text": "Rubrics do not apply to backend engineering"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Deliberate practice isolates the weakest sub-skill, drills it, and retests under timed conditions."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why is a 3-session rolling average preferred over reacting to your single latest mock score?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It filters out single-prompt variance while still reacting quickly within a 2-3 week prep cycle"
+      },
+      {
+       "id": "b",
+       "text": "You are not allowed to log scores until mock #3"
+      },
+      {
+       "id": "c",
+       "text": "Rolling averages always equal 4.0"
+      },
+      {
+       "id": "d",
+       "text": "It eliminates the need for timed retests"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "An unfamiliar prompt can cause a noisy dip; a 3-mock rolling average reveals true structural gaps."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What is the recommended WIP (Work-In-Progress) limit in the Weak-Area Review Loop?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1 Active fix at a time, and at most 3 Open items in the log"
+      },
+      {
+       "id": "b",
+       "text": "10 Active fixes simultaneously"
+      },
+      {
+       "id": "c",
+       "text": "0 Active fixes"
+      },
+      {
+       "id": "d",
+       "text": "Unlimited Open items"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Fixing one narrow weakness at a time ensures deep behavior change instead of scattered reading."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "When two competencies tie for the lowest rolling average, how does Priority(c) = (4 - S_bar) * L_c break the tie?",
+     "options": [
+      {
+       "id": "a",
+       "text": "By Impact Leverage (L_c): fixing earlier-stage gaps (Clarify, Estimate) that cascade into the rest of the interview"
+      },
+      {
+       "id": "b",
+       "text": "Alphabetical order"
+      },
+      {
+       "id": "c",
+       "text": "Whichever topic is easiest to read"
+      },
+      {
+       "id": "d",
+       "text": "Random coin flip"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Early-phase leaks (e.g., bad scoping or missing QPS math) poison every downstream phase."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What is the structure of a 60-minute Fix Block?",
+     "options": [
+      {
+       "id": "a",
+       "text": "15m targeted reading + 20m micro-drills (3 prompts) + 20m timed slice + 5m logging"
+      },
+      {
+       "id": "b",
+       "text": "60m passive video watching"
+      },
+      {
+       "id": "c",
+       "text": "60m reading unrelated blog posts"
+      },
+      {
+       "id": "d",
+       "text": "5m reading + 55m break"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A Fix Block moves rapidly from targeted theory into active micro-drills and a timed slice."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "When should a weakness be marked 'Closed' in your review log?",
+     "options": [
+      {
+       "id": "a",
+       "text": "After two consecutive >= 3/4 retests on different, fresh timed prompts"
+      },
+      {
+       "id": "b",
+       "text": "Immediately after reading the lesson summary once"
+      },
+      {
+       "id": "c",
+       "text": "After one lucky 3/4 on the exact same prompt"
+      },
+      {
+       "id": "d",
+       "text": "Never"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Two consecutive >= 3/4 passes on fresh prompts prove the habit holds under realistic load."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "How do you separate a 'knowledge gap' from a 'process/pacing gap'?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Ask if you could explain it clearly in 10 calm minutes; if yes, it is a pacing gap, otherwise a knowledge gap"
+      },
+      {
+       "id": "b",
+       "text": "Every gap is a knowledge gap"
+      },
+      {
+       "id": "c",
+       "text": "Every gap is a pacing gap"
+      },
+      {
+       "id": "d",
+       "text": "Skip the diagnosis and redo the same mock"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Pacing gaps need timeboxing drills; knowledge gaps need focused reading and 3-level component drills."
+    },
+    {
+     "id": "q8",
+     "type": "truefalse",
+     "text": "Naming a gap 'communication' is just as actionable as naming it 'I compute QPS at minute 6 and never use it to size caches/shards at minute 22'.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Observable, timestamped behaviors can be drilled and verified; vague labels cannot."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What should you do if a previously 'Closed' weakness regresses below 3/4 two weeks later?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Reopen it immediately, demote to ActiveFix, and diagnose what crowded it out"
+      },
+      {
+       "id": "b",
+       "text": "Ignore it because it was already closed once"
+      },
+      {
+       "id": "c",
+       "text": "Delete the review log"
+      },
+      {
+       "id": "d",
+       "text": "Switch to studying only LeetCode"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "New habits often crowd out older ones (e.g., GenAI evals crowding out failure modes), so regressions must be reopened."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "How do you run a compressed Weak-Area Loop with only 5 days left before an interview?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Day 1 diagnostic mock -> Days 2-3 two 60m fix blocks on the single lowest row -> Day 4 validation mock -> Day 5 rest"
+      },
+      {
+       "id": "b",
+       "text": "Cram 10 new topics on Day 5 until 2 AM"
+      },
+      {
+       "id": "c",
+       "text": "Do zero mocks and only read textbooks"
+      },
+      {
+       "id": "d",
+       "text": "Try to fix all 8 rubric rows in 1 day"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Targeting only the single lowest-scoring row maximizes score lift in 5 days while protecting rest."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Why should you spot-check closed weaknesses at 14 days?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To verify retention and prevent silent regression before your real loop"
+      },
+      {
+       "id": "b",
+       "text": "To reset all scores back to 1/4"
+      },
+      {
+       "id": "c",
+       "text": "Because 14 days is the TTL of Redis"
+      },
+      {
+       "id": "d",
+       "text": "To avoid doing any new mocks"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Spaced spot-checks keep closed skills sharp over multi-week prep."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Which fields belong in every Weak-Area Review Log entry?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Date, observable weakness, evidence, fix block, retest result, and status"
+      },
+      {
+       "id": "b",
+       "text": "Only the prompt title and a smiley face"
+      },
+      {
+       "id": "c",
+       "text": "Full 10-page transcripts"
+      },
+      {
+       "id": "d",
+       "text": "Only the interviewer's name"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Structured log fields make progress measurable across weeks."
+    },
+    {
+     "id": "q13",
+     "type": "truefalse",
+     "text": "In a real interview, a 4/4 in Architecture can safely mask a 1/4 in Reliability or Estimation.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "You are only as strong as your minimum rubric row—severe blind spots trigger No Hire or down-level decisions."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is 'comfort-zone studying' in system design prep?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Repeatedly re-reading familiar topics like caching or Kafka while leaving weak rows stuck at 1-2/4"
+      },
+      {
+       "id": "b",
+       "text": "Running timed 45-minute mocks on your hardest topics"
+      },
+      {
+       "id": "c",
+       "text": "Doing 15-minute deep-dive drills on unfamiliar components"
+      },
+      {
+       "id": "d",
+       "text": "Rest and sleep the day before an interview"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Comfort-zone studying feels productive but produces zero lift on the rubric rows holding you back."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Why do micro-drills in a 60m Fix Block test 3 different prompts for 20 minutes?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To verify the skill transfers across different domains rather than being memorized for one prompt"
+      },
+      {
+       "id": "b",
+       "text": "Because 1 prompt takes 1 second"
+      },
+      {
+       "id": "c",
+       "text": "To skip HLD diagrams"
+      },
+      {
+       "id": "d",
+       "text": "To avoid logging results"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Cross-prompt repetition builds adaptable muscle memory."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the Golden Rule of the Weak-Area Review Loop?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Fix one weakness at a time and prove the fix with a fresh timed attempt"
+      },
+      {
+       "id": "b",
+       "text": "Study every topic equally every day"
+      },
+      {
+       "id": "c",
+       "text": "Never re-test a topic once you read it"
+      },
+      {
+       "id": "d",
+       "text": "Skip logging so you don't see low scores"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Focused, verified iteration turns feedback into reliable interview performance."
     }
    ]
   },
@@ -230220,6 +231479,45 @@
    "solution": "def coin_change(coins, amount):\n    unreachable = float(\"inf\")\n    fewest = [0] + [unreachable] * amount      # fewest[a]: fewest coins that make exactly a\n    for a in range(1, amount + 1):\n        for coin in coins:\n            if coin <= a:\n                fewest[a] = min(fewest[a], fewest[a - coin] + 1)\n    return -1 if fewest[amount] == unreachable else fewest[amount]\n",
    "explanation": "**The idea.** Think about the *last* coin of an optimal answer for amount `a`. Whatever it is, the coins before it must make exactly `a - coin`, and with as few coins as possible. So `fewest[a] = 1 + min(fewest[a - coin])` over the coins that fit, with `fewest[0] = 0`. Fill the table from 0 up to `amount`, so each entry only looks at entries that are already filled.\n\n**Impossible amounts.** Start every entry at infinity. `min` then ignores a smaller amount that cannot be made, and an entry that is still infinity at the end means `-1`.\n\n**Why not greedy.** Taking the biggest coin first fails for coins `[1, 3, 4]` and amount 6, and can even get stuck on an amount that can be made (`[5, 4]` and 8). It only works for special coin systems such as real currencies.\n\n**Complexity.** O(amount × number of coins) time and O(amount) space. Plain recursion that does not remember answers is exponential.\n\n**Follow-up.** Counting the *number of ways* to make the amount is the same table with `+=`, with the loop over coins on the outside, so that `3 + 1` and `1 + 3` are not counted as two ways."
   },
+  "collatz-steps": {
+   "title": "Collatz Steps",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "learn/00-python-refresher/04-decisions-and-loops/README.md",
+   "description": "Count the steps a number takes to reach 1 when even numbers are halved and odd numbers become 3n + 1, with a while loop.",
+   "related": [
+    {
+     "slug": "years-to-double",
+     "why": "Another while loop where you cannot tell in advance how many rounds it takes."
+    },
+    {
+     "slug": "find-all-positions",
+     "why": "A for loop with positions."
+    }
+   ],
+   "statement": "Start with a whole number `n >= 1`. One **step** is: if `n` is even, make it `n // 2`; if it is odd, make it `3 * n + 1`. Keep going until `n` is `1`.\n\nWrite `collatz_steps(n)` which returns **how many steps** it takes to reach 1. For `n = 1` it takes 0 steps.\n\n- Nobody knows a formula for the number of steps, so you must run the loop.\n- `1 <= n <= 1,000,000`; the longest run below that takes 524 steps.\n\n**Examples**\n\n```python\ncollatz_steps(1)     # 0\ncollatz_steps(6)     # 8   (6, 3, 10, 5, 16, 8, 4, 2, 1)\ncollatz_steps(27)    # 111\n```",
+   "starter": "def collatz_steps(n):\n    \"\"\"Return the number of steps for n to reach 1.\"\"\"\n    ...\n",
+   "tests": [
+    "assert collatz_steps(1) == 0",
+    "assert collatz_steps(2) == 1",
+    "assert collatz_steps(3) == 7",
+    "assert collatz_steps(6) == 8",
+    "assert collatz_steps(7) == 16",
+    "assert collatz_steps(16) == 4",
+    "assert collatz_steps(27) == 111",
+    "assert collatz_steps(97) == 118",
+    "assert collatz_steps(837799) == 524",
+    "def slow(n):\n    seq = [n]\n    while seq[-1] != 1:\n        x = seq[-1]\n        seq.append(x // 2 if x % 2 == 0 else 3 * x + 1)\n    return len(seq) - 1\nfor n in range(1, 400):\n    assert collatz_steps(n) == slow(n), n",
+    "assert max(range(1, 1000), key=collatz_steps) == 871"
+   ],
+   "hints": [
+    "Which loop do you use when you do not know in advance how many rounds there will be?",
+    "Inside the loop, `n` must change in every round. Use an `if` and an `else` for the even and the odd case.",
+    "Halve with `//`, not `/`, and add one to a counter in every round."
+   ],
+   "solution": "def collatz_steps(n):\n    steps = 0\n    while n != 1:\n        if n % 2 == 0:\n            n = n // 2\n        else:\n            n = 3 * n + 1\n        steps += 1\n    return steps\n",
+   "explanation": "You cannot tell in advance how many rounds it takes, so this is a `while` loop: it keeps going while `n != 1`. Inside, the loop **changes `n`** in every round, which is what makes it end (the condition must move towards false). `steps` is the accumulator: set up before the loop, updated inside, used after it.\n\nUse `//` for halving. `n / 2` would give a float, and `n` would never be exactly `1` in the same way."
+  },
   "colorful-number": {
    "title": "Colorful Number",
    "topic": "arrays-and-hashing",
@@ -235633,6 +236931,48 @@
    ],
    "solution": "from collections import Counter\n\n\ndef find_anagrams(text, pattern):\n    size = len(pattern)\n    if size == 0 or size > len(text):\n        return []\n\n    need = Counter(pattern)\n    window = Counter()\n    starts = []\n    for end, char in enumerate(text):\n        window[char] += 1                          # the character that enters on the right\n        if end >= size:                            # the window got too long: drop the leftmost character\n            gone = text[end - size]\n            window[gone] -= 1\n            if window[gone] == 0:\n                del window[gone]                   # no zero entries, so the two counters compare equal\n        if window == need:\n            starts.append(end - size + 1)\n    return starts\n",
    "explanation": "**The idea.** Two strings are anagrams exactly when they have the same character counts. Every candidate is a window of `len(pattern)` characters, and neighbouring windows differ by one character: one enters on the right, one leaves on the left. So keep the counts of the current window and update them in O(1) while you slide, instead of counting each window from scratch.\n\n**Why it works.** After every step the counter describes exactly the last `len(pattern)` characters. Deleting entries that drop to zero matters: `Counter({\"a\": 1, \"b\": 0})` and `Counter({\"a\": 1})` are only equal in recent Python versions, and a version-proof comparison should not depend on that.\n\n**Complexity.** O(n) updates, each followed by a comparison that costs O(k) for k distinct characters, so O(n·k): linear for a fixed alphabet. Counting every window afresh is O(n·m).\n\n**Usual mistakes.** Comparing only the sets of characters (so `\"abb\"` would match `\"aab\"`), assuming lowercase letters only, an off-by-one on the first or last window, and forgetting that an empty pattern or a pattern longer than the text has no windows.\n\n**Follow-up.** Keep one integer, the number of characters whose count is not yet exact, instead of comparing two counters. Each step then really is O(1), whatever the alphabet."
+  },
+  "find-all-positions": {
+   "title": "Find All Positions",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "learn/00-python-refresher/04-decisions-and-loops/README.md",
+   "description": "List every position where a value appears in a list, using enumerate instead of counting by hand.",
+   "related": [
+    {
+     "slug": "collatz-steps",
+     "why": "A while loop for when you cannot count the rounds."
+    },
+    {
+     "slug": "years-to-double",
+     "why": "Another loop that builds up an answer."
+    }
+   ],
+   "statement": "Write `find_all(items, target)` which returns a list of **all positions** (indexes, from 0) where `target` appears in `items`, from the first to the last.\n\n- If it never appears, return an empty list. `items` can be a list or a string.\n- Use `==` to compare. Do not change `items`.\n\n**Examples**\n\n```python\nfind_all([4, 7, 4, 9, 4], 4)     # [0, 2, 4]\nfind_all(\"banana\", \"a\")          # [1, 3, 5]\nfind_all([1, 2, 3], 9)           # []\n```",
+   "starter": "def find_all(items, target):\n    \"\"\"Return every position where target appears in items.\"\"\"\n    ...\n",
+   "tests": [
+    "assert find_all([4, 7, 4, 9, 4], 4) == [0, 2, 4]",
+    "assert find_all(\"banana\", \"a\") == [1, 3, 5]",
+    "assert find_all([1, 2, 3], 9) == []",
+    "assert find_all([], 1) == []",
+    "assert find_all(\"\", \"a\") == []",
+    "assert find_all([5], 5) == [0]",
+    "assert find_all([1, 1, 1], 1) == [0, 1, 2]",
+    "assert find_all([0, False, 0.0, \"0\"], 0) == [0, 1, 2]",
+    "assert find_all([\"a\", \"b\", \"a\"], \"a\") == [0, 2]",
+    "assert find_all((1, 2, 1), 1) == [0, 2]",
+    "data = [3, 3]\nfind_all(data, 3)",
+    "assert data == [3, 3]",
+    "big = [i % 7 for i in range(100000)]\ngot = find_all(big, 3)",
+    "assert len(got) == 14286 and got[:3] == [3, 10, 17] and got[-1] == 99997"
+   ],
+   "hints": [
+    "You need each item and its position. Which built-in gives both?",
+    "Start with an empty list and add the position, not the item, when it matches.",
+    "`list.index` finds only the first match, so a loop is needed."
+   ],
+   "solution": "def find_all(items, target):\n    positions = []\n    for position, item in enumerate(items):\n        if item == target:\n            positions.append(position)\n    return positions\n",
+   "explanation": "`enumerate(items)` gives each item together with its position, so there is no counter to keep by hand and no `range(len(items))`. The loop is the accumulator pattern: start with an empty list, add a position when the item matches, return the list. A string works too, because a string is a sequence you can loop over.\n\nA mistake to avoid: `items.index(target)` only finds the **first** position, and raises `ValueError` when there is none."
   },
   "find-factorial": {
    "title": "Find Factorial!",
@@ -262414,6 +263754,44 @@
    ],
    "solution": "def xor_queries(bits, queries):\n    n = len(bits)\n    px = [0] * (n + 1)            # px[i]: XOR of bits[0..i-1]\n    zeros = [0] * (n + 1)         # zeros[i]: count of 0s in bits[0..i-1]\n    for i, b in enumerate(bits):\n        px[i + 1] = px[i] ^ b\n        zeros[i + 1] = zeros[i] + (1 - b)\n    return [[px[r + 1] ^ px[l], zeros[r + 1] - zeros[l]]\n            for l, r in queries]\n",
    "explanation": "**The idea.** One pass builds two prefix arrays: `px[i]`, the XOR of the first i bits, and `zeros[i]`, how many of them are 0. A sum is removed by subtraction; a XOR is removed by XOR, because x ^ x = 0. So the XOR of `bits[l..r]` is `px[r + 1] ^ px[l]`, and the zeros in it are `zeros[r + 1] - zeros[l]`. (For 0s and 1s, the XOR is also just \"is the count of 1s odd?\", and the count of 1s is the length minus the zeros.)\n\n**Complexity.** O(n) to build the arrays and O(1) per query: O(n + q) time and O(n) space. Going through each range is O(n × q), about 10¹⁰ steps for the large tests.\n\n**Where it is used.** Parity checks over a stretch of data (a parity bit is the XOR of the bits it protects), RAID parity across disks, and any repeated \"how many of a kind between two points\" question: errors between two timestamps, holidays between two dates.\n\n**Mistakes to avoid.** `px[r] ^ px[l]`, which drops `bits[r]`. Subtracting XOR prefixes (`px[r + 1] - px[l]`), which can even give -1. Counting the 1s instead of the 0s. Building one pass per question, or recomputing each range from scratch."
+  },
+  "years-to-double": {
+   "title": "Years to Double",
+   "topic": "python-fundamentals",
+   "difficulty": "beginner",
+   "module": "learn/00-python-refresher/04-decisions-and-loops/README.md",
+   "description": "Count how many whole years a balance needs to reach a target when it grows by a fixed percent every year, with a while loop.",
+   "related": [
+    {
+     "slug": "collatz-steps",
+     "why": "Another while loop that runs until a condition is met."
+    },
+    {
+     "slug": "find-all-positions",
+     "why": "A for loop with positions."
+    }
+   ],
+   "statement": "A savings account grows by `rate` percent at the end of every year. Write `years_to_reach(balance, target, rate)` which returns the **number of whole years** until the balance is **at least `target`**.\n\n- Each year: `balance = balance * (100 + rate) / 100`.\n- If the balance is already at least `target`, the answer is `0`.\n- `balance > 0`, `rate > 0`, `target >= 0`. (Without growth the loop would never end.)\n\n**Examples**\n\n```python\nyears_to_reach(100, 200, 7)      # 11\nyears_to_reach(100, 100, 5)      # 0\nyears_to_reach(1000, 1100, 10)   # 1\n```",
+   "starter": "def years_to_reach(balance, target, rate):\n    \"\"\"Return the whole years until balance >= target, growing by rate percent a year.\"\"\"\n    ...\n",
+   "tests": [
+    "assert years_to_reach(100, 200, 7) == 11",
+    "assert years_to_reach(100, 100, 5) == 0",
+    "assert years_to_reach(1000, 1100, 10) == 1",
+    "assert years_to_reach(1000, 1099, 10) == 1",
+    "assert years_to_reach(1000, 1101, 10) == 2",
+    "assert years_to_reach(100, 50, 3) == 0",
+    "assert years_to_reach(1, 1000, 100) == 10",
+    "assert years_to_reach(100, 1000, 1) == 232",
+    "assert years_to_reach(50, 0, 1) == 0",
+    "for balance in (1, 10, 100, 250):\n    for target in (0, 1, 99, 100, 101, 500, 5000):\n        for rate in (1, 5, 50, 200):\n            years = 0\n            b = balance\n            while b < target:\n                b = b * (100 + rate) / 100\n                years += 1\n            assert years_to_reach(balance, target, rate) == years, (balance, target, rate)"
+   ],
+   "hints": [
+    "You do not know how many years it will take. Which loop fits?",
+    "Keep going while the balance is *less than* the target. What changes inside the loop to make it end?",
+    "Use `<`, not `<=`: equal to the target already counts as reached."
+   ],
+   "solution": "def years_to_reach(balance, target, rate):\n    years = 0\n    while balance < target:\n        balance = balance * (100 + rate) / 100\n        years += 1\n    return years\n",
+   "explanation": "How many years it takes depends on the numbers, so this is a `while` loop with the condition `balance < target`. Inside, the balance grows by the rate every round, which moves the condition towards false, and a counter adds one. If the balance is already high enough the loop body never runs and the answer is 0.\n\nThe condition tests `<`, not `<=`, because the problem says \"at least\": a balance exactly equal to the target is already enough."
   },
   "zero-one-knapsack": {
    "title": "0/1 Knapsack",

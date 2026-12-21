@@ -1,0 +1,213 @@
+{
+  "title": "System Design Numbers to Memorize",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/23-revision-and-mock-interviews/01-system-design-numbers-to-memorize/README.md",
+  "description": "Latency orders of magnitude, powers of two, daily-to-QPS conversions, Little's Law, availability nines, and fan-out tail latency.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the approximate latency of a main memory (RAM) reference compared to an NVMe SSD 4 KB random read?",
+      "options": [
+        { "id": "a", "text": "RAM is ~100 ns and NVMe SSD random read is ~100 us (about 1,000x slower)" },
+        { "id": "b", "text": "RAM is ~1 ms and NVMe SSD random read is ~10 ms (about 10x slower)" },
+        { "id": "c", "text": "RAM is ~1 ns and NVMe SSD random read is ~10 ns (about 10x slower)" },
+        { "id": "d", "text": "RAM is ~100 us and NVMe SSD random read is ~100 ms (about 1,000x slower)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Main memory access is ~100 ns while NVMe SSD 4 KB random read is ~50-100 us—roughly three orders of magnitude slower."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Approximately how many milliseconds is a cross-ocean round-trip time (e.g., US West Coast to Europe and back)?",
+      "options": [
+        { "id": "a", "text": "~150 ms" },
+        { "id": "b", "text": "~0.5 ms" },
+        { "id": "c", "text": "~5 ms" },
+        { "id": "d", "text": "~1,500 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Speed of light in fiber (~200,000 km/s) sets a physical floor of ~150 ms for a transatlantic or transpacific round trip."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How many average requests per second (RPS) correspond to 100 million requests per day?",
+      "options": [
+        { "id": "a", "text": "About 1,157 RPS (commonly rounded to ~1,200 RPS)" },
+        { "id": "b", "text": "About 12 RPS" },
+        { "id": "c", "text": "About 11,574 RPS" },
+        { "id": "d", "text": "About 100,000 RPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "100,000,000 / 86,400 seconds per day = 1,157.4 RPS."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How much annual downtime does 99.99% (four nines) availability allow?",
+      "options": [
+        { "id": "a", "text": "52.6 minutes per year" },
+        { "id": "b", "text": "8.76 hours per year" },
+        { "id": "c", "text": "3.65 days per year" },
+        { "id": "d", "text": "5.26 minutes per year" }
+      ],
+      "answer": ["a"],
+      "explanation": "0.01% of 525,600 minutes in a year is 52.56 minutes (~52.6 minutes/year)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Two synchronous services on the critical path each have 99.9% availability. What is their combined series availability?",
+      "options": [
+        { "id": "a", "text": "99.8001% (~99.8%)" },
+        { "id": "b", "text": "99.9%" },
+        { "id": "c", "text": "99.9999%" },
+        { "id": "d", "text": "99.95%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Series dependencies multiply: 0.999 * 0.999 = 0.998001, roughly doubling annual downtime from 8.76 hours to 17.5 hours."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Two independent replicas each have 99% availability in parallel. Ignoring shared fate, what is the theoretical combined availability?",
+      "options": [
+        { "id": "a", "text": "99.99%" },
+        { "id": "b", "text": "98.01%" },
+        { "id": "c", "text": "99.0%" },
+        { "id": "d", "text": "99.999%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Parallel availability is 1 - (1 - 0.99)^2 = 1 - 0.0001 = 0.9999 (99.99%)."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Two redundant 99.9% database replicas always deliver 99.9999% availability in production.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Shared-fate failures—such as a bad schema migration, corrupted WAL, or region-wide network outage—can take down both replicas simultaneously."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "An API handles 2,000 RPS with an average latency of 50 ms. Using Little's Law (L = lambda * W), how many concurrent requests are in flight?",
+      "options": [
+        { "id": "a", "text": "100 concurrent requests" },
+        { "id": "b", "text": "10,000 concurrent requests" },
+        { "id": "c", "text": "40 concurrent requests" },
+        { "id": "d", "text": "2,000 concurrent requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "L = 2,000 req/s * 0.05 s = 100 concurrent in-flight requests."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A search query fans out to 100 shards in parallel, where each shard has a p99 latency of 50 ms. Roughly what percentage of user searches will exceed 50 ms?",
+      "options": [
+        { "id": "a", "text": "~63.4%" },
+        { "id": "b", "text": "1%" },
+        { "id": "c", "text": "10%" },
+        { "id": "d", "text": "99%" }
+      ],
+      "answer": ["a"],
+      "explanation": "By tail latency amplification, 1 - 0.99^100 = 1 - 0.366 = 63.4% of queries hit at least one slow shard."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the approximate usable byte throughput of a 1 Gbps network interface card (NIC)?",
+      "options": [
+        { "id": "a", "text": "~100-125 MB/s" },
+        { "id": "b", "text": "~1 GB/s" },
+        { "id": "c", "text": "~8 GB/s" },
+        { "id": "d", "text": "~12.5 MB/s" }
+      ],
+      "answer": ["a"],
+      "explanation": "1 Gbps = 125 MB/s raw, and after TCP/IP framing overhead (~80-85% efficiency), usable throughput is ~100 MB/s."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the approximate value of 2^30?",
+      "options": [
+        { "id": "a", "text": "~1 billion (1 GB)" },
+        { "id": "b", "text": "~1 million (1 MB)" },
+        { "id": "c", "text": "~1 trillion (1 TB)" },
+        { "id": "d", "text": "~1 thousand (1 KB)" }
+      ],
+      "answer": ["a"],
+      "explanation": "2^10 ≈ 10^3 (KB), 2^20 ≈ 10^6 (MB), 2^30 ≈ 10^9 (GB), and 2^40 ≈ 10^12 (TB)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is 7-character Base62 (62^7 ≈ 3.52 trillion) commonly used for URL shorteners?",
+      "options": [
+        { "id": "a", "text": "It provides enough unique codes for 1,000 new URLs/sec for over 110 years" },
+        { "id": "b", "text": "It guarantees O(1) cryptographic encryption" },
+        { "id": "c", "text": "It fits inside a single 16-bit integer" },
+        { "id": "d", "text": "It eliminates the need for a database index" }
+      ],
+      "answer": ["a"],
+      "explanation": "62^7 ≈ 3.52 * 10^12 unique short codes, giving massive headroom at 1,000 writes/sec."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the typical single-node throughput of a single-threaded Redis instance for simple get/set operations?",
+      "options": [
+        { "id": "a", "text": "80,000-120,000 ops/sec" },
+        { "id": "b", "text": "500-1,000 ops/sec" },
+        { "id": "c", "text": "10,000,000 ops/sec" },
+        { "id": "d", "text": "50 ops/sec" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single Redis node typically handles ~100,000 simple in-memory operations per second before saturating a core or NIC."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Rounding 86,400 seconds/day to 100,000 (10^5) when dividing daily requests underestimates average QPS by ~15%.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Dividing by 100,000 instead of 86,400 yields 10 RPS per million instead of 11.6 RPS (~15% lower), so always pair it with a 3-5x peak multiplier."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why can compressing a 10 KB payload for 20 us before sending over a 100 Mbps link reduce end-to-end latency?",
+      "options": [
+        { "id": "a", "text": "Network transfer saves ~670 us while CPU compression only costs ~20-30 us" },
+        { "id": "b", "text": "Compression increases TCP MTU size to 100 KB" },
+        { "id": "c", "text": "100 Mbps links cannot transmit uncompressed JSON" },
+        { "id": "d", "text": "Compression eliminates the TCP three-way handshake" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sending 10 KB over 100 Mbps takes ~1 ms; compressing 3x costs ~20-30 us of CPU and saves ~670 us of wire time."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens to a service's connection pool when downstream DB latency spikes from 20 ms to 2 seconds at 1,000 RPS?",
+      "options": [
+        { "id": "a", "text": "In-flight concurrency jumps from 20 to 2,000, exhausting a 200-connection pool" },
+        { "id": "b", "text": "Concurrency drops from 20 to 1 because requests wait" },
+        { "id": "c", "text": "The DB automatically scales to 2,000 connections" },
+        { "id": "d", "text": "Little's Law no longer applies during latency spikes" }
+      ],
+      "answer": ["a"],
+      "explanation": "By Little's Law (L = lambda * W), 1,000 * 2 = 2,000 concurrent requests are held open, saturating typical connection pools."
+    }
+  ]
+}

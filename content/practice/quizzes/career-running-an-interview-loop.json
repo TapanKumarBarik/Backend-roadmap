@@ -1,0 +1,211 @@
+{
+  "title": "Running an Interview Loop as the Interviewer",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/24-career-and-behavioural-interviews/06-running-an-interview-loop-as-the-interviewer/README.md",
+  "description": "Designing structured interview rubrics, separating verbatim observations from scores, mitigating cognitive bias, and writing actionable debrief feedback.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do structured interviews with standardized prompts outperform unstructured 'resume chats'?",
+      "options": [
+        { "id": "a", "text": "They take less preparation" },
+        { "id": "b", "text": "They evaluate every candidate against the same role-relevant criteria, cutting bias and improving predictive validity" },
+        { "id": "c", "text": "They eliminate the need for scorecards" },
+        { "id": "d", "text": "They guarantee every candidate passes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Standardized prompts and anchored rubrics ensure fair, comparable signals across all candidates."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "Interviewers should read peer scorecards before writing their own feedback so their calibration matches the rest of the loop.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Reading peer feedback first causes anchoring and groupthink; always submit your independent scorecard before viewing others."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the 'Halo Effect' in interviewing?",
+      "options": [
+        { "id": "a", "text": "Letting one strong (or weak) answer early in the round unconsciously bias your ratings on all other competencies" },
+        { "id": "b", "text": "Preferring candidates with better webcams" },
+        { "id": "c", "text": "Forgetting to take notes" },
+        { "id": "d", "text": "Asking too many follow-up questions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Score each competency row independently so an early strong impression doesn't mask a later ownership or collaboration gap."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is 'Similarity (Mini-Me) Bias'?",
+      "options": [
+        { "id": "a", "text": "Using the same prompt for every candidate" },
+        { "id": "b", "text": "Favoring candidates who share your background, favorite language, or communication style rather than rubric evidence" },
+        { "id": "c", "text": "Comparing two candidates in a debrief" },
+        { "id": "d", "text": "Testing distributed systems" }
+      ],
+      "answer": ["b"],
+      "explanation": "Anchoring strictly on observable rubric behaviours prevents 'would I grab coffee with them' bias."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In interview notes, why should you separate verbatim observations from your rubric score?",
+      "options": [
+        { "id": "a", "text": "So the hiring committee can verify your rating against exact quotes, designs, and trade-offs the candidate gave" },
+        { "id": "b", "text": "To make the scorecard longer" },
+        { "id": "c", "text": "Because ATS software deletes adjectives" },
+        { "id": "d", "text": "To hide your recommendation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Evidence-first notes ('chose Redis Lua script over sharding due to 10-day deadline') let the debrief resolve disagreements objectively."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What should you write on a scorecard if you ran out of time to probe one of your assigned competencies?",
+      "options": [
+        { "id": "a", "text": "Mark it 'No Hire' to be safe" },
+        { "id": "b", "text": "Guess 'Hire' based on their resume" },
+        { "id": "c", "text": "Explicitly state 'Insufficient signal on X due to time' so the debrief checks other rounds" },
+        { "id": "d", "text": "Leave the entire scorecard blank" }
+      ],
+      "answer": ["c"],
+      "explanation": "Honest 'insufficient signal' flags prevent false negatives and guide the hiring manager to check sibling rounds."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Asking obscure language trivia ('exact byte layout of a Go interface header') is a high-signal way to test Senior Engineering judgment.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Gotcha trivia tests short-term memorization rather than real-world trade-off analysis, system ownership, or debugging."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How should you handle a candidate who is spending too much time on backstory during a behavioural round?",
+      "options": [
+        { "id": "a", "text": "Stay silent for 15 minutes and fail them for poor pacing" },
+        { "id": "b", "text": "Politely redirect them to their specific options, trade-offs, and actions to protect their signal time" },
+        { "id": "c", "text": "End the call early" },
+        { "id": "d", "text": "Skip to candidate Q&A" }
+      ],
+      "answer": ["b"],
+      "explanation": "Good interviewers actively manage the clock so nervous candidates don't burn all their time on Situation."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Within what timeframe should you submit your written scorecard after an interview?",
+      "options": [
+        { "id": "a", "text": "Within 1–2 hours while quotes and trade-offs are fresh" },
+        { "id": "b", "text": "3 to 5 days later" },
+        { "id": "c", "text": "Only after the candidate accepts the offer" },
+        { "id": "d", "text": "During the next quarter's review" }
+      ],
+      "answer": ["a"],
+      "explanation": "Memory decays rapidly; writing your scorecard immediately preserves accurate verbatim evidence."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How much time should you reserve at the end of a 45-minute interview for the candidate's questions?",
+      "options": [
+        { "id": "a", "text": "0 minutes" },
+        { "id": "b", "text": "5 to 10 minutes" },
+        { "id": "c", "text": "25 minutes" },
+        { "id": "d", "text": "Only if they fail" }
+      ],
+      "answer": ["b"],
+      "explanation": "Strong candidates evaluate the team and engineering culture during Q&A; reserving 5–10 minutes improves offer acceptance."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which scorecard summary is actionable in a hiring debrief?",
+      "options": [
+        { "id": "a", "text": "'Really nice person, good energy, seemed smart.'" },
+        { "id": "b", "text": "'Hire (L5): Owned 12k-RPS migration + PM alignment; candidly owned TTL outage and shipped singleflight; probe Postgres internals in HLD.'" },
+        { "id": "c", "text": "'Lean Hire, good vibe.'" },
+        { "id": "d", "text": "'No Hire because they didn't know my favorite library.'" }
+      ],
+      "answer": ["b"],
+      "explanation": "Specific evidence, level calibration, and explicit follow-up handoffs make debriefs fast and fair."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Using a stable question bank across many candidates helps you calibrate what an average vs top-10% answer looks like.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Asking the same core prompts builds an accurate internal baseline for L4, L5, and L6 depth."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the sample L5 rubric, what distinguishes 'Strong Hire' from 'Hire' on Technical Judgment?",
+      "options": [
+        { "id": "a", "text": "Using more buzzwords" },
+        { "id": "b", "text": "Anticipating second-order failure modes (backpressure, migrations, rollback) unprompted" },
+        { "id": "c", "text": "Talking faster" },
+        { "id": "d", "text": "Never admitting trade-offs exist" }
+      ],
+      "answer": ["b"],
+      "explanation": "Proactively surfacing failure modes and operational risks without prompting is a Strong Hire indicator."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is it helpful to tell the candidate upfront 'I'll be typing notes so I don't miss your details'?",
+      "options": [
+        { "id": "a", "text": "It reassures them that your typing means active listening, not distraction or multitasking" },
+        { "id": "b", "text": "It lets you check Slack during the call" },
+        { "id": "c", "text": "It makes the interview shorter" },
+        { "id": "d", "text": "It replaces the scorecard" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting expectations upfront keeps candidate experience warm and transparent."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How should a hiring manager resolve a split debrief (e.g., two Hires and one No Hire)?",
+      "options": [
+        { "id": "a", "text": "Let the loudest or most senior interviewer win" },
+        { "id": "b", "text": "Compare the exact verbatim evidence against the level rubric to see if the No Hire caught a real gap or lacked signal" },
+        { "id": "c", "text": "Flip a coin" },
+        { "id": "d", "text": "Ignore the No Hire automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "Evidence-based comparison against anchored criteria resolves split loops fairly."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is an interview loop likened to a distributed monitoring suite?",
+      "options": [
+        { "id": "a", "text": "Each interviewer is an independent sensor measuring a specific competency; talking before recording creates correlated false positives" },
+        { "id": "b", "text": "Because interviews run on Prometheus" },
+        { "id": "c", "text": "Because candidates emit JSON logs" },
+        { "id": "d", "text": "Because loops always fail after 5 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Independent observation before aggregation preserves signal diversity and prevents groupthink."
+    }
+  ]
+}

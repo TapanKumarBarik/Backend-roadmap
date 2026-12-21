@@ -1,0 +1,211 @@
+{
+  "title": "Are You Ready for System Design Interviews? Final Checklist",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/23-revision-and-mock-interviews/13-are-you-ready-for-system-design-interviews-final-checklist/README.md",
+  "description": "The Readiness Gate formula, 7-day final taper, live-round pacing, handling vague Staff prompts, and 60-minute post-round debriefs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the objective Readiness Gate pass bar before booking a Senior/Staff interview loop?",
+      "options": [
+        { "id": "a", "text": "Three consecutive timed mocks with every rubric row >= 3.0 (min >= 3.0)" },
+        { "id": "b", "text": "Reading 50 system design blog posts without a timer" },
+        { "id": "c", "text": "One mock with a 4/4 in Architecture and a 1/4 in Reliability" },
+        { "id": "d", "text": "Memorizing 100 vendor names" }
+      ],
+      "answer": ["a"],
+      "explanation": "Readiness is a measurable trend: zero rubric rows below 3 across three consecutive timed mocks."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does min(s_i) >= 3.0 matter more than the arithmetic mean >= 3.0 in the Readiness Gate?",
+      "options": [
+        { "id": "a", "text": "A single low row (e.g., 2/4 in Reliability) can sink the round if the interviewer probes that area" },
+        { "id": "b", "text": "Arithmetic means cannot be computed on 8 numbers" },
+        { "id": "c", "text": "Interviewers ignore Architecture scores" },
+        { "id": "d", "text": "Min is always higher than mean" }
+      ],
+      "answer": ["a"],
+      "explanation": "Floor bars mean one weak pillar outweighs strong performance elsewhere."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What should you do on the final day (Day 1) before your interview loop?",
+      "options": [
+        { "id": "a", "text": "Rest, test video/mic/whiteboard logistics, walk, stop studying after lunch, and sleep early" },
+        { "id": "b", "text": "Learn three brand-new distributed consensus protocols until midnight" },
+        { "id": "c", "text": "Run four back-to-back 45-minute mocks" },
+        { "id": "d", "text": "Rewrite your entire trade-off library from scratch" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cramming new topics on the last day crowds out recall and degrades sleep; rest maximizes execution."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the 7-day final taper plan, when do you run your heaviest timed mocks?",
+      "options": [
+        { "id": "a", "text": "Early in the week (Days 7, 6, and 4), leaving Days 3-1 for review, stories, and rest" },
+        { "id": "b", "text": "Only at 11 PM the night before" },
+        { "id": "c", "text": "Never during the final week" },
+        { "id": "d", "text": "Every hour on Day 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Front-loading mocks leaves time to fix the top gap and consolidate before resting."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How should you handle a Staff-level prompt that is intentionally vague (e.g., 'Design a global notifications platform')?",
+      "options": [
+        { "id": "a", "text": "Spend the first 5 minutes shaping the ambiguity: propose product tiers, SLAs, and constraints, and align before drawing" },
+        { "id": "b", "text": "Start drawing Kafka and Redis immediately without asking anything" },
+        { "id": "c", "text": "Ask the interviewer to pick a simpler prompt" },
+        { "id": "d", "text": "Design only a single-user CLI script" }
+      ],
+      "answer": ["a"],
+      "explanation": "Proposing structured scope and getting interviewer alignment is a core Staff-level signal."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the Stuck Rule if you freeze mid-interview?",
+      "options": [
+        { "id": "a", "text": "Name the blocker, offer 2 viable options, pick 1 with an explicit trade-off, and keep moving" },
+        { "id": "b", "text": "Sit silently for 90 seconds hoping an answer appears" },
+        { "id": "c", "text": "Close the browser tab" },
+        { "id": "d", "text": "Restart from requirements at minute 30" }
+      ],
+      "answer": ["a"],
+      "explanation": "Calm recovery with explicit trade-offs turns a stumble into a positive engineering signal."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How should you keep diagrams fast and readable on a remote whiteboard tool?",
+      "options": [
+        { "id": "a", "text": "Use minimal boxes, arrows, and short labels (e.g., 'Kafka (12p)', 'Redis (LRU)')—never waste time styling colors" },
+        { "id": "b", "text": "Spend 15 minutes aligning pixel grids and color gradients" },
+        { "id": "c", "text": "Draw zero boxes and only write paragraphs of text" },
+        { "id": "d", "text": "Paste screenshots of unrelated architectures" }
+      ],
+      "answer": ["a"],
+      "explanation": "Spend 80% of your energy speaking trade-offs, bottlenecks, and failure paths rather than formatting shapes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When should you write your 10-line post-interview debrief?",
+      "options": [
+        { "id": "a", "text": "Within 60 minutes after the interview, feeding any gaps into your Weak-Area Review Loop" },
+        { "id": "b", "text": "Three months later" },
+        { "id": "c", "text": "Never" },
+        { "id": "d", "text": "Before the interview starts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Writing down questions and stumbles within an hour preserves accurate data for improvement."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Checking in with the interviewer right after sketching your High-Level Design lets them steer deep dives toward what matters most to them.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A brief check-in ensures you spend minutes 25-38 on the exact components the interviewer wants to probe."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What four readiness dimensions must all be green before your loop?",
+      "options": [
+        { "id": "a", "text": "Process (45m framework), Knowledge (numbers & patterns), Depth (3 levels + trade-off cards), and Communication (mocks + STAR-D)" },
+        { "id": "b", "text": "Only memorizing 100 LeetCode problems" },
+        { "id": "c", "text": "Only CSS animations" },
+        { "id": "d", "text": "Only reading one textbook chapter" }
+      ],
+      "answer": ["a"],
+      "explanation": "Balancing all four dimensions ensures no blind spot sinks your loop."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the live-round pacing skeleton, what follows Deep Dives (15m)?",
+      "options": [
+        { "id": "a", "text": "Failures & Security (5m), followed by Summary (3m)" },
+        { "id": "b", "text": "Requirements Clarification (5m)" },
+        { "id": "c", "text": "Back-of-the-envelope QPS math (5m)" },
+        { "id": "d", "text": "Nothing—stop talking immediately" }
+      ],
+      "answer": ["a"],
+      "explanation": "Explicitly covering failure modes, security, and a 2-3 minute closing summary completes the Staff-level arc."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "If you don't get an offer after thorough prep, it always means you lack technical knowledge.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Interview calibration and prompt variance exist; treat the debrief as data for your Weak-Area Loop, not a permanent verdict."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What should you do if you have 3 days left and one readiness criterion is still red?",
+      "options": [
+        { "id": "a", "text": "Spend the remaining study blocks on that single red criterion with active drills and one re-test, letting everything else rest" },
+        { "id": "b", "text": "Ignore the red criterion and study your strongest area" },
+        { "id": "c", "text": "Start a brand-new 20-hour video course" },
+        { "id": "d", "text": "Skip sleep to study 18 hours a day" }
+      ],
+      "answer": ["a"],
+      "explanation": "Focusing remaining energy on the single red criterion gives the highest probability of clearing the floor bar."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What logistics should you test the day before a remote system design interview?",
+      "options": [
+        { "id": "a", "text": "Video tool, whiteboard tool, camera, microphone, and a backup internet connection" },
+        { "id": "b", "text": "Only your keyboard RGB lighting" },
+        { "id": "c", "text": "Installing a new OS update 10 minutes before the call" },
+        { "id": "d", "text": "Nothing—test during minute 0 of the interview" }
+      ],
+      "answer": ["a"],
+      "explanation": "Eliminating technical glitches the day before keeps your mind calm on interview day."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What belongs in your 60-second closing summary at the end of a design round?",
+      "options": [
+        { "id": "a", "text": "Requirements met, top key trade-offs, biggest remaining risk, and next step" },
+        { "id": "b", "text": "A brand-new unvalidated architecture" },
+        { "id": "c", "text": "Apologizing for every minor typo" },
+        { "id": "d", "text": "Reciting powers of two" }
+      ],
+      "answer": ["a"],
+      "explanation": "A crisp closing summary leaves the interviewer with clear evidence of your judgment and priorities."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Two or three strong mock scores in a row (a trend) is a much more reliable readiness signal than one lucky good mock.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Consistent execution across multiple prompts proves repeatable readiness."
+    }
+  ]
+}
