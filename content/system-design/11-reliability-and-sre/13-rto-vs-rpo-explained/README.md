@@ -581,7 +581,7 @@ Async replication lag grows super-linearly when write throughput exceeds the sta
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question RTO vs RPO Quiz](/practice/quizzes/sre-rto-vs-rpo-explained/).
+Test your understanding with these 6 quick questions, or take the full [16-question RTO vs RPO Quiz](/practice/quiz/sre-rto-vs-rpo-explained/).
 
 <details>
 <summary><strong>1. Which direction in time do RPO and RTO measure relative to a disaster?</strong></summary>

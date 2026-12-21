@@ -633,7 +633,7 @@ Network calls have unbounded tail latency ($50\text{ ms}$ to $30\text{ s}$ timeo
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question DDD Basics Quiz](/practice/quizzes/arch-domain-driven-design-basics/).
+Test your understanding with these 6 quick questions, or take the full [16-question DDD Basics Quiz](/practice/quiz/arch-domain-driven-design-basics/).
 
 <details>
 <summary><strong>1. How do Entities and Value Objects differ in equality semantics?</strong></summary>

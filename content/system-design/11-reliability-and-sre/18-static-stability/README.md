@@ -536,7 +536,7 @@ Cell-based architecture limits the blast radius of a failure to $1/N$ of tenants
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Static Stability Quiz](/practice/quizzes/sre-static-stability/).
+Test your understanding with these 6 quick questions, or take the full [16-question Static Stability Quiz](/practice/quiz/sre-static-stability/).
 
 <details>
 <summary><strong>1. What is the maximum normal per-AZ utilization allowed for static stability across 3 AZs (surviving 1 AZ loss)?</strong></summary>

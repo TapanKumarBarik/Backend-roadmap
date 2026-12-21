@@ -661,7 +661,7 @@ Run **GameDays / fault injection** during low-traffic windows using a canary pod
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Graceful Degradation & Fallbacks Quiz](/practice/quizzes/sre-graceful-degradation/).
+Test your understanding with these 6 quick questions, or take the full [16-question Graceful Degradation & Fallbacks Quiz](/practice/quiz/sre-graceful-degradation/).
 
 <details>
 <summary><strong>1. If Redis serves 99% of reads ($h = 0.99$), by what factor does DB read load jump when Redis dies without protection?</strong></summary>

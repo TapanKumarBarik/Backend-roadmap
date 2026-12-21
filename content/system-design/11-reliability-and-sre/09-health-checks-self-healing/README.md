@@ -616,7 +616,7 @@ If `preStop` duration + in-flight request drain exceeds `terminationGracePeriodS
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Health Checks & Self-Healing Quiz](/practice/quizzes/sre-health-checks-self-healing/).
+Test your understanding with these 6 quick questions, or take the full [16-question Health Checks & Self-Healing Quiz](/practice/quiz/sre-health-checks-self-healing/).
 
 <details>
 <summary><strong>1. Which probe removes a pod from Load Balancer endpoints WITHOUT restarting the container?</strong></summary>

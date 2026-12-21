@@ -536,7 +536,7 @@ Convert $1 - \text{SLO}$ into an **Error Budget** (Lesson 03). While budget rema
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question SLI, SLO & SLA Quiz](/practice/quizzes/sre-sli-slo-sla/).
+Test your understanding with these 6 quick questions, or take the full [16-question SLI, SLO & SLA Quiz](/practice/quiz/sre-sli-slo-sla/).
 
 <details>
 <summary><strong>1. Which is the external legal contract that triggers service credits if breached?</strong></summary>

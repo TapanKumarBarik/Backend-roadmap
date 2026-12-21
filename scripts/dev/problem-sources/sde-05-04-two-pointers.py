@@ -287,7 +287,7 @@ assert count_pairs_difference(list(range(100000)), 99999) == 1''',
     ],
 ),
 P(
-    slug='three-sum-closest', title='3Sum', topic='arrays-and-hashing', difficulty='intermediate', module=LECTURE,
+    slug='three-sum-closest', title='3Sum Closest', topic='arrays-and-hashing', difficulty='intermediate', module=LECTURE,
     description='Find the sum of three numbers of a list that is closest to a target: sort, fix one number and run two pointers on the rest, keeping the closest sum.',
     related=[
         {'slug': 'three-sum', 'why': 'The version that lists every triple that adds up to zero: the same loop.'},

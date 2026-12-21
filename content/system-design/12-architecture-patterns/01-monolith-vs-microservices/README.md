@@ -561,7 +561,7 @@ A *process* is not a single point of failure if you run multiple stateless repli
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Monolith vs Microservices Quiz](/practice/quizzes/arch-monolith-vs-microservices/).
+Test your understanding with these 6 quick questions, or take the full [16-question Monolith vs Microservices Quiz](/practice/quiz/arch-monolith-vs-microservices/).
 
 <details>
 <summary><strong>1. What defines a distributed monolith?</strong></summary>

@@ -688,7 +688,7 @@ Use **record-and-replay golden fixtures**. Capture anonymized real production pa
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Anti-Corruption Layer Quiz](/practice/quizzes/arch-anti-corruption-layer/).
+Test your understanding with these 6 quick questions, or take the full [16-question Anti-Corruption Layer Quiz](/practice/quiz/arch-anti-corruption-layer/).
 
 <details>
 <summary><strong>1. What are the four structural components of an Anti-Corruption Layer?</strong></summary>

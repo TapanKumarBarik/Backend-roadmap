@@ -612,7 +612,7 @@ Static or slowly changing reference data is a prime candidate for **in-memory ca
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Database per Service Quiz](/practice/quizzes/arch-database-per-service/).
+Test your understanding with these 6 quick questions, or take the full [16-question Database per Service Quiz](/practice/quiz/arch-database-per-service/).
 
 <details>
 <summary><strong>1. What two forms of coupling does a shared database create between microservices?</strong></summary>

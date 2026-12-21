@@ -596,7 +596,7 @@ If 1,000 requests/sec mutate a single aggregate (e.g., a flash-sale `ProductInve
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question CQRS & Event Sourcing Quiz](/practice/quizzes/arch-cqrs-event-sourcing-in-microservices/).
+Test your understanding with these 6 quick questions, or take the full [16-question CQRS & Event Sourcing Quiz](/practice/quiz/arch-cqrs-event-sourcing-in-microservices/).
 
 <details>
 <summary><strong>1. What problem does CQRS primarily solve in a Database-per-Service microservices architecture?</strong></summary>

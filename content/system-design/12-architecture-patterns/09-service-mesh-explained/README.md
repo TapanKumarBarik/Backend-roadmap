@@ -479,7 +479,7 @@ Often **no** for latency-sensitive Redis or custom binary protocols. While Envoy
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Service Mesh Explained Quiz](/practice/quizzes/arch-service-mesh-explained/).
+Test your understanding with these 6 quick questions, or take the full [16-question Service Mesh Explained Quiz](/practice/quiz/arch-service-mesh-explained/).
 
 <details>
 <summary><strong>1. How do the Control Plane and Data Plane divide work in a Service Mesh?</strong></summary>

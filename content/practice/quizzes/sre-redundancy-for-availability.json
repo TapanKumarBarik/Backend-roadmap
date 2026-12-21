@@ -1,5 +1,5 @@
 {
-  "title": "Redundancy for Availability: Failure Domains, N+2 & Multi-AZ",
+  "title": "Quiz: Redundancy for Availability: Failure Domains, N+2 & Multi-AZ",
   "topic": "system-design",
   "difficulty": "intermediate",
   "module": "system-design/11-reliability-and-sre/10-redundancy-for-availability/README.md",

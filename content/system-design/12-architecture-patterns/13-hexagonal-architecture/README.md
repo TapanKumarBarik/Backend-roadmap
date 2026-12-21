@@ -607,7 +607,7 @@ Measure mapping overhead ($p_{99}$ is typically $< 0.5\text{ ms}$ for normal OLT
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Hexagonal Architecture Quiz](/practice/quizzes/arch-hexagonal-architecture/).
+Test your understanding with these 6 quick questions, or take the full [16-question Hexagonal Architecture Quiz](/practice/quiz/arch-hexagonal-architecture/).
 
 <details>
 <summary><strong>1. Why is it called "Hexagonal" Architecture? Does it require exactly 6 sides?</strong></summary>

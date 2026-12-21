@@ -659,7 +659,7 @@ If there is no fallback for a primary DB write, an `Open` breaker still returns 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Circuit Breaker Pattern Quiz](/practice/quizzes/sre-circuit-breaker/).
+Test your understanding with these 6 quick questions, or take the full [16-question Circuit Breaker Pattern Quiz](/practice/quiz/sre-circuit-breaker/).
 
 <details>
 <summary><strong>1. What are the three states of a Circuit Breaker?</strong></summary>

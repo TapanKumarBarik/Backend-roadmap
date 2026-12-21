@@ -574,7 +574,7 @@ A **Retry Budget** caps *extra* retry traffic (keeping load at $\le 1.1\times$) 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Retry Storms & Backoff Quiz](/practice/quizzes/sre-retry-storms/).
+Test your understanding with these 6 quick questions, or take the full [16-question Retry Storms & Backoff Quiz](/practice/quiz/sre-retry-storms/).
 
 <details>
 <summary><strong>1. In a 3-hop chain (`A -> B -> C`) where each hop retries 2 times (3 total attempts), how many requests can hit `C` for 1 user click?</strong></summary>

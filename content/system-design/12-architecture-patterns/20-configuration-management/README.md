@@ -614,7 +614,7 @@ Unlike simple UI toggles, toggling between two incompatible DB read/write paths 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Configuration Management Quiz](/practice/quizzes/arch-configuration-management/).
+Test your understanding with these 6 quick questions, or take the full [16-question Configuration Management Quiz](/practice/quiz/arch-configuration-management/).
 
 <details>
 <summary><strong>1. Why does `ETag` (`304 Not Modified`) polling save ~91x bandwidth compared to naive polling across 2,000 pods?</strong></summary>

@@ -523,7 +523,7 @@ Three unmistakable symptoms: (1) Two services constantly require **lockstep depl
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Bounded Contexts Quiz](/practice/quizzes/arch-bounded-contexts/).
+Test your understanding with these 6 quick questions, or take the full [16-question Bounded Contexts Quiz](/practice/quiz/arch-bounded-contexts/).
 
 <details>
 <summary><strong>1. Why does the word "Product" need different models in Catalog, Fulfillment, and Billing?</strong></summary>

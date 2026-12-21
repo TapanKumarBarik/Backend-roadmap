@@ -600,7 +600,7 @@ This is the classic distributed race. Pass a **fencing token** or check the saga
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Saga Orchestration Quiz](/practice/quizzes/arch-saga-orchestration-with-workflow-engines/).
+Test your understanding with these 6 quick questions, or take the full [16-question Saga Orchestration Quiz](/practice/quiz/arch-saga-orchestration-with-workflow-engines/).
 
 <details>
 <summary><strong>1. In what order do compensating transactions execute when step $T_3$ of a 4-step Saga fails?</strong></summary>

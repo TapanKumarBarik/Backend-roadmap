@@ -1237,7 +1237,7 @@ A solution drops from the back while `a[back] < v` (strictly smaller) instead of
 
 </details>
 
-For more practice, take the full quiz set [Queues and Deques: a deque from both ends, the largest of every window, two deques and the first letter not repeated](/practice/quiz/queues-and-deques-a-deque-from-both-ends-the-largest-of-every-window-two-deques-and-the-first-letter-not-repeated/) (16 questions).
+For more practice, take the full quiz set [Queues and Deques: window maxima, two deques and the first unique letter](/practice/quiz/queues-and-deques-a-deque-from-both-ends-the-largest-of-every-window-two-deques-and-the-first-letter-not-repeated/) (16 questions).
 
 ## Glossary
 
@@ -1259,7 +1259,7 @@ The problem map sets 3 coding problems for this lecture's day, and all three are
 | Sum of Min and Max: two deques | Intermediate | [Solve it now](/practice/code/sum-of-min-and-max/) |
 | Unique Letter: a queue and a count | Intermediate | [Solve it now](/practice/code/unique-letter/) |
 
-The tests check the answers, not the method, and the big ones (100,000 numbers, with windows of tens of thousands) are too big for the slow way. Write the slow way first and check the fast one against it on small inputs. For a practice quiz, take [Queues and Deques: a deque from both ends, the largest of every window, two deques and the first letter not repeated](/practice/quiz/queues-and-deques-a-deque-from-both-ends-the-largest-of-every-window-two-deques-and-the-first-letter-not-repeated/).
+The tests check the answers, not the method, and the big ones (100,000 numbers, with windows of tens of thousands) are too big for the slow way. Write the slow way first and check the fast one against it on small inputs. For a practice quiz, take [Queues and Deques: window maxima, two deques and the first unique letter](/practice/quiz/queues-and-deques-a-deque-from-both-ends-the-largest-of-every-window-two-deques-and-the-first-letter-not-repeated/).
 
 ## Go deeper on the site
 

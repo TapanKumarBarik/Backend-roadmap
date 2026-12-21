@@ -505,7 +505,7 @@ When teams put *two distinct business services* in one pod (coupling scaling and
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Sidecar, Ambassador & Adapter Quiz](/practice/quizzes/arch-sidecar-ambassador-adapter-patterns/).
+Test your understanding with these 6 quick questions, or take the full [16-question Sidecar, Ambassador & Adapter Quiz](/practice/quiz/arch-sidecar-ambassador-adapter-patterns/).
 
 <details>
 <summary><strong>1. How do containers inside the same Kubernetes Pod communicate?</strong></summary>

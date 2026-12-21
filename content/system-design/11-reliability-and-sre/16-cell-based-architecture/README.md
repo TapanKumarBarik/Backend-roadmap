@@ -493,7 +493,7 @@ More cells shrink blast radius (1% vs 10%) but increase **bin-packing waste** (i
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Cell-Based Architecture Quiz](/practice/quizzes/sre-cell-based-architecture/).
+Test your understanding with these 6 quick questions, or take the full [16-question Cell-Based Architecture Quiz](/practice/quiz/sre-cell-based-architecture/).
 
 <details>
 <summary><strong>1. With $N = 25$ equal share-nothing cells, what is the maximum blast radius of a catastrophic single-cell failure?</strong></summary>

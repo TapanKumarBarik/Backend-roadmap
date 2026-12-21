@@ -591,7 +591,7 @@ Use strict **Home-Region Pinning** where EU tenants' databases, backups, logs, a
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Multi-Region Architecture Quiz](/practice/quizzes/sre-multi-region-architecture/).
+Test your understanding with these 6 quick questions, or take the full [16-question Multi-Region Architecture Quiz](/practice/quiz/sre-multi-region-architecture/).
 
 <details>
 <summary><strong>1. Why does deploying app servers in Europe while leaving the database in US-East often make latency worse?</strong></summary>

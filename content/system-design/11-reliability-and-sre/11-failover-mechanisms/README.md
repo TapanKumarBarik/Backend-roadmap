@@ -552,7 +552,7 @@ Aurora decouples compute from a shared, multi-AZ distributed storage layer. On f
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Failover Mechanisms Quiz](/practice/quizzes/sre-failover-mechanisms/).
+Test your understanding with these 6 quick questions, or take the full [16-question Failover Mechanisms Quiz](/practice/quiz/sre-failover-mechanisms/).
 
 <details>
 <summary><strong>1. What are the components of total failover time $T_{\text{failover}}$?</strong></summary>

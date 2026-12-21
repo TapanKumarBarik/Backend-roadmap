@@ -574,7 +574,7 @@ HTTP/2 eliminates *application-layer* head-of-line blocking by multiplexing many
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Sync vs Async Communication Quiz](/practice/quizzes/arch-sync-vs-async-communication-in-microservices/).
+Test your understanding with these 6 quick questions, or take the full [16-question Sync vs Async Communication Quiz](/practice/quiz/arch-sync-vs-async-communication-in-microservices/).
 
 <details>
 <summary><strong>1. Why does gRPC typically outperform REST/JSON for internal high-QPS service-to-service calls?</strong></summary>

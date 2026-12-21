@@ -533,7 +533,7 @@ During the outage, the DR region became the source of truth for new writes. When
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Disaster Recovery Quiz](/practice/quizzes/sre-disaster-recovery/).
+Test your understanding with these 6 quick questions, or take the full [16-question Disaster Recovery Quiz](/practice/quiz/sre-disaster-recovery/).
 
 <details>
 <summary><strong>1. What is the key operational difference between Pilot Light and Warm Standby?</strong></summary>

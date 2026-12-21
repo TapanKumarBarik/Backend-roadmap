@@ -664,7 +664,7 @@ You cannot intercept SQL stored-procedure calls at an HTTP proxy. First apply **
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Strangler Fig Pattern Quiz](/practice/quizzes/arch-strangler-fig-pattern/).
+Test your understanding with these 6 quick questions, or take the full [16-question Strangler Fig Pattern Quiz](/practice/quiz/arch-strangler-fig-pattern/).
 
 <details>
 <summary><strong>1. Which domain should you extract first in a Strangler Fig migration?</strong></summary>

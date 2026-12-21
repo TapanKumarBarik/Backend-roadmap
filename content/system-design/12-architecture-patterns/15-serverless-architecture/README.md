@@ -574,7 +574,7 @@ No—different trade-offs. V8 Isolates have $< 5\text{ ms}$ cold starts and run 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Serverless Architecture Quiz](/practice/quizzes/arch-serverless-architecture/).
+Test your understanding with these 6 quick questions, or take the full [16-question Serverless Architecture Quiz](/practice/quiz/arch-serverless-architecture/).
 
 <details>
 <summary><strong>1. Using Little's Law, how many concurrent Lambda microVMs are needed for 500 RPS with 200 ms average duration?</strong></summary>

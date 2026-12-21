@@ -556,7 +556,7 @@ A durable queue decouples the producer's availability from the consumer's availa
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Availability Math Quiz](/practice/quizzes/sre-availability-math/).
+Test your understanding with these 6 quick questions, or take the full [16-question Availability Math Quiz](/practice/quiz/sre-availability-math/).
 
 <details>
 <summary><strong>1. If 5 independent services each have 99.9% availability and are called synchronously in series, what is the combined availability?</strong></summary>

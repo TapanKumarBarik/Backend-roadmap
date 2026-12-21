@@ -536,7 +536,7 @@ Use **Zonal Shift / Chaos GameDays**: shift traffic away from 1 AZ at the load b
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Redundancy for Availability Quiz](/practice/quizzes/sre-redundancy-for-availability/).
+Test your understanding with these 6 quick questions, or take the full [16-question Redundancy for Availability Quiz](/practice/quiz/sre-redundancy-for-availability/).
 
 <details>
 <summary><strong>1. What is a failure domain, and why does putting 10 replicas in one rack fail to provide high availability?</strong></summary>

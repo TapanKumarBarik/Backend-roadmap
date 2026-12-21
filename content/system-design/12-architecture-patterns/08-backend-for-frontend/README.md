@@ -569,7 +569,7 @@ Never call `GetItem(id)` inside a `for` loop over 50 search results. Require dow
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Backend-for-Frontend Quiz](/practice/quizzes/arch-backend-for-frontend/).
+Test your understanding with these 6 quick questions, or take the full [16-question Backend-for-Frontend Quiz](/practice/quiz/arch-backend-for-frontend/).
 
 <details>
 <summary><strong>1. Should you create separate BFFs for iOS, Android, iPad, and Web?</strong></summary>

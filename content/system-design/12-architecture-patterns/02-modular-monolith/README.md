@@ -627,7 +627,7 @@ Only **stateless technical primitives** (`Money`, `UUID`, `Clock`, `Logger`, `Re
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Modular Monolith Quiz](/practice/quizzes/arch-modular-monolith/).
+Test your understanding with these 6 quick questions, or take the full [16-question Modular Monolith Quiz](/practice/quiz/arch-modular-monolith/).
 
 <details>
 <summary><strong>1. What is the key difference between a Modular Monolith and a traditional layered monolith?</strong></summary>

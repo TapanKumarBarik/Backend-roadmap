@@ -516,7 +516,7 @@ A slow leak might cause a $2\times$ burn rate (0.2% errors)—below the $14.4\ti
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Error Budgets & Burn-Rate Alerts Quiz](/practice/quizzes/sre-error-budgets-burn-rate/).
+Test your understanding with these 6 quick questions, or take the full [16-question Error Budgets & Burn-Rate Alerts Quiz](/practice/quiz/sre-error-budgets-burn-rate/).
 
 <details>
 <summary><strong>1. For a 99.9% SLO over 28 days with 50,000,000 valid requests, how many bad requests are in the error budget?</strong></summary>

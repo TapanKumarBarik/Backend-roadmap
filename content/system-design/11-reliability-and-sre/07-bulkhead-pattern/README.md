@@ -676,7 +676,7 @@ Yes, if configured with a large queue and no fast-fail timeout, or if a critical
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Bulkhead Pattern Quiz](/practice/quizzes/sre-bulkhead-pattern/).
+Test your understanding with these 6 quick questions, or take the full [16-question Bulkhead Pattern Quiz](/practice/quiz/sre-bulkhead-pattern/).
 
 <details>
 <summary><strong>1. Why isn't a 2-second timeout enough to protect unrelated endpoints without a bulkhead?</strong></summary>

@@ -548,7 +548,7 @@ Reproduce the exact root-cause trigger (e.g., DNS stall, expired cert, or 2 s de
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Chaos Engineering Quiz](/practice/quizzes/sre-chaos-engineering/).
+Test your understanding with these 6 quick questions, or take the full [16-question Chaos Engineering Quiz](/practice/quiz/sre-chaos-engineering/).
 
 <details>
 <summary><strong>1. What are the 4 core steps of a Chaos Engineering experiment loop?</strong></summary>

@@ -521,7 +521,7 @@ Sharing domain entities across services couples their internal representations. 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Microservice Anti-Patterns Quiz](/practice/quizzes/arch-microservice-anti-patterns/).
+Test your understanding with these 6 quick questions, or take the full [16-question Microservice Anti-Patterns Quiz](/practice/quiz/arch-microservice-anti-patterns/).
 
 <details>
 <summary><strong>1. How does a Modular Monolith differ from a Distributed Monolith?</strong></summary>

@@ -545,7 +545,7 @@ Prometheus stores a separate time series for every unique label-value combinatio
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Distributed Tracing Quiz](/practice/quizzes/arch-distributed-tracing-across-microservices/).
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed Tracing Quiz](/practice/quiz/arch-distributed-tracing-across-microservices/).
 
 <details>
 <summary><strong>1. What are the four fields of a W3C `traceparent` header?</strong></summary>

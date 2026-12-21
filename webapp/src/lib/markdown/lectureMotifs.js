@@ -24,7 +24,7 @@ export const HERO_TOPICS = {
   search: { label: 'Binary search', hue: 'arrays' },
   stack: { label: 'Stacks', hue: 'complexity' },
   tree: { label: 'Trees', hue: 'matrices' },
-  queue: { label: 'Queues', hue: 'hashing' }
+  queue: { label: 'Queues', hue: 'prefix' }
 };
 
 const W = 240;

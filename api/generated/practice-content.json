@@ -9939,7 +9939,7 @@
    ]
   },
   "arch-anti-corruption-layer": {
-   "title": "Anti-Corruption Layer: Keep Legacy Models Out of Your Domain",
+   "title": "Quiz: Anti-Corruption Layer: Keep Legacy Models Out of Your Domain",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/12-architecture-patterns/12-anti-corruption-layer/README.md",
@@ -12040,7 +12040,7 @@
    ]
   },
   "arch-configuration-management": {
-   "title": "Configuration Management: Change Config Without Redeploying",
+   "title": "Quiz: Configuration Management: Change Config Without Redeploying",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/12-architecture-patterns/20-configuration-management/README.md",
@@ -17525,7 +17525,7 @@
    ]
   },
   "arch-strangler-fig-pattern": {
-   "title": "Strangler Fig Pattern: Migrate a Monolith with Zero Downtime",
+   "title": "Quiz: Strangler Fig Pattern: Migrate a Monolith with Zero Downtime",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/12-architecture-patterns/11-strangler-fig-pattern/README.md",
@@ -151596,7 +151596,7 @@
    ]
   },
   "queues-and-deques-a-deque-from-both-ends-the-largest-of-every-window-two-deques-and-the-first-letter-not-repeated": {
-   "title": "Queues and Deques: a deque from both ends, the largest of every window, two deques and the first letter not repeated",
+   "title": "Queues and Deques: window maxima, two deques and the first unique letter",
    "topic": "algorithms",
    "difficulty": "intermediate",
    "module": "sde-program/06-advanced-dsa-3/02-queues-and-deques/README.md",
@@ -177697,7 +177697,7 @@
    ]
   },
   "sre-chaos-engineering": {
-   "title": "Chaos Engineering: Breaking Production on Purpose (Safely)",
+   "title": "Quiz: Chaos Engineering: Breaking Production on Purpose (Safely)",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/11-reliability-and-sre/17-chaos-engineering/README.md",
@@ -178555,7 +178555,7 @@
    ]
   },
   "sre-disaster-recovery": {
-   "title": "Disaster Recovery: Pilot Light vs Warm Standby vs Active-Active",
+   "title": "Quiz: Disaster Recovery: Pilot Light vs Warm Standby vs Active-Active",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/11-reliability-and-sre/12-disaster-recovery/README.md",
@@ -181105,7 +181105,7 @@
    ]
   },
   "sre-redundancy-for-availability": {
-   "title": "Redundancy for Availability: Failure Domains, N+2 & Multi-AZ",
+   "title": "Quiz: Redundancy for Availability: Failure Domains, N+2 & Multi-AZ",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/11-reliability-and-sre/10-redundancy-for-availability/README.md",
@@ -181955,7 +181955,7 @@
    ]
   },
   "sre-rto-vs-rpo-explained": {
-   "title": "RTO vs RPO Explained: How Long Down vs How Much Data Lost",
+   "title": "Quiz: RTO vs RPO Explained: How Long Down vs How Much Data Lost",
    "topic": "system-design",
    "difficulty": "beginner",
    "module": "system-design/11-reliability-and-sre/13-rto-vs-rpo-explained/README.md",
@@ -228203,7 +228203,7 @@
    "explanation": "**The idea.** Checking every triplet is O(n³). Instead, sort the list and fix the first number `a`. What is left is a two-number problem, \"find a pair that adds up to `-a`\", which a sorted list solves with two pointers. Start one pointer just after `a` and one at the end: if the sum is too small move the left pointer up, if it is too big move the right pointer down, and when it is zero record the triplet.\n\n**Uniqueness comes from the sort.** Equal numbers sit next to each other, so they are easy to skip: skip a first number equal to the previous one, and after recording a triplet skip over repeats of the second number. Each triplet is then produced exactly once and no set is needed. This is where most wrong answers go wrong.\n\n**Complexity.** O(n²) time (the sort is O(n log n); the loop over `a` with a two-pointer scan inside dominates) and O(1) extra space apart from the output. Once `a` is positive no triplet can sum to zero, so the loop can stop there.\n\n**Follow-up.** 4Sum: fix two numbers and run the same two-pointer scan inside, for O(n³)."
   },
   "three-sum-closest": {
-   "title": "3Sum",
+   "title": "3Sum Closest",
    "topic": "arrays-and-hashing",
    "difficulty": "intermediate",
    "module": "sde-program/05-advanced-dsa-2/04-two-pointers/README.md",

@@ -650,7 +650,7 @@ They convert compile-time type safety into silent runtime failures: renaming a f
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Clean Architecture Quiz](/practice/quizzes/arch-clean-architecture/).
+Test your understanding with these 6 quick questions, or take the full [16-question Clean Architecture Quiz](/practice/quiz/arch-clean-architecture/).
 
 <details>
 <summary><strong>1. Order Clean Architecture's four rings from innermost to outermost.</strong></summary>

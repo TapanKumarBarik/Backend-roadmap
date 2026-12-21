@@ -530,7 +530,7 @@ WAL replay halts permanently at the gap; any transactions after that missing seg
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Backups & Restore Testing Quiz](/practice/quizzes/sre-backups-restore-testing/).
+Test your understanding with these 6 quick questions, or take the full [16-question Backups & Restore Testing Quiz](/practice/quiz/sre-backups-restore-testing/).
 
 <details>
 <summary><strong>1. What does the 3-2-1-1-0 backup rule stand for?</strong></summary>

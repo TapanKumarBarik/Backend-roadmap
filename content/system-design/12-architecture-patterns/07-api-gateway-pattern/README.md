@@ -579,7 +579,7 @@ When Mobile, Web, Smart TV, and Third-Party Partners all demand conflicting payl
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question API Gateway Pattern Quiz](/practice/quizzes/arch-api-gateway-pattern/).
+Test your understanding with these 6 quick questions, or take the full [16-question API Gateway Pattern Quiz](/practice/quiz/arch-api-gateway-pattern/).
 
 <details>
 <summary><strong>1. How does an API Gateway differ from an L4/L7 Load Balancer?</strong></summary>

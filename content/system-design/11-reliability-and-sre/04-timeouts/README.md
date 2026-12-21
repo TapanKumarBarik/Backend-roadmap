@@ -528,7 +528,7 @@ Timeouts bound *each attempt* ($T_{\text{try}}$); retries multiply total wait ti
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Timeouts & Deadlines Quiz](/practice/quizzes/sre-timeouts/).
+Test your understanding with these 6 quick questions, or take the full [16-question Timeouts & Deadlines Quiz](/practice/quiz/sre-timeouts/).
 
 <details>
 <summary><strong>1. Why is a slow, hanging dependency often worse than a dependency that crashes immediately with `500`?</strong></summary>
