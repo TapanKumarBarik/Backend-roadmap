@@ -1,145 +1,266 @@
-# Splitwise — Expense Sharing, Exact Money, and Debt Simplification
+# 15 · Splitwise: Expense Sharing, Exact Money and Debt Simplification
 
-> **Prerequisites:** [03 · Generics, Exceptions & Value Objects](../03-generics-exceptions-and-value-objects/README.md), [04 · SOLID](../04-solid-principles/README.md), [08 · Behavioral Patterns I](../08-behavioral-patterns-i/README.md) (Strategy), [10 · Concurrency-Safe Design](../10-concurrency-safe-design/README.md)  
-> **Reading time:** ~30 minutes (plus ~10 to run the demos)  
-> **Audience:** LLD rounds — money, ledgers, "who owes whom," and a Strategy you can extend live
+<!-- hero: lld -->
+**Low-Level Design · Lecture 15 · 70 minutes** · Prerequisites: [03 · Generics, Exceptions & Value Objects](../03-generics-exceptions-and-value-objects/README.md), [04 · SOLID](../04-solid-principles/README.md), [08 · Behavioral Patterns I](../08-behavioral-patterns-i/README.md) (Strategy) and [10 · Concurrency-Safe Design](../10-concurrency-safe-design/README.md).
 
-> [!NOTE]
-> **In one line:** Splitwise is three small ideas stacked — **Strategy** turns a total into shares (equal, exact, percent) without losing a cent, a **canonical pair ledger** stores *one* signed number per pair of users, and a **greedy settle-up** collapses a web of debts into at most *n − 1* payments.
+> [!sixty]
+> 1. **Money is integer cents.** Floats drift; convert to dollars only when printing.
+> 2. **A `SplitStrategy` turns a total into shares that sum exactly to the total.** Equal, exact and percent are three small classes; a new split is a new class, not a new `if`.
+> 3. **Leftover cents are assigned, not lost.** Floor every share, then give the spare cents to the largest fractional remainders, ties by input order.
+> 4. **One signed number per pair.** Store a debt once under the sorted pair of names; either view is a sign flip, and there is no second copy to drift.
+> 5. **Retries and edits must be safe.** A request id makes `add_expense` idempotent, expenses are an append-only log (undo means appending a reversal), and settle-up is a greedy heap that needs at most *n − 1* payments.
 
-> [!TIP]
-> **Golden rule:** A debt between Alice and Bob is a fact about the **pair**, not about either person. Store it once, under a key that sorts the two names (`min(a,b), max(a,b)`), and use **integer cents** for every amount. Two balance fields and a float are how ledgers drift.
+## Roadmap
 
-> [!TIP]
-> **Try it:** Draw `Expense → SplitStrategy → Ledger` in [LLD Studio](/tools/lld-studio/), then run the Python example below and watch $100.00 split three ways come out as `3334 + 3333 + 3333`.
+*"Design Splitwise. Users add expenses in a group, split equally, by exact amount or by percent, and see who owes whom. Then show the fewest payments that settle everyone."* This is a money problem in disguise: the interview is about exact arithmetic, one source of truth, safe retries and a small graph reduction. This lecture builds each piece by hand with runnable code before the full classes.
 
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [Splitwise Expense Sharing (Python PDF)](/notes/lld-study-pack/lld-case-15-splitwise-expense-sharing.pdf) or get the [Complete Guide](/notes/lld-study-pack/lld-machine-coding-complete-guide.pdf).
+After this lecture you will be able to:
 
----
+- explain why money is integer cents and where the leftover cents go
+- write split strategies that always sum to the total
+- store one canonical balance per pair
+- make `add_expense` atomic and idempotent
+- keep an append-only log and undo with a reversal
+- compute each person's net and settle with at most *n − 1* transfers
 
-## 1. Interview pressure
+> [!key] **One fact, one place, exact integers.**
 
-*"Design Splitwise. Users add expenses in a group, split equally or by exact amount or percent, and see who owes whom. Then: show the minimum payments to settle everyone."*
+> [!tip] **Try it:** Draw `Expense → SplitStrategy → Ledger` in [LLD Studio](/tools/lld-studio/). PDF: [Splitwise case study](/notes/lld-study-pack/lld-case-15-splitwise-expense-sharing.pdf) or the [Complete Guide](/notes/lld-study-pack/lld-machine-coding-complete-guide.pdf).
 
-What they are listening for:
+## A puzzle: split $100 three ways, a thousand times
+
+A group splits a $100.00 bill three ways. Using floats, each share is `100 / 3`. After adding the three shares back up, is the total exactly `100`? And how many cents are missing or invented if you round each share to two decimals?
+
+```python
+shares = [round(100 / 3, 2)] * 3
+print(shares, sum(shares))
+print(round(sum(shares) * 100) - 10000)
+print(0.1 + 0.2 == 0.3)
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+[33.33, 33.33, 33.33] 99.99
+-1
+False
+```
+
+Each rounded share is `33.33`, so the three add up to `99.99`: **one cent has vanished**, and across a thousand expenses the ledger is a measurable amount short. The last line shows the float itself is not exact either. The fix is integers: `10000` cents splits to `3334 + 3333 + 3333` and sums to `10000` every time.
+
+</details>
+
+## When this shows up in an interview
 
 | They probe | Good answer |
 | :--- | :--- |
-| "Split $100 three ways." | Integer cents; remainder cents are **assigned**, not lost: `3334, 3333, 3333` |
-| "Add a percentage split next week." | New `SplitStrategy` class — nothing else changes |
-| "What does `balance(Alice, Bob)` return?" | One stored number; either direction is just a sign flip |
-| "Two people add expenses at the same time." | Applying one expense is atomic; no half-applied splits |
-| "User taps Submit three times on bad Wi-Fi." | Idempotency key per request |
-| "Minimize the number of payments." | Net balances + greedy heap (at most *n − 1* transfers) |
+| "Split $100 three ways." | Integer cents; the remainder cents are **assigned**: `3334, 3333, 3333` |
+| "Add a percentage split next week." | A new `SplitStrategy` class; nothing else changes |
+| "What does `balance(Alice, Bob)` return?" | One stored number; either direction is a sign flip |
+| "Two people add expenses at once." | Applying an expense is atomic; no half-applied splits |
+| "The user taps Submit three times." | An idempotency key per request |
+| "Minimize the number of payments." | Net balances plus a greedy heap, at most *n − 1* transfers |
 
-**The smells:** `double amount`, `User.owes` *and* `User.isOwed` both stored, and a giant `if split_type == ...` ladder inside `addExpense`.
-
-**Step 1: Idempotency & Split Calculation**
+**The smells:** `double amount`, `User.owes` *and* `User.isOwed` both stored, and an `if split_type == ...` ladder inside `addExpense`.
 
 ```mermaid
 flowchart TD
-  Req["add_expense(request_id, payer, total, participants)"] --> Idem{"seen request_id?"}
-  Idem -->|yes| Cached["return cached result (no ledger change)"]
-  Idem -->|no| Strat["SplitStrategy (equal / exact / percent)"]
-  Strat --> Shares["shares: user to cents (sum == total)"]
+  R["add_expense(request_id, ...)"] --> I{"seen?"}
+  I -->|yes| C["return the first result"]
+  I -->|no| S["SplitStrategy"]
+  S --> L["Ledger.apply (one lock)"]
 ```
 
-**Step 2: Ledger Update & Settlement**
+## Step 1: requirements and entities
 
-```mermaid
-flowchart TD
-  Shares["validated shares"] --> Apply["Ledger.apply (one lock, all shares)"]
-  Apply --> Pair["canonical key (min, max): ONE signed balance"]
-  Pair --> Q["balance(a, b) — sign flip if a > b"]
-  Pair --> Net["net_balances"]
-  Net --> Settle["simplify (max-debtor pays max-creditor)"]
-```
-
----
-
-## 2. Walkthrough — requirements → entities → methods
-
-**Requirements (confirm, then write them on the board)**
+### By hand
 
 1. Users belong to groups; any member can add an expense paid by one person for a set of participants.
 2. Split types: **equal**, **exact amounts**, **percentages**. More later.
 3. Query: how much does A owe B? What is each person's net position?
-4. Settle up: record a payment; or show the fewest payments that clear the group.
-5. Money is exact. Duplicate submissions must not double-charge.
-6. Out of scope (say it out loud): currencies and FX, receipts, notifications, persistence layer, auth.
+4. Settle up: record a payment, or show the fewest payments that clear the group.
+5. Money is exact; duplicate submissions must not double-charge.
 
-**Entities** (nouns → keep / drop)
+**Out of scope (say it):** currencies and FX, receipts, notifications, persistence, authentication.
 
 | Noun | Decision |
 | :--- | :--- |
-| `User` | Just an id string here; no balance fields on it |
+| `User` | Just an id string; no balance fields on it |
 | `Expense` | Immutable: id, payer, total (cents), final `shares` map |
-| `SplitStrategy` | Strategy: `(total, participants, values) -> {user: cents}` |
-| `Ledger` | Owns **all** balances, one number per canonical pair, one lock |
-| `ExpenseService` | Validates, deduplicates by request id, calls strategy, applies to ledger |
-| `Transfer` | Output of `simplify`: `(from, to, cents)` |
-| `Group` | Metadata only for this problem (membership checks), not core logic |
+| `SplitStrategy` | `(total, participants, values) -> {user: cents}` |
+| `Ledger` | Owns **all** balances: one number per canonical pair, one lock |
+| `ExpenseService` | Validates, deduplicates by request id, calls the strategy, applies to the ledger |
+| `Transfer` | The output of `simplify`: `(from, to, cents)` |
 
-**Methods**
+## Step 2: shares that always sum
 
-| Method | Contract |
-| :--- | :--- |
-| `SplitStrategy.shares(total, participants, values)` | Returns cents per user. **Must sum to `total` exactly** or raise `SplitError` |
-| `Ledger.add_debt(debtor, creditor, cents)` | Adds to the single pair balance (negative reduces it) |
-| `Ledger.apply(expense)` | For each participant except the payer: `add_debt(participant, payer, share)`, **atomically** |
-| `Ledger.balance(a, b)` | `>0` means a owes b; `<0` means b owes a |
-| `Ledger.net_balances()` | `{user: net}`; `>0` is owed money, `<0` owes money; sums to zero |
-| `Ledger.settle(payer, receiver, cents)` | Records an actual payment (reduces the debt) |
-| `ExpenseService.add_expense(request_id, ...)` | Idempotent: same id returns the first result, no second ledger write |
-| `simplify(net)` | Greedy: biggest debtor pays biggest creditor until zero |
+### By hand
 
----
+Split `10000` cents among 3 people: `10000 // 3 = 3333`, with `10000 % 3 = 1` cent left over. Everyone gets the floor, and the one spare cent goes to the **first** participant: `3334, 3333, 3333`. For a percentage split the exact share is `total * bp / 10000` (basis points, so `10000 = 100%`), and the spare cents go to whoever was rounded down the most.
 
-## 3. The design decisions that matter (say these out loud)
+### Step 1: equal split
 
-### 3.1 Integer cents, always
+```python
+def equal_split(total, people):
+    base, extra = divmod(total, len(people))
+    return {p: base + (1 if i < extra else 0) for i, p in enumerate(people)}
 
-`0.1 + 0.2 != 0.3` in binary floating point. A million tiny splits drift by pennies and the audit fails. Use `int`/`long` cents (or `decimal` if you must). Convert to dollars **only** when printing. Mention Martin Fowler's *Money* pattern if you want a type: `Money(cents, currency)`.
 
-### 3.2 Where do the leftover cents go?
-
-$100.00 ÷ 3 = 33.333…  Pick a deterministic rule and *say it*:
-
-| Strategy | Rule | Example (total 10000¢) |
-| :--- | :--- | :--- |
-| **Equal** | `base = total // n`, the first `total % n` participants (in input order) pay +1¢ | `3334, 3333, 3333` |
-| **Exact** | Caller gives cents; the sum must equal `total` or reject | `5000, 3000, 2000` |
-| **Percent** (basis points, 10000 = 100%) | `floor(total × bp / 10000)` each, then hand the leftover cents to the **largest fractional remainders** | `33.34% / 33.33% / 33.33%` fits exactly |
-
-Largest-remainder means no one is systematically shortchanged, and the sum is always exact.
-
-### 3.3 One number per pair
-
-```text
-Naive (two sides)                         Canonical (one number)
-Alice.owes[Bob] = 75                      key = ("Alice", "Bob")   # sorted
-Bob.owedBy[Alice] = 75                    value = +75  # first owes second
-  -> two writes, can drift                 -> ONE write; either view is a sign flip
+print(equal_split(10000, ["Alice", "Bob", "Cara"]))
+print(sum(equal_split(10000, ["Alice", "Bob", "Cara"]).values()))
+print(equal_split(5, ["A", "B"]))
 ```
 
-Sign convention (write it in a comment): **positive means the first name in the key owes the second.** `balance(a, b)` returns the stored value if `a` is first, else its negation.
+```text
+{'Alice': 3334, 'Bob': 3333, 'Cara': 3333}
+10000
+{'A': 3, 'B': 2}
+```
 
-### 3.4 Atomicity
+The leftover cent goes to Alice, deterministically, and the shares always sum to the total. Say the rule out loud: *"the first `total % n` people pay one extra cent."*
 
-An expense touches many pairs (payer × each participant). Apply them under **one** lock so nobody ever reads a half-applied expense. In a database: one transaction, and balances updated with `UPDATE ... SET balance = balance + :delta` — never read-modify-write in application code.
+### Step 2: percent with largest remainder
 
-### 3.5 Idempotency
+```python
+def percent_split(total, basis_points):
+    if sum(basis_points.values()) != 10000:
+        raise ValueError("percentages must add up to 100%")
+    shares = {p: total * bp // 10000 for p, bp in basis_points.items()}
+    left = total - sum(shares.values())
+    by_remainder = sorted(basis_points, key=lambda p: -(total * basis_points[p] % 10000))
+    for p in by_remainder[:left]:
+        shares[p] += 1
+    return shares
 
-Mobile retries are normal. `add_expense` takes a client-generated `request_id`. If it was seen, return the stored result and do **not** touch the ledger. The check and the apply must happen under the same lock (or be a unique constraint in the DB), otherwise two simultaneous retries both pass the check.
 
-### 3.6 Settle-up as a graph reduction
+print(percent_split(10000, {"A": 3334, "B": 3333, "C": 3333}))
+print(percent_split(101, {"A": 5000, "B": 5000}))
+print(sum(percent_split(999, {"A": 3333, "B": 3333, "C": 3334}).values()))
+```
 
-Net each person (`sum owed to them − sum they owe`). Everyone with net 0 is out of the picture. Repeatedly match the **largest debtor** with the **largest creditor** and transfer `min(both)`; at least one of them hits zero each step, so there are at most *n − 1* transfers.
+```text
+{'A': 3334, 'B': 3333, 'C': 3333}
+{'A': 51, 'B': 50}
+999
+```
 
----
+Every share is rounded **down**, so the total can only be short, and by fewer cents than there are people. Handing those cents to the **largest fractional remainders** is the fairest deterministic choice. A percentage list that does not add up to 100% is rejected, never silently fixed. You write the general weighted version in the editor below.
 
-## 4. Code — strategies, ledger, service, simplify
+## Step 3: one number per pair
+
+### By hand
+
+A debt between Alice and Bob is a fact about the **pair**. If you store `Alice.owes[Bob]` *and* `Bob.owedBy[Alice]`, two writes can disagree. Store it **once**, under a sorted key, and write the sign convention in a comment: **positive means the first name in the key owes the second.**
+
+### Step 1: a canonical ledger
+
+```python
+class Ledger:
+    def __init__(self):
+        self.pair = {}
+
+    def add_debt(self, debtor, creditor, cents):
+        key = (min(debtor, creditor), max(debtor, creditor))
+        self.pair[key] = self.pair.get(key, 0) + (cents if debtor == key[0] else -cents)
+
+    def balance(self, a, b):
+        key = (min(a, b), max(a, b))
+        value = self.pair.get(key, 0)
+        return value if a == key[0] else -value
+
+
+ledger = Ledger()
+ledger.add_debt("Bob", "Alice", 3000)      # Bob owes Alice 30.00
+ledger.add_debt("Alice", "Bob", 1200)      # Alice owes Bob 12.00 on another bill
+print(ledger.pair)
+print(ledger.balance("Bob", "Alice"), ledger.balance("Alice", "Bob"))
+```
+
+```text
+{('Alice', 'Bob'): -1800}
+1800 -1800
+```
+
+Two opposite debts collapse into **one** number: Bob owes Alice `1800` net, and `balance(Alice, Bob)` is just the negation. There is no second field that could be left stale. You build the report over this idea in the editor below.
+
+## Step 4: safe retries, atomic apply, safe edits
+
+### By hand
+
+Mobile networks retry. The client sends a `request_id`; the service remembers the first result and returns it for a repeat without touching the ledger. The check and the apply happen under **one lock** (or a unique database constraint), otherwise two simultaneous retries both pass the check. An expense touches many pairs, so apply all of them under the same lock too, so nobody reads half an expense.
+
+To edit or delete an expense, **append** a reversal instead of changing history; balances are a derived view of the log.
+
+### Step 1: an idempotent request
+
+```python
+seen = {}
+ledger_total = []
+
+
+def add_expense(request_id, total):
+    if request_id in seen:
+        return seen[request_id]
+    ledger_total.append(total)
+    seen[request_id] = len(ledger_total)
+    return seen[request_id]
+
+
+print(add_expense("r1", 9000), add_expense("r1", 9000), add_expense("r2", 500))
+print(sum(ledger_total))
+```
+
+```text
+1 1 2
+9500
+```
+
+Three taps, but the first two were the same request: the ledger holds two entries and `9500` cents, not `18500`. In a real service the `in` check and the append are one atomic step. The log-with-reversals version is the second problem in the editor below.
+
+## Step 5: settle up with a heap
+
+### By hand
+
+`net[u] = what others owe u − what u owes`. Net balances always sum to zero. Drop everyone at zero, then repeatedly let the **largest debtor** pay the **largest creditor** `min(both)`. Each transfer zeroes at least one person, so there are at most *n − 1* of them.
+
+### Step 1: greedy matching
+
+```python
+import heapq
+
+
+def simplify(net):
+    owe = [(c, p) for p, c in net.items() if c < 0]      # negative: owes money
+    due = [(-c, p) for p, c in net.items() if c > 0]
+    heapq.heapify(owe)                                      # most negative first
+    heapq.heapify(due)
+    out = []
+    while owe and due:
+        debt, debtor = heapq.heappop(owe)
+        credit, creditor = heapq.heappop(due)
+        pay = min(-debt, -credit)
+        out.append((debtor, creditor, pay))
+        if -debt > pay:
+            heapq.heappush(owe, (debt + pay, debtor))
+        if -credit > pay:
+            heapq.heappush(due, (credit + pay, creditor))
+    return out
+
+
+net = {"a": -50, "d": -20, "c": 40, "b": 30}
+print(simplify(net))
+print(len(simplify(net)), "transfers for", len(net), "people")
+```
+
+```text
+[('a', 'c', 40), ('d', 'b', 20), ('a', 'b', 10)]
+3 transfers for 4 people
+```
+
+`a` pays `c` 40 first, then `d` pays `b` 20, then `a` pays `b` 10: three transfers for four people. Greedy gives at most *n − 1*; the **absolute** fewest is NP-hard (it is a subset-sum partition problem), which you mention and do not chase.
+
+## Step 6: the full code
 
 ````carousel
 ```python
@@ -506,138 +627,303 @@ public static class SettleUp
 ```
 ````
 
-**Worked example for `simplify`:** nets are `a −50, d −20, c +40, b +30` (dollars). Largest debtor `a` pays largest creditor `c` 40 → `a` still owes 10. Next largest debtor is `d` (20) and largest creditor is `b` (30) → `d` pays `b` 20. Finally `a` pays `b` 10. Three transfers for four people (≤ n − 1).
+## Edges and when not to use the fancy version
 
----
+- **Payer not in participants.** Allowed (Alice buys a gift for Bob and Carol); the payer simply has no share.
+- **Payer is a participant.** Their own share is skipped because debtor equals creditor.
+- **Editing or deleting an expense.** Never mutate the ledger by hand; append a reversal.
+- **Percent that does not add up.** Reject it with a clear error.
+- **Currencies.** Out of scope unless asked; if asked, balances are per currency and never added across them.
+- **Distributed version.** `balance = balance + :delta` in one transaction; a unique key `(user_a, user_b)` with `user_a < user_b`; a unique `request_id`. The in-memory lock becomes a database transaction.
+- **Very large groups.** `net_balances` is O(pairs); maintain per-user nets incrementally for O(1).
 
-## 5. Edges — and when not to use the fancy version
-
-- **Payer not in participants.** Allowed (Alice buys a gift for Bob and Carol). The ledger code handles it naturally — the payer simply has no share.
-- **Payer is a participant.** Their own share is skipped by `debtor == creditor`.
-- **Editing or deleting an expense.** Do not mutate the ledger by hand. Keep expenses as an append-only list; to undo one, apply its negation (`shares` with negative cents) or store a `reversal` expense. Balances are a *derived cache* of the log.
-- **Percent that doesn't add up.** Reject with a clear error; never "fix" it silently.
-- **Currencies.** Out of scope unless asked. If asked: balances are per currency; never add across them.
-- **Distributed version.** Balance updates are `balance = balance + :delta` in one transaction; unique key `(user_a, user_b)` with `user_a < user_b`; unique `request_id`. The in-memory lock becomes a DB transaction.
-- **Greedy is not truly minimal.** Finding the *absolute* fewest transfers is NP-hard (it is a subset-sum partition problem). Greedy gives ≤ *n − 1*, which is what interviews want. Say so.
-- **Very large groups.** `net_balances` is O(pairs). Maintain per-user nets incrementally if you need O(1).
+## When not to use the heavy version
 
 | Situation | Do this instead |
 | :--- | :--- |
 | Only equal splits, forever | One method, no Strategy hierarchy |
-| Two users only | A single running number; no canonical key needed |
-| Single-threaded interview, 20 minutes | Skip locks; **name** where the lock goes |
+| Two users only | A single running number; no canonical key |
+| A single-threaded, 20-minute interview | Skip locks; **name** where the lock goes |
 
----
+## Which tool?
 
-## 6. War story (short)
+| You see | Do this |
+| :--- | :--- |
+| "Different ways to split" | A `SplitStrategy` per rule |
+| "Cents are missing" | Floor, then largest remainder |
+| "Who owes whom?" | One canonical number per sorted pair |
+| "Retried request" | A request id, checked under the lock |
+| "Edit or delete an expense" | Append a reversal |
+| "Fewest payments" | Net balances and a greedy heap |
 
-A fintech app stored `owesMe` on one user record and `iOwe` on the other. A request updated Alice's record, timed out on Bob's, and returned an error. Alice's app said "paid," Bob's said "nothing owed." 1,200 pairs drifted; weeks of disputes and $340K of manual adjustments.
+## A recipe
 
-**Fix:** one canonical row per pair with a unique constraint; atomic `balance + delta` updates; a nightly job that recomputes each pair from the expense log and alerts on mismatch.
+```mermaid
+flowchart TD
+  A["Integer cents"] --> B["SplitStrategy sums exactly"]
+  B --> C["Idempotent add_expense"]
+  C --> D["Ledger: one number per pair, one lock"]
+  D --> E["net balances"]
+  E --> F["greedy simplify"]
+```
 
----
+## Tricks and traps
 
-## 7. What you'd say in two minutes
+> [!pitfall]
+> **The two-sided ledger.** A fintech app stored `owesMe` on one user record and `iOwe` on the other. A request updated Alice's record, timed out on Bob's, and returned an error. Alice's app said "paid"; Bob's said "nothing owed". 1,200 pairs drifted, and the cleanup cost weeks of disputes and $340K of manual adjustments. **Fix:** one canonical row per pair with a unique constraint, atomic `balance + delta` updates, and a nightly job that recomputes each pair from the expense log and alerts on a mismatch.
 
-> "Money is integer cents, so no float drift. A `SplitStrategy` turns a total into per-person cents and must sum exactly to the total — equal split hands the leftover cents to the first participants, percent uses basis points with largest-remainder rounding, exact validates the sum. New split type is a new class.
+| Anti-pattern | Fix |
+| :--- | :--- |
+| `double` or `float` for money | Integer cents |
+| A balance stored on both users | One signed number per pair |
+| `if split_type == ...` ladders | A `SplitStrategy` |
+| Silently "fixing" splits that do not sum | Reject with an error |
+| Applying shares one lock at a time | One lock for the whole expense |
+| The idempotency check outside the lock | Check and apply together |
+| Mutating the ledger to edit an expense | Keep the log; append a reversal |
+| Leftover cents always to the last person | Deterministic and fair: largest remainder |
+| Trying every combination to settle | Greedy, and say why |
+
+## Real-world examples
+
+- **Splitwise, Tricount and group trip apps:** pair balances and simplified debts.
+- **Payments ledgers (Stripe, banks):** integer minor units and append-only entries with reversals.
+- **Idempotency keys:** the same request id idea on every payments API.
+- **Accounting:** double-entry bookkeeping is the same "derived balances from an append-only log" principle.
+
+## Practice
+
+Try each item before opening the answer.
+
+### 1. By hand
+
+Split `1001` cents three ways equally. What are the shares?
+
+<details>
+<summary>Answer</summary>
+
+`1001 // 3 = 333` remainder `2`, so the first two people pay one extra cent: `334, 334, 333` (sum `1001`).
+
+</details>
+
+### 2. Predict the output
+
+```python
+from collections import Counter
+net = {"a": -30, "b": 10, "c": 20}
+print(sum(net.values()), Counter(1 for v in net.values() if v < 0))
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+0 Counter({1: 1})
+```
+
+Net balances sum to `0` always: what some owe, others are owed. One person owes money, two are owed.
+
+</details>
+
+### 3. Find the bug
+
+```python
+def add_expense(request_id, total, seen, ledger):
+    if request_id in seen:
+        return seen[request_id]
+    ledger.append(total)          # <- another thread may be here too
+    seen[request_id] = len(ledger)
+    return seen[request_id]
+```
+
+What goes wrong with two simultaneous retries, and how do you fix it?
+
+<details>
+<summary>Answer</summary>
+
+Both threads pass the `in seen` check before either records the id, so both append and the expense is charged twice. Put the check **and** the append under the same lock (or use a unique database constraint on the request id).
+
+</details>
+
+### 4. Why one number per pair?
+
+<details>
+<summary>Answer</summary>
+
+Two stored numbers can disagree after a failed write. One number under a sorted key means every query is the same value or its negation, and there is nothing to reconcile.
+
+</details>
+
+### 5. Why largest remainder and not "the last person"?
+
+<details>
+<summary>Answer</summary>
+
+Giving every spare cent to the last person shortchanges them systematically over many expenses. Largest remainder gives each cent to the person rounded down the most, with a deterministic tie-break, so nobody is consistently the loser.
+
+</details>
+
+### 6. Undoing an expense
+
+<details>
+<summary>Answer</summary>
+
+Append a reversal entry with every amount negated. Balances are a derived view of the log, so the audit trail keeps both entries and the net effect is zero.
+
+</details>
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Split by Weights Without Losing a Cent](/practice/code/weighted-split-remainder/):** floor, then largest remainder, ties by input order.
+- **[Append-Only Expense Log with Retries and Reversals](/practice/code/expense-log-and-reversals/):** idempotent request ids, reversals and a derived net.
+- **[Who Owes Whom: The Pair Report](/practice/code/pair-debts-report/):** one netted number per pair, formatted from cents.
+
+The step-by-step series: [Step 1: Equal Splits](/practice/code/lld-expense-sharing-1/), [Step 2: Other Ways to Split](/practice/code/lld-expense-sharing-2/) and [Step 3: Settle Up](/practice/code/lld-expense-sharing-3/).
+
+## What you'd say in two minutes
+
+> "Money is integer cents, so no float drift. A `SplitStrategy` turns a total into per-person cents and must sum exactly to the total: equal split hands the leftover cents to the first participants, percent uses basis points with largest-remainder rounding, exact validates the sum. A new split type is a new class.
 >
-> Balances live in one `Ledger`. I store a single signed number per *pair*, keyed by the sorted pair of ids, so `balance(a, b)` is just a sign flip and there is no second copy to drift. Applying an expense takes one lock and updates all pairs together, so nobody sees half an expense. `add_expense` takes a request id so a retried tap doesn't double-charge.
+> Balances live in one `Ledger`. I store a single signed number per *pair*, keyed by the sorted pair of ids, so `balance(a, b)` is a sign flip and there is no second copy to drift. Applying an expense takes one lock and updates all pairs together, so nobody sees half an expense. `add_expense` takes a request id so a retried tap does not double-charge, and expenses are an append-only log, so an edit is a reversal.
 >
-> For settle-up I compute each person's net, then repeatedly have the largest debtor pay the largest creditor with a heap. That's at most *n − 1* transfers; truly minimal is NP-hard, which I'd mention but not chase. If this were a real service, the lock becomes a DB transaction with atomic increments and a unique key per pair."
+> For settle-up I compute each person's net, then repeatedly have the largest debtor pay the largest creditor with a heap. That is at most *n − 1* transfers; truly minimal is NP-hard, which I would mention but not chase. In a real service the lock becomes a database transaction with atomic increments and a unique key per pair."
 
----
-
-## 8. Anti-patterns
-
-1. **`double` / `float` for money** — drift, failed audits.
-2. **Balance stored on both users** — the dual-write bug. Store it once per pair.
-3. **`if split_type == "EQUAL" ... elif "PERCENT" ...`** inside `add_expense` — the Strategy you didn't write.
-4. **Silently "fixing" splits that don't sum** — reject; the caller must know their input was wrong.
-5. **Applying shares one lock at a time** — readers see half an expense.
-6. **Idempotency check outside the lock** — two retries both pass and both apply.
-7. **Mutating the ledger to "edit" an expense** — keep the log, append a reversal.
-8. **Rounding leftover to "the last person"** — it works but shortchanges them systematically; be deterministic *and* fair.
-9. **Computing settle-up by trying every combination** — exponential; use greedy and say why.
-
----
-
-## 9. Interview questions
+## Mini interview Q&A
 
 <details>
 <summary><strong>1. Why store money as integer cents? [BASIC]</strong></summary>
 
-Binary floating point cannot represent most decimal fractions exactly (`0.1`), so errors accumulate. Integers are exact; you only format as dollars at the edge. `decimal` is fine if you can't use cents, but never `float`/`double`.
+Binary floating point cannot represent most decimal fractions exactly (`0.1`), so errors accumulate. Integers are exact; you format as dollars at the edge.
 
 </details>
 
 <details>
 <summary><strong>2. Where does Strategy appear, and what does it buy? [BASIC]</strong></summary>
 
-`SplitStrategy` (equal/exact/percent). Adding "by shares" or "by weights" is a new class; `ExpenseService` and `Ledger` don't change. That is Open/Closed in one sentence.
+`SplitStrategy` (equal, exact, percent). Adding "by shares" is a new class; `ExpenseService` and `Ledger` do not change. That is Open/Closed in one place.
 
 </details>
 
 <details>
 <summary><strong>3. $100.00 is split three ways. What do you return? [BASIC]</strong></summary>
 
-`3334, 3333, 3333` (cents). `divmod(10000, 3) = (3333, 1)`, so the first participant gets the extra cent. The sum is exactly 10000 — I assert that in tests.
+`3334, 3333, 3333` cents. `divmod(10000, 3) = (3333, 1)`, so the first participant gets the extra cent. The sum is exactly `10000`, and I assert it in tests.
 
 </details>
 
 <details>
-<summary><strong>4. Add a "by shares" split (ratio 2:1:1). [SCENARIO]</strong></summary>
+<summary><strong>4. Add a "by shares" split (2 : 1 : 1). [SCENARIO]</strong></summary>
 
-New `SharesSplit(SplitStrategy)`: `values` are positive integer weights. Floor `total × w / Σw`, then largest-remainder for leftover cents — same trick as percent. Nothing else in the system changes.
+A new strategy: floor `total × w / Σw`, then give spare cents to the largest fractional remainders, ties by input order. Nothing else changes.
 
 </details>
 
 <details>
 <summary><strong>5. A user taps Submit three times on a bad network. [SCENARIO]</strong></summary>
 
-Client sends one idempotency key (`request_id`). Service checks-and-applies under one lock (or a unique DB constraint). Duplicates return the first result and make no ledger writes. Test it with 20 threads sending the same id — balance changes once.
+One idempotency key. The service checks and applies under one lock (or a unique constraint). Repeats return the first result and write nothing.
 
 </details>
 
 <details>
-<summary><strong>6. Alice owes Bob $50, Bob owes Carol $50, Carol owes Alice $50. What does settle-up do? [SCENARIO]</strong></summary>
+<summary><strong>6. Delete an expense. [SCENARIO]</strong></summary>
 
-Nets are all zero, so `simplify` returns **no transfers**. The cycle cancels. This is why you reduce to net balances instead of settling pairwise.
-
-</details>
-
-<details>
-<summary><strong>7. Is your greedy settle-up optimal? [TRICKY]</strong></summary>
-
-It guarantees at most *n − 1* transfers and clears every balance, but the absolute minimum number of transfers is NP-hard (it reduces to partitioning into zero-sum subgroups). For interviews, greedy plus saying that out loud is the right answer. If groups are tiny, a subset-sum DP can find the optimum.
+Append a reversal; never edit balances. The log stays auditable and the net is derived.
 
 </details>
 
 <details>
-<summary><strong>8. Two services both update Alice↔Bob at the same moment. What goes wrong without a canonical key? [TRICKY]</strong></summary>
+<summary><strong>7. Is greedy settle-up optimal? [TRICKY]</strong></summary>
 
-If each side is a separate record with its own lock, service 1 locks Alice then Bob while service 2 locks Bob then Alice → deadlock. With a canonical key you always lock/update in `(min, max)` order, or just use one row with an atomic `balance + delta`. The canonical key is both a data-model rule and a deadlock-avoidance rule.
+No: it gives at most *n − 1* transfers, but the absolute minimum is NP-hard (a subset-sum partition problem). Say so and move on.
 
 </details>
 
----
+<details>
+<summary><strong>8. How does this scale to a database? [TRICKY]</strong></summary>
 
-## 10. Try it
+One row per canonical pair with `user_a < user_b`, updated with `balance = balance + :delta` in one transaction per expense, and a unique `request_id`. The in-memory lock becomes the transaction.
 
-1. Run the Python example. Change `EqualSplit` to hand leftover cents to the **last** participants and see which tests you need to update.
-2. Add `SharesSplit` (weights). Prove `sum(shares.values()) == total` for 1,000 random totals and weight lists.
-3. Write a property test: after any sequence of `add_expense`/`settle`, `sum(ledger.net_balances().values()) == 0`.
-4. Break idempotency on purpose: move the `_seen` check outside the lock and run the 20-thread test. How often is the balance wrong?
-5. Draw `Expense → SplitStrategy → Ledger` in [LLD Studio](/tools/lld-studio/). Mark which object owns the lock.
+</details>
 
----
+## Quiz
 
-## 11. One-page cheat sheet
+1. Why integer cents?
+   - A) Integers print faster
+   - B) Floats cannot represent most decimals exactly
+   - C) Cents are required by law
+   - D) Floats cannot be negative
+2. $100.00 split three ways equally gives which cents?
+   - A) 3333, 3333, 3333
+   - B) 3334, 3334, 3332
+   - C) 3334, 3333, 3333
+   - D) 3300, 3300, 3400
+3. What must every `SplitStrategy` guarantee?
+   - A) Shares sum exactly to the total
+   - B) Shares are equal
+   - C) Shares are floats
+   - D) Shares are sorted
+4. How is a debt between two users stored?
+   - A) On both users
+   - B) As one signed number under the sorted pair
+   - C) As floats
+   - D) In the client
+5. Why must the idempotency check and the apply share a lock?
+   - A) Locks are fast
+   - B) Style
+   - C) Otherwise two simultaneous retries both pass the check
+   - D) Python requires it
+6. How do you undo an expense?
+   - A) Delete its row
+   - B) Edit the balances
+   - C) Ignore it
+   - D) Append a reversal
+7. Net balances across a group always sum to what?
+   - A) Zero
+   - B) The total spent
+   - C) The largest debt
+   - D) One
+8. How many transfers does greedy settle-up need at most?
+   - A) n squared
+   - B) n
+   - C) n − 1
+   - D) 2n
+
+<details>
+<summary>Show Answer Key</summary>
+
+1. **B**: floats drift.
+2. **C**: the first participant takes the spare cent.
+3. **A**: the exact-sum invariant.
+4. **B**: one number, one place.
+5. **C**: a check outside the lock races.
+6. **D**: the log stays append-only.
+7. **A**: what some owe, others are owed.
+8. **C**: each transfer zeroes at least one person.
+
+</details>
+
+For more practice, take the full quiz set [Splitwise expense sharing](/practice/quiz/lld-splitwise-expense-sharing/) (16 questions).
+
+## Glossary
+
+- **Cents (minor units):** integer money; format as dollars at the edge.
+- **Basis points:** hundredths of a percent; `10000 = 100%`.
+- **Largest remainder:** give spare cents to the biggest fractional remainders.
+- **Canonical pair key:** the sorted pair of names under which a debt is stored.
+- **Idempotency key:** a client-chosen id that makes a retry harmless.
+- **Reversal:** an entry that cancels an earlier one without editing it.
+- **Net balance:** what others owe a person minus what they owe.
+
+## One-page cheat sheet
 
 ```text
 MONEY      integer cents. Never float. Format at the edge.
 SPLIT      Strategy: shares(total, participants, values) -> {user: cents}, sum == total
-  equal    divmod; first `extra` people +1 cent
-  exact    validate sum
+  equal    divmod; the first `extra` people +1 cent
+  exact    validate the sum
   percent  basis points; floor + largest remainder
 LEDGER     one signed number per sorted pair. > 0: first owes second.
            balance(a, b) = v if a is first else -v.  apply(expense) = one lock.
@@ -649,8 +935,28 @@ EDIT       append a reversal; never hand-edit balances.
 Say aloud: "One fact, one place, exact integers."
 ```
 
----
+## Check yourself
+
+> [!check]
+> - I can explain integer cents and where the spare cents go
+> - I can write a strategy whose shares always sum
+> - I can store one number per pair
+> - I can make a request idempotent and atomic
+> - I can undo with a reversal
+> - I can settle with a greedy heap and say why it is not minimal
+
+## Go deeper on the site
+
+- [Behavioral Patterns I](../08-behavioral-patterns-i/README.md): Strategy
+- [Concurrency-Safe Design](../10-concurrency-safe-design/README.md): locks and atomic updates
+- [Library and Vending Machine](../13-library-and-vending-machine/README.md): invariants and one promote method
+
+## Further reading
+
+- [Martin Fowler: Money](https://martinfowler.com/eaaCatalog/money.html)
+- [Stripe: Idempotent requests](https://docs.stripe.com/api/idempotent_requests)
+- [Python docs: floating point arithmetic](https://docs.python.org/3/tutorial/floatingpoint.html)
 
 ## Next
 
-**[16 · Movie Ticket Booking](../16-movie-ticket-booking/README.md)** — seat holds, atomic multi-seat booking, and expiry.
+**[16 · Movie Ticket Booking](../16-movie-ticket-booking/README.md)**: seat holds, atomic multi-seat booking and expiry.

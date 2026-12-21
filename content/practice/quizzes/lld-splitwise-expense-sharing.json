@@ -1,0 +1,441 @@
+{
+  "title": "LLD: Splitwise expense sharing",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/15-splitwise-expense-sharing/README.md",
+  "description": "Integer cents, split strategies that sum exactly, one number per pair, idempotent atomic expenses, reversals and greedy settle-up.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why store money as integer cents?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Floats cannot represent most decimals exactly"
+        },
+        {
+          "id": "b",
+          "text": "Integers print faster"
+        },
+        {
+          "id": "c",
+          "text": "Cents are required by law"
+        },
+        {
+          "id": "d",
+          "text": "Floats cannot be negative"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Rounding errors accumulate."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "$100.00 is split three ways equally. What are the cents?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3333, 3333, 3333"
+        },
+        {
+          "id": "b",
+          "text": "3334, 3333, 3333"
+        },
+        {
+          "id": "c",
+          "text": "3334, 3334, 3332"
+        },
+        {
+          "id": "d",
+          "text": "3300, 3300, 3400"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "divmod(10000, 3) = (3333, 1); the first person takes the spare cent."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Three rounded float shares of 100 / 3 add up to what?",
+      "options": [
+        {
+          "id": "a",
+          "text": "100.00 exactly"
+        },
+        {
+          "id": "b",
+          "text": "100.01"
+        },
+        {
+          "id": "c",
+          "text": "99.99, so a cent has vanished"
+        },
+        {
+          "id": "d",
+          "text": "33.33"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Rounding each share loses the fraction."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What must every split strategy guarantee?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The shares sum exactly to the total"
+        },
+        {
+          "id": "b",
+          "text": "The shares are equal"
+        },
+        {
+          "id": "c",
+          "text": "The shares are floats"
+        },
+        {
+          "id": "d",
+          "text": "The shares are sorted"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Otherwise the ledger is out of balance."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Where do the leftover cents of a percent split go?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To the last person always"
+        },
+        {
+          "id": "b",
+          "text": "To the largest fractional remainders, ties by input order"
+        },
+        {
+          "id": "c",
+          "text": "They are dropped"
+        },
+        {
+          "id": "d",
+          "text": "To the payer"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Floor first, then assign the spare cents."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What should a percent list that sums to 99% do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Be silently scaled"
+        },
+        {
+          "id": "b",
+          "text": "Give the rest to the payer"
+        },
+        {
+          "id": "c",
+          "text": "Be rejected with an error"
+        },
+        {
+          "id": "d",
+          "text": "Be rounded up"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Never fix bad input silently."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How is a debt between two users stored?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As one signed number under the sorted pair of names"
+        },
+        {
+          "id": "b",
+          "text": "On both users"
+        },
+        {
+          "id": "c",
+          "text": "As two floats"
+        },
+        {
+          "id": "d",
+          "text": "In the client"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "One fact, one place."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does `balance(a, b)` return when `a` is not the first name in the key?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The stored number"
+        },
+        {
+          "id": "b",
+          "text": "The stored number negated"
+        },
+        {
+          "id": "c",
+          "text": "Zero"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Either view is a sign flip."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why must the idempotency check and the ledger write share a lock?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Locks make it faster"
+        },
+        {
+          "id": "b",
+          "text": "Python requires it"
+        },
+        {
+          "id": "c",
+          "text": "Otherwise two simultaneous retries both pass the check"
+        },
+        {
+          "id": "d",
+          "text": "To sort the requests"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A check outside the lock races."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does a retry of the same request id return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An error"
+        },
+        {
+          "id": "b",
+          "text": "A second expense"
+        },
+        {
+          "id": "c",
+          "text": "The current balance"
+        },
+        {
+          "id": "d",
+          "text": "The first result, with no ledger change"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Same request, same effect."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "The same request id arrives with a different total. What should happen?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Reject it: the id was reused"
+        },
+        {
+          "id": "b",
+          "text": "Apply it as a second expense"
+        },
+        {
+          "id": "c",
+          "text": "Silently ignore it"
+        },
+        {
+          "id": "d",
+          "text": "Replace the first expense"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Ignoring it would hide a lost update."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you undo an expense?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Delete its row"
+        },
+        {
+          "id": "b",
+          "text": "Append a reversal with every amount negated"
+        },
+        {
+          "id": "c",
+          "text": "Edit the balances"
+        },
+        {
+          "id": "d",
+          "text": "Ask the payer"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Balances are derived from an append-only log."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Net balances across a group always sum to what?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Zero"
+        },
+        {
+          "id": "b",
+          "text": "The total spent"
+        },
+        {
+          "id": "c",
+          "text": "The largest debt"
+        },
+        {
+          "id": "d",
+          "text": "The number of users"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "What some owe, others are owed."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How many transfers does greedy settle-up need at most?",
+      "options": [
+        {
+          "id": "a",
+          "text": "n squared"
+        },
+        {
+          "id": "b",
+          "text": "n"
+        },
+        {
+          "id": "c",
+          "text": "n − 1"
+        },
+        {
+          "id": "d",
+          "text": "2n"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each transfer zeroes at least one person."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Is greedy settle-up guaranteed to give the fewest possible payments?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes, always"
+        },
+        {
+          "id": "b",
+          "text": "Only for equal splits"
+        },
+        {
+          "id": "c",
+          "text": "Only for three people"
+        },
+        {
+          "id": "d",
+          "text": "No, the true minimum is NP-hard"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It is a subset-sum partition problem; say so and move on."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Payer Alice is also a participant. What happens to her own share?",
+      "options": [
+        {
+          "id": "a",
+          "text": "She owes herself"
+        },
+        {
+          "id": "b",
+          "text": "It is skipped because debtor equals creditor"
+        },
+        {
+          "id": "c",
+          "text": "It doubles"
+        },
+        {
+          "id": "d",
+          "text": "It goes to Bob"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "No self-debts in the ledger."
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "title": "Who Owes Whom: The Pair Report",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/15-splitwise-expense-sharing/README.md",
+  "description": "From expenses and payments, build the sorted who-owes-whom lines with one netted number per pair, formatted in dollars from integer cents.",
+  "related": [
+    {
+      "slug": "expense-log-and-reversals",
+      "why": "The log the report is derived from."
+    },
+    {
+      "slug": "lld-expense-sharing-3",
+      "why": "Settle everyone with the fewest payments."
+    }
+  ],
+  "statement": "A debt between two people is a fact about the **pair**. Write:\n\n`debts_report(expenses, payments)`\n\n- `expenses` is a list of `(payer, shares)` where `shares` maps each participant to the cents they owe for that expense. A participant who is the payer owes nothing to themselves.\n- `payments` is a list of `(from_person, to_person, cents)`: `from_person` really paid `to_person`, which reduces what `from_person` owes.\n- Return a **sorted list of strings** `\"<debtor> owes <creditor> $D.CC\"`, **one line per pair** with a non-zero balance, after netting the two directions into one number. `D` has no thousands separators; `CC` is always two digits.\n\nSorting is plain string order of the lines. Pairs that net to zero are omitted.\n\n`ValueError` for a malformed input: an expense or payment that is not a tuple of the right shape, a name that is not a non-empty string, cents that are not whole numbers `>= 0` (`bool` not allowed), a payment from a person to themselves, or `shares` that is not a dict.\n\n**Example**\n\n```python\nexpenses = [(\"Alice\", {\"Alice\": 2000, \"Bob\": 3000}), (\"Bob\", {\"Alice\": 1200})]\ndebts_report(expenses, [(\"Bob\", \"Alice\", 500)])\n# ['Bob owes Alice $13.00']      (3000 - 1200 - 500 = 1300 cents)\n```",
+  "starter": "def debts_report(expenses, payments):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ne = [(\"Alice\", {\"Alice\": 2000, \"Bob\": 3000}), (\"Bob\", {\"Alice\": 1200})]",
+    "assert debts_report(e, [(\"Bob\", \"Alice\", 500)]) == [\"Bob owes Alice $13.00\"]",
+    "assert debts_report(e, []) == [\"Bob owes Alice $18.00\"]",
+    "assert debts_report(e, [(\"Bob\", \"Alice\", 1800)]) == []",
+    "assert debts_report(e, [(\"Bob\", \"Alice\", 2000)]) == [\"Alice owes Bob $2.00\"]",
+    "assert debts_report([], []) == []",
+    "assert debts_report([(\"A\", {\"A\": 500})], []) == []",
+    "assert debts_report([(\"A\", {\"B\": 5})], []) == [\"B owes A $0.05\"]",
+    "assert debts_report([(\"A\", {\"B\": 100000})], []) == [\"B owes A $1000.00\"]",
+    "assert debts_report([(\"A\", {\"B\": 101})], []) == [\"B owes A $1.01\"]",
+    "assert debts_report([(\"A\", {\"B\": 1050})], []) == [\"B owes A $10.50\"]",
+    "assert debts_report([(\"A\", {\"B\": 0})], []) == []",
+    "many = [(\"Alice\", {\"Bob\": 1000, \"Cara\": 2000}), (\"Bob\", {\"Cara\": 500}), (\"Cara\", {\"Alice\": 300})]",
+    "assert debts_report(many, []) == [\"Bob owes Alice $10.00\", \"Cara owes Alice $17.00\", \"Cara owes Bob $5.00\"]",
+    "assert debts_report(many, [(\"Cara\", \"Alice\", 1700), (\"Bob\", \"Alice\", 1000)]) == [\"Cara owes Bob $5.00\"]",
+    "both = [(\"A\", {\"B\": 700}), (\"B\", {\"A\": 700})]",
+    "assert debts_report(both, []) == []",
+    "order = [(\"Zed\", {\"Amy\": 100}), (\"Bea\", {\"Amy\": 100})]",
+    "assert debts_report(order, []) == [\"Amy owes Bea $1.00\", \"Amy owes Zed $1.00\"]",
+    "pay_only = debts_report([], [(\"A\", \"B\", 250)])",
+    "assert pay_only == [\"B owes A $2.50\"]",
+    "assert debts_report([(\"A\", {\"B\": 300})], [(\"B\", \"A\", 100), (\"B\", \"A\", 100)]) == [\"B owes A $1.00\"]",
+    "src = [(\"A\", {\"B\": 100})]\ndebts_report(src, [])",
+    "assert src == [(\"A\", {\"B\": 100})]",
+    "for bad in (None, [(\"A\",)], [(\"A\", {\"B\": 1}, 3)], [(\"A\", [(\"B\", 1)])], [(\"\", {\"B\": 1})], [(5, {\"B\": 1})],\n            [(\"A\", {\"\": 1})], [(\"A\", {\"B\": -1})], [(\"A\", {\"B\": 1.5})], [(\"A\", {\"B\": True})], [\"AB\"]):\n    assert raises(ValueError, debts_report, bad, [])\nfor bad in (None, [(\"A\", \"B\")], [(\"A\", \"B\", -1)], [(\"A\", \"B\", 1.5)], [(\"A\", \"B\", True)], [(\"A\", \"A\", 5)],\n            [(\"\", \"B\", 5)], [(\"A\", 7, 5)], [[\"A\", \"B\", 5]], [\"abc\"]):\n    assert raises(ValueError, debts_report, [], bad)"
+  ],
+  "hints": [
+    "Keep one dict keyed by `(min(a, b), max(a, b))`. Decide once what a positive number means (the first name owes the second) and flip the sign when you add a debt from the other direction.",
+    "A payment from X to Y reduces what X owes Y, so add it as a debt of `-cents` from X to Y.",
+    "Format with integers: dollars are `cents // 100`, the remainder is `cents % 100` padded to two digits."
+  ],
+  "solution": "def _name(x):\n    return type(x) is str and x != \"\"\n\n\ndef _cents(x):\n    return type(x) is int and x >= 0\n\n\ndef debts_report(expenses, payments):\n    if type(expenses) is not list or type(payments) is not list:\n        raise ValueError(\"expenses and payments must be lists\")\n    pair = {}                                  # (low, high) -> cents the low name owes the high name\n\n    def add_debt(debtor, creditor, cents):\n        key = (min(debtor, creditor), max(debtor, creditor))\n        pair[key] = pair.get(key, 0) + (cents if debtor == key[0] else -cents)\n\n    for item in expenses:\n        if type(item) is not tuple or len(item) != 2:\n            raise ValueError(\"an expense is (payer, shares)\")\n        payer, shares = item\n        if not _name(payer) or type(shares) is not dict:\n            raise ValueError(\"bad expense\")\n        for person, cents in shares.items():\n            if not _name(person) or not _cents(cents):\n                raise ValueError(\"bad share\")\n        for person, cents in shares.items():\n            if person != payer:\n                add_debt(person, payer, cents)\n    for item in payments:\n        if type(item) is not tuple or len(item) != 3:\n            raise ValueError(\"a payment is (from, to, cents)\")\n        src, dst, cents = item\n        if not _name(src) or not _name(dst) or not _cents(cents) or src == dst:\n            raise ValueError(\"bad payment\")\n        add_debt(src, dst, -cents)\n    lines = []\n    for (low, high), cents in pair.items():\n        if cents == 0:\n            continue\n        debtor, creditor = (low, high) if cents > 0 else (high, low)\n        lines.append(f\"{debtor} owes {creditor} ${abs(cents) // 100}.{abs(cents) % 100:02d}\")\n    return sorted(lines)\n",
+  "explanation": "Every debt is stored under a **canonical key**, the sorted pair of names, as one signed number: positive means the first name owes the second. Adding a debt in the other direction is just a sign flip on the same number, so the two directions net automatically and there is no second copy to drift. A payment is a debt with a negative amount.\n\nAt the end each non-zero pair becomes one line, the debtor decided by the sign. Money is integer cents all the way and is formatted only at the edge: `abs(cents) // 100` for the dollars and `abs(cents) % 100:02d` for the cents, so `5` prints as `$0.05` and `101` as `$1.01`. Validating every tuple first means a bad input raises before anything is returned. This is the same shape as the lecture's `Ledger`, minus the lock."
+}

@@ -178678,6 +178678,447 @@
     }
    ]
   },
+  "lld-splitwise-expense-sharing": {
+   "title": "LLD: Splitwise expense sharing",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/15-splitwise-expense-sharing/README.md",
+   "description": "Integer cents, split strategies that sum exactly, one number per pair, idempotent atomic expenses, reversals and greedy settle-up.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Why store money as integer cents?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Floats cannot represent most decimals exactly"
+      },
+      {
+       "id": "b",
+       "text": "Integers print faster"
+      },
+      {
+       "id": "c",
+       "text": "Cents are required by law"
+      },
+      {
+       "id": "d",
+       "text": "Floats cannot be negative"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Rounding errors accumulate."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "$100.00 is split three ways equally. What are the cents?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3333, 3333, 3333"
+      },
+      {
+       "id": "b",
+       "text": "3334, 3333, 3333"
+      },
+      {
+       "id": "c",
+       "text": "3334, 3334, 3332"
+      },
+      {
+       "id": "d",
+       "text": "3300, 3300, 3400"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "divmod(10000, 3) = (3333, 1); the first person takes the spare cent."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Three rounded float shares of 100 / 3 add up to what?",
+     "options": [
+      {
+       "id": "a",
+       "text": "100.00 exactly"
+      },
+      {
+       "id": "b",
+       "text": "100.01"
+      },
+      {
+       "id": "c",
+       "text": "99.99, so a cent has vanished"
+      },
+      {
+       "id": "d",
+       "text": "33.33"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Rounding each share loses the fraction."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What must every split strategy guarantee?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The shares sum exactly to the total"
+      },
+      {
+       "id": "b",
+       "text": "The shares are equal"
+      },
+      {
+       "id": "c",
+       "text": "The shares are floats"
+      },
+      {
+       "id": "d",
+       "text": "The shares are sorted"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Otherwise the ledger is out of balance."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Where do the leftover cents of a percent split go?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To the last person always"
+      },
+      {
+       "id": "b",
+       "text": "To the largest fractional remainders, ties by input order"
+      },
+      {
+       "id": "c",
+       "text": "They are dropped"
+      },
+      {
+       "id": "d",
+       "text": "To the payer"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Floor first, then assign the spare cents."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What should a percent list that sums to 99% do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Be silently scaled"
+      },
+      {
+       "id": "b",
+       "text": "Give the rest to the payer"
+      },
+      {
+       "id": "c",
+       "text": "Be rejected with an error"
+      },
+      {
+       "id": "d",
+       "text": "Be rounded up"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Never fix bad input silently."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "How is a debt between two users stored?",
+     "options": [
+      {
+       "id": "a",
+       "text": "As one signed number under the sorted pair of names"
+      },
+      {
+       "id": "b",
+       "text": "On both users"
+      },
+      {
+       "id": "c",
+       "text": "As two floats"
+      },
+      {
+       "id": "d",
+       "text": "In the client"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "One fact, one place."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What does `balance(a, b)` return when `a` is not the first name in the key?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The stored number"
+      },
+      {
+       "id": "b",
+       "text": "The stored number negated"
+      },
+      {
+       "id": "c",
+       "text": "Zero"
+      },
+      {
+       "id": "d",
+       "text": "An error"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Either view is a sign flip."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Why must the idempotency check and the ledger write share a lock?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Locks make it faster"
+      },
+      {
+       "id": "b",
+       "text": "Python requires it"
+      },
+      {
+       "id": "c",
+       "text": "Otherwise two simultaneous retries both pass the check"
+      },
+      {
+       "id": "d",
+       "text": "To sort the requests"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A check outside the lock races."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does a retry of the same request id return?",
+     "options": [
+      {
+       "id": "a",
+       "text": "An error"
+      },
+      {
+       "id": "b",
+       "text": "A second expense"
+      },
+      {
+       "id": "c",
+       "text": "The current balance"
+      },
+      {
+       "id": "d",
+       "text": "The first result, with no ledger change"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Same request, same effect."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "The same request id arrives with a different total. What should happen?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Reject it: the id was reused"
+      },
+      {
+       "id": "b",
+       "text": "Apply it as a second expense"
+      },
+      {
+       "id": "c",
+       "text": "Silently ignore it"
+      },
+      {
+       "id": "d",
+       "text": "Replace the first expense"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Ignoring it would hide a lost update."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "How do you undo an expense?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Delete its row"
+      },
+      {
+       "id": "b",
+       "text": "Append a reversal with every amount negated"
+      },
+      {
+       "id": "c",
+       "text": "Edit the balances"
+      },
+      {
+       "id": "d",
+       "text": "Ask the payer"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Balances are derived from an append-only log."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Net balances across a group always sum to what?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Zero"
+      },
+      {
+       "id": "b",
+       "text": "The total spent"
+      },
+      {
+       "id": "c",
+       "text": "The largest debt"
+      },
+      {
+       "id": "d",
+       "text": "The number of users"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "What some owe, others are owed."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "How many transfers does greedy settle-up need at most?",
+     "options": [
+      {
+       "id": "a",
+       "text": "n squared"
+      },
+      {
+       "id": "b",
+       "text": "n"
+      },
+      {
+       "id": "c",
+       "text": "n − 1"
+      },
+      {
+       "id": "d",
+       "text": "2n"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Each transfer zeroes at least one person."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Is greedy settle-up guaranteed to give the fewest possible payments?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Yes, always"
+      },
+      {
+       "id": "b",
+       "text": "Only for equal splits"
+      },
+      {
+       "id": "c",
+       "text": "Only for three people"
+      },
+      {
+       "id": "d",
+       "text": "No, the true minimum is NP-hard"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "It is a subset-sum partition problem; say so and move on."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Payer Alice is also a participant. What happens to her own share?",
+     "options": [
+      {
+       "id": "a",
+       "text": "She owes herself"
+      },
+      {
+       "id": "b",
+       "text": "It is skipped because debtor equals creditor"
+      },
+      {
+       "id": "c",
+       "text": "It doubles"
+      },
+      {
+       "id": "d",
+       "text": "It goes to Bob"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "No self-debts in the ledger."
+    }
+   ]
+  },
   "lld-structural-patterns": {
    "title": "LLD: structural patterns",
    "topic": "object-oriented-design",
@@ -315704,6 +316145,38 @@
    "solution": "def excel_column_number(title):\n    n = 0\n    for ch in title:\n        n = n * 26 + (ord(ch) - ord(\"A\") + 1)   # A = 1, ..., Z = 26\n    return n\n",
    "explanation": "**The idea.** A column title is a number in base 26, read left to right like a decimal number: each new letter multiplies what came before by 26 and adds the letter's value. The twist is the digits: they run from 1 (`A`) to 26 (`Z`), with no zero. So `Z` is 26, `AA` is 1 × 26 + 1 = 27, and `XFD` is 24 × 676 + 6 × 26 + 4 = 16384. This is called **bijective base 26**.\n\n**The other direction.** From a number to a title, subtract 1 before each division: `n, d = divmod(n - 1, 26)` gives the last letter `chr(ord(\"A\") + d)`. Forgetting the `- 1` is the classic bug: it turns 26 into \"A@\" or \"BZ\" instead of \"Z\".\n\n**Complexity.** O(L) for a title of L letters.\n\n**Where it is used.** Spreadsheet column names (A1 notation in Excel, Google Sheets and LibreOffice), and the same scheme for naming things in sequence without a zero: generated labels, short codes, licence-plate style series.\n\n**Mistakes to avoid.** Using `ord(ch) - ord(\"A\")`, which makes `A` worth 0 and every title one off per position. Reading the letters right to left with the multiplier in the wrong place, which swaps `AB` and `BA`. Treating the title as base 27."
   },
+  "expense-log-and-reversals": {
+   "title": "Append-Only Expense Log with Retries and Reversals",
+   "topic": "python-fundamentals",
+   "difficulty": "advanced",
+   "module": "lld/15-splitwise-expense-sharing/README.md",
+   "description": "Keep expenses as an append-only log, deduplicate retried requests by id, undo an expense by appending its reversal, and derive every net balance from the log.",
+   "related": [
+    {
+     "slug": "weighted-split-remainder",
+     "why": "Where the shares of an expense come from."
+    },
+    {
+     "slug": "pair-debts-report",
+     "why": "Turn the log into who-owes-whom lines."
+    }
+   ],
+   "statement": "Balances are a **derived view** of an append-only log: never edit a balance by hand. Write a class `ExpenseLog` with:\n\n- `add(request_id, payer, total, shares)`: `shares` maps each participant to cents. The shares must sum **exactly** to `total` (the payer may or may not appear in `shares`). Returns the new **expense id**, a whole number starting at `1` and growing by one for every new entry (expenses and reversals).\n  - A repeat of the **same** `request_id` with the **same** `payer`, `total` and `shares` is a retry: return the **first** id and append nothing.\n  - The **same** `request_id` with different details: `ValueError(\"request id reused\")`.\n- `reverse(expense_id)`: appends a **reversal** that exactly cancels that expense and returns the reversal's id. `ValueError(\"unknown expense\")` for an id that does not exist or that is itself a reversal; `ValueError(\"already reversed\")` if it was reversed before.\n- `net()`: returns a dict of each person's net cents derived from the whole log: the payer gets `+total` and every person in `shares` gets `-share`. A person with net `0` is **left out**. The values always sum to `0`.\n- `size`: a property, the number of entries in the log (expenses and reversals).\n\nValidation (`ValueError`, nothing appended): `request_id` and `payer` non-empty strings; `total` a whole number of cents `> 0` (`bool` not allowed); `shares` a non-empty dict of non-empty-string names to whole cents `>= 0`; the shares sum to `total`.\n\n**Example**\n\n```python\nlog = ExpenseLog()\nlog.add(\"r1\", \"Alice\", 9000, {\"Alice\": 3000, \"Bob\": 3000, \"Cara\": 3000})   # 1\nlog.add(\"r1\", \"Alice\", 9000, {\"Alice\": 3000, \"Bob\": 3000, \"Cara\": 3000})   # 1 (a retry)\nlog.net()           # {'Alice': 6000, 'Bob': -3000, 'Cara': -3000}\nlog.reverse(1)      # 2\nlog.net()           # {}\n```",
+   "starter": "class ExpenseLog:\n    def __init__(self):\n        ...\n\n    def add(self, request_id, payer, total, shares):\n        ...\n\n    def reverse(self, expense_id):\n        ...\n\n    def net(self):\n        ...\n\n    @property\n    def size(self):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef part1():\n    log = ExpenseLog()\n    assert log.size == 0 and log.net() == {}\n    s = {\"Alice\": 3000, \"Bob\": 3000, \"Cara\": 3000}\n    assert log.add(\"r1\", \"Alice\", 9000, s) == 1\n    assert log.size == 1\n    assert log.net() == {\"Alice\": 6000, \"Bob\": -3000, \"Cara\": -3000}\n    assert log.add(\"r1\", \"Alice\", 9000, dict(s)) == 1\n    assert log.size == 1 and log.net() == {\"Alice\": 6000, \"Bob\": -3000, \"Cara\": -3000}\n    assert raises(ValueError, log.add, \"r1\", \"Bob\", 9000, s)\n    assert raises(ValueError, log.add, \"r1\", \"Alice\", 9001, s)\n    assert raises(ValueError, log.add, \"r1\", \"Alice\", 9000, {\"Bob\": 9000})\n    assert log.size == 1\n    assert log.add(\"r2\", \"Bob\", 1000, {\"Alice\": 400, \"Cara\": 600}) == 2\n    assert log.net() == {\"Alice\": 5600, \"Bob\": -2000, \"Cara\": -3600}\n    assert sum(log.net().values()) == 0\n    return True\ndef part2():\n    one = ExpenseLog()\n    assert raises(ValueError, one.reverse, True)\n    one.add(\"only\", \"A\", 100, {\"B\": 100})\n    assert raises(ValueError, one.reverse, True) and raises(ValueError, one.reverse, 2)\n    assert one.reverse(1) == 2 and one.net() == {}\n    log = ExpenseLog()\n    log.add(\"a\", \"Alice\", 600, {\"Bob\": 600})\n    log.add(\"b\", \"Bob\", 600, {\"Alice\": 600})\n    assert log.net() == {}\n    assert log.reverse(1) == 3\n    assert log.size == 3\n    assert log.net() == {\"Alice\": -600, \"Bob\": 600}\n    assert raises(ValueError, log.reverse, 1)\n    assert raises(ValueError, log.reverse, 3)\n    assert raises(ValueError, log.reverse, 4)\n    assert raises(ValueError, log.reverse, 0)\n    assert raises(ValueError, log.reverse, True)\n    assert raises(ValueError, log.reverse, \"2\")\n    assert log.reverse(2) == 4\n    assert log.net() == {}\n    assert log.size == 4\n    assert log.add(\"c\", \"Cara\", 100, {\"Cara\": 100}) == 5\n    assert log.net() == {}\n    return True\ndef part3():\n    log = ExpenseLog()\n    for bad in (\"\", None, 5):\n        assert raises(ValueError, log.add, bad, \"A\", 100, {\"B\": 100})\n        assert raises(ValueError, log.add, \"r\", bad, 100, {\"B\": 100})\n    for bad in (0, -5, 1.5, True, \"100\", None):\n        assert raises(ValueError, log.add, \"r\", \"A\", bad, {\"B\": 100})\n    for bad in ({}, None, [(\"B\", 100)], {\"B\": 99}, {\"B\": 101}, {\"B\": -50, \"C\": 150}, {\"\": 100}, {\"B\": 100.0}, {\"B\": True}, {5: 100}):\n        assert raises(ValueError, log.add, \"r\", \"A\", 100, bad)\n    assert raises(ValueError, log.add, \"r\", \"A\", True, {\"B\": 1})\n    assert raises(ValueError, log.add, \"r\", \"A\", 0, {\"B\": 0})\n    assert log.size == 0\n    assert log.add(\"r\", \"A\", 100, {\"B\": 100, \"C\": 0}) == 1\n    assert log.net() == {\"A\": 100, \"B\": -100}\n    assert log.add(\"z\", \"B\", 50, {\"B\": 0, \"C\": 50}) == 2\n    assert log.net() == {\"A\": 100, \"B\": -50, \"C\": -50}\n    shares = {\"B\": 100}\n    log2 = ExpenseLog()\n    log2.add(\"q\", \"A\", 100, shares)\n    shares[\"B\"] = 1\n    shares[\"C\"] = 99\n    assert log2.net() == {\"A\": 100, \"B\": -100}\n    assert log2.add(\"q\", \"A\", 100, {\"B\": 100}) == 1\n    out = log2.net()\n    out[\"Z\"] = 5\n    assert log2.net() == {\"A\": 100, \"B\": -100}\n    return True",
+    "assert part1()",
+    "assert part2()",
+    "assert part3()"
+   ],
+   "hints": [
+    "Keep a list of entries and a dict from request id to (details, id). Store a copy of the shares so the caller cannot change them later.",
+    "A reversal is another entry with the total and every share negated. Remember which ids were reversed, and which ids are themselves reversals.",
+    "`net()` loops over every entry: the payer gains `total`, each participant loses their share. Drop the zeros at the end."
+   ],
+   "solution": "def _whole(x):\n    return type(x) is int\n\n\ndef _name(x):\n    return type(x) is str and x != \"\"\n\n\nclass ExpenseLog:\n    def __init__(self):\n        self._entries = []         # (payer, total, shares) ; a reversal has the totals negated\n        self._by_request = {}      # request_id -> (details, id)\n        self._reversed = set()\n        self._reversal_ids = set()\n\n    def add(self, request_id, payer, total, shares):\n        if not _name(request_id) or not _name(payer):\n            raise ValueError(\"request id and payer must be non-empty strings\")\n        if not _whole(total) or total <= 0:\n            raise ValueError(\"total must be a whole number of cents > 0\")\n        if type(shares) is not dict or not shares:\n            raise ValueError(\"shares must be a non-empty dict\")\n        for name, cents in shares.items():\n            if not _name(name) or not _whole(cents) or cents < 0:\n                raise ValueError(\"bad share\")\n        if sum(shares.values()) != total:\n            raise ValueError(\"shares must sum to the total\")\n        details = (payer, total, tuple(sorted(shares.items())))\n        seen = self._by_request.get(request_id)\n        if seen is not None:\n            if seen[0] != details:\n                raise ValueError(\"request id reused\")\n            return seen[1]\n        self._entries.append((payer, total, dict(shares)))\n        new_id = len(self._entries)\n        self._by_request[request_id] = (details, new_id)\n        return new_id\n\n    def reverse(self, expense_id):\n        if (not _whole(expense_id) or not 1 <= expense_id <= len(self._entries)\n                or expense_id in self._reversal_ids):\n            raise ValueError(\"unknown expense\")\n        if expense_id in self._reversed:\n            raise ValueError(\"already reversed\")\n        payer, total, shares = self._entries[expense_id - 1]\n        self._entries.append((payer, -total, {n: -c for n, c in shares.items()}))\n        self._reversed.add(expense_id)\n        self._reversal_ids.add(len(self._entries))\n        return len(self._entries)\n\n    def net(self):\n        out = {}\n        for payer, total, shares in self._entries:\n            out[payer] = out.get(payer, 0) + total\n            for name, cents in shares.items():\n                out[name] = out.get(name, 0) - cents\n        return {n: c for n, c in out.items() if c != 0}\n\n    @property\n    def size(self):\n        return len(self._entries)\n",
+   "explanation": "The log is the **source of truth** and `net()` is derived from it, which is the append-only idea from the lecture: to undo an expense you do not edit a balance, you append its negation. The reversal stores the same payer with every amount negated, so adding it to the log cancels the original exactly, and the audit trail still shows both.\n\nIdempotency is a dictionary from `request_id` to the original details and id. A repeat with identical details returns the first id and appends nothing; a repeat with **different** details is a client bug and is rejected, because silently ignoring it would hide a lost update. Shares are copied on the way in and `net()` builds a new dict on the way out, so callers can never change the log by holding on to their own dict. In a real service the id lookup and the append run under one lock, or are a unique constraint in the database."
+  },
   "extract-json-from-llm-output": {
    "title": "Extract JSON From a Model's Answer",
    "topic": "llm-and-genai",
@@ -332373,6 +332846,59 @@
    "solution": "def paint_time(painters, unit_time, boards):\n    lo, hi = max(boards), sum(boards)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        needed, load = 1, 0\n        for length in boards:\n            if load + length > mid:\n                needed += 1\n                load = length\n            else:\n                load += length\n        if needed <= painters:\n            hi = mid\n        else:\n            lo = mid + 1\n    return lo * unit_time % 10000003\n",
    "explanation": "**The idea.** It is Allocate Books with the boards as the books and the painters as the students. The time of a painter is the **length** they paint times `unit_time`, so the busiest painter is the one with the longest block, and the time asked for is the smallest possible longest block, times `unit_time`. Search the **limit** `x` on the length of a block: a greedy cut (give a painter boards until the next one would go over `x`, then start the next painter with that board) says how many painters are needed, and \"do `painters` painters suffice for `x`?\" answers no, ..., no, yes, ..., yes as `x` grows.\n\n**The two differences.** A painter may paint nothing, so there can be more painters than boards: the check is \"at most `painters` painters\" and the answer is never `-1` (with enough painters the longest block is the longest board). And the answer is the longest block times `unit_time` taken modulo 10000003, **after** the search: the search needs the true length, and a modulus inside it would break the order of the candidates.\n\n**The loop.** `lo = max(boards)`, `hi = sum(boards)`, `while lo < hi`: on a yes `hi = mid`, on a no `lo = mid + 1`.\n\n**Checking it.** The tests compare with trying every way to cut the boards into at most `painters` blocks, for 200 random lists and every number of painters (more than there are boards among them), and use big cases with known answers: equal boards (the longest block is `ceil(n / painters)` boards), unit boards, one board that dominates, and more painters than boards.\n\n**Complexity.** About `log2(sum)` passes of `n` boards: O(n log(sum)) time and O(1) memory. Mistakes to avoid: returning `-1` for more painters than boards, a modulus or the product inside the search, forgetting `unit_time`, and a wrong modulus."
   },
+  "pair-debts-report": {
+   "title": "Who Owes Whom: The Pair Report",
+   "topic": "python-fundamentals",
+   "difficulty": "advanced",
+   "module": "lld/15-splitwise-expense-sharing/README.md",
+   "description": "From expenses and payments, build the sorted who-owes-whom lines with one netted number per pair, formatted in dollars from integer cents.",
+   "related": [
+    {
+     "slug": "expense-log-and-reversals",
+     "why": "The log the report is derived from."
+    },
+    {
+     "slug": "lld-expense-sharing-3",
+     "why": "Settle everyone with the fewest payments."
+    }
+   ],
+   "statement": "A debt between two people is a fact about the **pair**. Write:\n\n`debts_report(expenses, payments)`\n\n- `expenses` is a list of `(payer, shares)` where `shares` maps each participant to the cents they owe for that expense. A participant who is the payer owes nothing to themselves.\n- `payments` is a list of `(from_person, to_person, cents)`: `from_person` really paid `to_person`, which reduces what `from_person` owes.\n- Return a **sorted list of strings** `\"<debtor> owes <creditor> $D.CC\"`, **one line per pair** with a non-zero balance, after netting the two directions into one number. `D` has no thousands separators; `CC` is always two digits.\n\nSorting is plain string order of the lines. Pairs that net to zero are omitted.\n\n`ValueError` for a malformed input: an expense or payment that is not a tuple of the right shape, a name that is not a non-empty string, cents that are not whole numbers `>= 0` (`bool` not allowed), a payment from a person to themselves, or `shares` that is not a dict.\n\n**Example**\n\n```python\nexpenses = [(\"Alice\", {\"Alice\": 2000, \"Bob\": 3000}), (\"Bob\", {\"Alice\": 1200})]\ndebts_report(expenses, [(\"Bob\", \"Alice\", 500)])\n# ['Bob owes Alice $13.00']      (3000 - 1200 - 500 = 1300 cents)\n```",
+   "starter": "def debts_report(expenses, payments):\n    ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ne = [(\"Alice\", {\"Alice\": 2000, \"Bob\": 3000}), (\"Bob\", {\"Alice\": 1200})]",
+    "assert debts_report(e, [(\"Bob\", \"Alice\", 500)]) == [\"Bob owes Alice $13.00\"]",
+    "assert debts_report(e, []) == [\"Bob owes Alice $18.00\"]",
+    "assert debts_report(e, [(\"Bob\", \"Alice\", 1800)]) == []",
+    "assert debts_report(e, [(\"Bob\", \"Alice\", 2000)]) == [\"Alice owes Bob $2.00\"]",
+    "assert debts_report([], []) == []",
+    "assert debts_report([(\"A\", {\"A\": 500})], []) == []",
+    "assert debts_report([(\"A\", {\"B\": 5})], []) == [\"B owes A $0.05\"]",
+    "assert debts_report([(\"A\", {\"B\": 100000})], []) == [\"B owes A $1000.00\"]",
+    "assert debts_report([(\"A\", {\"B\": 101})], []) == [\"B owes A $1.01\"]",
+    "assert debts_report([(\"A\", {\"B\": 1050})], []) == [\"B owes A $10.50\"]",
+    "assert debts_report([(\"A\", {\"B\": 0})], []) == []",
+    "many = [(\"Alice\", {\"Bob\": 1000, \"Cara\": 2000}), (\"Bob\", {\"Cara\": 500}), (\"Cara\", {\"Alice\": 300})]",
+    "assert debts_report(many, []) == [\"Bob owes Alice $10.00\", \"Cara owes Alice $17.00\", \"Cara owes Bob $5.00\"]",
+    "assert debts_report(many, [(\"Cara\", \"Alice\", 1700), (\"Bob\", \"Alice\", 1000)]) == [\"Cara owes Bob $5.00\"]",
+    "both = [(\"A\", {\"B\": 700}), (\"B\", {\"A\": 700})]",
+    "assert debts_report(both, []) == []",
+    "order = [(\"Zed\", {\"Amy\": 100}), (\"Bea\", {\"Amy\": 100})]",
+    "assert debts_report(order, []) == [\"Amy owes Bea $1.00\", \"Amy owes Zed $1.00\"]",
+    "pay_only = debts_report([], [(\"A\", \"B\", 250)])",
+    "assert pay_only == [\"B owes A $2.50\"]",
+    "assert debts_report([(\"A\", {\"B\": 300})], [(\"B\", \"A\", 100), (\"B\", \"A\", 100)]) == [\"B owes A $1.00\"]",
+    "src = [(\"A\", {\"B\": 100})]\ndebts_report(src, [])",
+    "assert src == [(\"A\", {\"B\": 100})]",
+    "for bad in (None, [(\"A\",)], [(\"A\", {\"B\": 1}, 3)], [(\"A\", [(\"B\", 1)])], [(\"\", {\"B\": 1})], [(5, {\"B\": 1})],\n            [(\"A\", {\"\": 1})], [(\"A\", {\"B\": -1})], [(\"A\", {\"B\": 1.5})], [(\"A\", {\"B\": True})], [\"AB\"]):\n    assert raises(ValueError, debts_report, bad, [])\nfor bad in (None, [(\"A\", \"B\")], [(\"A\", \"B\", -1)], [(\"A\", \"B\", 1.5)], [(\"A\", \"B\", True)], [(\"A\", \"A\", 5)],\n            [(\"\", \"B\", 5)], [(\"A\", 7, 5)], [[\"A\", \"B\", 5]], [\"abc\"]):\n    assert raises(ValueError, debts_report, [], bad)"
+   ],
+   "hints": [
+    "Keep one dict keyed by `(min(a, b), max(a, b))`. Decide once what a positive number means (the first name owes the second) and flip the sign when you add a debt from the other direction.",
+    "A payment from X to Y reduces what X owes Y, so add it as a debt of `-cents` from X to Y.",
+    "Format with integers: dollars are `cents // 100`, the remainder is `cents % 100` padded to two digits."
+   ],
+   "solution": "def _name(x):\n    return type(x) is str and x != \"\"\n\n\ndef _cents(x):\n    return type(x) is int and x >= 0\n\n\ndef debts_report(expenses, payments):\n    if type(expenses) is not list or type(payments) is not list:\n        raise ValueError(\"expenses and payments must be lists\")\n    pair = {}                                  # (low, high) -> cents the low name owes the high name\n\n    def add_debt(debtor, creditor, cents):\n        key = (min(debtor, creditor), max(debtor, creditor))\n        pair[key] = pair.get(key, 0) + (cents if debtor == key[0] else -cents)\n\n    for item in expenses:\n        if type(item) is not tuple or len(item) != 2:\n            raise ValueError(\"an expense is (payer, shares)\")\n        payer, shares = item\n        if not _name(payer) or type(shares) is not dict:\n            raise ValueError(\"bad expense\")\n        for person, cents in shares.items():\n            if not _name(person) or not _cents(cents):\n                raise ValueError(\"bad share\")\n        for person, cents in shares.items():\n            if person != payer:\n                add_debt(person, payer, cents)\n    for item in payments:\n        if type(item) is not tuple or len(item) != 3:\n            raise ValueError(\"a payment is (from, to, cents)\")\n        src, dst, cents = item\n        if not _name(src) or not _name(dst) or not _cents(cents) or src == dst:\n            raise ValueError(\"bad payment\")\n        add_debt(src, dst, -cents)\n    lines = []\n    for (low, high), cents in pair.items():\n        if cents == 0:\n            continue\n        debtor, creditor = (low, high) if cents > 0 else (high, low)\n        lines.append(f\"{debtor} owes {creditor} ${abs(cents) // 100}.{abs(cents) % 100:02d}\")\n    return sorted(lines)\n",
+   "explanation": "Every debt is stored under a **canonical key**, the sorted pair of names, as one signed number: positive means the first name owes the second. Adding a debt in the other direction is just a sign flip on the same number, so the two directions net automatically and there is no second copy to drift. A payment is a debt with a negative amount.\n\nAt the end each non-zero pair becomes one line, the debtor decided by the sign. Money is integer cents all the way and is formatted only at the edge: `abs(cents) // 100` for the dollars and `abs(cents) % 100:02d` for the cents, so `5` prints as `$0.05` and `101` as `$1.01`. Validating every tuple first means a bad input raises before anything is returned. This is the same shape as the lecture's `Ledger`, minus the lock."
+  },
   "pair-sum-divisible-by-m": {
    "title": "Pair Sum divisible by M",
    "topic": "arrays-and-hashing",
@@ -345031,6 +345557,53 @@
    ],
    "solution": "def wave_array(nums):\n    b = sorted(nums)\n    for i in range(0, len(b) - 1, 2):\n        b[i], b[i + 1] = b[i + 1], b[i]\n    return b\n",
    "explanation": "**The idea.** A single pass that swaps any two neighbours that are in the wrong order makes *a* wave in O(n), but the statement asks for the smallest one in dictionary order, and that phrase is the signal to sort. Sorted, the list is the smallest arrangement there is. The wave rule requires the first value to be at least the second, so the first two places cannot stay in sorted order unless the values are equal; the least you can change is to swap them. The same holds for each next pair of places.\n\n**Why the smallest.** With different values, the first place cannot hold the smallest value: the second place would have to be even smaller. So the smallest it can hold is the second smallest, and then the smallest goes second. The same argument applies to places 2 and 3 with the next two values, and so on. When values are equal a swap changes nothing, and the same rule gives the right list. If the length is odd the last value stays: it only has to be at least as large as the value before it, which holds because it is the largest.\n\n**Complexity.** O(n log n) for the sort, then one pass of swaps: O(n log n) time and O(n) extra memory for the sorted copy.\n\n**Where it is used.** Rearranging data to alternate high and low values appears in test data for sorting-sensitive code, in alternating layouts, and as the standard small example of how the words \"smallest in dictionary order\" point at sorting.\n\n**Mistakes to avoid.** Returning the sorted list (it is not a wave). Swapping starting at place 1 instead of 0, or swapping overlapping pairs so that values rotate. Making the largest wave by sorting in descending order. Missing the last value when the length is odd. Sorting `nums` in place when the statement says not to."
+  },
+  "weighted-split-remainder": {
+   "title": "Split by Weights Without Losing a Cent",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/15-splitwise-expense-sharing/README.md",
+   "description": "Turn a total in cents and a list of weights into shares that always sum to the total, giving leftover cents to the largest fractional remainders.",
+   "related": [
+    {
+     "slug": "lld-expense-sharing-2",
+     "why": "Exact and percent splits behind one strategy interface."
+    },
+    {
+     "slug": "expense-log-and-reversals",
+     "why": "Feed the shares into an append-only log."
+    }
+   ],
+   "statement": "A \"split by shares\" strategy (2 : 1 : 1, or nights stayed) must hand out **every cent**. Write:\n\n`split_by_weights(total, weights)`\n\n- `total` is a whole number of **cents** `>= 0`.\n- `weights` is a non-empty list of **positive whole numbers**, one per person, in input order.\n- Return a list of cents, one per weight, in the same order, whose sum is **exactly** `total`.\n\nRule: each person first gets `total * weight // sum(weights)` (rounded down). The cents still unassigned go **one each** to the people with the **largest fractional remainder** (`total * weight % sum(weights)`); on a tie the **earlier person** gets it first.\n\n`ValueError` when `total` is not a whole number `>= 0` (`bool` is not a number), when `weights` is not a non-empty list, or when any weight is not a positive whole number.\n\n**Example**\n\n```python\nsplit_by_weights(10000, [1, 1, 1])   # [3334, 3333, 3333]\nsplit_by_weights(100, [2, 1, 1])     # [50, 25, 25]\nsplit_by_weights(10, [1, 2])         # [3, 7]\n```",
+   "starter": "def split_by_weights(total, weights):\n    ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert split_by_weights(10000, [1, 1, 1]) == [3334, 3333, 3333]",
+    "assert split_by_weights(100, [2, 1, 1]) == [50, 25, 25]",
+    "assert split_by_weights(10, [1, 2]) == [3, 7]",
+    "assert split_by_weights(0, [1, 2, 3]) == [0, 0, 0]",
+    "assert split_by_weights(5, [1]) == [5]",
+    "assert split_by_weights(1, [1, 1, 1]) == [1, 0, 0]",
+    "assert split_by_weights(2, [1, 1, 1]) == [1, 1, 0]",
+    "assert split_by_weights(100, [1, 2]) == [33, 67]",
+    "assert split_by_weights(100, [2, 1]) == [67, 33]",
+    "assert split_by_weights(7, [3, 3, 1]) == [3, 3, 1]",
+    "assert split_by_weights(10, [3, 3, 4]) == [3, 3, 4]",
+    "assert split_by_weights(1000, [7, 3]) == [700, 300]",
+    "assert split_by_weights(10, [5, 5, 5, 5]) == [3, 3, 2, 2]",
+    "assert split_by_weights(11, [1, 1, 9]) == [1, 1, 9]",
+    "assert split_by_weights(10, [1, 1, 9]) == [1, 1, 8]",
+    "assert split_by_weights(12, [5, 1, 1, 1]) == [8, 2, 1, 1]",
+    "for total, weights in ((9999, [3, 5, 7]), (1234567, [1, 1, 2, 3, 5, 8]), (31, [6, 6, 6, 6, 6])):\n    out = split_by_weights(total, weights)\n    assert sum(out) == total and len(out) == len(weights)\n    assert all(abs(o - total * w / sum(weights)) < 1 for o, w in zip(out, weights))\norig = [2, 1, 1]\nsplit_by_weights(100, orig)",
+    "assert orig == [2, 1, 1]",
+    "for bad in (-1, 1.5, True, \"10\", None):\n    assert raises(ValueError, split_by_weights, bad, [1, 1])\nfor bad in ([], None, \"11\", (1, 1), [0, 1], [-1, 2], [1.5, 1], [True, 1], [1, \"2\"]):\n    assert raises(ValueError, split_by_weights, 100, bad)"
+   ],
+   "hints": [
+    "Floor each share first: `total * w // sum(weights)`. How many cents are left over, and can it ever be as many as the number of people?",
+    "The remainder of person i is `total * w % sum(weights)`. Sort the indexes by (largest remainder first, lowest index first) and give one extra cent to the first `left` of them."
+   ],
+   "solution": "def _whole(x):\n    return type(x) is int\n\n\ndef split_by_weights(total, weights):\n    if not _whole(total) or total < 0:\n        raise ValueError(\"total must be a whole number of cents >= 0\")\n    if type(weights) is not list or not weights:\n        raise ValueError(\"weights must be a non-empty list\")\n    if any(not _whole(w) or w < 1 for w in weights):\n        raise ValueError(\"weights must be positive whole numbers\")\n    whole = sum(weights)\n    out = [total * w // whole for w in weights]\n    left = total - sum(out)\n    order = sorted(range(len(weights)), key=lambda i: (-(total * weights[i] % whole), i))\n    for i in order[:left]:\n        out[i] += 1\n    return out\n",
+   "explanation": "The rule is **floor, then largest remainder**. Each person's exact share is `total * weight / sum(weights)`. Rounding every share down never overpays, and the cents lost to rounding are fewer than the number of people, so they can be handed out one each. Giving them to the people whose exact share was rounded down by the most is the fairest deterministic choice, and breaking ties by input order makes the result repeatable.\n\n`10000` over `[1, 1, 1]` floors to `3333` each and leaves one cent; all three remainders tie, so the first person gets it: `3334, 3333, 3333`. The sum is therefore always exactly `total`, which is the invariant the ledger relies on. Remember to use integers only: a float `total * w / whole` would drift."
   },
   "wildcard-matching": {
    "title": "Wildcard Matching",
