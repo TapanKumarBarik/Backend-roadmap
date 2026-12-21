@@ -1,0 +1,44 @@
+{
+  "title": "Reversing Elements of a Queue",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "beginner",
+  "module": "sde-program/06-advanced-dsa-3/01-queues/README.md",
+  "description": "Reverse the order of the first B items of a queue and leave the rest as they were, using only the operations of a queue and a stack.",
+  "related": [
+    {
+      "slug": "queue-using-two-stacks",
+      "why": "Another way a stack and a queue turn the order of items round."
+    },
+    {
+      "slug": "task-scheduling",
+      "why": "Another problem where the front of a queue goes round to the back."
+    },
+    {
+      "slug": "reverse-the-array",
+      "why": "The same reversal on a list, where you can index from both ends."
+    }
+  ],
+  "statement": "A queue is given as a list `a`, with the **front first**. Write `reverse_first(a, b)`, which returns the queue as a list after the **first `b` items have been reversed** and the others have been left as they were.\n\n- `b` is between 0 and `len(a)`.\n- The idea of the problem is to do it with the operations of a queue (take off the front, put at the back) and a stack, and no indexing: use them even though a list slice would also give the answer.\n- The large tests have 200,000 items.\n\n**Examples**\n\n```python\nreverse_first([1, 2, 3, 4, 5, 6], 4)   # [4, 3, 2, 1, 5, 6]\nreverse_first([1, 2, 3, 4, 5, 6], 1)   # [1, 2, 3, 4, 5, 6]\nreverse_first([1, 2, 3, 4, 5, 6], 6)   # [6, 5, 4, 3, 2, 1]\n```",
+  "starter": "def reverse_first(a, b):\n    \"\"\"Return the queue a (front first) with its first b items in reverse order.\"\"\"\n    ...\n",
+  "tests": [
+    "assert reverse_first([1, 2, 3, 4, 5, 6], 4) == [4, 3, 2, 1, 5, 6]",
+    "assert reverse_first([1, 2, 3, 4, 5, 6], 1) == [1, 2, 3, 4, 5, 6]",
+    "assert reverse_first([1, 2, 3, 4, 5, 6], 6) == [6, 5, 4, 3, 2, 1]",
+    "assert reverse_first([1, 2, 3, 4, 5, 6], 0) == [1, 2, 3, 4, 5, 6]",
+    "assert reverse_first([9], 1) == [9]",
+    "assert reverse_first([], 0) == []",
+    "assert reverse_first([7, 7, 8], 3) == [8, 7, 7]",
+    "assert reverse_first([1, 2, 3, 4, 5], 2) == [2, 1, 3, 4, 5]",
+    "x = 3\nfor _ in range(300):\n    x = (x * 7919 + 13) % 1000003\n    size = x % 13\n    a = []\n    for _ in range(size):\n        x = (x * 7919 + 13) % 1000003\n        a.append(x % 50)\n    x = (x * 7919 + 13) % 1000003\n    b = x % (size + 1)\n    first = a[:b]\n    first.reverse()\n    assert reverse_first(a, b) == first + a[b:], (a, b)\nbig = list(range(200000))\nout = reverse_first(big, 100000)",
+    "assert out[:3] == [99999, 99998, 99997] and out[99999] == 0 and out[100000] == 100000 and out[-1] == 199999",
+    "assert reverse_first(big, 200000) == big[::-1]",
+    "assert reverse_first(big, 1) == big"
+  ],
+  "hints": [
+    "Which structure gives the items back in the opposite order to the order they went in?",
+    "Take the first `b` items off the front onto a stack. Pop the stack and put each item at the back of the queue.",
+    "Now the `n - b` items that were not reversed are at the front. Take each off the front and put it at the back, so they go round behind."
+  ],
+  "solution": "from collections import deque\ndef reverse_first(a, b):\n    queue = deque(a)\n    stack = []\n    for _ in range(b):\n        stack.append(queue.popleft())\n    while stack:\n        queue.append(stack.pop())\n    for _ in range(len(a) - b):\n        queue.append(queue.popleft())\n    return list(queue)\n",
+  "explanation": "**The slow way.** Copy the first `b` items to a list, reverse it, and write it back with the rest. In Python a slice does it in one line, `a[:b][::-1] + a[b:]`, and that is a fine answer for a list. The problem asks how you would do it when all you may do is take an item off the **front** of a queue and put one at the **back**.\n\n**The observation.** A **stack** turns the order round: take the first `b` items off the front and push them, and they come off the stack in the opposite order. Put them back at the **back** of the queue: they are now in front of nothing but the `n - b` items that were behind them, but at the back. So take the other `n - b` items from the front and put them at the back too: they go round behind the reversed ones, and the queue is in the right order. Each item moves a fixed number of times: `n + b` operations in all (2,700 for 2,000 items and `b = 700`).\n\n**Checking it.** The tests compare with the slice on 300 small random queues, and use queues of 200,000 items.\n\n**Complexity.** O(n) time and O(b) extra memory for the stack. Mistakes to avoid: forgetting to send the other `n - b` items round (the result is then the reversed part first and the rest after it, which is the right set of items in the wrong order), and sending them round when `b` is 0."
+}

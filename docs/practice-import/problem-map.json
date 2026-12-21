@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "exists": 289,
-    "todo": 471
+    "exists": 293,
+    "todo": 467
   },
   "problems": [
     {
@@ -9292,8 +9292,8 @@
       "companies": [],
       "description": "Generate the first N integers whose digits are only 1, 2 and 3, in increasing order.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "n-integers-containing-only-1-2-3",
+      "status": "exists"
     },
     {
       "slug": "n-max-pair-combinations",
@@ -9383,8 +9383,8 @@
       "companies": [],
       "description": "Find the Ath number made only of digits 1 and 2 that is an even-length palindrome (queue generation).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "perfect-numbers",
+      "status": "exists"
     },
     {
       "slug": "product-of-3",
@@ -9409,8 +9409,8 @@
       "companies": [],
       "description": "Reverse the first B elements of a queue.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "reversing-elements-of-queue",
+      "status": "exists"
     },
     {
       "slug": "running-median",
@@ -9500,8 +9500,8 @@
       "companies": [],
       "description": "Count the time to finish tasks executed in a given order when the next queued task is rotated to the back until it matches.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "task-scheduling",
+      "status": "exists"
     },
     {
       "slug": "the-ship-company",

@@ -1,0 +1,43 @@
+{
+  "title": "N Integers Containing Only 1, 2 and 3",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "beginner",
+  "module": "sde-program/06-advanced-dsa-3/01-queues/README.md",
+  "description": "List the first N positive integers whose digits are only 1, 2 and 3, in increasing order, by taking a number off a queue and putting its three children, with a 1, a 2 and a 3 added at the end, behind it.",
+  "related": [
+    {
+      "slug": "perfect-numbers",
+      "why": "The same queue, with digits 1 and 2 only, and each number mirrored into a palindrome."
+    },
+    {
+      "slug": "queue-using-two-stacks",
+      "why": "The queue that this problem uses, built out of two stacks."
+    },
+    {
+      "slug": "binary-tree-level-order-traversal",
+      "why": "The same walk: a node comes off the front and its children go in at the back, level by level."
+    }
+  ],
+  "statement": "Write `first_numbers(a)`, which returns a list of the **first `a` positive integers whose digits are only 1, 2 and 3**, in increasing order.\n\n- The numbers are 1, 2, 3, then 11, 12, 13, 21, 22, 23, 31, 32, 33, then 111, 112, and so on.\n- `a` is at least 1 and at most 100,000. Testing every integer in turn to see whether its digits are 1, 2 and 3 takes far too long for the large tests.\n\n**Examples**\n\n```python\nfirst_numbers(3)    # [1, 2, 3]\nfirst_numbers(10)   # [1, 2, 3, 11, 12, 13, 21, 22, 23, 31]\nfirst_numbers(13)   # [1, 2, 3, 11, 12, 13, 21, 22, 23, 31, 32, 33, 111]\n```",
+  "starter": "def first_numbers(a):\n    \"\"\"Return the first a positive integers whose digits are only 1, 2 and 3, in increasing order.\"\"\"\n    ...\n",
+  "tests": [
+    "assert first_numbers(1) == [1]",
+    "assert first_numbers(3) == [1, 2, 3]",
+    "assert first_numbers(10) == [1, 2, 3, 11, 12, 13, 21, 22, 23, 31]",
+    "assert first_numbers(13) == [1, 2, 3, 11, 12, 13, 21, 22, 23, 31, 32, 33, 111]",
+    "def nth(n):\n    \"\"\"The n-th such number, from writing n in base 3 with the digits 1, 2 and 3.\"\"\"\n    digits = \"\"\n    while n:\n        n -= 1\n        digits = str(n % 3 + 1) + digits\n        n //= 3\n    return int(digits)\nslow = [x for x in range(1, 3334) if set(str(x)) <= {\"1\", \"2\", \"3\"}]",
+    "assert len(slow) == 39 + 81",
+    "for a in range(1, 121):\n    assert first_numbers(a) == slow[:a], a\nfor a in range(1, 400):\n    assert first_numbers(a)[-1] == nth(a), a\nbig = first_numbers(100000)",
+    "assert len(big) == 100000 and big[0] == 1, \"100,000 numbers\"",
+    "assert all(big[i] < big[i + 1] for i in range(99999)), \"increasing\"",
+    "assert big[-1] == nth(100000) and big[54320] == nth(54321) and big[99998] == nth(99999)",
+    "assert all(set(str(x)) <= {\"1\", \"2\", \"3\"} for x in big[::997])"
+  ],
+  "hints": [
+    "Look at the numbers as a tree: 1, 2, 3 are the roots, and each number has three children, with a 1, a 2 and a 3 added on the right. In which order does a queue visit a tree?",
+    "Start the queue with 1, 2, 3. Take one off the front, write it down, and put its three children at the back.",
+    "Stop when `a` numbers are written. You never need to test the digits of a number."
+  ],
+  "solution": "from collections import deque\ndef first_numbers(a):\n    out = []\n    queue = deque([1, 2, 3])\n    while len(out) < a:\n        x = queue.popleft()\n        out.append(x)\n        queue.append(x * 10 + 1)\n        queue.append(x * 10 + 2)\n        queue.append(x * 10 + 3)\n    return out\n",
+  "explanation": "**The slow way.** Count up from 1, test the digits of each integer, and stop when `a` of them have passed. It is right, but it looks at every integer on the way: for the 1,000th number, 323,231, the lecture's program tests 323,231 integers, and for the 100,000th it would test about 10^11.\n\n**The observation.** The numbers of two digits are the numbers of one digit with a 1, a 2 or a 3 added at the end, and the same is true at every length. So keep a **queue** that starts with 1, 2, 3. Take the number at the front: it is the next in increasing order (shorter numbers come before longer ones, and numbers of the same length come in order, because they were put in in order). Then put its three children, `x*10+1`, `x*10+2` and `x*10+3`, at the back. Every number is put in once and taken out once.\n\n**Checking it.** The tests compare with testing every integer (for small `a`), and with an independent formula (writing `n` in base 3 with the digits 1, 2 and 3) up to 400 and at the end of the 100,000.\n\n**Complexity.** O(a) time, and the queue holds at most about `a` numbers. A mistake to avoid: putting the children in before taking the number off the front, or in the wrong order, which breaks the increasing order."
+}

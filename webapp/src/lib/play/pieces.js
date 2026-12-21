@@ -72,6 +72,7 @@ export const PIECES = {
   'monotone-stack': () => import('./widgets/monotoneStack.js'),
   'traversal-stack': () => import('./widgets/traversalStack.js'),
   'level-queue': () => import('./widgets/levelQueue.js'),
+  'ring-queue': () => import('./widgets/ringQueue.js'),
   'water-walls': () => import('./widgets/waterWalls.js'),
   'pair-scan': () => import('./widgets/pairScan.js'),
   'median-lab': () => import('./widgets/medianLab.js'),

@@ -8,7 +8,7 @@ Track 06 of the [SDE Program: DSA, LLD, HLD and Data](../README.md). Every lectu
 
 | # | Lecture | Practice problems | Status |
 |---|---------|-------------------|--------|
-| 01 | [Queues](01-queues/README.md) | 4 | *Soon* |
+| 01 | [Queues](01-queues/README.md) | 4 | **Ready** |
 | 02 | [Queues and Deques](02-queues-and-deques/README.md) | 3 | *Soon* |
 | 03 | [Binary Search Trees 1](03-binary-search-trees-1/README.md) | 6 | *Soon* |
 | 04 | [Binary Search Trees 2](04-binary-search-trees-2/README.md) | 4 | *Soon* |

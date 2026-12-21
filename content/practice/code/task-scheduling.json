@@ -1,0 +1,43 @@
+{
+  "title": "Task Scheduling",
+  "topic": "stacks-heaps-and-intervals",
+  "difficulty": "beginner",
+  "module": "sde-program/06-advanced-dsa-3/01-queues/README.md",
+  "description": "Count the time a queue of tasks needs to run in a required order, when the task at the front is run if it is the next one needed and otherwise moved to the back, one time unit for each.",
+  "related": [
+    {
+      "slug": "reversing-elements-of-queue",
+      "why": "Another problem where the front of a queue is taken off and put back at the other end."
+    },
+    {
+      "slug": "queue-using-two-stacks",
+      "why": "The queue that this problem uses, built out of two stacks."
+    },
+    {
+      "slug": "rotate-array",
+      "why": "Moving the front of a list round to the back, done in one step instead of one at a time."
+    }
+  ],
+  "statement": "A queue holds tasks, given in `a` from the **front** to the back. All the tasks are different. The tasks must be run in the order given by `b`, which holds the same tasks in some order.\n\nTime passes in **units**. In every unit, look at the task at the front of the queue and the next task that `b` asks for:\n\n- if they are the **same**, the task is **run** and leaves the queue (this takes one unit);\n- if they are **different**, the task at the front is **moved to the back** of the queue (this also takes one unit).\n\nWrite `task_time(a, b)`, which returns the total number of units until every task has been run.\n\n- `a` and `b` have the same length, between 1 and 2,000, and `b` is a rearrangement of `a`.\n\n**Examples**\n\n```python\ntask_time([1, 2, 3, 4], [2, 1, 4, 3])   # 8\ntask_time([1, 2, 3], [1, 2, 3])          # 3 (each task is at the front when it is wanted)\ntask_time([3, 2, 1], [1, 2, 3])          # 6\n```\n\nFor the first example: the 1 is moved back (1 unit), the 2 is run (2), the 3 and the 4 are moved back (4), the 1 is run (5), the 3 is moved back (6), the 4 is run (7) and the 3 is run (8).",
+  "starter": "def task_time(a, b):\n    \"\"\"Return the number of time units needed to run the tasks of a in the order b.\"\"\"\n    ...\n",
+  "tests": [
+    "assert task_time([1, 2, 3, 4], [2, 1, 4, 3]) == 8",
+    "assert task_time([1, 2, 3], [1, 2, 3]) == 3",
+    "assert task_time([3, 2, 1], [1, 2, 3]) == 6",
+    "assert task_time([7], [7]) == 1",
+    "assert task_time([5, 6], [6, 5]) == 3",
+    "assert task_time([5, 6], [5, 6]) == 2",
+    "def simulate(a, b):\n    queue, time = list(a), 0\n    for want in b:\n        while queue[0] != want:\n            queue.append(queue.pop(0))\n            time += 1\n        queue.pop(0)\n        time += 1\n    return time\ndef by_distance(a, b):\n    order, time, at = list(a), 0, 0\n    for want in b:\n        k = order.index(want)\n        time += (k - at) % len(order) + 1\n        order.pop(k)\n        at = k if k < len(order) else 0\n    return time\nx = 9\nfor _ in range(300):\n    size = 1 + x % 9\n    x = (x * 7919 + 13) % 1000003\n    a = [(x // 7 + i * 37) % 100 + 100 * i for i in range(size)]\n    b = a[:]\n    for i in range(size - 1, 0, -1):\n        x = (x * 7919 + 13) % 1000003\n        j = x % (i + 1)\n        b[i], b[j] = b[j], b[i]\n    assert task_time(a, b) == simulate(a, b) == by_distance(a, b), (a, b)\nn = 2000\na = list(range(1, n + 1))",
+    "assert task_time(a, a[::-1]) == n * (n + 1) // 2, \"2,000 tasks in the opposite order\"",
+    "assert task_time(a, a) == n, \"2,000 tasks already in order\"",
+    "b = a[:]\nfor i in range(n - 1, 0, -1):\n    x = (x * 7919 + 13) % 1000003\n    j = x % (i + 1)\n    b[i], b[j] = b[j], b[i]",
+    "assert task_time(a, b) == by_distance(a, b), \"2,000 tasks in a shuffled order\""
+  ],
+  "hints": [
+    "Follow the statement. Which structure lets you look at the front and move it to the back in one step?",
+    "For each task in `b`: while the front is not that task, move the front to the back and add one unit. Then run it, which adds one more unit.",
+    "With a plain list, `pop(0)` is slow because it shifts everything. Use `collections.deque` and `popleft`."
+  ],
+  "solution": "from collections import deque\ndef task_time(a, b):\n    queue = deque(a)\n    time = 0\n    for want in b:\n        while queue[0] != want:\n            queue.append(queue.popleft())\n            time += 1\n        queue.popleft()\n        time += 1\n    return time\n",
+  "explanation": "**The slow way.** Keep the queue in a list: moving the front to the back is `queue.append(queue.pop(0))`, and `pop(0)` shifts every other item one place to the left. For 1,500 tasks asked for in the opposite order the lecture's program makes 1,125,750 moves, and the shifting costs about 1.1 billion item moves in all.\n\n**The observation.** The statement *is* the algorithm: for each task `b` asks for, move the front to the back until the wanted task is at the front, then run it. What matters is that each move costs **one step**, which a queue gives: `popleft` and `append` on a `deque` are O(1). Each unit of time is one such step.\n\n**Checking it.** The tests compare with the same simulation on a list, and with a different method that does not move anything: the time to reach a task is the number of tasks still in the queue between the front and that task, plus one, counted round the ring.\n\n**Complexity.** The answer itself can be as large as n(n+1)/2 units (the opposite order), so the simulation does O(n²) steps, which is fine for n up to 2,000. (A faster method counts the tasks in between with a tree of counts and takes O(n log n); the lecture's project asks for it.) Mistakes to avoid: counting a run as free, and putting a task at the back after it has been run."
+}

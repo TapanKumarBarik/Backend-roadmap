@@ -23,7 +23,8 @@ export const HERO_TOPICS = {
   linkedlist: { label: 'Linked lists', hue: 'hld' },
   search: { label: 'Binary search', hue: 'arrays' },
   stack: { label: 'Stacks', hue: 'complexity' },
-  tree: { label: 'Trees', hue: 'matrices' }
+  tree: { label: 'Trees', hue: 'matrices' },
+  queue: { label: 'Queues', hue: 'hashing' }
 };
 
 const W = 240;
@@ -325,6 +326,25 @@ function stack() {
   'A stack of four plates, 10, 20, 30 and 40, pushed in that order: only the top plate, 40, can be taken, with an arrow for a push and an arrow for a pop');
 }
 
+/** A queue of four people, 10, 20, 30 and 40 (joined in that order): only the front one, 10, is marked, with an arrow out at the front and an arrow in at the back. */
+function queue() {
+  const values = [10, 20, 30, 40];
+  const w = 40;
+  const gap = 4;
+  const x0 = (W - (values.length * (w + gap) - gap)) / 2;
+  const y = 48;
+  const cells = values.map((v, i) => {
+    const x = x0 + i * (w + gap);
+    return `<rect x="${f(x)}" y="${y}" width="${w}" height="28" class="${i === 0 ? 'm-fill' : 'm-box'}"/><text x="${f(x + w / 2)}" y="${y + 19}" text-anchor="middle" class="${i === 0 ? 'm-ink' : 'm-text'} m-mono">${v}</text>`;
+  }).join('');
+  const end = x0 + values.length * (w + gap) - gap;
+  return svg(cells
+    + arrowTo(x0 - 4, y + 14, x0 - 30, y + 14) + `<text x="${f(x0 - 17)}" y="${y - 8}" text-anchor="middle" class="m-ink2 m-mono">out</text>`
+    + arrowTo(end + 30, y + 14, end + 4, y + 14) + `<text x="${f(end + 17)}" y="${y - 8}" text-anchor="middle" class="m-ink2 m-mono">in</text>`
+    + `<text x="${W / 2}" y="112" text-anchor="middle" class="m-soft m-mono">first in, first out</text>`,
+  'A queue of four people, 10, 20, 30 and 40, who joined in that order: only the front one, 10, is served next, with an arrow out at the front and an arrow in at the back');
+}
+
 /** A binary tree of seven nodes, 1 to 7: the root on top with two children, each with two children, the root marked and every line from a parent to a child. */
 function tree() {
   const at = [[120, 24], [60, 62], [180, 62], [30, 100], [90, 100], [150, 100], [210, 100]];
@@ -356,7 +376,7 @@ function search() {
   'Ten sorted numbers, the middle one marked as the place to look and the five before it faded, because a look at the middle throws half of the list away');
 }
 
-const MOTIFS = { bits, complexity, arrays, prefix, matrices, maths, method, program, hld, lld, sorting, hashing, strings, recursion, subsequence, linkedlist, search, stack, tree };
+const MOTIFS = { bits, complexity, arrays, prefix, matrices, maths, method, program, hld, lld, sorting, hashing, strings, recursion, subsequence, linkedlist, search, stack, tree, queue };
 
 /** The drawing for a topic of HERO_TOPICS, as an SVG string. */
 export function motifSvg(topic) {

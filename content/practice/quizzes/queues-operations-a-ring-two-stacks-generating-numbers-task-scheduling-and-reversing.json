@@ -1,0 +1,441 @@
+{
+  "title": "Queues: operations, a ring, two stacks, generating numbers, task scheduling and reversing",
+  "topic": "algorithms",
+  "difficulty": "intermediate",
+  "module": "sde-program/06-advanced-dsa-3/01-queues/README.md",
+  "description": "The queue as first in, first out, a ring of cells with a head and a count, a queue made of two stacks, generating numbers in order, perfect numbers, task scheduling and reversing the first B items.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Seven cards lie face down, 1 to 7 from the top. You throw away the top card and move the next one to the bottom, again and again. Which card is left?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "2"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The deck is a queue: take from the front, put at the back. The last one left is the 6."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a ring of 4 cells with the head at cell 2 and 3 items in it, which cell does the next item go into?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Cell 5, one past the end"
+        },
+        {
+          "id": "b",
+          "text": "Cell 1, because (2 + 3) % 4 = 1"
+        },
+        {
+          "id": "c",
+          "text": "Cell 2, where the head is"
+        },
+        {
+          "id": "d",
+          "text": "Cell 3"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The back is `(head + count) % capacity`, and it wraps round to the start of the array."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In a ring of 4 cells the head is at cell 3 and there are 2 items. After one dequeue, where is the head?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Cell 4"
+        },
+        {
+          "id": "b",
+          "text": "Cell 2"
+        },
+        {
+          "id": "c",
+          "text": "Cell 3 still: only the count changes"
+        },
+        {
+          "id": "d",
+          "text": "Cell 0, because (3 + 1) % 4 = 0"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The head moves one place along the ring and wraps, and the count goes down by one."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does a ring that keeps only a head and a tail have trouble?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A full ring and an empty ring both have the head and the tail in the same place"
+        },
+        {
+          "id": "b",
+          "text": "It cannot wrap round"
+        },
+        {
+          "id": "c",
+          "text": "It needs twice as many cells"
+        },
+        {
+          "id": "d",
+          "text": "It cannot hold more than one item"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Keeping a count as well settles it: the ring is full when `count == capacity`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A list serves 3000 people one by one with `pop(0)`. How many times are people shifted one place?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3,000"
+        },
+        {
+          "id": "b",
+          "text": "9,000,000"
+        },
+        {
+          "id": "c",
+          "text": "4,498,500, which is 3000 * 2999 / 2"
+        },
+        {
+          "id": "d",
+          "text": "2,999"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each serve shifts everyone behind the front, so the costs 2999 + 2998 + ... + 0 add up."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A queue made of two stacks gets 1, 2, 3, then a dequeue, then 4, then another dequeue. What do the two dequeues give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3, then 4"
+        },
+        {
+          "id": "b",
+          "text": "1, then 2"
+        },
+        {
+          "id": "c",
+          "text": "1, then 4"
+        },
+        {
+          "id": "d",
+          "text": "3, then 2"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The first dequeue pours the inbox (1 2 3) into the outbox, which reverses it, and 1 comes off. The 4 waits in the inbox, and the 2 is next in the outbox."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When must the inbox be poured into the outbox in a queue made of two stacks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only when the outbox is empty"
+        },
+        {
+          "id": "b",
+          "text": "On every dequeue"
+        },
+        {
+          "id": "c",
+          "text": "On every enqueue"
+        },
+        {
+          "id": "d",
+          "text": "Never: the inbox is served directly"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Pouring while the outbox still has items would put newer items in front of older ones."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is a dequeue on two stacks O(1) on average, although one dequeue can pour the whole inbox?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The pour is skipped for small inboxes"
+        },
+        {
+          "id": "b",
+          "text": "A stack pop takes no time"
+        },
+        {
+          "id": "c",
+          "text": "The outbox is sorted"
+        },
+        {
+          "id": "d",
+          "text": "Each item is moved from the inbox to the outbox at most once, so the pouring is paid for by the enqueues"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "This is amortized cost: n items cost at most about 2n moves in all."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "The queue holds 1, 2, 3. You take off the front, and put the front times 10 plus 1, 2 and 3 at the back, again and again. What are the first 12 numbers taken?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 2 3 11 12 13 21 22 23 31 32 33"
+        },
+        {
+          "id": "b",
+          "text": "1 2 3 4 5 6 7 8 9 10 11 12"
+        },
+        {
+          "id": "c",
+          "text": "1 11 111 2 22 222 3 33 333 12 13 21"
+        },
+        {
+          "id": "d",
+          "text": "1 2 3 11 21 31 12 22 32 13 23 33"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Shorter numbers go in first, and numbers of the same length go in in order, so they come out in order."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the number queue, after the 11 has been taken off and its children put at the back, what is in the queue?",
+      "options": [
+        {
+          "id": "a",
+          "text": "111 112 113 12 13 21 22 23 31 32 33"
+        },
+        {
+          "id": "b",
+          "text": "12 13 21 22 23 31 32 33"
+        },
+        {
+          "id": "c",
+          "text": "11 12 13 21 22 23 31 32 33 111 112 113"
+        },
+        {
+          "id": "d",
+          "text": "12 13 21 22 23 31 32 33 111 112 113"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The children of 11 go behind the 33 that was already waiting."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does the queue of numbers need no sort at the end?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every number is put in after all the shorter ones and after the smaller ones of its own length"
+        },
+        {
+          "id": "b",
+          "text": "The digits are added in sorted order"
+        },
+        {
+          "id": "c",
+          "text": "A queue always sorts what it holds"
+        },
+        {
+          "id": "d",
+          "text": "Python sorts a deque by itself"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "That is what first in, first out means for the order of generation."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A perfect number is an even-length palindrome of the digits 1 and 2. What are the first four, in order?",
+      "options": [
+        {
+          "id": "a",
+          "text": "11, 22, 12, 21"
+        },
+        {
+          "id": "b",
+          "text": "11, 22, 1111, 1221"
+        },
+        {
+          "id": "c",
+          "text": "11, 22, 111, 121"
+        },
+        {
+          "id": "d",
+          "text": "11, 12, 21, 22"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Build the half 1, 2, 11, 12, ... with a queue and write each half next to its mirror image."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "The task queue is `3 1 2` and the tasks must run in the order `1 2 3`. How many units of time does it take, if running the front or moving it to the back is one unit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "4"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "One move (the 3 goes to the back) and then three runs. If the queue were already `1 2 3`, it would take 3."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "To reverse the first 3 items of the queue `1 2 3 4 5`, you push them on a stack and pop them to the back. What must happen next?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The other two items go from the front round to the back, which gives 3 2 1 4 5"
+        },
+        {
+          "id": "b",
+          "text": "Nothing: the queue is now 4 5 3 2 1, which is right"
+        },
+        {
+          "id": "c",
+          "text": "The whole queue is reversed again"
+        },
+        {
+          "id": "d",
+          "text": "The stack is pushed back to the front"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "After the pops the queue is `4 5 3 2 1`, and the 4 and the 5 must go round behind the reversed items."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A queue of 2000 items has its first 700 reversed with a stack. How many moves of an item are made?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,400"
+        },
+        {
+          "id": "b",
+          "text": "2,700: the 700 move twice, and the other 1,300 move once"
+        },
+        {
+          "id": "c",
+          "text": "2,000"
+        },
+        {
+          "id": "d",
+          "text": "4,000"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Moves are n + B in all: B into the stack, B out to the back, and n - B round to the back."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which problem is a queue problem?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Anything where the last item put in must come out first"
+        },
+        {
+          "id": "b",
+          "text": "Anything that needs the smallest item at once"
+        },
+        {
+          "id": "c",
+          "text": "Anything where the front of a line goes round to the back, or where answers must come in the order things were found"
+        },
+        {
+          "id": "d",
+          "text": "Anything that looks an item up by its key"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The last in, first out one is a stack, the smallest at once is a heap, and the lookup by key is a dictionary."
+    }
+  ]
+}

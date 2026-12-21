@@ -251,6 +251,10 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'The levels of a tree with a queue'
   },
+  'ring-queue': {
+    kind: 'Step through',
+    title: 'A queue in a ring of cells'
+  },
   'water-walls': {
     kind: 'Step through',
     title: 'The container with the most water'

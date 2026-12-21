@@ -584,6 +584,28 @@ export const PLAY_SORTING = {
     done: (s) => `The queue is empty: ${s.levels} levels, and the nodes were taken off the queue once each. Written: ${s.seen.join(', ')}.`
   },
 
+  // a queue kept in a ring of cells (lecture 60)
+  ringQueue: {
+    presets: [
+      { label: 'Join and serve', capacity: 4, ops: [10, 20, 30, 'out', 'out', 40] },
+      { label: 'Wrap round', capacity: 4, ops: [10, 20, 30, 40, 'out', 'out', 50, 60] },
+      { label: 'Full and empty', capacity: 3, ops: [1, 2, 3, 4, 'out', 'out', 'out', 'out'] }
+    ],
+    choose: 'What happens',
+    unit: 'Step',
+    cells: 'The cells of the queue (head = the front, tail = the next free cell)',
+    served: 'Served so far, in order',
+    blank: '·',
+    meters: { waiting: 'People waiting' },
+    zones: { now: 'the cell written or served now', done: 'a person who is waiting', stale: 'a cell served already (its old value stays, and will be written over)' },
+    start: (s) => `A queue with room for ${s.capacity}. The front (head) is cell ${s.head}, and the next free cell (tail) is cell ${s.tail}. The cells are a ring: after the last one comes cell 0.`,
+    enqueue: (s) => `${s.value} joins the back, in cell ${s.at}${s.wrapped ? ', which is cell 0 again: the tail went past the last cell and wrapped round' : ''}. No one is moved.`,
+    dequeue: (s) => `${s.value} is served from the front, cell ${s.at}. The head moves on to cell ${s.head}${s.wrapped ? ', wrapping round to the start' : ''}. Nothing is shifted: the old value just stays in its cell until it is written over.`,
+    full: (s) => `The queue is full (${s.count} of ${s.capacity}). ${s.value} cannot join: nothing is added, and nothing is lost.`,
+    empty: () => 'The queue is empty: there is no one to serve, and the head stays where it is.',
+    done: (s) => `Done. ${s.served.length ? `Served in the order they joined: ${s.served.join(', ')}.` : 'No one was served.'} ${s.count} still waiting. Every operation took the same few steps, however full the ring was.`
+  },
+
   // the container with the most water (lecture 48)
   water: {
     presets: [

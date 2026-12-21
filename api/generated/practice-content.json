@@ -151595,6 +151595,447 @@
     }
    ]
   },
+  "queues-operations-a-ring-two-stacks-generating-numbers-task-scheduling-and-reversing": {
+   "title": "Queues: operations, a ring, two stacks, generating numbers, task scheduling and reversing",
+   "topic": "algorithms",
+   "difficulty": "intermediate",
+   "module": "sde-program/06-advanced-dsa-3/01-queues/README.md",
+   "description": "The queue as first in, first out, a ring of cells with a head and a count, a queue made of two stacks, generating numbers in order, perfect numbers, task scheduling and reversing the first B items.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Seven cards lie face down, 1 to 7 from the top. You throw away the top card and move the next one to the bottom, again and again. Which card is left?",
+     "options": [
+      {
+       "id": "a",
+       "text": "7"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "6"
+      },
+      {
+       "id": "d",
+       "text": "2"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The deck is a queue: take from the front, put at the back. The last one left is the 6."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "In a ring of 4 cells with the head at cell 2 and 3 items in it, which cell does the next item go into?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Cell 5, one past the end"
+      },
+      {
+       "id": "b",
+       "text": "Cell 1, because (2 + 3) % 4 = 1"
+      },
+      {
+       "id": "c",
+       "text": "Cell 2, where the head is"
+      },
+      {
+       "id": "d",
+       "text": "Cell 3"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The back is `(head + count) % capacity`, and it wraps round to the start of the array."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "In a ring of 4 cells the head is at cell 3 and there are 2 items. After one dequeue, where is the head?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Cell 4"
+      },
+      {
+       "id": "b",
+       "text": "Cell 2"
+      },
+      {
+       "id": "c",
+       "text": "Cell 3 still: only the count changes"
+      },
+      {
+       "id": "d",
+       "text": "Cell 0, because (3 + 1) % 4 = 0"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The head moves one place along the ring and wraps, and the count goes down by one."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Why does a ring that keeps only a head and a tail have trouble?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A full ring and an empty ring both have the head and the tail in the same place"
+      },
+      {
+       "id": "b",
+       "text": "It cannot wrap round"
+      },
+      {
+       "id": "c",
+       "text": "It needs twice as many cells"
+      },
+      {
+       "id": "d",
+       "text": "It cannot hold more than one item"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Keeping a count as well settles it: the ring is full when `count == capacity`."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "A list serves 3000 people one by one with `pop(0)`. How many times are people shifted one place?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3,000"
+      },
+      {
+       "id": "b",
+       "text": "9,000,000"
+      },
+      {
+       "id": "c",
+       "text": "4,498,500, which is 3000 * 2999 / 2"
+      },
+      {
+       "id": "d",
+       "text": "2,999"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Each serve shifts everyone behind the front, so the costs 2999 + 2998 + ... + 0 add up."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "A queue made of two stacks gets 1, 2, 3, then a dequeue, then 4, then another dequeue. What do the two dequeues give?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3, then 4"
+      },
+      {
+       "id": "b",
+       "text": "1, then 2"
+      },
+      {
+       "id": "c",
+       "text": "1, then 4"
+      },
+      {
+       "id": "d",
+       "text": "3, then 2"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The first dequeue pours the inbox (1 2 3) into the outbox, which reverses it, and 1 comes off. The 4 waits in the inbox, and the 2 is next in the outbox."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "When must the inbox be poured into the outbox in a queue made of two stacks?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only when the outbox is empty"
+      },
+      {
+       "id": "b",
+       "text": "On every dequeue"
+      },
+      {
+       "id": "c",
+       "text": "On every enqueue"
+      },
+      {
+       "id": "d",
+       "text": "Never: the inbox is served directly"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Pouring while the outbox still has items would put newer items in front of older ones."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why is a dequeue on two stacks O(1) on average, although one dequeue can pour the whole inbox?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The pour is skipped for small inboxes"
+      },
+      {
+       "id": "b",
+       "text": "A stack pop takes no time"
+      },
+      {
+       "id": "c",
+       "text": "The outbox is sorted"
+      },
+      {
+       "id": "d",
+       "text": "Each item is moved from the inbox to the outbox at most once, so the pouring is paid for by the enqueues"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "This is amortized cost: n items cost at most about 2n moves in all."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "The queue holds 1, 2, 3. You take off the front, and put the front times 10 plus 1, 2 and 3 at the back, again and again. What are the first 12 numbers taken?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1 2 3 11 12 13 21 22 23 31 32 33"
+      },
+      {
+       "id": "b",
+       "text": "1 2 3 4 5 6 7 8 9 10 11 12"
+      },
+      {
+       "id": "c",
+       "text": "1 11 111 2 22 222 3 33 333 12 13 21"
+      },
+      {
+       "id": "d",
+       "text": "1 2 3 11 21 31 12 22 32 13 23 33"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Shorter numbers go in first, and numbers of the same length go in in order, so they come out in order."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "In the number queue, after the 11 has been taken off and its children put at the back, what is in the queue?",
+     "options": [
+      {
+       "id": "a",
+       "text": "111 112 113 12 13 21 22 23 31 32 33"
+      },
+      {
+       "id": "b",
+       "text": "12 13 21 22 23 31 32 33"
+      },
+      {
+       "id": "c",
+       "text": "11 12 13 21 22 23 31 32 33 111 112 113"
+      },
+      {
+       "id": "d",
+       "text": "12 13 21 22 23 31 32 33 111 112 113"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The children of 11 go behind the 33 that was already waiting."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Why does the queue of numbers need no sort at the end?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Every number is put in after all the shorter ones and after the smaller ones of its own length"
+      },
+      {
+       "id": "b",
+       "text": "The digits are added in sorted order"
+      },
+      {
+       "id": "c",
+       "text": "A queue always sorts what it holds"
+      },
+      {
+       "id": "d",
+       "text": "Python sorts a deque by itself"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "That is what first in, first out means for the order of generation."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "A perfect number is an even-length palindrome of the digits 1 and 2. What are the first four, in order?",
+     "options": [
+      {
+       "id": "a",
+       "text": "11, 22, 12, 21"
+      },
+      {
+       "id": "b",
+       "text": "11, 22, 1111, 1221"
+      },
+      {
+       "id": "c",
+       "text": "11, 22, 111, 121"
+      },
+      {
+       "id": "d",
+       "text": "11, 12, 21, 22"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Build the half 1, 2, 11, 12, ... with a queue and write each half next to its mirror image."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "The task queue is `3 1 2` and the tasks must run in the order `1 2 3`. How many units of time does it take, if running the front or moving it to the back is one unit?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3"
+      },
+      {
+       "id": "b",
+       "text": "5"
+      },
+      {
+       "id": "c",
+       "text": "6"
+      },
+      {
+       "id": "d",
+       "text": "4"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "One move (the 3 goes to the back) and then three runs. If the queue were already `1 2 3`, it would take 3."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "To reverse the first 3 items of the queue `1 2 3 4 5`, you push them on a stack and pop them to the back. What must happen next?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The other two items go from the front round to the back, which gives 3 2 1 4 5"
+      },
+      {
+       "id": "b",
+       "text": "Nothing: the queue is now 4 5 3 2 1, which is right"
+      },
+      {
+       "id": "c",
+       "text": "The whole queue is reversed again"
+      },
+      {
+       "id": "d",
+       "text": "The stack is pushed back to the front"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "After the pops the queue is `4 5 3 2 1`, and the 4 and the 5 must go round behind the reversed items."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "A queue of 2000 items has its first 700 reversed with a stack. How many moves of an item are made?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1,400"
+      },
+      {
+       "id": "b",
+       "text": "2,700: the 700 move twice, and the other 1,300 move once"
+      },
+      {
+       "id": "c",
+       "text": "2,000"
+      },
+      {
+       "id": "d",
+       "text": "4,000"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Moves are n + B in all: B into the stack, B out to the back, and n - B round to the back."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Which problem is a queue problem?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Anything where the last item put in must come out first"
+      },
+      {
+       "id": "b",
+       "text": "Anything that needs the smallest item at once"
+      },
+      {
+       "id": "c",
+       "text": "Anything where the front of a line goes round to the back, or where answers must come in the order things were found"
+      },
+      {
+       "id": "d",
+       "text": "Anything that looks an item up by its key"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The last in, first out one is a stack, the smallest at once is a heap, and the lookup by key is a dictionary."
+    }
+   ]
+  },
   "rag-fundamentals": {
    "title": "Retrieval-augmented generation (RAG)",
    "topic": "rag",
@@ -216488,6 +216929,49 @@
    "solution": "def repeat_more_than_third(A):\n    c1, n1, c2, n2 = None, 0, None, 0\n    for v in A:\n        if v == c1:\n            n1 += 1\n        elif v == c2:\n            n2 += 1\n        elif n1 == 0:\n            c1, n1 = v, 1\n        elif n2 == 0:\n            c2, n2 = v, 1\n        else:\n            n1, n2 = n1 - 1, n2 - 1      # v, c1 and c2 cancel\n    found = [c for c in (c1, c2)\n             if c is not None and 3 * A.count(c) > len(A)]\n    return min(found) if found else -1\n",
    "explanation": "**The idea.** At most two values can appear more than n/3 times, because three of them would need more than n items. The Boyer-Moore voting algorithm for a majority (more than n/2) keeps one candidate and cancels it against any different value. Here keep **two** candidates: a value matching one of them adds a vote; a value that fits an empty slot starts a new candidate; any other value cancels one vote from each, so three different values are removed together. Every cancellation removes three items, at most one of them a copy of a given value, so a value with more than n/3 copies cannot be cancelled away completely and ends as one of the candidates.\n\n**Check the suspects.** The pass guarantees that every true answer is a candidate, not that every candidate is an answer: in `[1, 2, 3, 4]` the candidates are 4 and 2, and neither qualifies. A second pass counts the (at most two) candidates.\n\n**Complexity.** O(n) time, two passes, and O(1) extra memory. A dictionary of counts is simpler and also O(n), but uses O(n) memory.\n\n**Where it is used.** Finding heavy hitters in a stream you can read only once with little memory: the most active IP addresses on a busy link, the hottest keys in a cache, the most frequent search terms. The general version keeps k - 1 counters to find every value above n/k (the Misra-Gries algorithm).\n\n**Mistakes to avoid.** Skipping the second pass and returning a candidate that only survived. Using `>=` instead of `>`: exactly n/3 is not enough. Checking \"fits an empty slot\" before \"matches a candidate\", which can put the same value in both slots. Returning the first candidate instead of the smaller."
   },
+  "n-integers-containing-only-1-2-3": {
+   "title": "N Integers Containing Only 1, 2 and 3",
+   "topic": "stacks-heaps-and-intervals",
+   "difficulty": "beginner",
+   "module": "sde-program/06-advanced-dsa-3/01-queues/README.md",
+   "description": "List the first N positive integers whose digits are only 1, 2 and 3, in increasing order, by taking a number off a queue and putting its three children, with a 1, a 2 and a 3 added at the end, behind it.",
+   "related": [
+    {
+     "slug": "perfect-numbers",
+     "why": "The same queue, with digits 1 and 2 only, and each number mirrored into a palindrome."
+    },
+    {
+     "slug": "queue-using-two-stacks",
+     "why": "The queue that this problem uses, built out of two stacks."
+    },
+    {
+     "slug": "binary-tree-level-order-traversal",
+     "why": "The same walk: a node comes off the front and its children go in at the back, level by level."
+    }
+   ],
+   "statement": "Write `first_numbers(a)`, which returns a list of the **first `a` positive integers whose digits are only 1, 2 and 3**, in increasing order.\n\n- The numbers are 1, 2, 3, then 11, 12, 13, 21, 22, 23, 31, 32, 33, then 111, 112, and so on.\n- `a` is at least 1 and at most 100,000. Testing every integer in turn to see whether its digits are 1, 2 and 3 takes far too long for the large tests.\n\n**Examples**\n\n```python\nfirst_numbers(3)    # [1, 2, 3]\nfirst_numbers(10)   # [1, 2, 3, 11, 12, 13, 21, 22, 23, 31]\nfirst_numbers(13)   # [1, 2, 3, 11, 12, 13, 21, 22, 23, 31, 32, 33, 111]\n```",
+   "starter": "def first_numbers(a):\n    \"\"\"Return the first a positive integers whose digits are only 1, 2 and 3, in increasing order.\"\"\"\n    ...\n",
+   "tests": [
+    "assert first_numbers(1) == [1]",
+    "assert first_numbers(3) == [1, 2, 3]",
+    "assert first_numbers(10) == [1, 2, 3, 11, 12, 13, 21, 22, 23, 31]",
+    "assert first_numbers(13) == [1, 2, 3, 11, 12, 13, 21, 22, 23, 31, 32, 33, 111]",
+    "def nth(n):\n    \"\"\"The n-th such number, from writing n in base 3 with the digits 1, 2 and 3.\"\"\"\n    digits = \"\"\n    while n:\n        n -= 1\n        digits = str(n % 3 + 1) + digits\n        n //= 3\n    return int(digits)\nslow = [x for x in range(1, 3334) if set(str(x)) <= {\"1\", \"2\", \"3\"}]",
+    "assert len(slow) == 39 + 81",
+    "for a in range(1, 121):\n    assert first_numbers(a) == slow[:a], a\nfor a in range(1, 400):\n    assert first_numbers(a)[-1] == nth(a), a\nbig = first_numbers(100000)",
+    "assert len(big) == 100000 and big[0] == 1, \"100,000 numbers\"",
+    "assert all(big[i] < big[i + 1] for i in range(99999)), \"increasing\"",
+    "assert big[-1] == nth(100000) and big[54320] == nth(54321) and big[99998] == nth(99999)",
+    "assert all(set(str(x)) <= {\"1\", \"2\", \"3\"} for x in big[::997])"
+   ],
+   "hints": [
+    "Look at the numbers as a tree: 1, 2, 3 are the roots, and each number has three children, with a 1, a 2 and a 3 added on the right. In which order does a queue visit a tree?",
+    "Start the queue with 1, 2, 3. Take one off the front, write it down, and put its three children at the back.",
+    "Stop when `a` numbers are written. You never need to test the digits of a number."
+   ],
+   "solution": "from collections import deque\ndef first_numbers(a):\n    out = []\n    queue = deque([1, 2, 3])\n    while len(out) < a:\n        x = queue.popleft()\n        out.append(x)\n        queue.append(x * 10 + 1)\n        queue.append(x * 10 + 2)\n        queue.append(x * 10 + 3)\n    return out\n",
+   "explanation": "**The slow way.** Count up from 1, test the digits of each integer, and stop when `a` of them have passed. It is right, but it looks at every integer on the way: for the 1,000th number, 323,231, the lecture's program tests 323,231 integers, and for the 100,000th it would test about 10^11.\n\n**The observation.** The numbers of two digits are the numbers of one digit with a 1, a 2 or a 3 added at the end, and the same is true at every length. So keep a **queue** that starts with 1, 2, 3. Take the number at the front: it is the next in increasing order (shorter numbers come before longer ones, and numbers of the same length come in order, because they were put in in order). Then put its three children, `x*10+1`, `x*10+2` and `x*10+3`, at the back. Every number is put in once and taken out once.\n\n**Checking it.** The tests compare with testing every integer (for small `a`), and with an independent formula (writing `n` in base 3 with the digits 1, 2 and 3) up to 400 and at the end of the 100,000.\n\n**Complexity.** O(a) time, and the queue holds at most about `a` numbers. A mistake to avoid: putting the children in before taking the number off the front, or in the wrong order, which breaks the increasing order."
+  },
   "ndcg-at-k": {
    "title": "NDCG@k for Ranking",
    "topic": "ml-from-scratch",
@@ -219077,6 +219561,45 @@
    ],
    "solution": "class TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef has_path_sum(root, target_sum):\n    if root is None:\n        return False\n    remaining = target_sum - root.val\n    if root.left is None and root.right is None:      # a leaf: the path ends here\n        return remaining == 0\n    return has_path_sum(root.left, remaining) or has_path_sum(root.right, remaining)\n",
    "explanation": "**The idea.** Walk down from the root and subtract each node's value from the target as you go. A path works when, at a leaf, nothing is left: the remaining target is exactly 0. Every node asks its children the same question with a smaller target, which makes a short recursion: the answer is `True` if the left subtree or the right subtree has such a path.\n\n**The traps.** (1) A leaf is a node with no children at all. A node with only one child is not a leaf, so a path that stops there does not count. (2) An empty tree has no path, even for target 0. If you return `remaining == 0` for `None`, a node with a single child wrongly counts as a leaf, because its missing child \"ends the path\". (3) Values can be negative, so a running sum that goes past the target can still come back; never give up on \"sum > target\".\n\n**Complexity.** O(n) time (each node is visited at most once) and O(h) space for the recursion, where h is the height of the tree. Follow-up: return the path itself, or all such paths. Keep the current path in a list and remove the last node when you go back up: that is backtracking."
+  },
+  "perfect-numbers": {
+   "title": "Perfect Numbers",
+   "topic": "stacks-heaps-and-intervals",
+   "difficulty": "beginner",
+   "module": "sde-program/06-advanced-dsa-3/01-queues/README.md",
+   "description": "Find the A-th number made only of the digits 1 and 2 that is a palindrome of even length, by generating the first halves in order with a queue and writing each half next to its mirror image.",
+   "related": [
+    {
+     "slug": "n-integers-containing-only-1-2-3",
+     "why": "The same queue of numbers built digit by digit, with three digits instead of two."
+    },
+    {
+     "slug": "valid-palindrome",
+     "why": "A palindrome reads the same in both directions, which is what the mirror image gives."
+    },
+    {
+     "slug": "queue-using-two-stacks",
+     "why": "The queue that this problem uses, built out of two stacks."
+    }
+   ],
+   "statement": "A **perfect number** here is a positive integer that has an **even number of digits**, uses **only the digits 1 and 2**, and reads the same forwards and backwards (a palindrome). The first ones are 11, 22, 1111, 1221, 2112, 2222, 111111, and so on.\n\nWrite `perfect_number(a)`, which returns the `a`-th perfect number, counting from 1, **as a string** (the numbers get long).\n\n- `a` is at least 1 and at most 100,000.\n- Testing every integer in turn is far too slow for the large tests: the 10th perfect number is already 122221.\n\n**Examples**\n\n```python\nperfect_number(1)    # \"11\"\nperfect_number(2)    # \"22\"\nperfect_number(4)    # \"1221\"\nperfect_number(10)   # \"122221\"\n```",
+   "starter": "def perfect_number(a):\n    \"\"\"Return the a-th perfect number (even length, digits 1 and 2 only, a palindrome) as a string.\"\"\"\n    ...\n",
+   "tests": [
+    "assert [perfect_number(a) for a in range(1, 11)] == [\"11\", \"22\", \"1111\", \"1221\", \"2112\", \"2222\", \"111111\", \"112211\", \"121121\", \"122221\"]",
+    "assert perfect_number(11) == \"211112\" and perfect_number(14) == \"222222\"",
+    "def is_perfect(x):\n    s = str(x)\n    return len(s) % 2 == 0 and set(s) <= {\"1\", \"2\"} and s == s[::-1]\nslow = [str(x) for x in range(1, 222223) if is_perfect(x)]",
+    "assert len(slow) == 14",
+    "for a in range(1, 15):\n    assert perfect_number(a) == slow[a - 1], a\ndef ref(a):\n    \"\"\"The a-th number of 1s and 2s is a + 1 in binary, without its first 1, with 0 as 1 and 1 as 2.\"\"\"\n    half = \"\".join(\"1\" if c == \"0\" else \"2\" for c in bin(a + 1)[3:])\n    return half + half[::-1]\nfor a in range(1, 600):\n    assert perfect_number(a) == ref(a), a",
+    "assert perfect_number(100000) == ref(100000) and perfect_number(65534) == ref(65534)",
+    "assert perfect_number(99999) == ref(99999) and len(perfect_number(100000)) == 32"
+   ],
+   "hints": [
+    "A perfect number is a half and its mirror image. Which numbers can the half be?",
+    "The halves in increasing order are 1, 2, 11, 12, 21, 22, 111, ... Take one off the front of a queue and put it with a 1 and a 2 added at the end behind the others.",
+    "After `a - 1` takes, the front of the queue is the half of the answer. Write it next to its reverse."
+   ],
+   "solution": "from collections import deque\ndef perfect_number(a):\n    queue = deque([\"1\", \"2\"])\n    for _ in range(a - 1):\n        half = queue.popleft()\n        queue.append(half + \"1\")\n        queue.append(half + \"2\")\n    half = queue[0]\n    return half + half[::-1]\n",
+   "explanation": "**The slow way.** Count up from 1 and test each integer: even length, only the digits 1 and 2, and a palindrome. The 10th perfect number is 122221, so the lecture's program tests 122,221 integers for it, and for the 100,000th it would never finish.\n\n**The observation.** A perfect number is a **half** followed by the **mirror image of the half**, and the half can be any number made of the digits 1 and 2. The perfect numbers in increasing order come from the halves in increasing order: 1, 2, 11, 12, 21, 22, 111, ... (shorter halves give shorter numbers, and for the same length the order of the halves is the order of the numbers). Those halves come out of a **queue**: start with 1 and 2, take one off the front, and put it with a 1 and with a 2 added at the end behind the others. After `a - 1` takes, the front is the `a`-th half. Write it next to its reverse.\n\n**Checking it.** The tests compare with testing every integer for the first 14, and with a different method (the binary trick: the `a`-th number of 1s and 2s is `a + 1` in binary without its first 1) for the first 599 and for the biggest cases.\n\n**Complexity.** O(a) steps on strings of length about log a. Mistakes to avoid: building the palindrome of odd length (a middle digit), and generating the halves in the wrong order."
   },
   "period-of-a-string": {
    "title": "Period of a string",
@@ -221927,6 +222450,50 @@
    ],
    "solution": "def reverse_words(text):\n    words = []\n    word = []\n    for c in text:\n        if c == \" \":\n            if word:\n                words.append(\"\".join(word))\n                word = []\n        else:\n            word.append(c)\n    if word:\n        words.append(\"\".join(word))\n    return \" \".join(reversed(words))\n",
    "explanation": "**The idea.** Split the text into words, reverse their order, and join them with single spaces. Doing the split by hand is a scan with one piece of state, the word being built: a space ends it if it is not empty, and any other character extends it.\n\n**The last word.** The scan saves a word when it meets a space, so a word at the very end of the text, which has no space after it, has to be saved after the loop. Forgetting that line is the usual bug.\n\n**Extra spaces.** A space that arrives while no word is being built is an extra one (at the start, at the end or after another space) and is ignored, which is how the answer ends up with exactly one space between words and none at the ends. Python's `text.split()` does the same; this version shows what it does.\n\n**Complexity.** O(n) time and O(n) memory.\n\n**Where it is used.** Reordering a path or a name, and the first step of the trick that reverses the words of a sentence in place: reverse the whole text, then each word.\n\n**Mistakes to avoid.** Splitting on one space and keeping the empty pieces. Not saving the last word. Joining with `\"\"` instead of `\" \"`. Reversing the letters of each word as well."
+  },
+  "reversing-elements-of-queue": {
+   "title": "Reversing Elements of a Queue",
+   "topic": "stacks-heaps-and-intervals",
+   "difficulty": "beginner",
+   "module": "sde-program/06-advanced-dsa-3/01-queues/README.md",
+   "description": "Reverse the order of the first B items of a queue and leave the rest as they were, using only the operations of a queue and a stack.",
+   "related": [
+    {
+     "slug": "queue-using-two-stacks",
+     "why": "Another way a stack and a queue turn the order of items round."
+    },
+    {
+     "slug": "task-scheduling",
+     "why": "Another problem where the front of a queue goes round to the back."
+    },
+    {
+     "slug": "reverse-the-array",
+     "why": "The same reversal on a list, where you can index from both ends."
+    }
+   ],
+   "statement": "A queue is given as a list `a`, with the **front first**. Write `reverse_first(a, b)`, which returns the queue as a list after the **first `b` items have been reversed** and the others have been left as they were.\n\n- `b` is between 0 and `len(a)`.\n- The idea of the problem is to do it with the operations of a queue (take off the front, put at the back) and a stack, and no indexing: use them even though a list slice would also give the answer.\n- The large tests have 200,000 items.\n\n**Examples**\n\n```python\nreverse_first([1, 2, 3, 4, 5, 6], 4)   # [4, 3, 2, 1, 5, 6]\nreverse_first([1, 2, 3, 4, 5, 6], 1)   # [1, 2, 3, 4, 5, 6]\nreverse_first([1, 2, 3, 4, 5, 6], 6)   # [6, 5, 4, 3, 2, 1]\n```",
+   "starter": "def reverse_first(a, b):\n    \"\"\"Return the queue a (front first) with its first b items in reverse order.\"\"\"\n    ...\n",
+   "tests": [
+    "assert reverse_first([1, 2, 3, 4, 5, 6], 4) == [4, 3, 2, 1, 5, 6]",
+    "assert reverse_first([1, 2, 3, 4, 5, 6], 1) == [1, 2, 3, 4, 5, 6]",
+    "assert reverse_first([1, 2, 3, 4, 5, 6], 6) == [6, 5, 4, 3, 2, 1]",
+    "assert reverse_first([1, 2, 3, 4, 5, 6], 0) == [1, 2, 3, 4, 5, 6]",
+    "assert reverse_first([9], 1) == [9]",
+    "assert reverse_first([], 0) == []",
+    "assert reverse_first([7, 7, 8], 3) == [8, 7, 7]",
+    "assert reverse_first([1, 2, 3, 4, 5], 2) == [2, 1, 3, 4, 5]",
+    "x = 3\nfor _ in range(300):\n    x = (x * 7919 + 13) % 1000003\n    size = x % 13\n    a = []\n    for _ in range(size):\n        x = (x * 7919 + 13) % 1000003\n        a.append(x % 50)\n    x = (x * 7919 + 13) % 1000003\n    b = x % (size + 1)\n    first = a[:b]\n    first.reverse()\n    assert reverse_first(a, b) == first + a[b:], (a, b)\nbig = list(range(200000))\nout = reverse_first(big, 100000)",
+    "assert out[:3] == [99999, 99998, 99997] and out[99999] == 0 and out[100000] == 100000 and out[-1] == 199999",
+    "assert reverse_first(big, 200000) == big[::-1]",
+    "assert reverse_first(big, 1) == big"
+   ],
+   "hints": [
+    "Which structure gives the items back in the opposite order to the order they went in?",
+    "Take the first `b` items off the front onto a stack. Pop the stack and put each item at the back of the queue.",
+    "Now the `n - b` items that were not reversed are at the front. Take each off the front and put it at the back, so they go round behind."
+   ],
+   "solution": "from collections import deque\ndef reverse_first(a, b):\n    queue = deque(a)\n    stack = []\n    for _ in range(b):\n        stack.append(queue.popleft())\n    while stack:\n        queue.append(stack.pop())\n    for _ in range(len(a) - b):\n        queue.append(queue.popleft())\n    return list(queue)\n",
+   "explanation": "**The slow way.** Copy the first `b` items to a list, reverse it, and write it back with the rest. In Python a slice does it in one line, `a[:b][::-1] + a[b:]`, and that is a fine answer for a list. The problem asks how you would do it when all you may do is take an item off the **front** of a queue and put one at the **back**.\n\n**The observation.** A **stack** turns the order round: take the first `b` items off the front and push them, and they come off the stack in the opposite order. Put them back at the **back** of the queue: they are now in front of nothing but the `n - b` items that were behind them, but at the back. So take the other `n - b` items from the front and put them at the back too: they go round behind the reversed ones, and the queue is in the right order. Each item moves a fixed number of times: `n + b` operations in all (2,700 for 2,000 items and `b = 700`).\n\n**Checking it.** The tests compare with the slice on 300 small random queues, and use queues of 200,000 items.\n\n**Complexity.** O(n) time and O(b) extra memory for the stack. Mistakes to avoid: forgetting to send the other `n - b` items round (the result is then the reversed part first and the rest after it, which is the right set of items in the wrong order), and sending them round when `b` is 0."
   },
   "right-aligned-triangle-pattern": {
    "title": "Pattern Printing: Right-Aligned Triangle",
@@ -227033,6 +227600,49 @@
    ],
    "solution": "class TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef is_symmetric(root):\n    stack = [(root.left, root.right)] if root else []\n    while stack:\n        a, b = stack.pop()\n        if a is None and b is None:\n            continue\n        if a is None or b is None or a.val != b.val:\n            return False\n        stack.append((a.left, b.right))\n        stack.append((a.right, b.left))\n    return True\n",
    "explanation": "**The slow way.** Build the **mirror** of the right subtree and compare it with the left subtree. It is right, but it copies half of the tree: 637 nodes copied in the lecture's test.\n\n**The observation.** Two nodes are mirror images when they have the **same value** and the **left child of one mirrors the right child of the other**, and the other way round. So walk the left side and the right side **at the same time**, with a stack of **pairs**: start with the two children of the root; for a pair `(a, b)`, if both are missing it is fine, if only one is missing or the values differ it is not symmetric, and otherwise push `(a.left, b.right)` and `(a.right, b.left)`. No copy, and it stops at the first difference.\n\n**Checking it.** The tests build symmetric trees by mirroring a random tree, break some of them by changing one value, compare with the mirror copy on 300 of them, and use two paths of 3,000 nodes (to the left and to the left: not mirrors; to the left and to the right: mirrors).\n\n**Complexity.** O(n) time, O(depth or width) memory. Mistakes to avoid: pushing `(a.left, b.left)` (that checks that the two sides are **equal**, not mirrors), comparing only the values level by level (a missing child must match a missing child), and recursing on a path of thousands of nodes."
+  },
+  "task-scheduling": {
+   "title": "Task Scheduling",
+   "topic": "stacks-heaps-and-intervals",
+   "difficulty": "beginner",
+   "module": "sde-program/06-advanced-dsa-3/01-queues/README.md",
+   "description": "Count the time a queue of tasks needs to run in a required order, when the task at the front is run if it is the next one needed and otherwise moved to the back, one time unit for each.",
+   "related": [
+    {
+     "slug": "reversing-elements-of-queue",
+     "why": "Another problem where the front of a queue is taken off and put back at the other end."
+    },
+    {
+     "slug": "queue-using-two-stacks",
+     "why": "The queue that this problem uses, built out of two stacks."
+    },
+    {
+     "slug": "rotate-array",
+     "why": "Moving the front of a list round to the back, done in one step instead of one at a time."
+    }
+   ],
+   "statement": "A queue holds tasks, given in `a` from the **front** to the back. All the tasks are different. The tasks must be run in the order given by `b`, which holds the same tasks in some order.\n\nTime passes in **units**. In every unit, look at the task at the front of the queue and the next task that `b` asks for:\n\n- if they are the **same**, the task is **run** and leaves the queue (this takes one unit);\n- if they are **different**, the task at the front is **moved to the back** of the queue (this also takes one unit).\n\nWrite `task_time(a, b)`, which returns the total number of units until every task has been run.\n\n- `a` and `b` have the same length, between 1 and 2,000, and `b` is a rearrangement of `a`.\n\n**Examples**\n\n```python\ntask_time([1, 2, 3, 4], [2, 1, 4, 3])   # 8\ntask_time([1, 2, 3], [1, 2, 3])          # 3 (each task is at the front when it is wanted)\ntask_time([3, 2, 1], [1, 2, 3])          # 6\n```\n\nFor the first example: the 1 is moved back (1 unit), the 2 is run (2), the 3 and the 4 are moved back (4), the 1 is run (5), the 3 is moved back (6), the 4 is run (7) and the 3 is run (8).",
+   "starter": "def task_time(a, b):\n    \"\"\"Return the number of time units needed to run the tasks of a in the order b.\"\"\"\n    ...\n",
+   "tests": [
+    "assert task_time([1, 2, 3, 4], [2, 1, 4, 3]) == 8",
+    "assert task_time([1, 2, 3], [1, 2, 3]) == 3",
+    "assert task_time([3, 2, 1], [1, 2, 3]) == 6",
+    "assert task_time([7], [7]) == 1",
+    "assert task_time([5, 6], [6, 5]) == 3",
+    "assert task_time([5, 6], [5, 6]) == 2",
+    "def simulate(a, b):\n    queue, time = list(a), 0\n    for want in b:\n        while queue[0] != want:\n            queue.append(queue.pop(0))\n            time += 1\n        queue.pop(0)\n        time += 1\n    return time\ndef by_distance(a, b):\n    order, time, at = list(a), 0, 0\n    for want in b:\n        k = order.index(want)\n        time += (k - at) % len(order) + 1\n        order.pop(k)\n        at = k if k < len(order) else 0\n    return time\nx = 9\nfor _ in range(300):\n    size = 1 + x % 9\n    x = (x * 7919 + 13) % 1000003\n    a = [(x // 7 + i * 37) % 100 + 100 * i for i in range(size)]\n    b = a[:]\n    for i in range(size - 1, 0, -1):\n        x = (x * 7919 + 13) % 1000003\n        j = x % (i + 1)\n        b[i], b[j] = b[j], b[i]\n    assert task_time(a, b) == simulate(a, b) == by_distance(a, b), (a, b)\nn = 2000\na = list(range(1, n + 1))",
+    "assert task_time(a, a[::-1]) == n * (n + 1) // 2, \"2,000 tasks in the opposite order\"",
+    "assert task_time(a, a) == n, \"2,000 tasks already in order\"",
+    "b = a[:]\nfor i in range(n - 1, 0, -1):\n    x = (x * 7919 + 13) % 1000003\n    j = x % (i + 1)\n    b[i], b[j] = b[j], b[i]",
+    "assert task_time(a, b) == by_distance(a, b), \"2,000 tasks in a shuffled order\""
+   ],
+   "hints": [
+    "Follow the statement. Which structure lets you look at the front and move it to the back in one step?",
+    "For each task in `b`: while the front is not that task, move the front to the back and add one unit. Then run it, which adds one more unit.",
+    "With a plain list, `pop(0)` is slow because it shifts everything. Use `collections.deque` and `popleft`."
+   ],
+   "solution": "from collections import deque\ndef task_time(a, b):\n    queue = deque(a)\n    time = 0\n    for want in b:\n        while queue[0] != want:\n            queue.append(queue.popleft())\n            time += 1\n        queue.popleft()\n        time += 1\n    return time\n",
+   "explanation": "**The slow way.** Keep the queue in a list: moving the front to the back is `queue.append(queue.pop(0))`, and `pop(0)` shifts every other item one place to the left. For 1,500 tasks asked for in the opposite order the lecture's program makes 1,125,750 moves, and the shifting costs about 1.1 billion item moves in all.\n\n**The observation.** The statement *is* the algorithm: for each task `b` asks for, move the front to the back until the wanted task is at the front, then run it. What matters is that each move costs **one step**, which a queue gives: `popleft` and `append` on a `deque` are O(1). Each unit of time is one such step.\n\n**Checking it.** The tests compare with the same simulation on a list, and with a different method that does not move anything: the time to reach a task is the number of tasks still in the queue between the front and that task, plus one, counted round the ring.\n\n**Complexity.** The answer itself can be as large as n(n+1)/2 units (the opposite order), so the simulation does O(n²) steps, which is fine for n up to 2,000. (A faster method counts the tasks in between with a tree of counts and takes O(n log n); the lecture's project asks for it.) Mistakes to avoid: counting a run as free, and putting a task at the back after it has been run."
   },
   "three-sum": {
    "title": "3Sum",

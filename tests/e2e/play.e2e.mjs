@@ -1697,6 +1697,23 @@ test('lecture 59: the queue holds exactly one level at the start of each round, 
   await context.close();
 });
 
+test('lecture 60: the fifth person wraps round to cell 0 without anyone being moved, and a full ring turns a person away', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const ring = await piece(page, 'ring-queue');
+  await ring.getByRole('button', { name: 'Wrap round' }).click();
+  assert.match(await caption(ring), /A queue with room for 4\. The front \(head\) is cell 0, and the next free cell \(tail\) is cell 0\./);
+  for (let k = 0; k < 7; k += 1) await next(ring);
+  assert.match(await caption(ring), /50 joins the back, in cell 0, which is cell 0 again: the tail went past the last cell and wrapped round\. No one is moved\./);
+  assert.match(await finish(page, ring), /Served in the order they joined: 10, 20\. 4 still waiting\./);
+  await ring.getByRole('button', { name: 'Full and empty' }).click();
+  await next(ring); await next(ring); await next(ring); await next(ring);
+  assert.match(await caption(ring), /The queue is full \(3 of 3\)\. 4 cannot join: nothing is added, and nothing is lost\./);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');
