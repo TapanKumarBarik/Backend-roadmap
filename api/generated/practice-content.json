@@ -167935,6 +167935,447 @@
     }
    ]
   },
+  "python-decisions-and-loops": {
+   "title": "Python: decisions and loops",
+   "topic": "python",
+   "difficulty": "beginner",
+   "module": "learn/00-python-refresher/04-decisions-and-loops/README.md",
+   "description": "if, elif and else, what is true, for, range, enumerate and zip, while, break and continue, for-else, and the loop traps.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "How many numbers does `range(5)` produce, and what is the last?",
+     "options": [
+      {
+       "id": "a",
+       "text": "5 numbers, and the last is 4"
+      },
+      {
+       "id": "b",
+       "text": "5 numbers, and the last is 5"
+      },
+      {
+       "id": "c",
+       "text": "4 numbers, and the last is 4"
+      },
+      {
+       "id": "d",
+       "text": "6 numbers, and the last is 5"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`range(5)` is 0, 1, 2, 3, 4. The stop is never included."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "With `x = 7`, which branches of `if x > 5:` ... `elif x > 3:` ... `else:` run?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only the second"
+      },
+      {
+       "id": "b",
+       "text": "Only the first"
+      },
+      {
+       "id": "c",
+       "text": "The first and the second"
+      },
+      {
+       "id": "d",
+       "text": "Only the `else`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The first true branch runs and the rest are skipped, even though `7 > 3` is also true."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Which of these is false in an `if`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`\"0\"`"
+      },
+      {
+       "id": "b",
+       "text": "`[0]`"
+      },
+      {
+       "id": "c",
+       "text": "`0.0`"
+      },
+      {
+       "id": "d",
+       "text": "`\" \"`"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Text with something in it, even a space or a zero, is true, and so is a list with an item. `0.0`, `0`, `\"\"`, `[]` and `None` are false."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What does `for n in nums: if n % 2 == 0: nums.remove(n)` leave in `nums = [2, 4, 6, 1]`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`[1]`"
+      },
+      {
+       "id": "b",
+       "text": "`[2, 4, 6, 1]`"
+      },
+      {
+       "id": "c",
+       "text": "`[]`"
+      },
+      {
+       "id": "d",
+       "text": "`[4, 1]`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Each removal slides the next item into the gap, and the loop steps past it."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "When does the `else` of a `for` loop run?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Every time, after the loop"
+      },
+      {
+       "id": "b",
+       "text": "When the loop raises an error"
+      },
+      {
+       "id": "c",
+       "text": "When the loop ends without a `break`"
+      },
+      {
+       "id": "d",
+       "text": "Only when the list is empty"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "It is a \"not found\" branch. It also runs when the loop has no items at all."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What does `list(zip([1, 2, 3], [\"a\", \"b\"]))` give?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`[(1, 'a'), (2, 'b'), (3, None)]`"
+      },
+      {
+       "id": "b",
+       "text": "`[(1, 'a'), (2, 'b')]`"
+      },
+      {
+       "id": "c",
+       "text": "A `ValueError`"
+      },
+      {
+       "id": "d",
+       "text": "`[(1, 2, 3), ('a', 'b')]`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`zip` stops at the shorter list. `zip(..., strict=True)` would raise a `ValueError`."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is `\"\" or \"default\"`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`\"default\"`"
+      },
+      {
+       "id": "b",
+       "text": "`\"\"`"
+      },
+      {
+       "id": "c",
+       "text": "`True`"
+      },
+      {
+       "id": "d",
+       "text": "`False`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`or` returns the first operand if it is true, otherwise the second. An empty string is false."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Which loop fits \"keep doubling until the total passes 1000\"?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`for x in some_list:`"
+      },
+      {
+       "id": "b",
+       "text": "`for i in range(10):`"
+      },
+      {
+       "id": "c",
+       "text": "`for i, x in enumerate(items):`"
+      },
+      {
+       "id": "d",
+       "text": "`while total <= 1000:`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "You cannot say in advance how many rounds, only when to stop. Something inside the loop must change `total`."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What does `enumerate([\"a\", \"b\"], start=1)` give you on each round?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A position and an item, starting at 1"
+      },
+      {
+       "id": "b",
+       "text": "Only the item"
+      },
+      {
+       "id": "c",
+       "text": "Only the position"
+      },
+      {
+       "id": "d",
+       "text": "The items in reverse"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`for i, x in enumerate(items, start=1)` is the clear way to number items, and it replaces `range(len(items))`."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What is `any([])` and what is `all([])`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`True` and `False`"
+      },
+      {
+       "id": "b",
+       "text": "`False` and `True`"
+      },
+      {
+       "id": "c",
+       "text": "Both `False`"
+      },
+      {
+       "id": "d",
+       "text": "Both `True`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Nothing in the list is true, so `any` is false. Nothing in it is false, so `all` is true."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What does `continue` do inside a loop?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Leaves the loop"
+      },
+      {
+       "id": "b",
+       "text": "Does nothing"
+      },
+      {
+       "id": "c",
+       "text": "Skips the rest of this round and moves to the next item"
+      },
+      {
+       "id": "d",
+       "text": "Starts the loop again from the first item"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "`break` leaves the loop. `continue` only skips the rest of the current round."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "In FizzBuzz, why must the \"multiple of 15\" test come first?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`15` is a prime"
+      },
+      {
+       "id": "b",
+       "text": "Python tests the longest condition first"
+      },
+      {
+       "id": "c",
+       "text": "`elif` runs the last branch first"
+      },
+      {
+       "id": "d",
+       "text": "Otherwise 15 would be caught by the \"multiple of 3\" branch and print `Fizz`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Only the first true branch runs, so the most specific test goes first."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What is the safe way to remove the even numbers from a list?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Build a new list: `[n for n in numbers if n % 2 != 0]`"
+      },
+      {
+       "id": "b",
+       "text": "`for n in numbers: numbers.remove(n)`"
+      },
+      {
+       "id": "c",
+       "text": "Use `while` and `pop(0)` in a loop over the same list"
+      },
+      {
+       "id": "d",
+       "text": "Use `del numbers` inside the loop"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Do not change a list while you loop over it. A comprehension builds a new list."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What does `1 < x < 10` mean?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`1 < x`, and then the result is compared with 10"
+      },
+      {
+       "id": "b",
+       "text": "`x` is between 1 and 10 (exclusive)"
+      },
+      {
+       "id": "c",
+       "text": "It is a syntax error"
+      },
+      {
+       "id": "d",
+       "text": "It is always `False`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Python allows chained comparisons and reads them like the maths: both tests must hold."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What does `if items:` test when `items = []`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is true: the name exists"
+      },
+      {
+       "id": "b",
+       "text": "It raises an error"
+      },
+      {
+       "id": "c",
+       "text": "It is false: an empty list counts as false"
+      },
+      {
+       "id": "d",
+       "text": "It tests whether `items` is `None`"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Empty containers are false. Use `is None` when you must tell `None` from an empty list."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is wrong with `while balance < 200:` when nothing inside the loop changes `balance`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It runs once"
+      },
+      {
+       "id": "b",
+       "text": "It raises a `SyntaxError`"
+      },
+      {
+       "id": "c",
+       "text": "It skips the body"
+      },
+      {
+       "id": "d",
+       "text": "It never ends"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Something inside a `while` loop must move the condition towards false, or the loop runs for ever."
+    }
+   ]
+  },
   "python-dictionaries": {
    "title": "Python: dictionaries",
    "topic": "python",
@@ -236964,7 +237405,7 @@
     "data = [3, 3]\nfind_all(data, 3)",
     "assert data == [3, 3]",
     "big = [i % 7 for i in range(100000)]\ngot = find_all(big, 3)",
-    "assert len(got) == 14286 and got[:3] == [3, 10, 17] and got[-1] == 99997"
+    "assert len(got) == 14286 and got[:3] == [3, 10, 17] and got[-1] == 99998"
    ],
    "hints": [
     "You need each item and its position. Which built-in gives both?",

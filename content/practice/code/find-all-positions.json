@@ -1,0 +1,42 @@
+{
+  "title": "Find All Positions",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/04-decisions-and-loops/README.md",
+  "description": "List every position where a value appears in a list, using enumerate instead of counting by hand.",
+  "related": [
+    {
+      "slug": "collatz-steps",
+      "why": "A while loop for when you cannot count the rounds."
+    },
+    {
+      "slug": "years-to-double",
+      "why": "Another loop that builds up an answer."
+    }
+  ],
+  "statement": "Write `find_all(items, target)` which returns a list of **all positions** (indexes, from 0) where `target` appears in `items`, from the first to the last.\n\n- If it never appears, return an empty list. `items` can be a list or a string.\n- Use `==` to compare. Do not change `items`.\n\n**Examples**\n\n```python\nfind_all([4, 7, 4, 9, 4], 4)     # [0, 2, 4]\nfind_all(\"banana\", \"a\")          # [1, 3, 5]\nfind_all([1, 2, 3], 9)           # []\n```",
+  "starter": "def find_all(items, target):\n    \"\"\"Return every position where target appears in items.\"\"\"\n    ...\n",
+  "tests": [
+    "assert find_all([4, 7, 4, 9, 4], 4) == [0, 2, 4]",
+    "assert find_all(\"banana\", \"a\") == [1, 3, 5]",
+    "assert find_all([1, 2, 3], 9) == []",
+    "assert find_all([], 1) == []",
+    "assert find_all(\"\", \"a\") == []",
+    "assert find_all([5], 5) == [0]",
+    "assert find_all([1, 1, 1], 1) == [0, 1, 2]",
+    "assert find_all([0, False, 0.0, \"0\"], 0) == [0, 1, 2]",
+    "assert find_all([\"a\", \"b\", \"a\"], \"a\") == [0, 2]",
+    "assert find_all((1, 2, 1), 1) == [0, 2]",
+    "data = [3, 3]\nfind_all(data, 3)",
+    "assert data == [3, 3]",
+    "big = [i % 7 for i in range(100000)]\ngot = find_all(big, 3)",
+    "assert len(got) == 14286 and got[:3] == [3, 10, 17] and got[-1] == 99998"
+  ],
+  "hints": [
+    "You need each item and its position. Which built-in gives both?",
+    "Start with an empty list and add the position, not the item, when it matches.",
+    "`list.index` finds only the first match, so a loop is needed."
+  ],
+  "solution": "def find_all(items, target):\n    positions = []\n    for position, item in enumerate(items):\n        if item == target:\n            positions.append(position)\n    return positions\n",
+  "explanation": "`enumerate(items)` gives each item together with its position, so there is no counter to keep by hand and no `range(len(items))`. The loop is the accumulator pattern: start with an empty list, add a position when the item matches, return the list. A string works too, because a string is a sequence you can loop over.\n\nA mistake to avoid: `items.index(target)` only finds the **first** position, and raises `ValueError` when there is none."
+}

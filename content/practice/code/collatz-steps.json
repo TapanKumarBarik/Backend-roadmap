@@ -1,0 +1,39 @@
+{
+  "title": "Collatz Steps",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/04-decisions-and-loops/README.md",
+  "description": "Count the steps a number takes to reach 1 when even numbers are halved and odd numbers become 3n + 1, with a while loop.",
+  "related": [
+    {
+      "slug": "years-to-double",
+      "why": "Another while loop where you cannot tell in advance how many rounds it takes."
+    },
+    {
+      "slug": "find-all-positions",
+      "why": "A for loop with positions."
+    }
+  ],
+  "statement": "Start with a whole number `n >= 1`. One **step** is: if `n` is even, make it `n // 2`; if it is odd, make it `3 * n + 1`. Keep going until `n` is `1`.\n\nWrite `collatz_steps(n)` which returns **how many steps** it takes to reach 1. For `n = 1` it takes 0 steps.\n\n- Nobody knows a formula for the number of steps, so you must run the loop.\n- `1 <= n <= 1,000,000`; the longest run below that takes 524 steps.\n\n**Examples**\n\n```python\ncollatz_steps(1)     # 0\ncollatz_steps(6)     # 8   (6, 3, 10, 5, 16, 8, 4, 2, 1)\ncollatz_steps(27)    # 111\n```",
+  "starter": "def collatz_steps(n):\n    \"\"\"Return the number of steps for n to reach 1.\"\"\"\n    ...\n",
+  "tests": [
+    "assert collatz_steps(1) == 0",
+    "assert collatz_steps(2) == 1",
+    "assert collatz_steps(3) == 7",
+    "assert collatz_steps(6) == 8",
+    "assert collatz_steps(7) == 16",
+    "assert collatz_steps(16) == 4",
+    "assert collatz_steps(27) == 111",
+    "assert collatz_steps(97) == 118",
+    "assert collatz_steps(837799) == 524",
+    "def slow(n):\n    seq = [n]\n    while seq[-1] != 1:\n        x = seq[-1]\n        seq.append(x // 2 if x % 2 == 0 else 3 * x + 1)\n    return len(seq) - 1\nfor n in range(1, 400):\n    assert collatz_steps(n) == slow(n), n",
+    "assert max(range(1, 1000), key=collatz_steps) == 871"
+  ],
+  "hints": [
+    "Which loop do you use when you do not know in advance how many rounds there will be?",
+    "Inside the loop, `n` must change in every round. Use an `if` and an `else` for the even and the odd case.",
+    "Halve with `//`, not `/`, and add one to a counter in every round."
+  ],
+  "solution": "def collatz_steps(n):\n    steps = 0\n    while n != 1:\n        if n % 2 == 0:\n            n = n // 2\n        else:\n            n = 3 * n + 1\n        steps += 1\n    return steps\n",
+  "explanation": "You cannot tell in advance how many rounds it takes, so this is a `while` loop: it keeps going while `n != 1`. Inside, the loop **changes `n`** in every round, which is what makes it end (the condition must move towards false). `steps` is the accumulator: set up before the loop, updated inside, used after it.\n\nUse `//` for halving. `n / 2` would give a float, and `n` would never be exactly `1` in the same way."
+}

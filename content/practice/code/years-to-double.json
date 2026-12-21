@@ -1,0 +1,38 @@
+{
+  "title": "Years to Double",
+  "topic": "python-fundamentals",
+  "difficulty": "beginner",
+  "module": "learn/00-python-refresher/04-decisions-and-loops/README.md",
+  "description": "Count how many whole years a balance needs to reach a target when it grows by a fixed percent every year, with a while loop.",
+  "related": [
+    {
+      "slug": "collatz-steps",
+      "why": "Another while loop that runs until a condition is met."
+    },
+    {
+      "slug": "find-all-positions",
+      "why": "A for loop with positions."
+    }
+  ],
+  "statement": "A savings account grows by `rate` percent at the end of every year. Write `years_to_reach(balance, target, rate)` which returns the **number of whole years** until the balance is **at least `target`**.\n\n- Each year: `balance = balance * (100 + rate) / 100`.\n- If the balance is already at least `target`, the answer is `0`.\n- `balance > 0`, `rate > 0`, `target >= 0`. (Without growth the loop would never end.)\n\n**Examples**\n\n```python\nyears_to_reach(100, 200, 7)      # 11\nyears_to_reach(100, 100, 5)      # 0\nyears_to_reach(1000, 1100, 10)   # 1\n```",
+  "starter": "def years_to_reach(balance, target, rate):\n    \"\"\"Return the whole years until balance >= target, growing by rate percent a year.\"\"\"\n    ...\n",
+  "tests": [
+    "assert years_to_reach(100, 200, 7) == 11",
+    "assert years_to_reach(100, 100, 5) == 0",
+    "assert years_to_reach(1000, 1100, 10) == 1",
+    "assert years_to_reach(1000, 1099, 10) == 1",
+    "assert years_to_reach(1000, 1101, 10) == 2",
+    "assert years_to_reach(100, 50, 3) == 0",
+    "assert years_to_reach(1, 1000, 100) == 10",
+    "assert years_to_reach(100, 1000, 1) == 232",
+    "assert years_to_reach(50, 0, 1) == 0",
+    "for balance in (1, 10, 100, 250):\n    for target in (0, 1, 99, 100, 101, 500, 5000):\n        for rate in (1, 5, 50, 200):\n            years = 0\n            b = balance\n            while b < target:\n                b = b * (100 + rate) / 100\n                years += 1\n            assert years_to_reach(balance, target, rate) == years, (balance, target, rate)"
+  ],
+  "hints": [
+    "You do not know how many years it will take. Which loop fits?",
+    "Keep going while the balance is *less than* the target. What changes inside the loop to make it end?",
+    "Use `<`, not `<=`: equal to the target already counts as reached."
+  ],
+  "solution": "def years_to_reach(balance, target, rate):\n    years = 0\n    while balance < target:\n        balance = balance * (100 + rate) / 100\n        years += 1\n    return years\n",
+  "explanation": "How many years it takes depends on the numbers, so this is a `while` loop with the condition `balance < target`. Inside, the balance grows by the rate every round, which moves the condition towards false, and a counter adds one. If the balance is already high enough the loop body never runs and the answer is 0.\n\nThe condition tests `<`, not `<=`, because the problem says \"at least\": a balance exactly equal to the target is already enough."
+}
