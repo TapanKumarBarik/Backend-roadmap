@@ -648,3 +648,13 @@ These need the written answers, so they come after Phase 1:
 - **Links from modules 06 to 09, 19 and 21** to the per-pattern lessons ("go deeper: Singleton"). Those are existing lessons, so this is
   done only when you say so.
 - **Videos:** a lesson with a video in `content/videos.json` is shown and indexed even before its text is written.
+
+## Rule: a diagram must fit the reading column without sideways scrolling
+
+Found 2026-12-21 on LLD 02: a `classDiagram` with `direction LR` and five classes was 755 px wide in a 524 px column, so the reader had to scroll sideways. When writing or upgrading a lecture:
+
+- Class diagrams use `direction TB`. Flowcharts use `TD`. Never `LR` for more than three nodes.
+- Keep the widest row to about three boxes. Leave out classes the text already covers (a value object passed as a parameter, a `Result` hierarchy) and say so in the sentence above the diagram.
+- No edge labels on repeated relations (three `realizes` labels add width); label only the one that teaches.
+- Short member lines (`+broadcast(msg)`, not `+broadcast(message) string[]`).
+- Check it: open the page at 1280 px wide and confirm the diagram's SVG is narrower than its container (about 524 px with the right rail open).

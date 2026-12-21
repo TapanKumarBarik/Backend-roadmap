@@ -81,7 +81,7 @@ The design we are heading towards:
 
 ```mermaid
 classDiagram
-  direction LR
+  direction TB
   class BankAccount {
     -string accountId
     -Decimal balance

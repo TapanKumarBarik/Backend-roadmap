@@ -76,7 +76,7 @@ The design we are heading towards:
 
 ```mermaid
 classDiagram
-  direction LR
+  direction TB
   class Customer {
     <<entity>>
     +string id
@@ -98,19 +98,8 @@ classDiagram
     +add(entity) void
     +get(id) TEntity
   }
-  class Result~T,E~ {
-    <<union>>
-  }
-  class Ok~T~ {
-    +T value
-  }
-  class Err~E~ {
-    +E error
-  }
   Customer *-- Email
   Repository~TEntity~ ..> Customer : T = Customer
-  Result <|-- Ok
-  Result <|-- Err
 ```
 
 ## Value objects and entities

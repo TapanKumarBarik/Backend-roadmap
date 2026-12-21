@@ -74,11 +74,15 @@ The smells that cost you points:
 - A diagram with every association drawn as a plain line, no multiplicities, no direction.
 - Fifteen classes on the board before one use case has been traced.
 
-The design we are heading towards, in three small pictures:
+The design we are heading towards (a `Message` value object is passed to `send`, and is left out to keep the picture narrow):
 
 ```mermaid
 classDiagram
-  direction LR
+  direction TB
+  class Dispatcher {
+    -channels
+    +broadcast(msg)
+  }
   class Channel {
     <<interface>>
     +send(message) void
@@ -86,20 +90,10 @@ classDiagram
   class EmailChannel
   class SmsChannel
   class SlackChannel
-  class Dispatcher {
-    -Channel[] channels
-    +broadcast(message) string[]
-  }
-  class Message {
-    <<value object>>
-    +string recipient
-    +string body
-  }
-  Channel <|.. EmailChannel : realizes
-  Channel <|.. SmsChannel : realizes
-  Channel <|.. SlackChannel : realizes
   Dispatcher o-- "1..*" Channel : holds
-  Channel ..> Message : uses
+  Channel <|.. EmailChannel
+  Channel <|.. SmsChannel
+  Channel <|.. SlackChannel
 ```
 
 ## The four pillars
@@ -793,7 +787,7 @@ Write the Mermaid for: a `Library` owns many `Book`s; a `Member` borrows `Book`s
 
 ```mermaid
 classDiagram
-  direction LR
+  direction TB
   class Library
   class Book
   class Member
