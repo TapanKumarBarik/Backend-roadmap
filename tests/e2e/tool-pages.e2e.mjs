@@ -302,8 +302,8 @@ test('the tracker is a real address: its title, description and explanation are 
 
 test('the tracker’s items are all there, every id is its own, and every lesson an item links to is a page the site serves', () => {
   const data = items();
-  assert.deepEqual(['sd', 'gai', 'qa', 'pr'].map((k) => data[k].rows.length), [748, 534, 214, 37]);
-  const ids = ['sd', 'gai', 'qa', 'pr'].flatMap((k) => data[k].rows.map((r) => r.id));
+  assert.deepEqual(['sd', 'gai', 'pa', 'qa', 'pr'].map((k) => data[k].rows.length), [748, 534, 1215, 214, 37]);
+  const ids = ['sd', 'gai', 'pa', 'qa', 'pr'].flatMap((k) => data[k].rows.map((r) => r.id));
   assert.equal(new Set(ids).size, ids.length, 'no id is used twice, across the sheets');
   const linked = ['sd', 'gai', 'qa'].flatMap((k) => data[k].rows.filter((r) => r.u));
   assert.ok(linked.length >= 300, `${linked.length} items link to a lesson`);
@@ -312,7 +312,7 @@ test('the tracker’s items are all there, every id is its own, and every lesson
   // The lessons of this site: a catalogue every row lists from by position, each one a page the site serves, and the step of every design problem has some.
   assert.ok(data.lessons.length >= 300 && data.lessons.every((l) => /^\/[^?#]+\/$/.test(l.u) && l.t && l.c), 'a catalogue of lessons, each with an address, a title and a curriculum');
   for (const lesson of data.lessons) assert.ok(serves(lesson.u), `the tracker lists ${lesson.u}, which the site does not serve`);
-  const listed = ['sd', 'gai', 'qa', 'pr'].flatMap((k) => data[k].rows.filter((r) => r.ls));
+  const listed = ['sd', 'gai', 'pa', 'qa', 'pr'].flatMap((k) => data[k].rows.filter((r) => r.ls));
   assert.ok(listed.every((r) => r.ls.length <= 6 && r.ls.every((i) => Number.isInteger(i) && data.lessons[i])), 'a row lists a few lessons, each in the catalogue');
   const steps = data.sd.rows.filter((r) => r.st && r.n.startsWith(r.st + ': ')).concat(data.gai.rows.filter((r) => r.st && r.n.startsWith(r.st + ': ')));
   assert.equal(steps.length, 333 + 320, 'the steps of the design problems and of the AI case studies');
@@ -326,7 +326,7 @@ test('the tracker’s items are all there, every id is its own, and every lesson
   assert.equal(withSet('pr'), 37, 'and every design problem');
   assert.ok(withSet('gai') >= 520 && withSet('qa') >= 200, 'nearly every GenAI item and question, all but the agent-evaluation group the workbook has no resources for');
   const bytes = fs.statSync(path.join(ROOT, 'dist', 'tracker.json')).size;
-  assert.ok(bytes < 600 * 1024, `the item list is ${Math.round(bytes / 1024)} kB, fetched only when the page is opened`);
+  assert.ok(bytes < 800 * 1024, `the item list is ${Math.round(bytes / 1024)} kB, fetched only when the page is opened`);
 });
 
 test('ticking, grading and writing on an item is saved in the browser and is there after a reload; the filters and the sheets show it', async () => {
@@ -413,6 +413,26 @@ test('ticking, grading and writing on an item is saved in the browser and is the
   await other.goto(`${new URL(page.url()).origin}${TRACK}#questions`, { waitUntil: 'networkidle' });
   await other.waitForSelector('#tr-list .tr-row');
   assert.equal((await other.locator('#tr-count').innerText()).trim(), '214 questions', 'a link to #questions opens that sheet');
+  assert.deepEqual(real(problems), [], 'nothing is blocked by the policy or fails');
+  await context.close();
+});
+
+test('the Python to AI sheet has a card for each of its 32 subjects, a subject has an address of its own, and ticking a task is counted on its card', async () => {
+  const { context, page, problems, goto } = await open(`${TRACK}#python-to-ai/numpy`, { withCsp: true });
+  await goto();
+  await page.waitForSelector('#tr-list .tr-row');
+  assert.equal(await page.locator('.tr-phase').count(), 32, 'a card for each subject of the workbook');
+  assert.equal((await page.locator('#tr-count').innerText()).trim(), '30 of 1215 tasks', 'an address with a subject opens the sheet held to it');
+  assert.equal(await page.locator('.tr-phase[aria-pressed="true"] .tr-phase__name').innerText(), 'S11 · NumPy');
+  const row = '.tr-row[data-id="PA-0511"]';
+  assert.match(await page.locator(row + ' .tr-head').innerText(), /Array computing/, 'a task shows its topic and concept');
+  await page.locator(row + ' .tr-tick').check();
+  assert.match(await page.locator('.tr-phase[data-p="10"] .tr-phase__count').innerText(), /^1\/30$/);
+  await page.locator('.tr-phase[data-p="10"]').click();
+  assert.equal(await page.evaluate(() => location.hash), '#python-to-ai', 'choosing the open subject again shows every subject');
+  await page.locator('.tr-phase[data-p="13"]').click();
+  assert.equal(await page.evaluate(() => location.hash), '#python-to-ai/feature-engineering');
+  assert.equal(await page.locator('#tr-pri').isHidden(), true, 'a task has no priority to filter by');
   assert.deepEqual(real(problems), [], 'nothing is blocked by the policy or fails');
   await context.close();
 });

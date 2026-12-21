@@ -3,7 +3,7 @@
 // The id of a row is what a reader's progress is saved under, so an id never changes once the tracker has been published.
 
 /** The sheets of items.json, in the order the page shows them. */
-export const SHEETS = ['sd', 'gai', 'qa', 'pr'];
+export const SHEETS = ['sd', 'gai', 'pa', 'qa', 'pr'];
 
 /** The id a row is saved under: a checklist item keeps its own, a question is Q- and the study item it asks about, a design problem is PR- and its place in the list. */
 export function rowId(sheet, row, index) {
@@ -193,7 +193,7 @@ export function validateLessonLinks(links, written, items) {
     if (!Array.isArray(paths)) { problems.push(`${where}: not a list`); return; }
     for (const p of paths) if (!written.has(p)) problems.push(`${where}: "${p}" is not a written lesson`);
   };
-  const ids = new Set([...items.sd.rows, ...items.gai.rows].map((row) => row.i));
+  const ids = new Set([...items.sd.rows, ...items.gai.rows, ...((items.pa && items.pa.rows) || [])].map((row) => row.i));
   const problemNames = new Set([...items.pr.rows.map((row) => row.n), ...[...items.sd.rows, ...items.gai.rows].filter((row) => stepOf(row)).map((row) => row.st)]);
   for (const [id, paths] of Object.entries(links.items || {})) {
     if (!ids.has(id)) problems.push(`items: ${id} is not a study item`);

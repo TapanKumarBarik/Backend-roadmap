@@ -25,17 +25,18 @@ export const TRACKER = {
   confidence: {
     1: "can't explain it", 2: 'vague', 3: 'can explain the basics', 4: 'can explain it with trade-offs and examples', 5: 'can teach it and answer follow-ups'
   },
-  // The four sheets. `idPrefix` is what an item's id starts with (lib/tracker/due.js finds a row's sheet from it). `blank` is a row nobody has touched; `done` is what a tick means and `revise` which status calls an item back.
+  // The five sheets. `idPrefix` is what an item's id starts with (lib/tracker/due.js finds a row's sheet from it). `blank` is a row nobody has touched; `done` is what a tick means and `revise` which status calls an item back.
   tabs: {
     sd: { idPrefix: 'SD-', hash: 'system-design', label: 'System design', noun: 'items', statuses: CHECKLIST_STATUSES, done: 'Completed', revise: 'Needs Revision', dateLabel: 'Last studied', blank: { s: 'Not Started', c: 0, n: '', d: '' } },
     gai: { idPrefix: 'GAI-', hash: 'genai', label: 'GenAI', noun: 'items', statuses: CHECKLIST_STATUSES, done: 'Completed', revise: 'Needs Revision', dateLabel: 'Last studied', blank: { s: 'Not Started', c: 0, n: '', d: '' } },
+    pa: { idPrefix: 'PA-', hash: 'python-to-ai', label: 'Python to AI', noun: 'tasks', statuses: CHECKLIST_STATUSES, done: 'Completed', revise: 'Needs Revision', dateLabel: 'Last studied', blank: { s: 'Not Started', c: 0, n: '', d: '' } },
     qa: {
       idPrefix: 'Q-', hash: 'questions', label: 'Interview questions', noun: 'questions', dateLabel: 'Last attempted', blank: { s: 'Not Reviewed', c: 0, n: '', d: '' },
       statuses: [['Not Reviewed', 'none'], ['Needs Practice', 'revise'], ['Reviewed', 'done'], ['Mastered', 'done']], done: 'Reviewed', revise: 'Needs Practice'
     },
     pr: { idPrefix: 'PR-', hash: 'practice', label: 'Design practice', noun: 'problems', dateLabel: 'Last attempted', blank: { p: '', c: 0, n: '', d: '' } }
   },
-  tabOrder: ['sd', 'gai', 'qa', 'pr'],
+  tabOrder: ['sd', 'gai', 'pa', 'qa', 'pr'],
   // Where the lessons of this site that cover an item come from (content/tracker/lessons.json, written partly by scripts/tracker/match-lessons.mjs, which reads this).
   // An item's words are compared with every written lesson's; a lesson is kept when its score is at least `minScore` and at least `keepRatio` of the best one's, up to `maxLinks`, and `minCoverage` of the item's title words appear in it.
   lessonMatch: {
@@ -46,7 +47,7 @@ export const TRACKER = {
     weights: { title: 4, tags: 2, headings: 2, folder: 2, body: 1 },  // how much a word counts, by where it is in the lesson
     itemWeights: { title: 4, subtopic: 2, topic: 1 },                 // and where it is in the item
     preferredBoost: 1.25, trackFactor: 0.85,                          // a lesson from a curriculum that fits the sheet scores a little higher; a track's overview page a little lower
-    preferred: { sd: ['system-design', 'backend', 'lld'], gai: ['genai', 'backend'] },
+    preferred: { sd: ['system-design', 'backend', 'lld'], gai: ['genai', 'backend'], pa: ['learn', 'ml', 'neural-networks', 'genai', 'backend'] },
     preferredByPhase: { sd: { 6: ['genai', 'backend'] }, gai: { 7: ['learn', 'genai'] } }   // by phase number: the AI phase of system design reads from GenAI; Azure from the cloud course
   },
   // The name each curriculum goes by beside a lesson's title (the folder name is its key).

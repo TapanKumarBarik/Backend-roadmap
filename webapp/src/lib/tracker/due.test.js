@@ -8,6 +8,7 @@ test('a row\'s sheet is told from its id', () => {
   assert.equal(tabOfId('GAI-GF-001', C), 'gai');
   assert.equal(tabOfId('Q-GAI-GF-001', C), 'qa', 'a question is not a GenAI item, though it has GAI in it');
   assert.equal(tabOfId('PR-04', C), 'pr');
+  assert.equal(tabOfId('PA-0123', C), 'pa', 'a Python to AI task, which is not a design problem (PR-)');
   assert.equal(tabOfId('XX-1', C), null);
   assert.equal(tabOfId(undefined, C), null);
 });

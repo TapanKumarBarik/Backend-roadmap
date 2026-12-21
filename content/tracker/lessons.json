@@ -1582,6 +1582,688 @@
   "GAI-AZ-015": [
    "learn/05-azure-networking",
    "learn/05-azure-networking/05-vnet-peering-and-private-endpoints"
+  ],
+  "PA-0004": [
+   "lld/27-python-interview/17-modules-packages-and-imports"
+  ],
+  "PA-0005": [
+   "lld/27-python-interview/17-modules-packages-and-imports"
+  ],
+  "PA-0006": [
+   "lld/27-python-interview/17-modules-packages-and-imports"
+  ],
+  "PA-0040": [
+   "lld/28-python-basics-step-by-step/05-tuples-and-unpacking"
+  ],
+  "PA-0041": [
+   "lld/28-python-basics-step-by-step/05-tuples-and-unpacking"
+  ],
+  "PA-0042": [
+   "lld/28-python-basics-step-by-step/05-tuples-and-unpacking"
+  ],
+  "PA-0079": [
+   "lld/27-python-interview/05-iterators-generators-and-yield"
+  ],
+  "PA-0080": [
+   "lld/27-python-interview/05-iterators-generators-and-yield"
+  ],
+  "PA-0081": [
+   "lld/27-python-interview/05-iterators-generators-and-yield"
+  ],
+  "PA-0094": [
+   "lld/27-python-interview/11-context-managers"
+  ],
+  "PA-0095": [
+   "lld/27-python-interview/11-context-managers"
+  ],
+  "PA-0096": [
+   "lld/27-python-interview/11-context-managers"
+  ],
+  "PA-0127": [
+   "lld/24-oop-interview-questions/06-access-modifiers-properties-and-encapsulation"
+  ],
+  "PA-0128": [
+   "lld/24-oop-interview-questions/06-access-modifiers-properties-and-encapsulation"
+  ],
+  "PA-0129": [
+   "lld/24-oop-interview-questions/06-access-modifiers-properties-and-encapsulation"
+  ],
+  "PA-0133": [
+   "lld/27-python-interview/08-inheritance-super-and-the-mro"
+  ],
+  "PA-0134": [
+   "lld/27-python-interview/08-inheritance-super-and-the-mro"
+  ],
+  "PA-0135": [
+   "lld/27-python-interview/08-inheritance-super-and-the-mro"
+  ],
+  "PA-0166": [
+   "lld/27-python-interview/14-the-gil-threads-processes-and-asyncio"
+  ],
+  "PA-0167": [
+   "lld/27-python-interview/14-the-gil-threads-processes-and-asyncio"
+  ],
+  "PA-0168": [
+   "lld/27-python-interview/14-the-gil-threads-processes-and-asyncio"
+  ],
+  "PA-0205": [
+   "backend/12-testing-and-code-quality/03-integration-testing"
+  ],
+  "PA-0206": [
+   "backend/12-testing-and-code-quality/03-integration-testing"
+  ],
+  "PA-0207": [
+   "backend/12-testing-and-code-quality/03-integration-testing"
+  ],
+  "PA-0211": [
+   "sde-program/02-problem-solving-foundations-1/05-time-complexity-2",
+   "sde-program/02-problem-solving-foundations-1/04-time-complexity-1"
+  ],
+  "PA-0212": [
+   "sde-program/02-problem-solving-foundations-1/05-time-complexity-2",
+   "sde-program/02-problem-solving-foundations-1/04-time-complexity-1"
+  ],
+  "PA-0213": [
+   "sde-program/02-problem-solving-foundations-1/05-time-complexity-2",
+   "sde-program/02-problem-solving-foundations-1/04-time-complexity-1"
+  ],
+  "PA-0220": [
+   "sde-program/05-advanced-dsa-2/04-two-pointers"
+  ],
+  "PA-0221": [
+   "sde-program/05-advanced-dsa-2/04-two-pointers"
+  ],
+  "PA-0222": [
+   "sde-program/05-advanced-dsa-2/04-two-pointers"
+  ],
+  "PA-0226": [
+   "sde-program/02-problem-solving-foundations-1/08-prefix-sums-and-carry-forward-1",
+   "sde-program/02-problem-solving-foundations-1/09-prefix-sums-and-carry-forward-2"
+  ],
+  "PA-0227": [
+   "sde-program/02-problem-solving-foundations-1/08-prefix-sums-and-carry-forward-1",
+   "sde-program/02-problem-solving-foundations-1/09-prefix-sums-and-carry-forward-2"
+  ],
+  "PA-0228": [
+   "sde-program/02-problem-solving-foundations-1/08-prefix-sums-and-carry-forward-1",
+   "sde-program/02-problem-solving-foundations-1/09-prefix-sums-and-carry-forward-2"
+  ],
+  "PA-0229": [
+   "sde-program/05-advanced-dsa-2/02-binary-search-2",
+   "sde-program/05-advanced-dsa-2/01-binary-search-1",
+   "sde-program/05-advanced-dsa-2/03-binary-search-3"
+  ],
+  "PA-0230": [
+   "sde-program/05-advanced-dsa-2/02-binary-search-2",
+   "sde-program/05-advanced-dsa-2/01-binary-search-1",
+   "sde-program/05-advanced-dsa-2/03-binary-search-3"
+  ],
+  "PA-0231": [
+   "sde-program/05-advanced-dsa-2/02-binary-search-2",
+   "sde-program/05-advanced-dsa-2/01-binary-search-1",
+   "sde-program/05-advanced-dsa-2/03-binary-search-3"
+  ],
+  "PA-0241": [
+   "sde-program/05-advanced-dsa-2/09-linked-list-1",
+   "sde-program/05-advanced-dsa-2/11-linked-list-3",
+   "sde-program/05-advanced-dsa-2/10-linked-list-2"
+  ],
+  "PA-0242": [
+   "sde-program/05-advanced-dsa-2/09-linked-list-1",
+   "sde-program/05-advanced-dsa-2/11-linked-list-3",
+   "sde-program/05-advanced-dsa-2/10-linked-list-2"
+  ],
+  "PA-0243": [
+   "sde-program/05-advanced-dsa-2/09-linked-list-1",
+   "sde-program/05-advanced-dsa-2/11-linked-list-3",
+   "sde-program/05-advanced-dsa-2/10-linked-list-2"
+  ],
+  "PA-0268": [
+   "ml/09-reinforcement-learning-and-bandits/03-dynamic-programming-value-and-policy-iteration"
+  ],
+  "PA-0269": [
+   "ml/09-reinforcement-learning-and-bandits/03-dynamic-programming-value-and-policy-iteration"
+  ],
+  "PA-0270": [
+   "ml/09-reinforcement-learning-and-bandits/03-dynamic-programming-value-and-policy-iteration"
+  ],
+  "PA-0280": [
+   "knowledge-graphs/05-sparql/04-sparql-aggregation-grouping-subqueries"
+  ],
+  "PA-0281": [
+   "knowledge-graphs/05-sparql/04-sparql-aggregation-grouping-subqueries"
+  ],
+  "PA-0282": [
+   "knowledge-graphs/05-sparql/04-sparql-aggregation-grouping-subqueries"
+  ],
+  "PA-0352": [
+   "lld/26-csharp-and-dotnet-interview/15-dependency-injection-lifetimes",
+   "lld/25-design-patterns-one-at-a-time/26-dependency-injection-and-inversion-of-control"
+  ],
+  "PA-0353": [
+   "lld/26-csharp-and-dotnet-interview/15-dependency-injection-lifetimes",
+   "lld/25-design-patterns-one-at-a-time/26-dependency-injection-and-inversion-of-control"
+  ],
+  "PA-0354": [
+   "lld/26-csharp-and-dotnet-interview/15-dependency-injection-lifetimes",
+   "lld/25-design-patterns-one-at-a-time/26-dependency-injection-and-inversion-of-control"
+  ],
+  "PA-0355": [
+   "backend/08-observability-and-operational-readiness/01-global-error-handlers-and-user-facing-errors",
+   "backend/08-observability-and-operational-readiness/00-error-handling-strategies"
+  ],
+  "PA-0356": [
+   "backend/08-observability-and-operational-readiness/01-global-error-handlers-and-user-facing-errors",
+   "backend/08-observability-and-operational-readiness/00-error-handling-strategies"
+  ],
+  "PA-0357": [
+   "backend/08-observability-and-operational-readiness/01-global-error-handlers-and-user-facing-errors",
+   "backend/08-observability-and-operational-readiness/00-error-handling-strategies"
+  ],
+  "PA-0367": [
+   "backend/03-authentication-and-authorization",
+   "system-design/13-security/01-authentication-vs-authorization",
+   "lld/26-csharp-and-dotnet-interview/19-authentication-and-authorization"
+  ],
+  "PA-0368": [
+   "backend/03-authentication-and-authorization",
+   "system-design/13-security/01-authentication-vs-authorization",
+   "lld/26-csharp-and-dotnet-interview/19-authentication-and-authorization"
+  ],
+  "PA-0369": [
+   "backend/03-authentication-and-authorization",
+   "system-design/13-security/01-authentication-vs-authorization",
+   "lld/26-csharp-and-dotnet-interview/19-authentication-and-authorization"
+  ],
+  "PA-0379": [
+   "system-design/03-api-design/09-idempotency-keys"
+  ],
+  "PA-0380": [
+   "system-design/03-api-design/09-idempotency-keys"
+  ],
+  "PA-0381": [
+   "system-design/03-api-design/09-idempotency-keys"
+  ],
+  "PA-0382": [
+   "system-design/22-interview-design-problems/02-rate-limiter",
+   "system-design/20-ai-and-genai-system-design/17-rate-limits-quotas-for-llm-apis"
+  ],
+  "PA-0383": [
+   "system-design/22-interview-design-problems/02-rate-limiter",
+   "system-design/20-ai-and-genai-system-design/17-rate-limits-quotas-for-llm-apis"
+  ],
+  "PA-0384": [
+   "system-design/22-interview-design-problems/02-rate-limiter",
+   "system-design/20-ai-and-genai-system-design/17-rate-limits-quotas-for-llm-apis"
+  ],
+  "PA-0400": [
+   "ml/02-math-for-machine-learning/01-norms-dot-products-and-cosine-similarity"
+  ],
+  "PA-0401": [
+   "ml/02-math-for-machine-learning/01-norms-dot-products-and-cosine-similarity"
+  ],
+  "PA-0402": [
+   "ml/02-math-for-machine-learning/01-norms-dot-products-and-cosine-similarity"
+  ],
+  "PA-0406": [
+   "neural-networks/00-perceptrons-mlps-and-backpropagation/03-forward-pass-as-matrix-multiplication"
+  ],
+  "PA-0407": [
+   "neural-networks/00-perceptrons-mlps-and-backpropagation/03-forward-pass-as-matrix-multiplication"
+  ],
+  "PA-0408": [
+   "neural-networks/00-perceptrons-mlps-and-backpropagation/03-forward-pass-as-matrix-multiplication"
+  ],
+  "PA-0415": [
+   "ml/02-math-for-machine-learning/02-eigenvalues-eigenvectors-and-svd"
+  ],
+  "PA-0416": [
+   "ml/02-math-for-machine-learning/02-eigenvalues-eigenvectors-and-svd"
+  ],
+  "PA-0417": [
+   "ml/02-math-for-machine-learning/02-eigenvalues-eigenvectors-and-svd"
+  ],
+  "PA-0430": [
+   "ml/02-math-for-machine-learning/03-derivatives-partial-derivatives-and-chain-rule"
+  ],
+  "PA-0431": [
+   "ml/02-math-for-machine-learning/03-derivatives-partial-derivatives-and-chain-rule"
+  ],
+  "PA-0432": [
+   "ml/02-math-for-machine-learning/03-derivatives-partial-derivatives-and-chain-rule"
+  ],
+  "PA-0436": [
+   "ml/02-math-for-machine-learning/04-gradients-jacobians-and-hessians"
+  ],
+  "PA-0437": [
+   "ml/02-math-for-machine-learning/04-gradients-jacobians-and-hessians"
+  ],
+  "PA-0438": [
+   "ml/02-math-for-machine-learning/04-gradients-jacobians-and-hessians"
+  ],
+  "PA-0445": [
+   "ml/02-math-for-machine-learning/05-gradient-descent-sgd-momentum-and-adam"
+  ],
+  "PA-0446": [
+   "ml/02-math-for-machine-learning/05-gradient-descent-sgd-momentum-and-adam"
+  ],
+  "PA-0447": [
+   "ml/02-math-for-machine-learning/05-gradient-descent-sgd-momentum-and-adam"
+  ],
+  "PA-0481": [
+   "ml/11-probability-and-statistics-for-ml/00-from-samples-to-populations"
+  ],
+  "PA-0482": [
+   "ml/11-probability-and-statistics-for-ml/00-from-samples-to-populations"
+  ],
+  "PA-0483": [
+   "ml/11-probability-and-statistics-for-ml/00-from-samples-to-populations"
+  ],
+  "PA-0496": [
+   "ml/11-probability-and-statistics-for-ml/03-confidence-intervals"
+  ],
+  "PA-0497": [
+   "ml/11-probability-and-statistics-for-ml/03-confidence-intervals"
+  ],
+  "PA-0498": [
+   "ml/11-probability-and-statistics-for-ml/03-confidence-intervals"
+  ],
+  "PA-0601": [
+   "ml/01-ml-foundations-and-evaluation/01-problem-framing-supervised-unsupervised-rl"
+  ],
+  "PA-0602": [
+   "ml/01-ml-foundations-and-evaluation/01-problem-framing-supervised-unsupervised-rl"
+  ],
+  "PA-0603": [
+   "ml/01-ml-foundations-and-evaluation/01-problem-framing-supervised-unsupervised-rl"
+  ],
+  "PA-0604": [
+   "ml/06-unsupervised-learning-and-anomaly-detection",
+   "ml/09-reinforcement-learning-and-bandits"
+  ],
+  "PA-0605": [
+   "ml/06-unsupervised-learning-and-anomaly-detection",
+   "ml/09-reinforcement-learning-and-bandits"
+  ],
+  "PA-0606": [
+   "ml/06-unsupervised-learning-and-anomaly-detection",
+   "ml/09-reinforcement-learning-and-bandits"
+  ],
+  "PA-0616": [
+   "ml/05-feature-engineering-and-feature-stores/01-scaling-normalization-and-power-transforms"
+  ],
+  "PA-0617": [
+   "ml/05-feature-engineering-and-feature-stores/01-scaling-normalization-and-power-transforms"
+  ],
+  "PA-0618": [
+   "ml/05-feature-engineering-and-feature-stores/01-scaling-normalization-and-power-transforms"
+  ],
+  "PA-0619": [
+   "ml/05-feature-engineering-and-feature-stores/02-categorical-encoding-onehot-ordinal-and-target-encoding"
+  ],
+  "PA-0620": [
+   "ml/05-feature-engineering-and-feature-stores/02-categorical-encoding-onehot-ordinal-and-target-encoding"
+  ],
+  "PA-0621": [
+   "ml/05-feature-engineering-and-feature-stores/02-categorical-encoding-onehot-ordinal-and-target-encoding"
+  ],
+  "PA-0622": [
+   "ml/05-feature-engineering-and-feature-stores",
+   "ml/05-feature-engineering-and-feature-stores/04-feature-selection-filter-wrapper-and-embedded"
+  ],
+  "PA-0623": [
+   "ml/05-feature-engineering-and-feature-stores",
+   "ml/05-feature-engineering-and-feature-stores/04-feature-selection-filter-wrapper-and-embedded"
+  ],
+  "PA-0624": [
+   "ml/05-feature-engineering-and-feature-stores",
+   "ml/05-feature-engineering-and-feature-stores/04-feature-selection-filter-wrapper-and-embedded"
+  ],
+  "PA-0628": [
+   "ml/01-ml-foundations-and-evaluation/04-bias-variance-tradeoff-underfitting-overfitting"
+  ],
+  "PA-0629": [
+   "ml/01-ml-foundations-and-evaluation/04-bias-variance-tradeoff-underfitting-overfitting"
+  ],
+  "PA-0630": [
+   "ml/01-ml-foundations-and-evaluation/04-bias-variance-tradeoff-underfitting-overfitting"
+  ],
+  "PA-0661": [
+   "ml/03-linear-models-and-svm/04-logistic-regression-and-odds-ratios"
+  ],
+  "PA-0662": [
+   "ml/03-linear-models-and-svm/04-logistic-regression-and-odds-ratios"
+  ],
+  "PA-0663": [
+   "ml/03-linear-models-and-svm/04-logistic-regression-and-odds-ratios"
+  ],
+  "PA-0676": [
+   "ml/03-linear-models-and-svm/07-support-vector-machines-and-max-margin"
+  ],
+  "PA-0677": [
+   "ml/03-linear-models-and-svm/07-support-vector-machines-and-max-margin"
+  ],
+  "PA-0678": [
+   "ml/03-linear-models-and-svm/07-support-vector-machines-and-max-margin"
+  ],
+  "PA-0682": [
+   "ml/04-decision-trees-and-gradient-boosting/00-decision-trees-gini-entropy-and-information-gain",
+   "ml/04-decision-trees-and-gradient-boosting"
+  ],
+  "PA-0683": [
+   "ml/04-decision-trees-and-gradient-boosting/00-decision-trees-gini-entropy-and-information-gain",
+   "ml/04-decision-trees-and-gradient-boosting"
+  ],
+  "PA-0684": [
+   "ml/04-decision-trees-and-gradient-boosting/00-decision-trees-gini-entropy-and-information-gain",
+   "ml/04-decision-trees-and-gradient-boosting"
+  ],
+  "PA-0691": [
+   "ml/04-decision-trees-and-gradient-boosting/02-bagging-and-random-forests"
+  ],
+  "PA-0692": [
+   "ml/04-decision-trees-and-gradient-boosting/02-bagging-and-random-forests"
+  ],
+  "PA-0693": [
+   "ml/04-decision-trees-and-gradient-boosting/02-bagging-and-random-forests"
+  ],
+  "PA-0694": [
+   "ml/04-decision-trees-and-gradient-boosting/05-gradient-boosted-decision-trees-gbdt-math"
+  ],
+  "PA-0695": [
+   "ml/04-decision-trees-and-gradient-boosting/05-gradient-boosted-decision-trees-gbdt-math"
+  ],
+  "PA-0696": [
+   "ml/04-decision-trees-and-gradient-boosting/05-gradient-boosted-decision-trees-gbdt-math"
+  ],
+  "PA-0697": [
+   "ml/04-decision-trees-and-gradient-boosting/07-lightgbm-and-catboost-categoricals-and-speed"
+  ],
+  "PA-0698": [
+   "ml/04-decision-trees-and-gradient-boosting/07-lightgbm-and-catboost-categoricals-and-speed"
+  ],
+  "PA-0699": [
+   "ml/04-decision-trees-and-gradient-boosting/07-lightgbm-and-catboost-categoricals-and-speed"
+  ],
+  "PA-0724": [
+   "ml/06-unsupervised-learning-and-anomaly-detection/00-k-means-clustering-initialization-and-elbow-method"
+  ],
+  "PA-0725": [
+   "ml/06-unsupervised-learning-and-anomaly-detection/00-k-means-clustering-initialization-and-elbow-method"
+  ],
+  "PA-0726": [
+   "ml/06-unsupervised-learning-and-anomaly-detection/00-k-means-clustering-initialization-and-elbow-method"
+  ],
+  "PA-0727": [
+   "ml/06-unsupervised-learning-and-anomaly-detection/01-hierarchical-clustering-and-dendrograms"
+  ],
+  "PA-0728": [
+   "ml/06-unsupervised-learning-and-anomaly-detection/01-hierarchical-clustering-and-dendrograms"
+  ],
+  "PA-0729": [
+   "ml/06-unsupervised-learning-and-anomaly-detection/01-hierarchical-clustering-and-dendrograms"
+  ],
+  "PA-0730": [
+   "ml/06-unsupervised-learning-and-anomaly-detection/02-dbscan-hdbscan-and-density-clustering"
+  ],
+  "PA-0731": [
+   "ml/06-unsupervised-learning-and-anomaly-detection/02-dbscan-hdbscan-and-density-clustering"
+  ],
+  "PA-0732": [
+   "ml/06-unsupervised-learning-and-anomaly-detection/02-dbscan-hdbscan-and-density-clustering"
+  ],
+  "PA-0742": [
+   "ml/06-unsupervised-learning-and-anomaly-detection/05-t-sne-and-umap-for-high-dimensional-data"
+  ],
+  "PA-0743": [
+   "ml/06-unsupervised-learning-and-anomaly-detection/05-t-sne-and-umap-for-high-dimensional-data"
+  ],
+  "PA-0744": [
+   "ml/06-unsupervised-learning-and-anomaly-detection/05-t-sne-and-umap-for-high-dimensional-data"
+  ],
+  "PA-0769": [
+   "ml/08-recommender-systems-and-ranking/03-matrix-factorization-svd-and-als-implicit-feedback"
+  ],
+  "PA-0770": [
+   "ml/08-recommender-systems-and-ranking/03-matrix-factorization-svd-and-als-implicit-feedback"
+  ],
+  "PA-0771": [
+   "ml/08-recommender-systems-and-ranking/03-matrix-factorization-svd-and-als-implicit-feedback"
+  ],
+  "PA-0772": [
+   "ml/08-recommender-systems-and-ranking/08-offline-metrics-ndcg-map-mrr-and-online-evals"
+  ],
+  "PA-0773": [
+   "ml/08-recommender-systems-and-ranking/08-offline-metrics-ndcg-map-mrr-and-online-evals"
+  ],
+  "PA-0774": [
+   "ml/08-recommender-systems-and-ranking/08-offline-metrics-ndcg-map-mrr-and-online-evals"
+  ],
+  "PA-0832": [
+   "neural-networks/01-optimization-regularization-and-pytorch/02-normalization-batchnorm-layernorm-and-rmsnorm"
+  ],
+  "PA-0833": [
+   "neural-networks/01-optimization-regularization-and-pytorch/02-normalization-batchnorm-layernorm-and-rmsnorm"
+  ],
+  "PA-0834": [
+   "neural-networks/01-optimization-regularization-and-pytorch/02-normalization-batchnorm-layernorm-and-rmsnorm"
+  ],
+  "PA-0841": [
+   "neural-networks/02-convolutional-neural-networks-and-vision/01-stride-padding-receptive-field-and-pooling"
+  ],
+  "PA-0842": [
+   "neural-networks/02-convolutional-neural-networks-and-vision/01-stride-padding-receptive-field-and-pooling"
+  ],
+  "PA-0843": [
+   "neural-networks/02-convolutional-neural-networks-and-vision/01-stride-padding-receptive-field-and-pooling"
+  ],
+  "PA-0847": [
+   "neural-networks/02-convolutional-neural-networks-and-vision/03-resnet-skip-connections-and-highway-gradients",
+   "genai/02-transformer-architecture/13-residual-connections-and-layer-normalization"
+  ],
+  "PA-0848": [
+   "neural-networks/02-convolutional-neural-networks-and-vision/03-resnet-skip-connections-and-highway-gradients",
+   "genai/02-transformer-architecture/13-residual-connections-and-layer-normalization"
+  ],
+  "PA-0849": [
+   "neural-networks/02-convolutional-neural-networks-and-vision/03-resnet-skip-connections-and-highway-gradients",
+   "genai/02-transformer-architecture/13-residual-connections-and-layer-normalization"
+  ],
+  "PA-0859": [
+   "neural-networks/04-autoencoders-vaes-gans-and-diffusion/02-variational-autoencoders-elbo-and-reparameterization"
+  ],
+  "PA-0860": [
+   "neural-networks/04-autoencoders-vaes-gans-and-diffusion/02-variational-autoencoders-elbo-and-reparameterization"
+  ],
+  "PA-0861": [
+   "neural-networks/04-autoencoders-vaes-gans-and-diffusion/02-variational-autoencoders-elbo-and-reparameterization"
+  ],
+  "PA-0886": [
+   "neural-networks/03-recurrent-networks-and-sequence-models",
+   "neural-networks/03-recurrent-networks-and-sequence-models/01-recurrent-neural-networks-and-bptt"
+  ],
+  "PA-0887": [
+   "neural-networks/03-recurrent-networks-and-sequence-models",
+   "neural-networks/03-recurrent-networks-and-sequence-models/01-recurrent-neural-networks-and-bptt"
+  ],
+  "PA-0888": [
+   "neural-networks/03-recurrent-networks-and-sequence-models",
+   "neural-networks/03-recurrent-networks-and-sequence-models/01-recurrent-neural-networks-and-bptt"
+  ],
+  "PA-0907": [
+   "genai/02-transformer-architecture/04-queries-keys-and-values"
+  ],
+  "PA-0908": [
+   "genai/02-transformer-architecture/04-queries-keys-and-values"
+  ],
+  "PA-0909": [
+   "genai/02-transformer-architecture/04-queries-keys-and-values"
+  ],
+  "PA-0910": [
+   "genai/02-transformer-architecture/06-scaled-dot-product-attention"
+  ],
+  "PA-0911": [
+   "genai/02-transformer-architecture/06-scaled-dot-product-attention"
+  ],
+  "PA-0912": [
+   "genai/02-transformer-architecture/06-scaled-dot-product-attention"
+  ],
+  "PA-0916": [
+   "genai/02-transformer-architecture/08-multi-head-attention"
+  ],
+  "PA-0917": [
+   "genai/02-transformer-architecture/08-multi-head-attention"
+  ],
+  "PA-0918": [
+   "genai/02-transformer-architecture/08-multi-head-attention"
+  ],
+  "PA-0925": [
+   "genai/02-transformer-architecture/16-encoder-only-vs-decoder-only-vs-encoder-decoder"
+  ],
+  "PA-0926": [
+   "genai/02-transformer-architecture/16-encoder-only-vs-decoder-only-vs-encoder-decoder"
+  ],
+  "PA-0927": [
+   "genai/02-transformer-architecture/16-encoder-only-vs-decoder-only-vs-encoder-decoder"
+  ],
+  "PA-0940": [
+   "genai/04-training-fine-tuning-and-alignment/06-instruction-tuning"
+  ],
+  "PA-0941": [
+   "genai/04-training-fine-tuning-and-alignment/06-instruction-tuning"
+  ],
+  "PA-0942": [
+   "genai/04-training-fine-tuning-and-alignment/06-instruction-tuning"
+  ],
+  "PA-0970": [
+   "genai/14-inference-and-serving-vllm/04-kv-cache-memory-math",
+   "genai/14-inference-and-serving-vllm/03-the-kv-cache"
+  ],
+  "PA-0971": [
+   "genai/14-inference-and-serving-vllm/04-kv-cache-memory-math",
+   "genai/14-inference-and-serving-vllm/03-the-kv-cache"
+  ],
+  "PA-0972": [
+   "genai/14-inference-and-serving-vllm/04-kv-cache-memory-math",
+   "genai/14-inference-and-serving-vllm/03-the-kv-cache"
+  ],
+  "PA-0988": [
+   "genai/10-ai-agents/16-cost-and-latency-control-in-agents"
+  ],
+  "PA-0989": [
+   "genai/10-ai-agents/16-cost-and-latency-control-in-agents"
+  ],
+  "PA-0990": [
+   "genai/10-ai-agents/16-cost-and-latency-control-in-agents"
+  ],
+  "PA-1012": [
+   "system-design/16-search/11-hybrid-search",
+   "genai/09-retrieval-augmented-generation/07-hybrid-search",
+   "system-design/16-search/04-search-ranking-relevance"
+  ],
+  "PA-1013": [
+   "system-design/16-search/11-hybrid-search",
+   "genai/09-retrieval-augmented-generation/07-hybrid-search",
+   "system-design/16-search/04-search-ranking-relevance"
+  ],
+  "PA-1014": [
+   "system-design/16-search/11-hybrid-search",
+   "genai/09-retrieval-augmented-generation/07-hybrid-search",
+   "system-design/16-search/04-search-ranking-relevance"
+  ],
+  "PA-1027": [
+   "genai/09-retrieval-augmented-generation/09-reranking-with-cross-encoders"
+  ],
+  "PA-1028": [
+   "genai/09-retrieval-augmented-generation/09-reranking-with-cross-encoders"
+  ],
+  "PA-1029": [
+   "genai/09-retrieval-augmented-generation/09-reranking-with-cross-encoders"
+  ],
+  "PA-1051": [
+   "genai/10-ai-agents/07-the-agent-loop-termination-and-limits"
+  ],
+  "PA-1052": [
+   "genai/10-ai-agents/07-the-agent-loop-termination-and-limits"
+  ],
+  "PA-1053": [
+   "genai/10-ai-agents/07-the-agent-loop-termination-and-limits"
+  ],
+  "PA-1069": [
+   "system-design/13-security/15-least-privilege-zero-trust"
+  ],
+  "PA-1070": [
+   "system-design/13-security/15-least-privilege-zero-trust"
+  ],
+  "PA-1071": [
+   "system-design/13-security/15-least-privilege-zero-trust"
+  ],
+  "PA-1084": [
+   "system-design/13-security/10-secrets-management",
+   "system-design/12-architecture-patterns/20-configuration-management"
+  ],
+  "PA-1085": [
+   "system-design/13-security/10-secrets-management",
+   "system-design/12-architecture-patterns/20-configuration-management"
+  ],
+  "PA-1086": [
+   "system-design/13-security/10-secrets-management",
+   "system-design/12-architecture-patterns/20-configuration-management"
+  ],
+  "PA-1099": [
+   "learn/07-aks/08-cicd-github-actions-to-aks"
+  ],
+  "PA-1100": [
+   "learn/07-aks/08-cicd-github-actions-to-aks"
+  ],
+  "PA-1101": [
+   "learn/07-aks/08-cicd-github-actions-to-aks"
+  ],
+  "PA-1138": [
+   "learn/11-security-deep-dive/07-incident-response-and-security-monitoring",
+   "learn/20-sre-practices/05-incident-response-process"
+  ],
+  "PA-1139": [
+   "learn/11-security-deep-dive/07-incident-response-and-security-monitoring",
+   "learn/20-sre-practices/05-incident-response-process"
+  ],
+  "PA-1140": [
+   "learn/11-security-deep-dive/07-incident-response-and-security-monitoring",
+   "learn/20-sre-practices/05-incident-response-process"
+  ],
+  "PA-1183": [
+   "system-design/21-interview-framework/06-api-design-in-system-design-interviews"
+  ],
+  "PA-1184": [
+   "system-design/21-interview-framework/06-api-design-in-system-design-interviews"
+  ],
+  "PA-1185": [
+   "system-design/21-interview-framework/06-api-design-in-system-design-interviews"
+  ],
+  "PA-1195": [
+   "system-design/20-ai-and-genai-system-design/02-llm-fundamentals-for-system-design"
+  ],
+  "PA-1196": [
+   "system-design/20-ai-and-genai-system-design/02-llm-fundamentals-for-system-design"
+  ],
+  "PA-1197": [
+   "system-design/20-ai-and-genai-system-design/02-llm-fundamentals-for-system-design"
+  ],
+  "PA-1205": [
+   "ml/01-ml-foundations-and-evaluation/06-probability-calibration-and-error-analysis"
+  ],
+  "PA-1207": [
+   "ml/11-probability-and-statistics-for-ml/03-confidence-intervals"
+  ],
+  "PA-1209": [
+   "genai/05-gpus-and-genai-hardware/07-mixed-precision-training",
+   "neural-networks/06-neural-network-performance-and-deployment/00-mixed-precision-amp-fp16-bf16-and-grad-scaling"
+  ],
+  "PA-1210": [
+   "neural-networks/05-graph-neural-networks-and-vision-transformers/05-vision-transformers-vit-patch-embeddings"
+  ],
+  "PA-1212": [
+   "genai/14-inference-and-serving-vllm/10-speculative-decoding"
   ]
  },
  "drop": {
@@ -2006,6 +2688,66 @@
    "lld/08-behavioral-patterns-i",
    "lld/09-behavioral-patterns-ii",
    "lld/09-behavioral-patterns-ii"
+  ],
+  "PA-0253": [
+   "sde-program/05-advanced-dsa-2/01-binary-search-1",
+   "sde-program/05-advanced-dsa-2/02-binary-search-2",
+   "sde-program/05-advanced-dsa-2/03-binary-search-3"
+  ],
+  "PA-0254": [
+   "sde-program/05-advanced-dsa-2/01-binary-search-1",
+   "sde-program/05-advanced-dsa-2/02-binary-search-2",
+   "sde-program/05-advanced-dsa-2/03-binary-search-3"
+  ],
+  "PA-0255": [
+   "sde-program/05-advanced-dsa-2/01-binary-search-1",
+   "sde-program/05-advanced-dsa-2/02-binary-search-2",
+   "sde-program/05-advanced-dsa-2/03-binary-search-3"
+  ],
+  "PA-0352": [
+   "backend/12-testing-and-code-quality/04-mocking-and-dependency-injection-for-testability"
+  ],
+  "PA-0353": [
+   "backend/12-testing-and-code-quality/04-mocking-and-dependency-injection-for-testability"
+  ],
+  "PA-0354": [
+   "backend/12-testing-and-code-quality/04-mocking-and-dependency-injection-for-testability"
+  ],
+  "PA-0355": [
+   "genai/10-ai-agents/06-tool-execution-and-error-handling"
+  ],
+  "PA-0356": [
+   "genai/10-ai-agents/06-tool-execution-and-error-handling"
+  ],
+  "PA-0357": [
+   "genai/10-ai-agents/06-tool-execution-and-error-handling"
+  ],
+  "PA-0886": [
+   "neural-networks"
+  ],
+  "PA-0887": [
+   "neural-networks"
+  ],
+  "PA-0888": [
+   "neural-networks"
+  ],
+  "PA-1138": [
+   "learn/18-supply-chain-security/07-incident-response-for-supply-chain-compromise"
+  ],
+  "PA-1139": [
+   "learn/18-supply-chain-security/07-incident-response-for-supply-chain-compromise"
+  ],
+  "PA-1140": [
+   "learn/18-supply-chain-security/07-incident-response-for-supply-chain-compromise"
+  ],
+  "PA-1159": [
+   "genai/10-ai-agents/01-agents-vs-chatbots-vs-workflows"
+  ],
+  "PA-1160": [
+   "genai/10-ai-agents/01-agents-vs-chatbots-vs-workflows"
+  ],
+  "PA-1161": [
+   "genai/10-ai-agents/01-agents-vs-chatbots-vs-workflows"
   ]
  },
  "add": {

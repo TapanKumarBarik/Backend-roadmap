@@ -270,17 +270,17 @@ function setupTab() {
   $('tr-phases').setAttribute('aria-label', ui.phasesLabel);
   $('tr-phases').innerHTML = phases
     ? phases.map((phase, i) => {
-      const tag = phase.match(/^(Phase \d+|G\d+)/);
-      const name = phase.replace(/^(Phase \d+|G\d+):\s*/, '');
+      const tag = phase.match(/^(Phase \d+|G\d+|S\d+)/);
+      const name = phase.replace(/^(Phase \d+|G\d+|S\d+):\s*/, '');
       return `<button type="button" class="tr-phase" data-p="${i}" aria-pressed="${f.ph === String(i)}" title="${esc(phase)}"><span class="tr-phase__top"><span class="tr-phase__name">${esc(tag ? `${tag[1]} · ${name}` : phase)}</span><span class="tr-phase__count"></span></span><span class="tr-phase__track"><b class="tr-phase__fill"></b></span></button>`;
     }).join('')
     : '';
   fillSelect('tr-phase', ui.filterLabels.phase, ui.phaseAll, (phases || []).map((p, i) => [String(i), p]), f.ph, !!phases);
   fillSelect('tr-st', ui.filterLabels.status, ui.statusAny, (tab === 'pr' ? [['done', C.practiceLabels.done], ['wip', C.practiceLabels.wip], ['none', C.practiceLabels.none]] : spec.statuses.map((s) => [s[0], s[0]])), f.st, true);
-  fillSelect('tr-pri', ui.filterLabels.priority, ui.priorityAny, C.priorities.map((p) => [p, p]), f.pri, tab !== 'qa');
+  fillSelect('tr-pri', ui.filterLabels.priority, ui.priorityAny, C.priorities.map((p) => [p, p]), f.pri, tab !== 'qa' && tab !== 'pa');
   fillSelect('tr-df', ui.filterLabels.difficulty, ui.difficultyAny, C.difficulties.map((d) => [d, d]), f.df, true);
   fillSelect('tr-trk', ui.filterLabels.track, ui.trackAll, ((sheets.gai && sheets.gai.tracks) || []).map((t) => [t, ui.track(t)]), f.tr, tab === 'gai');
-  fillSelect('tr-lesson', ui.filterLabels.lesson, ui.lessonAny, [['has', ui.lessonHas], ['none', ui.lessonNone]], f.lesson, tab === 'sd' || tab === 'gai');
+  fillSelect('tr-lesson', ui.filterLabels.lesson, ui.lessonAny, [['has', ui.lessonHas], ['none', ui.lessonNone]], f.lesson, tab === 'sd' || tab === 'gai' || tab === 'pa');
   $('tr-q').value = f.q;
   $('tr-notes').checked = f.notes;
   const cols = $('tr-cols');
@@ -293,9 +293,23 @@ function setupTab() {
   paintSummary();
 }
 
+/* The Python to AI sheet has a page for each of its subjects: #python-to-ai/numpy shows the sheet held to that subject. */
+const slugOf = (phase) => phase.replace(/^S\d+:\s*/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+function hashFor(key) {
+  const head = C.tabs[key].hash;
+  return key === 'pa' && filters.pa.ph !== '' ? `${head}/${slugOf(sheets.pa.phases[Number(filters.pa.ph)])}` : head;
+}
+/** The sheet an address names, and for the Python to AI sheet the subject (its position in the list of phases, or '' for none). */
+function readHash() {
+  const [head, sub] = location.hash.slice(1).split('/');
+  const key = C.tabOrder.find((k) => C.tabs[k].hash === head);
+  const subject = key === 'pa' && sub ? sheets.pa.phases.findIndex((p) => slugOf(p) === sub) : -1;
+  return { key, subject: subject >= 0 ? String(subject) : '' };
+}
+
 function go(key) {
   tab = C.tabs[key] ? key : C.defaultTab;
-  if (location.hash.slice(1) !== C.tabs[tab].hash) history.replaceState(null, '', `#${C.tabs[tab].hash}`);
+  if (location.hash.slice(1) !== hashFor(tab)) history.replaceState(null, '', `#${hashFor(tab)}`);
   setupTab();
 }
 
@@ -315,6 +329,10 @@ document.addEventListener('click', (event) => {
     $('tr-phase').value = filters[tab].ph;
     syncPhasePressed();
     renderList();
+    if (tab === 'pa') {
+      history.replaceState(null, '', `#${hashFor('pa')}`);
+      if (filters.pa.ph !== '') $('tr-cols').scrollIntoView({ block: 'start' });
+    }
     return;
   }
   if (target.closest('#tr-due')) { filters[tab].due = !filters[tab].due; limit[tab] = C.pageSize; renderList(); paintSummary(); return; }
@@ -377,6 +395,7 @@ document.addEventListener('input', (event) => {
     limit[tab] = C.pageSize;
     clearTimeout(filterTimer);
     filterTimer = setTimeout(() => { renderList(); syncPhasePressed(); }, target.id === 'tr-q' ? C.searchDelayMs : 0);
+    if (tab === 'pa' && target.id === 'tr-phase') history.replaceState(null, '', `#${hashFor('pa')}`);
   } else if (target.id === 'tr-notes') {
     filters[tab].notes = target.checked;
     limit[tab] = C.pageSize;
@@ -385,8 +404,11 @@ document.addEventListener('input', (event) => {
 });
 
 window.addEventListener('hashchange', () => {
-  const key = C.tabOrder.find((k) => C.tabs[k].hash === location.hash.slice(1));
-  if (key && key !== tab && sheets) go(key);
+  if (!sheets) return;
+  const { key, subject } = readHash();
+  if (!key) return;
+  if (key === 'pa') filters.pa.ph = subject;
+  if (key !== tab || key === 'pa') go(key);
 });
 
 /* ------------------------------------------------------------------------------------------------ backups */
@@ -546,8 +568,9 @@ async function start() {
   }
   const stored = readRecords(readStored(STORAGE.tracker), known, C, 'version');
   if (stored.records) { records = stored.records; removed = stored.removed; }
-  const fromHash = C.tabOrder.find((k) => C.tabs[k].hash === location.hash.slice(1));
-  tab = fromHash || C.defaultTab;
+  const fromHash = readHash();
+  if (fromHash.subject !== '') filters.pa.ph = fromHash.subject;
+  tab = fromHash.key || C.defaultTab;
   wireBackup();
   setStatus(stored.records && records.size ? ui.saved : ui.savedNever);
   setupTab();

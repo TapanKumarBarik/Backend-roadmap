@@ -52,6 +52,6 @@ fs.writeFileSync(out, JSON.stringify(resolved));
 const rows = (sheet) => resolved[sheet].rows.length;
 const withLessons = (sheet) => resolved[sheet].rows.filter((r) => r.ls && r.ls.length).length;
 console.log(
-  `Wrote ${out} (${rows('sd')} system design items, ${rows('gai')} GenAI items, ${rows('qa')} questions, ${rows('pr')} design problems; ` +
-  `${withLessons('sd')} + ${withLessons('gai')} items, ${withLessons('qa')} questions and ${withLessons('pr')} problems list lessons of the site, ${resolved.lessons.length} lessons in all)`
+  `Wrote ${out} (${rows('sd')} system design items, ${rows('gai')} GenAI items, ${rows('pa')} Python to AI tasks, ${rows('qa')} questions, ${rows('pr')} design problems; ` +
+  `${withLessons('sd')} + ${withLessons('gai')} + ${withLessons('pa')} items, ${withLessons('qa')} questions and ${withLessons('pr')} problems list lessons of the site, ${resolved.lessons.length} lessons in all)`
 );

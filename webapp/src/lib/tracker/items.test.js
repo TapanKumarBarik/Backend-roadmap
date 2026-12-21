@@ -9,6 +9,7 @@ const urlOf = (module) => (module.startsWith('x/') ? `/${module}/` : null);
 const items = () => ({
   sd: { phases: ['Phase 1: Core'], rows: [{ i: 'SD-A-001', ph: 0, n: 'What System Design Is', p: 'Must Know', df: 'Beginner' }, { i: 'SD-A-002', ph: 0, n: 'Client-Server', p: 'High', df: 'Beginner' }] },
   gai: { phases: ['G1: Foundations'], tracks: ['A', 'B'], rows: [{ i: 'GAI-GF-001', ph: 0, n: 'Async FastAPI', p: 'Must Know', df: 'Intermediate', tr: 'A' }] },
+  pa: { phases: ['S1: Python fundamentals'], rows: [{ i: 'PA-0001', ph: 0, t: 'Runtime', st: 'Virtual environments and pip', n: 'Create and activate a venv', df: 'Beginner' }] },
   qa: { rows: [{ i: 'GAI-GF-001', n: 'Why does a sync call hurt?', df: 'Intermediate' }] },
   pr: { steps: ['Requirements', 'API Design'], rows: [{ n: 'URL Shortener', df: 'Beginner', p: 'Must Know' }, { n: 'Rate Limiter', df: 'Intermediate', p: 'Must Know' }] }
 });
@@ -132,7 +133,9 @@ test('the real items.json passes its own checks', async () => {
   const { default: fs } = await import('node:fs');
   const items2 = JSON.parse(fs.readFileSync(new URL('../../../../content/tracker/items.json', import.meta.url), 'utf8'));
   assert.deepEqual(validateItems(items2, ALLOWED), []);
-  assert.equal(items2.sd.rows.length + items2.gai.rows.length + items2.qa.rows.length + items2.pr.rows.length, 748 + 534 + 214 + 37);
+  assert.equal(items2.sd.rows.length + items2.gai.rows.length + items2.pa.rows.length + items2.qa.rows.length + items2.pr.rows.length, 748 + 534 + 1215 + 214 + 37);
+  assert.equal(items2.pa.phases.length, 32, 'the Python to AI sheet has a subject for each of the 32 tabs of its workbook');
+  assert.ok(items2.pa.rows.every((row) => /^PA-\d{4}$/.test(row.i) && row.t && row.st), 'a task has its number as id, a topic and a concept');
 });
 
 // ---- the lessons of the site that cover a row

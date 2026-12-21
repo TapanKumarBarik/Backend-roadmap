@@ -115,9 +115,10 @@ function best(counts, prefer, titleTokens) {
     .sort((a, b) => b.score - a.score);
 }
 
-function keep(ranked) {
+function keep(ranked, exactOnly = false) {
   // a lesson whose own name is the item's title always counts; the others by how close they are
   const exact = ranked.filter((r) => r.exact).sort((x, y) => y.exact - x.exact || y.score - x.score);
+  if (exactOnly) return exact.slice(0, MATCH.maxLinks).map((r) => r.path);
   const pool = ranked.filter((r) => !r.exact && r.score >= MATCH.minScore && r.covered >= MATCH.minCoverage);
   const close = pool.length ? pool.filter((r) => r.score >= pool[0].score * MATCH.keepRatio) : [];
   return [...exact, ...close].slice(0, MATCH.maxLinks).map((r) => r.path);
@@ -148,11 +149,32 @@ for (const sheet of ['sd', 'gai']) {
   }
 }
 
+// The Python to AI sheet: three tasks to a concept, and a task's own words ("Create and activate a venv") say little, so the lessons are found for the concept (its name,
+// its topic and its subject) and the three tasks list the same ones. Only a lesson whose own name is the concept (or sits inside it) is kept: the looser matches
+// were read and about a third were wrong, and a wrong link is worse than none.
+const conceptCache = new Map();
+for (const row of items.pa.rows) {
+  total += 1;
+  const key = `${row.ph}|${row.t}|${row.st}`;
+  if (!conceptCache.has(key)) {
+    const subject = items.pa.phases[row.ph].replace(/^S\d+:\s*/, '');
+    const counts = weigh([[row.st, MATCH.itemWeights.title], [row.t, MATCH.itemWeights.subtopic], [subject, MATCH.itemWeights.topic]]);
+    conceptCache.set(key, keep(best(counts, MATCH.preferred.pa, tokens(row.st)), true));
+  }
+  const found = conceptCache.get(key);
+  if (found.length) raw[row.i] = found;
+  const final = [...new Set([...(added[row.i] || []), ...found.filter((p) => !(dropped[row.i] || []).includes(p))])];
+  if (final.length) {
+    out[row.i] = final;
+    withLessons += 1;
+  }
+}
+
 if (process.argv.includes('--list')) {
   // one line per item, what the words found (before "drop" and "add"), for a person to read and decide
   const short = (t) => t.replace(/^(Module|Lesson|Track)\s+\d+:\s*/i, '').replace(/^\d+\s*-\s*/, '').split(/:| — | & /)[0].slice(0, 36);
   const titleOf = new Map(lessons.map((l) => [l.path, l.title]));
-  for (const sheet of ['sd', 'gai']) for (const row of items[sheet].rows) {
+  for (const sheet of ['sd', 'gai', 'pa']) for (const row of items[sheet].rows) {
     if (isProblemStep(row) || !raw[row.i]) continue;
     console.log(`${row.i} ${row.n.slice(0, 44)} => ${raw[row.i].map((p) => short(titleOf.get(p))).join(' | ')}`);
   }
