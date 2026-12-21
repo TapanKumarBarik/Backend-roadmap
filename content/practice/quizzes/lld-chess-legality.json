@@ -1,0 +1,441 @@
+{
+  "title": "LLD: chess pieces and legality",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/14-tic-tac-toe-and-chess/02-chess-pieces-and-legality/README.md",
+  "description": "Polymorphic pieces, sliding and step bases, move versus attack, the king-safety filter, the recursion trap and game-level state.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How are move rules kept free of a `switch` on piece type?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Polymorphic pieces with shared sliding and step bases"
+        },
+        {
+          "id": "b",
+          "text": "A long `if` ladder"
+        },
+        {
+          "id": "c",
+          "text": "A string per piece"
+        },
+        {
+          "id": "d",
+          "text": "A database lookup"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each piece implements its own moves."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which pieces share a sliding base?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Knight and king"
+        },
+        {
+          "id": "b",
+          "text": "Rook, bishop and queen"
+        },
+        {
+          "id": "c",
+          "text": "Pawn and king"
+        },
+        {
+          "id": "d",
+          "text": "King and queen"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "They differ only in their direction lists."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which pieces share a step base?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rook and bishop"
+        },
+        {
+          "id": "b",
+          "text": "Queen and pawn"
+        },
+        {
+          "id": "c",
+          "text": "Knight and king"
+        },
+        {
+          "id": "d",
+          "text": "Bishop and knight"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Fixed offsets, never blocked along a path."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Who owns a piece's square?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The board"
+        },
+        {
+          "id": "b",
+          "text": "The piece"
+        },
+        {
+          "id": "c",
+          "text": "The client"
+        },
+        {
+          "id": "d",
+          "text": "The clock"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "One source of truth survives simulation."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which piece attacks squares it cannot move to?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The rook"
+        },
+        {
+          "id": "b",
+          "text": "The knight"
+        },
+        {
+          "id": "c",
+          "text": "The queen"
+        },
+        {
+          "id": "d",
+          "text": "The pawn"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It pushes straight and attacks diagonally."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A white pawn is on e4 and d5 is empty. Can a black king step to d5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes, no piece stands there"
+        },
+        {
+          "id": "b",
+          "text": "No, the pawn attacks d5"
+        },
+        {
+          "id": "c",
+          "text": "Only if the pawn is pinned"
+        },
+        {
+          "id": "d",
+          "text": "Only on move one"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Attacks do not need a target."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A rook ray meets a piece. What does it attack?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing on that line"
+        },
+        {
+          "id": "b",
+          "text": "Every square behind it"
+        },
+        {
+          "id": "c",
+          "text": "That first square, but nothing behind it"
+        },
+        {
+          "id": "d",
+          "text": "Only empty squares"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The first piece stops the ray."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What makes a move legal?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is pseudo-legal"
+        },
+        {
+          "id": "b",
+          "text": "It captures a piece"
+        },
+        {
+          "id": "c",
+          "text": "It is the first move"
+        },
+        {
+          "id": "d",
+          "text": "It is pseudo-legal and leaves your own king unattacked"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The king-safety filter."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you find pinned pieces?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Simulate the move and ask the flat attack test"
+        },
+        {
+          "id": "b",
+          "text": "Keep a list of pins"
+        },
+        {
+          "id": "c",
+          "text": "Ask the opponent"
+        },
+        {
+          "id": "d",
+          "text": "Check the move history"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A pin is just a move that exposes the king."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What must `is_attacked` never call?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A ray scan"
+        },
+        {
+          "id": "b",
+          "text": "`legal_moves`"
+        },
+        {
+          "id": "c",
+          "text": "The attack tables"
+        },
+        {
+          "id": "d",
+          "text": "The board"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It is the recursion trap."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does a pinned enemy piece still give check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Pins are a myth"
+        },
+        {
+          "id": "b",
+          "text": "Kings cannot be pinned"
+        },
+        {
+          "id": "c",
+          "text": "Attack geometry ignores the attacker's own king safety"
+        },
+        {
+          "id": "d",
+          "text": "It is a bug"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Only geometry matters for attacks."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why `try / finally` around a simulated move?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It runs faster"
+        },
+        {
+          "id": "b",
+          "text": "It logs the move"
+        },
+        {
+          "id": "c",
+          "text": "It avoids a lock"
+        },
+        {
+          "id": "d",
+          "text": "The board is restored even when the check test throws"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Otherwise a failure leaves a half-moved board."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "No legal moves and your king is attacked. What is it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Checkmate"
+        },
+        {
+          "id": "b",
+          "text": "Stalemate"
+        },
+        {
+          "id": "c",
+          "text": "A draw by repetition"
+        },
+        {
+          "id": "d",
+          "text": "Nothing special"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Not attacked would be stalemate."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Where does en passant state live?",
+      "options": [
+        {
+          "id": "a",
+          "text": "On every pawn"
+        },
+        {
+          "id": "b",
+          "text": "On the `Game`"
+        },
+        {
+          "id": "c",
+          "text": "On the board squares"
+        },
+        {
+          "id": "d",
+          "text": "In the client"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Game-level state, cleared each half-move."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How is promotion modelled?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A flag on `Pawn`"
+        },
+        {
+          "id": "b",
+          "text": "A second board"
+        },
+        {
+          "id": "c",
+          "text": "Replace the pawn object with a new piece"
+        },
+        {
+          "id": "d",
+          "text": "A new game"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "No `isPromoted` flag."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In C#, why materialize pseudo-legal moves before applying them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is faster"
+        },
+        {
+          "id": "b",
+          "text": "C# forbids lazy iterators"
+        },
+        {
+          "id": "c",
+          "text": "It saves memory"
+        },
+        {
+          "id": "d",
+          "text": "A lazy iterator over a mutating board breaks"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Use `ToList()` first."
+    }
+  ]
+}

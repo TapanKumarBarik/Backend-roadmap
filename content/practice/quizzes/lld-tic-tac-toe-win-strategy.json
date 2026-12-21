@@ -1,0 +1,441 @@
+{
+  "title": "LLD: Tic-Tac-Toe win strategy",
+  "topic": "object-oriented-design",
+  "difficulty": "beginner",
+  "module": "lld/14-tic-tac-toe-and-chess/01-tic-tac-toe-o1-win/README.md",
+  "description": "Signed counters for O(1) win detection, validate-then-mutate, move numbers for retries, a pluggable win rule and a lock per game.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Where should win detection live?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In a pluggable rule or the `Game`, not in the board"
+        },
+        {
+          "id": "b",
+          "text": "In `Board.has_won()`"
+        },
+        {
+          "id": "c",
+          "text": "In the client"
+        },
+        {
+          "id": "d",
+          "text": "In the database"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The board stores; rules vary."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does the counter method detect a win?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It rescans the board"
+        },
+        {
+          "id": "b",
+          "text": "A signed sum per row, column or diagonal reaches `±n`"
+        },
+        {
+          "id": "c",
+          "text": "It sorts the moves"
+        },
+        {
+          "id": "d",
+          "text": "It compares strings"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "X adds +1, O adds -1."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does the counter method cost on an N by N board?",
+      "options": [
+        {
+          "id": "a",
+          "text": "O(N) time per move"
+        },
+        {
+          "id": "b",
+          "text": "O(N squared) memory"
+        },
+        {
+          "id": "c",
+          "text": "O(1) time per move and O(N) memory"
+        },
+        {
+          "id": "d",
+          "text": "O(log N) time"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Two counters per row and column plus two diagonals."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "On a 4 by 4 board X holds 3 cells of a diagonal and O holds 1. What is that diagonal's counter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "+4, a win"
+        },
+        {
+          "id": "b",
+          "text": "-2"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        },
+        {
+          "id": "d",
+          "text": "+2, not a win"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "3 - 1 = 2; a win needs ±4."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the right order inside `play`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Validate everything, then mutate"
+        },
+        {
+          "id": "b",
+          "text": "Mutate, then validate"
+        },
+        {
+          "id": "c",
+          "text": "Check bounds only"
+        },
+        {
+          "id": "d",
+          "text": "Random order"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A rejected move leaves no trace."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How is a retried request detected?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By a timestamp"
+        },
+        {
+          "id": "b",
+          "text": "Its move number no longer matches the game's move count"
+        },
+        {
+          "id": "c",
+          "text": "By the player's name"
+        },
+        {
+          "id": "d",
+          "text": "By the cell"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The first copy already advanced the counter."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why check for a win before a draw?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Draws are rare"
+        },
+        {
+          "id": "b",
+          "text": "It is faster"
+        },
+        {
+          "id": "c",
+          "text": "A winning move on the last cell is a win, not a draw"
+        },
+        {
+          "id": "d",
+          "text": "Interviewers insist"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Full board does not imply no winner."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Where does the lock live?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One global lock"
+        },
+        {
+          "id": "b",
+          "text": "In the client"
+        },
+        {
+          "id": "c",
+          "text": "In the board"
+        },
+        {
+          "id": "d",
+          "text": "In each `Game`, so games do not contend"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Games share nothing."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you add Connect-Four?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A new win strategy; the board is unchanged"
+        },
+        {
+          "id": "b",
+          "text": "Rewrite the board"
+        },
+        {
+          "id": "c",
+          "text": "Add a boolean to `Game`"
+        },
+        {
+          "id": "d",
+          "text": "Add a thread"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Rules are pluggable."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does the game not read stdin?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Stdin is slow"
+        },
+        {
+          "id": "b",
+          "text": "Moves are plain commands, so tests and an AI can drive it"
+        },
+        {
+          "id": "c",
+          "text": "Python forbids it"
+        },
+        {
+          "id": "d",
+          "text": "Players dislike it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "No I/O in the model."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Two clients submit a move at the same instant. What stops both being applied?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A bigger board"
+        },
+        {
+          "id": "b",
+          "text": "Sorting players"
+        },
+        {
+          "id": "c",
+          "text": "The turn is validated inside the per-game lock"
+        },
+        {
+          "id": "d",
+          "text": "Retrying forever"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "One passes the check, the other is rejected."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does a connect-k rule examine?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The whole board"
+        },
+        {
+          "id": "b",
+          "text": "Only the rows"
+        },
+        {
+          "id": "c",
+          "text": "Every previous move"
+        },
+        {
+          "id": "d",
+          "text": "Only the four lines through the last move"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "O(k) per move."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is the move number better than a request id here?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The game already has the counter, and it also catches out-of-date clients"
+        },
+        {
+          "id": "b",
+          "text": "Ids are secret"
+        },
+        {
+          "id": "c",
+          "text": "It is shorter"
+        },
+        {
+          "id": "d",
+          "text": "Ids cannot be unique"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A client that missed a move is stale too."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does a terminal game status mean for later moves?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are queued"
+        },
+        {
+          "id": "b",
+          "text": "They are rejected; a finished game is immutable"
+        },
+        {
+          "id": "c",
+          "text": "They restart the game"
+        },
+        {
+          "id": "d",
+          "text": "They are logged only"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Check status first."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Undo with counters needs what?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing, counters fix themselves"
+        },
+        {
+          "id": "b",
+          "text": "Rebuilding the player list"
+        },
+        {
+          "id": "c",
+          "text": "A retract that decrements the counters and restores turn and move number"
+        },
+        {
+          "id": "d",
+          "text": "A new lock"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Or rebuild counters from the history."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which input check is NOT part of rejecting a move before mutating?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Out of bounds"
+        },
+        {
+          "id": "b",
+          "text": "Cell occupied"
+        },
+        {
+          "id": "c",
+          "text": "Wrong turn"
+        },
+        {
+          "id": "d",
+          "text": "Printing the board"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Printing is not validation."
+    }
+  ]
+}

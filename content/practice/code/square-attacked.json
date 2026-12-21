@@ -1,0 +1,71 @@
+{
+  "title": "Chess: Is This Square Attacked?",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/14-tic-tac-toe-and-chess/02-chess-pieces-and-legality/README.md",
+  "description": "Attack geometry only: sliding rays, knight and king offsets, and pawns that attack diagonally even where no enemy stands. No king-safety recursion.",
+  "related": [
+    {
+      "slug": "pinned-piece-filter",
+      "why": "Use the attack test to filter pseudo-legal moves into legal ones."
+    },
+    {
+      "slug": "lld-chess-moves",
+      "why": "How each piece moves."
+    }
+  ],
+  "statement": "Check detection must not call \"is this move legal?\", or the two questions recurse forever. It only needs **attack geometry**. Write:\n\n`attacked(pieces, square, by)`\n\n- `pieces` maps a square (`\"a1\"` to `\"h8\"`) to a piece letter: `K Q R B N P` for **white** (upper case) and `k q r b n p` for **black** (lower case).\n- `square` is any square; `by` is `\"white\"` or `\"black\"`.\n- Return `True` when **some piece of colour `by` attacks `square`**, else `False`. The square itself may be empty, or hold a piece of either colour.\n\nHow pieces attack (geometry only; whether the attacking piece is pinned **does not matter**):\n\n- **Rook / bishop / queen** slide along their lines until the first piece in the way (of either colour); they attack that first square but nothing behind it.\n- **Knight** attacks the 8 L-shaped squares (jumping); **king** the 8 adjacent squares.\n- **Pawn:** a white pawn attacks the two squares diagonally **forward** (towards rank 8), a black pawn diagonally towards rank 1, **whether or not anything stands there**. A pawn does **not** attack the square straight ahead.\n\n`ValueError` when `pieces` is not a dict, a key is not a valid square, a value is not one of `KQRBNPkqrbnp`, `square` is not a valid square, or `by` is not `\"white\"` / `\"black\"`.\n\n**Example**\n\n```python\npieces = {\"e1\": \"K\", \"e8\": \"r\", \"d2\": \"P\"}\nattacked(pieces, \"e1\", \"black\")    # True   the rook sees down the file\nattacked(pieces, \"c3\", \"white\")    # True   the d2 pawn attacks c3 and e3 (empty squares)\nattacked(pieces, \"d3\", \"white\")    # False  a pawn does not attack straight ahead\n```",
+  "starter": "def attacked(pieces, square, by):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\np = {\"e1\": \"K\", \"e8\": \"r\", \"d2\": \"P\"}",
+    "assert attacked(p, \"e1\", \"black\") is True",
+    "assert attacked(p, \"c3\", \"white\") is True and attacked(p, \"e3\", \"white\") is True",
+    "assert attacked(p, \"d3\", \"white\") is False and attacked(p, \"d1\", \"white\") is True and attacked(p, \"c1\", \"white\") is False",
+    "assert attacked(p, \"e7\", \"black\") is True and attacked(p, \"a8\", \"black\") is True and attacked(p, \"e2\", \"black\") is True",
+    "assert attacked(p, \"d7\", \"black\") is False",
+    "blocked = {\"e1\": \"R\", \"e4\": \"p\", \"e8\": \"k\"}",
+    "assert attacked(blocked, \"e4\", \"white\") is True and attacked(blocked, \"e5\", \"white\") is False and attacked(blocked, \"e8\", \"white\") is False",
+    "assert attacked(blocked, \"e3\", \"white\") is True and attacked(blocked, \"a1\", \"white\") is True and attacked(blocked, \"h1\", \"white\") is True",
+    "assert attacked(blocked, \"d2\", \"white\") is False",
+    "mine = {\"a1\": \"R\", \"a3\": \"N\"}",
+    "assert attacked(mine, \"a3\", \"white\") is True and attacked(mine, \"a4\", \"white\") is False and attacked(mine, \"a2\", \"white\") is True",
+    "n = {\"d4\": \"N\"}\nfor sq in (\"b3\", \"b5\", \"c2\", \"c6\", \"e2\", \"e6\", \"f3\", \"f5\"):\n    assert attacked(n, sq, \"white\") is True\nfor sq in (\"d5\", \"e4\", \"c3\", \"e5\", \"d6\", \"b4\", \"d4\"):\n    assert attacked(n, sq, \"white\") is False",
+    "assert attacked(n, \"b3\", \"black\") is False",
+    "kg = {\"d4\": \"k\"}\nfor sq in (\"c3\", \"c4\", \"c5\", \"d3\", \"d5\", \"e3\", \"e4\", \"e5\"):\n    assert attacked(kg, sq, \"black\") is True",
+    "assert attacked(kg, \"d6\", \"black\") is False and attacked(kg, \"d4\", \"black\") is False",
+    "bi = {\"c1\": \"B\"}",
+    "assert attacked(bi, \"h6\", \"white\") is True and attacked(bi, \"a3\", \"white\") is True and attacked(bi, \"c2\", \"white\") is False",
+    "bi2 = {\"c1\": \"B\", \"e3\": \"n\"}",
+    "assert attacked(bi2, \"e3\", \"white\") is True and attacked(bi2, \"f4\", \"white\") is False",
+    "qu = {\"d4\": \"Q\"}",
+    "assert attacked(qu, \"d8\", \"white\") is True and attacked(qu, \"h8\", \"white\") is True and attacked(qu, \"a1\", \"white\") is True and attacked(qu, \"h4\", \"white\") is True",
+    "assert attacked(qu, \"e6\", \"white\") is False and attacked(qu, \"b5\", \"white\") is False",
+    "qu2 = {\"d4\": \"Q\", \"d6\": \"P\"}",
+    "assert attacked(qu2, \"d6\", \"white\") is True and attacked(qu2, \"d7\", \"white\") is False",
+    "wp = {\"e4\": \"P\"}",
+    "assert attacked(wp, \"d5\", \"white\") is True and attacked(wp, \"f5\", \"white\") is True",
+    "assert attacked(wp, \"e5\", \"white\") is False and attacked(wp, \"d3\", \"white\") is False and attacked(wp, \"f3\", \"white\") is False and attacked(wp, \"e4\", \"white\") is False",
+    "bp = {\"e5\": \"p\"}",
+    "assert attacked(bp, \"d4\", \"black\") is True and attacked(bp, \"f4\", \"black\") is True",
+    "assert attacked(bp, \"e4\", \"black\") is False and attacked(bp, \"d6\", \"black\") is False and attacked(bp, \"f6\", \"black\") is False",
+    "edge = {\"a2\": \"P\"}",
+    "assert attacked(edge, \"b3\", \"white\") is True and attacked(edge, \"a3\", \"white\") is False",
+    "edge2 = {\"h7\": \"p\"}",
+    "assert attacked(edge2, \"g6\", \"black\") is True and attacked(edge2, \"h6\", \"black\") is False",
+    "pin = {\"e1\": \"K\", \"e2\": \"B\", \"e8\": \"r\", \"d7\": \"b\"}",
+    "assert attacked(pin, \"e2\", \"black\") is True and attacked(pin, \"e1\", \"black\") is False",
+    "assert attacked({\"a1\": \"R\", \"h1\": \"r\"}, \"h1\", \"white\") is True and attacked({\"a1\": \"R\", \"h1\": \"r\"}, \"a1\", \"black\") is True",
+    "assert attacked({}, \"e4\", \"white\") is False and attacked({}, \"e4\", \"black\") is False",
+    "both = {\"d4\": \"Q\", \"e5\": \"q\"}",
+    "assert attacked(both, \"e5\", \"white\") is True and attacked(both, \"d4\", \"black\") is True",
+    "assert attacked(both, \"e5\", \"black\") is False and attacked(both, \"d4\", \"white\") is False",
+    "for bad in (None, [], [(\"e1\", \"K\")], \"e1\"):\n    assert raises(ValueError, attacked, bad, \"e4\", \"white\")\nfor bad in ({\"i1\": \"K\"}, {\"a9\": \"K\"}, {\"a0\": \"K\"}, {\"e\": \"K\"}, {\"E1\": \"K\"}, {5: \"K\"}, {\"e1\": \"X\"}, {\"e1\": \"x\"}, {\"e1\": \"kk\"}, {\"e1\": 5}, {\"e1\": None}):\n    assert raises(ValueError, attacked, bad, \"e4\", \"white\")\nfor bad in (\"i1\", \"a9\", \"e\", \"E4\", \"\", None, 44):\n    assert raises(ValueError, attacked, p, bad, \"white\")\nfor bad in (\"White\", \"w\", None, 1, \"\"):\n    assert raises(ValueError, attacked, p, \"e4\", bad)"
+  ],
+  "hints": [
+    "Use one table of ray directions for R and B, both for Q; offsets for N and K.",
+    "A sliding piece attacks every square along the ray up to and including the first occupied square.",
+    "A white pawn attacks (file ±1, rank +1); a black pawn (file ±1, rank -1)."
+  ],
+  "solution": "FILES = \"abcdefgh\"\nRANKS = \"12345678\"\n\n\ndef _square(s):\n    return type(s) is str and len(s) == 2 and s[0] in FILES and s[1] in RANKS\n\n\ndef _step(s, df, dr):\n    f, r = FILES.index(s[0]) + df, RANKS.index(s[1]) + dr\n    if 0 <= f < 8 and 0 <= r < 8:\n        return FILES[f] + RANKS[r]\n    return None\n\n\nROOK = ((1, 0), (-1, 0), (0, 1), (0, -1))\nBISHOP = ((1, 1), (1, -1), (-1, 1), (-1, -1))\nKNIGHT = ((1, 2), (2, 1), (-1, 2), (-2, 1), (1, -2), (2, -1), (-1, -2), (-2, -1))\n\n\ndef attacked(pieces, square, by):\n    if type(pieces) is not dict:\n        raise ValueError(\"pieces must be a dict\")\n    for sq, piece in pieces.items():\n        if not _square(sq) or type(piece) is not str or piece not in tuple(\"KQRBNPkqrbnp\"):\n            raise ValueError(\"bad piece or square\")\n    if not _square(square):\n        raise ValueError(\"bad square\")\n    if type(by) is not str or by not in (\"white\", \"black\"):\n        raise ValueError(\"by must be white or black\")\n    white = by == \"white\"\n    for sq, piece in pieces.items():\n        if piece.isupper() != white:\n            continue\n        kind = piece.upper()\n        if kind in \"RBQ\":\n            dirs = {\"R\": ROOK, \"B\": BISHOP, \"Q\": ROOK + BISHOP}[kind]\n            for df, dr in dirs:\n                cur = _step(sq, df, dr)\n                while cur is not None:\n                    if cur == square:\n                        return True\n                    if cur in pieces:\n                        break\n                    cur = _step(cur, df, dr)\n        elif kind in \"NK\":\n            for df, dr in (KNIGHT if kind == \"N\" else ROOK + BISHOP):\n                if _step(sq, df, dr) == square:\n                    return True\n        else:\n            forward = 1 if white else -1\n            if square in (_step(sq, -1, forward), _step(sq, 1, forward)):\n                return True\n    return False\n",
+  "explanation": "The test asks one flat question: *does any piece of this colour hit this square?* It uses geometry only: rays that stop at the first piece in the way (of either colour, so a blocker is itself attacked but shields what is behind it), fixed offsets for knights and kings, and diagonals for pawns. It never asks whether the attacker is allowed to move, because a piece pinned to its own king **still gives check**.\n\nTwo details are the classic traps. A pawn's **attack set differs from its move set**: it attacks the two forward diagonals even when they are empty, and it does not attack straight ahead; that is what check detection needs, and what `pseudo_moves` would get wrong. And the function must not call anything like `legal_moves`: in the war story of the lecture that mutual recursion (is my move legal? does it leave me in check? can the enemy legally capture?) killed a process. Keeping `attacked` flat is what makes the next problem safe."
+}

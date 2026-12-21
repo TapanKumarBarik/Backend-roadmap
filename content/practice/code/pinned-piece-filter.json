@@ -1,0 +1,71 @@
+{
+  "title": "Chess: Legal Moves Without Recursion",
+  "topic": "python-fundamentals",
+  "difficulty": "advanced",
+  "module": "lld/14-tic-tac-toe-and-chess/02-chess-pieces-and-legality/README.md",
+  "description": "Pseudo-legal moves, simulate each on the board, undo, and keep only those that do not leave your own king attacked, so a pinned piece cannot expose it.",
+  "related": [
+    {
+      "slug": "square-attacked",
+      "why": "The flat attack test this filter relies on."
+    },
+    {
+      "slug": "lld-chess-moves",
+      "why": "How each piece moves."
+    }
+  ],
+  "statement": "A move is **legal** when it is pseudo-legal (matches the piece's geometry and blocking) **and** does not leave your own king attacked. Write:\n\n`legal_moves(pieces, color)`\n\n- `pieces` maps squares (`\"a1\"` to `\"h8\"`) to piece letters: `K Q R B N` white (upper case) and `k q r b n` black (lower case). **There are no pawns** in this exercise.\n- `color` is `\"white\"` or `\"black\"`; that colour has **exactly one king** on the board, otherwise `ValueError(\"need exactly one king\")`.\n- Return a **sorted list of strings** such as `\"e2e4\"` (from-square then to-square), one per legal move of that colour.\n\nMovement: rooks, bishops and queens slide along their lines and stop **before** a friendly piece, or **on** the first enemy piece (a capture); knights jump to the 8 L-squares and kings step to the 8 adjacent squares, each not onto a friendly piece. (No castling.)\n\nA move is **illegal** if, after making it on a copy of the position, an enemy piece attacks your king (attacks follow the same geometry, including through the square the moved piece left). A king may not move onto an attacked square. A **pinned** piece may only move along the pin line, and capturing the pinning piece is allowed.\n\n`ValueError` when `pieces` is not a dict, a key is not a square, a value is not one of `KQRBNkqrbn`, or `color` is not `\"white\"`/`\"black\"`. The position is **not** modified.\n\n**Example**\n\n```python\npieces = {\"e1\": \"K\", \"e2\": \"R\", \"e8\": \"r\"}\nlegal_moves(pieces, \"white\")\n# the rook on e2 is pinned: it may move only along the e-file,\n# and the king may not step onto the e-file or any attacked square\n```",
+  "starter": "def legal_moves(pieces, color):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nlone = {\"e1\": \"K\", \"a8\": \"k\"}",
+    "assert legal_moves(lone, \"white\") == [\"e1d1\", \"e1d2\", \"e1e2\", \"e1f1\", \"e1f2\"]",
+    "assert legal_moves(lone, \"black\") == [\"a8a7\", \"a8b7\", \"a8b8\"]",
+    "pin = {\"e1\": \"K\", \"e2\": \"R\", \"e8\": \"r\", \"a8\": \"k\"}\nwhite = legal_moves(pin, \"white\")",
+    "assert \"e2e8\" in white and \"e2e3\" in white and \"e2e7\" in white",
+    "assert \"e2d2\" not in white and \"e2f2\" not in white and \"e2a2\" not in white and \"e2h2\" not in white",
+    "assert \"e1e2\" not in white",
+    "assert \"e1d1\" in white and \"e1f1\" in white and \"e1d2\" in white and \"e1f2\" in white",
+    "assert white == sorted(white) and len(white) == len(set(white))",
+    "assert sorted(m for m in white if m.startswith(\"e2\")) == [\"e2e3\", \"e2e4\", \"e2e5\", \"e2e6\", \"e2e7\", \"e2e8\"]",
+    "check = {\"e1\": \"K\", \"e8\": \"r\", \"a8\": \"k\", \"b2\": \"R\"}\ncm = legal_moves(check, \"white\")",
+    "assert \"b2e2\" in cm and \"b2b8\" not in cm and \"b2b3\" not in cm and \"b2a2\" not in cm",
+    "assert \"e1e2\" not in cm and \"e1d1\" in cm and \"e1f1\" in cm and \"e1d2\" in cm",
+    "bish = {\"e1\": \"K\", \"d2\": \"B\", \"b4\": \"b\", \"h8\": \"k\"}\nbm = legal_moves(bish, \"white\")",
+    "assert sorted(m for m in bm if m.startswith(\"d2\")) == [\"d2b4\", \"d2c3\"]",
+    "assert \"e1e2\" in bm and \"e1f2\" in bm and \"e1d1\" in bm and \"e1f1\" in bm",
+    "knight = {\"e1\": \"K\", \"e2\": \"N\", \"e8\": \"r\", \"h8\": \"k\"}\nkm = legal_moves(knight, \"white\")",
+    "assert not any(m.startswith(\"e2\") for m in km)",
+    "assert sorted(km) == [\"e1d1\", \"e1d2\", \"e1f1\", \"e1f2\"]",
+    "mate = {\"a1\": \"K\", \"b8\": \"r\", \"h2\": \"r\", \"h8\": \"k\"}",
+    "assert legal_moves(mate, \"white\") == []",
+    "capture_checker = {\"e1\": \"K\", \"e4\": \"r\", \"h4\": \"R\", \"a8\": \"k\"}\ncc = legal_moves(capture_checker, \"white\")",
+    "assert \"h4e4\" in cc and \"e1e4\" not in cc and \"e1e2\" not in cc",
+    "assert \"e1d1\" in cc and \"e1f1\" in cc",
+    "own = {\"a1\": \"R\", \"a2\": \"N\", \"h8\": \"K\", \"a8\": \"k\"}\nom = legal_moves(own, \"white\")",
+    "assert not any(m == \"a1a2\" for m in om) and \"a1b1\" in om and \"a1h1\" in om and \"a1a1\" not in om",
+    "qn = {\"d1\": \"Q\", \"d8\": \"k\", \"d5\": \"q\", \"g1\": \"K\"}\nqm = legal_moves(qn, \"white\")",
+    "assert \"d1d5\" in qm and \"d1d6\" not in qm and \"d1c1\" in qm and \"d1d4\" in qm",
+    "qb = {\"d1\": \"Q\", \"d3\": \"q\", \"h1\": \"K\", \"h8\": \"k\"}",
+    "assert \"d1d3\" in legal_moves(qb, \"white\") and \"d1d4\" not in legal_moves(qb, \"white\")",
+    "edge = {\"h1\": \"K\", \"a8\": \"k\"}",
+    "assert legal_moves(edge, \"white\") == [\"h1g1\", \"h1g2\", \"h1h2\"]",
+    "kk = {\"e4\": \"K\", \"e6\": \"k\"}",
+    "assert legal_moves({\"e1\": \"K\", \"e2\": \"r\", \"e8\": \"r\", \"a8\": \"k\"}, \"white\") == [\"e1d1\", \"e1f1\"]",
+    "nk = legal_moves({\"d4\": \"N\", \"h1\": \"K\", \"a8\": \"k\"}, \"white\")",
+    "assert sorted(m for m in nk if m.startswith(\"d4\")) == [\"d4b3\", \"d4b5\", \"d4c2\", \"d4c6\", \"d4e2\", \"d4e6\", \"d4f3\", \"d4f5\"]",
+    "assert legal_moves(kk, \"white\") == [\"e4d3\", \"e4d4\", \"e4e3\", \"e4f3\", \"e4f4\"]",
+    "assert legal_moves(kk, \"black\") == [\"e6d6\", \"e6d7\", \"e6e7\", \"e6f6\", \"e6f7\"]",
+    "orig = {\"e1\": \"K\", \"e2\": \"R\", \"e8\": \"r\", \"a8\": \"k\"}\nlegal_moves(orig, \"white\")\nlegal_moves(orig, \"black\")",
+    "assert orig == {\"e1\": \"K\", \"e2\": \"R\", \"e8\": \"r\", \"a8\": \"k\"}",
+    "for bad in ({\"e1\": \"K\", \"d1\": \"K\"}, {\"a8\": \"k\"}, {}):\n    assert raises(ValueError, legal_moves, bad, \"white\")",
+    "assert raises(ValueError, legal_moves, {\"e1\": \"K\", \"d1\": \"K\", \"a8\": \"k\"}, \"white\")",
+    "for bad in (None, [], \"e1\", [(\"e1\", \"K\")]):\n    assert raises(ValueError, legal_moves, bad, \"white\")\nfor bad in ({\"i1\": \"K\", \"a8\": \"k\"}, {\"e1\": \"P\", \"a8\": \"k\"}, {\"e1\": \"K\", \"a8\": \"x\"}, {\"e1\": \"K\", \"a8\": 5}, {\"e1\": \"K\", 8: \"k\"}):\n    assert raises(ValueError, legal_moves, bad, \"white\")\nfor bad in (\"White\", \"w\", None, 1):\n    assert raises(ValueError, legal_moves, lone, bad)"
+  ],
+  "hints": [
+    "Generate pseudo-legal targets first: sliders stop before friends and on the first enemy.",
+    "For each candidate make the move on a copy of the dictionary, find where your king is (it moves if the king moves), and ask whether an enemy attacks that square.",
+    "The attack test must use geometry only and must not call `legal_moves`."
+  ],
+  "solution": "FILES = \"abcdefgh\"\nRANKS = \"12345678\"\nROOK = ((1, 0), (-1, 0), (0, 1), (0, -1))\nBISHOP = ((1, 1), (1, -1), (-1, 1), (-1, -1))\nKNIGHT = ((1, 2), (2, 1), (-1, 2), (-2, 1), (1, -2), (2, -1), (-1, -2), (-2, -1))\n\n\ndef _square(s):\n    return type(s) is str and len(s) == 2 and s[0] in FILES and s[1] in RANKS\n\n\ndef _step(s, df, dr):\n    f, r = FILES.index(s[0]) + df, RANKS.index(s[1]) + dr\n    if 0 <= f < 8 and 0 <= r < 8:\n        return FILES[f] + RANKS[r]\n    return None\n\n\ndef _targets(pieces, sq):\n    \"\"\"Squares a piece reaches by geometry, never onto a friendly piece.\"\"\"\n    piece = pieces[sq]\n    kind = piece.upper()\n    out = []\n    if kind in \"RBQ\":\n        dirs = {\"R\": ROOK, \"B\": BISHOP, \"Q\": ROOK + BISHOP}[kind]\n        for df, dr in dirs:\n            cur = _step(sq, df, dr)\n            while cur is not None:\n                out.append(cur)\n                if cur in pieces:\n                    break\n                cur = _step(cur, df, dr)\n    else:\n        for df, dr in (KNIGHT if kind == \"N\" else ROOK + BISHOP):\n            cur = _step(sq, df, dr)\n            if cur is not None:\n                out.append(cur)\n    return [t for t in out if t not in pieces or pieces[t].isupper() != piece.isupper()]\n\n\ndef _attacked(pieces, square, white):\n    for sq, piece in pieces.items():\n        if piece.isupper() == white and square in _targets(pieces, sq):\n            return True\n    return False\n\n\ndef legal_moves(pieces, color):\n    if type(pieces) is not dict:\n        raise ValueError(\"pieces must be a dict\")\n    for sq, piece in pieces.items():\n        if not _square(sq) or type(piece) is not str or piece not in tuple(\"KQRBNkqrbn\"):\n            raise ValueError(\"bad piece or square\")\n    if type(color) is not str or color not in (\"white\", \"black\"):\n        raise ValueError(\"color must be white or black\")\n    white = color == \"white\"\n    kings = [sq for sq, p in pieces.items() if p == (\"K\" if white else \"k\")]\n    if len(kings) != 1:\n        raise ValueError(\"need exactly one king\")\n    moves = []\n    for sq in sorted(pieces):\n        if pieces[sq].isupper() != white:\n            continue\n        for dst in _targets(pieces, sq):\n            board = dict(pieces)\n            board[dst] = board.pop(sq)\n            king = dst if pieces[sq].upper() == \"K\" else kings[0]\n            if not _attacked(board, king, not white):\n                moves.append(sq + dst)\n    return sorted(moves)\n",
+  "explanation": "Legal moves are produced in two flat steps. First every piece's **pseudo-legal** targets from pure geometry. Then each candidate is **simulated on a copy** (move the piece, removing any captured piece), and one attack test asks whether the mover's king is attacked in the new position; if so the move is discarded. Because the check test uses geometry only (a piece pinned to *its* king still attacks), the filter never calls `legal_moves` again: no recursion, no stack overflow.\n\nThat single test handles every case without special code: a **pinned** piece may only move along the pin line (any other move exposes the king), a king cannot step onto an attacked square (including squares an enemy slider covers *through* the square the king just left), and when you are in check only moves that capture the checker, block it, or move the king survive. Working on a copy keeps the caller's position untouched; on a shared board you would apply and undo inside `try/finally` instead."
+}

@@ -1,0 +1,62 @@
+{
+  "title": "Pluggable Win Rule: Connect-K Around the Last Move",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/14-tic-tac-toe-and-chess/01-tic-tac-toe-o1-win/README.md",
+  "description": "A win rule that looks only at the four lines through the last move, so tic-tac-toe, gomoku and connect-four are the same code with a different k.",
+  "related": [
+    {
+      "slug": "game-turns-and-retries",
+      "why": "The game that calls the rule after each move."
+    },
+    {
+      "slug": "lld-tic-tac-toe",
+      "why": "The O(1) counter version for full rows only."
+    }
+  ],
+  "statement": "A win rule should be a **strategy** the game calls after every move, so changing the game does not change the board. Write a function:\n\n`wins(board, row, col, k)`\n\n- `board` is a list of equal-length lists (rows) whose cells are `None` or a one-character string (a mark such as `\"X\"`).\n- `(row, col)` is the cell just played; it must hold a mark.\n- Return `True` when that mark has **`k` or more in a row** (horizontal, vertical or either diagonal) **through** `(row, col)`, else `False`.\n- Look only at the four lines through the last move: do not scan the whole board.\n\n`ValueError` when `board` is not a non-empty list of equal-length lists, when `k` is not a whole number `>= 1` (`bool` not allowed), when `row`/`col` are not whole numbers or are off the board, or when the cell is empty. A cell that is not `None` or a one-character string is also a `ValueError`.\n\n**Example**\n\n```python\nb = [[\"X\", \"X\", \"X\"], [None, \"O\", None], [\"O\", None, None]]\nwins(b, 0, 1, 3)    # True    three in the top row\nwins(b, 1, 1, 3)    # False\nwins(b, 0, 1, 4)    # False   needs 4\n```",
+  "starter": "def wins(board, row, col, k):\n    ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nb = [[\"X\", \"X\", \"X\"], [None, \"O\", None], [\"O\", None, None]]",
+    "assert wins(b, 0, 1, 3) is True and wins(b, 0, 0, 3) is True and wins(b, 0, 2, 3) is True",
+    "assert wins(b, 1, 1, 3) is False and wins(b, 2, 0, 3) is False",
+    "assert wins(b, 0, 1, 4) is False and wins(b, 0, 1, 2) is True and wins(b, 0, 1, 1) is True",
+    "col = [[\"O\", None, None], [\"O\", \"X\", None], [\"O\", None, \"X\"]]",
+    "assert wins(col, 1, 0, 3) is True and wins(col, 1, 1, 3) is False and wins(col, 2, 2, 2) is True",
+    "d1 = [[\"X\", None, None], [None, \"X\", None], [None, None, \"X\"]]",
+    "assert wins(d1, 1, 1, 3) is True and wins(d1, 0, 0, 3) is True and wins(d1, 2, 2, 3) is True",
+    "d2 = [[None, None, \"O\"], [None, \"O\", None], [\"O\", None, None]]",
+    "assert wins(d2, 1, 1, 3) is True and wins(d2, 0, 2, 3) is True",
+    "assert wins(d2, 1, 1, 4) is False",
+    "mixed = [[\"X\", \"O\", \"X\"], [\"O\", \"X\", \"O\"], [\"O\", \"X\", \"O\"]]",
+    "assert wins(mixed, 1, 1, 3) is False",
+    "big = [[None] * 5 for _ in range(5)]\nfor c in range(4):\n    big[2][c] = \"X\"",
+    "assert wins(big, 2, 3, 4) is True and wins(big, 2, 0, 5) is False",
+    "big[2][4] = \"X\"",
+    "assert wins(big, 2, 2, 5) is True",
+    "gap = [[\"X\", \"X\", None, \"X\", \"X\"]]",
+    "assert wins(gap, 0, 0, 3) is False and wins(gap, 0, 4, 3) is False and wins(gap, 0, 1, 2) is True",
+    "other = [[\"X\", \"X\", \"O\", \"X\", \"X\"]]",
+    "assert wins(other, 0, 1, 3) is False",
+    "dia = [[None] * 6 for _ in range(6)]\nfor i in range(1, 5):\n    dia[i][i + 1] = \"X\"",
+    "assert wins(dia, 2, 3, 4) is True and wins(dia, 2, 3, 5) is False",
+    "anti = [[None] * 6 for _ in range(6)]\nfor i in range(4):\n    anti[i][5 - i] = \"O\"",
+    "assert wins(anti, 3, 2, 4) is True and wins(anti, 0, 5, 4) is True and wins(anti, 0, 5, 5) is False",
+    "single = [[\"X\"]]",
+    "assert wins(single, 0, 0, 1) is True and wins(single, 0, 0, 2) is False",
+    "rect = [[\"X\", \"X\", \"X\", \"X\"], [None, None, None, None]]\nedge = [[None, \"X\"], [\"X\", None]]",
+    "assert wins(rect, 0, 2, 4) is True and wins(rect, 0, 2, 5) is False",
+    "assert wins(edge, 0, 1, 2) is True and wins(edge, 1, 0, 2) is True and wins(edge, 0, 1, 3) is False",
+    "mid = [[\"X\", \"O\", \"O\"], [\"O\", \"X\", \"O\"], [\"O\", \"O\", \"X\"]]",
+    "assert wins(mid, 1, 1, 3) is True",
+    "for bad in ([], None, \"abc\", [[\"X\"], [\"X\", \"O\"]], [[]], [None], [[\"XX\"]], [[5]], ((None,),)):\n    assert raises(ValueError, wins, bad, 0, 0, 1)\nfor bad in (0, -1, 1.5, True, \"3\", None):\n    assert raises(ValueError, wins, b, 0, 0, bad)\nfor bad in ((3, 0), (0, 3), (-1, 0), (0, -1), (1.0, 0), (0, True), (\"0\", 0), (None, 0)):\n    assert raises(ValueError, wins, b, bad[0], bad[1], 3)",
+    "assert raises(ValueError, wins, b, 1, 0, 3) and raises(ValueError, wins, b, 2, 2, 3)"
+  ],
+  "hints": [
+    "Count equal marks outward from the cell in one direction, then in the opposite direction.",
+    "Check the four direction pairs: (0,1), (1,0), (1,1), (1,-1); the total is `1 + forward + backward`.",
+    "Stop counting at the board edge or at the first cell that is not the same mark."
+  ],
+  "solution": "def _whole(x):\n    return type(x) is int\n\n\ndef wins(board, row, col, k):\n    if type(board) is not list or not board or any(type(r) is not list for r in board):\n        raise ValueError(\"board must be a non-empty list of lists\")\n    width = len(board[0])\n    if width == 0 or any(len(r) != width for r in board):\n        raise ValueError(\"rows must have the same non-zero length\")\n    for r in board:\n        for cell in r:\n            if cell is not None and (type(cell) is not str or len(cell) != 1):\n                raise ValueError(\"cells are None or one-character strings\")\n    if not _whole(k) or k < 1:\n        raise ValueError(\"k must be a whole number >= 1\")\n    if not _whole(row) or not _whole(col) or not (0 <= row < len(board) and 0 <= col < width):\n        raise ValueError(\"cell is off the board\")\n    mark = board[row][col]\n    if mark is None:\n        raise ValueError(\"the cell is empty\")\n\n    def run(dr, dc):\n        count, r, c = 0, row + dr, col + dc\n        while 0 <= r < len(board) and 0 <= c < width and board[r][c] == mark:\n            count += 1\n            r += dr\n            c += dc\n        return count\n\n    for dr, dc in ((0, 1), (1, 0), (1, 1), (1, -1)):\n        if 1 + run(dr, dc) + run(-dr, -dc) >= k:\n            return True\n    return False\n",
+  "explanation": "The rule looks only at the **four lines through the last move**: across, down and the two diagonals. For each line it counts how many equal marks extend in one direction and then the opposite direction from the played cell and adds the cell itself. Because only lines through the new mark can have been completed by it, the cost is O(k) per move and does not depend on the size of the board, so a 1000 by 1000 gomoku game stays as fast as tic-tac-toe.\n\nWith `k = 3` on a 3 by 3 board this is tic-tac-toe; `k = 5` on a larger grid is gomoku; connect-four is `k = 4` with gravity handled by the game when it chooses the cell. The board never decides who won: the game asks the rule. That separation is the point of the lecture's `WinStrategy`."
+}

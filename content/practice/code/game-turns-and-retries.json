@@ -1,0 +1,60 @@
+{
+  "title": "Game: Turns, Status and Retried Moves",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/14-tic-tac-toe-and-chess/01-tic-tac-toe-o1-win/README.md",
+  "description": "A tic-tac-toe game that owns the turn, the status and the move number, so a retried request is rejected as stale instead of applied twice.",
+  "related": [
+    {
+      "slug": "connect-k-win",
+      "why": "Make the win rule pluggable: connect-k around the last move."
+    },
+    {
+      "slug": "lld-tic-tac-toe",
+      "why": "O(1) win counters for an n by n board."
+    }
+  ],
+  "statement": "Write a class `Game` for a 3 by 3 tic-tac-toe game that plays over a network, so a client may **retry** a request. The game, not the board, owns turn order, status and a **move counter**.\n\n**Creating one:** `Game()`. `X` moves first. Rows and columns are `0, 1, 2`.\n\n**`play(player, row, col, move_no)`** places a mark and returns the new status string. `move_no` is the number of moves the client **believes have been played so far** (`0` for the first move).\n\nChecks, **in this order**; the first failure raises and **changes nothing**:\n\n1. `player` not `\"X\"` or `\"O\"`, or `row`/`col`/`move_no` not whole numbers (`bool` is not a number): `ValueError(\"bad input\")`.\n2. The game is already over: `RuntimeError(\"game over\")`.\n3. `move_no` differs from the real number of moves played: `RuntimeError(\"stale\")`. (This is how a retry is detected: the first copy already advanced the counter.)\n4. It is not `player`'s turn: `RuntimeError(\"not your turn\")`.\n5. `row`/`col` outside `0..2`: `ValueError(\"out of bounds\")`.\n6. The cell is taken: `ValueError(\"occupied\")`.\n\nThen place the mark and return the status: `\"X wins\"` or `\"O wins\"` when that mark completes a row, a column or a diagonal; `\"draw\"` when the board is full and nobody won (a winning move on the last cell is a win); otherwise `\"playing\"`.\n\n**Properties:** `status` (`\"playing\"`, `\"X wins\"`, `\"O wins\"` or `\"draw\"`), `moves` (number played), `turn` (`\"X\"` or `\"O\"`, whose turn it is, or `None` when over), `cell(row, col)` returns `\"X\"`, `\"O\"` or `None`.\n\n**Example**\n\n```python\ng = Game()\ng.play(\"X\", 0, 0, 0)    # 'playing'\ng.play(\"X\", 0, 0, 0)    # RuntimeError: stale   (a retry of the same request)\ng.play(\"O\", 1, 1, 1)    # 'playing'\n```",
+  "starter": "class Game:\n    def __init__(self):\n        ...\n\n    def play(self, player, row, col, move_no):\n        ...\n\n    @property\n    def status(self):\n        ...\n\n    @property\n    def moves(self):\n        ...\n\n    @property\n    def turn(self):\n        ...\n\n    def cell(self, row, col):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef msg(call, *args):\n    try:\n        call(*args)\n    except (ValueError, RuntimeError) as e:\n        return type(e).__name__ + \":\" + str(e)\n    return None\ng = Game()",
+    "assert g.status == \"playing\" and g.moves == 0 and g.turn == \"X\" and g.cell(0, 0) is None",
+    "assert g.play(\"X\", 0, 0, 0) == \"playing\" and g.moves == 1 and g.turn == \"O\" and g.cell(0, 0) == \"X\"",
+    "assert msg(g.play, \"X\", 0, 0, 0) == \"RuntimeError:stale\"",
+    "assert msg(g.play, \"X\", 1, 1, 1) == \"RuntimeError:not your turn\"",
+    "assert msg(g.play, \"O\", 0, 0, 1) == \"ValueError:occupied\"",
+    "assert msg(g.play, \"O\", 3, 0, 1) == \"ValueError:out of bounds\" and msg(g.play, \"O\", 0, -1, 1) == \"ValueError:out of bounds\"",
+    "assert g.moves == 1 and g.turn == \"O\"",
+    "assert g.play(\"O\", 1, 1, 1) == \"playing\" and g.play(\"X\", 0, 1, 2) == \"playing\" and g.play(\"O\", 2, 2, 3) == \"playing\"",
+    "assert g.play(\"X\", 0, 2, 4) == \"X wins\" and g.status == \"X wins\" and g.turn is None and g.moves == 5",
+    "assert msg(g.play, \"O\", 2, 0, 5) == \"RuntimeError:game over\" and msg(g.play, \"O\", 2, 0, 99) == \"RuntimeError:game over\"",
+    "assert g.cell(2, 0) is None",
+    "c = Game()\nfor i, (p, r, k) in enumerate([(\"X\", 0, 0), (\"O\", 0, 1), (\"X\", 1, 0), (\"O\", 1, 1)]):\n    c.play(p, r, k, i)",
+    "assert c.play(\"X\", 2, 0, 4) == \"X wins\"",
+    "d = Game()\nfor i, (p, r, k) in enumerate([(\"X\", 0, 0), (\"O\", 0, 1), (\"X\", 0, 2), (\"O\", 1, 1), (\"X\", 1, 0), (\"O\", 1, 2), (\"X\", 2, 1), (\"O\", 2, 0)]):\n    assert d.play(p, r, k, i) == \"playing\"",
+    "assert d.play(\"X\", 2, 2, 8) == \"draw\" and d.status == \"draw\" and d.turn is None",
+    "e = Game()\nfor i, (p, r, k) in enumerate([(\"X\", 0, 0), (\"O\", 0, 1), (\"X\", 0, 2), (\"O\", 1, 1), (\"X\", 1, 0), (\"O\", 1, 2), (\"X\", 2, 1), (\"O\", 2, 0)]):\n    e.play(p, r, k, i)\nf = Game()\nfor i, (p, r, k) in enumerate([(\"X\", 0, 0), (\"O\", 1, 0), (\"X\", 0, 1), (\"O\", 1, 1), (\"X\", 2, 2), (\"O\", 1, 2)]):\n    f.play(p, r, k, i)",
+    "assert f.status == \"O wins\" and f.moves == 6",
+    "h = Game()\nfor i, (p, r, k) in enumerate([(\"X\", 0, 2), (\"O\", 0, 0), (\"X\", 1, 1), (\"O\", 0, 1)]):\n    h.play(p, r, k, i)",
+    "assert h.play(\"X\", 2, 0, 4) == \"X wins\"",
+    "j = Game()\nfor i, (p, r, k) in enumerate([(\"X\", 0, 0), (\"O\", 0, 1), (\"X\", 1, 1), (\"O\", 0, 2), (\"X\", 2, 2)]):\n    j.play(p, r, k, i)",
+    "assert j.status == \"X wins\"",
+    "k = Game()\nfor bad in ((\"Z\", 0, 0, 0), (\"x\", 0, 0, 0), (None, 0, 0, 0), (\"X\", 1.5, 0, 0), (\"X\", True, 0, 0), (\"X\", 0, \"0\", 0), (\"X\", 0, 0, 0.0), (\"X\", 0, 0, True), (\"X\", 0, 0, None)):\n    assert msg(k.play, *bad) == \"ValueError:bad input\"",
+    "assert k.moves == 0 and k.turn == \"X\"",
+    "assert msg(k.play, \"X\", 5, 5, 3) == \"RuntimeError:stale\"",
+    "assert msg(k.play, \"O\", 5, 5, 0) == \"RuntimeError:not your turn\"",
+    "assert msg(k.play, \"X\", 5, 5, 0) == \"ValueError:out of bounds\"",
+    "assert msg(k.play, \"Z\", 5, 5, 3) == \"ValueError:bad input\"",
+    "m = Game()\nm.play(\"X\", 1, 1, 0)",
+    "assert msg(m.play, \"O\", 1, 1, 0) == \"RuntimeError:stale\" and msg(m.play, \"O\", 1, 1, 1) == \"ValueError:occupied\"",
+    "assert msg(m.play, \"X\", 0, 0, 1) == \"RuntimeError:not your turn\"",
+    "assert m.moves == 1"
+  ],
+  "hints": [
+    "Keep `_moves` and derive the turn from it: even means X.",
+    "Do all the checks first, in the order given, and only then write the cell.",
+    "After placing, only the row, the column and (if the cell is on them) the two diagonals can have been completed."
+  ],
+  "solution": "def _whole(x):\n    return type(x) is int\n\n\nclass Game:\n    def __init__(self):\n        self._cells = [[None] * 3 for _ in range(3)]\n        self._moves = 0\n        self._status = \"playing\"\n\n    def play(self, player, row, col, move_no):\n        if player not in (\"X\", \"O\") or type(player) is not str or not (_whole(row) and _whole(col) and _whole(move_no)):\n            raise ValueError(\"bad input\")\n        if self._status != \"playing\":\n            raise RuntimeError(\"game over\")\n        if move_no != self._moves:\n            raise RuntimeError(\"stale\")\n        if player != self.turn:\n            raise RuntimeError(\"not your turn\")\n        if not (0 <= row < 3 and 0 <= col < 3):\n            raise ValueError(\"out of bounds\")\n        if self._cells[row][col] is not None:\n            raise ValueError(\"occupied\")\n        self._cells[row][col] = player\n        self._moves += 1\n        c = self._cells\n        lines = [c[row], [c[r][col] for r in range(3)]]\n        if row == col:\n            lines.append([c[i][i] for i in range(3)])\n        if row + col == 2:\n            lines.append([c[i][2 - i] for i in range(3)])\n        if any(all(cell == player for cell in line) for line in lines):\n            self._status = player + \" wins\"\n        elif self._moves == 9:\n            self._status = \"draw\"\n        return self._status\n\n    @property\n    def status(self):\n        return self._status\n\n    @property\n    def moves(self):\n        return self._moves\n\n    @property\n    def turn(self):\n        if self._status != \"playing\":\n            return None\n        return \"X\" if self._moves % 2 == 0 else \"O\"\n\n    def cell(self, row, col):\n        return self._cells[row][col]\n",
+  "explanation": "The game is the single owner of three things the board must not know about: whose turn it is, whether play is still open, and **how many moves have happened**. The move counter is the retry guard. A client sends `move_no` with every request; the first copy advances the counter, so a duplicate arrives with a number that no longer matches and is rejected as `stale` without touching anything. That is how an at-least-once network gets an exactly-once game.\n\nThe order of checks matters and is part of the contract: shape of the input, then game over, then staleness, then turn, then geometry. Every check happens **before** any mutation, so a rejected request leaves no trace, and the win test only looks at the lines through the cell just placed. In a real service the whole of `play` runs under a per-game lock, and games share nothing, so unrelated games never wait for each other."
+}

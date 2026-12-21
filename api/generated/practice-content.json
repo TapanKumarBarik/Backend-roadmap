@@ -173827,6 +173827,447 @@
     }
    ]
   },
+  "lld-chess-legality": {
+   "title": "LLD: chess pieces and legality",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/14-tic-tac-toe-and-chess/02-chess-pieces-and-legality/README.md",
+   "description": "Polymorphic pieces, sliding and step bases, move versus attack, the king-safety filter, the recursion trap and game-level state.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "How are move rules kept free of a `switch` on piece type?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Polymorphic pieces with shared sliding and step bases"
+      },
+      {
+       "id": "b",
+       "text": "A long `if` ladder"
+      },
+      {
+       "id": "c",
+       "text": "A string per piece"
+      },
+      {
+       "id": "d",
+       "text": "A database lookup"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Each piece implements its own moves."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Which pieces share a sliding base?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Knight and king"
+      },
+      {
+       "id": "b",
+       "text": "Rook, bishop and queen"
+      },
+      {
+       "id": "c",
+       "text": "Pawn and king"
+      },
+      {
+       "id": "d",
+       "text": "King and queen"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "They differ only in their direction lists."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Which pieces share a step base?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Rook and bishop"
+      },
+      {
+       "id": "b",
+       "text": "Queen and pawn"
+      },
+      {
+       "id": "c",
+       "text": "Knight and king"
+      },
+      {
+       "id": "d",
+       "text": "Bishop and knight"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Fixed offsets, never blocked along a path."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Who owns a piece's square?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The board"
+      },
+      {
+       "id": "b",
+       "text": "The piece"
+      },
+      {
+       "id": "c",
+       "text": "The client"
+      },
+      {
+       "id": "d",
+       "text": "The clock"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "One source of truth survives simulation."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Which piece attacks squares it cannot move to?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The rook"
+      },
+      {
+       "id": "b",
+       "text": "The knight"
+      },
+      {
+       "id": "c",
+       "text": "The queen"
+      },
+      {
+       "id": "d",
+       "text": "The pawn"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "It pushes straight and attacks diagonally."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "A white pawn is on e4 and d5 is empty. Can a black king step to d5?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Yes, no piece stands there"
+      },
+      {
+       "id": "b",
+       "text": "No, the pawn attacks d5"
+      },
+      {
+       "id": "c",
+       "text": "Only if the pawn is pinned"
+      },
+      {
+       "id": "d",
+       "text": "Only on move one"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Attacks do not need a target."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "A rook ray meets a piece. What does it attack?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Nothing on that line"
+      },
+      {
+       "id": "b",
+       "text": "Every square behind it"
+      },
+      {
+       "id": "c",
+       "text": "That first square, but nothing behind it"
+      },
+      {
+       "id": "d",
+       "text": "Only empty squares"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The first piece stops the ray."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What makes a move legal?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is pseudo-legal"
+      },
+      {
+       "id": "b",
+       "text": "It captures a piece"
+      },
+      {
+       "id": "c",
+       "text": "It is the first move"
+      },
+      {
+       "id": "d",
+       "text": "It is pseudo-legal and leaves your own king unattacked"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The king-safety filter."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "How do you find pinned pieces?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Simulate the move and ask the flat attack test"
+      },
+      {
+       "id": "b",
+       "text": "Keep a list of pins"
+      },
+      {
+       "id": "c",
+       "text": "Ask the opponent"
+      },
+      {
+       "id": "d",
+       "text": "Check the move history"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A pin is just a move that exposes the king."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What must `is_attacked` never call?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A ray scan"
+      },
+      {
+       "id": "b",
+       "text": "`legal_moves`"
+      },
+      {
+       "id": "c",
+       "text": "The attack tables"
+      },
+      {
+       "id": "d",
+       "text": "The board"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "It is the recursion trap."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Why does a pinned enemy piece still give check?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Pins are a myth"
+      },
+      {
+       "id": "b",
+       "text": "Kings cannot be pinned"
+      },
+      {
+       "id": "c",
+       "text": "Attack geometry ignores the attacker's own king safety"
+      },
+      {
+       "id": "d",
+       "text": "It is a bug"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Only geometry matters for attacks."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Why `try / finally` around a simulated move?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It runs faster"
+      },
+      {
+       "id": "b",
+       "text": "It logs the move"
+      },
+      {
+       "id": "c",
+       "text": "It avoids a lock"
+      },
+      {
+       "id": "d",
+       "text": "The board is restored even when the check test throws"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Otherwise a failure leaves a half-moved board."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "No legal moves and your king is attacked. What is it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Checkmate"
+      },
+      {
+       "id": "b",
+       "text": "Stalemate"
+      },
+      {
+       "id": "c",
+       "text": "A draw by repetition"
+      },
+      {
+       "id": "d",
+       "text": "Nothing special"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Not attacked would be stalemate."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Where does en passant state live?",
+     "options": [
+      {
+       "id": "a",
+       "text": "On every pawn"
+      },
+      {
+       "id": "b",
+       "text": "On the `Game`"
+      },
+      {
+       "id": "c",
+       "text": "On the board squares"
+      },
+      {
+       "id": "d",
+       "text": "In the client"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Game-level state, cleared each half-move."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "How is promotion modelled?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A flag on `Pawn`"
+      },
+      {
+       "id": "b",
+       "text": "A second board"
+      },
+      {
+       "id": "c",
+       "text": "Replace the pawn object with a new piece"
+      },
+      {
+       "id": "d",
+       "text": "A new game"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "No `isPromoted` flag."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "In C#, why materialize pseudo-legal moves before applying them?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is faster"
+      },
+      {
+       "id": "b",
+       "text": "C# forbids lazy iterators"
+      },
+      {
+       "id": "c",
+       "text": "It saves memory"
+      },
+      {
+       "id": "d",
+       "text": "A lazy iterator over a mutating board breaks"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Use `ToList()` first."
+    }
+   ]
+  },
   "lld-classes-objects-and-building-blocks": {
    "title": "LLD: classes, objects and building blocks",
    "topic": "object-oriented-design",
@@ -179116,6 +179557,447 @@
       "d"
      ],
      "explanation": "A concurrency test must have more contenders than resources."
+    }
+   ]
+  },
+  "lld-tic-tac-toe-win-strategy": {
+   "title": "LLD: Tic-Tac-Toe win strategy",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/14-tic-tac-toe-and-chess/01-tic-tac-toe-o1-win/README.md",
+   "description": "Signed counters for O(1) win detection, validate-then-mutate, move numbers for retries, a pluggable win rule and a lock per game.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Where should win detection live?",
+     "options": [
+      {
+       "id": "a",
+       "text": "In a pluggable rule or the `Game`, not in the board"
+      },
+      {
+       "id": "b",
+       "text": "In `Board.has_won()`"
+      },
+      {
+       "id": "c",
+       "text": "In the client"
+      },
+      {
+       "id": "d",
+       "text": "In the database"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The board stores; rules vary."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "How does the counter method detect a win?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It rescans the board"
+      },
+      {
+       "id": "b",
+       "text": "A signed sum per row, column or diagonal reaches `±n`"
+      },
+      {
+       "id": "c",
+       "text": "It sorts the moves"
+      },
+      {
+       "id": "d",
+       "text": "It compares strings"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "X adds +1, O adds -1."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does the counter method cost on an N by N board?",
+     "options": [
+      {
+       "id": "a",
+       "text": "O(N) time per move"
+      },
+      {
+       "id": "b",
+       "text": "O(N squared) memory"
+      },
+      {
+       "id": "c",
+       "text": "O(1) time per move and O(N) memory"
+      },
+      {
+       "id": "d",
+       "text": "O(log N) time"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Two counters per row and column plus two diagonals."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "On a 4 by 4 board X holds 3 cells of a diagonal and O holds 1. What is that diagonal's counter?",
+     "options": [
+      {
+       "id": "a",
+       "text": "+4, a win"
+      },
+      {
+       "id": "b",
+       "text": "-2"
+      },
+      {
+       "id": "c",
+       "text": "0"
+      },
+      {
+       "id": "d",
+       "text": "+2, not a win"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "3 - 1 = 2; a win needs ±4."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What is the right order inside `play`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Validate everything, then mutate"
+      },
+      {
+       "id": "b",
+       "text": "Mutate, then validate"
+      },
+      {
+       "id": "c",
+       "text": "Check bounds only"
+      },
+      {
+       "id": "d",
+       "text": "Random order"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A rejected move leaves no trace."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "How is a retried request detected?",
+     "options": [
+      {
+       "id": "a",
+       "text": "By a timestamp"
+      },
+      {
+       "id": "b",
+       "text": "Its move number no longer matches the game's move count"
+      },
+      {
+       "id": "c",
+       "text": "By the player's name"
+      },
+      {
+       "id": "d",
+       "text": "By the cell"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The first copy already advanced the counter."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Why check for a win before a draw?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Draws are rare"
+      },
+      {
+       "id": "b",
+       "text": "It is faster"
+      },
+      {
+       "id": "c",
+       "text": "A winning move on the last cell is a win, not a draw"
+      },
+      {
+       "id": "d",
+       "text": "Interviewers insist"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Full board does not imply no winner."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Where does the lock live?",
+     "options": [
+      {
+       "id": "a",
+       "text": "One global lock"
+      },
+      {
+       "id": "b",
+       "text": "In the client"
+      },
+      {
+       "id": "c",
+       "text": "In the board"
+      },
+      {
+       "id": "d",
+       "text": "In each `Game`, so games do not contend"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Games share nothing."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "How do you add Connect-Four?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A new win strategy; the board is unchanged"
+      },
+      {
+       "id": "b",
+       "text": "Rewrite the board"
+      },
+      {
+       "id": "c",
+       "text": "Add a boolean to `Game`"
+      },
+      {
+       "id": "d",
+       "text": "Add a thread"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Rules are pluggable."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Why does the game not read stdin?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Stdin is slow"
+      },
+      {
+       "id": "b",
+       "text": "Moves are plain commands, so tests and an AI can drive it"
+      },
+      {
+       "id": "c",
+       "text": "Python forbids it"
+      },
+      {
+       "id": "d",
+       "text": "Players dislike it"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "No I/O in the model."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Two clients submit a move at the same instant. What stops both being applied?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A bigger board"
+      },
+      {
+       "id": "b",
+       "text": "Sorting players"
+      },
+      {
+       "id": "c",
+       "text": "The turn is validated inside the per-game lock"
+      },
+      {
+       "id": "d",
+       "text": "Retrying forever"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "One passes the check, the other is rejected."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does a connect-k rule examine?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The whole board"
+      },
+      {
+       "id": "b",
+       "text": "Only the rows"
+      },
+      {
+       "id": "c",
+       "text": "Every previous move"
+      },
+      {
+       "id": "d",
+       "text": "Only the four lines through the last move"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "O(k) per move."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why is the move number better than a request id here?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The game already has the counter, and it also catches out-of-date clients"
+      },
+      {
+       "id": "b",
+       "text": "Ids are secret"
+      },
+      {
+       "id": "c",
+       "text": "It is shorter"
+      },
+      {
+       "id": "d",
+       "text": "Ids cannot be unique"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A client that missed a move is stale too."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What does a terminal game status mean for later moves?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They are queued"
+      },
+      {
+       "id": "b",
+       "text": "They are rejected; a finished game is immutable"
+      },
+      {
+       "id": "c",
+       "text": "They restart the game"
+      },
+      {
+       "id": "d",
+       "text": "They are logged only"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Check status first."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Undo with counters needs what?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Nothing, counters fix themselves"
+      },
+      {
+       "id": "b",
+       "text": "Rebuilding the player list"
+      },
+      {
+       "id": "c",
+       "text": "A retract that decrements the counters and restores turn and move number"
+      },
+      {
+       "id": "d",
+       "text": "A new lock"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Or rebuild counters from the history."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Which input check is NOT part of rejecting a move before mutating?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Out of bounds"
+      },
+      {
+       "id": "b",
+       "text": "Cell occupied"
+      },
+      {
+       "id": "c",
+       "text": "Wrong turn"
+      },
+      {
+       "id": "d",
+       "text": "Printing the board"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Printing is not validation."
     }
    ]
   },
@@ -309637,6 +310519,68 @@
    "solution": "def smallest_concatenation(A, B, C):\n    a, b, c = sorted([A, B, C])        # equal lengths: sorted order wins\n    return a * 10000 + b * 100 + c     # each number fills two digits\n",
    "explanation": "**The idea.** Writing x then y gives `x × 10^(digits of y) + y`. When all the numbers have the same number of digits, every order gives a six-digit number whose first two digits are the first number, the next two the second, and so on. The smallest such number puts the smallest value first, then the next smallest: sorted order. The answer is `a × 10000 + b × 100 + c`.\n\n**When the lengths differ.** Sorting by value no longer works: for 3, 30 and 34, sorted order gives 33034, but 30334 is smaller. Sort with the rule \"x goes before y when the string x + y is smaller than y + x\" instead; it gives 30, 3, 34. This is the comparator behind the classic \"largest number\" and \"smallest number\" problems.\n\n**Complexity.** O(1) here; O(k log k) comparisons for k numbers.\n\n**Where it is used.** Building IDs and keys from fixed-width parts (a date as year, month and day; a sort key from several fixed-width fields), where the joined value orders the same way as the parts in turn.\n\n**Mistakes to avoid.** Returning the joined string instead of a number. Multiplying by 10 instead of 100 per two-digit part. Sorting in decreasing order, which gives the largest number."
   },
+  "connect-k-win": {
+   "title": "Pluggable Win Rule: Connect-K Around the Last Move",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/14-tic-tac-toe-and-chess/01-tic-tac-toe-o1-win/README.md",
+   "description": "A win rule that looks only at the four lines through the last move, so tic-tac-toe, gomoku and connect-four are the same code with a different k.",
+   "related": [
+    {
+     "slug": "game-turns-and-retries",
+     "why": "The game that calls the rule after each move."
+    },
+    {
+     "slug": "lld-tic-tac-toe",
+     "why": "The O(1) counter version for full rows only."
+    }
+   ],
+   "statement": "A win rule should be a **strategy** the game calls after every move, so changing the game does not change the board. Write a function:\n\n`wins(board, row, col, k)`\n\n- `board` is a list of equal-length lists (rows) whose cells are `None` or a one-character string (a mark such as `\"X\"`).\n- `(row, col)` is the cell just played; it must hold a mark.\n- Return `True` when that mark has **`k` or more in a row** (horizontal, vertical or either diagonal) **through** `(row, col)`, else `False`.\n- Look only at the four lines through the last move: do not scan the whole board.\n\n`ValueError` when `board` is not a non-empty list of equal-length lists, when `k` is not a whole number `>= 1` (`bool` not allowed), when `row`/`col` are not whole numbers or are off the board, or when the cell is empty. A cell that is not `None` or a one-character string is also a `ValueError`.\n\n**Example**\n\n```python\nb = [[\"X\", \"X\", \"X\"], [None, \"O\", None], [\"O\", None, None]]\nwins(b, 0, 1, 3)    # True    three in the top row\nwins(b, 1, 1, 3)    # False\nwins(b, 0, 1, 4)    # False   needs 4\n```",
+   "starter": "def wins(board, row, col, k):\n    ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nb = [[\"X\", \"X\", \"X\"], [None, \"O\", None], [\"O\", None, None]]",
+    "assert wins(b, 0, 1, 3) is True and wins(b, 0, 0, 3) is True and wins(b, 0, 2, 3) is True",
+    "assert wins(b, 1, 1, 3) is False and wins(b, 2, 0, 3) is False",
+    "assert wins(b, 0, 1, 4) is False and wins(b, 0, 1, 2) is True and wins(b, 0, 1, 1) is True",
+    "col = [[\"O\", None, None], [\"O\", \"X\", None], [\"O\", None, \"X\"]]",
+    "assert wins(col, 1, 0, 3) is True and wins(col, 1, 1, 3) is False and wins(col, 2, 2, 2) is True",
+    "d1 = [[\"X\", None, None], [None, \"X\", None], [None, None, \"X\"]]",
+    "assert wins(d1, 1, 1, 3) is True and wins(d1, 0, 0, 3) is True and wins(d1, 2, 2, 3) is True",
+    "d2 = [[None, None, \"O\"], [None, \"O\", None], [\"O\", None, None]]",
+    "assert wins(d2, 1, 1, 3) is True and wins(d2, 0, 2, 3) is True",
+    "assert wins(d2, 1, 1, 4) is False",
+    "mixed = [[\"X\", \"O\", \"X\"], [\"O\", \"X\", \"O\"], [\"O\", \"X\", \"O\"]]",
+    "assert wins(mixed, 1, 1, 3) is False",
+    "big = [[None] * 5 for _ in range(5)]\nfor c in range(4):\n    big[2][c] = \"X\"",
+    "assert wins(big, 2, 3, 4) is True and wins(big, 2, 0, 5) is False",
+    "big[2][4] = \"X\"",
+    "assert wins(big, 2, 2, 5) is True",
+    "gap = [[\"X\", \"X\", None, \"X\", \"X\"]]",
+    "assert wins(gap, 0, 0, 3) is False and wins(gap, 0, 4, 3) is False and wins(gap, 0, 1, 2) is True",
+    "other = [[\"X\", \"X\", \"O\", \"X\", \"X\"]]",
+    "assert wins(other, 0, 1, 3) is False",
+    "dia = [[None] * 6 for _ in range(6)]\nfor i in range(1, 5):\n    dia[i][i + 1] = \"X\"",
+    "assert wins(dia, 2, 3, 4) is True and wins(dia, 2, 3, 5) is False",
+    "anti = [[None] * 6 for _ in range(6)]\nfor i in range(4):\n    anti[i][5 - i] = \"O\"",
+    "assert wins(anti, 3, 2, 4) is True and wins(anti, 0, 5, 4) is True and wins(anti, 0, 5, 5) is False",
+    "single = [[\"X\"]]",
+    "assert wins(single, 0, 0, 1) is True and wins(single, 0, 0, 2) is False",
+    "rect = [[\"X\", \"X\", \"X\", \"X\"], [None, None, None, None]]\nedge = [[None, \"X\"], [\"X\", None]]",
+    "assert wins(rect, 0, 2, 4) is True and wins(rect, 0, 2, 5) is False",
+    "assert wins(edge, 0, 1, 2) is True and wins(edge, 1, 0, 2) is True and wins(edge, 0, 1, 3) is False",
+    "mid = [[\"X\", \"O\", \"O\"], [\"O\", \"X\", \"O\"], [\"O\", \"O\", \"X\"]]",
+    "assert wins(mid, 1, 1, 3) is True",
+    "for bad in ([], None, \"abc\", [[\"X\"], [\"X\", \"O\"]], [[]], [None], [[\"XX\"]], [[5]], ((None,),)):\n    assert raises(ValueError, wins, bad, 0, 0, 1)\nfor bad in (0, -1, 1.5, True, \"3\", None):\n    assert raises(ValueError, wins, b, 0, 0, bad)\nfor bad in ((3, 0), (0, 3), (-1, 0), (0, -1), (1.0, 0), (0, True), (\"0\", 0), (None, 0)):\n    assert raises(ValueError, wins, b, bad[0], bad[1], 3)",
+    "assert raises(ValueError, wins, b, 1, 0, 3) and raises(ValueError, wins, b, 2, 2, 3)"
+   ],
+   "hints": [
+    "Count equal marks outward from the cell in one direction, then in the opposite direction.",
+    "Check the four direction pairs: (0,1), (1,0), (1,1), (1,-1); the total is `1 + forward + backward`.",
+    "Stop counting at the board edge or at the first cell that is not the same mark."
+   ],
+   "solution": "def _whole(x):\n    return type(x) is int\n\n\ndef wins(board, row, col, k):\n    if type(board) is not list or not board or any(type(r) is not list for r in board):\n        raise ValueError(\"board must be a non-empty list of lists\")\n    width = len(board[0])\n    if width == 0 or any(len(r) != width for r in board):\n        raise ValueError(\"rows must have the same non-zero length\")\n    for r in board:\n        for cell in r:\n            if cell is not None and (type(cell) is not str or len(cell) != 1):\n                raise ValueError(\"cells are None or one-character strings\")\n    if not _whole(k) or k < 1:\n        raise ValueError(\"k must be a whole number >= 1\")\n    if not _whole(row) or not _whole(col) or not (0 <= row < len(board) and 0 <= col < width):\n        raise ValueError(\"cell is off the board\")\n    mark = board[row][col]\n    if mark is None:\n        raise ValueError(\"the cell is empty\")\n\n    def run(dr, dc):\n        count, r, c = 0, row + dr, col + dc\n        while 0 <= r < len(board) and 0 <= c < width and board[r][c] == mark:\n            count += 1\n            r += dr\n            c += dc\n        return count\n\n    for dr, dc in ((0, 1), (1, 0), (1, 1), (1, -1)):\n        if 1 + run(dr, dc) + run(-dr, -dc) >= k:\n            return True\n    return False\n",
+   "explanation": "The rule looks only at the **four lines through the last move**: across, down and the two diagonals. For each line it counts how many equal marks extend in one direction and then the opposite direction from the played cell and adds the cell itself. Because only lines through the new mark can have been completed by it, the cost is O(k) per move and does not depend on the size of the board, so a 1000 by 1000 gomoku game stays as fast as tic-tac-toe.\n\nWith `k = 3` on a 3 by 3 board this is tic-tac-toe; `k = 5` on a larger grid is gomoku; connect-four is `k = 4` with gravity handled by the game when it chooses the cell. The board never decides who won: the game asks the rule. That separation is the point of the lecture's `WinStrategy`."
+  },
   "connection-pool": {
    "title": "Connection Pool",
    "topic": "backend-coding",
@@ -316809,6 +317753,66 @@
    ],
    "solution": "class GCounter:\n    def __init__(self, replica_id, snapshot=None):\n        self._replica_id = replica_id\n        self._counts = dict(snapshot or {})       # replica id -> how many increments that replica has made\n\n    def increment(self, amount=1):\n        if amount <= 0:\n            raise ValueError(f\"a grow-only counter can only grow; got {amount}\")\n        self._counts[self._replica_id] = self._counts.get(self._replica_id, 0) + amount\n\n    def value(self):\n        return sum(self._counts.values())\n\n    def merge(self, other):\n        # Per replica keep the larger count. max() is commutative, associative and idempotent,\n        # and so therefore is the merge.\n        for replica, count in other._counts.items():\n            if count > self._counts.get(replica, 0):\n                self._counts[replica] = count\n\n    def snapshot(self):\n        return dict(self._counts)\n",
    "explanation": "**The idea.** A shared counter is hard to replicate, because two replicas that both read 5 and both write 6 lose an update. A G-Counter avoids that by giving every replica its own slot: a replica only ever increases its own count, so no two replicas write the same slot. The value is the sum of the slots.\n\n**Why the merge is safe.** To combine two states, take the larger count for each replica. Taking a maximum is commutative (the order does not matter), associative (the grouping does not matter) and idempotent (merging the same state twice is the same as once). Those three laws are exactly what you need when messages can arrive late, out of order or twice, which is why replicas that eventually see each other's state converge. Adding the counts instead of taking the maximum would double count a state that is received twice.\n\n**What it cannot do.** It only grows. A counter that can also go down is a PN-Counter: two G-Counters, one for increments and one for decrements, with the value equal to their difference.\n\n**Complexity.** `increment` is O(1); `merge`, `value` and `snapshot` are O(number of replicas). Follow-up: the state grows with the number of replicas that ever incremented. How could a system retire a replica?"
+  },
+  "game-turns-and-retries": {
+   "title": "Game: Turns, Status and Retried Moves",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/14-tic-tac-toe-and-chess/01-tic-tac-toe-o1-win/README.md",
+   "description": "A tic-tac-toe game that owns the turn, the status and the move number, so a retried request is rejected as stale instead of applied twice.",
+   "related": [
+    {
+     "slug": "connect-k-win",
+     "why": "Make the win rule pluggable: connect-k around the last move."
+    },
+    {
+     "slug": "lld-tic-tac-toe",
+     "why": "O(1) win counters for an n by n board."
+    }
+   ],
+   "statement": "Write a class `Game` for a 3 by 3 tic-tac-toe game that plays over a network, so a client may **retry** a request. The game, not the board, owns turn order, status and a **move counter**.\n\n**Creating one:** `Game()`. `X` moves first. Rows and columns are `0, 1, 2`.\n\n**`play(player, row, col, move_no)`** places a mark and returns the new status string. `move_no` is the number of moves the client **believes have been played so far** (`0` for the first move).\n\nChecks, **in this order**; the first failure raises and **changes nothing**:\n\n1. `player` not `\"X\"` or `\"O\"`, or `row`/`col`/`move_no` not whole numbers (`bool` is not a number): `ValueError(\"bad input\")`.\n2. The game is already over: `RuntimeError(\"game over\")`.\n3. `move_no` differs from the real number of moves played: `RuntimeError(\"stale\")`. (This is how a retry is detected: the first copy already advanced the counter.)\n4. It is not `player`'s turn: `RuntimeError(\"not your turn\")`.\n5. `row`/`col` outside `0..2`: `ValueError(\"out of bounds\")`.\n6. The cell is taken: `ValueError(\"occupied\")`.\n\nThen place the mark and return the status: `\"X wins\"` or `\"O wins\"` when that mark completes a row, a column or a diagonal; `\"draw\"` when the board is full and nobody won (a winning move on the last cell is a win); otherwise `\"playing\"`.\n\n**Properties:** `status` (`\"playing\"`, `\"X wins\"`, `\"O wins\"` or `\"draw\"`), `moves` (number played), `turn` (`\"X\"` or `\"O\"`, whose turn it is, or `None` when over), `cell(row, col)` returns `\"X\"`, `\"O\"` or `None`.\n\n**Example**\n\n```python\ng = Game()\ng.play(\"X\", 0, 0, 0)    # 'playing'\ng.play(\"X\", 0, 0, 0)    # RuntimeError: stale   (a retry of the same request)\ng.play(\"O\", 1, 1, 1)    # 'playing'\n```",
+   "starter": "class Game:\n    def __init__(self):\n        ...\n\n    def play(self, player, row, col, move_no):\n        ...\n\n    @property\n    def status(self):\n        ...\n\n    @property\n    def moves(self):\n        ...\n\n    @property\n    def turn(self):\n        ...\n\n    def cell(self, row, col):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\ndef msg(call, *args):\n    try:\n        call(*args)\n    except (ValueError, RuntimeError) as e:\n        return type(e).__name__ + \":\" + str(e)\n    return None\ng = Game()",
+    "assert g.status == \"playing\" and g.moves == 0 and g.turn == \"X\" and g.cell(0, 0) is None",
+    "assert g.play(\"X\", 0, 0, 0) == \"playing\" and g.moves == 1 and g.turn == \"O\" and g.cell(0, 0) == \"X\"",
+    "assert msg(g.play, \"X\", 0, 0, 0) == \"RuntimeError:stale\"",
+    "assert msg(g.play, \"X\", 1, 1, 1) == \"RuntimeError:not your turn\"",
+    "assert msg(g.play, \"O\", 0, 0, 1) == \"ValueError:occupied\"",
+    "assert msg(g.play, \"O\", 3, 0, 1) == \"ValueError:out of bounds\" and msg(g.play, \"O\", 0, -1, 1) == \"ValueError:out of bounds\"",
+    "assert g.moves == 1 and g.turn == \"O\"",
+    "assert g.play(\"O\", 1, 1, 1) == \"playing\" and g.play(\"X\", 0, 1, 2) == \"playing\" and g.play(\"O\", 2, 2, 3) == \"playing\"",
+    "assert g.play(\"X\", 0, 2, 4) == \"X wins\" and g.status == \"X wins\" and g.turn is None and g.moves == 5",
+    "assert msg(g.play, \"O\", 2, 0, 5) == \"RuntimeError:game over\" and msg(g.play, \"O\", 2, 0, 99) == \"RuntimeError:game over\"",
+    "assert g.cell(2, 0) is None",
+    "c = Game()\nfor i, (p, r, k) in enumerate([(\"X\", 0, 0), (\"O\", 0, 1), (\"X\", 1, 0), (\"O\", 1, 1)]):\n    c.play(p, r, k, i)",
+    "assert c.play(\"X\", 2, 0, 4) == \"X wins\"",
+    "d = Game()\nfor i, (p, r, k) in enumerate([(\"X\", 0, 0), (\"O\", 0, 1), (\"X\", 0, 2), (\"O\", 1, 1), (\"X\", 1, 0), (\"O\", 1, 2), (\"X\", 2, 1), (\"O\", 2, 0)]):\n    assert d.play(p, r, k, i) == \"playing\"",
+    "assert d.play(\"X\", 2, 2, 8) == \"draw\" and d.status == \"draw\" and d.turn is None",
+    "e = Game()\nfor i, (p, r, k) in enumerate([(\"X\", 0, 0), (\"O\", 0, 1), (\"X\", 0, 2), (\"O\", 1, 1), (\"X\", 1, 0), (\"O\", 1, 2), (\"X\", 2, 1), (\"O\", 2, 0)]):\n    e.play(p, r, k, i)\nf = Game()\nfor i, (p, r, k) in enumerate([(\"X\", 0, 0), (\"O\", 1, 0), (\"X\", 0, 1), (\"O\", 1, 1), (\"X\", 2, 2), (\"O\", 1, 2)]):\n    f.play(p, r, k, i)",
+    "assert f.status == \"O wins\" and f.moves == 6",
+    "h = Game()\nfor i, (p, r, k) in enumerate([(\"X\", 0, 2), (\"O\", 0, 0), (\"X\", 1, 1), (\"O\", 0, 1)]):\n    h.play(p, r, k, i)",
+    "assert h.play(\"X\", 2, 0, 4) == \"X wins\"",
+    "j = Game()\nfor i, (p, r, k) in enumerate([(\"X\", 0, 0), (\"O\", 0, 1), (\"X\", 1, 1), (\"O\", 0, 2), (\"X\", 2, 2)]):\n    j.play(p, r, k, i)",
+    "assert j.status == \"X wins\"",
+    "k = Game()\nfor bad in ((\"Z\", 0, 0, 0), (\"x\", 0, 0, 0), (None, 0, 0, 0), (\"X\", 1.5, 0, 0), (\"X\", True, 0, 0), (\"X\", 0, \"0\", 0), (\"X\", 0, 0, 0.0), (\"X\", 0, 0, True), (\"X\", 0, 0, None)):\n    assert msg(k.play, *bad) == \"ValueError:bad input\"",
+    "assert k.moves == 0 and k.turn == \"X\"",
+    "assert msg(k.play, \"X\", 5, 5, 3) == \"RuntimeError:stale\"",
+    "assert msg(k.play, \"O\", 5, 5, 0) == \"RuntimeError:not your turn\"",
+    "assert msg(k.play, \"X\", 5, 5, 0) == \"ValueError:out of bounds\"",
+    "assert msg(k.play, \"Z\", 5, 5, 3) == \"ValueError:bad input\"",
+    "m = Game()\nm.play(\"X\", 1, 1, 0)",
+    "assert msg(m.play, \"O\", 1, 1, 0) == \"RuntimeError:stale\" and msg(m.play, \"O\", 1, 1, 1) == \"ValueError:occupied\"",
+    "assert msg(m.play, \"X\", 0, 0, 1) == \"RuntimeError:not your turn\"",
+    "assert m.moves == 1"
+   ],
+   "hints": [
+    "Keep `_moves` and derive the turn from it: even means X.",
+    "Do all the checks first, in the order given, and only then write the cell.",
+    "After placing, only the row, the column and (if the cell is on them) the two diagonals can have been completed."
+   ],
+   "solution": "def _whole(x):\n    return type(x) is int\n\n\nclass Game:\n    def __init__(self):\n        self._cells = [[None] * 3 for _ in range(3)]\n        self._moves = 0\n        self._status = \"playing\"\n\n    def play(self, player, row, col, move_no):\n        if player not in (\"X\", \"O\") or type(player) is not str or not (_whole(row) and _whole(col) and _whole(move_no)):\n            raise ValueError(\"bad input\")\n        if self._status != \"playing\":\n            raise RuntimeError(\"game over\")\n        if move_no != self._moves:\n            raise RuntimeError(\"stale\")\n        if player != self.turn:\n            raise RuntimeError(\"not your turn\")\n        if not (0 <= row < 3 and 0 <= col < 3):\n            raise ValueError(\"out of bounds\")\n        if self._cells[row][col] is not None:\n            raise ValueError(\"occupied\")\n        self._cells[row][col] = player\n        self._moves += 1\n        c = self._cells\n        lines = [c[row], [c[r][col] for r in range(3)]]\n        if row == col:\n            lines.append([c[i][i] for i in range(3)])\n        if row + col == 2:\n            lines.append([c[i][2 - i] for i in range(3)])\n        if any(all(cell == player for cell in line) for line in lines):\n            self._status = player + \" wins\"\n        elif self._moves == 9:\n            self._status = \"draw\"\n        return self._status\n\n    @property\n    def status(self):\n        return self._status\n\n    @property\n    def moves(self):\n        return self._moves\n\n    @property\n    def turn(self):\n        if self._status != \"playing\":\n            return None\n        return \"X\" if self._moves % 2 == 0 else \"O\"\n\n    def cell(self, row, col):\n        return self._cells[row][col]\n",
+   "explanation": "The game is the single owner of three things the board must not know about: whose turn it is, whether play is still open, and **how many moves have happened**. The move counter is the retry guard. A client sends `move_no` with every request; the first copy advances the counter, so a duplicate arrives with a number that no longer matches and is rejected as `stale` without touching anything. That is how an at-least-once network gets an exactly-once game.\n\nThe order of checks matters and is part of the contract: shape of the input, then game over, then staleness, then turn, then geometry. Every check happens **before** any mutation, so a rejected request leaves no trace, and the win test only looks at the lines through the cell just placed. In a real service the whole of `play` runs under a per-game lock, and games share nothing, so unrelated games never wait for each other."
   },
   "gateway-contract-check": {
    "title": "Gateway Contract Check",
@@ -332548,6 +333552,77 @@
    "solution": "def pick_from_both_sides(a, b):\n    n = len(a)\n    total = sum(a[:b])\n    best = total\n    for k in range(b - 1, -1, -1):\n        total += a[n - (b - k)] - a[k]\n        if total > best:\n            best = total\n    return best\n",
    "explanation": "**The idea.** The items taken are `k` from the front and `b - k` from the back, for some `k` from 0 to `b`, so there are only `b + 1` choices. Adding each up from scratch costs `b` items a choice. But two neighbouring choices differ by **two items**: going from `k` from the front to `k - 1` from the front lets go of the front item `a[k - 1]` and takes one more item from the back, `a[n - (b - k + 1)]`. So the total changes by `a[back] - a[front]`, and one pass of `b` moves visits every choice.\n\n**The same thing from the middle.** The items that are not taken are a block of `n - b` consecutive items in the middle, so the best choice is the total of the list minus the smallest such block; prefix sums give the sum of every block. The two views must agree, and the lecture checks that they do.\n\n**Edge cases.** `b == len(a)`: no moves are needed, the answer is the total. `b = 1`: the larger of the two ends. All values negative: the answer is negative, and `best` must start at the first total and not at 0.\n\n**Checking it.** The tests compare with the slow version on 300 random lists and run 100,000 items in five shapes whose answers are worked out by hand.\n\n**Complexity.** O(b) time after the first sum, O(1) memory. Mistakes to avoid: the back index (`n - (b - k)` when `k` are taken from the front), starting `best` at 0, and leaving out the two extremes (all from the front, all from the back)."
   },
+  "pinned-piece-filter": {
+   "title": "Chess: Legal Moves Without Recursion",
+   "topic": "python-fundamentals",
+   "difficulty": "advanced",
+   "module": "lld/14-tic-tac-toe-and-chess/02-chess-pieces-and-legality/README.md",
+   "description": "Pseudo-legal moves, simulate each on the board, undo, and keep only those that do not leave your own king attacked, so a pinned piece cannot expose it.",
+   "related": [
+    {
+     "slug": "square-attacked",
+     "why": "The flat attack test this filter relies on."
+    },
+    {
+     "slug": "lld-chess-moves",
+     "why": "How each piece moves."
+    }
+   ],
+   "statement": "A move is **legal** when it is pseudo-legal (matches the piece's geometry and blocking) **and** does not leave your own king attacked. Write:\n\n`legal_moves(pieces, color)`\n\n- `pieces` maps squares (`\"a1\"` to `\"h8\"`) to piece letters: `K Q R B N` white (upper case) and `k q r b n` black (lower case). **There are no pawns** in this exercise.\n- `color` is `\"white\"` or `\"black\"`; that colour has **exactly one king** on the board, otherwise `ValueError(\"need exactly one king\")`.\n- Return a **sorted list of strings** such as `\"e2e4\"` (from-square then to-square), one per legal move of that colour.\n\nMovement: rooks, bishops and queens slide along their lines and stop **before** a friendly piece, or **on** the first enemy piece (a capture); knights jump to the 8 L-squares and kings step to the 8 adjacent squares, each not onto a friendly piece. (No castling.)\n\nA move is **illegal** if, after making it on a copy of the position, an enemy piece attacks your king (attacks follow the same geometry, including through the square the moved piece left). A king may not move onto an attacked square. A **pinned** piece may only move along the pin line, and capturing the pinning piece is allowed.\n\n`ValueError` when `pieces` is not a dict, a key is not a square, a value is not one of `KQRBNkqrbn`, or `color` is not `\"white\"`/`\"black\"`. The position is **not** modified.\n\n**Example**\n\n```python\npieces = {\"e1\": \"K\", \"e2\": \"R\", \"e8\": \"r\"}\nlegal_moves(pieces, \"white\")\n# the rook on e2 is pinned: it may move only along the e-file,\n# and the king may not step onto the e-file or any attacked square\n```",
+   "starter": "def legal_moves(pieces, color):\n    ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nlone = {\"e1\": \"K\", \"a8\": \"k\"}",
+    "assert legal_moves(lone, \"white\") == [\"e1d1\", \"e1d2\", \"e1e2\", \"e1f1\", \"e1f2\"]",
+    "assert legal_moves(lone, \"black\") == [\"a8a7\", \"a8b7\", \"a8b8\"]",
+    "pin = {\"e1\": \"K\", \"e2\": \"R\", \"e8\": \"r\", \"a8\": \"k\"}\nwhite = legal_moves(pin, \"white\")",
+    "assert \"e2e8\" in white and \"e2e3\" in white and \"e2e7\" in white",
+    "assert \"e2d2\" not in white and \"e2f2\" not in white and \"e2a2\" not in white and \"e2h2\" not in white",
+    "assert \"e1e2\" not in white",
+    "assert \"e1d1\" in white and \"e1f1\" in white and \"e1d2\" in white and \"e1f2\" in white",
+    "assert white == sorted(white) and len(white) == len(set(white))",
+    "assert sorted(m for m in white if m.startswith(\"e2\")) == [\"e2e3\", \"e2e4\", \"e2e5\", \"e2e6\", \"e2e7\", \"e2e8\"]",
+    "check = {\"e1\": \"K\", \"e8\": \"r\", \"a8\": \"k\", \"b2\": \"R\"}\ncm = legal_moves(check, \"white\")",
+    "assert \"b2e2\" in cm and \"b2b8\" not in cm and \"b2b3\" not in cm and \"b2a2\" not in cm",
+    "assert \"e1e2\" not in cm and \"e1d1\" in cm and \"e1f1\" in cm and \"e1d2\" in cm",
+    "bish = {\"e1\": \"K\", \"d2\": \"B\", \"b4\": \"b\", \"h8\": \"k\"}\nbm = legal_moves(bish, \"white\")",
+    "assert sorted(m for m in bm if m.startswith(\"d2\")) == [\"d2b4\", \"d2c3\"]",
+    "assert \"e1e2\" in bm and \"e1f2\" in bm and \"e1d1\" in bm and \"e1f1\" in bm",
+    "knight = {\"e1\": \"K\", \"e2\": \"N\", \"e8\": \"r\", \"h8\": \"k\"}\nkm = legal_moves(knight, \"white\")",
+    "assert not any(m.startswith(\"e2\") for m in km)",
+    "assert sorted(km) == [\"e1d1\", \"e1d2\", \"e1f1\", \"e1f2\"]",
+    "mate = {\"a1\": \"K\", \"b8\": \"r\", \"h2\": \"r\", \"h8\": \"k\"}",
+    "assert legal_moves(mate, \"white\") == []",
+    "capture_checker = {\"e1\": \"K\", \"e4\": \"r\", \"h4\": \"R\", \"a8\": \"k\"}\ncc = legal_moves(capture_checker, \"white\")",
+    "assert \"h4e4\" in cc and \"e1e4\" not in cc and \"e1e2\" not in cc",
+    "assert \"e1d1\" in cc and \"e1f1\" in cc",
+    "own = {\"a1\": \"R\", \"a2\": \"N\", \"h8\": \"K\", \"a8\": \"k\"}\nom = legal_moves(own, \"white\")",
+    "assert not any(m == \"a1a2\" for m in om) and \"a1b1\" in om and \"a1h1\" in om and \"a1a1\" not in om",
+    "qn = {\"d1\": \"Q\", \"d8\": \"k\", \"d5\": \"q\", \"g1\": \"K\"}\nqm = legal_moves(qn, \"white\")",
+    "assert \"d1d5\" in qm and \"d1d6\" not in qm and \"d1c1\" in qm and \"d1d4\" in qm",
+    "qb = {\"d1\": \"Q\", \"d3\": \"q\", \"h1\": \"K\", \"h8\": \"k\"}",
+    "assert \"d1d3\" in legal_moves(qb, \"white\") and \"d1d4\" not in legal_moves(qb, \"white\")",
+    "edge = {\"h1\": \"K\", \"a8\": \"k\"}",
+    "assert legal_moves(edge, \"white\") == [\"h1g1\", \"h1g2\", \"h1h2\"]",
+    "kk = {\"e4\": \"K\", \"e6\": \"k\"}",
+    "assert legal_moves({\"e1\": \"K\", \"e2\": \"r\", \"e8\": \"r\", \"a8\": \"k\"}, \"white\") == [\"e1d1\", \"e1f1\"]",
+    "nk = legal_moves({\"d4\": \"N\", \"h1\": \"K\", \"a8\": \"k\"}, \"white\")",
+    "assert sorted(m for m in nk if m.startswith(\"d4\")) == [\"d4b3\", \"d4b5\", \"d4c2\", \"d4c6\", \"d4e2\", \"d4e6\", \"d4f3\", \"d4f5\"]",
+    "assert legal_moves(kk, \"white\") == [\"e4d3\", \"e4d4\", \"e4e3\", \"e4f3\", \"e4f4\"]",
+    "assert legal_moves(kk, \"black\") == [\"e6d6\", \"e6d7\", \"e6e7\", \"e6f6\", \"e6f7\"]",
+    "orig = {\"e1\": \"K\", \"e2\": \"R\", \"e8\": \"r\", \"a8\": \"k\"}\nlegal_moves(orig, \"white\")\nlegal_moves(orig, \"black\")",
+    "assert orig == {\"e1\": \"K\", \"e2\": \"R\", \"e8\": \"r\", \"a8\": \"k\"}",
+    "for bad in ({\"e1\": \"K\", \"d1\": \"K\"}, {\"a8\": \"k\"}, {}):\n    assert raises(ValueError, legal_moves, bad, \"white\")",
+    "assert raises(ValueError, legal_moves, {\"e1\": \"K\", \"d1\": \"K\", \"a8\": \"k\"}, \"white\")",
+    "for bad in (None, [], \"e1\", [(\"e1\", \"K\")]):\n    assert raises(ValueError, legal_moves, bad, \"white\")\nfor bad in ({\"i1\": \"K\", \"a8\": \"k\"}, {\"e1\": \"P\", \"a8\": \"k\"}, {\"e1\": \"K\", \"a8\": \"x\"}, {\"e1\": \"K\", \"a8\": 5}, {\"e1\": \"K\", 8: \"k\"}):\n    assert raises(ValueError, legal_moves, bad, \"white\")\nfor bad in (\"White\", \"w\", None, 1):\n    assert raises(ValueError, legal_moves, lone, bad)"
+   ],
+   "hints": [
+    "Generate pseudo-legal targets first: sliders stop before friends and on the first enemy.",
+    "For each candidate make the move on a copy of the dictionary, find where your king is (it moves if the king moves), and ask whether an enemy attacks that square.",
+    "The attack test must use geometry only and must not call `legal_moves`."
+   ],
+   "solution": "FILES = \"abcdefgh\"\nRANKS = \"12345678\"\nROOK = ((1, 0), (-1, 0), (0, 1), (0, -1))\nBISHOP = ((1, 1), (1, -1), (-1, 1), (-1, -1))\nKNIGHT = ((1, 2), (2, 1), (-1, 2), (-2, 1), (1, -2), (2, -1), (-1, -2), (-2, -1))\n\n\ndef _square(s):\n    return type(s) is str and len(s) == 2 and s[0] in FILES and s[1] in RANKS\n\n\ndef _step(s, df, dr):\n    f, r = FILES.index(s[0]) + df, RANKS.index(s[1]) + dr\n    if 0 <= f < 8 and 0 <= r < 8:\n        return FILES[f] + RANKS[r]\n    return None\n\n\ndef _targets(pieces, sq):\n    \"\"\"Squares a piece reaches by geometry, never onto a friendly piece.\"\"\"\n    piece = pieces[sq]\n    kind = piece.upper()\n    out = []\n    if kind in \"RBQ\":\n        dirs = {\"R\": ROOK, \"B\": BISHOP, \"Q\": ROOK + BISHOP}[kind]\n        for df, dr in dirs:\n            cur = _step(sq, df, dr)\n            while cur is not None:\n                out.append(cur)\n                if cur in pieces:\n                    break\n                cur = _step(cur, df, dr)\n    else:\n        for df, dr in (KNIGHT if kind == \"N\" else ROOK + BISHOP):\n            cur = _step(sq, df, dr)\n            if cur is not None:\n                out.append(cur)\n    return [t for t in out if t not in pieces or pieces[t].isupper() != piece.isupper()]\n\n\ndef _attacked(pieces, square, white):\n    for sq, piece in pieces.items():\n        if piece.isupper() == white and square in _targets(pieces, sq):\n            return True\n    return False\n\n\ndef legal_moves(pieces, color):\n    if type(pieces) is not dict:\n        raise ValueError(\"pieces must be a dict\")\n    for sq, piece in pieces.items():\n        if not _square(sq) or type(piece) is not str or piece not in tuple(\"KQRBNkqrbn\"):\n            raise ValueError(\"bad piece or square\")\n    if type(color) is not str or color not in (\"white\", \"black\"):\n        raise ValueError(\"color must be white or black\")\n    white = color == \"white\"\n    kings = [sq for sq, p in pieces.items() if p == (\"K\" if white else \"k\")]\n    if len(kings) != 1:\n        raise ValueError(\"need exactly one king\")\n    moves = []\n    for sq in sorted(pieces):\n        if pieces[sq].isupper() != white:\n            continue\n        for dst in _targets(pieces, sq):\n            board = dict(pieces)\n            board[dst] = board.pop(sq)\n            king = dst if pieces[sq].upper() == \"K\" else kings[0]\n            if not _attacked(board, king, not white):\n                moves.append(sq + dst)\n    return sorted(moves)\n",
+   "explanation": "Legal moves are produced in two flat steps. First every piece's **pseudo-legal** targets from pure geometry. Then each candidate is **simulated on a copy** (move the piece, removing any captured piece), and one attack test asks whether the mover's king is attacked in the new position; if so the move is discarded. Because the check test uses geometry only (a piece pinned to *its* king still attacks), the filter never calls `legal_moves` again: no recursion, no stack overflow.\n\nThat single test handles every case without special code: a **pinned** piece may only move along the pin line (any other move exposes the king), a king cannot step onto an attacked square (including squares an enemy slider covers *through* the square the king just left), and when you are in check only moves that capture the checker, block it, or move the king survive. Working on a copy keeps the caller's position untouched; on a shared board you would apply and undo inside `try/finally` instead."
+  },
   "pluggable-discount": {
    "title": "Pluggable Discount",
    "topic": "python-fundamentals",
@@ -339997,6 +341072,77 @@
    ],
    "solution": "def split_bill(cents, people):\n    each, extra = divmod(cents, people)\n    return [each + 1 if i < extra else each for i in range(people)]\n",
    "explanation": "`divmod(cents, people)` gives the share everyone pays, `each`, and the cents left over, `extra`. The leftover is always less than `people`, so it can be handed out one cent each to the first `extra` people. Then the total is `each * people + extra`, which is `cents` again.\n\nThe float way, `cents / people`, gives shares such as `333.3333333333333` that cannot be paid and do not add up. Whole numbers with `//` and `%` always do."
+  },
+  "square-attacked": {
+   "title": "Chess: Is This Square Attacked?",
+   "topic": "python-fundamentals",
+   "difficulty": "advanced",
+   "module": "lld/14-tic-tac-toe-and-chess/02-chess-pieces-and-legality/README.md",
+   "description": "Attack geometry only: sliding rays, knight and king offsets, and pawns that attack diagonally even where no enemy stands. No king-safety recursion.",
+   "related": [
+    {
+     "slug": "pinned-piece-filter",
+     "why": "Use the attack test to filter pseudo-legal moves into legal ones."
+    },
+    {
+     "slug": "lld-chess-moves",
+     "why": "How each piece moves."
+    }
+   ],
+   "statement": "Check detection must not call \"is this move legal?\", or the two questions recurse forever. It only needs **attack geometry**. Write:\n\n`attacked(pieces, square, by)`\n\n- `pieces` maps a square (`\"a1\"` to `\"h8\"`) to a piece letter: `K Q R B N P` for **white** (upper case) and `k q r b n p` for **black** (lower case).\n- `square` is any square; `by` is `\"white\"` or `\"black\"`.\n- Return `True` when **some piece of colour `by` attacks `square`**, else `False`. The square itself may be empty, or hold a piece of either colour.\n\nHow pieces attack (geometry only; whether the attacking piece is pinned **does not matter**):\n\n- **Rook / bishop / queen** slide along their lines until the first piece in the way (of either colour); they attack that first square but nothing behind it.\n- **Knight** attacks the 8 L-shaped squares (jumping); **king** the 8 adjacent squares.\n- **Pawn:** a white pawn attacks the two squares diagonally **forward** (towards rank 8), a black pawn diagonally towards rank 1, **whether or not anything stands there**. A pawn does **not** attack the square straight ahead.\n\n`ValueError` when `pieces` is not a dict, a key is not a valid square, a value is not one of `KQRBNPkqrbnp`, `square` is not a valid square, or `by` is not `\"white\"` / `\"black\"`.\n\n**Example**\n\n```python\npieces = {\"e1\": \"K\", \"e8\": \"r\", \"d2\": \"P\"}\nattacked(pieces, \"e1\", \"black\")    # True   the rook sees down the file\nattacked(pieces, \"c3\", \"white\")    # True   the d2 pawn attacks c3 and e3 (empty squares)\nattacked(pieces, \"d3\", \"white\")    # False  a pawn does not attack straight ahead\n```",
+   "starter": "def attacked(pieces, square, by):\n    ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\np = {\"e1\": \"K\", \"e8\": \"r\", \"d2\": \"P\"}",
+    "assert attacked(p, \"e1\", \"black\") is True",
+    "assert attacked(p, \"c3\", \"white\") is True and attacked(p, \"e3\", \"white\") is True",
+    "assert attacked(p, \"d3\", \"white\") is False and attacked(p, \"d1\", \"white\") is True and attacked(p, \"c1\", \"white\") is False",
+    "assert attacked(p, \"e7\", \"black\") is True and attacked(p, \"a8\", \"black\") is True and attacked(p, \"e2\", \"black\") is True",
+    "assert attacked(p, \"d7\", \"black\") is False",
+    "blocked = {\"e1\": \"R\", \"e4\": \"p\", \"e8\": \"k\"}",
+    "assert attacked(blocked, \"e4\", \"white\") is True and attacked(blocked, \"e5\", \"white\") is False and attacked(blocked, \"e8\", \"white\") is False",
+    "assert attacked(blocked, \"e3\", \"white\") is True and attacked(blocked, \"a1\", \"white\") is True and attacked(blocked, \"h1\", \"white\") is True",
+    "assert attacked(blocked, \"d2\", \"white\") is False",
+    "mine = {\"a1\": \"R\", \"a3\": \"N\"}",
+    "assert attacked(mine, \"a3\", \"white\") is True and attacked(mine, \"a4\", \"white\") is False and attacked(mine, \"a2\", \"white\") is True",
+    "n = {\"d4\": \"N\"}\nfor sq in (\"b3\", \"b5\", \"c2\", \"c6\", \"e2\", \"e6\", \"f3\", \"f5\"):\n    assert attacked(n, sq, \"white\") is True\nfor sq in (\"d5\", \"e4\", \"c3\", \"e5\", \"d6\", \"b4\", \"d4\"):\n    assert attacked(n, sq, \"white\") is False",
+    "assert attacked(n, \"b3\", \"black\") is False",
+    "kg = {\"d4\": \"k\"}\nfor sq in (\"c3\", \"c4\", \"c5\", \"d3\", \"d5\", \"e3\", \"e4\", \"e5\"):\n    assert attacked(kg, sq, \"black\") is True",
+    "assert attacked(kg, \"d6\", \"black\") is False and attacked(kg, \"d4\", \"black\") is False",
+    "bi = {\"c1\": \"B\"}",
+    "assert attacked(bi, \"h6\", \"white\") is True and attacked(bi, \"a3\", \"white\") is True and attacked(bi, \"c2\", \"white\") is False",
+    "bi2 = {\"c1\": \"B\", \"e3\": \"n\"}",
+    "assert attacked(bi2, \"e3\", \"white\") is True and attacked(bi2, \"f4\", \"white\") is False",
+    "qu = {\"d4\": \"Q\"}",
+    "assert attacked(qu, \"d8\", \"white\") is True and attacked(qu, \"h8\", \"white\") is True and attacked(qu, \"a1\", \"white\") is True and attacked(qu, \"h4\", \"white\") is True",
+    "assert attacked(qu, \"e6\", \"white\") is False and attacked(qu, \"b5\", \"white\") is False",
+    "qu2 = {\"d4\": \"Q\", \"d6\": \"P\"}",
+    "assert attacked(qu2, \"d6\", \"white\") is True and attacked(qu2, \"d7\", \"white\") is False",
+    "wp = {\"e4\": \"P\"}",
+    "assert attacked(wp, \"d5\", \"white\") is True and attacked(wp, \"f5\", \"white\") is True",
+    "assert attacked(wp, \"e5\", \"white\") is False and attacked(wp, \"d3\", \"white\") is False and attacked(wp, \"f3\", \"white\") is False and attacked(wp, \"e4\", \"white\") is False",
+    "bp = {\"e5\": \"p\"}",
+    "assert attacked(bp, \"d4\", \"black\") is True and attacked(bp, \"f4\", \"black\") is True",
+    "assert attacked(bp, \"e4\", \"black\") is False and attacked(bp, \"d6\", \"black\") is False and attacked(bp, \"f6\", \"black\") is False",
+    "edge = {\"a2\": \"P\"}",
+    "assert attacked(edge, \"b3\", \"white\") is True and attacked(edge, \"a3\", \"white\") is False",
+    "edge2 = {\"h7\": \"p\"}",
+    "assert attacked(edge2, \"g6\", \"black\") is True and attacked(edge2, \"h6\", \"black\") is False",
+    "pin = {\"e1\": \"K\", \"e2\": \"B\", \"e8\": \"r\", \"d7\": \"b\"}",
+    "assert attacked(pin, \"e2\", \"black\") is True and attacked(pin, \"e1\", \"black\") is False",
+    "assert attacked({\"a1\": \"R\", \"h1\": \"r\"}, \"h1\", \"white\") is True and attacked({\"a1\": \"R\", \"h1\": \"r\"}, \"a1\", \"black\") is True",
+    "assert attacked({}, \"e4\", \"white\") is False and attacked({}, \"e4\", \"black\") is False",
+    "both = {\"d4\": \"Q\", \"e5\": \"q\"}",
+    "assert attacked(both, \"e5\", \"white\") is True and attacked(both, \"d4\", \"black\") is True",
+    "assert attacked(both, \"e5\", \"black\") is False and attacked(both, \"d4\", \"white\") is False",
+    "for bad in (None, [], [(\"e1\", \"K\")], \"e1\"):\n    assert raises(ValueError, attacked, bad, \"e4\", \"white\")\nfor bad in ({\"i1\": \"K\"}, {\"a9\": \"K\"}, {\"a0\": \"K\"}, {\"e\": \"K\"}, {\"E1\": \"K\"}, {5: \"K\"}, {\"e1\": \"X\"}, {\"e1\": \"x\"}, {\"e1\": \"kk\"}, {\"e1\": 5}, {\"e1\": None}):\n    assert raises(ValueError, attacked, bad, \"e4\", \"white\")\nfor bad in (\"i1\", \"a9\", \"e\", \"E4\", \"\", None, 44):\n    assert raises(ValueError, attacked, p, bad, \"white\")\nfor bad in (\"White\", \"w\", None, 1, \"\"):\n    assert raises(ValueError, attacked, p, \"e4\", bad)"
+   ],
+   "hints": [
+    "Use one table of ray directions for R and B, both for Q; offsets for N and K.",
+    "A sliding piece attacks every square along the ray up to and including the first occupied square.",
+    "A white pawn attacks (file ±1, rank +1); a black pawn (file ±1, rank -1)."
+   ],
+   "solution": "FILES = \"abcdefgh\"\nRANKS = \"12345678\"\n\n\ndef _square(s):\n    return type(s) is str and len(s) == 2 and s[0] in FILES and s[1] in RANKS\n\n\ndef _step(s, df, dr):\n    f, r = FILES.index(s[0]) + df, RANKS.index(s[1]) + dr\n    if 0 <= f < 8 and 0 <= r < 8:\n        return FILES[f] + RANKS[r]\n    return None\n\n\nROOK = ((1, 0), (-1, 0), (0, 1), (0, -1))\nBISHOP = ((1, 1), (1, -1), (-1, 1), (-1, -1))\nKNIGHT = ((1, 2), (2, 1), (-1, 2), (-2, 1), (1, -2), (2, -1), (-1, -2), (-2, -1))\n\n\ndef attacked(pieces, square, by):\n    if type(pieces) is not dict:\n        raise ValueError(\"pieces must be a dict\")\n    for sq, piece in pieces.items():\n        if not _square(sq) or type(piece) is not str or piece not in tuple(\"KQRBNPkqrbnp\"):\n            raise ValueError(\"bad piece or square\")\n    if not _square(square):\n        raise ValueError(\"bad square\")\n    if type(by) is not str or by not in (\"white\", \"black\"):\n        raise ValueError(\"by must be white or black\")\n    white = by == \"white\"\n    for sq, piece in pieces.items():\n        if piece.isupper() != white:\n            continue\n        kind = piece.upper()\n        if kind in \"RBQ\":\n            dirs = {\"R\": ROOK, \"B\": BISHOP, \"Q\": ROOK + BISHOP}[kind]\n            for df, dr in dirs:\n                cur = _step(sq, df, dr)\n                while cur is not None:\n                    if cur == square:\n                        return True\n                    if cur in pieces:\n                        break\n                    cur = _step(cur, df, dr)\n        elif kind in \"NK\":\n            for df, dr in (KNIGHT if kind == \"N\" else ROOK + BISHOP):\n                if _step(sq, df, dr) == square:\n                    return True\n        else:\n            forward = 1 if white else -1\n            if square in (_step(sq, -1, forward), _step(sq, 1, forward)):\n                return True\n    return False\n",
+   "explanation": "The test asks one flat question: *does any piece of this colour hit this square?* It uses geometry only: rays that stop at the first piece in the way (of either colour, so a blocker is itself attacked but shields what is behind it), fixed offsets for knights and kings, and diagonals for pawns. It never asks whether the attacker is allowed to move, because a piece pinned to its own king **still gives check**.\n\nTwo details are the classic traps. A pawn's **attack set differs from its move set**: it attacks the two forward diagonals even when they are empty, and it does not attack straight ahead; that is what check detection needs, and what `pseudo_moves` would get wrong. And the function must not call anything like `legal_moves`: in the war story of the lecture that mutual recursion (is my move legal? does it leave me in check? can the enemy legally capture?) killed a process. Keeping `attacked` flat is what makes the next problem safe."
   },
   "standard-scaler": {
    "title": "Standard Scaler Without Leakage",

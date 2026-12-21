@@ -2,84 +2,196 @@
 
 # 14.2 · Chess Pieces, Legality & Interview Prep
 
-## 4. Walkthrough B — Chess pieces, legality, check
+<!-- hero: lld -->
+**Low-Level Design · Lecture 14.2 · 65 minutes** · Prerequisites: [14.1 · Tic-Tac-Toe with O(1) Win Detection](../01-tic-tac-toe-o1-win/README.md) (the same split: storage, rules, owner of the turn).
 
-**Requirements**
+> [!sixty]
+> 1. **Pieces are polymorphic.** No `switch(piece.type)`. Rook, bishop and queen share one **sliding** base with a direction table; knight and king share one **step** base with an offset table; the pawn is its own case.
+> 2. **The board owns positions.** A piece never stores its square, so there is one source of truth even while you simulate moves.
+> 3. **Attacks are not moves.** A pawn pushes straight but attacks diagonally, even when nothing stands there. Check detection needs the attack set.
+> 4. **Legal = pseudo-legal and your king is safe afterwards.** Simulate with apply and undo (`try / finally`), then ask one flat question: is my king attacked?
+> 5. **Never let the attack test call `legal_moves`.** An enemy piece that is pinned still gives check; asking for its legal moves recurses forever.
 
-1. Pieces: King, Queen, Rook, Bishop, Knight, Pawn. Moves are polymorphic — **no `switch(piece.type)`**.
-2. Sliding pieces share **one** ray-scan implementation; knights and kings share offset logic.
-3. A move is legal only if it **does not leave your own king attacked**.
-4. Detect check, checkmate, stalemate. Promote a pawn reaching the last rank.
-5. Legality must **not recurse** into "is the opponent's move legal?" (see the war story).
+## Roadmap
 
-**Core Board & Game**
+Chess is the standard follow-up to Tic-Tac-Toe because the *same* three responsibilities (a board that stores, rules that vary, a game that owns the turn) now meet real geometry. Interviewers watch for polymorphism instead of a type `switch`, for the difference between a move and an attack, and for how check detection avoids recursion. This lecture builds each idea by hand with runnable code, then shows the full class design in Python and C#.
 
-```mermaid
-classDiagram
-  class Pos {
-    <<value object>>
-    +int row
-    +int col
-    +offset(dr, dc) Pos
-  }
-  class Board {
-    -Map~Pos, Piece~ squares
-    +at(pos) Piece
-    +apply(src, dst) MoveRecord
-    +undo(record)
-    +is_attacked(pos, by) bool
-  }
-  class Game {
-    +legal_moves(color)
-    +play(src, dst)
-    +status()
-  }
-  Game --> Board
+After this lecture you will be able to:
+
+- design the `Piece` hierarchy with shared sliding and step bases
+- explain why the board, not the piece, owns the position
+- tell a pawn's push from its attack, and say why check needs the second
+- filter pseudo-legal moves into legal ones by simulating each move
+- explain the recursion trap and the attack-versus-legal fix
+- say what is missing from a sketch (castling, en passant, repetition) as game-level state
+
+> [!key] **Geometry decides attacks; the king's safety filters moves. Keep the two questions apart and nothing recurses.**
+
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Piece <|-- SlidingPiece` and `Game --> Board`. PDF: [Tic-Tac-Toe & Chess case study](/notes/lld-study-pack/lld-case-14-tic-tac-toe-and-chess.pdf). More hands-on: [Chess moves](/practice/code/lld-chess-moves/).
+
+## A puzzle: does the pawn attack an empty square?
+
+A white pawn stands on e4 and the square d5 is empty. A black king stands on d5's neighbour, c6. Can the black king step to d5, assuming nothing else is on the board? Decide whether the pawn matters before you open the answer.
+
+```python
+pawn = "e4"
+file, rank = ord(pawn[0]) - 97, int(pawn[1])
+pushes = [chr(97 + file) + str(rank + 1)]                       # straight ahead
+attacks = [chr(97 + file + d) + str(rank + 1) for d in (-1, 1)] # diagonals
+print(pushes, attacks)
+print("d5" in pushes, "d5" in attacks)
 ```
 
-**Piece & Sliding Hierarchy**
+<details>
+<summary>Answer</summary>
 
-```mermaid
-classDiagram
-  class Piece {
-    <<abstract>>
-    +Color color
-    +pseudo_moves(board, at)* List~Pos~
-    +attacks(board, at) List~Pos~
-  }
-  class SlidingPiece {
-    <<abstract>>
-    #DIRS
-  }
-  Piece <|-- SlidingPiece
-  SlidingPiece <|-- Rook
-  SlidingPiece <|-- Bishop
-  SlidingPiece <|-- Queen
+```text
+['e5'] ['d5', 'f5']
+False True
 ```
 
-**Step Pieces & Pawn**
+The pawn **pushes** to `e5` but **attacks** `d5` and `f5`. So `d5` is forbidden for the black king even though no piece stands there: stepping onto an attacked square leaves the king in check. A design that reuses `pseudo_moves` for check detection would say the pawn does not cover `d5`, and would let the king walk into check.
+
+</details>
+
+## When this shows up in an interview
+
+*"Sketch Chess: pieces, legal moves, check and checkmate."* They are watching: (1) polymorphism instead of a type switch, (2) where positions live, (3) move versus attack, (4) how legality avoids infinite recursion.
+
+| Question to ask | Why it changes the design |
+| :--- | :--- |
+| Full rules or just movement? | Castling, en passant and repetition are game-level state |
+| Is a move list needed, or only a yes/no? | `legal_moves` for the UI, `is_attacked` for check |
+| Online? | Per-game lock and move number from 14.1 |
+| Promotion? | The pawn is replaced by a new piece object |
 
 ```mermaid
-classDiagram
-  class Piece {
-    <<abstract>>
-  }
-  class StepPiece {
-    <<abstract>>
-    #OFFSETS
-  }
-  Piece <|-- StepPiece
-  Piece <|-- Pawn
-  StepPiece <|-- Knight
-  StepPiece <|-- King
+flowchart TD
+  G["Game: turn, status"] --> B["Board: squares"]
+  B --> P["Piece"]
+  P --> S["SlidingPiece"]
+  P --> T["StepPiece"]
+  P --> W["Pawn"]
 ```
 
-**Design choices to defend**
+## Step 1: pieces without a switch
 
-- **The board owns positions; pieces do not store them.** Two sources of truth (`piece.pos` and `board[pos]`) drift apart during move simulation.
-- **`attacks` ≠ `pseudo_moves` for pawns:** a pawn *pushes* forward but *attacks* diagonally, even when no enemy stands there. That is what check detection needs.
-- **Simulate on the real board with apply / undo** (cheap), or on a cloned board. Never mutate and forget to restore: use `try / finally`.
-- **Iterators are lazy in C#.** Materialize pseudo-legal moves (`ToList`) before applying/undoing moves, or you enumerate a collection you are mutating.
+### By hand
+
+List what each piece needs. Rook, bishop and queen move along **rays** until blocked: they differ only in their direction lists. Knight and king move by fixed **offsets** and are never blocked along a path. The pawn pushes one way, captures another, and moves differently on its first step.
+
+So the hierarchy has two shared bases and one special case. Each piece answers two questions: where can I move (`pseudo_moves`), and which squares do I attack (`attacks`).
+
+### Step 1: one ray scan for three pieces
+
+```python
+def ray_squares(pieces, start, directions):
+    out = []
+    f0, r0 = ord(start[0]) - 97, int(start[1])
+    for df, dr in directions:
+        f, r = f0 + df, r0 + dr
+        while 0 <= f < 8 and 1 <= r <= 8:
+            sq = chr(97 + f) + str(r)
+            out.append(sq)
+            if sq in pieces:          # the first piece stops the ray (and is attacked)
+                break
+            f, r = f + df, r + dr
+    return out
+
+
+ROOK = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+BISHOP = [(1, 1), (1, -1), (-1, 1), (-1, -1)]
+board = {"d4": "R", "d7": "p"}
+print(len(ray_squares(board, "d4", ROOK)), len(ray_squares(board, "d4", BISHOP)))
+print(len(ray_squares(board, "d4", ROOK + BISHOP)))
+print("d8" in ray_squares(board, "d4", ROOK))
+```
+
+```text
+13 13
+26
+False
+```
+
+A rook has 14 squares on an empty board; the black pawn on d7 stops the upward ray, so the rook scan returns **13** squares (the pawn on `d7` included, as it is attacked) and `d8`, behind the pawn, is not among them. The bishop has 13, and the queen is just the **union** of the two direction lists: no new loop. This is why the three pieces share one `SlidingPiece` base with `DIRS`.
+
+### Step 2: the board owns positions
+
+If a piece also stored `piece.pos`, then during simulation you would update two places and one of them would drift. Keep `squares: Map<Pos, Piece>` on the board and pass `at` into the piece's methods. A piece is a pure description of **how it moves**, which also lets two squares share the same immutable `Rook` object.
+
+## Step 2: move versus attack
+
+### By hand
+
+For every piece except the pawn, the squares it can move to are the squares it attacks (a capture is just a move onto an enemy). The pawn breaks this twice: it **cannot** capture straight ahead, and it **does** attack its diagonals even when empty. Check detection asks "does any enemy attack the king's square?", so it must use `attacks`, not `pseudo_moves`.
+
+### Step 1: a flat attack test
+
+```python
+def attacked(pieces, square, by_white):
+    for sq, p in pieces.items():
+        if p.isupper() != by_white:
+            continue
+        f, r = ord(sq[0]) - 97, int(sq[1])
+        tf, tr = ord(square[0]) - 97, int(square[1])
+        if p.upper() == "P":
+            step = 1 if by_white else -1
+            if tr == r + step and abs(tf - f) == 1:
+                return True
+        elif p.upper() == "N":
+            if sorted((abs(tf - f), abs(tr - r))) == [1, 2]:
+                return True
+    return False
+
+
+board = {"e4": "P", "b1": "N"}
+print(attacked(board, "d5", True), attacked(board, "e5", True))
+print(attacked(board, "c3", True), attacked(board, "b3", True))
+```
+
+```text
+True False
+True False
+```
+
+The pawn attacks `d5` but not `e5` (that is a push); the knight on b1 attacks `c3` and `a3` and `d2`, but not `b3`. The test looks at geometry only. It never asks whether the attacking piece is pinned, and it never calls any "legal" function, which is the whole point of the next two sections. You write the complete version, with sliders, in the editor below.
+
+## Step 3: legal = pseudo-legal and safe
+
+### By hand
+
+For each pseudo-legal move of the side to play: apply it on the board, ask whether **your own king** is now attacked, undo it, and keep the move only if the answer was no. A pinned piece fails this test automatically: moving it opens a line to the king and the flat attack test sees it.
+
+### Step 1: filter by simulation
+
+```python
+def king_square(pieces, mine):
+    return next(sq for sq, p in pieces.items() if p == mine)
+
+
+def exposes_rook_file(pieces, src, dst):
+    after = dict(pieces)
+    after[dst] = after.pop(src)             # apply on a copy: simplest correct simulation
+    king = king_square(after, "K")
+    enemy_rook = next(sq for sq, p in after.items() if p == "r")
+    same_file = king[0] == enemy_rook[0]
+    between = [sq for sq in after if sq[0] == king[0] and king[1] < sq[1] < enemy_rook[1]]
+    return same_file and not between
+
+
+board = {"e1": "K", "e2": "B", "e8": "r"}
+print(exposes_rook_file(board, "e2", "d3"))    # the bishop is pinned to the king
+print(exposes_rook_file(board, "e1", "d1"))    # the king steps off the file
+```
+
+```text
+True
+False
+```
+
+The bishop on e2 shields the king from the rook on e8. Moving it to `d3` leaves the file open, so that move is rejected; moving the king itself to `d1` leaves the file, so it is fine. The filter did not need a "pinned" concept: simulate, then ask the flat question. Apply and undo on the real board (with `try / finally`) is cheaper than copying; a copy is the safe version to say first in an interview. You write the filter in the editor below.
+
+## Step 4: the full code
 
 ````carousel
 ```python
@@ -602,173 +714,347 @@ public static class Program
 ```
 ````
 
-**Beyond the sketch (say what is missing — it is a strength):** castling needs *has-king-moved*, *has-rook-moved*, and "does not pass through check"; en passant needs the **last move** (`en_passant_target`); the fifty-move and threefold repetition rules need a **move history / position hash**. All of these are **game-level** state — never boolean flags sprinkled on `Pawn` and `Rook`.
+**Beyond the sketch (say what is missing: it is a strength):** castling needs *has-king-moved*, *has-rook-moved* and "does not pass through check"; en passant needs the **last move** (`en_passant_target`); the fifty-move and threefold repetition rules need a **move history or position hash**. All of these are **game-level** state, never boolean flags sprinkled on `Pawn` and `Rook`. Promotion replaces the pawn with a new `Queen` (or chosen piece) object.
 
----
-
-## 5. Concurrency & edge cases
+## Concurrency and edge cases
 
 | # | Scenario | Risk | Mitigation |
 | :--- | :--- | :--- | :--- |
-| 1 | Both clients submit a move simultaneously | Two moves applied for one turn | Per-game lock; validate `turn` **inside** the lock |
-| 2 | Client retries after a timeout | Move applied twice | `expected_move_no` (or a client-generated move id); stale → reject, return current state |
-| 3 | Illegal input (bounds, occupied) | Partial mutation | Validate and `place` before mutating counters / turn |
-| 4 | Move after game end | State corruption | Status check first; terminal state is immutable |
-| 5 | Many games in one process | Global lock = bottleneck | One lock **per game**; games share nothing |
-| 6 | Check test recurses into legal moves | Stack overflow (war story) | `is_attacked` uses `attacks`, never `legal_moves` |
-| 7 | Simulation mutates the board and throws | Corrupt board | `try / finally` undo, or simulate on a cloned board |
-| 8 | Lazy iterators + mutation (C#) | Enumerating a mutating collection | Return `List<T>`/`ToList()` before applying moves |
-| 9 | Pawn reaches last rank | `isPromoted` flag bloats `Pawn` | A pawn *becomes* a new `Queen` (or chosen piece) object |
-| 10 | En passant / castling | Flags on pieces, sweeps every turn | State on `Game` (`en_passant_target`, `moved` set), reset each half-move |
-| 11 | Huge N×N Tic-Tac-Toe | O(N) scan per move | Row/col/diag counters; O(1) per move, O(N) memory |
+| 1 | Both clients submit a move simultaneously | Two moves applied for one turn | Per-game lock; validate `turn` **inside** it |
+| 2 | Client retries after a timeout | Move applied twice | `expected_move_no`; stale means reject and return the state |
+| 3 | Illegal input (bounds, occupied) | Partial mutation | Validate before mutating anything |
+| 4 | Move after game end | State corruption | Status check first; a terminal state is immutable |
+| 5 | Many games in one process | A global lock is a bottleneck | One lock **per game** |
+| 6 | The check test recurses into legal moves | Stack overflow | `is_attacked` uses `attacks`, never `legal_moves` |
+| 7 | Simulation mutates the board and throws | Corrupt board | `try / finally` undo, or simulate on a copy |
+| 8 | Lazy iterators plus mutation (C#) | Enumerating a mutating collection | Return a `List<T>` (`ToList()`) before applying moves |
+| 9 | A pawn reaches the last rank | An `isPromoted` flag bloats `Pawn` | A pawn *becomes* a new piece object |
+| 10 | En passant or castling | Flags on pieces, swept every turn | State on `Game`, reset each half-move |
 
----
+## When not to use the heavy version
 
-## 6. War story — the check test that called itself
+| Situation | Do this instead |
+| :--- | :--- |
+| A 20-minute round, "just the moves" | Piece classes and `pseudo_moves`; name check and castling as next steps |
+| A fixed puzzle (find mate in two) | Functions over a dict of squares; no hierarchy |
+| One rule set forever | Skip pluggable rules; keep polymorphic pieces |
 
-A match engine decided "is this move legal?" by asking "does it leave my king in check?". It answered *that* by asking "can any enemy piece **legally** capture my king?" — and *legally* meant calling `legal_moves(opponent)`, which for each opponent move asked whether **it** left the opponent's king in check, which asked for *our* legal moves…
+## Which tool?
+
+| You see | Do this |
+| :--- | :--- |
+| "Rook, bishop and queen move alike" | A `SlidingPiece` base with a direction table |
+| "Knight and king" | A `StepPiece` base with an offset table |
+| "Is the king in check?" | An attack set; never `legal_moves` |
+| "Which moves are legal?" | Pseudo-legal, simulate, flat attack test, undo |
+| "Pawn promotion" | Replace the object |
+| "Castling, en passant" | Game-level state |
+
+## A recipe
+
+```mermaid
+flowchart TD
+  A["Piece hierarchy"] --> B["Board owns squares"]
+  B --> C["attacks vs pseudo_moves"]
+  C --> D["is_attacked: geometry only"]
+  D --> E["legal = simulate + safe king"]
+  E --> F["Game: turn, status, lock"]
+```
+
+## Tricks and traps
+
+> [!pitfall]
+> **The check test that called itself.** A match engine decided "is this move legal?" by asking "does it leave my king in check?". It answered *that* by asking "can any enemy piece **legally** capture my king?", and *legally* meant calling `legal_moves(opponent)`. For each opponent move that asked whether it left the opponent's king in check, which asked for *our* legal moves again.
+>
+> In pinned positions the mutual recursion never bottomed out and the process died mid-broadcast, dropping neighbouring games on the same pod. **Fix:** separate **attack** from **legal**. "Is square S attacked?" needs only geometry (knight offsets, pawn diagonals, sliding rays), never the attacker's king safety: an enemy piece pinned to its own king still *gives check*.
 
 ```mermaid
 sequenceDiagram
   participant G as legal_moves(White)
   participant C as in_check(White)
   participant O as legal_moves(Black)
-
-  Note over G: Engine asks if Bishop-c4 is legal
   G->>C: king attacked after move?
-  C->>O: can Black legally capture the king?
-  O->>C: does that Black move leave Black in check?
+  C->>O: can Black legally capture?
+  O->>C: does that move leave Black in check?
   C->>G: can White legally capture...
-  Note over G,O: pinned positions never terminate -> stack overflow
 ```
-
-In pinned positions the mutual recursion never bottomed out and the process died mid-broadcast, dropping neighbouring games on the same pod.
-
-**Fix:** separate **attack** from **legal**. "Is square S attacked?" only needs geometry — knight offsets, pawn diagonals, sliding rays — **never** king safety of the attacker (an enemy piece pinned to its own king still *gives check*). Legal moves = pseudo-legal moves filtered by one flat attack test after simulating the move.
-
----
-
-## 7. Anti-patterns
 
 | Smell | Fix |
 | :--- | :--- |
-| `if piece.type == "ROOK"` ladders | Polymorphic `Piece`; shared `SlidingPiece` base |
-| `Board.has_won()` | `WinStrategy` / `Game` outcome; board only stores |
-| Rook / Bishop / Queen each re-implement ray loops | One `SlidingPiece` with a direction table |
-| Pieces store `(row, col)` **and** the board does | Board is the single source of truth |
-| Raw `int[]` positions passed everywhere | Immutable `Pos`; validate once |
+| `if piece.type == "ROOK"` ladders | Polymorphic `Piece`; a shared `SlidingPiece` |
+| `Board.has_won()` | A `WinStrategy` or `Game` outcome; the board stores |
+| Rook, bishop and queen each re-implement ray loops | One `SlidingPiece` with a direction table |
+| Pieces store `(row, col)` **and** the board does | The board is the single source of truth |
+| Raw `int[]` positions passed everywhere | An immutable `Pos`; validate once |
 | `isPromoted` on `Pawn` | Replace the object with a `Queen` |
 | `canBeEnPassantCaptured` on every pawn | `Game.en_passant_target`, cleared each half-move |
-| O(N) win scan on a million-cell board | Running counters per row / col / diagonal |
-| Check test that calls `legal_moves` | Attack sets only; no recursion |
-| One global lock for every game | Lock per `Game` instance |
+| A check test that calls `legal_moves` | Attack sets only; no recursion |
+| One global lock for every game | A lock per `Game` instance |
 
----
+## Real-world examples
 
-## 8. What you'd say in two minutes
+- **Chess engines** (Stockfish and friends): pseudo-legal generation followed by a king-safety filter, and attack tables for check.
+- **Online chess servers:** a per-game lock and a move number to dedupe retried moves.
+- **Other board games** (checkers, Go, shogi): the same `Board` and polymorphic pieces with different rule objects.
+- **Game engines in general:** attack or influence maps separated from move validation.
 
-> "I'd separate three responsibilities: the **Board** stores cells or pieces and checks bounds; **rules** are pluggable; the **Game** owns turn order, status and a lock. For Tic-Tac-Toe the rule is a **WinStrategy**: X adds +1 and O adds −1 to row, column and diagonal counters, so a win is `|sum| == n` — O(1) per move even for N×N, and Connect-Four is just another strategy. `Game.play` validates turn, move number and bounds before mutating, so a retried request is rejected as stale instead of applied twice.
->
-> For Chess, `Piece` is polymorphic — no `switch` on type. Rook, Bishop and Queen share **SlidingPiece** with a direction table; Knight and King share **StepPiece** with an offset table; Pawn is special because it pushes and captures differently. The board owns positions. A move is legal if it is pseudo-legal and, after simulating it with apply/undo, the king isn't in an enemy **attack set** — pawns attack diagonally even on empty squares. Crucially, check detection never calls `legal_moves`, which prevents the infinite recursion. Castling, en passant and repetition are game-level state, and promotion replaces the pawn with a new piece."
+## Practice
 
----
+Try each item before opening the answer.
 
-## 9. Interview questions
+### 1. By hand
+
+A black rook stands on a1 and a white knight on a4 with nothing else between. Which squares of the a-file does the rook attack?
 
 <details>
-<summary><strong>1. Where does win detection live in Tic-Tac-Toe, and why? [BASIC]</strong></summary>
+<summary>Answer</summary>
 
-In a `WinStrategy` called by `Game`. The board only stores cells, so new variants (N-in-a-row, Connect-Four) swap the strategy without touching storage — Open/Closed.
+`a2`, `a3` and `a4`. The ray stops at the first piece, which is attacked, and nothing behind it is. The knight on a4 is attacked, but `a5` to `a8` are not.
 
 </details>
 
-<details>
-<summary><strong>2. How do you get O(1) win detection on an N×N board? [TRICKY]</strong></summary>
+### 2. Predict the output
 
-Keep `rows[N]`, `cols[N]`, `diag`, `anti`. Add +1 for X and −1 for O to the touched counters. If any reaches ±N, that player won. O(1) time per move, O(N) memory — instead of scanning N cells per move.
-
-</details>
-
-<details>
-<summary><strong>3. Why a `SlidingPiece` base class? [BASIC]</strong></summary>
-
-Rook, Bishop and Queen differ only by direction vectors. The ray-walk (stop at first piece, capture enemy) is identical, so it lives once; subclasses supply `DIRS`. That removes duplicated obstacle logic and any `switch(type)`.
-
-</details>
-
-<details>
-<summary><strong>4. Pseudo-legal vs legal moves? [BASIC]</strong></summary>
-
-Pseudo-legal obeys piece geometry and blocking; legal additionally leaves your own king unattacked. Generate pseudo-legal per piece, then filter by simulating the move and testing whether the king square is attacked.
-
-</details>
-
-<details>
-<summary><strong>5. Why can naive check detection stack-overflow? [TRICKY]</strong></summary>
-
-If `is_in_check` calls `legal_moves(opponent)`, and that filters by the opponent's own check status, the two recurse mutually. A piece *attacks* a square regardless of whether it is pinned, so use attack sets (geometry only) to test check — no recursion.
-
-</details>
-
-<details>
-<summary><strong>6. How would you model pawn promotion and en passant? [SCENARIO]</strong></summary>
-
-Promotion: replace the pawn object with a new `Queen` (or chosen piece) — pieces stay free of `isPromoted` flags. En passant: `Game.en_passant_target` is set when a pawn moves two squares and cleared after exactly one half-move; pawns just consult it when generating captures.
-
-</details>
-
-<details>
-<summary><strong>7. Two players hit "move" at the same instant (online). [SCENARIO]</strong></summary>
-
-A per-game lock serializes them; inside it, validate it is the caller's turn and (optionally) that `expected_move_no` matches. The second request fails as stale/not-your-turn. Different games never contend — locks are per `Game`.
-
-</details>
-
-<details>
-<summary><strong>8. How do you add undo, replay, and an AI opponent? [SCENARIO]</strong></summary>
-
-Moves become `MoveRecord`s (a Command): `apply` returns one, `undo` reverses it, and a history stack gives undo/redo/replay. An AI is a `Player` that returns a move; it uses the same `legal_moves` (and apply/undo for search), and `Game` never reads input directly.
-
-</details>
-
----
-
-## 10. One-page cheat sheet
-
-```text
-TIC-TAC-TOE
-  Board       cells + bounds + is_full      (never decides winners)
-  WinStrategy record(r, c, mark) -> bool    (rows/cols/diag counters, O(1))
-  Game        lock, turn, status, move_no   (validate BEFORE mutating)
-  Retry       expected_move_no -> stale move rejected
-
-CHESS
-  Pos         immutable, validated once;    Board owns positions
-  Piece       pseudo_moves() + attacks()    (Pawn: attacks != moves)
-  Sliding     direction table + ray walk    (Rook, Bishop, Queen)
-  Step        offset table                  (Knight, King)
-  Legal       pseudo-legal -> apply -> king attacked? -> undo (try/finally)
-  Check       attack sets only, NEVER legal_moves   (no recursion)
-  Game state  turn, en_passant_target, moved flags, history, repetition
-  Promotion   replace object with Queen; no isPromoted flag
-  Locks       one per Game
-
-Say aloud: "Board stores, pieces move, game judges."
+```python
+white_pawn = (4, 4)          # file e (index 4), rank 4
+attacks = [(white_pawn[0] + d, white_pawn[1] + 1) for d in (-1, 1)]
+print(attacks)
 ```
 
----
+<details>
+<summary>Answer</summary>
+
+```text
+[(3, 5), (5, 5)]
+```
+
+Two diagonal squares one rank ahead: file indexes 3 and 5 (d and f), rank 5.
+
+</details>
+
+### 3. Find the bug
+
+```python
+def in_check(pieces, color):
+    return any(move_ends_on_king(m) for m in legal_moves(pieces, other(color)))
+```
+
+What goes wrong?
+
+<details>
+<summary>Answer</summary>
+
+`in_check` calls `legal_moves`, and `legal_moves` calls `in_check` to filter, so the two recurse until the stack overflows (and a pinned enemy piece would also be wrongly ignored). Use an attack test that depends only on geometry.
+
+</details>
+
+### 4. Why does the board own the position?
+
+<details>
+<summary>Answer</summary>
+
+When you simulate a move you change one place. If the piece also stored its square, a second place would have to change too, and a missed update leaves the two disagreeing. One owner removes that class of bugs.
+
+</details>
+
+### 5. Promotion
+
+How do you model a pawn reaching the last rank?
+
+<details>
+<summary>Answer</summary>
+
+Replace the pawn object with a new `Queen` (or the chosen piece) on the same square. An `isPromoted` flag would make every `Pawn` method branch on it.
+
+</details>
+
+### 6. Apply and undo
+
+Why `try / finally` around a simulated move?
+
+<details>
+<summary>Answer</summary>
+
+If the check test throws, the board must still be restored; otherwise a failed legality check leaves the real game in a half-moved state.
+
+</details>
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes.
+
+- **[Chess: Is This Square Attacked?](/practice/code/square-attacked/):** attack geometry only: rays, offsets and the pawn's diagonals.
+- **[Chess: Legal Moves Without Recursion](/practice/code/pinned-piece-filter/):** simulate each pseudo-legal move and keep it only when your king is safe.
+
+More: [Chess moves](/practice/code/lld-chess-moves/) (how each piece moves).
+
+## What you'd say in two minutes
+
+> "`Piece` is polymorphic, so there is no `switch` on type. Rook, bishop and queen share **SlidingPiece** with a direction table; knight and king share **StepPiece** with an offset table; the pawn is special because it pushes and captures differently. The board owns positions, so a piece never stores its square. A move is legal if it is pseudo-legal and, after simulating it with apply and undo, my king is not in an enemy **attack set**. Pawns attack diagonally even on empty squares, so `attacks` is separate from `pseudo_moves`. Crucially, check detection never calls `legal_moves`, which prevents the infinite recursion. Castling, en passant and repetition are game-level state, and promotion replaces the pawn with a new piece. Concurrency is the per-game lock and move number from Tic-Tac-Toe."
+
+## Mini interview Q&A
+
+<details>
+<summary><strong>1. How do you avoid a switch on piece type? [BASIC]</strong></summary>
+
+Polymorphism: each piece implements `pseudo_moves` and `attacks`. Shared behaviour sits in `SlidingPiece` and `StepPiece` bases driven by direction and offset tables.
+
+</details>
+
+<details>
+<summary><strong>2. Why does the board hold positions? [BASIC]</strong></summary>
+
+One source of truth. Two copies (`piece.pos` and `board[pos]`) drift apart while you simulate moves.
+
+</details>
+
+<details>
+<summary><strong>3. Move versus attack? [BASIC]</strong></summary>
+
+They differ only for the pawn: it pushes straight but attacks diagonally, even on an empty square. Check detection needs attacks.
+
+</details>
+
+<details>
+<summary><strong>4. How do you compute legal moves? [SCENARIO]</strong></summary>
+
+Generate pseudo-legal moves, apply each, ask whether my king is attacked, undo, and keep the safe ones. Pins fall out of this for free.
+
+</details>
+
+<details>
+<summary><strong>5. How do you detect checkmate and stalemate? [SCENARIO]</strong></summary>
+
+No legal moves: checkmate if the king is attacked, stalemate if it is not.
+
+</details>
+
+<details>
+<summary><strong>6. Why is recursion a danger? [TRICKY]</strong></summary>
+
+If check detection asks for the opponent's legal moves, which ask about check, it never ends. Attack sets depend only on geometry.
+
+</details>
+
+<details>
+<summary><strong>7. Where do castling and en passant live? [TRICKY]</strong></summary>
+
+On the `Game`: has-moved sets, `en_passant_target`, a history for repetition. Never flags on the pieces.
+
+</details>
+
+<details>
+<summary><strong>8. How do you model promotion? [TRICKY]</strong></summary>
+
+Replace the pawn object with a new piece on that square.
+
+</details>
+
+## Quiz
+
+1. How are move rules kept free of a `switch` on type?
+   - A) A big `if` ladder
+   - B) Polymorphic pieces with shared sliding and step bases
+   - C) A string for each piece
+   - D) A database lookup
+2. Who owns a piece's position?
+   - A) The piece
+   - B) The client
+   - C) The board
+   - D) The game clock
+3. Which piece attacks squares it cannot move to?
+   - A) The rook
+   - B) The knight
+   - C) The queen
+   - D) The pawn
+4. What makes a move legal?
+   - A) It is pseudo-legal and leaves your own king unattacked
+   - B) It is pseudo-legal
+   - C) It captures
+   - D) It is the first move
+5. What must `is_attacked` never call?
+   - A) The attack tables
+   - B) `legal_moves`
+   - C) The board
+   - D) A ray scan
+6. Why `try / finally` around a simulated move?
+   - A) Speed
+   - B) Style
+   - C) The board is restored even when the check test throws
+   - D) Logging
+7. Where does en passant state live?
+   - A) On every pawn
+   - B) On the board squares
+   - C) In the client
+   - D) On the `Game`
+8. How is promotion modelled?
+   - A) A flag on `Pawn`
+   - B) Replace the object with a new piece
+   - C) A second board
+   - D) A new game
+
+<details>
+<summary>Show Answer Key</summary>
+
+1. **B**: polymorphism and shared bases.
+2. **C**: one source of truth.
+3. **D**: the pawn attacks diagonals it cannot push to.
+4. **A**: the king-safety filter.
+5. **B**: that is the recursion trap.
+6. **C**: the board is restored.
+7. **D**: game-level state.
+8. **B**: replace the pawn object.
+
+</details>
+
+For more practice, take the full quiz set [Chess legality](/practice/quiz/lld-chess-legality/) (16 questions).
+
+## Glossary
+
+- **Pseudo-legal move:** matches the piece's geometry and blocking, ignoring king safety.
+- **Legal move:** pseudo-legal and leaves your own king unattacked.
+- **Attack set:** the squares a piece covers, including empty ones.
+- **Sliding piece:** moves along rays (rook, bishop, queen).
+- **Step piece:** moves by fixed offsets (knight, king).
+- **Pin:** a piece that shields its king from a line attack.
+- **Apply and undo:** simulate a move on the real board and restore it afterwards.
+
+## One-page cheat sheet
+
+```text
+Pieces     Piece (abstract) -> SlidingPiece (DIRS), StepPiece (OFFSETS), Pawn
+Board      owns Pos -> Piece; apply(src,dst) / undo(record)
+Attack     attacks() != pseudo_moves() for pawns (diagonal attack, straight push)
+Check      is_attacked(king_square, by) uses attacks only, never legal_moves
+Legal      pseudo-legal -> apply -> my king attacked? -> undo (try/finally)
+Mate       no legal moves: check -> checkmate, else stalemate
+Game state castling, en passant target, history; promotion replaces the object
+
+Say aloud: "Is this a move question or an attack question?"
+```
+
+## Check yourself
+
+> [!check]
+> - I can design the piece hierarchy without a type switch
+> - I can say why the board owns positions
+> - I can tell a pawn's push from its attack
+> - I can filter pseudo-legal moves into legal ones
+> - I can explain the recursion trap and its fix
+> - I can name what is missing from a sketch
+
+## Go deeper on the site
+
+- [14.1 · Tic-Tac-Toe with O(1) Win Detection](../01-tic-tac-toe-o1-win/README.md): turn, status, retries
+- [Behavioral Patterns I](../../08-behavioral-patterns-i/README.md): Strategy and Command
+- [Concurrency-Safe Design](../../10-concurrency-safe-design/README.md): a lock per game
 
 ## Further reading
 
-- GoF: Strategy, Command (move history), Template Method (turn skeleton)
-- [Chess Programming Wiki — Move Generation](https://www.chessprogramming.org/Move_Generation) (pseudo-legal vs legal, attack maps)
-- Refactoring.Guru: [Strategy](https://refactoring.guru/design-patterns/strategy)
+- [Chess Programming Wiki: Check](https://www.chessprogramming.org/Check)
+- [Chess Programming Wiki: Move Generation](https://www.chessprogramming.org/Move_Generation)
+- [Refactoring Guru: Polymorphism](https://refactoring.guru/replace-conditional-with-polymorphism)
 
 ## Next
 
-**[15 · Splitwise Expense Sharing](../../15-splitwise-expense-sharing/README.md)** — Ledgers, split strategies, and debt simplification.
-
-
----
-
-**Back to track:** [14 · Tic-Tac-Toe & Chess](../README.md)
+**[15 · Splitwise: Expense Sharing](../../15-splitwise-expense-sharing/README.md)**: money, balances and settling up.
