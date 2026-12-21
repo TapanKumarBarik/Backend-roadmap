@@ -1,183 +1,221 @@
-# Concurrency-Safe Design — Races, Locks, Deadlock & Lock Striping
+# Concurrency-Safe Design — Races, Locks, Deadlock and Lock Striping
 
-> **Prerequisites:** [01 · Classes & Objects](../01-classes-objects-and-oop-building-blocks/README.md) (invariants), [06 · Creational Patterns](../06-creational-patterns/README.md) (Singleton), basic threads (what a thread is, what "shared memory" means).  
-> **Reading time:** ~30 minutes  
-> **Audience:** LLD / machine-coding candidates. Every "two gates / two users / two threads" follow-up lands here — parking lot, booking, wallet, cache, rate limiter
+<!-- hero: lld -->
+**Low-Level Design · Lecture 10 · 60 minutes** · Prerequisites: [01 · Classes & Objects](../01-classes-objects-and-oop-building-blocks/README.md) (invariants) and [06 · Creational Patterns](../06-creational-patterns/README.md) (Singleton).
 
-> [!NOTE]
-> **In one line:** Concurrency bugs come from **shared mutable state touched by more than one thread** — fix them by sharing less (immutability, confinement), then by putting a **small lock inside the class that owns the invariant**, acquiring multiple locks in **one global order**, and **striping** locks by key when one lock becomes the bottleneck.
+> [!sixty]
+> 1. **Concurrency bugs come from shared mutable state touched by more than one thread.** Share less first (immutability, one owner), then add a small lock **inside the class that owns the invariant**. The best lock is the one you do not need.
+> 2. **Two bugs cover most interviews.** *Lost update*: `count += 1` is read, add, write, and two threads read the same value. *Check-then-act*: `if seat_free: take()`, and the world changes between the check and the act. The fix is one lock around **both steps**.
+> 3. **Deadlock needs a cycle of waiting.** Two transfers that lock their source first (`A→B` and `B→A`) wait for each other forever. The standard cure is **one global lock order** (sort by account id), released in reverse, in a `finally`.
+> 4. **Lock striping** splits one hot lock into N: a key uses only its stripe's lock, so unrelated keys do not wait for each other. A multi-key update takes its **distinct stripes once, in ascending order**.
+> 5. **"Python has the GIL" is not an answer.** `counter += 1` is still several steps, and an in-process lock does nothing for a service running on several machines.
 
-> [!TIP]
-> **Golden rule:** Make **check-then-act** and **read-modify-write** atomic, protect each invariant with exactly one lock, keep critical sections tiny, and never call out to unknown code (I/O, callbacks, other locks) while holding a lock — unless the order is defined.
+## Roadmap
 
-> [!TIP]
-> **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Bank` → `Account` and mark which class owns the lock. Then run the Python demo below and watch the broken counter oversell.
+Every LLD interview ends with the same follow-up: *"Two gates enter at the same time. Two users book the last seat. Two transfers touch the same account. What breaks?"* Candidates who name the bug, show the interleaving, and fix it with a small lock in the right class stand out; candidates who say "I would add a lock somewhere" do not. We cannot run real threads in this page, so most examples **replay the interleavings explicitly**: you see the exact order of steps that causes each bug, deterministically, and then the fix. Real threaded code is shown in the language slides.
 
----
+After this lecture you will be able to:
 
-> [!TIP]
-> **PDF Study Pack (Python Edition):** Download [Concurrency-Safe Design (Python PDF)](/notes/lld-study-pack/lld-10-concurrency-safe-design.pdf) or get the [Complete Guide](/notes/lld-study-pack/lld-concurrency-and-interview-guide.pdf).
+- show a lost update and a check-then-act race with an explicit interleaving
+- say which operations need to be atomic, and put the lock in the owning class
+- list the four conditions for deadlock, and break the circular wait with a global order
+- stripe a lock, and take several stripes safely
+- choose between sharing less, an atomic, a lock and a queue
+- say why the GIL, a thread-safe collection and a single-process lock are not enough
 
-## 1. When this shows up in an interview
+> [!key] **Make check-then-act and read-modify-write atomic, protect each invariant with exactly one lock, keep critical sections tiny, and never call unknown code (I/O, callbacks, other locks) while holding a lock** unless the order is defined.
 
-You finish the class diagram, the interviewer smiles, then: *"Two gates enter at the same time. Two users book the last seat. Two transfers touch the same account. What breaks?"*
+> [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Bank → Account` and mark which class owns the lock. PDFs: [Concurrency-Safe Design (Python PDF)](/notes/lld-study-pack/lld-10-concurrency-safe-design.pdf) and the [Complete Guide](/notes/lld-study-pack/lld-concurrency-and-interview-guide.pdf). More hands-on: [Thread-Safe Ledger with Locks](/practice/code/python-thread-safe-counter-and-lock/).
 
-**Smells that cost you points:**
+## A puzzle: two increments, one result
 
-- No mention of concurrency until prompted.
-- `if available: book()` as two separate steps (**check-then-act**).
-- One global lock around the whole system — correct but serialized.
-- Believing a thread-safe collection makes compound operations safe.
-- Locking `A` then `B` in one path and `B` then `A` in another.
-- "Python has the GIL so I'm fine."
-- Holding a lock while doing network I/O or calling a callback.
-- In-process locks as the only protection for a service running on several machines.
+Two threads each run `counter += 1` on a counter that starts at 0. The scheduler interleaves their steps like this: thread 0 reads, thread 1 reads, thread 0 writes, thread 1 writes. What is the final value?
 
-```mermaid
-sequenceDiagram
-  participant A as Thread A
-  participant S as seats_left = 1
-  participant B as Thread B
-  A->>S: read 1, check passes
-  B->>S: read 1, check passes
-  A->>S: write 0, booked
-  B->>S: write 0, booked again
-  Note over S: Two bookings for one seat. No exception. No log.
+```python
+shared = 0
+local = {}
+
+for thread, step in [(0, "read"), (1, "read"), (0, "write"), (1, "write")]:
+    if step == "read":
+        local[thread] = shared
+    else:
+        shared = local[thread] + 1
+
+print(shared)
 ```
 
-**Step 1: Eliminate Sharing (Immutability & Confinement)**
+Decide before you open the answer.
+
+<details>
+<summary>Answer</summary>
+
+```text
+1
+```
+
+**1, not 2.** Both threads read `0`, so both write `0 + 1`. One increment is **lost**, with no exception and no log line. `counter += 1` looks like one step, but it is read, add, write, and a lost update needs only an interleaving that puts two reads before the writes.
+
+</details>
+
+## When this shows up in an interview
+
+You finish the class diagram, the interviewer smiles, then: *"Two gates enter at the same time..."* The smells that cost you points:
+
+- no mention of concurrency until prompted
+- `if available: book()` as two separate steps
+- one global lock around the whole system (correct, but serialised)
+- "a thread-safe collection makes compound operations safe"
+- locking `A` then `B` in one path and `B` then `A` in another
+- "Python has the GIL, so I am fine"
+- holding a lock while doing network I/O or calling a callback
+- an in-process lock as the only protection for a service on several machines
 
 ```mermaid
 flowchart TD
-  Q["Shared state"] --> I["Immutable?"]
-  I -->|yes| IM["Immutable + atomic swap"]
-  I -->|no| C["Single owner?"]
-  C -->|yes| CO["Confine: queue / worker"]
-  C -->|no| Next["Synchronize (Step 2)"]
+  Q["Shared state?"] --> I{"Immutable?"}
+  I -->|yes| IM["Atomic swap"]
+  I -->|no| C{"One owner?"}
+  C -->|yes| CO["Queue or worker"]
+  C -->|no| A{"One counter?"}
+  A -->|yes| AT["Atomic or CAS"]
+  A -->|no| L["Lock in the owner"]
 ```
 
-**Step 2: Synchronize Shared State (Atomics & Locks)**
+Read it top to bottom: **the best lock is the one you do not need.**
 
-```mermaid
-flowchart TD
-  A["Single counter or flag?"] -->|yes| AT["Atomic / Interlocked / CAS"]
-  A -->|no| L["One lock enough?"]
-  L -->|yes| LK["Private lock in owning class"]
-  L -->|no, contention| ST["Lock striping or RW lock"]
-```
-
-Read the second diagram top to bottom: **the best lock is the one you don't need.**
-
----
-
-## 2. Vocabulary (use these words precisely)
+### Vocabulary
 
 | Term | Meaning |
 | :--- | :--- |
-| **Race condition** | Result depends on timing/interleaving of threads. A *logic* bug. |
-| **Data race** | Two threads access the same memory, at least one writes, no synchronization. Undefined/unspecified behavior in many languages. |
-| **Critical section** | Code that touches shared state and must not run concurrently with itself. |
-| **Atomicity** | An operation appears indivisible — no one sees a half-done state. |
-| **Visibility** | A write by one thread becomes visible to others (needs a lock, `volatile`, or atomic to guarantee). |
-| **Mutual exclusion** | At most one thread in a critical section. |
+| **Race condition** | The result depends on timing. A *logic* bug. |
+| **Data race** | Two threads touch the same memory, one writes, no synchronisation. |
+| **Critical section** | Code touching shared state that must not run concurrently with itself. |
+| **Atomicity** | An operation appears indivisible: nobody sees a half-done state. |
+| **Visibility** | A write by one thread becomes visible to others (needs a lock, `volatile` or an atomic). |
 | **Deadlock** | Threads wait on each other's locks forever. |
-| **Livelock / starvation** | Threads keep running without progress / a thread never gets its turn. |
-| **Contention** | Threads queue for the same lock. Throughput limiter. |
+| **Livelock / starvation** | Threads run without progress, or one never gets its turn. |
+| **Contention** | Threads queue for the same lock; it limits throughput. |
 
-### The three classic bugs
+## Step 1: the lost update, every interleaving
 
-1. **Lost update (read-modify-write):** `count += 1` is read, add, write. Two threads read the same value.
-2. **Check-then-act:** `if seat_free: take()` — the world changes between the check and the act.
-3. **Broken compound invariant:** debit one account and credit another as two steps; an observer sees money missing (or two threads both pass the balance check).
+### By hand
 
----
+Give each thread two steps, `read` and `write`. List every order in which two threads can run their four steps, keeping each thread's own order. There are six. How many of them lose an update?
 
-> [!TIP]
-> **Hands-on Checkpoint (Locks & Deadlock Prevention):** Practise protecting shared balances with `threading.RLock` and deterministic lock ordering: [Thread-Safe Ledger with Locks](/practice/code/python-thread-safe-counter-and-lock/).
+### Step 1: enumerate them
 
-## 3. Tools: what exists in each language
+```python
+from itertools import permutations
 
-| Need | Python | C# | Notes |
-| :--- | :--- | :--- | :--- |
-| Mutual exclusion | `threading.Lock` | `lock (obj)` / `Monitor` | `Lock` is **not** reentrant; `Monitor` **is** |
-| Reentrant lock | `threading.RLock` | `lock` (already reentrant) | Reentrancy hides design smells; prefer a design that doesn't need it |
-| Read-mostly | No stdlib RW lock | `ReaderWriterLockSlim` | Many readers, one writer. Beware writer starvation and upgrade deadlocks |
-| Atomic counter / flag | No true atomics (use a lock) | `Interlocked.Increment`, `CompareExchange` | CAS = lock-free, but loops under contention |
-| Permits / pool | `threading.Semaphore` | `SemaphoreSlim` | Bounded concurrency; async-friendly (`WaitAsync`) |
-| Wait for condition | `threading.Condition` | `Monitor.Wait/Pulse`, `SemaphoreSlim` | Always loop on the predicate |
-| Producer-consumer | `queue.Queue` (thread-safe) | `Channel<T>`, `BlockingCollection<T>` | Hand off, don't share |
-| Concurrent map | `dict` ops are atomic individually under the GIL | `ConcurrentDictionary<K,V>` | Single operations safe; **compound ones are not** |
-| Async mutual exclusion | `asyncio.Lock` | `SemaphoreSlim(1,1)` + `WaitAsync` | You cannot `await` inside C# `lock` |
 
----
+def run(schedule):
+    shared, local, steps = 0, {}, {}
+    for t in schedule:
+        steps[t] = steps.get(t, 0) + 1
+        if steps[t] == 1:
+            local[t] = shared                  # step 1: read
+        else:
+            shared = local[t] + 1              # step 2: write
+    return shared
 
-## 4. Deadlock
 
-Deadlock needs **all four** Coffman conditions at once:
+print(run([0, 0, 1, 1]), run([0, 1, 0, 1]))
 
-| Condition | Meaning | Practical way to break it |
-| :--- | :--- | :--- |
-| **Mutual exclusion** | The resource can't be shared | Use immutable data or lock-free structures |
-| **Hold and wait** | Hold one lock while waiting for another | Acquire all up front, or `try_lock` with timeout and back off |
-| **No preemption** | Can't take a lock away | Timeouts: give up, release, retry |
-| **Circular wait** | A waits for B, B waits for A | **Global lock order** — the standard fix |
-
-**Opposite order: deadlock**
-
-```mermaid
-flowchart LR
-  T1["Thread 1: lock A, then B"] --- T2["Thread 2: lock B, then A"]
+schedules = set(permutations([0, 0, 1, 1]))
+print(len(schedules), sorted({run(s) for s in schedules}))
 ```
 
-**One global order: no cycle**
-
-```mermaid
-flowchart LR
-  G1["Thread 1: lock min(A,B), then max"] --- G2["Thread 2: lock min(A,B), then max"]
+```text
+2 1
+6 [1, 2]
 ```
 
-**Transfer is the canonical example.** `transfer(A→B)` and `transfer(B→A)` at the same moment: each locks its source first and waits for the other. **Fix:** always lock in a canonical order (e.g. by account ID, or by stripe index when striping).
+Six schedules, and two final values: the right one (2) and the lost update (1). With three threads the reachable values are `1, 2, 3`; with `n`, every value from `1` to `n`. You write this simulator in the code editor below.
 
-### War story (compressed)
+### Step 2: the lock removes the interleavings
 
-A checkout path locked the *user* then the *inventory* record; a reconciliation job locked *inventory* then *user*. Fine at normal load — critical sections were microseconds. During a flash sale both ran thousands of times a second, pairs interleaved, every worker thread ended up blocked, and health checks failed. **Fix:** one global order (inventory ID, then user ID), lock timeouts that abort cleanly and return 503, and moving the hot path to a single-writer queue.
+A lock makes a thread's read and write **one indivisible move**, so the schedules are only the orders of whole threads:
 
----
+```python
+from itertools import permutations
 
-## 5. Lock striping
 
-One lock around a whole map is correct but serializes every key. **Lock striping** keeps an array of *N* locks and maps each key to one: `lock[hash(key) mod N]`. Operations on different stripes run in parallel; operations on the same key always share a stripe, so they stay mutually exclusive.
+def run_locked(order):
+    shared = 0
+    for _ in order:
+        local = shared                          # read and write happen together,
+        shared = local + 1                      # nobody can slip in between
+    return shared
 
-```mermaid
-flowchart LR
-  K1["key: acct-17"] --> H["hash(key) mod N"]
-  K2["key: acct-42"] --> H
-  K3["key: acct-99"] --> H
-  H --> S0["lock 0"]
-  H --> S1["lock 1"]
-  H --> S2["lock 2"]
-  H --> SN["lock N-1"]
+
+print(sorted({run_locked(p) for p in permutations([0, 1])}))
+print(sorted({run_locked(p) for p in permutations([0, 1, 2])}))
 ```
 
-**Rules that make striping correct**
+```text
+[2]
+[3]
+```
 
-1. **Same key → same stripe, always.** Use a stable hash and a fixed *N*.
-2. **Multi-key operations take the *set of stripes*, de-duplicated, in ascending index order.** Two accounts can hash to the same stripe — locking it twice with a non-reentrant lock **deadlocks yourself**; de-duplicate.
-3. **Stripes protect values, not structure.** Don't add or remove keys from the underlying map under only a stripe lock; build the map once, or use a concurrent map.
-4. **Choose *N* from contention, not data size.** A few times the number of concurrent threads (16–64) is typical.
-5. **Whole-structure operations** (total, snapshot) take **all** stripes in order.
+Always `n`. That is what a lock buys: **atomicity** of the read-modify-write, not speed. It does not matter that CPython has a GIL: `counter += 1` compiles to several bytecode steps, and the interpreter can switch threads between them.
 
-Striping is how `ConcurrentHashMap` (originally) and many caches and rate limiters scale.
+## Step 2: check-then-act
 
----
+### By hand
 
-## 6. Walkthrough
+Write the buy as two lines: `if seats > 0:` then `seats -= 1`. Between them, another thread can run. Two buyers, one seat: what is the worst order?
 
-**Requirements (tiny):** (A) sell *N* tickets to many concurrent buyers without overselling; (B) move money between accounts concurrently without deadlock, with no money created or lost.
+### Step 1: the world changes between the check and the act
 
-**Invariants:** tickets sold ≤ *N*; `sum(balances)` is constant; a failed transfer changes nothing.
+```python
+seats = 1
+booked = []
 
-### Step A — check-then-act: broken, then fixed
+a_ok = seats > 0                    # A checks: a seat is free
+b_ok = seats > 0                    # B checks: still free, A has not acted yet
+if a_ok:
+    seats -= 1                      # A acts
+    booked.append("A")
+if b_ok:
+    seats -= 1                      # B acts on a stale check
+    booked.append("B")
+
+print(booked, seats)
+```
+
+```text
+['A', 'B'] -1
+```
+
+Two bookings for one seat, and a **negative** seat count. No exception, no log: the invariant "sold at most the stock" simply stopped being true.
+
+### Step 2: check and act under one lock, inside the owning class
+
+```python
+class Tickets:
+    def __init__(self, total):
+        self._left = total                      # private: nobody else can touch it
+        self.trace = []
+
+    def buy(self, who):
+        # In real code: `with self._lock:` around the next four lines.
+        if self._left <= 0:
+            self.trace.append(who + " refused")
+            return False
+        self._left -= 1
+        self.trace.append(who + " bought")
+        return True
+
+
+t = Tickets(1)
+print(t.buy("A"), t.buy("B"), t.trace)
+```
+
+```text
+True False ['A bought', 'B refused']
+```
+
+The lock lives **inside** `Tickets`, next to `_left`, so every caller gets the protection and none of them can forget it. Here is the real thing in both languages, with 50 buyers released at the same instant:
 
 ````carousel
 ```python
@@ -186,37 +224,37 @@ import time
 
 
 class TicketsBroken:
-    def __init__(self, total: int) -> None:
+    def __init__(self, total):
         self.left = total
 
-    def buy(self) -> bool:
-        if self.left > 0:          # CHECK
-            time.sleep(0.001)      # a context switch can land anywhere; this makes it visible
-            self.left -= 1         # ACT, based on a stale check
+    def buy(self):
+        if self.left > 0:               # CHECK
+            time.sleep(0.001)           # a context switch can land anywhere; this makes it visible
+            self.left -= 1              # ACT, based on a stale check
             return True
         return False
 
 
 class Tickets:
-    def __init__(self, total: int) -> None:
+    def __init__(self, total):
         self._left = total
-        self._lock = threading.Lock()      # protects _left; private, never exposed
+        self._lock = threading.Lock()   # protects _left; private
 
-    def buy(self) -> bool:
-        with self._lock:                   # check and act under one lock
+    def buy(self):
+        with self._lock:                # check and act under one lock
             if self._left <= 0:
                 return False
             self._left -= 1
             return True
 
 
-def sell(tickets, buyers: int = 50) -> int:
-    start = threading.Barrier(buyers)      # release all threads at the same moment
+def sell(tickets, buyers=50):
+    start = threading.Barrier(buyers)   # release every thread at the same moment
     sold = []
 
-    def worker() -> None:
+    def worker():
         start.wait()
-        sold.append(tickets.buy())         # list.append is atomic in CPython
+        sold.append(tickets.buy())
 
     threads = [threading.Thread(target=worker) for _ in range(buyers)]
     for t in threads:
@@ -227,36 +265,14 @@ def sell(tickets, buyers: int = 50) -> int:
 
 
 if __name__ == "__main__":
-    print("broken sold:", sell(TicketsBroken(10)), "of 10")   # typically > 10
-    print("fixed  sold:", sell(Tickets(10)), "of 10")         # always 10
+    print("broken sold:", sell(TicketsBroken(10)), "of 10")
+    print("fixed  sold:", sell(Tickets(10)), "of 10")
 ```
 <!-- slide -->
 ```csharp
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading;
-
-public sealed class TicketsBroken
-{
-    private int _left;
-    public TicketsBroken(int total) => _left = total;
-
-    public bool Buy()
-    {
-        if (_left > 0)                 // CHECK
-        {
-            Thread.Sleep(1);           // widen the race window for the demo
-            _left--;                   // ACT on a stale check
-            return true;
-        }
-        return false;
-    }
-}
-
 public sealed class Tickets
 {
-    private readonly object _gate = new();     // private lock, never lock(this)
+    private readonly object _gate = new();     // a private lock, never lock(this)
     private int _left;
     public Tickets(int total) => _left = total;
 
@@ -271,7 +287,7 @@ public sealed class Tickets
     }
 }
 
-// Lock-free alternative for a single counter: compare-and-swap loop.
+// Lock-free alternative for a single counter: a compare-and-swap loop.
 public sealed class AtomicTickets
 {
     private int _left;
@@ -288,565 +304,519 @@ public sealed class AtomicTickets
         }
     }
 }
-
-public static class Program
-{
-    private static int Sell(Func<bool> buy, int buyers = 50)
-    {
-        var gate = new Barrier(buyers);
-        var sold = 0;
-        var threads = Enumerable.Range(0, buyers).Select(_ => new Thread(() =>
-        {
-            gate.SignalAndWait();
-            if (buy()) Interlocked.Increment(ref sold);
-        })).ToList();
-        threads.ForEach(t => t.Start());
-        threads.ForEach(t => t.Join());
-        return sold;
-    }
-
-    public static void Main()
-    {
-        Console.WriteLine($"broken sold: {Sell(new TicketsBroken(10).Buy)} of 10");   // typically > 10
-        Console.WriteLine($"locked sold: {Sell(new Tickets(10).Buy)} of 10");         // always 10
-        Console.WriteLine($"atomic sold: {Sell(new AtomicTickets(10).Buy)} of 10");    // always 10
-    }
-}
 ```
 ````
 
-### Step B — striped locks + ordered multi-lock transfer
+Run the Python slide on a real machine: the broken class sells more than 10 (the number varies, because it is a race), and the fixed one sells exactly `10` every time.
 
-**Design:** the map of accounts is built once and never changes shape; each `Account` holds a mutable balance; a `StripedLocks` guards balances; `transfer` takes the stripes for both accounts in ascending order.
+### Tools in each language
 
-````carousel
-```python
-from __future__ import annotations
+| Need | Python | C# | Notes |
+| :--- | :--- | :--- | :--- |
+| Mutual exclusion | `threading.Lock` | `lock (obj)` / `Monitor` | `Lock` is **not** reentrant; `Monitor` is |
+| Reentrant lock | `threading.RLock` | `lock` (already reentrant) | Reentrancy hides design smells |
+| Read-mostly | No stdlib RW lock | `ReaderWriterLockSlim` | Beware writer starvation and upgrade deadlocks |
+| Atomic counter or flag | Use a lock | `Interlocked.Increment`, `CompareExchange` | CAS is lock-free, but loops under contention |
+| Permits or a pool | `threading.Semaphore` | `SemaphoreSlim` | Bounded concurrency |
+| Wait for a condition | `threading.Condition` | `Monitor.Wait/Pulse` | Always loop on the predicate |
+| Producer-consumer | `queue.Queue` | `Channel<T>`, `BlockingCollection<T>` | Hand off, do not share |
+| Concurrent map | single `dict` operations are atomic | `ConcurrentDictionary` | Single operations are safe; **compound ones are not** |
+| Async mutual exclusion | `asyncio.Lock` | `SemaphoreSlim(1,1)` + `WaitAsync` | You cannot `await` inside a C# `lock` |
 
-import random
-import threading
-from contextlib import contextmanager
-from typing import Iterator
+## Step 3: deadlock and the global lock order
 
+### By hand
 
-class StripedLocks:
-    def __init__(self, stripes: int = 16) -> None:
-        if stripes <= 0:
-            raise ValueError("stripes must be positive")
-        self._locks = tuple(threading.Lock() for _ in range(stripes))
+`transfer(A, B)` takes `A`'s lock, then `B`'s. Another thread runs `transfer(B, A)`: it takes `B`'s lock, then `A`'s. If each gets its first lock before the other asks for its second, each waits for the other **forever**.
 
-    def index(self, key: str) -> int:
-        return hash(key) % len(self._locks)
+Deadlock needs **all four** conditions at once:
 
-    @contextmanager
-    def hold(self, *keys: str) -> Iterator[None]:
-        order = sorted({self.index(k) for k in keys})   # de-duplicate AND global order
-        taken: list[int] = []
-        try:
-            for i in order:
-                self._locks[i].acquire()
-                taken.append(i)
-            yield
-        finally:
-            for i in reversed(taken):
-                self._locks[i].release()
-
-
-class _Account:
-    __slots__ = ("cents",)
-
-    def __init__(self, cents: int) -> None:
-        self.cents = cents
-
-
-class Bank:
-    def __init__(self, opening: dict[str, int], stripes: int = 16) -> None:
-        # Built once; the dict's shape never changes, so concurrent reads are safe.
-        self._accounts = {k: _Account(v) for k, v in opening.items()}
-        self._locks = StripedLocks(stripes)
-
-    def _get(self, account_id: str) -> _Account:
-        try:
-            return self._accounts[account_id]
-        except KeyError:
-            raise KeyError(f"unknown account {account_id!r}") from None
-
-    def balance(self, account_id: str) -> int:
-        with self._locks.hold(account_id):
-            return self._get(account_id).cents
-
-    def transfer(self, src: str, dst: str, cents: int) -> bool:
-        if cents <= 0:
-            raise ValueError("cents must be positive")
-        if src == dst:
-            raise ValueError("cannot transfer to the same account")
-        a, b = self._get(src), self._get(dst)
-        with self._locks.hold(src, dst):          # both stripes, ascending order
-            if a.cents < cents:
-                return False                      # nothing changed
-            a.cents -= cents
-            b.cents += cents
-            return True
-
-    def total(self) -> int:
-        with self._locks.hold(*self._accounts):   # all stripes: consistent snapshot
-            return sum(a.cents for a in self._accounts.values())
-
-
-if __name__ == "__main__":
-    ids = [f"acct-{i}" for i in range(6)]
-    bank = Bank({i: 10_000 for i in ids}, stripes=4)     # few stripes -> collisions on purpose
-    before = bank.total()
-
-    def worker(seed: int) -> None:
-        rng = random.Random(seed)
-        for _ in range(5_000):
-            src, dst = rng.sample(ids, 2)
-            bank.transfer(src, dst, rng.randint(1, 500))
-
-    threads = [threading.Thread(target=worker, args=(s,)) for s in range(8)]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join(timeout=30)
-    assert not any(t.is_alive() for t in threads), "deadlock!"
-    assert bank.total() == before, "money was created or destroyed"
-    print("ok, total =", bank.total())
-```
-<!-- slide -->
-```csharp
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading;
-
-public sealed class StripedLocks
-{
-    private readonly object[] _locks;
-
-    public StripedLocks(int stripes = 16)
-    {
-        if (stripes <= 0) throw new ArgumentOutOfRangeException(nameof(stripes));
-        _locks = Enumerable.Range(0, stripes).Select(_ => new object()).ToArray();
-    }
-
-    public int IndexOf(string key) => (key.GetHashCode() & int.MaxValue) % _locks.Length;
-
-    /// <summary>Takes the distinct stripes in ascending order. Dispose on the SAME thread.</summary>
-    public IDisposable Hold(params string[] keys)
-    {
-        var order = keys.Select(IndexOf).Distinct().OrderBy(i => i).ToArray();
-        var taken = 0;
-        try
-        {
-            foreach (var i in order) { Monitor.Enter(_locks[i]); taken++; }
-        }
-        catch
-        {
-            for (var k = taken - 1; k >= 0; k--) Monitor.Exit(_locks[order[k]]);
-            throw;
-        }
-        return new Releaser(_locks, order);
-    }
-
-    private sealed class Releaser : IDisposable
-    {
-        private readonly object[] _locks;
-        private readonly int[] _order;
-        private int _released;
-
-        public Releaser(object[] locks, int[] order) { _locks = locks; _order = order; }
-
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref _released, 1) == 1) return;
-            for (var k = _order.Length - 1; k >= 0; k--) Monitor.Exit(_locks[_order[k]]);
-        }
-    }
-}
-
-public sealed class Bank
-{
-    private sealed class Account { public long Cents; }
-
-    private readonly Dictionary<string, Account> _accounts;   // shape never changes after construction
-    private readonly StripedLocks _locks;
-
-    public Bank(IReadOnlyDictionary<string, long> opening, int stripes = 16)
-    {
-        _accounts = opening.ToDictionary(kv => kv.Key, kv => new Account { Cents = kv.Value });
-        _locks = new StripedLocks(stripes);
-    }
-
-    private Account Get(string id) =>
-        _accounts.TryGetValue(id, out var a) ? a : throw new KeyNotFoundException($"unknown account '{id}'");
-
-    public long Balance(string id)
-    {
-        using (_locks.Hold(id)) return Get(id).Cents;
-    }
-
-    public bool Transfer(string from, string to, long cents)
-    {
-        if (cents <= 0) throw new ArgumentOutOfRangeException(nameof(cents));
-        if (from == to) throw new ArgumentException("cannot transfer to the same account");
-        var src = Get(from);
-        var dst = Get(to);
-        using (_locks.Hold(from, to))              // both stripes, ascending order
-        {
-            if (src.Cents < cents) return false;   // nothing changed
-            src.Cents -= cents;
-            dst.Cents += cents;
-            return true;
-        }
-    }
-
-    public long Total()
-    {
-        using (_locks.Hold(_accounts.Keys.ToArray()))   // all stripes: consistent snapshot
-            return _accounts.Values.Sum(a => a.Cents);
-    }
-}
-
-public static class Program
-{
-    public static void Main()
-    {
-        var ids = Enumerable.Range(0, 6).Select(i => $"acct-{i}").ToArray();
-        var bank = new Bank(ids.ToDictionary(i => i, _ => 10_000L), stripes: 4);   // collisions on purpose
-        var before = bank.Total();
-
-        var threads = Enumerable.Range(0, 8).Select(seed => new Thread(() =>
-        {
-            var rng = new Random(seed);
-            for (var n = 0; n < 5_000; n++)
-            {
-                var a = rng.Next(ids.Length);
-                var b = (a + 1 + rng.Next(ids.Length - 1)) % ids.Length;   // b != a
-                bank.Transfer(ids[a], ids[b], rng.Next(1, 501));
-            }
-        })).ToList();
-
-        threads.ForEach(t => t.Start());
-        foreach (var t in threads)
-            if (!t.Join(TimeSpan.FromSeconds(30))) throw new Exception("deadlock!");
-
-        if (bank.Total() != before) throw new Exception("money was created or destroyed");
-        Console.WriteLine($"ok, total = {bank.Total()}");
-    }
-}
-```
-````
-
-**Why this design holds up**
-
-| Decision | Reason |
-| :--- | :--- |
-| Lock is **private** and lives inside `Bank` / `Tickets` | Callers cannot forget it or take it in the wrong order |
-| Check and act in one critical section | Removes the check-then-act window |
-| `hold(*keys)` de-duplicates and sorts stripe indexes | No cycle between transfers; no self-deadlock when two accounts share a stripe |
-| Account map built once | Stripe locks protect balances; no one resizes the dict under them |
-| `total()` takes **all** stripes | A consistent snapshot, not a sum of half-finished transfers |
-| Failed transfer returns before mutating | Atomicity of failure: no partial debit |
-
-**Cost model to say aloud:** with one global lock, throughput ≈ one transfer at a time. With *N* stripes and random keys, roughly *N* transfers can proceed in parallel; `total()` is the slow operation (it briefly blocks everyone), so keep it rare or maintain it incrementally.
-
----
-
-## 7. Edges interviewers push on
-
-| Edge | What to say |
-| :--- | :--- |
-| **GIL (CPython)** | It makes single bytecode-level operations like `list.append` and `d[k] = v` atomic, but `x += 1` and check-then-act are **not** atomic. Free-threaded builds remove the GIL entirely — write correct code anyway |
-| **`asyncio` is not threads** | One thread, but every `await` is a yield point: check, `await`, act is still a race. Use `asyncio.Lock` |
-| **C# `lock` + `await`** | You cannot `await` inside `lock`. Use `SemaphoreSlim.WaitAsync()` and `try/finally Release()` |
-| **Locking on `this` / a string / a type** | Others can lock the same object. Lock a **private** `readonly object` |
-| **Reentrancy** | Python `Lock` self-deadlocks if you re-acquire it; `RLock` and C# `Monitor` allow it — which can hide a re-entrancy bug |
-| **Compound ops on thread-safe maps** | `if key not in d: d[key] = v` is still check-then-act. Use `setdefault`, `ConcurrentDictionary.GetOrAdd`, `TryAdd` |
-| **`GetOrAdd(key, factory)`** | The factory can run more than once under contention; wrap values in `Lazy<T>` if construction must happen once |
-| **Calling out while holding a lock** | Callbacks, events, I/O, or other locks can deadlock or stall everyone. Copy data out, release, then call |
-| **Double-checked locking** | Needs `volatile` / `Lazy<T>` in C# (reordering). In Python, create at import time or use a lock |
-| **Reader-writer locks** | Great for read-heavy, rarely-written data; watch writer starvation and don't upgrade read→write in place |
-| **Visibility** | Without a lock/atomic/volatile, a thread may never see another's write. Locks give both exclusion and visibility |
-| **`hash(str)` is salted per process (Python)** | Fine for in-process striping — same key, same stripe, within one run. Never use it to pick a shard that must be stable across processes or restarts; use `zlib.crc32` / a real hash |
-| **Hash collisions in striping** | Only cost throughput (false sharing of a stripe), never correctness — as long as multi-key ops lock the distinct stripe set |
-| **Fairness** | Standard locks aren't FIFO; a hot thread can starve others. Mention if SLAs matter |
-| **In-process locks across machines** | A lock protects one process. Several app instances need a **database** guard: row lock (`SELECT … FOR UPDATE`), optimistic version column, unique constraint, or an exclusion constraint |
-| **Testing** | You can't prove absence of races by running tests once. Stress with barriers, many iterations, race detectors, and review invariants by reasoning |
-
-### Try it — concurrency lab (5 minutes, runnable)
-
-Four probes, one per bug class from §2 and §4. Save as `concurrency_lab.py` and run it a few times; it asserts the *bug is visible* before it asserts the *fix works*, so a passing run proves both.
-
-```python
-"""Concurrency lab: every probe is deterministic or has a loud failure message."""
-import queue
-import threading
-import time
-
-
-# 1) Lost update: split `+=` into read / yield / write so the race is not a coin-flip
-class Counter:
-    def __init__(self) -> None:
-        self.n = 0
-        self._lock = threading.Lock()
-
-    def bump_unsafe(self) -> None:
-        tmp = self.n          # read
-        time.sleep(0.0001)    # a context switch can land here in real code
-        self.n = tmp + 1      # write based on stale read
-
-    def bump_safe(self) -> None:
-        with self._lock:      # read-modify-write is ONE critical section
-            self.n += 1
-
-
-def hammer(fn, threads: int = 8, each: int = 100) -> None:
-    def run() -> None:
-        for _ in range(each):
-            fn()
-    ts = [threading.Thread(target=run) for _ in range(threads)]
-    [t.start() for t in ts]
-    [t.join() for t in ts]
-
-
-c = Counter()
-hammer(c.bump_unsafe)
-assert c.n < 8 * 100, "lost updates expected (rerun if the scheduler was kind)"
-c = Counter()
-hammer(c.bump_safe)
-assert c.n == 8 * 100
-print("1) lost update:", "unsafe lost updates, safe exact")
-
-
-# 2) Deadlock, detected with a timeout instead of hanging forever
-def try_transfer(first, second, hold: threading.Barrier, results: list) -> None:
-    with first:
-        hold.wait(timeout=2)                      # both threads now hold their first lock
-        got = second.acquire(timeout=0.3)         # try-lock + timeout = back off, do not hang
-        results.append(got)
-        if got:
-            second.release()
-
-
-a, b = threading.Lock(), threading.Lock()
-res: list[bool] = []
-bar = threading.Barrier(2)
-t1 = threading.Thread(target=try_transfer, args=(a, b, bar, res))
-t2 = threading.Thread(target=try_transfer, args=(b, a, bar, res))     # OPPOSITE order
-t1.start(); t2.start(); t1.join(); t2.join()
-assert False in res, res                        # a cycle: at least one had to give up
-print("2) opposite lock order: a try-lock timed out (a plain `with` would hang forever)")
-
-ordered = sorted([a, b], key=id)                # one global order, here by id()
-res.clear()
-bar = threading.Barrier(2)
-
-
-def ordered_transfer() -> None:
-    first, second = ordered
-    with first:
-        with second:
-            res.append(True)
-
-
-ts = [threading.Thread(target=ordered_transfer) for _ in range(2)]
-[t.start() for t in ts]; [t.join(timeout=2) for t in ts]
-assert res == [True, True]
-print("   global order: both finished, no timeout needed")
-
-
-# 3) Check-then-act on a "thread-safe" dict: compute-once needs a lock (or a Lazy)
-calls = 0
-cache: dict[str, int] = {}
-cache_lock = threading.Lock()
-
-
-def expensive(key: str) -> int:
-    global calls
-    calls += 1
-    time.sleep(0.01)
-    return len(key)
-
-
-def get_racy(key: str) -> int:
-    if key not in cache:                  # CHECK
-        cache[key] = expensive(key)       # ACT: several threads can all get here
-    return cache[key]
-
-
-def get_once(key: str) -> int:
-    with cache_lock:                      # one coarse lock is fine for a cold path;
-        if key not in cache:              # stripe it per key if compute is slow
-            cache[key] = expensive(key)
-        return cache[key]
-
-
-gate = threading.Barrier(6)
-
-
-def call(fn) -> None:
-    gate.wait()
-    fn("hello")
-
-
-ts = [threading.Thread(target=call, args=(get_racy,)) for _ in range(6)]
-[t.start() for t in ts]; [t.join() for t in ts]
-racy_calls = calls
-cache.clear(); calls = 0
-gate = threading.Barrier(6)
-ts = [threading.Thread(target=call, args=(get_once,)) for _ in range(6)]
-[t.start() for t in ts]; [t.join() for t in ts]
-assert calls == 1 and racy_calls > 1, (racy_calls, calls)
-print(f"3) compute-once: racy ran {racy_calls}x, locked ran {calls}x")
-
-
-# 4) Confinement instead of locking: one worker owns the state, others send messages
-inbox: "queue.Queue[tuple[str, int] | None]" = queue.Queue()
-balances = {"a": 0, "b": 0}                # touched ONLY by the worker thread
-
-
-def owner() -> None:
-    while (msg := inbox.get()) is not None:
-        who, delta = msg
-        balances[who] += delta
-
-
-w = threading.Thread(target=owner)
-w.start()
-senders = [threading.Thread(target=lambda: [inbox.put(("a", 1)) for _ in range(1000)]) for _ in range(4)]
-[s.start() for s in senders]; [s.join() for s in senders]
-inbox.put(None); w.join()
-assert balances["a"] == 4000
-print("4) confinement: no lock, still exact:", balances)
-print("lab ok")
-
-
-```
-
-What each probe proves, and what to try next:
-
-| Probe | Proves | Then try |
+| Condition | Meaning | Practical way to break it |
 | :--- | :--- | :--- |
-| 1. Lost update | `+=` is read → add → write; a switch in the middle loses increments | Remove the `sleep` and raise `each` to 1,000,000 — does it still lose updates on your Python version? (Free-threaded builds: yes, quickly.) |
-| 2. Deadlock | Opposite order forms a cycle; a try-lock timeout converts a hang into a handled failure; one global order removes the cycle | Replace `sorted(..., key=id)` with a fixed lock ranking (`A=1`, `B=2`) and explain why `id()` is acceptable here but not across processes |
-| 3. Compute-once | A "safe" dict still has check-then-act; one lock fixes it | Stripe `cache_lock` by key (reuse `StripedLocks` from Step B) so different keys compute in parallel |
-| 4. Confinement | One owner thread plus a `queue.Queue` needs **no lock** on the state it owns | Add a `("transfer", a, b, n)` message and notice the lock-order problem disappears entirely |
+| **Mutual exclusion** | The resource cannot be shared | Immutable data, lock-free structures |
+| **Hold and wait** | Hold one lock while waiting for another | Take all up front, or `try_lock` with a timeout and back off |
+| **No preemption** | A lock cannot be taken away | Timeouts: give up, release, retry |
+| **Circular wait** | A waits for B, B waits for A | **A global lock order**, the standard fix |
 
-Then draw `Bank → Account` in [LLD Studio](/tools/lld-studio/) and put a padlock on the class that owns each invariant.
+### Step 1: the order each transfer asks in
 
----
+```python
+def lock_order(src, dst, ordered):
+    return sorted([src, dst]) if ordered else [src, dst]
 
-## 8. What you'd say in two minutes
 
-> "First I'd shrink shared mutable state: immutable value objects, and hand-offs through a queue where possible. What remains are invariants — seats left, balances — and I'd give each one exactly one owner and one private lock *inside* that class, so callers can't forget it. Check-then-act and read-modify-write both sit inside a single critical section. For money movement I'd lock both accounts in a **global order** — by account ID, or by stripe index if I stripe — which breaks circular wait, the one Coffman condition I can control cheaply. If a single lock became the bottleneck I'd use **lock striping**: an array of N locks, key hashed to a stripe, multi-key operations take the *de-duplicated, sorted* set of stripes, and whole-structure reads take them all. Read-heavy data could take a reader-writer lock or a copy-on-write snapshot. I'd say out loud that Python's GIL doesn't make compound operations atomic and `await` is a yield point, and that in-process locks don't protect multiple instances — there I'd use a database row lock or optimistic version check."
-
----
-
-## 9. Anti-patterns
-
-1. **Check-then-act without a lock** — `if free: take()`.
-2. **One global lock around everything** — correct, but turns a multi-core service into a single-lane road.
-3. **Locks in callers** — leaking raw synchronization so every caller must remember it. Encapsulate.
-4. **Inconsistent lock order** — the root of most production deadlocks. Define and document one order.
-5. **Locking on `this`, a `string`, or a public object** — someone else can take your lock.
-6. **Holding a lock across I/O or callbacks** — latency spikes and deadlocks.
-7. **Assuming thread-safe collection = thread-safe logic** — compound operations still race.
-8. **Sleeping to "fix" a race**, or catching and retrying forever — masks the bug, adds latency.
-9. **Lock striping with mutable structure** — resizing the map under per-stripe locks corrupts it.
-10. **Singletons with mutable state and no lock** — a shared, unguarded global.
-
----
-
-## 10. Interview questions
-
-<details>
-<summary><strong>1. Race condition vs data race vs deadlock? [BASIC]</strong></summary>
-
-A **race condition** is any bug where the outcome depends on thread timing (check-then-act). A **data race** is the low-level version: unsynchronized conflicting accesses to the same memory. A **deadlock** is threads waiting on each other's locks forever. You can have a race condition with no data race (everything locked, but the check and the act are in different critical sections).
-
-</details>
-
-<details>
-<summary><strong>2. Name the Coffman conditions and the one you break in practice. [BASIC]</strong></summary>
-
-Mutual exclusion, hold-and-wait, no preemption, circular wait. All four must hold for deadlock. In practice, break **circular wait** with a global lock order (sort by ID), and add **timeouts / try-lock** so a thread can back off instead of waiting forever.
-
-</details>
-
-<details>
-<summary><strong>3. Does the GIL make Python code thread-safe? [BASIC]</strong></summary>
-
-No. The GIL prevents two threads from executing Python bytecode simultaneously in CPython and makes single operations like `list.append` atomic. But `x += 1` is several bytecodes, and any check-then-act spans several, so a thread switch between them still loses updates. Also, free-threaded Python removes the GIL. You still need locks for compound invariants.
-
-</details>
-
-<details>
-<summary><strong>4. When would you pick a lock, an atomic, or immutability? [BASIC]</strong></summary>
-
-**Immutability:** shared read-only config or snapshots — no synchronization at all (swap the reference to publish a new version). **Atomic / CAS:** one counter or flag, high contention, simple update. **Lock:** an invariant spanning several fields or objects, or a compound operation. Pick the weakest tool that preserves the invariant.
-
-</details>
-
-<details>
-<summary><strong>5. 100 users try to book the last seat. [SCENARIO]</strong></summary>
-
-Inside one process: the seat (or its show) owns a lock; `book()` checks and marks under it; exactly one succeeds, others get a clear "sold out" result. Across several app instances the in-memory lock is useless, so move the guarantee to the database: `UPDATE seats SET status='BOOKED' WHERE id=? AND status='FREE'` and check rows affected, or a unique constraint on `(show_id, seat_id)`, or a version column with retry.
-
-</details>
-
-<details>
-<summary><strong>6. `transfer(A,B)` and `transfer(B,A)` hang once a day. [SCENARIO]</strong></summary>
-
-Classic lock-order inversion: thread 1 holds A waiting for B, thread 2 holds B waiting for A. Fix by acquiring locks in a canonical order — sort the two account IDs (or stripe indexes) — and lock the lower first. Add a timeout/abort path for defense in depth and log the pair that timed out.
-
-</details>
-
-<details>
-<summary><strong>7. A cache behind one lock can't keep up with 64 cores. [SCENARIO]</strong></summary>
-
-Stripe it: `N` locks (say 16–64), `lock[hash(key) % N]`, each stripe guarding its own sub-map or its entries. Different keys proceed in parallel; the same key remains serialized. Multi-key operations lock the sorted distinct stripe set; whole-cache operations (clear, size, snapshot) lock all stripes in order. Don't resize the structure under per-stripe locks; use a concurrent map or pre-size. Consider read-write locks or a copy-on-write snapshot if reads dominate.
-
-</details>
-
-<details>
-<summary><strong>8. Is `if key not in map: map[key] = compute(key)` safe on a concurrent map? [TRICKY]</strong></summary>
-
-No. Each call may be individually thread-safe, but the pair is check-then-act: two threads can both miss and both compute. Use the map's atomic primitive — `setdefault`, `ConcurrentDictionary.GetOrAdd`, `TryAdd`. Note `GetOrAdd`'s factory can still run more than once and only one result is kept; if `compute` is expensive or has side effects, store a `Lazy<T>` (or a future) in the map so computation happens once.
-
-</details>
-
----
-
-## 11. One-page cheat sheet
+print("naive  A->B:", lock_order("A", "B", False))
+print("naive  B->A:", lock_order("B", "A", False))
+print("sorted A->B:", lock_order("A", "B", True))
+print("sorted B->A:", lock_order("B", "A", True))
+```
 
 ```text
-Three bugs    Lost update (read-modify-write) · Check-then-act · Broken multi-field invariant
-Order of use  Immutable -> confine to one thread -> atomic -> private lock -> striped / RW lock
-Lock design   One lock per invariant, private, INSIDE the owning class. Short critical sections.
-              No I/O, callbacks, or foreign locks while holding it (unless order is defined).
-Deadlock      Mutual excl + hold&wait + no preemption + circular wait.
-              Break circular wait: ONE global lock order. Add timeouts / try-lock.
-Striping      lock[hash(key) % N]. Multi-key: distinct stripes, ascending. All-keys: all stripes.
-              Locks guard values, not map structure.
-Python        GIL != safe. += and check-then-act race. await = yield point (asyncio.Lock).
-C#            lock(private object), Interlocked, SemaphoreSlim for async, Lazy<T> for once-only.
-Beyond 1 proc DB row lock, version column, unique/exclusion constraint.
-
-Interview opener: "Which invariant is shared, who owns it, and what is the one lock order?"
+naive  A->B: ['A', 'B']
+naive  B->A: ['B', 'A']
+sorted A->B: ['A', 'B']
+sorted B->A: ['A', 'B']
 ```
 
----
+The naive orders are opposite, which is a cycle waiting to happen. The sorted orders are **identical**: every thread climbs the same ladder, so a cycle cannot form.
+
+### Step 2: a bank that records its lock events
+
+```python
+class Bank:
+    def __init__(self):
+        self.balances, self.events = {}, []
+
+    def open(self, name, cents):
+        self.balances[name] = cents
+
+    def transfer(self, src, dst, cents):
+        order = sorted([src, dst])                       # the global order
+        for name in order:
+            self.events.append("lock " + name)
+        try:
+            if self.balances[src] < cents:
+                raise ValueError("insufficient funds")
+            self.balances[src] -= cents
+            self.balances[dst] += cents
+        finally:                                         # ALWAYS release, in reverse
+            for name in reversed(order):
+                self.events.append("unlock " + name)
+
+
+bank = Bank()
+bank.open("a", 100)
+bank.open("b", 100)
+bank.transfer("a", "b", 30)
+bank.transfer("b", "a", 10)
+try:
+    bank.transfer("a", "b", 999)
+except ValueError as e:
+    print("refused:", e)
+print(bank.balances)
+print(bank.events[:4])
+print(bank.events[-4:])
+```
+
+```text
+refused: insufficient funds
+{'a': 80, 'b': 120}
+['lock a', 'lock b', 'unlock b', 'unlock a']
+['lock a', 'lock b', 'unlock b', 'unlock a']
+```
+
+Both directions record `lock a, lock b`; the refused transfer still released both locks (the `finally`), and no balance changed. A lock leaked by an exception is a deadlock waiting for the next caller.
+
+> [!pitfall] **War story (compressed).** A checkout path locked the *user* and then the *inventory* record; a reconciliation job locked *inventory* and then *user*. Fine at normal load, because critical sections lasted microseconds. In a flash sale both ran thousands of times a second, pairs interleaved, every worker ended up blocked, and health checks failed. **Fix:** one global order (inventory id, then user id), lock timeouts that abort cleanly and return 503, and moving the hot path to a single-writer queue.
+
+## Step 4: lock striping
+
+### By hand
+
+One lock around a whole map is correct but serialises every key: thread 1 updating `acct-17` waits for thread 2 updating `acct-42`. Keep **N locks** instead and map each key to one. Different stripes run in parallel; the same key always lands in the same stripe, so it stays exclusive.
+
+### Step 1: keys map to stripes, a multi-key update takes its stripes in order
+
+```python
+class Striped:
+    def __init__(self, stripes):
+        self.stripes, self.counts, self.events = stripes, {}, []
+
+    def stripe_of(self, key):
+        return sum(ord(c) for c in key) % self.stripes     # stable: same key, same stripe
+
+    def incr(self, key):
+        s = self.stripe_of(key)
+        self.events.append("lock " + str(s))
+        self.counts[key] = self.counts.get(key, 0) + 1
+        self.events.append("unlock " + str(s))
+
+    def incr_many(self, keys):
+        stripes = sorted({self.stripe_of(k) for k in keys})   # distinct, ascending
+        for s in stripes:
+            self.events.append("lock " + str(s))
+        for k in keys:
+            self.counts[k] = self.counts.get(k, 0) + 1
+        for s in reversed(stripes):
+            self.events.append("unlock " + str(s))
+
+
+s = Striped(4)
+print([s.stripe_of(k) for k in ("a", "b", "ab", "d")])
+s.incr("a")
+s.incr_many(["b", "a", "d", "b"])
+print(s.events)
+print(s.counts)
+```
+
+```text
+[1, 2, 3, 0]
+['lock 1', 'unlock 1', 'lock 0', 'lock 1', 'lock 2', 'unlock 2', 'unlock 1', 'unlock 0']
+{'a': 2, 'b': 2, 'd': 1}
+```
+
+`a`, `b` and `d` live in different stripes and never wait for each other. `incr_many` locked stripes `0, 1, 2` **once each, ascending**, even though `b` appeared twice. Rules that make striping correct:
+
+1. **Same key, same stripe, always:** a stable hash and a fixed N.
+2. **A multi-key operation takes the distinct stripes in ascending order.** Two keys can hash to the same stripe, and locking it twice with a non-reentrant lock **deadlocks yourself**: de-duplicate.
+3. **Stripes protect values, not structure.** Do not add or remove keys under only a stripe lock; build the map once or use a concurrent map.
+4. **Choose N from contention, not data size:** a few times the number of threads (16 to 64).
+5. **Whole-structure operations** (a total, a snapshot) take **all** stripes in order, or accept a weakly consistent answer.
+
+Striping is how `ConcurrentHashMap` (originally), many caches and many rate limiters scale.
+
+## When not to reach for a lock
+
+| Situation | Better |
+| :--- | :--- |
+| The data never changes | Make it immutable and swap the reference atomically |
+| One owner thread can do the work | A queue and a single worker (confinement) |
+| A single counter or flag | An atomic or compare-and-swap |
+| Producer and consumer | `queue.Queue` or a `Channel`, hand off instead of sharing |
+| The lock would cover I/O | Copy the data out under the lock, then do the I/O outside it |
+| A service on several machines | A database transaction, a unique constraint or a distributed lock; an in-process lock protects one process only |
+
+## Which tool?
+
+| You see | Problem | Do this |
+| :--- | :--- | :--- |
+| `count += 1` from many threads | Lost update | A lock, or an atomic |
+| `if free: take()` | Check-then-act | One lock around both steps |
+| Debit one account, credit another | Broken compound invariant | Both under locks, in a global order |
+| `transfer(A,B)` and `transfer(B,A)` | Deadlock | Sort the ids; release in `finally` |
+| One lock, many keys, slow | Contention | Stripes, or a read-write lock |
+| Thread-safe map, still wrong | Compound operation | A lock around the whole sequence |
+| Several app servers | Cross-process race | A database constraint, a transaction, an idempotency key |
+
+## A recipe
+
+```mermaid
+flowchart TD
+  A["1. Name the invariant"] --> B{"Share at all?"}
+  B -->|no| C["2. Immutable or confined"]
+  B -->|yes| D["3. One lock in the owner"]
+  D --> E{"Two locks needed?"}
+  E -->|yes| F["4. Global order"]
+  E -->|no| G{"Contended?"}
+  F --> G
+  G -->|yes| H["5. Stripe it"]
+  G -->|no| I["6. Say what a test proves"]
+```
+
+## Tricks and traps
+
+| Wrong design | Why it hurts | Fix |
+| :--- | :--- | :--- |
+| `if seat_free: book()` as two steps | Two bookings for one seat | One lock around both |
+| `count += 1` "because of the GIL" | Several bytecode steps; threads switch between them | A lock or an atomic |
+| A thread-safe `dict`, then `if k not in d: d[k] = ...` | The compound operation is not atomic | One lock, or `setdefault` / `computeIfAbsent` |
+| Locking `A` then `B` here and `B` then `A` there | Deadlock under load | A global order, e.g. by id |
+| Releasing without `finally` | An exception leaks the lock | `with` / `finally` / `try-finally` |
+| Calling a callback or doing I/O under a lock | A slow call blocks everyone; the callback may take another lock | Copy, release, then call |
+| `lock(this)` or a public lock | Outsiders can take it and deadlock you | A private lock object |
+| One lock for the whole system | Correct, but serialised | Stripes, or confinement |
+| An in-process lock for a multi-server service | It protects one process only | A database constraint or a distributed lock |
+
+## Real-world examples
+
+- **Ticket and seat booking:** check-then-act on the last seat, fixed by one atomic reserve (and a unique constraint in the database).
+- **Money transfers:** a global lock order by account id, and an all-or-nothing change.
+- **Caches and rate limiters:** striped locks per key; a mutex around the LRU list ([18 · LRU/LFU Cache](../18-lru-lfu-cache-and-rate-limiter/README.md)).
+- **Parking lot and elevator:** two gates, one free spot ([12 · Parking Lot](../12-parking-lot-and-elevator/README.md)).
+- **Job queues:** a queue and workers instead of shared state.
+
+## Practice
+
+Try each item before opening the answer.
+
+### 1. By hand
+
+Name the bug: (a) two threads both see `stock > 0` and both decrement it. (b) A job locks user then order while an API locks order then user. (c) `counter += 1` from 10 threads ends at 7. (d) A function takes a lock and a later `raise` skips the release.
+
+<details>
+<summary>Answer</summary>
+
+(a) **Check-then-act** race. (b) **Deadlock** (opposite lock order, a cycle). (c) **Lost update** (read-modify-write is not atomic). (d) A **leaked lock**: always release in `finally` or a `with` block.
+
+</details>
+
+### 2. Predict the output
+
+```python
+from itertools import permutations
+
+
+def run(schedule):
+    shared, local, steps = 0, {}, {}
+    for t in schedule:
+        steps[t] = steps.get(t, 0) + 1
+        if steps[t] == 1:
+            local[t] = shared
+        else:
+            shared = local[t] + 1
+    return shared
+
+
+print(run([0, 1, 1, 0]), run([0, 0, 1, 1]), len(set(permutations([0, 0, 1, 1]))))
+```
+
+<details>
+<summary>Answer</summary>
+
+```text
+1 2 6
+```
+
+`[0, 1, 1, 0]`: both read 0, then thread 1 writes 1 and thread 0 writes 1: **1**. `[0, 0, 1, 1]` runs one thread after the other: **2**. There are **6** distinct schedules of four steps where each thread has two.
+
+</details>
+
+### 3. Find the bug
+
+```python
+events = []
+
+
+def transfer(src, dst):
+    events.append("lock " + src)
+    events.append("lock " + dst)
+    events.append("unlock " + dst)
+    events.append("unlock " + src)
+
+
+transfer("a", "b")
+transfer("b", "a")
+print(events[:2], events[4:6])
+```
+
+What does it print, and what is the smallest fix?
+
+<details>
+<summary>Answer</summary>
+
+```text
+['lock a', 'lock b'] ['lock b', 'lock a']
+```
+
+The two transfers take the locks in **opposite orders** (`a, b` and `b, a`): with two real threads this is the deadlock. Fix: lock in a global order: `for name in sorted([src, dst]): ...`, and unlock in reverse in a `finally`.
+
+</details>
+
+### 4. Where does the lock go?
+
+`Account` has `balance` and a `Bank` class has `transfer(a, b, cents)`. Which class owns the lock, and why not a lock in `Bank` only?
+
+<details>
+<summary>Answer</summary>
+
+The lock belongs to the class that owns the **invariant**: `Account` protects its own `balance` (deposit and withdraw check and change it under the account's lock), and `Bank.transfer` takes two account locks in a global order. A single lock in `Bank` is correct but serialises every transfer, and it does nothing for code that uses an `Account` directly.
+
+</details>
+
+### 5. Is a thread-safe map enough?
+
+You use `ConcurrentDictionary` and write `if (!d.ContainsKey(k)) d[k] = Compute(k);`. What is wrong?
+
+<details>
+<summary>Answer</summary>
+
+Each call is safe, but the **sequence** is not: two threads can both see the key missing and both compute and write. Use the atomic compound operation (`GetOrAdd`, Java's `computeIfAbsent`, Python's `setdefault` for a cheap value) or a lock around the whole sequence. If `Compute` is expensive, also decide whether it may run twice.
+
+</details>
+
+### 6. Why does striping dedupe the stripes?
+
+`incr_many(["a", "q"])` where both keys land in stripe 1. Why must stripe 1 be locked only once?
+
+<details>
+<summary>Answer</summary>
+
+A non-reentrant lock cannot be taken twice by the same thread: locking stripe 1 for `a` and again for `q` would block the thread on **itself**, which is a deadlock with a single thread. Collect the stripes in a set, sort them, lock each once in ascending order, and unlock in reverse.
+
+</details>
+
+## Problems to solve in the code editor
+
+Write the code yourself, press **Run tests**, and fix it until every test passes. They are deterministic simulations, so they run in the browser.
+
+- **[Lost Update: Every Interleaving](/practice/code/lost-update-interleavings/):** replay a schedule, and list every final value with and without a lock.
+- **[Ordered Transfer (No Deadlock)](/practice/code/ordered-transfer/):** lock accounts in one global order, release on every path, change nothing on failure.
+- **[Striped Counters](/practice/code/striped-counters/):** stripe a counter map, and take several stripes in ascending order.
+
+More: [Read-Write Lock](/practice/code/lld-read-write-lock/), [Fair Semaphore](/practice/code/lld-fair-semaphore/), [Deadlock-Detecting Locks](/practice/code/lld-deadlock-detecting-locks/), [Optimistic Versioning](/practice/code/lld-optimistic-versioning/) and [Idempotency Store](/practice/code/lld-idempotency-store/).
+
+## What you'd say in two minutes
+
+> "First I'd try not to share: immutable data, or one owner thread with a queue. Where state must be shared I'd name the invariant, for example 'sold is at most the stock' or 'the sum of balances is constant', and put a small private lock inside the class that owns it, so check and act happen under the same lock. For a transfer between two accounts I'd lock both in a global order, sorted by account id, and release in a `finally`, which removes the circular wait. If one lock becomes the bottleneck I'd stripe it by key, taking the distinct stripes once, in ascending order, for multi-key operations. I'd keep critical sections tiny and never do I/O or call a callback while holding a lock. And I'd say out loud that all of this protects one process: across several servers the guarantee comes from a database constraint, a transaction or an idempotency key."
+
+## Mini interview Q&A
+
+<details>
+<summary><strong>1. Race condition vs data race? [BASIC]</strong></summary>
+
+A race condition is a logic bug where the result depends on timing. A data race is two threads touching the same memory with at least one write and no synchronisation. You can have a race condition without a data race (every access locked, but the compound step not atomic).
+
+</details>
+
+<details>
+<summary><strong>2. Name the four conditions for deadlock. [BASIC]</strong></summary>
+
+Mutual exclusion, hold and wait, no preemption, circular wait. Break any one; in practice the circular wait, with a global lock order.
+
+</details>
+
+<details>
+<summary><strong>3. Does the GIL make my code thread-safe? [BASIC]</strong></summary>
+
+No. It protects the interpreter's internals, but `counter += 1` is several bytecode steps and threads can switch between them. Compound operations still need a lock.
+
+</details>
+
+<details>
+<summary><strong>4. Two users book the last seat. [SCENARIO]</strong></summary>
+
+Check-then-act. One atomic reserve under a lock in the owning class, and in a database a unique constraint or a conditional `UPDATE ... WHERE seats > 0` so it holds across servers.
+
+</details>
+
+<details>
+<summary><strong>5. Transfer money between two accounts concurrently. [SCENARIO]</strong></summary>
+
+Lock both accounts in a global order (by id), check funds and move money inside, release in `finally`, all or nothing. Mention the invariant: the total never changes.
+
+</details>
+
+<details>
+<summary><strong>6. One lock is too slow. [SCENARIO]</strong></summary>
+
+Measure contention first. Then stripe by key, use a read-write lock for read-mostly data, or move to a single-writer queue. Multi-key operations take distinct stripes in ascending order.
+
+</details>
+
+<details>
+<summary><strong>7. Why not hold a lock during I/O or a callback? [TRICKY]</strong></summary>
+
+A slow call blocks every other thread waiting for the lock, and a callback may try to take another lock (an unknown order, so a possible deadlock). Copy what you need under the lock, release it, then call out.
+
+</details>
+
+<details>
+<summary><strong>8. Is a `ConcurrentDictionary` enough? [TRICKY]</strong></summary>
+
+Single operations are safe; a sequence such as check, compute, write is not. Use `GetOrAdd` or a lock around the whole sequence.
+
+</details>
+
+## Quiz
+
+1. Why can two threads running `counter += 1` lose an update?
+   - A) Python forbids it
+   - B) The operation is read, add, write, and threads can interleave between the steps
+   - C) Counters are immutable
+   - D) The GIL deletes writes
+2. What is a check-then-act race?
+   - A) A syntax error
+   - B) A slow check
+   - C) Two checks in a row
+   - D) The state changes between the check and the act
+3. Where should the lock for `balance` live?
+   - A) In a global variable
+   - B) In every caller
+   - C) Inside the class that owns the balance
+   - D) In the test
+4. Why do `transfer(A,B)` and `transfer(B,A)` deadlock if each locks its source first?
+   - A) Each holds one lock and waits for the other's: a cycle
+   - B) Accounts cannot be locked
+   - C) Both threads crash
+   - D) Locks expire
+5. What is the standard fix for that deadlock?
+   - A) Sleep a random time
+   - B) Lock in a global order, such as sorted by id
+   - C) Use more threads
+   - D) Remove the lock
+6. Why release locks in `finally`?
+   - A) It is faster
+   - B) Python requires it
+   - C) An exception would otherwise leak the lock and block the next caller
+   - D) To lock twice
+7. What does lock striping give you?
+   - A) Unrelated keys do not wait for the same lock
+   - B) No locks at all
+   - C) Faster hashing
+   - D) Deadlock-free by magic
+8. In `incr_many`, why take each distinct stripe only once?
+   - A) It saves memory
+   - B) Locking a non-reentrant stripe twice deadlocks the thread on itself
+   - C) Stripes are unique
+   - D) The order does not matter
+
+<details>
+<summary>Show Answer Key</summary>
+
+1. **B**: read-modify-write is not one step.
+2. **D**: the world changes between the check and the act.
+3. **C**: the owner of the invariant owns the lock.
+4. **A**: a wait-for cycle.
+5. **B**: a global order removes the circular wait.
+6. **C**: always release.
+7. **A**: a hot lock is split by key.
+8. **B**: de-duplicate, then take them in ascending order.
+
+</details>
+
+For more practice, take the full quiz set [Concurrency-safe design](/practice/quiz/lld-concurrency-safe-design/) (16 questions).
+
+## Glossary
+
+- **Race condition:** a result that depends on thread timing.
+- **Critical section:** code that touches shared state and must not overlap itself.
+- **Atomic:** appears indivisible to other threads.
+- **Lost update:** two read-modify-writes where one result overwrites the other.
+- **Check-then-act:** testing a condition and acting on it as two separate steps.
+- **Deadlock:** threads waiting on each other's locks forever.
+- **Lock order:** a global rule for the order in which several locks are taken.
+- **Lock striping:** N locks, each guarding the keys that hash to it.
+- **Compare-and-swap (CAS):** a lock-free atomic update that retries if the value changed.
+- **Confinement:** letting only one thread own the data, and passing messages to it.
+
+## One-page cheat sheet
+
+```text
+Lost update      count += 1 is read/add/write. Lock it, or use an atomic.
+Check-then-act   if free: take()  -> one lock around BOTH steps, inside the owner.
+Deadlock         hold A, wait B  vs  hold B, wait A. Fix: one global order, release in finally.
+Striping         N locks, key -> stripe. Multi-key: distinct stripes, ascending, once each.
+Never            I/O or callbacks under a lock; lock(this); "the GIL saves me".
+Across servers   DB constraint / transaction / idempotency key, not an in-process lock.
+
+Say aloud: "What is the invariant, and which class owns its lock?"
+```
+
+## Check yourself
+
+> [!check]
+> - I can show a lost update and a check-then-act race with an explicit interleaving
+> - I can put the lock in the class that owns the invariant
+> - I can name the four deadlock conditions and break the circular wait with a global order
+> - I can stripe a lock, and take several stripes safely
+> - I can choose between sharing less, an atomic, a lock and a queue
+> - I can say why the GIL, a thread-safe map and a single-process lock are not enough
+
+## Go deeper on the site
+
+- [Behavioral Patterns II](../09-behavioral-patterns-ii/README.md): the previous lecture, and the shared handlers that need locks
+- [Requirements to Class Diagrams](../11-requirements-to-class-diagrams/README.md): the next lecture
+- [Parking Lot & Elevator](../12-parking-lot-and-elevator/README.md): two gates and one free spot
+- [LRU/LFU Cache and Rate Limiter](../18-lru-lfu-cache-and-rate-limiter/README.md): striped locks in a real component
+- [Pub/Sub and Task Scheduler](../37-pub-sub-and-task-scheduler/README.md): queues instead of shared state
 
 ## Further reading
 
-- [Python `threading`](https://docs.python.org/3/library/threading.html) and [the GIL](https://docs.python.org/3/glossary.html#term-global-interpreter-lock)
-- [Python FAQ — what kinds of global value mutation are thread-safe?](https://docs.python.org/3/faq/library.html#what-kinds-of-global-value-mutation-are-thread-safe)
-- [C# `lock` statement](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/statements/lock) and [`Interlocked`](https://learn.microsoft.com/en-us/dotnet/api/system.threading.interlocked)
-- [Managed threading best practices](https://learn.microsoft.com/en-us/dotnet/standard/threading/managed-threading-best-practices) and [`ConcurrentDictionary`](https://learn.microsoft.com/en-us/dotnet/api/system.collections.concurrent.concurrentdictionary-2)
-- [*Java Concurrency in Practice*](https://jcip.net/) — the clearest treatment of confinement, lock ordering, and visibility (concepts apply to any language)
-- [PostgreSQL — exclusion constraints](https://www.postgresql.org/docs/current/ddl-constraints.html#DDL-CONSTRAINTS-EXCLUSION) for database-level "no overlap" guarantees
+- [Python docs: threading](https://docs.python.org/3/library/threading.html)
+- [Microsoft Learn: lock statement and Interlocked](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/statements/lock)
+- [Wikipedia: Deadlock (the Coffman conditions)](https://en.wikipedia.org/wiki/Deadlock)
+- [Java Concurrency in Practice (Goetz): the classic reference](https://jcip.net/)
 
 ## Next
 
-**[11 · Requirements to Class Diagrams](../11-requirements-to-class-diagrams/README.md)** — turn an ambiguous prompt into actors, classes, and a UML diagram on the whiteboard.
+**[11 · Requirements to Class Diagrams](../11-requirements-to-class-diagrams/README.md)**: turn a vague prompt into entities, relationships and methods.

@@ -1,0 +1,63 @@
+{
+  "title": "Striped Counters",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/10-concurrency-safe-design/README.md",
+  "description": "Write a counter map with N lock stripes, so unrelated keys do not share a lock, and multi-key updates take their stripes in ascending order.",
+  "related": [
+    {
+      "slug": "lost-update-interleavings",
+      "why": "The race that each stripe lock removes."
+    },
+    {
+      "slug": "ordered-transfer",
+      "why": "Also about taking several locks in one fixed order."
+    }
+  ],
+  "statement": "One lock around a whole map is correct but serialises everything. **Lock striping** splits it into N locks, and a key uses only the lock of its stripe. You cannot run threads here, so lock events are recorded in a list. Write `StripedCounters(stripes, events)`:\n\n- `stripes` is a whole number from 1 to 64 (a `bool` is not a number), `events` a list, otherwise `ValueError`. Lock events are appended as `\"lock <stripe>\"` and `\"unlock <stripe>\"`.\n- `stripe_of(key)`: `key` is a non-empty string, otherwise `ValueError`. The stripe is `sum(ord(c) for c in key) % stripes` (deterministic, unlike Python's `hash`).\n- `incr(key, by=1)`: `by` is a whole number greater than 0. Locks the key's stripe, adds, unlocks, and returns the new count. Events: `lock s`, `unlock s`.\n- `get(key)`: the count (0 if the key was never incremented), read under the key's stripe lock (`lock s`, `unlock s`).\n- `incr_many(keys)`: `keys` is a non-empty list of valid keys (otherwise `ValueError` and **nothing** happens, no events). It adds 1 to each key (a repeated key counts each time). It takes the lock of **every distinct stripe involved, once, in ascending stripe order**, applies all the increments, and releases them in **reverse** order.\n- `total()`: the sum of all counts, with no lock events.\n\n**Examples**\n\n```python\nevents = []\nc = StripedCounters(4, events)\nc.stripe_of(\"ab\")                 # (97 + 98) % 4 = 3\nc.incr(\"ab\")                      # 1\nevents                            # ['lock 3', 'unlock 3']\n```",
+  "starter": "class StripedCounters:\n    def __init__(self, stripes, events):\n        ...\n\n    def stripe_of(self, key):\n        ...\n\n    def incr(self, key, by=1):\n        ...\n\n    def get(self, key):\n        ...\n\n    def incr_many(self, keys):\n        ...\n\n    def total(self):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nfor bad in (0, 65, -1, 1.5, True, \"4\", None):\n    assert raises(ValueError, StripedCounters, bad, [])\nfor bad in (None, (), \"x\"):\n    assert raises(ValueError, StripedCounters, 4, bad)\nevents = []\nc = StripedCounters(4, events)",
+    "assert c.stripe_of(\"ab\") == 3 and c.stripe_of(\"a\") == 1 and c.stripe_of(\"b\") == 2 and c.stripe_of(\"d\") == 0",
+    "assert StripedCounters(1, []).stripe_of(\"anything\") == 0",
+    "assert StripedCounters(64, []).stripe_of(\"a\") == 33",
+    "for bad in (\"\", None, 5, [\"a\"]):\n    assert raises(ValueError, c.stripe_of, bad)",
+    "assert c.total() == 0 and c.get(\"ab\") == 0 and events == [\"lock 3\", \"unlock 3\"]",
+    "del events[:]",
+    "assert c.incr(\"ab\") == 1 and events == [\"lock 3\", \"unlock 3\"]",
+    "del events[:]",
+    "assert c.incr(\"ab\", 4) == 5 and c.get(\"ab\") == 5",
+    "del events[:]",
+    "assert c.incr(\"a\", by=2) == 2 and c.total() == 7 and events == [\"lock 1\", \"unlock 1\"]",
+    "del events[:]\nfor bad in (0, -1, 1.5, True, \"1\", None):\n    assert raises(ValueError, c.incr, \"a\", bad)",
+    "assert raises(ValueError, c.incr, \"\", 1) and raises(ValueError, c.incr, None)",
+    "assert events == [] and c.get(\"a\") == 2",
+    "del events[:]\nc.incr_many([\"b\", \"a\", \"d\"])",
+    "assert events == [\"lock 0\", \"lock 1\", \"lock 2\", \"unlock 2\", \"unlock 1\", \"unlock 0\"]",
+    "assert c.get(\"a\") == 3 and c.get(\"b\") == 1 and c.get(\"d\") == 1",
+    "del events[:]\nc.incr_many([\"a\", \"a\", \"a\"])",
+    "assert events == [\"lock 1\", \"unlock 1\"] and c.get(\"a\") == 6",
+    "del events[:]\nc.incr_many([\"b\", \"b\"])",
+    "assert c.get(\"b\") == 3",
+    "del events[:]\nc.incr_many([\"ab\", \"b\"])",
+    "assert events == [\"lock 2\", \"lock 3\", \"unlock 3\", \"unlock 2\"]",
+    "del events[:]\nbefore = c.total()\nfor bad in ([], None, \"ab\", [\"a\", \"\"], [\"a\", 5], [\"a\", None], (\"a\",)):\n    assert raises(ValueError, c.incr_many, bad)",
+    "assert events == [] and c.total() == before",
+    "ev = []\nsingle = StripedCounters(1, ev)\nsingle.incr_many([\"x\", \"y\", \"z\"])",
+    "assert ev == [\"lock 0\", \"unlock 0\"] and single.total() == 3",
+    "assert single.incr(\"x\") == 2",
+    "t = StripedCounters(8, [])\nfor key in (\"k1\", \"k2\", \"k3\", \"k1\"):\n    t.incr(key)",
+    "assert t.total() == 4 and t.get(\"k1\") == 2",
+    "u = StripedCounters(8, [])",
+    "assert u.total() == 0 and u.get(\"k1\") == 0",
+    "ev2 = []\nv = StripedCounters(4, ev2)\nv.incr(\"a\")",
+    "assert ev2 == [\"lock 1\", \"unlock 1\"] and ev == [\"lock 0\", \"unlock 0\", \"lock 0\", \"unlock 0\"]"
+  ],
+  "hints": [
+    "`sum(ord(c) for c in key) % stripes` maps a key to a stripe. Validate with the same helper everywhere.",
+    "In `incr_many`, compute `sorted({stripe_of(k) for k in keys})` first; that list is both the lock order and (reversed) the unlock order.",
+    "Validate every key before you record any `lock` event, so a bad list leaves no trace."
+  ],
+  "solution": "class StripedCounters:\n    def __init__(self, stripes, events):\n        if type(stripes) is not int or not 1 <= stripes <= 64:\n            raise ValueError(\"stripes must be a whole number from 1 to 64\")\n        if type(events) is not list:\n            raise ValueError(\"events must be a list\")\n        self._stripes = stripes\n        self._events = events\n        self._counts = {}\n\n    def stripe_of(self, key):\n        if type(key) is not str or not key:\n            raise ValueError(\"key must be a non-empty string\")\n        return sum(ord(c) for c in key) % self._stripes\n\n    def _lock(self, stripe):\n        self._events.append(\"lock \" + str(stripe))\n\n    def _unlock(self, stripe):\n        self._events.append(\"unlock \" + str(stripe))\n\n    def incr(self, key, by=1):\n        stripe = self.stripe_of(key)\n        if type(by) is not int or by <= 0:\n            raise ValueError(\"by must be a whole number greater than 0\")\n        self._lock(stripe)\n        try:\n            self._counts[key] = self._counts.get(key, 0) + by\n            return self._counts[key]\n        finally:\n            self._unlock(stripe)\n\n    def get(self, key):\n        stripe = self.stripe_of(key)\n        self._lock(stripe)\n        try:\n            return self._counts.get(key, 0)\n        finally:\n            self._unlock(stripe)\n\n    def incr_many(self, keys):\n        if type(keys) is not list or not keys:\n            raise ValueError(\"keys must be a non-empty list\")\n        stripes = sorted({self.stripe_of(k) for k in keys})\n        for s in stripes:\n            self._lock(s)\n        try:\n            for k in keys:\n                self._counts[k] = self._counts.get(k, 0) + 1\n        finally:\n            for s in reversed(stripes):\n                self._unlock(s)\n\n    def total(self):\n        return sum(self._counts.values())\n",
+  "explanation": "One global lock is correct but means every thread waits for every other, even when they touch different keys. **Striping** keeps N locks and maps each key to one (`stripe_of`), so two keys in different stripes never block each other, while two threads on the *same* key still serialise on that stripe: the invariant \"this key's count is exact\" has exactly one lock. The stripe function is deterministic here (character codes) so the tests can predict it; real code uses a good hash.\n\n`incr_many` is where striping meets lock ordering from the previous problem. A multi-key update needs several stripes, and two threads asking for stripes in different orders could deadlock. So it takes the **distinct** stripes **once each, in ascending order**, and releases in reverse. All keys are validated first, so a bad key in the list changes nothing and records nothing. The cost to remember in an interview: `total()` or anything reading *all* keys must either take every stripe in order, or accept a weakly consistent answer."
+}

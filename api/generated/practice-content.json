@@ -153130,6 +153130,447 @@
     }
    ]
   },
+  "lld-concurrency-safe-design": {
+   "title": "LLD: concurrency-safe design",
+   "topic": "object-oriented-design",
+   "difficulty": "beginner",
+   "module": "lld/10-concurrency-safe-design/README.md",
+   "description": "Lost updates, check-then-act races, deadlock and global lock order, lock striping, and when a lock is not enough.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Why can two threads running `counter += 1` lose an update?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Python forbids it"
+      },
+      {
+       "id": "b",
+       "text": "Counters are immutable"
+      },
+      {
+       "id": "c",
+       "text": "The operation is read, add, write, and threads can interleave between the steps"
+      },
+      {
+       "id": "d",
+       "text": "The GIL deletes writes"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Both threads read the same old value, so both write old + 1."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Two threads each run a read step then a write step. How many distinct schedules exist?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6"
+      },
+      {
+       "id": "b",
+       "text": "2"
+      },
+      {
+       "id": "c",
+       "text": "4"
+      },
+      {
+       "id": "d",
+       "text": "24"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Choose which 2 of the 4 slots belong to thread 0: C(4,2) = 6."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does a lock around the whole read-modify-write guarantee for n threads incrementing once each?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The final value is 1"
+      },
+      {
+       "id": "b",
+       "text": "The final value is always n"
+      },
+      {
+       "id": "c",
+       "text": "It is faster"
+      },
+      {
+       "id": "d",
+       "text": "Order is random but the count is n-1"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Atomicity, not speed."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What is a check-then-act race?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A syntax error"
+      },
+      {
+       "id": "b",
+       "text": "A slow check"
+      },
+      {
+       "id": "c",
+       "text": "Two checks in a row"
+      },
+      {
+       "id": "d",
+       "text": "The state changes between the check and the act"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Both buyers saw the last seat free."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Two buyers race for one seat with no lock. What can the seat count become?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Negative"
+      },
+      {
+       "id": "b",
+       "text": "Always 0"
+      },
+      {
+       "id": "c",
+       "text": "Always 1"
+      },
+      {
+       "id": "d",
+       "text": "It cannot change"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Both decrement a stale check."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Where should the lock for a balance live?",
+     "options": [
+      {
+       "id": "a",
+       "text": "In every caller"
+      },
+      {
+       "id": "b",
+       "text": "In a global variable"
+      },
+      {
+       "id": "c",
+       "text": "Inside the class that owns the balance"
+      },
+      {
+       "id": "d",
+       "text": "In the test"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Callers cannot forget what they never have to do."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Does the GIL make `counter += 1` safe?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Yes, always"
+      },
+      {
+       "id": "b",
+       "text": "No, it is several bytecode steps and threads can switch between them"
+      },
+      {
+       "id": "c",
+       "text": "Only on Linux"
+      },
+      {
+       "id": "d",
+       "text": "Only with asyncio"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The GIL protects the interpreter, not your invariants."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why can `if k not in d: d[k] = f()` be wrong on a thread-safe dict?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Dicts forbid it"
+      },
+      {
+       "id": "b",
+       "text": "It is slower"
+      },
+      {
+       "id": "c",
+       "text": "f runs twice per call"
+      },
+      {
+       "id": "d",
+       "text": "Each call is safe, but the sequence is not atomic"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Use GetOrAdd / setdefault or one lock around the sequence."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Why do transfer(A,B) and transfer(B,A) deadlock if each locks its source first?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Each holds one lock and waits for the other's: a cycle"
+      },
+      {
+       "id": "b",
+       "text": "Accounts cannot be locked"
+      },
+      {
+       "id": "c",
+       "text": "Locks expire"
+      },
+      {
+       "id": "d",
+       "text": "Both crash"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Hold-and-wait plus circular wait."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What is the standard fix?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Sleep a random time"
+      },
+      {
+       "id": "b",
+       "text": "Lock in a global order, such as sorted by id"
+      },
+      {
+       "id": "c",
+       "text": "Use more threads"
+      },
+      {
+       "id": "d",
+       "text": "Remove the lock"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Everyone climbs the same ladder, so no cycle can form."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Which of the four deadlock conditions does lock ordering remove?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Mutual exclusion"
+      },
+      {
+       "id": "b",
+       "text": "No preemption"
+      },
+      {
+       "id": "c",
+       "text": "Circular wait"
+      },
+      {
+       "id": "d",
+       "text": "Hold and wait"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The others stay true."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Why release locks in `finally` (or a `with` block)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "An exception would otherwise leak the lock and block the next caller"
+      },
+      {
+       "id": "b",
+       "text": "It is faster"
+      },
+      {
+       "id": "c",
+       "text": "Python requires it"
+      },
+      {
+       "id": "d",
+       "text": "It locks twice"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A leaked lock is a deadlock waiting to happen."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "In what order should locks be released?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Any order, it never matters"
+      },
+      {
+       "id": "b",
+       "text": "Reverse of acquisition"
+      },
+      {
+       "id": "c",
+       "text": "Same order"
+      },
+      {
+       "id": "d",
+       "text": "Random"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Mirror the acquisition so nesting stays clean."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What does lock striping give you?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No locks at all"
+      },
+      {
+       "id": "b",
+       "text": "Faster hashing"
+      },
+      {
+       "id": "c",
+       "text": "Deadlock-freedom by magic"
+      },
+      {
+       "id": "d",
+       "text": "Unrelated keys do not wait for the same lock"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "One hot lock becomes N, chosen by key."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Why must a multi-key update take each distinct stripe only once?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It saves memory"
+      },
+      {
+       "id": "b",
+       "text": "Stripes are unique"
+      },
+      {
+       "id": "c",
+       "text": "Locking a non-reentrant stripe twice deadlocks the thread on itself"
+      },
+      {
+       "id": "d",
+       "text": "Order does not matter"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "De-duplicate, sort, lock, then unlock in reverse."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "An in-process lock protects a ticket service running on 5 servers. Is that enough?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No, it protects one process only; use a database constraint or transaction"
+      },
+      {
+       "id": "b",
+       "text": "Yes"
+      },
+      {
+       "id": "c",
+       "text": "Yes, if the GIL is on"
+      },
+      {
+       "id": "d",
+       "text": "Yes, with RLock"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Cross-process safety lives in shared storage."
+    }
+   ]
+  },
   "lld-core-design-principles": {
    "title": "LLD: core design principles",
    "topic": "object-oriented-design",
@@ -302045,6 +302486,59 @@
    "solution": "def length_of_longest_substring(s):\n    last_seen = {}                      # character -> index of its latest occurrence\n    start = best = 0                    # the window s[start : i + 1] has no repeated character\n    for i, ch in enumerate(s):\n        if ch in last_seen and last_seen[ch] >= start:\n            start = last_seen[ch] + 1   # the window must begin after the earlier copy\n        last_seen[ch] = i\n        best = max(best, i - start + 1)\n    return best\n",
    "explanation": "**The idea.** Keep a window `s[start : i + 1]` that never contains a repeat, and grow it one character at a time. When the new character already occurs inside the window, the window has to begin after that earlier copy, so `start` jumps to just past it. A dictionary from each character to the index where it was last seen makes the check O(1), and `start` only ever moves forward, so one pass is enough.\n\n**The detail that breaks most first attempts.** An earlier copy from *before* `start` is not a conflict. Compare `last_seen[ch] >= start`, or `start` can move backwards: `\"abba\"` must give `2`, not `3`.\n\n**Complexity.** O(n) time and O(k) space for k different characters. Re-checking every candidate window from scratch is O(n · k) at best.\n\n**Follow-up.** \"At most k different characters\" uses the same window, but the dictionary counts how often each character is in the window, and the window shrinks from the left while it holds too many kinds."
   },
+  "lost-update-interleavings": {
+   "title": "Lost Update: Every Interleaving",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/10-concurrency-safe-design/README.md",
+   "description": "Simulate threads that each do read-then-write on one counter, and list every final value the interleavings can produce, with and without a lock.",
+   "related": [
+    {
+     "slug": "ordered-transfer",
+     "why": "The next step: protect the invariant, and avoid deadlock by lock order."
+    },
+    {
+     "slug": "striped-counters",
+     "why": "Also about where the lock lives, once one lock is too coarse."
+    }
+   ],
+   "statement": "`counter += 1` is really **two steps**: read the value, then write value + 1. When threads interleave those steps, increments are lost. You cannot run real threads here, but you can run **every possible schedule**. Write:\n\n- `run(schedule, n)`: `n` threads (numbered `0..n-1`) each do two steps on one shared counter that starts at 0. Step 1: read the shared value into a private local. Step 2: write `local + 1` to the shared value. `schedule` is a list of thread numbers; each time a thread number appears, that thread performs its **next** step. Return the final shared value.\n  - `n` must be a whole number from 1 to 4 and `schedule` must be a list in which **every thread appears exactly twice**, otherwise `ValueError` (a `bool` is not a number).\n- `outcomes(n, locked=False)`: return a **sorted list of the distinct final values** reachable over **all** valid schedules for `n` threads.\n  - With `locked=True` each thread's two steps happen as one **indivisible** unit (it holds a lock for both), so schedules are just the orders in which threads run.\n  - `n` is validated as above; `locked` must be a `bool`, otherwise `ValueError`.\n\n**Examples**\n\n```python\nrun([0, 0, 1, 1], 2)        # 2   (thread 0 finishes, then thread 1)\nrun([0, 1, 0, 1], 2)        # 1   (both read 0, both write 1: one increment lost)\noutcomes(2)                 # [1, 2]\noutcomes(2, locked=True)    # [2]\n```",
+   "starter": "def run(schedule, n):\n    ...\n\n\ndef outcomes(n, locked=False):\n    ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert run([0, 0, 1, 1], 2) == 2 and run([1, 1, 0, 0], 2) == 2",
+    "assert run([0, 1, 0, 1], 2) == 1 and run([1, 0, 1, 0], 2) == 1",
+    "assert run([0, 1, 1, 0], 2) == 1 and run([1, 0, 0, 1], 2) == 1",
+    "assert run([0, 0], 1) == 1",
+    "assert run([0, 0, 1, 1, 2, 2], 3) == 3",
+    "assert run([0, 1, 2, 0, 1, 2], 3) == 1",
+    "assert run([0, 1, 2, 2, 1, 0], 3) == 1",
+    "assert run([0, 0, 1, 2, 1, 2], 3) == 2",
+    "assert run([0, 0, 1, 2, 2, 1], 3) == 2",
+    "assert run([0, 1, 0, 2, 1, 2], 3) == 2",
+    "assert run([0, 1, 1, 0, 2, 2], 3) == 2",
+    "assert run([0, 1, 0, 1, 2, 2], 3) == 2",
+    "assert run([0, 0, 1, 1, 2, 3, 2, 3], 4) == 3",
+    "assert outcomes(1) == [1]",
+    "assert outcomes(2) == [1, 2] and isinstance(outcomes(2), list)",
+    "assert outcomes(3) == [1, 2, 3]",
+    "assert outcomes(4) == [1, 2, 3, 4]",
+    "assert outcomes(1, True) == [1] and outcomes(2, True) == [2] and outcomes(3, True) == [3] and outcomes(4, True) == [4]",
+    "assert outcomes(2, locked=False) == [1, 2]",
+    "for bad in (0, 5, -1, 1.5, True, \"2\", None):\n    assert raises(ValueError, outcomes, bad) and raises(ValueError, run, [0, 0], bad)\nfor bad in (None, 1, \"x\", 0):\n    assert raises(ValueError, outcomes, 2, bad)\nfor bad in ([0, 0, 0, 1], [0, 1, 1, 1], [0, 1], [0, 0, 0, 1, 1], [0, 0, 1], [0, 0, 1, 1, 1], [0, 0, 2, 2], [0, 0, -1, -1], \"0011\", None, (0, 0, 1, 1), [0, 0, 1.0, 1.0], [0, 0, True, True]):\n    assert raises(ValueError, run, bad, 2)",
+    "assert raises(ValueError, run, [0, 0, 1, 1, 2, 2], 2)",
+    "assert raises(ValueError, run, [], 1)",
+    "assert min(outcomes(4)) == 1 and max(outcomes(4)) == 4",
+    "assert outcomes(3) == sorted(set(outcomes(3)))"
+   ],
+   "hints": [
+    "Keep per-thread `local` values and a per-thread `step` (0 = about to read, 1 = about to write, 2 = done).",
+    "For `outcomes`, recurse: at each state try advancing every thread that is not done; collect the shared value when all are done.",
+    "With `locked=True`, a thread that has not started does both its steps in one move."
+   ],
+   "solution": "def _check_n(n):\n    if type(n) is not int or not 1 <= n <= 4:\n        raise ValueError(\"n must be a whole number from 1 to 4\")\n\n\ndef run(schedule, n):\n    _check_n(n)\n    if type(schedule) is not list or len(schedule) != 2 * n:\n        raise ValueError(\"schedule must be a list with every thread exactly twice\")\n    for t in schedule:\n        if type(t) is not int or not 0 <= t < n:\n            raise ValueError(\"a thread number is out of range\")\n    if any(schedule.count(t) != 2 for t in range(n)):\n        raise ValueError(\"every thread must appear exactly twice\")\n    shared = 0\n    local = [None] * n\n    step = [0] * n\n    for t in schedule:\n        if step[t] == 0:\n            local[t] = shared\n        else:\n            shared = local[t] + 1\n        step[t] += 1\n    return shared\n\n\ndef outcomes(n, locked=False):\n    _check_n(n)\n    if type(locked) is not bool:\n        raise ValueError(\"locked must be True or False\")\n    results = set()\n    seen = set()\n\n    def explore(shared, local, step):\n        state = (shared, local, step)\n        if state in seen:\n            return\n        seen.add(state)\n        if all(s == 2 for s in step):\n            results.add(shared)\n            return\n        for t in range(n):\n            if step[t] == 2:\n                continue\n            if locked:\n                if step[t] != 0:\n                    continue\n                new_local = local[:t] + (shared,) + local[t + 1:]\n                explore(new_local[t] + 1, new_local, step[:t] + (2,) + step[t + 1:])\n            elif step[t] == 0:\n                new_local = local[:t] + (shared,) + local[t + 1:]\n                explore(shared, new_local, step[:t] + (1,) + step[t + 1:])\n            else:\n                explore(local[t] + 1, local, step[:t] + (2,) + step[t + 1:])\n\n    explore(0, (None,) * n, (0,) * n)\n    return sorted(results)\n",
+   "explanation": "A lost update needs three things at once: shared state, a **read-modify-write** that is not one step, and an interleaving where two threads read the same old value. `run` replays one schedule step by step, so you can *see* `[0, 1, 0, 1]` read 0 twice and write 1 twice: two increments, one result.\n\n`outcomes` explores **every** schedule (a depth-first walk over states, with a `seen` set so equal states are not repeated). For `n` threads the reachable values are `1..n`: the best case loses nothing, the worst case loses all but one. With `locked=True` a thread's read and write are a single move, so the only schedules are orders of whole threads, and the answer collapses to exactly `[n]`. That is what a lock buys: **atomicity of the check-then-act or read-modify-write**, not speed. Python's GIL does not change this: `counter += 1` is still several bytecode steps."
+  },
   "lower-triangular-matrix": {
    "title": "Lower Triangular Matrix",
    "topic": "arrays-and-hashing",
@@ -306369,6 +306863,73 @@
    ],
    "solution": "class Order:\n    def __init__(self):\n        self._lines = {}\n        self._confirmed = False\n\n    @property\n    def is_confirmed(self):\n        return self._confirmed\n\n    def _require_open(self):\n        if self._confirmed:\n            raise ValueError(\"the order is already confirmed\")\n\n    def add_line(self, name, price, qty):\n        self._require_open()\n        if not isinstance(name, str) or not name.strip():\n            raise ValueError(\"name is required\")\n        if type(price) is not int or price < 0:\n            raise ValueError(\"price is a whole number of cents, at least 0\")\n        if type(qty) is not int or qty < 1:\n            raise ValueError(\"qty is a whole number, at least 1\")\n        if name in self._lines:\n            raise ValueError(\"that line is already in the order\")\n        self._lines[name] = (name, price, qty)\n\n    def remove_line(self, name):\n        self._require_open()\n        if name not in self._lines:\n            raise KeyError(name)\n        del self._lines[name]\n\n    def lines(self):\n        return tuple(self._lines.values())\n\n    def total(self):\n        return sum(price * qty for _, price, qty in self._lines.values())\n\n    def confirm(self):\n        self._require_open()\n        if not self._lines:\n            raise ValueError(\"an order needs at least one line\")\n        self._confirmed = True\n",
    "explanation": "The order **creates** the lines itself from plain values (`add_line(name, price, qty)`), keeps them private, and only ever hands out a tuple of tuples, so nobody outside can edit a line or sneak one in. That ownership is what the filled diamond in `Order *-- OrderLine` means.\n\nEvery rule is checked **before** the change, so a refused call leaves the order untouched, and the \"already confirmed\" rule is written once in `_require_open` and used by every mutator. A dictionary keyed by name keeps lines in insertion order and makes the duplicate check and `remove_line` one lookup each."
+  },
+  "ordered-transfer": {
+   "title": "Ordered Transfer (No Deadlock)",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/10-concurrency-safe-design/README.md",
+   "description": "Write a bank whose transfers lock accounts in one global order, release on every path, and leave balances untouched on failure.",
+   "related": [
+    {
+     "slug": "lost-update-interleavings",
+     "why": "The bug this lock prevents."
+    },
+    {
+     "slug": "striped-counters",
+     "why": "Also about taking several locks in a fixed order."
+    }
+   ],
+   "statement": "`transfer(A, B)` and `transfer(B, A)` at the same time deadlock if each locks its source first. The cure is **one global lock order**. You cannot run threads here, so the bank records every lock event in a list you can inspect. Write `Bank(events)`:\n\n- `events` is a list (otherwise `ValueError`); the bank appends strings to it: `\"lock <id>\"` when it takes an account's lock and `\"unlock <id>\"` when it releases it.\n- `open(account_id, cents)`: `account_id` a non-empty string not used before, `cents` a whole number of at least 0 (a `bool` is not a number), otherwise `ValueError`. No events.\n- `balance(account_id)`: the balance (`KeyError` if unknown). No events.\n- `transfer(src, dst, cents)`:\n  - `cents` must be a whole number greater than 0 and `src != dst`, otherwise `ValueError`; an unknown account raises `KeyError`. These checks happen **before any lock**, so no events are recorded.\n  - Lock both accounts in **ascending order of account id** (string order), whichever is the source.\n  - If the source balance is too low, raise `InsufficientFunds` (a subclass of `ValueError`); no balance changes. Otherwise move the money.\n  - **Always** release both locks, in the **reverse** order, even on failure.\n\n**Examples**\n\n```python\nevents = []\nbank = Bank(events)\nbank.open(\"b\", 100); bank.open(\"a\", 50)\nbank.transfer(\"b\", \"a\", 30)\nevents      # ['lock a', 'lock b', 'unlock b', 'unlock a']\n```",
+   "starter": "class InsufficientFunds(ValueError):\n    pass\n\n\nclass Bank:\n    def __init__(self, events):\n        ...\n\n    def open(self, account_id, cents):\n        ...\n\n    def balance(self, account_id):\n        ...\n\n    def transfer(self, src, dst, cents):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert issubclass(InsufficientFunds, ValueError)",
+    "for bad in (None, (), \"x\", {}):\n    assert raises(ValueError, Bank, bad)\nevents = []\nbank = Bank(events)\nbank.open(\"b\", 100)\nbank.open(\"a\", 50)",
+    "assert bank.balance(\"a\") == 50 and bank.balance(\"b\") == 100 and events == []",
+    "assert raises(ValueError, bank.open, \"a\", 1) and raises(ValueError, bank.open, \"\", 1) and raises(ValueError, bank.open, 5, 1)",
+    "assert raises(ValueError, bank.open, \"c\", -1) and raises(ValueError, bank.open, \"c\", 1.5) and raises(ValueError, bank.open, \"c\", True)",
+    "assert raises(KeyError, bank.balance, \"zzz\") and events == []",
+    "bank.open(\"z\", 0)",
+    "assert bank.balance(\"z\") == 0 and events == []",
+    "bank.transfer(\"b\", \"a\", 30)",
+    "assert bank.balance(\"b\") == 70 and bank.balance(\"a\") == 80",
+    "assert events == [\"lock a\", \"lock b\", \"unlock b\", \"unlock a\"]",
+    "del events[:]\nbank.transfer(\"a\", \"b\", 10)",
+    "assert bank.balance(\"a\") == 70 and bank.balance(\"b\") == 80",
+    "assert events == [\"lock a\", \"lock b\", \"unlock b\", \"unlock a\"]",
+    "del events[:]",
+    "assert raises(InsufficientFunds, bank.transfer, \"a\", \"b\", 1000)",
+    "assert bank.balance(\"a\") == 70 and bank.balance(\"b\") == 80",
+    "assert events == [\"lock a\", \"lock b\", \"unlock b\", \"unlock a\"]",
+    "del events[:]",
+    "assert raises(ValueError, bank.transfer, \"a\", \"b\", 1000)",
+    "del events[:]\nbank.transfer(\"a\", \"b\", 70)",
+    "assert bank.balance(\"a\") == 0 and bank.balance(\"b\") == 150",
+    "del events[:]",
+    "assert raises(InsufficientFunds, bank.transfer, \"a\", \"b\", 1)",
+    "del events[:]\nfor bad in (0, -5, 1.5, True, \"10\", None):\n    assert raises(ValueError, bank.transfer, \"a\", \"b\", bad)",
+    "assert raises(ValueError, bank.transfer, \"a\", \"a\", 5)",
+    "assert raises(KeyError, bank.transfer, \"a\", \"nope\", 5) and raises(KeyError, bank.transfer, \"nope\", \"a\", 5)",
+    "assert events == [] and bank.balance(\"a\") == 0 and bank.balance(\"b\") == 150",
+    "ev2 = []\nb2 = Bank(ev2)\nfor name, amount in ((\"acc-10\", 500), (\"acc-2\", 500), (\"acc-3\", 500)):\n    b2.open(name, amount)\nb2.transfer(\"acc-3\", \"acc-10\", 100)",
+    "assert ev2 == [\"lock acc-10\", \"lock acc-3\", \"unlock acc-3\", \"unlock acc-10\"]",
+    "del ev2[:]\nb2.transfer(\"acc-2\", \"acc-3\", 100)",
+    "assert ev2 == [\"lock acc-2\", \"lock acc-3\", \"unlock acc-3\", \"unlock acc-2\"]",
+    "total = sum(b2.balance(x) for x in (\"acc-10\", \"acc-2\", \"acc-3\"))",
+    "assert total == 1500",
+    "b3 = Bank([])\nb3.open(\"x\", 5)\nb3.open(\"y\", 5)\nb3.transfer(\"x\", \"y\", 5)\nb3.transfer(\"y\", \"x\", 10)",
+    "assert b3.balance(\"x\") == 10 and b3.balance(\"y\") == 0",
+    "other_events = []\nb4 = Bank(other_events)\nb4.open(\"q\", 1)\nb4.open(\"p\", 1)\nb4.transfer(\"q\", \"p\", 1)",
+    "assert len(other_events) == 4 and events == []"
+   ],
+   "hints": [
+    "Validate cents, `src != dst` and that both accounts exist first. Only then record any `lock` event.",
+    "`sorted((src, dst))` gives the order. Lock in that order, unlock in `reversed(order)`.",
+    "Put the check and the two balance updates in a `try`, and the unlock events in `finally`."
+   ],
+   "solution": "class InsufficientFunds(ValueError):\n    pass\n\n\nclass Bank:\n    def __init__(self, events):\n        if type(events) is not list:\n            raise ValueError(\"events must be a list\")\n        self._events = events\n        self._balances = {}\n\n    def open(self, account_id, cents):\n        if type(account_id) is not str or not account_id or account_id in self._balances:\n            raise ValueError(\"account_id must be a new non-empty string\")\n        if type(cents) is not int or cents < 0:\n            raise ValueError(\"cents must be a whole number of at least 0\")\n        self._balances[account_id] = cents\n\n    def balance(self, account_id):\n        return self._balances[account_id]\n\n    def transfer(self, src, dst, cents):\n        if type(cents) is not int or cents <= 0:\n            raise ValueError(\"cents must be a whole number greater than 0\")\n        if src == dst:\n            raise ValueError(\"cannot transfer to the same account\")\n        self._balances[src]\n        self._balances[dst]\n        order = sorted((src, dst))\n        for account_id in order:\n            self._events.append(\"lock \" + account_id)\n        try:\n            if self._balances[src] < cents:\n                raise InsufficientFunds(\"insufficient funds in \" + src)\n            self._balances[src] -= cents\n            self._balances[dst] += cents\n        finally:\n            for account_id in reversed(order):\n                self._events.append(\"unlock \" + account_id)\n",
+   "explanation": "If one thread runs `transfer(A, B)` and another `transfer(B, A)`, each locks its **source** first and then waits for the other's: a cycle, so both wait forever. Sorting the two ids and always locking the smaller first means every thread climbs the same ladder, so a cycle cannot form (a **global lock order**). The event list makes that order visible: both directions produce `lock a, lock b`.\n\nThree details matter. The cheap checks (amount, same account, unknown account) run **before** any lock, so a bad request costs nothing and records nothing. The `finally` releases the locks on **every** path, including `InsufficientFunds`; a lock leaked by an exception is a deadlock waiting for the next caller. And the balance check happens **inside** the locked region, because checking funds and then moving money must be one atomic step ([the lost update](../10-concurrency-safe-design/README.md) in miniature)."
   },
   "orders-in-a-month": {
    "title": "Orders in March",
@@ -315738,6 +316299,69 @@
    ],
    "solution": "def string_to_int(text):\n    i = 0\n    while i < len(text) and text[i] == \" \":\n        i += 1\n\n    sign = 1\n    if i < len(text) and text[i] in \"+-\":\n        if text[i] == \"-\":\n            sign = -1\n        i += 1\n\n    value = 0\n    while i < len(text) and \"0\" <= text[i] <= \"9\":\n        value = value * 10 + (ord(text[i]) - ord(\"0\"))\n        if value > 2**31:                      # already beyond both limits: the rest cannot change the clamped result\n            break\n        i += 1\n\n    return max(-2**31, min(2**31 - 1, sign * value))\n",
    "explanation": "**The idea.** It is a small state machine with four phases in a fixed order: spaces, an optional sign, digits, stop. One index walks the string and each phase moves it as far as it can. Whatever comes after the digits is simply never read.\n\n**Why \"no digits means 0\" needs no special case.** If the digit loop never runs, `value` is still `0`, and `sign * 0` is `0`, so `\"-\"`, `\"abc\"` and `\"- 5\"` all fall out of the same code.\n\n**Clamping.** Build the number as `value * 10 + digit`, apply the sign, then clamp with `max(min(...))`. `-2147483648` is a valid input and must come out unchanged. In a language with fixed-width integers you would have to test for overflow before multiplying; Python integers never overflow, but `int()` refuses a string of more than 4300 digits, and stopping as soon as the value is past the limit is faster on huge input anyway.\n\n**Usual mistakes.** Accepting `\"+-5\"` or `\"- 5\"`, using `str.isdigit()` (it accepts digits from other alphabets, which `int()` then happily parses), and clamping before the sign is applied.\n\n**Follow-up.** Write the same function for 64-bit integers, or let it accept a decimal point and return a float."
+  },
+  "striped-counters": {
+   "title": "Striped Counters",
+   "topic": "python-fundamentals",
+   "difficulty": "intermediate",
+   "module": "lld/10-concurrency-safe-design/README.md",
+   "description": "Write a counter map with N lock stripes, so unrelated keys do not share a lock, and multi-key updates take their stripes in ascending order.",
+   "related": [
+    {
+     "slug": "lost-update-interleavings",
+     "why": "The race that each stripe lock removes."
+    },
+    {
+     "slug": "ordered-transfer",
+     "why": "Also about taking several locks in one fixed order."
+    }
+   ],
+   "statement": "One lock around a whole map is correct but serialises everything. **Lock striping** splits it into N locks, and a key uses only the lock of its stripe. You cannot run threads here, so lock events are recorded in a list. Write `StripedCounters(stripes, events)`:\n\n- `stripes` is a whole number from 1 to 64 (a `bool` is not a number), `events` a list, otherwise `ValueError`. Lock events are appended as `\"lock <stripe>\"` and `\"unlock <stripe>\"`.\n- `stripe_of(key)`: `key` is a non-empty string, otherwise `ValueError`. The stripe is `sum(ord(c) for c in key) % stripes` (deterministic, unlike Python's `hash`).\n- `incr(key, by=1)`: `by` is a whole number greater than 0. Locks the key's stripe, adds, unlocks, and returns the new count. Events: `lock s`, `unlock s`.\n- `get(key)`: the count (0 if the key was never incremented), read under the key's stripe lock (`lock s`, `unlock s`).\n- `incr_many(keys)`: `keys` is a non-empty list of valid keys (otherwise `ValueError` and **nothing** happens, no events). It adds 1 to each key (a repeated key counts each time). It takes the lock of **every distinct stripe involved, once, in ascending stripe order**, applies all the increments, and releases them in **reverse** order.\n- `total()`: the sum of all counts, with no lock events.\n\n**Examples**\n\n```python\nevents = []\nc = StripedCounters(4, events)\nc.stripe_of(\"ab\")                 # (97 + 98) % 4 = 3\nc.incr(\"ab\")                      # 1\nevents                            # ['lock 3', 'unlock 3']\n```",
+   "starter": "class StripedCounters:\n    def __init__(self, stripes, events):\n        ...\n\n    def stripe_of(self, key):\n        ...\n\n    def incr(self, key, by=1):\n        ...\n\n    def get(self, key):\n        ...\n\n    def incr_many(self, keys):\n        ...\n\n    def total(self):\n        ...\n",
+   "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False\nfor bad in (0, 65, -1, 1.5, True, \"4\", None):\n    assert raises(ValueError, StripedCounters, bad, [])\nfor bad in (None, (), \"x\"):\n    assert raises(ValueError, StripedCounters, 4, bad)\nevents = []\nc = StripedCounters(4, events)",
+    "assert c.stripe_of(\"ab\") == 3 and c.stripe_of(\"a\") == 1 and c.stripe_of(\"b\") == 2 and c.stripe_of(\"d\") == 0",
+    "assert StripedCounters(1, []).stripe_of(\"anything\") == 0",
+    "assert StripedCounters(64, []).stripe_of(\"a\") == 33",
+    "for bad in (\"\", None, 5, [\"a\"]):\n    assert raises(ValueError, c.stripe_of, bad)",
+    "assert c.total() == 0 and c.get(\"ab\") == 0 and events == [\"lock 3\", \"unlock 3\"]",
+    "del events[:]",
+    "assert c.incr(\"ab\") == 1 and events == [\"lock 3\", \"unlock 3\"]",
+    "del events[:]",
+    "assert c.incr(\"ab\", 4) == 5 and c.get(\"ab\") == 5",
+    "del events[:]",
+    "assert c.incr(\"a\", by=2) == 2 and c.total() == 7 and events == [\"lock 1\", \"unlock 1\"]",
+    "del events[:]\nfor bad in (0, -1, 1.5, True, \"1\", None):\n    assert raises(ValueError, c.incr, \"a\", bad)",
+    "assert raises(ValueError, c.incr, \"\", 1) and raises(ValueError, c.incr, None)",
+    "assert events == [] and c.get(\"a\") == 2",
+    "del events[:]\nc.incr_many([\"b\", \"a\", \"d\"])",
+    "assert events == [\"lock 0\", \"lock 1\", \"lock 2\", \"unlock 2\", \"unlock 1\", \"unlock 0\"]",
+    "assert c.get(\"a\") == 3 and c.get(\"b\") == 1 and c.get(\"d\") == 1",
+    "del events[:]\nc.incr_many([\"a\", \"a\", \"a\"])",
+    "assert events == [\"lock 1\", \"unlock 1\"] and c.get(\"a\") == 6",
+    "del events[:]\nc.incr_many([\"b\", \"b\"])",
+    "assert c.get(\"b\") == 3",
+    "del events[:]\nc.incr_many([\"ab\", \"b\"])",
+    "assert events == [\"lock 2\", \"lock 3\", \"unlock 3\", \"unlock 2\"]",
+    "del events[:]\nbefore = c.total()\nfor bad in ([], None, \"ab\", [\"a\", \"\"], [\"a\", 5], [\"a\", None], (\"a\",)):\n    assert raises(ValueError, c.incr_many, bad)",
+    "assert events == [] and c.total() == before",
+    "ev = []\nsingle = StripedCounters(1, ev)\nsingle.incr_many([\"x\", \"y\", \"z\"])",
+    "assert ev == [\"lock 0\", \"unlock 0\"] and single.total() == 3",
+    "assert single.incr(\"x\") == 2",
+    "t = StripedCounters(8, [])\nfor key in (\"k1\", \"k2\", \"k3\", \"k1\"):\n    t.incr(key)",
+    "assert t.total() == 4 and t.get(\"k1\") == 2",
+    "u = StripedCounters(8, [])",
+    "assert u.total() == 0 and u.get(\"k1\") == 0",
+    "ev2 = []\nv = StripedCounters(4, ev2)\nv.incr(\"a\")",
+    "assert ev2 == [\"lock 1\", \"unlock 1\"] and ev == [\"lock 0\", \"unlock 0\", \"lock 0\", \"unlock 0\"]"
+   ],
+   "hints": [
+    "`sum(ord(c) for c in key) % stripes` maps a key to a stripe. Validate with the same helper everywhere.",
+    "In `incr_many`, compute `sorted({stripe_of(k) for k in keys})` first; that list is both the lock order and (reversed) the unlock order.",
+    "Validate every key before you record any `lock` event, so a bad list leaves no trace."
+   ],
+   "solution": "class StripedCounters:\n    def __init__(self, stripes, events):\n        if type(stripes) is not int or not 1 <= stripes <= 64:\n            raise ValueError(\"stripes must be a whole number from 1 to 64\")\n        if type(events) is not list:\n            raise ValueError(\"events must be a list\")\n        self._stripes = stripes\n        self._events = events\n        self._counts = {}\n\n    def stripe_of(self, key):\n        if type(key) is not str or not key:\n            raise ValueError(\"key must be a non-empty string\")\n        return sum(ord(c) for c in key) % self._stripes\n\n    def _lock(self, stripe):\n        self._events.append(\"lock \" + str(stripe))\n\n    def _unlock(self, stripe):\n        self._events.append(\"unlock \" + str(stripe))\n\n    def incr(self, key, by=1):\n        stripe = self.stripe_of(key)\n        if type(by) is not int or by <= 0:\n            raise ValueError(\"by must be a whole number greater than 0\")\n        self._lock(stripe)\n        try:\n            self._counts[key] = self._counts.get(key, 0) + by\n            return self._counts[key]\n        finally:\n            self._unlock(stripe)\n\n    def get(self, key):\n        stripe = self.stripe_of(key)\n        self._lock(stripe)\n        try:\n            return self._counts.get(key, 0)\n        finally:\n            self._unlock(stripe)\n\n    def incr_many(self, keys):\n        if type(keys) is not list or not keys:\n            raise ValueError(\"keys must be a non-empty list\")\n        stripes = sorted({self.stripe_of(k) for k in keys})\n        for s in stripes:\n            self._lock(s)\n        try:\n            for k in keys:\n                self._counts[k] = self._counts.get(k, 0) + 1\n        finally:\n            for s in reversed(stripes):\n                self._unlock(s)\n\n    def total(self):\n        return sum(self._counts.values())\n",
+   "explanation": "One global lock is correct but means every thread waits for every other, even when they touch different keys. **Striping** keeps N locks and maps each key to one (`stripe_of`), so two keys in different stripes never block each other, while two threads on the *same* key still serialise on that stripe: the invariant \"this key's count is exact\" has exactly one lock. The stripe function is deterministic here (character codes) so the tests can predict it; real code uses a good hash.\n\n`incr_many` is where striping meets lock ordering from the previous problem. A multi-key update needs several stripes, and two threads asking for stripes in different orders could deadlock. So it takes the **distinct** stripes **once each, in ascending order**, and releases in reverse. All keys are validated first, so a bad key in the list changes nothing and records nothing. The cost to remember in an interview: `total()` or anything reading *all* keys must either take every stripe in order, or accept a weakly consistent answer."
   },
   "student-report-card": {
    "title": "Student Report Card",

@@ -1,0 +1,67 @@
+{
+  "title": "Ordered Transfer (No Deadlock)",
+  "topic": "python-fundamentals",
+  "difficulty": "intermediate",
+  "module": "lld/10-concurrency-safe-design/README.md",
+  "description": "Write a bank whose transfers lock accounts in one global order, release on every path, and leave balances untouched on failure.",
+  "related": [
+    {
+      "slug": "lost-update-interleavings",
+      "why": "The bug this lock prevents."
+    },
+    {
+      "slug": "striped-counters",
+      "why": "Also about taking several locks in a fixed order."
+    }
+  ],
+  "statement": "`transfer(A, B)` and `transfer(B, A)` at the same time deadlock if each locks its source first. The cure is **one global lock order**. You cannot run threads here, so the bank records every lock event in a list you can inspect. Write `Bank(events)`:\n\n- `events` is a list (otherwise `ValueError`); the bank appends strings to it: `\"lock <id>\"` when it takes an account's lock and `\"unlock <id>\"` when it releases it.\n- `open(account_id, cents)`: `account_id` a non-empty string not used before, `cents` a whole number of at least 0 (a `bool` is not a number), otherwise `ValueError`. No events.\n- `balance(account_id)`: the balance (`KeyError` if unknown). No events.\n- `transfer(src, dst, cents)`:\n  - `cents` must be a whole number greater than 0 and `src != dst`, otherwise `ValueError`; an unknown account raises `KeyError`. These checks happen **before any lock**, so no events are recorded.\n  - Lock both accounts in **ascending order of account id** (string order), whichever is the source.\n  - If the source balance is too low, raise `InsufficientFunds` (a subclass of `ValueError`); no balance changes. Otherwise move the money.\n  - **Always** release both locks, in the **reverse** order, even on failure.\n\n**Examples**\n\n```python\nevents = []\nbank = Bank(events)\nbank.open(\"b\", 100); bank.open(\"a\", 50)\nbank.transfer(\"b\", \"a\", 30)\nevents      # ['lock a', 'lock b', 'unlock b', 'unlock a']\n```",
+  "starter": "class InsufficientFunds(ValueError):\n    pass\n\n\nclass Bank:\n    def __init__(self, events):\n        ...\n\n    def open(self, account_id, cents):\n        ...\n\n    def balance(self, account_id):\n        ...\n\n    def transfer(self, src, dst, cents):\n        ...\n",
+  "tests": [
+    "def raises(error, call, *args):\n    try:\n        call(*args)\n    except error:\n        return True\n    except Exception:\n        return False\n    return False",
+    "assert issubclass(InsufficientFunds, ValueError)",
+    "for bad in (None, (), \"x\", {}):\n    assert raises(ValueError, Bank, bad)\nevents = []\nbank = Bank(events)\nbank.open(\"b\", 100)\nbank.open(\"a\", 50)",
+    "assert bank.balance(\"a\") == 50 and bank.balance(\"b\") == 100 and events == []",
+    "assert raises(ValueError, bank.open, \"a\", 1) and raises(ValueError, bank.open, \"\", 1) and raises(ValueError, bank.open, 5, 1)",
+    "assert raises(ValueError, bank.open, \"c\", -1) and raises(ValueError, bank.open, \"c\", 1.5) and raises(ValueError, bank.open, \"c\", True)",
+    "assert raises(KeyError, bank.balance, \"zzz\") and events == []",
+    "bank.open(\"z\", 0)",
+    "assert bank.balance(\"z\") == 0 and events == []",
+    "bank.transfer(\"b\", \"a\", 30)",
+    "assert bank.balance(\"b\") == 70 and bank.balance(\"a\") == 80",
+    "assert events == [\"lock a\", \"lock b\", \"unlock b\", \"unlock a\"]",
+    "del events[:]\nbank.transfer(\"a\", \"b\", 10)",
+    "assert bank.balance(\"a\") == 70 and bank.balance(\"b\") == 80",
+    "assert events == [\"lock a\", \"lock b\", \"unlock b\", \"unlock a\"]",
+    "del events[:]",
+    "assert raises(InsufficientFunds, bank.transfer, \"a\", \"b\", 1000)",
+    "assert bank.balance(\"a\") == 70 and bank.balance(\"b\") == 80",
+    "assert events == [\"lock a\", \"lock b\", \"unlock b\", \"unlock a\"]",
+    "del events[:]",
+    "assert raises(ValueError, bank.transfer, \"a\", \"b\", 1000)",
+    "del events[:]\nbank.transfer(\"a\", \"b\", 70)",
+    "assert bank.balance(\"a\") == 0 and bank.balance(\"b\") == 150",
+    "del events[:]",
+    "assert raises(InsufficientFunds, bank.transfer, \"a\", \"b\", 1)",
+    "del events[:]\nfor bad in (0, -5, 1.5, True, \"10\", None):\n    assert raises(ValueError, bank.transfer, \"a\", \"b\", bad)",
+    "assert raises(ValueError, bank.transfer, \"a\", \"a\", 5)",
+    "assert raises(KeyError, bank.transfer, \"a\", \"nope\", 5) and raises(KeyError, bank.transfer, \"nope\", \"a\", 5)",
+    "assert events == [] and bank.balance(\"a\") == 0 and bank.balance(\"b\") == 150",
+    "ev2 = []\nb2 = Bank(ev2)\nfor name, amount in ((\"acc-10\", 500), (\"acc-2\", 500), (\"acc-3\", 500)):\n    b2.open(name, amount)\nb2.transfer(\"acc-3\", \"acc-10\", 100)",
+    "assert ev2 == [\"lock acc-10\", \"lock acc-3\", \"unlock acc-3\", \"unlock acc-10\"]",
+    "del ev2[:]\nb2.transfer(\"acc-2\", \"acc-3\", 100)",
+    "assert ev2 == [\"lock acc-2\", \"lock acc-3\", \"unlock acc-3\", \"unlock acc-2\"]",
+    "total = sum(b2.balance(x) for x in (\"acc-10\", \"acc-2\", \"acc-3\"))",
+    "assert total == 1500",
+    "b3 = Bank([])\nb3.open(\"x\", 5)\nb3.open(\"y\", 5)\nb3.transfer(\"x\", \"y\", 5)\nb3.transfer(\"y\", \"x\", 10)",
+    "assert b3.balance(\"x\") == 10 and b3.balance(\"y\") == 0",
+    "other_events = []\nb4 = Bank(other_events)\nb4.open(\"q\", 1)\nb4.open(\"p\", 1)\nb4.transfer(\"q\", \"p\", 1)",
+    "assert len(other_events) == 4 and events == []"
+  ],
+  "hints": [
+    "Validate cents, `src != dst` and that both accounts exist first. Only then record any `lock` event.",
+    "`sorted((src, dst))` gives the order. Lock in that order, unlock in `reversed(order)`.",
+    "Put the check and the two balance updates in a `try`, and the unlock events in `finally`."
+  ],
+  "solution": "class InsufficientFunds(ValueError):\n    pass\n\n\nclass Bank:\n    def __init__(self, events):\n        if type(events) is not list:\n            raise ValueError(\"events must be a list\")\n        self._events = events\n        self._balances = {}\n\n    def open(self, account_id, cents):\n        if type(account_id) is not str or not account_id or account_id in self._balances:\n            raise ValueError(\"account_id must be a new non-empty string\")\n        if type(cents) is not int or cents < 0:\n            raise ValueError(\"cents must be a whole number of at least 0\")\n        self._balances[account_id] = cents\n\n    def balance(self, account_id):\n        return self._balances[account_id]\n\n    def transfer(self, src, dst, cents):\n        if type(cents) is not int or cents <= 0:\n            raise ValueError(\"cents must be a whole number greater than 0\")\n        if src == dst:\n            raise ValueError(\"cannot transfer to the same account\")\n        self._balances[src]\n        self._balances[dst]\n        order = sorted((src, dst))\n        for account_id in order:\n            self._events.append(\"lock \" + account_id)\n        try:\n            if self._balances[src] < cents:\n                raise InsufficientFunds(\"insufficient funds in \" + src)\n            self._balances[src] -= cents\n            self._balances[dst] += cents\n        finally:\n            for account_id in reversed(order):\n                self._events.append(\"unlock \" + account_id)\n",
+  "explanation": "If one thread runs `transfer(A, B)` and another `transfer(B, A)`, each locks its **source** first and then waits for the other's: a cycle, so both wait forever. Sorting the two ids and always locking the smaller first means every thread climbs the same ladder, so a cycle cannot form (a **global lock order**). The event list makes that order visible: both directions produce `lock a, lock b`.\n\nThree details matter. The cheap checks (amount, same account, unknown account) run **before** any lock, so a bad request costs nothing and records nothing. The `finally` releases the locks on **every** path, including `InsufficientFunds`; a lock leaked by an exception is a deadlock waiting for the next caller. And the balance check happens **inside** the locked region, because checking funds and then moving money must be one atomic step ([the lost update](../10-concurrency-safe-design/README.md) in miniature)."
+}
