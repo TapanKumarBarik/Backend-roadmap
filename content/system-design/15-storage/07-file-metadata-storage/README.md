@@ -1,15 +1,37 @@
 # File Metadata Storage: DB vs Object Store, Checksums, Hashes
 
-> **Prerequisites:** [Lesson 06: Multipart & Resumable Uploads](../06-multipart-resumable-uploads/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers designing file-sharing, DAM, or cloud-drive systems, and candidates asked "where do you store file metadata, how do you verify integrity, and how do you model folders and permissions?"  
-> **Free PDF Notes:** [Download SD-O-007.pdf](https://backendroadmap.com/notes/system-design/SD-O-007.pdf)
+<!-- hero: hld -->
+**Track 15: Storage · Lesson 7 of 13** · Prerequisites: [Lesson 06: Multipart & Resumable Uploads](../06-multipart-resumable-uploads/README.md)
 
-> [!NOTE]
-> **In one line:** **Never store mutable, queryable, relational metadata inside an object store.** Keep **immutable file bytes** in S3/GCS/Azure Blob (addressed by UUID or content hash) and keep **mutable metadata** (names, folders, permissions, sizes, checksums, lifecycle state) in a transactional database—linked via a cryptographic **SHA-256 checksum**.
+> [!sixty]
+> 1. **Split bytes from metadata.** Keep immutable bytes in S3/GCS (addressed by UUID or `SHA-256`) and mutable metadata (`name`, `parent_id`, ACLs, `sha256`, `status`) in a transactional DB—giving `5,000:1` storage leverage (~400 B row indexing ~2 MB blob).
+> 2. **$O(1)$ folder renames in SQL, never S3.** Renaming a folder of 100,000 files in PostgreSQL is a single 2 ms `UPDATE` row lock; in S3 it takes 100,000 `CopyObject` + `DeleteObject` calls.
+> 3. **Never store `BLOB`/`BYTEA` in your OLTP DB.** Binary blobs in PostgreSQL cost 10–30× more, evict hot B-tree pages from the buffer pool, and bloat WAL and replication.
+> 4. **Use `CRC32C` for transport bit-rot and `SHA-256` for CAS/tamper-proofing.** Never trust S3 `ETag` (breaks on multipart and SSE-KMS); drive `PENDING` $\to$ `READY` via S3 events + checksum verification.
+> 5. **Delete DB-first with a 24h+ GC grace period.** Soft-delete (`deleted_at = NOW()`) enables instant Trash recovery, and a 24h `unreferenced_at` grace window prevents `ref_count == 0` CAS race-condition data loss.
 
 > [!TIP]
-> **The Golden Rule:** Treat object storage as a **flat, immutable key-value blob store**, not a filesystem. Renaming a folder of 100,000 files in a database is a single `UPDATE` on one row (~2 ms); renaming a "folder" prefix in S3 requires copying and deleting 100,000 objects (~minutes and $$$).
+> **Free PDF Notes:** [Download SD-O-007.pdf](/notes/system-design/SD-O-007.pdf)
+
+## Roadmap
+
+Every cloud drive, document vault, and media platform has two opposing workloads: large immutable byte streams and small, heavily queried relational metadata.
+
+After this lecture you will be able to:
+- Separate the **data plane** (object store) from the **control plane** (transactional metadata DB).
+- Model hierarchical folders with instant $O(1)$ renames and fast permission inheritance (Closure Table / Materialized Path).
+- Choose between **UUID-addressed** keys and **Content-Addressed Storage (CAS)** (`sha256`), including multi-tenant CMK constraints.
+- Verify end-to-end integrity with **CRC32C** and **SHA-256** instead of S3 `ETag`.
+- Implement **soft deletes** and **grace-period garbage collection** without `ref_count == 0` race conditions.
+
+> [!key]
+> Never store mutable, queryable, relational metadata inside an object store: keep **immutable file bytes** in S3/GCS/Azure Blob (addressed by UUID or content hash) and keep **mutable metadata** (names, folders, permissions, sizes, checksums, lifecycle state) in a transactional database—linked via a cryptographic **SHA-256 checksum**.
+
+> [!model]
+> Think of the **metadata DB** as a library's digital card catalog (instant search, rename, move, and checkout permissions) and **object storage** as the automated warehouse shelves storing sealed, immutable boxes by barcode (`UUID` or `SHA-256`).
+
+> [!pitfall]
+> **Deleting a `ref_count == 0` CAS blob immediately in Garbage Collection.** If GC deletes an S3 blob at the exact millisecond a concurrent upload deduplicates against that same `sha256` and increments `ref_count` to `1`, the new file points to a deleted blob. Always set `unreferenced_at = NOW()` and enforce a 24-hour grace period before calling `DeleteObject`.
 
 ---
 
@@ -512,28 +534,80 @@ Corruption can occur in client memory/disk *before* upload, over an unencrypted 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you model a Google Drive-style folder hierarchy in SQL so renaming a folder with 1 million descendants is instant?**  
+> Store `parent_id` and `name` on each `nodes` row while addressing S3 blobs by immutable `blob_id` (UUID or `SHA-256`). Renaming a folder is a single `UPDATE nodes SET name = 'New' WHERE id = ?` (~2 ms) with zero S3 calls and zero descendant updates. For fast inherited-permission lookups, pair it with a **Closure Table**.
+
+> [!interview]
+> **Explain the race condition when garbage-collecting content-addressed blobs (`ref_count == 0`), and how you prevent it.**  
+> If GC sees `ref_count == 0` and deletes the S3 blob while a concurrent upload deduplicates against the same `sha256` and bumps `ref_count` to `1`, the new file points to a missing blob. Fix by setting `unreferenced_at = NOW()` with a 24-hour grace period, and having uploads either refuse unreferenced rows or atomically clear `unreferenced_at` under `SELECT ... FOR UPDATE`.
+
+> [!interview]
+> **Why can't you use global `SHA-256` content-addressing when tenants require separate KMS Customer-Managed Keys (CMKs)?**  
+> Sharing one ciphertext encrypted with Tenant A's CMK violates Tenant B's key-isolation and revocation guarantees (e.g., HIPAA/PCI). Scope content-addressed keys per tenant (`tenant_id/sha256`) whenever per-tenant CMK isolation is required.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question File Metadata Storage Quiz](/practice/quizzes/stor-file-metadata-storage/).
+
+<details>
+<summary><strong>1. Why shouldn't you store uploaded files as `BLOB` / `BYTEA` columns in PostgreSQL?</strong></summary>
+
+Database storage costs 10–30× more per GB than S3, large blobs evict hot B-tree indexes from the buffer pool, bloat WAL/replication streams, slow down backups, and tie DB connections to slow downloads.
+</details>
+
+<details>
+<summary><strong>2. When do you use `CRC32C` vs `SHA-256`?</strong></summary>
+
+Use **`CRC32C`** (10–20 GB/s in CPU hardware) for fast bit-rot detection in transit/storage; use **`SHA-256`** (1.5–3 GB/s) for cryptographic content-addressing, deduplication, and tamper detection.
+</details>
+
+<details>
+<summary><strong>3. How do you recover if your API crashes after S3 accepts a 2 GB upload but before the DB commits `READY`?</strong></summary>
+
+Create the `PENDING` DB row *before* minting the pre-signed URL, drive `PENDING` $\to$ `VERIFYING` $\to$ `READY` from async S3 `ObjectCreated` events, and run a daily Reconciliation GC to clean up expired `PENDING` rows/blobs.
+</details>
+
+<details>
+<summary><strong>4. How do you implement a 30-day "Trash / Recycle Bin" without copying S3 objects?</strong></summary>
+
+Use soft deletes in the metadata DB (`deleted_at = NOW()`), leaving the S3 blob untouched. Restoring clears `deleted_at = NULL`; after 30 days, async GC decrements `ref_count` and deletes unreferenced blobs after a grace period.
+</details>
+
+<details>
+<summary><strong>5. How do you shard a file metadata database once it outgrows a single PostgreSQL instance at 5 billion files?</strong></summary>
+
+Shard horizontally by `tenant_id` / `root_org_id` (or `user_id`) so an entire workspace—with all its folder `JOIN`s and `UNIQUE (parent_id, name)` constraints—lives on one shard, or use Spanner/CockroachDB.
+</details>
+
+<details>
+<summary><strong>6. How do you prevent a malicious user from flooding your DB with millions of `PENDING` rows via `/files/init`?</strong></summary>
+
+Rate-limit `/files/init`, cap concurrent `PENDING` uploads per user (e.g., max 20), and run a TTL sweeper to purge expired `PENDING` rows after `URL_TTL + 1 hour`.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    FILE METADATA STORAGE — MASTER CHEAT SHEET                                           |
-+---------------------------------------------------------------------------------------------------------+
-| 1. GOLDEN SPLIT: Bytes (immutable, flat UUID/SHA-256 keys) -> Object Store (S3/GCS).                    |
-|    Metadata (names, folders, ACLs, sizes, hashes, state) -> Transactional DB (Postgres/Spanner).        |
-+---------------------------------------------------------------------------------------------------------+
-| 2. RATIO & SCALE: ~400 B/row -> 1B files = 400 GB DB indexing ~2 PB of S3 (5,000:1 leverage).           |
-|    Folder rename = 1 SQL UPDATE (2 ms) vs 100k S3 Copy+Delete calls (minutes).                          |
-+---------------------------------------------------------------------------------------------------------+
-| 3. CHECKSUMS: NEVER trust S3 ETag (breaks on multipart & SSE-KMS).                                      |
-|    Use CRC32C (10-20 GB/s) for transport bit-rot; SHA-256 (1.5-3 GB/s) for CAS & tamper-proofing.       |
-+---------------------------------------------------------------------------------------------------------+
-| 4. STATE MACHINE: PENDING -> UPLOADED -> VERIFYING -> READY -> SOFT_DELETED -> PURGED.                  |
-|    Never serve downloads until READY.                                                                   |
-+---------------------------------------------------------------------------------------------------------+
-| 5. SAFE GC: Delete DB-first (tombstone) -> 24h+ grace period -> S3 DeleteObject.                        |
-|    Prevents CAS ref_count=0 race condition; enable S3 Versioning as safety net.                         |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] File Metadata Storage — Master Cheat Sheet
+> ### 1. The Golden Split
+> - **Data Plane (Object Store):** Immutable bytes under flat `UUID` or `SHA-256` keys.
+> - **Control Plane (Transactional DB):** Names, `parent_id` hierarchy, ACLs, sizes, checksums, and state (~400 B/row $\to$ `5,000:1` leverage).
+>
+> ### 2. Integrity & State Machine
+> - **Checksums:** Never trust S3 `ETag`; use `CRC32C` for bit-rot and `SHA-256` for CAS/tamper-proofing.
+> - **Lifecycle:** `PENDING` $\to$ `UPLOADED` $\to$ `VERIFYING` $\to$ `READY` $\to$ `SOFT_DELETED` $\to$ `PURGED`.
+>
+> ### 3. Safe GC & Multi-Tenancy Checklist
+> - [ ] Delete DB-first (`deleted_at = NOW()`) with a 24h+ `unreferenced_at` grace period before S3 `DeleteObject`
+> - [ ] Cap concurrent `PENDING` rows per user and sweep expired `PENDING` rows
+> - [ ] Scope CAS keys per tenant (`tenant_id/sha256`) when per-tenant CMKs are required
+> - [ ] Shard metadata DB by `tenant_id` / `root_org_id` to preserve single-shard folder `JOIN`s
 
 ---
 
@@ -548,7 +622,7 @@ Corruption can occur in client memory/disk *before* upload, over an unencrypted 
 
 ## Free PDF Notes
 
-[SD-O-007.pdf](https://backendroadmap.com/notes/system-design/SD-O-007.pdf)
+[SD-O-007.pdf](/notes/system-design/SD-O-007.pdf)
 
 ---
 

@@ -1,15 +1,31 @@
 # Full-Text Search Basics: Why SQL LIKE Fails, Tokenizers & Analyzers
 
-> **Prerequisites:** [Lesson 13: Backup vs Archival](../../15-storage/13-backup-vs-archival/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers replacing slow `LIKE '%term%'` queries with dedicated search, and candidates asked "why can't we just search in Postgres?"  
-> **Free PDF Notes:** [Download SD-P-001.pdf](https://backendroadmap.com/notes/system-design/SD-P-001.pdf)
+<!-- hero: hld -->
+**Track 16: Search · Lesson 1 of 12** · Prerequisites: [Lesson 13: Backup vs Archival](../../15-storage/13-backup-vs-archival/README.md)
 
-> [!NOTE]
-> **In one line:** Relational B-tree indexes accelerate exact prefix lookups (`LIKE 'shoe%'`), not arbitrary substring or linguistic matching (`LIKE '%running shoes%'`). Full-text search solves this by passing text through an **analysis pipeline** (character filters, tokenizers, token filters) at index time and query time, turning unstructured prose into normalized, searchable tokens.
+> [!sixty]
+> 1. **SQL `LIKE '%term%'` breaks at scale.** B-tree indexes sort left-to-right; a leading wildcard forces an $O(N)$ sequential table scan that saturates disk IOPS under concurrent traffic.
+> 2. **Analysis pipelines turn prose into searchable tokens.** Every field passes through **character filters** (strip HTML, map `&`), a **tokenizer** (split words), and **token filters** (lowercase, stem, synonyms).
+> 3. **Keep index-time and query-time analyzers symmetric.** If index time lowercases and stems `"Running"` to `"run"`, a query-time mismatch leaves `"RUNNING"` with zero hits—except synonyms and edge n-grams, which belong on only one side.
+> 4. **Choose `text` vs `keyword` intentionally.** Use `text` (analyzed) for linguistic search, `keyword` (exact) for SKUs, IDs, sorting, and aggregations, and multi-fields (`title` + `title.keyword`) when you need both.
+> 5. **Validate tokenization before indexing.** Always test mappings with `_analyze` and monitor Zero-Result Rate (ZRR) in production to catch silent analyzer mismatches.
 
 > [!TIP]
-> **The Golden Rule:** Use the **exact same analyzer** (or a strict query-time subset) at query time and index time—except for synonyms or edge n-grams, which belong on only one side. If index time lowercases and stems `"Running"` to `"run"`, a query that forgets to lowercase `"RUNNING"` will return zero results.
+> **Free PDF Notes:** [Download SD-P-001.pdf](/notes/system-design/SD-P-001.pdf)
+
+## Roadmap
+
+Every search system begins with turning unstructured human text into normalized tokens that can be matched in microseconds without scanning the entire database.
+
+After this lecture you will be able to:
+- Explain why relational B-tree indexes fail for leading-wildcard `LIKE '%term%'` queries and quantify the sequential scan cost.
+- Trace a string through character filters, tokenizers, and token filters in an analysis pipeline.
+- Decide when Postgres `pg_trgm` or `tsvector` is sufficient versus when a dedicated search engine (Elasticsearch/OpenSearch) is required.
+- Design `text`, `keyword`, and multi-field mappings without introducing analyzer-mismatch bugs.
+- Apply asymmetric analysis safely for query-time synonyms and index-time edge n-grams.
+
+> [!key]
+> Relational B-tree indexes accelerate exact prefix lookups (`LIKE 'shoe%'`), not arbitrary substring or linguistic matching (`LIKE '%running shoes%'`). Full-text search solves this by passing text through an **analysis pipeline** (character filters, tokenizers, token filters) at index time and query time, turning unstructured prose into normalized, searchable tokens.
 
 ---
 
@@ -61,8 +77,14 @@ At **index time**, every document field flows through its configured analyzer an
 | **Scale ceiling** | Breaks < 100K rows | ~5–10M rows per node | ~10–50M rows per node | Billions of docs (sharded) |
 | **Write amplification** | Low | High (3+ trigrams/char) | Moderate | Moderate (segment merges) |
 
+> [!model]
+> **Think of an analyzer as a deterministic compiler for human text.** Whatever normalization rules you apply when compiling a document into index terms (case folding, punctuation stripping, stemming) must also be applied to the user's query string so both sides meet on the exact same canonical token.
+
 > [!WARNING]
 > **Analyzer mismatch is the #1 silent bug in search.** If you index a product SKU `"XK-402"` with the `standard` analyzer (which splits on hyphens into `["xk", "402"]`) and query it as a `keyword` (exact `"XK-402"`), you get zero hits. Always verify both index-time and query-time tokenization with `_analyze`.
+
+> [!pitfall]
+> **Never apply edge n-grams at both index time and query time.** Edge n-grams belong at **index time only** (paired with a standard `search_analyzer` at query time). Expanding `"runn"` at query time into `["r", "ru", "run", "runn"]` matches every word starting with `"r"` and destroys precision.
 
 ---
 
@@ -557,26 +579,86 @@ Heap's Law states that vocabulary size grows as $V(T) = k T^\beta$ ($\beta \appr
 
 ---
 
-## 16. One-Page Master Cheat Sheet
+## Interview questions
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    FULL-TEXT SEARCH BASICS — MASTER CHEAT SHEET                                         |
-+---------------------------------------------------------------------------------------------------------+
-| 1. WHY SQL LIKE FAILS: B-trees sort left-to-right. LIKE '%x%' -> O(N) full scan (50M rows = 51 s).     |
-+---------------------------------------------------------------------------------------------------------+
-| 2. ANALYSIS PIPELINE: Raw Text -> Char Filters -> Tokenizer -> Token Filters -> Normalized Terms.       |
-+---------------------------------------------------------------------------------------------------------+
-| 3. SYMMETRY RULE: Use the SAME analyzer at index & query time (except synonyms / edge n-grams).         |
-+---------------------------------------------------------------------------------------------------------+
-| 4. TEXT vs KEYWORD: 'text' = analyzed prose (search); 'keyword' = exact string (IDs, sort, facets).     |
-|    Use multi-fields (title + title.keyword) to get both.                                                |
-+---------------------------------------------------------------------------------------------------------+
-| 5. PITFALLS: Analyzer mismatch (0 hits) · Over-stemming · Dropping stop words · Unbounded n-grams.      |
-+---------------------------------------------------------------------------------------------------------+
-| 6. VERIFY: Always test with POST /_analyze before indexing; track Zero-Result Rate (ZRR) in prod.       |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!interview]
+> **Why can't we just use `LIKE '%running shoes%'` on a 50M-row PostgreSQL table?**  
+> A B-tree index orders keys from left to right. A leading `%` wildcard makes any prefix valid, forcing an $O(N)$ sequential table scan (tens of gigabytes per query) that saturates disk IOPS under concurrent load, while still missing case differences, plurals, and word-order variations.
+
+> [!interview]
+> **When would you keep search in PostgreSQL (`pg_trgm` / `tsvector`) versus migrating to Elasticsearch/OpenSearch?**  
+> Stay on PostgreSQL `tsvector` + GIN when your corpus is under ~10–50M rows, you want transactional consistency with zero sync pipeline overhead, and basic `ts_rank` suffices. Use `pg_trgm` specifically for short substring/typo matching (SKUs, usernames). Move to Elasticsearch/OpenSearch when you need horizontal sharding, custom BM25/LTR relevance, rich synonym graphs, or sub-50 ms faceting at high QPS.
+
+> [!interview]
+> **How do you support both full-text search and exact alphabetical sorting on a `title` field?**  
+> Configure a multi-field mapping: index `title` as `text` (analyzed for linguistic matching) and `title.keyword` as `keyword` (unanalyzed, backed by Doc Values) for exact sorting, filtering, and aggregations.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Full-Text Search Basics Quiz](/practice/quizzes/srch-full-text-search-basics/).
+
+<details>
+<summary><strong>1. Why does a B-tree index accelerate <code>LIKE 'shoe%'</code> but fail on <code>LIKE '%shoe%'</code>?</strong></summary>
+
+B-trees sort keys lexicographically from the first character. A trailing wildcard (`'shoe%'`) defines a contiguous range, whereas a leading wildcard (`'%shoe%'`) can start with any character and forces a full scan.
+</details>
+
+<details>
+<summary><strong>2. What is the correct order of stages in a Lucene/Elasticsearch analyzer?</strong></summary>
+
+Character filters (raw text cleanup) → Tokenizer (splits character stream into tokens) → Token filters (lowercase, stem, synonyms).
+</details>
+
+<details>
+<summary><strong>3. A product SKU <code>"XK-402"</code> is indexed as <code>text</code> with the <code>standard</code> analyzer and queried via a <code>term</code> query for <code>"XK-402"</code>. What happens?</strong></summary>
+
+Zero results: the `standard` analyzer splits and lowercases `"XK-402"` into `["xk", "402"]`, while a `term` query does not analyze its input and looks for the exact token `"XK-402"`.
+</details>
+
+<details>
+<summary><strong>4. Why should modern search engines generally keep stop words instead of removing them?</strong></summary>
+
+Compressed postings for common words take negligible space, BM25 gives them near-zero IDF weight, Block-Max WAND skips them efficiently, and keeping them preserves recall for queries like `"to be or not to be"` or `"vitamin a"`.
+</details>
+
+<details>
+<summary><strong>5. Where should an <code>edge_ngram</code> filter be applied for prefix search, and why?</strong></summary>
+
+At index time only (with a standard `search_analyzer` at query time), so a query for `"runn"` matches the indexed `"runn"` edge n-gram without expanding the query into `"r"`, `"ru"`, `"run"`.
+</details>
+
+<details>
+<summary><strong>6. What does Heap's Law ($V(T) = k T^\beta$) warn about when designing tokenizers?</strong></summary>
+
+Unbounded token generation (such as indexing raw UUIDs, unstripped HTML, or wide n-grams) pushes $\beta \to 1.0$, exploding the in-memory term dictionary (FST) and exhausting RAM.
+</details>
+
+---
+
+## One-Page Master Cheat Sheet
+
+> [!cheatsheet] Full-Text Search Basics — Master Cheat Sheet
+> ### 1. Why SQL `LIKE` Fails
+> - B-trees sort left-to-right: `LIKE 'shoe%'` is $O(\log N)$, but `LIKE '%shoe%'` forces an $O(N)$ sequential scan (50M rows $\approx$ 51 s cold).
+> - `LIKE` also lacks case folding, stemming, punctuation handling, and relevance ranking.
+>
+> ### 2. The Analysis Pipeline
+> - **Char Filters:** Strip HTML (`<b>`), map characters (`&` $\to$ `and`).
+> - **Tokenizer:** Split character stream into tokens (`standard`, `whitespace`, `keyword`).
+> - **Token Filters:** Lowercase, stem (`running` $\to$ `run`), synonyms (`synonym_graph`).
+>
+> ### 3. Key Mapping & Analyzer Rules
+> - **Symmetry Rule:** Use the exact same analyzer at index and query time (except query-time `synonym_graph` and index-time `edge_ngram`).
+> - **`text` vs `keyword`:** `text` is analyzed for prose search; `keyword` is unanalyzed for IDs, exact filters, sorting, and aggregations. Use multi-fields (`title` + `title.keyword`) for both.
+> - **Postgres vs Dedicated Search:** `pg_trgm` for short substrings; `tsvector` for $\le 10\text{M}$ rows with ACID needs; Elasticsearch/OpenSearch for sharded scale, BM25/LTR, and fast faceting.
+>
+> ### 4. Production Checklist
+> - [ ] Test every field's index-time and query-time tokens with `POST /_analyze`
+> - [ ] Map exact IDs, SKUs, and sort fields as `keyword`
+> - [ ] Keep stop words (let BM25 IDF + Block-Max WAND handle them)
+> - [ ] Monitor Zero-Result Rate (ZRR) to catch silent analyzer mismatches
 
 ---
 
@@ -591,7 +673,7 @@ Heap's Law states that vocabulary size grows as $V(T) = k T^\beta$ ($\beta \appr
 
 ## Free PDF Notes
 
-[SD-P-001.pdf](https://backendroadmap.com/notes/system-design/SD-P-001.pdf)
+[SD-P-001.pdf](/notes/system-design/SD-P-001.pdf)
 
 ---
 

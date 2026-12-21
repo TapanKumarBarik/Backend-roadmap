@@ -1,0 +1,213 @@
+{
+  "title": "Search Consistency: Refresh Delays, Read-Your-Writes & Drift",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/16-search/07-search-consistency/README.md",
+  "description": "Pipeline lag vs refresh lag, why refresh=true destroys stability, Read-Your-Writes overlays, monotonic external versioning, soft-delete tombstones, and drift reconciliation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the two distinct lag layers between a primary DB commit and a document becoming searchable?",
+      "options": [
+        { "id": "a", "text": "Pipeline lag (DB -> CDC -> Kafka -> `_bulk`) and Refresh lag (in-memory buffer -> searchable Lucene segment)" },
+        { "id": "b", "text": "DNS lookup lag and TLS handshake lag" },
+        { "id": "c", "text": "BKD-tree lag and FST lag" },
+        { "id": "d", "text": "Master election lag and `post_filter` lag" }
+      ],
+      "answer": ["a"],
+      "explanation": "Total visibility lag is $L_{\\text{vis}} = L_{\\text{cdc}} + L_{\\text{pipe}} + L_{\\text{batch}} + U(0, T_{\\text{refresh}})$."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "If `L_cdc + L_pipe + L_batch = 600 ms` and `refresh_interval = 1,000 ms`, what is the expected visibility lag?",
+      "options": [
+        { "id": "a", "text": "1,100 ms ($600 + 1{,}000/2$)" },
+        { "id": "b", "text": "100 ms" },
+        { "id": "c", "text": "600 ms" },
+        { "id": "d", "text": "2,600 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "A write waits uniformly $U(0, T_{\\text{refresh}})$ for the next refresh tick, averaging $T_{\\text{refresh}}/2 = 500\\text{ ms}$."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Calling `?refresh=true` on every user-facing write is a safe way to guarantee immediate search visibility in production.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Calling `?refresh=true` at high write QPS creates hundreds of tiny segments/sec, exhausting file descriptors and triggering cascading merge storms."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does `?refresh=wait_for` differ from `?refresh=true`?",
+      "options": [
+        { "id": "a", "text": "`wait_for` blocks the caller until the next scheduled `refresh_interval` tick without forcing extra tiny segments" },
+        { "id": "b", "text": "`wait_for` skips the `translog` completely" },
+        { "id": "c", "text": "`wait_for` forces an immediate `fsync` and `forcemerge`" },
+        { "id": "d", "text": "They are identical" }
+      ],
+      "answer": ["a"],
+      "explanation": "`wait_for` trades client-side wait time (up to `refresh_interval`) for segment health, suitable for low-QPS admin mutations."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you guarantee Read-Your-Writes (RYW) for a seller who just updated a product price without hurting the search cluster?",
+      "options": [
+        { "id": "a", "text": "Write the user's recent mutation to a short-lived Redis RYW cache (TTL > $p_{99.9}$ lag) and overlay it in the Search Gateway" },
+        { "id": "b", "text": "Set `refresh_interval: 10ms` globally" },
+        { "id": "c", "text": "Call `?refresh=true` on every update" },
+        { "id": "d", "text": "Force all users to query Postgres with `LIKE '%...%'`" }
+      ],
+      "answer": ["a"],
+      "explanation": "A gateway-level RYW cache gives 0 ms staleness for the acting user with zero segment churn on Elasticsearch."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why do wall-clock timestamps (`Date.now()`) fail as external version numbers in distributed pipelines?",
+      "options": [
+        { "id": "a", "text": "NTP clock skew between app servers allows an earlier write from a fast-clock node to overwrite a newer write from a slow-clock node" },
+        { "id": "b", "text": "Elasticsearch only accepts string versions" },
+        { "id": "c", "text": "Unix timestamps overflow 64-bit integers" },
+        { "id": "d", "text": "Timestamps disable `translog` recovery" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always use a single-source monotonic sequence (`LSN`, `txid`, or DB sequence) for `version_type=external`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A document is hard-deleted in Elasticsearch, and then a delayed retry of an older `PUT` arrives from Kafka. What happens?",
+      "options": [
+        { "id": "a", "text": "Because hard-delete erased the doc's version metadata, the older `PUT` resurrects the deleted document" },
+        { "id": "b", "text": "Elasticsearch automatically rejects it with `409 Conflict`" },
+        { "id": "c", "text": "Kafka drops the message automatically" },
+        { "id": "d", "text": "The shard turns read-only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use versioned soft-delete tombstones (`{\"deleted\": true}`) filtered by `deleted: false` until Kafka retention expires."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Even after `refresh` completes on the primary shard, a user sees stale results on alternate page reloads. Why?",
+      "options": [
+        { "id": "a", "text": "Replica shard refresh lag: primary and replica shards run their `refresh_interval` timers independently" },
+        { "id": "b", "text": "The FST drops terms randomly" },
+        { "id": "c", "text": "BM25 scores invert on even reloads" },
+        { "id": "d", "text": "The CDN caches `POST /_search` by default" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pin the user's requests to a consistent shard copy using `preference=<session_id>`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How should a background drift reconciler scan 100M documents across Postgres and Elasticsearch without OOMing either system?",
+      "options": [
+        { "id": "a", "text": "Throttled streaming cursors: keyset pagination (`id > last_id`) on a DB replica and `search_after` on `_id` in ES" },
+        { "id": "b", "text": "`SELECT * FROM products` + `from=99000000, size=10000`" },
+        { "id": "c", "text": "Drop and rebuild the entire cluster every hour" },
+        { "id": "d", "text": "Run `GET /_all/_search?size=100000000`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keyset + `search_after` streaming compares `(id, version)` pairs in $O(1)$ memory per page."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When a reconciler detects a document present in Elasticsearch that no longer exists in Postgres, what should it do?",
+      "options": [
+        { "id": "a", "text": "Issue a versioned delete (or soft-delete tombstone) with a version higher than the indexed doc" },
+        { "id": "b", "text": "Re-insert the document into Postgres" },
+        { "id": "c", "text": "Ignore it so counts stay higher" },
+        { "id": "d", "text": "Restart the master nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Removing orphaned search docs heals ghost-result drift safely."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens to segment creation rate $R_{\\text{seg}}$ at 500 writes/sec across 10 shards if you call `?refresh=true` per write vs `1s` NRT?",
+      "options": [
+        { "id": "a", "text": "50 segments/sec/shard (500/sec total) vs 1 segment/sec/shard (10/sec total)" },
+        { "id": "b", "text": "Identical segment creation rate" },
+        { "id": "c", "text": "1 segment per hour" },
+        { "id": "d", "text": "Zero segments created" }
+      ],
+      "answer": ["a"],
+      "explanation": "Forced refresh multiplies segment creation by $W / (S / T_{\\text{refresh}})$."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When is setting `refresh_interval: -1` (disabling periodic refresh) the right choice?",
+      "options": [
+        { "id": "a", "text": "During initial bulk loads or shadow `v2` index rebuilds before an alias swap" },
+        { "id": "b", "text": "On a live e-commerce catalog needing 1-second updates" },
+        { "id": "c", "text": "To fix replica refresh skew" },
+        { "id": "d", "text": "To enable Read-Your-Writes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Disabling refresh during offline backfills maximizes write throughput; always restore it before serving live traffic."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What should the TTL of a gateway Read-Your-Writes (RYW) Redis cache entry be?",
+      "options": [
+        { "id": "a", "text": "Slightly longer than the $p_{99.9}$ end-to-end pipeline + refresh visibility lag (e.g., 15–30 seconds)" },
+        { "id": "b", "text": "10 milliseconds" },
+        { "id": "c", "text": "365 days" },
+        { "id": "d", "text": "0 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "The RYW entry only needs to bridge the window until the CDC + refresh pipeline catches up."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If a reconciler reindexes a missing document from a DB read replica while live CDC is running, how does it avoid overwriting a newer live edit?",
+      "options": [
+        { "id": "a", "text": "By passing the DB row's monotonic version with `version_type=external`" },
+        { "id": "b", "text": "By pausing all user traffic during reconciliation" },
+        { "id": "c", "text": "By calling `?refresh=true`" },
+        { "id": "d", "text": "By deleting the Kafka topic" }
+      ],
+      "answer": ["a"],
+      "explanation": "If a newer CDC event already indexed `version=50`, the reconciler's `version=49` write is safely rejected with `409 Conflict`."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Elasticsearch supports multi-document ACID transactions across shards, making it a drop-in replacement for PostgreSQL.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Elasticsearch has single-document optimistic concurrency control, not multi-document ACID transactions."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which query parameter pins a user's search requests to the same shard copy (primary or replica) to avoid refresh skew?",
+      "options": [
+        { "id": "a", "text": "`preference=<session_id>`" },
+        { "id": "b", "text": "`refresh=true`" },
+        { "id": "c", "text": "`version_type=external`" },
+        { "id": "d", "text": "`track_total_hits=true`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`preference` hashes to a consistent shard copy per session so consecutive reloads don't bounce between an ahead primary and a slightly behind replica."
+    }
+  ]
+}

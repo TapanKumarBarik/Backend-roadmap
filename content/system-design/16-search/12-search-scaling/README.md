@@ -1,15 +1,30 @@
 # Search Scaling: Replicas, Routing & Caching to 10,000 QPS
 
-> **Prerequisites:** [Lesson 11: Hybrid Search](../11-hybrid-search/README.md).  
-> **Estimated Reading Time:** 25–28 minutes  
-> **Target Audience:** Staff/principal and senior backend engineers scaling Elasticsearch/OpenSearch clusters from 100 QPS to 10,000+ QPS under strict tail-latency SLAs.  
-> **Free PDF Notes:** [Download SD-P-012.pdf](https://backendroadmap.com/notes/system-design/SD-P-012.pdf)
+<!-- hero: hld -->
+**Track 16: Search · Lesson 12 of 12** · Prerequisites: [Lesson 11: Hybrid Search](../11-hybrid-search/README.md)
 
-> [!NOTE]
-> **In one line:** Scaling search to 10,000+ QPS requires **decoupling data size from QPS**: size **primary shards** for storage and indexing throughput (`10–50 GB` per shard), add **replicas** to scale read QPS linearly, use **document routing** (`?routing=tenant_id`) to eliminate scatter-gather fan-out, and absorb hot queries with **multi-tier caching** (CDN/Redis + shard request cache + OS page cache).
+> [!sixty]
+> 1. **Decouple data size from read QPS.** Primary shards (`10–50 GB` each, fixed at creation) scale corpus size and writes; **replica shards** scale read QPS and HA (while multiplying indexing CPU).
+> 2. **Kill scatter-gather fan-out with custom routing.** `?routing=tenant_id` turns an $S$-shard scatter-gather into a 1-shard lookup—cutting cluster CPU by $S\times$ and eliminating $0.99^S$ tail-latency amplification.
+> 3. **Salt mega-tenants to prevent hot-shard skew.** If one whale tenant drives 50% of traffic, salt their routing key (`tenant_0..3`) or isolate them in a dedicated index.
+> 4. **Absorb 30–70% of QPS in multi-tier caches.** Zipf's law means Redis/CDN + `singleflight` on head queries, Shard Request Cache on `size=0` facets, and Node Query Cache on filter bitsets slash cluster load.
+> 5. **Pin the hot working set in the OS page cache.** Cap JVM heap at $\le 50\%$ RAM (max 31 GB) and scale out nodes when the hot index exceeds aggregate OS page cache—otherwise `iowait` collapses throughput.
 
 > [!TIP]
-> **The Golden Rule:** **Shards scale data volume; replicas scale read QPS; routing kills fan-out.** Never over-shard (each shard adds heap, file descriptors, and tail-latency fan-out), always pin hot indexes in the OS page cache, and use `preference` or `adaptive_replica_selection` so slow nodes don't poison $p_{99}$.
+> **Free PDF Notes:** [Download SD-P-012.pdf](/notes/system-design/SD-P-012.pdf)
+
+## Roadmap
+
+Scaling search from 500 QPS to 10,000+ QPS is where naive "add more primary shards" instincts backfire—multiplying tail latency and coordinator CPU instead of throughput.
+
+After this lecture you will be able to:
+- Calculate shard-QPS load, required CPU cores, and $0.99^S$ tail-latency amplification across $S$ shards.
+- Scale read QPS with replicas, Adaptive Replica Selection (ARS), and dedicated coordinating nodes.
+- Use custom `?routing=tenant_id` to cut fan-out by $S\times$ and salt whale tenants to avoid hot shards.
+- Layer CDN/Redis (`singleflight`), Shard Request Cache, Node Query Cache, and OS page cache to handle 10,000+ QPS.
+
+> [!key]
+> Scaling search to 10,000+ QPS requires **decoupling data size from QPS**: size **primary shards** for storage and indexing throughput (`10–50 GB` per shard), add **replicas** to scale read QPS linearly, use **document routing** (`?routing=tenant_id`) to eliminate scatter-gather fan-out, and absorb hot queries with **multi-tier caching** (CDN/Redis + shard request cache + OS page cache).
 
 ---
 
@@ -53,8 +68,14 @@ flowchart TD
 | **Redis / Edge Cache** | Cuts cluster QPS by 30–70% | Stale up to cache TTL (e.g., 30–60 s) |
 | **Dedicated Coordinators** | Prevents scatter-gather merge OOM on data nodes | Extra stateless nodes |
 
+> [!model]
+> **Think of search capacity as $Q_{\text{shard-total}} = Q_{\text{ext}} \cdot (1 - h) \cdot F$.** You can shrink cluster CPU by raising cache hit rate $h$ (Redis/CDN), shrinking fan-out $F$ (custom routing from $S \to 1$), or adding replica copies to distribute $Q_{\text{shard-total}}$ across more cores.
+
 > [!WARNING]
 > **Never allocate more than 50% of node RAM (and never $> 30\text{–}32\text{ GB}$) to the Elasticsearch JVM heap.** Lucene relies on the **OS Page Cache** (outside the JVM heap) to memory-map inverted indexes and FSTs. Starving the OS page cache forces real disk reads on every query, collapsing throughput.
+
+> [!pitfall]
+> **Adding primary shards to fix a read-QPS bottleneck makes things worse.** Every extra primary shard increases scatter-gather fan-out $F$ and amplifies $p_{99}$ tail latency ($0.99^S$). Add **replicas**—not primary shards—to scale read QPS.
 
 ---
 
@@ -440,25 +461,84 @@ Only 32 GB of RAM is left for the OS page cache, which cannot hold the hot worki
 
 ---
 
-## 16. One-Page Master Cheat Sheet
+## Interview questions
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    SEARCH SCALING TO 10,000 QPS — MASTER CHEAT SHEET                                    |
-+---------------------------------------------------------------------------------------------------------+
-| 1. SHARDS vs REPLICAS:                                                                                  |
-|    - Primary Shards (10-50 GB each): Scale DATA SIZE & WRITES. Fixed at creation; don't over-shard!     |
-|    - Replicas: Scale READ QPS & HA. Tunable live; every replica adds 1x write/indexing CPU.             |
-+---------------------------------------------------------------------------------------------------------+
-| 2. MEMORY SPLIT: 50% JVM Heap (MAX 31 GB for Compressed OOPs) + 50% OS Page Cache (for Lucene files).   |
-+---------------------------------------------------------------------------------------------------------+
-| 3. FAN-OUT & SKEW: Custom routing (?routing=tenant_id) turns S-shard scatter into 1-shard lookup.       |
-|    Salt mega-tenants (tenant_0..N) to avoid hot shards.                                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 4. CACHING & PAGINATION: Redis/CDN + singleflight for head queries (30-70% offload).                    |
-|    Never use deep from/size (>10k); use search_after + _pit.                                            |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!interview]
+> **Your cluster handles 500 QPS on 10 primary shards and 1 replica, and traffic surges to 10,000 QPS. Why does adding primary shards hurt, and what do you do instead?**  
+> Adding primary shards increases scatter-gather fan-out ($F$) and worsens tail latency ($0.99^S$). Instead, keep primary shards sized to 10–50 GB, add **replica shards** to scale read QPS, add **Redis/CDN caching** (`singleflight`) for Zipfian head queries, and use **custom routing** (`?routing=tenant_id`) if queries are tenant-scoped.
+
+> [!interview]
+> **How does custom routing (`?routing=tenant_id`) create hot-shard skew, and how do you fix it for whale tenants?**  
+> Pinning a massive tenant that generates 50% of traffic onto 1 shard saturates that single shard's CPU. Fix it with **salted routing** (`tenant_id + "_" + (hash(doc_id) % 4)`), querying those 4 keys in parallel, or isolating whale tenants into a dedicated index.
+
+> [!interview]
+> **A 64 GB RAM node (32 GB heap) with 100 GB of index data runs fine at 500 QPS, then collapses at 2,000 QPS. What happened?**  
+> Only 32 GB remains for the OS page cache, which cannot hold the hot working set of the 100 GB index. At 2,000 QPS, page-cache misses trigger random SSD reads, saturating disk IOPS and spiking `iowait`. Scale out nodes so the hot working set fits in aggregate OS page cache.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Search Scaling Quiz](/practice/quizzes/srch-search-scaling/).
+
+<details>
+<summary><strong>1. With 10,000 external QPS, 50% cache hit rate, and custom routing ($F = 1$ vs $F = 10$), how many total shard-QPS hit the cluster?</strong></summary>
+
+With routing ($F=1$): $10{,}000 \times 0.5 \times 1 = 5{,}000\text{ shard-QPS}$ (vs $50{,}000\text{ shard-QPS}$ without routing).
+</details>
+
+<details>
+<summary><strong>2. If each shard has a 1% chance of exceeding $T$ ms ($p_{99}$), what is the probability a 20-shard scatter-gather query finishes within $T$ ms?</strong></summary>
+
+$0.99^{20} \approx 0.818$ (meaning 18.2% of user requests hit the tail!).
+</details>
+
+<details>
+<summary><strong>3. Why does adding too many replicas eventually hurt write throughput and query latency?</strong></summary>
+
+Every write must be indexed independently on the primary and all $R$ replicas. More replicas multiply total indexing CPU and segment-merge I/O, starving search threads.
+</details>
+
+<details>
+<summary><strong>4. How do you stop page-500 scrapers (`from=10000, size=20`) from OOMing coordinator nodes?</strong></summary>
+
+Enforce `from + size <= 2000` at the API gateway and require `search_after` with a Point-In-Time (`_pit`) cursor for deep pagination or exports.
+</details>
+
+<details>
+<summary><strong>5. What is the difference between the Shard Request Cache and the Node Query Cache?</strong></summary>
+
+The **Shard Request Cache** caches entire aggregated/count responses per shard (great for `size=0` facets, invalidated on refresh). The **Node Query Cache** caches compiled Roaring Bitset filter results across queries.
+</details>
+
+<details>
+<summary><strong>6. How does `adaptive_replica_selection` (ARS) protect $p_{99}$ latency?</strong></summary>
+
+Coordinating nodes track response times and queue depths of each shard copy and route queries away from slow or GC-paused nodes.
+</details>
+
+---
+
+## One-Page Master Cheat Sheet
+
+> [!cheatsheet] Search Scaling to 10,000 QPS — Master Cheat Sheet
+> ### 1. Shards vs Replicas
+> - **Primary Shards (10–50 GB):** Scale **data size & writes** (fixed at creation; never over-shard).
+> - **Replicas:** Scale **read QPS & HA** (tunable live; each replica adds 1x indexing CPU).
+>
+> ### 2. Fan-Out & Memory Math
+> - **Shard Load:** $Q_{\text{shard-total}} = Q_{\text{ext}} \cdot (1 - h) \cdot F$.
+> - **Tail Amplification:** $P(\text{all } S \le T) = 0.99^S$ ($S=20 \implies p_{82}$!).
+> - **Memory Split:** $\le 50\%$ JVM Heap (max **31 GB** for Compressed OOPs) + $\ge 50\%$ OS Page Cache.
+>
+> ### 3. Routing & Multi-Tier Caching
+> - **Custom Routing:** `?routing=tenant_id` cuts fan-out $S \to 1$; salt whale tenants (`tenant_0..3`).
+> - **Caches:** CDN/Redis + `singleflight` (30–70% QPS offload) $\to$ Shard Request Cache (`size=0`) $\to$ Node Query Cache (bitsets) $\to$ OS Page Cache.
+>
+> ### 4. Production Checklist
+> - [ ] Cap `from + size` ($\le 2{,}000$); use `search_after` + `_pit` for deep paging
+> - [ ] Enable Adaptive Replica Selection (ARS) + dedicated coordinators at high fan-out
+> - [ ] Scale out data nodes whenever hot working set exceeds aggregate OS page cache
 
 ---
 
@@ -472,7 +552,7 @@ Only 32 GB of RAM is left for the OS page cache, which cannot hold the hot worki
 
 ## Free PDF Notes
 
-[SD-P-012.pdf](https://backendroadmap.com/notes/system-design/SD-P-012.pdf)
+[SD-P-012.pdf](/notes/system-design/SD-P-012.pdf)
 
 ---
 

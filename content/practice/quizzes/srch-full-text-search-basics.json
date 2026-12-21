@@ -1,0 +1,213 @@
+{
+  "title": "Full-Text Search Basics: Why SQL LIKE Fails, Tokenizers & Analyzers",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/16-search/01-full-text-search-basics/README.md",
+  "description": "Why SQL LIKE '%term%' fails on B-trees, analysis pipelines (char filters, tokenizers, token filters), text vs keyword mappings, and Postgres FTS vs dedicated search engines.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does a relational B-tree index fail to accelerate `WHERE description LIKE '%running%'`?",
+      "options": [
+        { "id": "a", "text": "B-tree keys are sorted left-to-right, so a leading wildcard `%` prevents a contiguous prefix range scan and forces a full scan" },
+        { "id": "b", "text": "B-trees cannot store `VARCHAR` columns longer than 64 characters" },
+        { "id": "c", "text": "SQL `LIKE` always acquires an exclusive table lock" },
+        { "id": "d", "text": "B-trees only support integer primary keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "A B-tree orders strings from the first character. A trailing wildcard (`'shoe%'`) uses a range scan, whereas a leading wildcard (`'%shoe%'`) can begin with any character."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A 50M-row table (512 bytes/row = 25.6 GB) is scanned cold at 500 MB/s for `LIKE '%running%'`. Roughly how long does one query take?",
+      "options": [
+        { "id": "a", "text": "~51.2 seconds" },
+        { "id": "b", "text": "~5.1 milliseconds" },
+        { "id": "c", "text": "~0.5 seconds" },
+        { "id": "d", "text": "~512 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "$25.6\\text{ GB} / 0.5\\text{ GB/s} = 51.2\\text{ s}$, and even a few concurrent scans saturate disk bandwidth."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the correct execution order of components inside a full-text search analyzer?",
+      "options": [
+        { "id": "a", "text": "Character filters -> Tokenizer -> Token filters" },
+        { "id": "b", "text": "Token filters -> Tokenizer -> Character filters" },
+        { "id": "c", "text": "Tokenizer -> Character filters -> Stemmer" },
+        { "id": "d", "text": "Stemmer -> Character filters -> Tokenizer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Character filters clean the raw string first (e.g., stripping HTML), the tokenizer splits it into discrete tokens, and token filters normalize or expand those tokens."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which stage in an analysis pipeline strips `<b>` HTML tags or maps `&` to `and`?",
+      "options": [
+        { "id": "a", "text": "Character filter" },
+        { "id": "b", "text": "Tokenizer" },
+        { "id": "c", "text": "Token filter" },
+        { "id": "d", "text": "BM25 scorer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Character filters operate on the raw character stream before tokenization."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "You should always use a completely different analyzer at query time than at index time so queries stay flexible.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The Symmetry Rule requires the same analyzer at index and query time (except asymmetric features like query-time synonyms or index-time edge n-grams) so tokens match."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A product SKU `\"XK-402\"` is indexed as `text` with the `standard` analyzer and queried with an exact `term` query for `\"XK-402\"`. What happens?",
+      "options": [
+        { "id": "a", "text": "Zero hits, because `standard` split and lowercased it into `[\"xk\", \"402\"]` while `term` searches for exact `\"XK-402\"`" },
+        { "id": "b", "text": "It returns an exact match with score 1.0" },
+        { "id": "c", "text": "The engine automatically falls back to a regex scan" },
+        { "id": "d", "text": "It returns all products containing `\"XK\"`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exact identifiers like SKUs must be mapped as `keyword` (unanalyzed) rather than `text`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you support both full-text linguistic search and exact alphabetical sorting on a `title` field?",
+      "options": [
+        { "id": "a", "text": "Use a multi-field mapping: `title` as `text` and `title.keyword` as `keyword`" },
+        { "id": "b", "text": "Enable `fielddata: true` on all `text` fields by default" },
+        { "id": "c", "text": "Store the title twice in two separate indices" },
+        { "id": "d", "text": "Disable tokenization on `title` and use `LIKE '%...%'`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-fields index the same value as analyzed `text` for search and unanalyzed `keyword` (with Doc Values) for sorting and aggregations."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the key difference between stemming and lemmatization?",
+      "options": [
+        { "id": "a", "text": "Stemming chops suffixes via fast heuristic rules (`studies` -> `studi`); lemmatization uses a dictionary/morphology (`went` -> `go`)" },
+        { "id": "b", "text": "Stemming only works on numbers; lemmatization works on English" },
+        { "id": "c", "text": "Lemmatization runs at query time only; stemming runs at index time only" },
+        { "id": "d", "text": "Stemming requires a GPU; lemmatization runs in SQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stemmers (like Porter/Snowball) are fast and rule-based; lemmatizers resolve real dictionary roots at higher CPU/memory cost."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Where should an `edge_ngram` token filter be configured for prefix search?",
+      "options": [
+        { "id": "a", "text": "Index time only, paired with a standard/whitespace `search_analyzer` at query time" },
+        { "id": "b", "text": "Both index time and query time" },
+        { "id": "c", "text": "Query time only" },
+        { "id": "d", "text": "Inside the character filter stage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Applying edge n-grams at query time expands `\"runn\"` into `[\"r\", \"ru\", \"run\", \"runn\"]`, matching every word starting with `\"r\"` and destroying precision."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why do modern search engines recommend keeping stop words instead of stripping them?",
+      "options": [
+        { "id": "a", "text": "Compressed postings are tiny, BM25 gives them low IDF, Block-Max WAND skips them, and keeping them preserves phrases like `\"to be or not to be\"`" },
+        { "id": "b", "text": "Removing stop words breaks UTF-8 encoding" },
+        { "id": "c", "text": "Lucene throws a syntax error if stop words are absent" },
+        { "id": "d", "text": "Stop words have the highest IDF weight in BM25" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping stop words avoids zero-result failures on stop-word-only queries (`\"vitamin a\"`) while incurring minimal storage and CPU overhead."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is it usually better to apply synonyms with `synonym_graph` at query time rather than index time?",
+      "options": [
+        { "id": "a", "text": "It avoids reindexing when synonyms change, keeps index size flat, and handles multi-word synonym token positions cleanly" },
+        { "id": "b", "text": "Index-time synonyms are unsupported in Lucene" },
+        { "id": "c", "text": "Query-time synonyms automatically disable BM25" },
+        { "id": "d", "text": "Query-time synonyms eliminate the need for tokenizers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Index-time synonyms bloat the index and require a full reindex on every synonym edit."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When is PostgreSQL `pg_trgm` (GIN) the best fit compared to `tsvector` or Elasticsearch?",
+      "options": [
+        { "id": "a", "text": "Short-string arbitrary substring or typo matching (like SKUs or usernames) under ~5–10M rows with low write churn" },
+        { "id": "b", "text": "Billion-document multi-language ranking with Learning to Rank" },
+        { "id": "c", "text": "High-write append-only log analytics at 100k events/sec" },
+        { "id": "d", "text": "Distributed vector similarity search" }
+      ],
+      "answer": ["a"],
+      "explanation": "`pg_trgm` breaks strings into 3-character trigrams to accelerate `LIKE '%...%'`, which works well for moderate-sized short-string tables."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does Heap's Law ($V(T) = k T^\\beta$) warn search engineers about?",
+      "options": [
+        { "id": "a", "text": "Unbounded token generation (UUIDs, unstripped HTML, wide n-grams) pushes $\\beta \\to 1.0$ and bloats the in-RAM term dictionary" },
+        { "id": "b", "text": "JVM heap must always be at least 64 GB" },
+        { "id": "c", "text": "Query latency grows quadratically with shard count" },
+        { "id": "d", "text": "Stemming doubles the number of documents in a shard" }
+      ],
+      "answer": ["a"],
+      "explanation": "Heap's Law models vocabulary growth; dirty or unbounded tokens rapidly exhaust the memory budget of the term dictionary index."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How can a B-tree index in SQL accelerate a trailing-wildcard query like `WHERE email LIKE '%@gmail.com'`?",
+      "options": [
+        { "id": "a", "text": "Index `REVERSE(email)` and query `WHERE REVERSE(email) LIKE REVERSE('%@gmail.com')`" },
+        { "id": "b", "text": "Add a `DESC` sort order to the B-tree index" },
+        { "id": "c", "text": "Cast the column to `TEXT` instead of `VARCHAR`" },
+        { "id": "d", "text": "Wrap the query in `LOWER(email)`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reversing the string turns a trailing match into a left-anchored prefix match (`'moc.liamg@%'`), though double wildcards (`'%gmail%'`) still cannot use a B-tree."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "A dedicated search engine like Elasticsearch should be used as your primary ACID system of record for financial orders.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Search engines are optimized for near-real-time retrieval and ranking, not ACID transactions or multi-row durability; always keep a primary database as the source of truth."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Elasticsearch API endpoint lets you inspect the exact tokens emitted by an analyzer before indexing documents?",
+      "options": [
+        { "id": "a", "text": "`POST /_analyze`" },
+        { "id": "b", "text": "`GET /_cat/shards`" },
+        { "id": "c", "text": "`POST /_forcemerge`" },
+        { "id": "d", "text": "`PUT /_cluster/settings`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`POST /_analyze` runs text through any built-in or custom analyzer and returns the resulting tokens, positions, and offsets."
+    }
+  ]
+}

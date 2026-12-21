@@ -1,0 +1,213 @@
+{
+  "title": "Data Residency & Sovereignty: Keeping EU Data in the EU",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/18-multi-tenant-saas/06-data-residency-sovereignty/README.md",
+  "description": "Separating pseudonymous global control planes from regional data planes: edge tenant pinning, 421 region guards, BYOK envelope encryption DEK caching, and preventing telemetry/backup leaks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the key distinction between Data Residency and Data Sovereignty?",
+      "options": [
+        { "id": "a", "text": "Residency is the physical location where bytes live/process; Sovereignty is whose legal jurisdiction and encryption keys govern access" },
+        { "id": "b", "text": "Residency applies to databases, while Sovereignty applies only to CSS files" },
+        { "id": "c", "text": "Residency requires BYOK, while Sovereignty only requires a CDN" },
+        { "id": "d", "text": "They are identical terms" }
+      ],
+      "answer": ["a"],
+      "explanation": "A US company running an EU datacenter provides residency, whereas EU legal entity + customer-controlled keys (BYOK/HYOK) provide sovereignty."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is 'Control Plane Creep' in a multi-region SaaS?",
+      "options": [
+        { "id": "a", "text": "Storing PII like user_email or company_name in the globally replicated tenant directory, leaking EU PII to non-EU regions" },
+        { "id": "b", "text": "Adding more regional data planes in Europe" },
+        { "id": "c", "text": "Caching DEKs in regional pod memory" },
+        { "id": "d", "text": "Using UUIDs as tenant identifiers" }
+      ],
+      "answer": ["a"],
+      "explanation": "The global control plane directory must stay strictly pseudonymous (tenant_id, home_region, domain_hash, plan_tier)."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Deploying a read replica in `eu-central-1` for a primary PostgreSQL database in `us-east-1` satisfies strict EU data residency.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Writes and primary storage still flow through and reside in us-east-1; true residency requires a self-contained regional data plane."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens when an EU user's request is routed to `us-east-1` and the US API makes 8 sequential queries to an EU database (90 ms transatlantic RTT)?",
+      "options": [
+        { "id": "a", "text": "Hairpinning adds 720 ms of pure cross-ocean network wait before compute" },
+        { "id": "b", "text": "The CDN caches the SQL queries automatically" },
+        { "id": "c", "text": "Latency drops to 0.8 ms" },
+        { "id": "d", "text": "PostgreSQL parallelizes all 8 sequential queries into 0 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "8 * 90 ms = 720 ms speed-of-light tax; edge routing to the home region eliminates cross-ocean DB hops."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "With 2,000 active EU tenants, 40 API pods, and a 300-second in-memory DEK cache TTL, what is the worst-case KMS unwrap QPS?",
+      "options": [
+        { "id": "a", "text": "266.7 req/s ((2,000 * 40) / 300)" },
+        { "id": "b", "text": "80,000 req/s" },
+        { "id": "c", "text": "5,000 req/s" },
+        { "id": "d", "text": "6.7 req/s" }
+      ],
+      "answer": ["a"],
+      "explanation": "KMS_QPS = (N_active_tenants * N_pods) / tau = 80,000 / 300 = 266.7 req/s, well within regional KMS quotas."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How should a regional data-plane API respond if it receives a request whose tenant is pinned to a different region?",
+      "options": [
+        { "id": "a", "text": "Fail closed with 421 Misdirected Request (or 403) and never process or store the payload locally" },
+        { "id": "b", "text": "Write the data to the local DB and sync it later" },
+        { "id": "c", "text": "Forward the raw PII to a US logging bucket for debugging" },
+        { "id": "d", "text": "Return 200 OK with empty data" }
+      ],
+      "answer": ["a"],
+      "explanation": "Failing closed with 421 prevents misconfigured DNS or stale clients from writing data into the wrong jurisdiction."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the SEV-1 cross-region telemetry leak post-mortem, how did German employee PII end up in `us-east-1` despite Postgres and S3 being pinned to Frankfurt?",
+      "options": [
+        { "id": "a", "text": "Unhandled 500 stack traces shipped full request bodies to a global US Sentry DSN, and MirrorMaker replicated *.dlq topics to US Flink" },
+        { "id": "b", "text": "AWS KMS keys automatically replicated data to Virginia" },
+        { "id": "c", "text": "TLS certificates leaked the database rows" },
+        { "id": "d", "text": "Employees logged in from New York" }
+      ],
+      "answer": ["a"],
+      "explanation": "Observability sinks (Sentry/Datadog) and Kafka DLQs are top hidden residency leak vectors unless scoped regionally and PII-scrubbed."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How should your EU data plane behave when an EU bank revokes its BYOK KMS key?",
+      "options": [
+        { "id": "a", "text": "Evict that tenant's cached DEK on AccessDeniedException and return 423 Locked for that tenant only without paging on-call" },
+        { "id": "b", "text": "Shut down the entire EU cluster for all 2,000 tenants" },
+        { "id": "c", "text": "Fall back to an unencrypted plaintext copy of their data" },
+        { "id": "d", "text": "Retry KMS 10,000 times per second" }
+      ],
+      "answer": ["a"],
+      "explanation": "Customer-initiated key revocation is an expected sovereignty control, not a platform outage."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you prevent a global Tenant Directory outage in `us-east-1` from taking down EU and AP data planes?",
+      "options": [
+        { "id": "a", "text": "Replicate the directory to regional edge KV caches with a 24-hour stale-while-revalidate window and embed `reg` in signed JWTs" },
+        { "id": "b", "text": "Route all EU traffic without checking tenant regions" },
+        { "id": "c", "text": "Disable authentication during US outages" },
+        { "id": "d", "text": "Store the directory on a single EC2 instance" }
+      ],
+      "answer": ["a"],
+      "explanation": "Edge KV replication plus JWT region claims let regional planes operate autonomously during a control-plane outage."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you handle usage-based billing globally without violating EU data residency?",
+      "options": [
+        { "id": "a", "text": "Meter inside the EU data plane and export only pseudonymous aggregated counters (tenant_id, metric, count, period)" },
+        { "id": "b", "text": "Stream raw EU user request payloads to a US billing database" },
+        { "id": "c", "text": "Include employee names and IBANs in Kafka billing events" },
+        { "id": "d", "text": "Skip billing for EU customers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pseudonymous aggregated usage counts contain zero PII while feeding the global billing engine."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which cloud-level guardrail physically blocks engineers from provisioning an RDS instance or S3 bucket outside approved EU regions?",
+      "options": [
+        { "id": "a", "text": "AWS Service Control Policies (SCPs) / GCP Org Policies restricting `aws:RequestedRegion` + OPA Terraform checks in CI" },
+        { "id": "b", "text": "A Slack message reminding engineers to pick Frankfurt" },
+        { "id": "c", "text": "A frontend CSS banner" },
+        { "id": "d", "text": "Disabling IAM roles" }
+      ],
+      "answer": ["a"],
+      "explanation": "Preventative policy-as-code in CI and Org-level SCPs stop misconfigured regions before resources are created."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do US-based support engineers debug an issue for an EU customer who forbids cross-border PII access?",
+      "options": [
+        { "id": "a", "text": "Keep logs in eu-central-1 with OTel PII scrubbing, require customer-approved JIT regional access, and reproduce with synthetic data" },
+        { "id": "b", "text": "Download a full production pg_dump to a US laptop" },
+        { "id": "c", "text": "Have US engineers connect directly to EU production DBs with standing admin credentials" },
+        { "id": "d", "text": "Mirror EU error logs to a US Slack channel" }
+      ],
+      "answer": ["a"],
+      "explanation": "Zero standing cross-border access + PII-scrubbed regional logs + audited JIT approval preserve compliance."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you migrate an existing customer from `us-east-1` to `eu-central-1` with minimal downtime?",
+      "options": [
+        { "id": "a", "text": "Provision EU storage, run tenant-filtered CDC replication, briefly pause writes to drain lag, flip home_region in the directory, and shred US data" },
+        { "id": "b", "text": "Delete the US tenant first and ask them to re-register in EU" },
+        { "id": "c", "text": "Run dual-region active-active writes forever" },
+        { "id": "d", "text": "Change the tenant's subdomain without moving the database" }
+      ],
+      "answer": ["a"],
+      "explanation": "CDC sync followed by a brief 10–30s write-drain cutover and US tombstoning ensures clean, low-downtime migration."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Running separate regional OpenSearch/Elasticsearch clusters per region is required when customer documents are subject to data residency.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Search indexes contain customer text and PII, so indexing EU documents in a global US search cluster violates residency."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Under GDPR, within what window must a company typically notify regulators after discovering a cross-border personal data breach?",
+      "options": [
+        { "id": "a", "text": "72 hours" },
+        { "id": "b", "text": "90 days" },
+        { "id": "c", "text": "1 year" },
+        { "id": "d", "text": "Only at annual renewal" }
+      ],
+      "answer": ["a"],
+      "explanation": "GDPR mandates 72-hour breach notification, making automated DLP scanning and VPC egress blocks essential."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does an EU user traveling to New York still route to `eu-central-1` when accessing `acme.saas.com`?",
+      "options": [
+        { "id": "a", "text": "The US edge PoP resolves acme -> eu-central-1 in the global directory and proxies/redirects to Frankfurt so data never settles in the US" },
+        { "id": "b", "text": "The SaaS copies Acme's database to us-east-1 while the user is on the plane" },
+        { "id": "c", "text": "The user is blocked from logging in outside Europe" },
+        { "id": "d", "text": "Browsers always connect directly to Frankfurt without DNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Edge routing pins the tenant's data plane to eu-central-1 regardless of where the traveling employee connects from."
+    }
+  ]
+}

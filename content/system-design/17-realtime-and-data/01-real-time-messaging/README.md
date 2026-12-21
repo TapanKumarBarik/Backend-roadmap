@@ -1,15 +1,36 @@
 # Real-Time Messaging: Routing Chat Across WebSocket Servers
 
-> **Prerequisites:** [Track 16, Lesson 12: Search Scaling](../../16-search/12-search-scaling/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and distributed systems engineers designing WhatsApp/Slack/Discord-scale chat, live collaboration, or bidirectional event gateways, and candidates asked "Design a real-time chat system."  
-> **Free PDF Notes:** [Download SD-Q-001.pdf](https://backendroadmap.com/notes/system-design/SD-Q-001.pdf)
+<!-- hero: hld -->
+**Track 17: Real-Time & Data · Lesson 1 of 15** · Prerequisites: [Track 16, Lesson 12: Search Scaling](../../16-search/12-search-scaling/README.md)
 
-> [!NOTE]
-> **In one line:** A single WebSocket gateway cannot hold millions of concurrent TCP connections, so chat must be **statefully terminated** at edge gateway nodes and **statelessly routed** across a session directory + pub/sub backbone, with durable per-conversation storage and monotonic sequence numbers guaranteeing ordered, zero-loss delivery across reconnects.
+> [!sixty]
+> 1. **Split connection state from message state.** Stateful WebSocket gateways hold $50\text{k}\text{–}500\text{k}$ open TCP sockets, while a distributed session directory (`user_id -> [(device_id, gateway_id)]`) and durable message log hold the truth.
+> 2. **Persist before or with live routing, never rely on Pub/Sub alone.** Fire-and-forget Pub/Sub drops frames during brief disconnects; write to the durable log with a per-conversation `seq_id` first and let clients catch up via `SYNC(after_seq)`.
+> 3. **Size gateways by socket RAM and file descriptors.** At ~40 KB per connection, an 8 GB gateway holds ~200k sockets—so 50M concurrent users with 1.4 devices (~70M sockets) require ~350–470 gateways.
+> 4. **Coalesce large-group fan-out by destination gateway.** For 10k-member rooms, offload resolution to async fan-out workers and batch one RPC per target `gateway_id` instead of sending 10k individual pub/sub messages.
+> 5. **Reap zombie sockets and jitter reconnects.** Application-level 30s `PING/PONG` detects silent cellular drops in 60s, while truncated exponential backoff with full jitter prevents thundering-herd TLS storms when a gateway crashes.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-Q-001.pdf](/notes/system-design/SD-Q-001.pdf)
+
+## Roadmap
+
+Routing a live chat message across millions of persistent WebSockets requires separating ephemeral socket ownership from durable conversation history.
+
+After this lecture you will be able to:
+- Design the two-plane split between stateful WebSocket gateways, a session directory, and a durable message store.
+- Compare WebSockets, SSE, HTTP Long Polling, and WebTransport for latency, framing overhead, and directionality.
+- Guarantee ordered, zero-loss, deduplicated delivery across reconnects using `client_msg_id`, per-conversation `seq_id`, and `SYNC`.
+- Handle 10k+ member group fan-out and avoid thundering-herd TLS storms during gateway restarts.
+
+> [!key]
+> A single WebSocket gateway cannot hold millions of concurrent TCP connections, so chat must be **statefully terminated** at edge gateway nodes and **statelessly routed** across a session directory + pub/sub backbone, with durable per-conversation storage and monotonic sequence numbers guaranteeing ordered, zero-loss delivery across reconnects.
+
+> [!model]
 > **The Golden Rule:** Separate **connection state** (which gateway holds Alice's socket) from **message state** (what Alice's conversations contain). Gateways are ephemeral routers; the message log is the source of truth.
+
+> [!pitfall]
+> **One Kafka Partition Per Chat or Immediate Reconnects:** Creating millions of Kafka topics/partitions crashes cluster metadata, and reconnecting 200k dropped sockets simultaneously triggers a TLS handshake storm. Partition by `hash(conversation_id) % N` and enforce exponential backoff with full jitter on every client.
 
 ---
 
@@ -598,25 +619,82 @@ This is the classic dual-write problem. Either publish via a **Transactional Out
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Alice's WebSocket is on `gw-03` and Bob's phone and laptop are on `gw-19` and `gw-07`. How does a message reach Bob without losing it if `gw-19` briefly restarts?**  
+> `gw-03` persists the message first with a monotonically increasing per-conversation `seq_id` and deduplicates on `client_msg_id`, then sends `WS_ACK` to Alice. It queries the session directory for Bob's active `(device_id, gateway_id)` pairs and routes the frame over the pub/sub or gRPC mesh to `gw-19` and `gw-07`; if `gw-19` restarts, Bob's phone reconnects and calls `SYNC(after_seq)` to fetch any missed messages from the durable store.
+
+> [!interview]
+> **A gateway pod holding 200,000 WebSocket connections crashes. How do you prevent the remaining fleet from melting down?**  
+> Clients must never reconnect immediately in a tight loop—200k simultaneous TLS handshakes and auth lookups will cascade-fail surviving gateways. Enforce truncated exponential backoff with full jitter on the client (spreading reconnects over 30–60 seconds) while short Redis session TTLs expire stale entries.
+
+> [!interview]
+> **How do you scale a 10,000-member group chat without saturating the sender's gateway?**  
+> Offload large-group fan-out from the sender's gateway to an async fan-out worker pool, coalesce recipients by destination `gateway_id` so each gateway receives at most one batched RPC, and for massive broadcast rooms ($> 100\text{k}$ users), have gateways subscribe to a shared channel topic instead of resolving per-user sessions.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Real-Time Messaging Quiz](/practice/quizzes/rt-real-time-messaging/).
+
+<details>
+<summary><strong>1. Why can't a standard stateless L7 load balancer push a chat message to Bob's client?</strong></summary>
+
+WebSockets are long-lived, stateful TCP connections pinned to a specific gateway pod (`gw-19`). An L7 load balancer only routes inbound client requests and cannot address a specific client socket without a session directory mapping `user_id -> gateway_id`.
+</details>
+
+<details>
+<summary><strong>2. Why should you never use Redis Pub/Sub as your sole message store?</strong></summary>
+
+Redis Pub/Sub is fire-and-forget: if a subscriber gateway disconnects for 200 ms or the recipient's phone is in a tunnel, published frames are permanently lost. Always persist messages to a durable store first and support `SYNC(after_seq)`.
+</details>
+
+<details>
+<summary><strong>3. How does a client deduplicate retried sends when `WS_ACK` is lost over a flaky network?</strong></summary>
+
+The client attaches a UUID `client_msg_id` to every `WS_SEND`. The server enforces idempotency on `(conversation_id, client_msg_id)` so retries return the existing `seq_id` instead of inserting a duplicate message.
+</details>
+
+<details>
+<summary><strong>4. Why does Linux's default TCP keepalive fail to clean up dead mobile WebSockets promptly?</strong></summary>
+
+When a phone enters airplane mode or loses signal, no TCP `FIN` is sent, and Linux's default TCP keepalive takes ~2 hours to probe. Application-level `PING/PONG` every 30s detects dead sockets within 60s.
+</details>
+
+<details>
+<summary><strong>5. Roughly how many WebSocket connections can an 8 GB gateway node hold at ~40 KB per socket?</strong></summary>
+
+Around 200,000 concurrent connections (leaving headroom for OS buffers, TLS state, and application overhead, provided `ulimit -n` and kernel `fs.file-max` are raised).
+</details>
+
+<details>
+<summary><strong>6. Why shouldn't you create one Kafka partition per chat conversation?</strong></summary>
+
+Kafka clusters have practical limits on total partitions (tens to low hundreds of thousands) due to metadata overhead and open file handles. Partition by `hash(conversation_id) % N_partitions` instead.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  REAL-TIME MESSAGING (CROSS-GATEWAY CHAT) — MASTER CHEAT SHEET                          |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CORE SPLIT: Stateful Gateways (hold sockets) + Session Directory (user -> gw) + Durable Message Log. |
-+---------------------------------------------------------------------------------------------------------+
-| 2. SIZING: ~40 KB/socket -> 200k conns/node (8 GB RAM). 50M users * 1.4 devices = ~467 gateways.        |
-+---------------------------------------------------------------------------------------------------------+
-| 3. SEND FLOW: WS_SEND -> Persist (assign seq_id, dedup client_msg_id) -> WS_ACK -> Lookup -> Route.     |
-+---------------------------------------------------------------------------------------------------------+
-| 4. ORDERING & SYNC: Per-conversation monotonic seq_id. Reconnect sends SYNC(after_seq) to fill gaps.    |
-+---------------------------------------------------------------------------------------------------------+
-| 5. GROUP FAN-OUT: Coalesce recipients by destination gateway_id; offload >100-member rooms to workers.  |
-+---------------------------------------------------------------------------------------------------------+
-| 6. RELIABILITY: 30s PING/PONG reaps zombie sockets; exponential backoff + jitter prevents TLS storms.     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Real-Time Messaging — Master Cheat Sheet
+> ### 1. Core Two-Plane Split
+> - **Stateful Gateways:** Hold $50\text{k}\text{–}500\text{k}$ WS sockets (~40 KB/socket $\to$ ~200k conns per 8 GB node).
+> - **Session Directory:** Maps `user_id -> [(device_id, gateway_id)]` with TTLs refreshed by heartbeats.
+> - **Durable Message Store:** Source of truth with monotonic per-conversation `seq_id`.
+>
+> ### 2. Send, Order & Sync Flow
+> - **Send:** `WS_SEND(client_msg_id)` $\to$ Persist & dedup $\to$ `WS_ACK(seq_id)` $\to$ Route via Pub/Sub or gRPC mesh.
+> - **Reconnect:** Client calls `SYNC(after_seq=last_acked_seq)` to fill any missed gap.
+> - **Group Fan-Out:** Offload $>100$-member rooms to workers and coalesce recipients by destination `gateway_id`.
+>
+> ### 3. Production Checklist
+> - [ ] Persist before/with live routing—never rely on fire-and-forget Pub/Sub alone
+> - [ ] Deduplicate retries using `client_msg_id` idempotency keys
+> - [ ] Run 30s app-level `PING/PONG` heartbeats to reap zombie sockets in 60s
+> - [ ] Enforce truncated exponential backoff + full jitter on client reconnects
 
 ---
 
@@ -631,7 +709,7 @@ This is the classic dual-write problem. Either publish via a **Transactional Out
 
 ## Free PDF Notes
 
-[SD-Q-001.pdf](https://backendroadmap.com/notes/system-design/SD-Q-001.pdf)
+[SD-Q-001.pdf](/notes/system-design/SD-Q-001.pdf)
 
 ---
 

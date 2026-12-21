@@ -1,0 +1,211 @@
+{
+  "title": "Data Lifecycle Management: Rules, Retention & Legal Hold",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/15-storage/12-data-lifecycle-management/README.md",
+  "description": "Bucket lifecycle transitions and expirations, ObjectSizeGreaterThan 128 KB guard, Governance vs Compliance WORM, Legal Hold, crypto-shredding for GDPR, and 24-48h sweep lag.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the difference between Object Lock Retention and Legal Hold?",
+      "options": [
+        { "id": "a", "text": "Retention is time-based (`RetainUntilDate`), whereas Legal Hold is an indefinite boolean flag (`ON`/`OFF`); deletion is blocked if either is active" },
+        { "id": "b", "text": "Legal Hold automatically deletes objects after 7 years" },
+        { "id": "c", "text": "Retention only applies to S3 Standard; Legal Hold only applies to Glacier" },
+        { "id": "d", "text": "They are identical names for `NoncurrentVersionExpiration`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Retention expires at a timestamp; Legal Hold stays active indefinitely until explicitly turned `OFF`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do Governance Mode and Compliance Mode differ in WORM Object Lock?",
+      "options": [
+        { "id": "a", "text": "Governance allows privileged IAM (`s3:BypassGovernanceRetention`) to override locks; Compliance blocks everyone—even the root account—until `RetainUntilDate`" },
+        { "id": "b", "text": "Compliance Mode allows root users to delete objects early" },
+        { "id": "c", "text": "Governance Mode is required by SEC 17a-4" },
+        { "id": "d", "text": "Compliance Mode expires every 30 days automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Governance provides operational guardrails; Compliance provides strict regulatory immutability."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why did transitioning 200M 10 KB log files to Glacier Instant Retrieval cause the AWS bill to increase?",
+      "options": [
+        { "id": "a", "text": "Per-1,000 transition fees ($4,000) plus Glacier Instant's 128 KB minimum billable size per object (12.8x inflation)" },
+        { "id": "b", "text": "Glacier Instant charges $1/GB/month" },
+        { "id": "c", "text": "S3 duplicated every 10 KB file 10 times" },
+        { "id": "d", "text": "Lifecycle rules disabled compression" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compact small logs into 64-256 MB Parquet/Zstd files first, or filter transitions with `ObjectSizeGreaterThan: 131072`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why do deleted files in a versioned S3 bucket continue accruing storage charges?",
+      "options": [
+        { "id": "a", "text": "`DELETE` inserts a Delete Marker while keeping all prior versions billed until `NoncurrentVersionExpiration` purges them" },
+        { "id": "b", "text": "S3 charges rent on empty bucket names" },
+        { "id": "c", "text": "Delete Markers are 100 MB each" },
+        { "id": "d", "text": "Versioning automatically copies every object to Glacier Deep Archive" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always pair Versioning with `NoncurrentVersionExpiration` and `ExpiredObjectDeleteMarker: true`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you satisfy both 7-year immutable WORM compliance retention and GDPR 'Right to be Forgotten'?",
+      "options": [
+        { "id": "a", "text": "Crypto-shredding: encrypt each user's PII with a per-user DEK outside WORM and destroy that DEK on GDPR erasure" },
+        { "id": "b", "text": "Use `s3:BypassGovernanceRetention` on a Compliance-locked bucket" },
+        { "id": "c", "text": "Wait for a 7-year lifecycle rule to expire the user's PII" },
+        { "id": "d", "text": "Store PII unencrypted in `x-amz-meta-*` headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Destroying the per-user DEK renders PII inside immutable WORM records cryptographically unrecoverable."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A user deleted their account 2 hours ago, yet their profile export is still in S3 despite a lifecycle expiration rule. Why?",
+      "options": [
+        { "id": "a", "text": "Lifecycle expiration rules are eventually-consistent batch sweeps taking 24-48 hours; issue an explicit `DeleteObject` for immediate deletion" },
+        { "id": "b", "text": "S3 ignores expiration rules on JSON files" },
+        { "id": "c", "text": "The user's browser cached the S3 bucket" },
+        { "id": "d", "text": "`AbortIncompleteMultipartUpload` blocked the deletion" }
+      ],
+      "answer": ["a"],
+      "explanation": "Never rely on asynchronous lifecycle sweeps for immediate privacy or security deletions."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does S3 Intelligent-Tiering differ from manual 30/90-day Lifecycle transition rules?",
+      "options": [
+        { "id": "a", "text": "Intelligent-Tiering tracks actual per-object read access (>128 KB) and promotes hot reads back with zero retrieval fees" },
+        { "id": "b", "text": "Intelligent-Tiering deletes objects after 30 days" },
+        { "id": "c", "text": "Intelligent-Tiering has zero monitoring fees for 1 KB objects" },
+        { "id": "d", "text": "Manual lifecycle rules promote objects back to Standard automatically on read" }
+      ],
+      "answer": ["a"],
+      "explanation": "Age-based lifecycle rules can trap unexpectedly re-read files in cold tiers with retrieval/early-delete penalties."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Lifecycle transitions (such as moving an object from Standard to Standard-IA or Glacier) are blocked while the object is under Compliance Lock or Legal Hold.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Objects under Retention or Legal Hold still transition across storage classes normally—saving money while staying immutable."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `AbortIncompleteMultipartUpload` do?",
+      "options": [
+        { "id": "a", "text": "Automatically deletes uncommitted multipart upload parts after N days so failed uploads don't bill indefinitely" },
+        { "id": "b", "text": "Cancels active downloads after 7 days" },
+        { "id": "c", "text": "Deletes noncurrent versions in a versioned bucket" },
+        { "id": "d", "text": "Clears Legal Holds after 7 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every bucket should include `AbortIncompleteMultipartUpload` (e.g., 7 days) to prevent invisible orphan storage leaks."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Even the AWS account root user cannot delete an object or shorten its `RetainUntilDate` when Object Lock is in Compliance Mode.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Compliance Mode blocks everyone, including root, until `RetainUntilDate` passes."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What filter should you add to Lifecycle transition rules on a mixed-size bucket containing both 10 MB videos and 5 KB JSON manifests?",
+      "options": [
+        { "id": "a", "text": "`ObjectSizeGreaterThan: 131072` (128 KB)" },
+        { "id": "b", "text": "`ObjectSizeLessThan: 1024`" },
+        { "id": "c", "text": "`Prefix: *`" },
+        { "id": "d", "text": "`LegalHold: ON`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Filtering out objects < 128 KB prevents small-object minimum billing inflation in IA and Glacier."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why should you use native bucket lifecycle policies instead of an ad-hoc cron job calling `ListObjectsV2` + `DeleteObject`?",
+      "options": [
+        { "id": "a", "text": "Native policies run server-side without expensive `LIST`/`DELETE` API call charges, rate limits, or cron maintenance" },
+        { "id": "b", "text": "Native policies bypass Compliance Mode locks" },
+        { "id": "c", "text": "`ListObjectsV2` cannot list objects older than 30 days" },
+        { "id": "d", "text": "Cron jobs cannot call `DeleteObject`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Native lifecycle policies avoid millions of paid `LIST` and `DELETE` API requests."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you prevent ransomware from encrypting your S3 objects and then deleting the original unencrypted versions?",
+      "options": [
+        { "id": "a", "text": "Enable Bucket Versioning + Object Lock (Governance or Compliance Mode)" },
+        { "id": "b", "text": "Enable `AbortIncompleteMultipartUpload`" },
+        { "id": "c", "text": "Set `ObjectSizeGreaterThan: 131072`" },
+        { "id": "d", "text": "Use S3 Standard-IA without Versioning" }
+      ],
+      "answer": ["a"],
+      "explanation": "Even if an attacker overwrites keys with encrypted bytes, locked historical versions remain immutable and recoverable."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens at Day 2,556 if a 7-year SEC Compliance Lock expires on an object that also has `LegalHold: ON`?",
+      "options": [
+        { "id": "a", "text": "Deletion remains blocked until the Legal Hold is explicitly set to `OFF`" },
+        { "id": "b", "text": "The object is deleted immediately at Day 2,556" },
+        { "id": "c", "text": "The object moves back to S3 Standard" },
+        { "id": "d", "text": "The Legal Hold automatically turns `OFF` when `RetainUntilDate` passes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Retention and Legal Hold are independent locks; both must clear before expiration can purge the object."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which two fields of waste routinely account for 20–40% of unoptimized cloud object storage bills?",
+      "options": [
+        { "id": "a", "text": "Uncleaned noncurrent versions and abandoned incomplete multipart uploads" },
+        { "id": "b", "text": "Delete Markers and Legal Hold flags" },
+        { "id": "c", "text": "VPC Gateway Endpoints and `ETag` headers" },
+        { "id": "d", "text": "`Content-Type` headers and `SHA-256` checksums" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adding `NoncurrentVersionExpiration` and `AbortIncompleteMultipartUpload` eliminates both silent leaks."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "For a 7-year SEC 17a-4 Compliance bucket, you can add a Lifecycle Expiration rule at Day 2,556 (7 years + 1 day) so objects auto-purge as soon as their Compliance Lock expires.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Lifecycle expiration safely waits until `RetainUntilDate` (and any Legal Hold) clears, then purges the object automatically."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Pre-Signed URLs & SAS Tokens: How They Work and Their Risks",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/15-storage/05-pre-signed-urls-sas-tokens/README.md",
+  "description": "SigV4 pre-signed URLs, Azure SAS tokens, offline HMAC minting, bearer risks, PresignedPost size bounds, STS credential caps, revocation, and CDN Signed URLs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does your API generate an S3 pre-signed URL without making any network call to S3?",
+      "options": [
+        { "id": "a", "text": "It computes an HMAC-SHA256 signature locally in ~20 microseconds over a canonical request string using its IAM/STS secret" },
+        { "id": "b", "text": "It caches pre-generated URLs from AWS DNS TXT records" },
+        { "id": "c", "text": "It embeds the raw IAM SecretAccessKey in the query string" },
+        { "id": "d", "text": "It opens a persistent WebSocket to S3 at boot" }
+      ],
+      "answer": ["a"],
+      "explanation": "SigV4 signing is purely local cryptography; S3 recomputes the same HMAC when the client submits the request."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens if an API pod using an IAM Role (1-hour STS session) mints a pre-signed URL with `X-Amz-Expires=14400` (4 hours)?",
+      "options": [
+        { "id": "a", "text": "The URL fails with 403 once the 1-hour STS credential expires, regardless of the 4-hour X-Amz-Expires parameter" },
+        { "id": "b", "text": "S3 automatically extends the STS session to 4 hours" },
+        { "id": "c", "text": "The URL remains valid for 7 days" },
+        { "id": "d", "text": "S3 falls back to public-read access" }
+      ],
+      "answer": ["a"],
+      "explanation": "Effective TTL = min(X-Amz-Expires, Signing_Credential_Expiry)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should you NEVER put unique S3 pre-signed `GET` URLs behind a CDN?",
+      "options": [
+        { "id": "a", "text": "Every unique signature query string creates a distinct CDN cache key, causing a 0% cache hit rate" },
+        { "id": "b", "text": "CDNs strip all HTTPS headers" },
+        { "id": "c", "text": "S3 rejects requests coming from CDN IP ranges" },
+        { "id": "d", "text": "CDNs cannot cache objects larger than 100 KB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use Origin Access Control (OAC) to keep S3 private and issue CDN Signed URLs/Cookies so the CDN caches one shared copy."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you enforce a 5 MB upload ceiling on a browser direct upload using S3?",
+      "options": [
+        { "id": "a", "text": "Use `PresignedPost` with `[\"content-length-range\", 1, 5242880]` or sign an exact `Content-Length` into a PUT URL" },
+        { "id": "b", "text": "Rely on `X-Amz-Expires=60`" },
+        { "id": "c", "text": "Check `file.size` only in React state" },
+        { "id": "d", "text": "Set `UNSIGNED-PAYLOAD` on a standard PUT" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a signed content-length constraint, an attacker with a pre-signed PUT URL can upload up to 5 TB."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "If a client's local clock is 2 hours behind UTC, a server-minted S3 pre-signed URL will immediately fail with `RequestTimeTooSkewed`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`X-Amz-Date` is stamped by your NTP-synced API server, so the client's local clock is irrelevant."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which Azure Blob Storage feature lets you revoke or modify issued SAS tokens without rotating the root storage account key?",
+      "options": [
+        { "id": "a", "text": "Binding the SAS to a Stored Access Policy or revoking the Entra ID User Delegation Key" },
+        { "id": "b", "text": "Setting `sp=rwdl` in the query string" },
+        { "id": "c", "text": "Changing the blob's Content-Type" },
+        { "id": "d", "text": "Enabling `UNSIGNED-PAYLOAD`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stored Access Policies and User Delegation Keys provide server-side revocation handles for Azure SAS tokens."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is a pre-signed URL treated as a bearer capability token?",
+      "options": [
+        { "id": "a", "text": "Anyone who possesses the URL can execute the signed verb on that key until it expires, with no cookie or session required" },
+        { "id": "b", "text": "It can only be used from the IP address that requested it unless IP-restricted" },
+        { "id": "c", "text": "It encrypts the object payload with the user's password" },
+        { "id": "d", "text": "It automatically logs the user into AWS Console" }
+      ],
+      "answer": ["a"],
+      "explanation": "Possession equals permission; keep TTLs short, scrub query strings from logs, and set `Referrer-Policy: no-referrer`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A user uploads `evil.svg` containing `<script>...</script>`. How do you neutralize XSS when serving it via a pre-signed `GET` URL?",
+      "options": [
+        { "id": "a", "text": "Include `response-content-disposition=attachment` and serve user content from a cookie-free sandboxed domain with `nosniff`" },
+        { "id": "b", "text": "Serve it inline on your main `app.example.com` domain" },
+        { "id": "c", "text": "Increase `X-Amz-Expires` to 24 hours" },
+        { "id": "d", "text": "Use Account SAS instead of Service SAS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Forcing `attachment` download and isolating origins prevents inline script execution against your app's cookies/DOM."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why do browser-based pre-signed `PUT` uploads typically use `UNSIGNED-PAYLOAD`?",
+      "options": [
+        { "id": "a", "text": "Computing a full-file SHA-256 hash in browser JS before even starting the upload adds high latency and memory pressure" },
+        { "id": "b", "text": "S3 forbids SHA-256 headers over HTTPS" },
+        { "id": "c", "text": "TLS does not work with signed payloads" },
+        { "id": "d", "text": "Browsers cannot send `PUT` requests with headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "TLS protects bytes in transit; skipping client-side pre-hashing avoids stalling multi-GB browser uploads."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How can you immediately revoke access for an S3 pre-signed URL after a user is banned?",
+      "options": [
+        { "id": "a", "text": "Keep GET TTLs ultra-short (15-30s) or front the bucket with an edge authorizer (CloudFront Functions/Worker) checking a revocation list" },
+        { "id": "b", "text": "Call `s3:RevokePresignedUrl(url)`" },
+        { "id": "c", "text": "Change the user's browser User-Agent" },
+        { "id": "d", "text": "Set `If-None-Match: *` on the client" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stateless SigV4 URLs have no per-URL revocation API; short TTLs or an edge check are the standard patterns."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "If a header is listed in `X-Amz-SignedHeaders`, S3 rejects the request with `403 SignatureDoesNotMatch` if the client omits or modifies that header.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Signed headers are bound into the canonical HMAC string; any mismatch invalidates the signature."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the recommended TTL range for a single-part pre-signed `PUT` URL?",
+      "options": [
+        { "id": "a", "text": "60 to 300 seconds" },
+        { "id": "b", "text": "7 days" },
+        { "id": "c", "text": "30 days" },
+        { "id": "d", "text": "1 millisecond" }
+      ],
+      "answer": ["a"],
+      "explanation": "Short TTLs (1-5 minutes for PUT, 15-60s for GET) minimize the window if a URL leaks."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you prevent a client from replaying a pre-signed `PUT` URL to overwrite an already-scanned and published file?",
+      "options": [
+        { "id": "a", "text": "Sign the PUT for a `quarantine/<uploadId>` key, promote clean files to `ready/<fileId>`, and ignore duplicate events for finalized IDs" },
+        { "id": "b", "text": "Allow clients to choose their own final S3 key" },
+        { "id": "c", "text": "Use `GET` instead of `PUT`" },
+        { "id": "d", "text": "Disable Bucket Versioning" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating quarantine keys from finalized ready keys ensures replayed PUTs cannot corrupt published assets."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which HTTP response header prevents leaked pre-signed URLs from appearing in third-party `Referer` headers when a page links to external sites?",
+      "options": [
+        { "id": "a", "text": "`Referrer-Policy: no-referrer`" },
+        { "id": "b", "text": "`ETag: no-referrer`" },
+        { "id": "c", "text": "`Content-Encoding: gzip`" },
+        { "id": "d", "text": "`Transfer-Encoding: chunked`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Referrer-Policy: no-referrer` stops browsers from leaking query-string tokens in `Referer` headers."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the key security advantage of Azure User Delegation SAS over an Account SAS?",
+      "options": [
+        { "id": "a", "text": "It is signed with Microsoft Entra ID credentials rather than the root storage account key, enabling RBAC and key revocation" },
+        { "id": "b", "text": "It never expires" },
+        { "id": "c", "text": "It bypasses HTTPS" },
+        { "id": "d", "text": "It allows unlimited 5 TB uploads without size checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "User Delegation SAS avoids sharing or depending on static storage account master keys."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In a pre-signed upload architecture, why should your API generate the object key (e.g., UUID) rather than letting the client specify it?",
+      "options": [
+        { "id": "a", "text": "To prevent path-traversal, key collisions, and unauthorized overwrites of other users' objects" },
+        { "id": "b", "text": "Because S3 only accepts 36-character UUID keys" },
+        { "id": "c", "text": "Because SigV4 cannot sign keys containing slashes" },
+        { "id": "d", "text": "To double the STS session duration" }
+      ],
+      "answer": ["a"],
+      "explanation": "Server-generated opaque keys isolate tenants and prevent attackers from targeting arbitrary bucket paths."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "CDN for Private Content: Signed Cookies, Cache Keys, Shielding",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/15-storage/11-cdn-for-private-content/README.md",
+  "description": "Edge authentication vs stripped cache keys, Signed URLs vs Signed Cookies, Origin Access Control (OAC), Origin Shield, Safari ITP, Key Groups, and Edge KV revocation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does a CDN cache private content at 95%+ hit ratio without leaking it to unauthorized users?",
+      "options": [
+        { "id": "a", "text": "It verifies the cryptographic signature/cookie FIRST at the edge (403 on fail), then strips auth tokens from the cache key before cache lookup" },
+        { "id": "b", "text": "It includes the user's `Authorization` header in the cache key" },
+        { "id": "c", "text": "It makes the S3 bucket `public-read` and hides the URL" },
+        { "id": "d", "text": "It sets `Cache-Control: private, no-store` on the CDN" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decoupling edge authentication from the cache key lets all authorized users share one cached copy safely."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "You added CloudFront Signed URLs to your private media distribution, yet your S3 egress bill stayed huge. What is the likely misconfiguration?",
+      "options": [
+        { "id": "a", "text": "The Cache Policy includes `Expires` and `Signature` query parameters in the cache key, turning every user request into a cache miss" },
+        { "id": "b", "text": "Origin Access Control (OAC) is enabled" },
+        { "id": "c", "text": "Origin Shield is enabled" },
+        { "id": "d", "text": "`s-maxage` is set to 86400" }
+      ],
+      "answer": ["a"],
+      "explanation": "Excluding auth query params from the cache key allows CloudFront to validate them before lookup while sharing cached bytes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When should you use Signed Cookies instead of Signed URLs?",
+      "options": [
+        { "id": "a", "text": "When a user needs access to many files under a common path prefix, such as HLS/DASH video (`.m3u8` + hundreds of `.m4s` segments)" },
+        { "id": "b", "text": "For a one-off PDF invoice download in a native CLI tool" },
+        { "id": "c", "text": "When serving assets from a third-party domain blocked by Safari ITP" },
+        { "id": "d", "text": "When you want to avoid HTTPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single wildcard Signed Cookie (`/courses/42/*`) authorizes all segments without rewriting manifest URLs."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Safari users on iOS get `403 Forbidden` on your Signed Cookie video stream while Chrome works. Why?",
+      "options": [
+        { "id": "a", "text": "Your API (`api.mysite.com`) set cookies for a different root domain (`cdn-videos.net`), so Safari ITP blocked them as third-party cookies" },
+        { "id": "b", "text": "Safari does not support HLS `.m3u8` playlists" },
+        { "id": "c", "text": "Origin Shield blocks iOS User-Agents" },
+        { "id": "d", "text": "`s-maxage` is incompatible with WebKit" }
+      ],
+      "answer": ["a"],
+      "explanation": "Serve the CDN on a same-site subdomain (`media.mysite.com`) with `Domain=.mysite.com; Secure; SameSite=Lax`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is Origin Access Control (OAC) and why is it mandatory for private S3 origins?",
+      "options": [
+        { "id": "a", "text": "An IAM/bucket policy ensuring S3 rejects public internet traffic and only accepts SigV4 requests from your specific CDN distribution ARN" },
+        { "id": "b", "text": "A browser header that disables caching" },
+        { "id": "c", "text": "A technique to compress `.m4s` segments" },
+        { "id": "d", "text": "A way to share cookies across unrelated root domains" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without OAC, anyone who discovers your S3 bucket URL can bypass your CDN authentication and paywall."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What problem does Origin Shield solve?",
+      "options": [
+        { "id": "a", "text": "It adds a centralized mid-tier cache between 100+ Edge PoPs and your origin, collapsing 100 simultaneous PoP misses into 1 origin fetch" },
+        { "id": "b", "text": "It signs JWTs inside the browser" },
+        { "id": "c", "text": "It replaces S3 with EBS" },
+        { "id": "d", "text": "It encrypts cookies against XSS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Origin Shield + request collapsing protects S3/origin servers from global cold-cache thundering herds."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why use `Cache-Control: public, s-maxage=86400, max-age=0, must-revalidate` for private CDN assets?",
+      "options": [
+        { "id": "a", "text": "The CDN caches for 24 hours (`s-maxage`), while the local browser must revalidate (`max-age=0`) so logged-out users on shared PCs can't read local disk cache" },
+        { "id": "b", "text": "It forces the CDN to hit S3 on every request" },
+        { "id": "c", "text": "It disables Origin Shield" },
+        { "id": "d", "text": "It caches assets in the browser for 24 hours without revalidation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Splitting `s-maxage` (shared CDN) from `max-age=0` (browser) gives high CDN CHR without leaving unvalidated private files in shared browsers."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you rotate a CDN signing private key without breaking active video streams?",
+      "options": [
+        { "id": "a", "text": "Keep both `K_OLD` and `K_NEW` in a CDN Key Group, switch signing to `K_NEW`, wait `max_token_ttl`, then remove `K_OLD`" },
+        { "id": "b", "text": "Delete `K_OLD` immediately and force all users to log in again" },
+        { "id": "c", "text": "Disable signature verification during rotation" },
+        { "id": "d", "text": "Move all videos to a new S3 bucket" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-key Key Groups provide zero-downtime key rotation while old tokens finish their natural TTL."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you support instant revocation (e.g., banning a user mid-stream) when using stateless Signed Cookies or JWTs?",
+      "options": [
+        { "id": "a", "text": "Keep token TTLs very short (2-5 min) with a `/api/refresh` ban check, or verify a JWT in an Edge Worker against an Edge KV revocation list" },
+        { "id": "b", "text": "Set `s-maxage=0` on `.m4s` segments" },
+        { "id": "c", "text": "Call `s3:RevokeSignedCookie`" },
+        { "id": "d", "text": "Put `user_id` into the CDN cache key" }
+      ],
+      "answer": ["a"],
+      "explanation": "Short TTLs or `< 1 ms` Edge KV revocation lookups overcome the statelessness of cryptographic tokens."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Binding Signed Cookies to the client's IP address is recommended for mobile 5G/Wi-Fi video streaming.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Mobile clients roam between Wi-Fi, 5G, and carrier NATs, changing IPs mid-stream and triggering 403 errors."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What advantage does an Edge Worker (e.g., Cloudflare Worker / Lambda@Edge) + SigV4 origin signing offer over standard CloudFront Signed Cookies?",
+      "options": [
+        { "id": "a", "text": "It can verify Ed25519/RS256 JWTs, enforce multi-tenant RBAC claims, check Edge KV revocations, and normalize headers before cache lookup" },
+        { "id": "b", "text": "It eliminates the need for an S3 bucket" },
+        { "id": "c", "text": "It transcodes 4K video at the edge" },
+        { "id": "d", "text": "It removes the need for HTTPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Edge Workers enable rich, programmable authorization logic at PoP speed before touching the shared cache."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is 'Horizontal Privilege Escalation' in the context of CDN Signed Cookies?",
+      "options": [
+        { "id": "a", "text": "Issuing an overly broad policy (e.g., `/*` instead of `/courses/42/*`) so a token for Course A lets a user access Course B" },
+        { "id": "b", "text": "Using `s-maxage` instead of `max-age`" },
+        { "id": "c", "text": "Enabling Origin Shield across multiple regions" },
+        { "id": "d", "text": "Using `Key-Pair-Id` in a Key Group" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always scope Signed Cookie policies to the exact authorized resource prefix (`/courses/42/*`)."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Proxying 2 GB private videos through your Node/Go API servers (`GET /api/download` -> stream from S3) is the recommended way to serve global users.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Proxying saturates API I/O, triples egress costs, and gives global users high TTFB; offload to CDN + edge auth."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does 'Request Collapsing' at an Origin Shield do?",
+      "options": [
+        { "id": "a", "text": "Merges multiple simultaneous cache-miss requests for the same key into a single origin fetch" },
+        { "id": "b", "text": "Compresses `.m4s` files with gzip" },
+        { "id": "c", "text": "Combines multiple users' JWTs into one cookie" },
+        { "id": "d", "text": "Deletes expired S3 objects" }
+      ],
+      "answer": ["a"],
+      "explanation": "Request collapsing prevents thundering herds from hitting S3 on cold-cache spikes."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why must you never cache `Set-Cookie` headers in a shared CDN response?",
+      "options": [
+        { "id": "a", "text": "If the CDN caches `Set-Cookie`, User A's session or signed cookie could be served to User B" },
+        { "id": "b", "text": "S3 rejects objects with `Set-Cookie`" },
+        { "id": "c", "text": "`Set-Cookie` disables TLS" },
+        { "id": "d", "text": "Browsers ignore `s-maxage` when `Set-Cookie` is present" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shared CDN responses must be stateless media/assets without user-specific `Set-Cookie` headers."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which `Cache-Control` directive specifically governs the shared CDN edge TTL independently of the browser's `max-age`?",
+      "options": [
+        { "id": "a", "text": "`s-maxage`" },
+        { "id": "b", "text": "`no-transform`" },
+        { "id": "c", "text": "`ETag`" },
+        { "id": "d", "text": "`Vary`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`s-maxage` (shared max-age) overrides `max-age` for shared caches like CDNs while leaving browser `max-age` intact."
+    }
+  ]
+}

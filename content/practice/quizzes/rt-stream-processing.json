@@ -1,0 +1,213 @@
+{
+  "title": "Stream Processing: Event Time, Windows & Watermarks",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/17-realtime-and-data/07-stream-processing/README.md",
+  "description": "Event time vs processing time, tumbling/sliding/session windows, watermarks, idle partitions, RocksDB state, and Chandy-Lamport checkpoints.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should correctness-critical stream aggregations window by **event time** rather than **processing time**?",
+      "options": [
+        { "id": "a", "text": "Network delays and offline mobile buffers cause out-of-order arrivals; event time ensures events land in the bucket when they actually occurred and makes replays deterministic" },
+        { "id": "b", "text": "Processing time requires GPS hardware on every server" },
+        { "id": "c", "text": "Event time eliminates the need for Kafka partitions" },
+        { "id": "d", "text": "Processing time cannot count integers" }
+      ],
+      "answer": ["a"],
+      "explanation": "If a phone enters a tunnel at 10:03 and reconnects at 10:05, processing time wrongly bills 10:03 rides to 10:05 and collapses 24-hour replays into minutes."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does a watermark $W(t) = \\max(\\text{event\\_time}) - 15\\text{ s}$ signify in Apache Flink?",
+      "options": [
+        { "id": "a", "text": "A heuristic assertion that no more events with `event_time < W(t)` are expected, triggering windows whose end is $\\le W(t)$" },
+        { "id": "b", "text": "A hard network firewall blocking all packets older than 15 seconds" },
+        { "id": "c", "text": "The maximum RAM size of RocksDB" },
+        { "id": "d", "text": "A Kafka broker replication factor" }
+      ],
+      "answer": ["a"],
+      "explanation": "Watermarks trade bounded latency (15s) for completeness before firing event-time windows."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which window type closes dynamically after an inactivity gap (e.g., 30 minutes with no user clicks)?",
+      "options": [
+        { "id": "a", "text": "Session window" },
+        { "id": "b", "text": "Tumbling window" },
+        { "id": "c", "text": "Sliding (hopping) window" },
+        { "id": "d", "text": "Global window" }
+      ],
+      "answer": ["a"],
+      "explanation": "Session windows group bursts of activity separated by a configurable inactivity gap."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens if 1 out of 32 upstream Kafka partitions receives zero events for 10 minutes?",
+      "options": [
+        { "id": "a", "text": "Because the operator watermark is $\\min(\\text{all partition watermarks})$, that 1 idle partition freezes the global watermark and stops all windows from firing unless `withIdleness` is enabled" },
+        { "id": "b", "text": "Flink automatically deletes that Kafka partition" },
+        { "id": "c", "text": "The other 31 partitions double their window duration" },
+        { "id": "d", "text": "Kafka stops accepting writes on all 32 partitions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always configure `withIdleness(Duration.ofSeconds(30))` so quiet partitions are excluded from the min watermark calculation."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens to an event that arrives *after* the watermark has passed `window_end + allowedLateness`?",
+      "options": [
+        { "id": "a", "text": "It is routed to a **Side Output** (e.g., late-events sink) instead of mutating the closed window or being silently lost" },
+        { "id": "b", "text": "It crashes the Flink TaskManager" },
+        { "id": "c", "text": "It reopens every historical window since t=0" },
+        { "id": "d", "text": "It is sent back to the mobile client" }
+      ],
+      "answer": ["a"],
+      "explanation": "Events within allowedLateness trigger late-update emissions; events past allowedLateness go to a side output for audit or batch reconciliation."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Storing raw lists of every incoming event inside RocksDB window state is recommended over incremental accumulators (sum, count) because it simplifies debugging.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Buffering raw event lists explodes RocksDB state and checkpoint sizes; store partial incremental aggregates (sum, count, min, max) plus State TTL."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does Flink achieve internal exactly-once state recovery across distributed operators?",
+      "options": [
+        { "id": "a", "text": "Chandy-Lamport checkpoint barriers snapshot Kafka consumer offsets and RocksDB operator state atomically" },
+        { "id": "b", "text": "By running a global distributed lock around every single event" },
+        { "id": "c", "text": "By storing all state in browser cookies" },
+        { "id": "d", "text": "By disabling retries on failure" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checkpoint barriers flow inline with data records and trigger consistent distributed snapshots of offsets + RocksDB state."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you complete end-to-end exactly-once delivery from Flink into an external PostgreSQL sink?",
+      "options": [
+        { "id": "a", "text": "Use a Two-Phase Commit (2PC) sink or **idempotent upserts** keyed by `(window_start, entity_id)`" },
+        { "id": "b", "text": "Use blind `INSERT INTO` appends without primary keys" },
+        { "id": "c", "text": "Disable Flink checkpointing" },
+        { "id": "d", "text": "Flush Postgres tables before every checkpoint" }
+      ],
+      "answer": ["a"],
+      "explanation": "Idempotent upserts keyed by (window_start, entity_id) (or 2PC) ensure replayed records after a crash overwrite cleanly without duplicates."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why can't a stateless Kafka consumer + Redis `TTL=5m` reliably count 'failed logins in the last 5 minutes'?",
+      "options": [
+        { "id": "a", "text": "It uses processing time rather than event time (breaking on lag spikes and replays) and lacks atomic offset+state checkpointing" },
+        { "id": "b", "text": "Redis cannot increment integers" },
+        { "id": "c", "text": "Kafka consumers cannot connect to Redis" },
+        { "id": "d", "text": "TTL=5m is illegal in Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "A lag spike or topic replay collapses hours of events into 5 minutes of wall-clock time in Redis, corrupting the counts."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When should you enable **unaligned checkpoints** in Apache Flink?",
+      "options": [
+        { "id": "a", "text": "Under heavy backpressure, when aligned checkpoint barriers queue behind buffered records and time out" },
+        { "id": "b", "text": "When you want to disable state snapshots completely" },
+        { "id": "c", "text": "Only when reading from static CSV files" },
+        { "id": "d", "text": "When your cluster has zero backpressure and 1-second latency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unaligned checkpoints let barriers overtake in-flight buffers and include those buffered records in the snapshot, completing in seconds under backpressure."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you perform a bounded stream-to-stream join (e.g., ad impression + click within 30 minutes)?",
+      "options": [
+        { "id": "a", "text": "Use an interval join keyed by `impression_id`/`ad_id`, buffering both streams in RocksDB with event-time eviction timers at `t + 30m`" },
+        { "id": "b", "text": "Keep every ad impression in RAM forever without eviction" },
+        { "id": "c", "text": "Run a nightly batch cross-join on the live Kafka broker" },
+        { "id": "d", "text": "Drop all clicks that arrive more than 1 ms after the impression" }
+      ],
+      "answer": ["a"],
+      "explanation": "Interval joins bound RocksDB state using event-time watermarks so expired impressions/clicks are evicted cleanly after 30 minutes."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the primary architectural difference between Spark Structured Streaming and Apache Flink?",
+      "options": [
+        { "id": "a", "text": "Spark schedules discrete micro-batches (~1-5s latency), whereas Flink processes records continuously in pipelined operators (10-50 ms latency)" },
+        { "id": "b", "text": "Spark cannot read from Kafka" },
+        { "id": "c", "text": "Flink only runs on a single thread" },
+        { "id": "d", "text": "Spark has no SQL API" }
+      ],
+      "answer": ["a"],
+      "explanation": "Micro-batching gives unified Spark SQL APIs at ~1-5s latency, while Flink's continuous operator model achieves 10-50 ms latency."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a Sliding (Hopping) window of `size = 5m, slide = 1m`, how many windows does each incoming event belong to?",
+      "options": [
+        { "id": "a", "text": "5 windows" },
+        { "id": "b", "text": "1 window" },
+        { "id": "c", "text": "60 windows" },
+        { "id": "d", "text": "0 windows" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because `size / slide = 5m / 1m = 5`, each event falls into 5 overlapping 5-minute windows."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In a Kafka consumer group feeding a stream processor, adding more consumer pods than the topic's partition count $P$ increases parallelism beyond $P$.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Each partition is assigned to at most one consumer in a group, so any pods beyond $P$ sit idle."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the main trade-off of increasing watermark out-of-orderness bound $\\delta$ from 5s to 120s?",
+      "options": [
+        { "id": "a", "text": "Higher window completeness for late events, at the cost of +115s higher emission latency and larger open RocksDB state" },
+        { "id": "b", "text": "Lower emission latency and smaller RocksDB state" },
+        { "id": "c", "text": "Zero effect on latency or completeness" },
+        { "id": "d", "text": "It converts event time into processing time" }
+      ],
+      "answer": ["a"],
+      "explanation": "A larger watermark delay waits longer for late packets before closing windows, trading latency and state memory for higher accuracy."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which window type has fixed-size, non-overlapping time buckets like `[10:00, 10:05)` and `[10:05, 10:10)`?",
+      "options": [
+        { "id": "a", "text": "Tumbling window" },
+        { "id": "b", "text": "Sliding window" },
+        { "id": "c", "text": "Session window" },
+        { "id": "d", "text": "Global window" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tumbling windows partition time into contiguous, non-overlapping fixed intervals."
+    }
+  ]
+}

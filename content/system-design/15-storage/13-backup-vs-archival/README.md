@@ -1,15 +1,37 @@
 # Backup vs Archival: Glacier Tiers, WORM Locks & Cross-Region Copies
 
-> **Prerequisites:** [Lesson 12: Data Lifecycle Management: Rules, Retention & Legal Hold](../12-data-lifecycle-management/README.md).  
-> **Estimated Reading Time:** 25–29 minutes  
-> **Target Audience:** Backend, SRE, and infrastructure architects designing disaster recovery (DR) and long-term compliance storage, and candidates asked "what is the difference between a backup and an archive, and how do you protect backups from ransomware?"  
-> **Free PDF Notes:** [Download SD-O-013.pdf](https://backendroadmap.com/notes/system-design/SD-O-013.pdf)
+<!-- hero: hld -->
+**Track 15: Storage · Lesson 13 of 13** · Prerequisites: [Lesson 12: Data Lifecycle Management](../12-data-lifecycle-management/README.md)
 
-> [!NOTE]
-> **In one line:** **Backups** exist for **fast operational recovery** (low RTO/RPO) of *active* data after corruption, deletion, or regional outage; **Archives** exist for **cheap, immutable long-term retention** (years/decades) of *inactive* historical records for compliance or legal discovery. Putting active backups into 48-hour Glacier Deep Archive turns a 15-minute outage into a 2-day catastrophe.
+> [!sixty]
+> 1. **Backups optimize RTO/RPO; archives optimize $/GB & compliance.** Never put active operational backups into 12–48 hour Glacier Deep Archive—it turns a 15-minute outage into a 2-day catastrophe and triggers 180-day early-delete penalties.
+> 2. **Replication (CRR / Read Replicas) is NOT a backup.** CRR mirrors `DROP TABLE`, Delete Markers, and ransomware encryption to the second region in seconds.
+> 3. **Follow the 3-2-1-1-0 rule.** Maintain **3** copies, on **2** tiers, **1** cross-region, **1** immutable WORM vault in an isolated cloud account, and **0** unverified errors via automated restore drills.
+> 4. **Use PITR and re-encrypt cross-region copies with Region B's KMS key.** Daily snapshots + continuous WAL/binlog shipping hit `RPO < 5 min`, and Region B KMS keys ensure Region A outages cannot lock you out of DR decryption.
+> 5. **Automate weekly isolated restore drills.** Roughly 20–30% of untested backups fail on restore due to missing KMS perms, corrupt archives, or missing WALs—test restores in an ephemeral sandbox VPC weekly.
 
 > [!TIP]
-> **The Golden Rule:** Follow the **3-2-1-1-0 rule** for backups (**3** copies, **2** media/tiers, **1** cross-region/offsite, **1** immutable/air-gapped WORM vault, **0** unverified restores)—and never rely on synchronous Cross-Region Replication (CRR) alone as a backup because CRR replicates accidental `DROP TABLE` and ransomware encryption too.
+> **Free PDF Notes:** [Download SD-O-013.pdf](/notes/system-design/SD-O-013.pdf)
+
+## Roadmap
+
+Conflating replication, backups, and archives—or leaving backups in the same IAM account without restore drills—leads to catastrophic data loss during `DROP TABLE` incidents, regional outages, and ransomware attacks.
+
+After this lecture you will be able to:
+- Distinguish **backups**, **archives**, and **replication (CRR)** across RPO, RTO, and failure-mode boundaries.
+- Design a ransomware-proof **3-2-1-1-0** backup architecture using cross-account isolation and **WORM Vault Lock**.
+- Select the right **Glacier tier** (Instant vs. Flexible vs. Deep Archive) and retrieval speed (Expedited, Standard, Bulk).
+- Implement **Point-in-Time Recovery (PITR)** and **destination-region KMS re-encryption** for cross-region DR.
+- Run **automated weekly restore drills** and reconcile WORM backups with **GDPR erasure**.
+
+> [!key]
+> **Backups** exist for **fast operational recovery** (low RTO/RPO) of *active* data after corruption, deletion, or regional outage; **Archives** exist for **cheap, immutable long-term retention** (years/decades) of *inactive* historical records for compliance or legal discovery.
+
+> [!model]
+> Think of **replication (CRR)** as a synchronized mirror (if you shatter the original, the mirror shatters too), **backups** as an isolated fire-safe spare key next door (`RTO < 1h`), and **archives** as sealed bank-vault boxes stored off-site for 7 years (`12–48h` retrieval).
+
+> [!pitfall]
+> **Encrypting cross-region DR backups with the source region's KMS key.** KMS keys are regional—if Region A suffers a total control-plane outage, Region B cannot call Region A's KMS to decrypt your DR backups. Always re-encrypt cross-region copies with Region B's KMS key.
 
 ---
 
@@ -554,25 +576,81 @@ You cannot delete a single user's row out of an immutable WORM snapshot. Two sta
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Your CTO wants to move all daily PostgreSQL backups to Glacier Deep Archive to cut costs. How do you respond?**  
+> Push back with the SLA and billing math: Glacier Deep Archive has a **12–48 hour retrieval staging delay** (violating operational RTO) and a **180-day minimum storage duration** (triggering 150-day early-delete penalties on 30-day rolling backups). Keep 7–30 days of operational backups warm in Standard-IA/EBS snapshots, and reserve Deep Archive for $> 90$-day compliance archives.
+
+> [!interview]
+> **Why is S3 Cross-Region Replication (CRR) or a PostgreSQL Read Replica NOT a backup?**  
+> Replication mirrors mutations—including accidental `DROP TABLE`, Delete Markers, and ransomware encryption—within seconds. It protects against **regional hardware failure**, not against **logical corruption, human error, or compromised IAM credentials**.
+
+> [!interview]
+> **Why must cross-region backup copies be re-encrypted with a destination-region KMS key?**  
+> KMS keys are regional resources. If your Region B DR backup is encrypted with Region A's KMS key and Region A suffers a total control-plane outage, Region B cannot call Region A's KMS to decrypt the backup—rendering your DR copy useless during a real regional disaster.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Backup vs Archival Quiz](/practice/quizzes/stor-backup-vs-archival/).
+
+<details>
+<summary><strong>1. What do RPO and RTO measure in disaster recovery?</strong></summary>
+
+**RPO (Recovery Point Objective)** is the maximum acceptable data loss measured in time (e.g., `RPO = 5 min` via continuous WAL shipping); **RTO (Recovery Time Objective)** is the maximum acceptable downtime to restore service.
+</details>
+
+<details>
+<summary><strong>2. What does each digit in the `3-2-1-1-0` backup rule mean?</strong></summary>
+
+**3** total copies, on **2** different storage types/tiers, **1** cross-region/offsite copy, **1** immutable/air-gapped WORM vault in an isolated account, and **0** errors verified via automated restore drills.
+</details>
+
+<details>
+<summary><strong>3. A developer ran `DROP TABLE invoices;` in prod at 11:03 UTC. How does Point-in-Time Recovery (PITR) restore it?</strong></summary>
+
+Spin up a new DB instance from the latest base snapshot (e.g., 02:00 UTC) and replay archived WAL/binlog segments up to `11:02:59 UTC` (one second before the `DROP TABLE`), then verify and swap/re-import.
+</details>
+
+<details>
+<summary><strong>4. How do Glacier Instant Retrieval and Glacier Flexible Retrieval differ for backup workloads?</strong></summary>
+
+**Glacier Instant** returns bytes in milliseconds (no staging, ~$0.03/GB retrieval), whereas **Glacier Flexible** requires an async `RestoreObject` staging job (1 min–12 h) but is much cheaper for bulk restores (`$0.0025/GB`).
+</details>
+
+<details>
+<summary><strong>5. How do you test backups weekly without risking production or leaking PII into dev?</strong></summary>
+
+Run automated restore drills inside an **isolated, ephemeral sandbox VPC** with zero internet egress, execute automated SQL/checksum assertions, record measured RTO, and destroy the ephemeral instance immediately.
+</details>
+
+<details>
+<summary><strong>6. How do immutable WORM backups handle GDPR "Right to be Forgotten" requests?</strong></summary>
+
+Use **crypto-shredding** (per-user DEKs destroyed on erasure) or maintain a **post-restore suppression log** of erased `user_id`s that automatically re-applies deletions immediately after any disaster restore.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    BACKUP VS ARCHIVAL — MASTER CHEAT SHEET                                              |
-+---------------------------------------------------------------------------------------------------------+
-| 1. BACKUP vs ARCHIVE: Backup = active data, fast RTO/RPO | Archive = frozen data, $/GB & compliance.    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. REPLICATION != BACKUP: CRR & Read Replicas mirror DROP TABLE and ransomware deletes in seconds.      |
-+---------------------------------------------------------------------------------------------------------+
-| 3. 3-2-1-1-0 RULE: 3 copies · 2 tiers · 1 cross-region · 1 isolated WORM vault · 0 unverified errors.   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. GLACIER TIERS: Instant (ms) | Flexible (1m-12h, 90d min) | Deep Archive (12-48h, 180d min, audit).  |
-+---------------------------------------------------------------------------------------------------------+
-| 5. PITR & KMS: Snapshot + continuous WAL/binlog = low RPO · Re-encrypt CRR copies with Region B KMS!    |
-+---------------------------------------------------------------------------------------------------------+
-| 6. DRILLS: Unverified backups fail ~25% of the time -> automate weekly isolated restore + RTO checks.   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Backup vs Archival — Master Cheat Sheet
+> ### 1. Core Distinctions
+> - **Backup:** Active data, low RTO/RPO (`minutes`), fast recovery from corruption/deletion/outage.
+> - **Archive:** Frozen historical data, lowest `$/GB` (`$0.00099/GB`), multi-hour retrieval for compliance/audits.
+> - **Replication $\neq$ Backup:** CRR & Read Replicas mirror `DROP TABLE` and ransomware in seconds.
+>
+> ### 2. The 3-2-1-1-0 Architecture & Glacier Tiers
+> - **3-2-1-1-0:** `3` copies · `2` tiers · `1` cross-region · `1` isolated-account WORM vault · `0` unverified errors.
+> - **Glacier Tiers:** Instant (`ms`, 90d min) | Flexible (`1m–12h`, 90d min) | Deep Archive (`12–48h`, 180d min).
+>
+> ### 3. DR & Operations Checklist
+> - [ ] Combine daily snapshots + continuous WAL/binlog shipping for low-RPO **PITR**
+> - [ ] Re-encrypt cross-region DR copies with **Region B's KMS key**
+> - [ ] Isolate the WORM backup vault in a separate cloud account unreachable by prod IAM
+> - [ ] Automate weekly isolated sandbox restore drills and alert on RTO breaches
 
 ---
 
@@ -587,7 +665,7 @@ You cannot delete a single user's row out of an immutable WORM snapshot. Two sta
 
 ## Free PDF Notes
 
-[SD-O-013.pdf](https://backendroadmap.com/notes/system-design/SD-O-013.pdf)
+[SD-O-013.pdf](/notes/system-design/SD-O-013.pdf)
 
 ---
 

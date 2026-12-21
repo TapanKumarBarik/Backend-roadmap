@@ -1,15 +1,36 @@
 # Batch Processing: MapReduce, Spark, Airflow & Safe Reruns
 
-> **Prerequisites:** [Lesson 05: Fan-Out on Write vs Read](../05-fan-out-on-write-vs-read/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and data engineers designing offline analytics, billing, ML feature generation, or backfill jobs, and candidates asked "how do you process 100 TB of daily logs reliably and idempotently?"  
-> **Free PDF Notes:** [Download SD-Q-006.pdf](https://backendroadmap.com/notes/system-design/SD-Q-006.pdf)
+<!-- hero: hld -->
+**Track 17: Real-Time & Data · Lesson 6 of 15** · Prerequisites: [Lesson 05: Fan-Out on Write vs Read](../05-fan-out-on-write-vs-read/README.md)
 
-> [!NOTE]
-> **In one line:** Batch processing reads **bounded** datasets on a schedule (hourly, daily) to produce **high-throughput, deterministic** outputs. MapReduce proved you can parallelize across commodity disks; Spark moved intermediate stages into memory (DAG execution); Airflow orchestrates dependencies; and **partitioned, idempotent overwrites** ensure a failed job at 03:00 AM can be rerun safely without duplicating revenue or corrupting tables.
+> [!sixty]
+> 1. **Batch optimizes for throughput over bounded partitions.** Fixed time slices (`dt=YYYY-MM-DD`) maximize bytes/sec and $/TB for billing, reconciliation, and ML training—never run 12 TB scans on OLTP Postgres.
+> 2. **Separate control plane from compute plane.** Airflow/Dagster schedules DAGs, retries, and parameterized backfills (`logical_date`), while Spark/Trino/DuckDB executes in-memory DAG stages and shuffles.
+> 3. **Make every job idempotent via Write-Audit-Publish (WAP).** Read immutable input partitions, write to `_staging`, run Data Quality assertions, and atomically swap or `INSERT OVERWRITE` the target partition (via Iceberg/Delta).
+> 4. **Eliminate the 3 batch killers: skew, small files, and wide shuffles.** Salt hot keys (or enable Spark AQE `skewJoin`), compact `< 16 MB` files into 128–256 MB Parquet, and use map-side combiners (`reduceByKey`) + broadcast joins (`< 50 MB`).
+> 5. **Right-size the engine.** Under 100–500 GB/day, single-node DuckDB or Postgres often finishes faster and 10× cheaper than spinning up a distributed Spark cluster.
 
 > [!TIP]
-> **The Golden Rule:** Never mutate or append blindly in a batch job. Make every task a **pure function of its input partition** writing to a **staging prefix** and atomically swapping (or `INSERT OVERWRITE`ing) the target partition, so reruns and backfills are 100% idempotent.
+> **Free PDF Notes:** [Download SD-Q-006.pdf](/notes/system-design/SD-Q-006.pdf)
+
+## Roadmap
+
+Batch pipelines turn terabytes of raw logs into reconciled financial tables and ML features, where a non-idempotent rerun can silently double-count revenue.
+
+After this lecture you will be able to:
+- Contrast MapReduce's disk-backed two-phase shuffle with Spark's in-memory DAG execution and Airflow's control plane.
+- Implement idempotent reruns and safe backfills using Write-Audit-Publish (WAP) and Iceberg/Delta atomic swaps.
+- Diagnose and fix data skew, small-file explosions, and `groupByKey` shuffle OOMs.
+- Choose between distributed Spark and single-node DuckDB based on working-set size.
+
+> [!key]
+> Batch processing reads **bounded** datasets on a schedule to produce **high-throughput, deterministic** outputs: Airflow orchestrates dependencies, Spark executes in-memory DAGs, and **partitioned, idempotent overwrites (Write-Audit-Publish)** ensure any failed job can be rerun safely without duplicating records.
+
+> [!model]
+> **The Golden Rule:** Never mutate or append blindly in a batch job. Make every task a **pure function of its input partition** (`logical_date`) writing to a **staging prefix** and atomically swapping (or `INSERT OVERWRITE`ing) the target partition, so reruns and backfills are 100% idempotent.
+
+> [!pitfall]
+> **Using `DELETE` + `INSERT` on S3 or `CURRENT_DATE()` in Batch SQL:** S3 is not transactional—between `DELETE` and `INSERT`, readers see partial data, and `CURRENT_DATE()` breaks historical backfills. Always parameterize by `logical_date` and swap partitions atomically with Iceberg/Delta or WAP.
 
 ---
 
@@ -546,27 +567,82 @@ When the daily working set is **under 100–500 GB**. Distributed shuffle and JV
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does `DELETE FROM table WHERE dt = '2026-11-24'` followed by `INSERT` fail in an S3-backed data lake?**  
+> Object stores like S3 lack multi-step transactions: between `DELETE` and `INSERT` completion, concurrent readers see missing or partial rows, and a mid-job crash leaves the partition corrupted. Use **Apache Iceberg** or **Delta Lake** for atomic metadata-pointer swaps, or Write-Audit-Publish via staging prefixes.
+
+> [!interview]
+> **Why does `groupByKey` cause Out-Of-Memory (OOM) errors in Spark/MapReduce while `reduceByKey` does not?**  
+> `groupByKey` shuffles every raw record across the network and buffers the entire value list in reducer memory before aggregating. `reduceByKey` performs a **map-side combine** locally on each executor before the shuffle, shrinking network traffic and memory by orders of magnitude.
+
+> [!interview]
+> **How do you handle late-arriving mobile events in a daily batch pipeline without duplicating rows?**  
+> Either use a **lookback window** (recompute `dt - 3` through `dt` via idempotent partition overwrite) or an **incremental `MERGE INTO`** upsert keyed by `event_id` into Iceberg/Delta partitions.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Batch Processing Quiz](/practice/quizzes/rt-batch-processing/).
+
+<details>
+<summary><strong>1. What is the difference between Airflow and Spark in a batch architecture?</strong></summary>
+
+Airflow is the **control plane** (scheduling, DAG dependencies, retries, backfills), while Spark is the **compute/data plane** (executing distributed in-memory DAG stages and shuffles).
+</details>
+
+<details>
+<summary><strong>2. Why should batch SQL never use `CURRENT_DATE()` or `NOW()`?</strong></summary>
+
+If a job fails and is backfilled three days later, `CURRENT_DATE()` evaluates to today instead of the failed partition's date, breaking determinism. Always parameterize by `logical_date` (`ds`).
+</details>
+
+<details>
+<summary><strong>3. What are the three steps of Write-Audit-Publish (WAP)?</strong></summary>
+
+Write output to an isolated `_staging` branch/prefix, run Data Quality assertions (null checks, row counts, schema), and atomically publish/swap into the production table only if all checks pass.
+</details>
+
+<details>
+<summary><strong>4. How do you fix a Spark job where 999 tasks finish in 30 seconds and 1 task runs for 40 minutes (straggler)?</strong></summary>
+
+That is **data skew** on a hot join/group key (e.g., `null` or a mega-merchant). Fix it by salting the hot key with a random suffix (`0..K`) for two-stage aggregation, or enabling Spark Adaptive Query Execution (`spark.sql.adaptive.skewJoin.enabled=true`).
+</details>
+
+<details>
+<summary><strong>5. Why do 500,000 tiny 20 KB Parquet files destroy Spark and Trino query performance?</strong></summary>
+
+Every file requires an S3 `LIST`/`HEAD`/`GET` metadata call and Parquet footer read; S3 API overhead dominates actual data scan time. Compact small files into 128–256 MB Parquet files.
+</details>
+
+<details>
+<summary><strong>6. When is single-node DuckDB preferable to a distributed Spark cluster?</strong></summary>
+
+When the daily working set is under ~100–500 GB: DuckDB avoids Spark's JVM startup and network shuffle overhead, scanning Parquet at tens of GB/sec on one node at a fraction of the cost.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    BATCH PROCESSING — MASTER CHEAT SHEET                                                |
-+---------------------------------------------------------------------------------------------------------+
-| 1. BOUNDED & THROUGHPUT-FIRST: Fixed partitions (dt=YYYY-MM-DD), optimized for $/TB, not sub-sec.       |
-+---------------------------------------------------------------------------------------------------------+
-| 2. PLANES: Airflow = control plane (schedule, retry, backfill). Spark = data plane (compute, shuffle).  |
-+---------------------------------------------------------------------------------------------------------+
-| 3. SAFE RERUNS (WAP): Read immutable partition -> Write _staging -> DQ Assert -> Atomic Swap.           |
-|    Never use `INSERT INTO` append or `CURRENT_DATE()` in batch SQL.                                     |
-+---------------------------------------------------------------------------------------------------------+
-| 4. PERFORMANCE KILLERS:                                                                                 |
-|    - Skew (1 hot key stalls 999 executors) -> Salt keys or enable Spark AQE skewJoin.                   |
-|    - Small files (<16 MB) -> Compact to 128-256 MB Parquet.                                             |
-|    - Wide shuffles -> Use map-side combiners (`reduceByKey`) & broadcast small tables (<50 MB).         |
-+---------------------------------------------------------------------------------------------------------+
-| 5. BACKFILLS: Parameterize by `logical_date`; cap concurrency so backfills never starve prod SLAs.      |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Batch Processing — Master Cheat Sheet
+> ### 1. Core Planes & Formats
+> - **Bounded & Throughput-First:** Fixed partitions (`dt=YYYY-MM-DD`), optimized for $/TB over sub-second latency.
+> - **Control vs. Compute:** Airflow/Dagster = orchestration, retries, backfills; Spark/DuckDB = compute.
+> - **Safe Reruns (WAP):** Read immutable partition $\to$ Write `_staging` $\to$ DQ Assert $\to$ Atomic Iceberg/Delta swap.
+>
+> ### 2. Performance Killers & Fixes
+> - **Data Skew:** 1 hot key stalls 999 tasks $\to$ salt keys or enable Spark AQE `skewJoin`.
+> - **Small Files (`< 16 MB`):** S3 metadata bottleneck $\to$ compact to 128–256 MB Parquet.
+> - **Wide Shuffles:** Prefer `reduceByKey` (map-side combine) over `groupByKey`, and broadcast tables $< 50\text{ MB}$.
+>
+> ### 3. Production Checklist
+> - [ ] Parameterize every job by `logical_date`—never `CURRENT_DATE()` or `INSERT INTO` blind appends
+> - [ ] Enforce Write-Audit-Publish (WAP) so bad data never reaches prod tables
+> - [ ] Cap backfill concurrency so historical reruns never starve daily prod SLAs
+> - [ ] Use single-node DuckDB/Postgres when daily data is under 100–500 GB
 
 ---
 
@@ -581,7 +657,7 @@ When the daily working set is **under 100–500 GB**. Distributed shuffle and JV
 
 ## Free PDF Notes
 
-[SD-Q-006.pdf](https://backendroadmap.com/notes/system-design/SD-Q-006.pdf)
+[SD-Q-006.pdf](/notes/system-design/SD-Q-006.pdf)
 
 ---
 

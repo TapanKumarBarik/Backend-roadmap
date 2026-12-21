@@ -1,0 +1,213 @@
+{
+  "title": "Lambda vs Kappa Architecture: Batch + Speed Layers or Replay",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/17-realtime-and-data/08-lambda-vs-kappa-architecture/README.md",
+  "description": "Batch + Speed vs single-stream Replay, dual-codebase tax, Blue/Green alias swaps, replay determinism, Flink HybridSource, and crypto-shredding.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the three layers of a classic Lambda Architecture?",
+      "options": [
+        { "id": "a", "text": "Batch Layer (accurate, high-latency), Speed Layer (fast, approximate), and Serving Layer (merges both views)" },
+        { "id": "b", "text": "Presentation Layer, DNS Layer, and CDN Layer" },
+        { "id": "c", "text": "Bronze Layer, Silver Layer, and Gold Layer" },
+        { "id": "d", "text": "Producer Layer, Broker Layer, and Zookeeper Layer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lambda splits ingestion into a Batch Layer for exact historical recomputation and a Speed Layer for low-latency deltas, merging them in the Serving Layer."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does Kappa Architecture simplify Lambda Architecture?",
+      "options": [
+        { "id": "a", "text": "It removes the separate Batch Layer and uses one stream-processing codebase for both live traffic and historical log replays" },
+        { "id": "b", "text": "It removes the Speed Layer and only runs weekly cron jobs" },
+        { "id": "c", "text": "It replaces Kafka with an unindexed CSV file" },
+        { "id": "d", "text": "It runs two different languages on purpose to cross-check math" }
+      ],
+      "answer": ["a"],
+      "explanation": "Jay Kreps proposed Kappa to eliminate the dual-codebase tax by replaying an immutable log through a single stream processor."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the 'dual-codebase tax' in Lambda Architecture?",
+      "options": [
+        { "id": "a", "text": "Maintaining identical business logic in two engines (e.g., Spark SQL + Flink Java), causing metric drift and 2x ops overhead" },
+        { "id": "b", "text": "Paying double cloud egress fees on S3" },
+        { "id": "c", "text": "Running two Kafka clusters in every AZ" },
+        { "id": "d", "text": "Using both IPv4 and IPv6" }
+      ],
+      "answer": ["a"],
+      "explanation": "Subtle differences in null handling, window boundaries, or late-event logic between Batch and Speed cause today's numbers to disagree with yesterday's."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you deploy a breaking bug fix in Kappa Architecture with zero downtime to dashboards?",
+      "options": [
+        { "id": "a", "text": "Blue/Green Replay: run `v2` from offset `0` into `table_v2`, wait until `lag = 0`, then atomically swap the serving alias from `table_v1` to `table_v2`" },
+        { "id": "b", "text": "Stop `v1`, truncate `table_v1`, and leave dashboards blank for 3 days while `v2` replays" },
+        { "id": "c", "text": "Overwrite `table_v1` in-place while `v1` is still writing" },
+        { "id": "d", "text": "Delete all historical Kafka segments" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shadow-running v2 into table_v2 and atomically flipping the view/alias once caught up guarantees zero downtime."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Live ingest is 35 MB/s and your stream job's max replay throughput is 40 MB/s. How long will it take to replay 30 days of history?",
+      "options": [
+        { "id": "a", "text": "210 days (net catch-up is only 40 - 35 = 5 MB/s, 7x slower than live ingest)" },
+        { "id": "b", "text": "30 days" },
+        { "id": "c", "text": "1 day" },
+        { "id": "d", "text": "3 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "You must sustain 5-10x live ingest throughput during replay (or read cold history from columnar Parquet/Iceberg) so backfills finish in hours, not months."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which of the following breaks determinism during a Kappa historical log replay?",
+      "options": [
+        { "id": "a", "text": "Calling a live mutable HTTP API/DB during processing, using processing time, or triggering external side effects (emails)" },
+        { "id": "b", "text": "Using event-time windows and watermarks" },
+        { "id": "c", "text": "Embedding point-in-time user tier context at ingest" },
+        { "id": "d", "text": "Using idempotent upserts into a shadow table" }
+      ],
+      "answer": ["a"],
+      "explanation": "Live API lookups return today's state instead of historical state, and processing-time windows collapse months into minutes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is Kafka partition count a bottleneck for multi-year Kappa replays, and how does Apache Iceberg solve it?",
+      "options": [
+        { "id": "a", "text": "Kafka caps parallelism at partition count over row logs; Iceberg stores columnar Parquet on S3, letting 500 workers scan with column pushdown" },
+        { "id": "b", "text": "Kafka cannot store more than 1 GB per topic; Iceberg stores data in browser LocalStorage" },
+        { "id": "c", "text": "Iceberg deletes old partitions automatically" },
+        { "id": "d", "text": "Kafka only supports 1 partition per cluster" }
+      ],
+      "answer": ["a"],
+      "explanation": "Columnar Parquet files on S3 can be split across hundreds of parallel workers with predicate/column pushdown, replaying months in minutes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does Flink `HybridSource` converge Lambda and Kappa?",
+      "options": [
+        { "id": "a", "text": "One Flink codebase reads bounded cold history from Iceberg/S3 first, then seamlessly switches to unbounded live Kafka" },
+        { "id": "b", "text": "It requires writing separate Scala and Python codebases" },
+        { "id": "c", "text": "It disables checkpointing during live reads" },
+        { "id": "d", "text": "It replaces S3 with local `/tmp` storage" }
+      ],
+      "answer": ["a"],
+      "explanation": "HybridSource combines fast columnar lakehouse backfills with low-latency Kafka streaming in a single codebase."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Unified Lambda (e.g., Spark Structured Streaming + Batch sharing the same DataFrame code) eliminates the two-language metric drift problem of classic Lambda.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Sharing one DataFrame transformation codebase across continuous streaming and nightly Iceberg reconciliation removes dual-codebase drift."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you handle GDPR 'Right to be Forgotten' erasure in an immutable Kappa event log?",
+      "options": [
+        { "id": "a", "text": "Crypto-shredding: encrypt each user's PII with a per-user KMS key and delete that key on erasure" },
+        { "id": "b", "text": "Run `DELETE FROM kafka_topic WHERE user_id = 42` in SQL" },
+        { "id": "c", "text": "Ignore GDPR requests for event logs" },
+        { "id": "d", "text": "Truncate the entire Kafka cluster every night" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deleting the per-user encryption key renders historical PII unreadable without rewriting immutable append-only log segments."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When is classic Lambda still a better fit than pure Kappa?",
+      "options": [
+        { "id": "a", "text": "When the Batch Layer must run heavy global graph algorithms or full ML retraining that cannot run incrementally in a stream" },
+        { "id": "b", "text": "When you only need simple 5-second tumbling event counts" },
+        { "id": "c", "text": "When your team wants to minimize operational complexity" },
+        { "id": "d", "text": "When you already store infinite replayable logs in Iceberg + Flink" }
+      ],
+      "answer": ["a"],
+      "explanation": "Complex global joins, graph PageRank, or full ML training often require bounded batch passes."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the role of the Serving Layer (e.g., Apache Druid, Pinot, ClickHouse) in Lambda Architecture?",
+      "options": [
+        { "id": "a", "text": "Merge pre-computed batch views (historical) with real-time speed views (today) behind a unified low-latency query API" },
+        { "id": "b", "text": "Terminate client WebSockets" },
+        { "id": "c", "text": "Replace Kafka as the ingestion log" },
+        { "id": "d", "text": "Schedule Airflow DAGs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Analytical serving stores like Druid/Pinot/ClickHouse ingest both batch segments and real-time streams to answer sub-second OLAP queries."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In Kappa Architecture, gating external side effects (such as sending customer emails or webhooks) during historical replays is essential to avoid spamming users.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Replaying 6 months of events must recompute state/tables without re-firing emails or third-party webhooks."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How can you keep Kafka replay costs low if you need 2 years of event retention for Kappa?",
+      "options": [
+        { "id": "a", "text": "Enable Kafka Tiered Storage (offloading older log segments to S3/GCS) or replay cold history from Iceberg" },
+        { "id": "b", "text": "Store 2 years of raw logs on NVMe SSDs attached to every broker" },
+        { "id": "c", "text": "Set `retention.ms = 60000`" },
+        { "id": "d", "text": "Store logs in Redis RAM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tiered Storage (KIP-405) or Iceberg cold storage avoids paying for expensive broker NVMe disks for multi-year retention."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "During a Blue/Green Kappa replay, when is it safe to flip the serving alias from `table_v1` to `table_v2`?",
+      "options": [
+        { "id": "a", "text": "After `v2` reaches `lag = 0` on live events and parity/sanity checks pass against `table_v1`" },
+        { "id": "b", "text": "Immediately at offset 0 before `v2` has processed any records" },
+        { "id": "c", "text": "Only after deleting `table_v1`" },
+        { "id": "d", "text": "Every 5 minutes automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Wait until v2 catches up to real time and passes data quality parity checks before swapping the alias."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does 'temporal table join' solve during a stream replay?",
+      "options": [
+        { "id": "a", "text": "Joining an event with the dimension/exchange-rate/user-tier version that was active at the event's `event_time`" },
+        { "id": "b", "text": "Sorting Kafka topics alphabetically" },
+        { "id": "c", "text": "Compressing JSON into Avro" },
+        { "id": "d", "text": "Disabling watermarks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Temporal joins look up versioned dimension state as of event_time, preserving determinism across live and replay runs."
+    }
+  ]
+}

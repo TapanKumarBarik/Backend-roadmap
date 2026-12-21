@@ -1,0 +1,213 @@
+{
+  "title": "Top-K & Heavy Hitters: Designing Trending Hashtags",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/17-realtime-and-data/15-top-k-heavy-hitters/README.md",
+  "description": "Count-Min Sketch + Min-Heap, Space-Saving error bounds, HeavyKeeper decay, distributed Top-M merge and salting, sliding window ring buffers, and velocity Z-score trending.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does maintaining an exact `HashMap<hashtag, count>` or global Redis `ZSET` fail for 500k posts/s across 50M distinct hashtags?",
+      "options": [
+        { "id": "a", "text": "50M distinct strings consume ~4–8 GB RAM, sorting takes seconds of CPU, and `ZINCRBY` on evergreen `#news` melts one Redis core" },
+        { "id": "b", "text": "HashMaps cannot store strings starting with `#`" },
+        { "id": "c", "text": "Redis `ZSET` only supports 100 members" },
+        { "id": "d", "text": "Kafka forbids hashtags" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unbounded cardinality blows up RAM and single-key hot-spot throughput, requiring bounded-memory Heavy Hitter algorithms."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a **Count-Min Sketch + Min-Heap** tracker for Top-$K$, what is the per-event update flow?",
+      "options": [
+        { "id": "a", "text": "Increment `x` in the CMS ($O(d)$), read estimate $\\hat{f}(x)$, and update or replace the Min-Heap's minimum if $\\hat{f}(x) > \\text{heap.min}()$ ($O(\\log K)$)" },
+        { "id": "b", "text": "Sort the entire stream on every event" },
+        { "id": "c", "text": "Store all 50M items in the Min-Heap" },
+        { "id": "d", "text": "Delete the Min-Heap every second" }
+      ],
+      "answer": ["a"],
+      "explanation": "The CMS provides O(d) frequency estimates in ~304 KB while the size-K Min-Heap retains the current Top-K candidates in ~6 KB."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "With a **Space-Saving** table of $M = 10{,}000$ counters over a 1-minute stream of $N = 10{,}000{,}000$ events, what is the maximum possible error per item?",
+      "options": [
+        { "id": "a", "text": "$N / M = 1{,}000$ (0.01% of the stream)" },
+        { "id": "b", "text": "$N \\times M = 10^{11}$" },
+        { "id": "c", "text": "50% of the stream" },
+        { "id": "d", "text": "100,000" }
+      ],
+      "answer": ["a"],
+      "explanation": "Space-Saving guarantees `error[x] <= N / M`, so any heavy hitter exceeding 0.1% (10,000 events) is guaranteed to remain in the table."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does merging only the **local Top-10** from 10 randomly partitioned workers fail to produce the true global Top-10?",
+      "options": [
+        { "id": "a", "text": "A globally #1 item with 950 events on each worker (9,500 total) can rank #11 on every worker behind local spikes and be excluded from all local Top-10 lists" },
+        { "id": "b", "text": "Min-Heaps cannot be merged across machines" },
+        { "id": "c", "text": "Random partitioning duplicates every event 10 times" },
+        { "id": "d", "text": "Kafka drops items ranked #11" }
+      ],
+      "answer": ["a"],
+      "explanation": "Collecting local Top-M where M >= 5K–10K (e.g., Top-500 for K=100) prevents evenly split global heavy hitters from falling out of local summaries."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "You hash-partition your stream by `hash(hashtag) % 20`, and `#worldcup` spikes to 200k/s. What breaks and how do you fix it?",
+      "options": [
+        { "id": "a", "text": "The single worker owning `#worldcup` melts from hot-key skew; fix with two-stage salting `(hashtag, rand() % 32)` and 5s pre-aggregation before key-hashing" },
+        { "id": "b", "text": "All 20 workers run out of disk space equally" },
+        { "id": "c", "text": "Switch from Space-Saving to a Bubble Sort" },
+        { "id": "d", "text": "Reduce the number of workers from 20 to 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Salting spreads the 200k/s spike across 32 Stage-1 tasks, collapsing it into 32 delta messages per 5s window for Stage 2."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you maintain a **1-hour sliding window** over Count-Min Sketches without decrementing a single sketch?",
+      "options": [
+        { "id": "a", "text": "Maintain a ring buffer of 60 tumbling 1-minute buckets; on each new minute, drop the oldest bucket and sum the active 60 buckets" },
+        { "id": "b", "text": "Store every raw event for 1 hour in PostgreSQL" },
+        { "id": "c", "text": "Reset the entire sketch to zero every 60 minutes and lose all history" },
+        { "id": "d", "text": "Divide all counters by 2 every second" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dropping the oldest 1-minute bucket cleanly expires stale counts with zero sketch corruption."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does ranking by all-time or raw 1-hour counts fail for a **Trending** hashtags feature?",
+      "options": [
+        { "id": "a", "text": "Evergreen tags like `#love` and `#news` permanently dominate raw counts instead of newly emerging bursts" },
+        { "id": "b", "text": "Raw counts cannot be sorted in a Min-Heap" },
+        { "id": "c", "text": "Evergreen tags have zero events" },
+        { "id": "d", "text": "Z-scores are always negative" }
+      ],
+      "answer": ["a"],
+      "explanation": "Trending measures burst velocity relative to a tag's historical 7-day baseline rather than static popularity."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the trending velocity formula $\\text{trend\\_score}(x) = (c_t - \\mu) / \\sqrt{\\sigma^2 + \\alpha}$, what is the role of $\\alpha$ and a minimum volume floor?",
+      "options": [
+        { "id": "a", "text": "They prevent tiny-denominator tags (e.g., jumping from 1 post/day to 20 posts/hour) from falsely dominating Trending" },
+        { "id": "b", "text": "They double the weight of `#love` and `#music`" },
+        { "id": "c", "text": "They convert Space-Saving into HyperLogLog" },
+        { "id": "d", "text": "They disable 7-day baseline tracking" }
+      ],
+      "answer": ["a"],
+      "explanation": "Smoothing constant alpha and a minimum count floor (e.g., c_t >= 500) suppress noisy low-volume spikes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you prevent a botnet of 100 accounts from pushing a spam hashtag to #1 Trending by posting it 50,000 times?",
+      "options": [
+        { "id": "a", "text": "Count unique authors per hashtag (per-tag HyperLogLog or rate-limiting each `user_id` to 1 contribution per window) and filter low-trust accounts" },
+        { "id": "b", "text": "Increase the Min-Heap size K from 100 to 1,000" },
+        { "id": "c", "text": "Remove the 5-second CDN cache" },
+        { "id": "d", "text": "Disable Kafka partitioning" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deduplicating by `user_id` ensures 100 bots can only contribute at most 100 unique-author votes regardless of post spam volume."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does **HeavyKeeper** (used in Redis `TOPK`) improve accuracy over Count-Min Sketch + Min-Heap?",
+      "options": [
+        { "id": "a", "text": "It stores `(fingerprint, count)` buckets and probabilistically decays existing counts ($b^{-c}$) on collisions so mice decay while elephants resist decay" },
+        { "id": "b", "text": "It stores every raw event on disk" },
+        { "id": "c", "text": "It uses 100x more RAM than a HashMap" },
+        { "id": "d", "text": "It only tracks the single most recent event" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exponential decay (b^-c) quickly evicts low-frequency noise ('mice') while protecting true heavy hitters ('elephants')."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In a distributed two-stage Top-100 pipeline, what local candidate count $M$ should each Stage-1 worker emit to the global aggregator?",
+      "options": [
+        { "id": "a", "text": "$M \\ge 5K\\text{–}10K$ (e.g., Top-500 to Top-1,000 for global Top-100)" },
+        { "id": "b", "text": "$M = 1$" },
+        { "id": "c", "text": "$M = K / 10$ (Top-10)" },
+        { "id": "d", "text": "$M = 50{,}000{,}000$" }
+      ],
+      "answer": ["a"],
+      "explanation": "Oversampling local Top-M by 5x–10x ensures high Recall@K when merging across randomly partitioned workers."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How should millions of mobile clients reading the Top-100 Trending list be served?",
+      "options": [
+        { "id": "a", "text": "Cache the ~4 KB Top-100 JSON in Redis and CDN with a 5–10 second TTL so readers never touch the stream processors" },
+        { "id": "b", "text": "Have each client query all Stage-1 Flink workers directly" },
+        { "id": "c", "text": "Recompute the 1-hour sliding window per HTTP GET request" },
+        { "id": "d", "text": "Stream raw Kafka events to every mobile browser" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decoupling reads via a 5–10s Redis/CDN cache isolates the streaming pipeline from read traffic spikes."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "If you only have 500 distinct keys total (such as Top-10 countries or Top-500 SKUs), you should still deploy a Count-Min Sketch + two-stage salting.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "When distinct cardinality is small (< 100,000 keys), an exact hash map or simple counter is simpler and completely exact."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How can an edge router detect the Top-100 DDoS source IPs in real time using only ~2 MB of RAM?",
+      "options": [
+        { "id": "a", "text": "Run a Space-Saving table ($M = 10{,}000$, ~640 KB) or CMS + Min-Heap (~350 KB) in the packet path, rotating windows every 10 seconds" },
+        { "id": "b", "text": "Log every packet to PostgreSQL and run `GROUP BY ip ORDER BY COUNT(*) DESC`" },
+        { "id": "c", "text": "Store all 4 billion IPv4 addresses in an exact array" },
+        { "id": "d", "text": "Use a Bloom filter to rank IPs by frequency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounded-RAM heavy-hitter sketches run in O(1)/O(log K) per packet inside L1/L2 cache budgets."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In the Space-Saving algorithm, when a full table of $M$ counters evicts the minimum-count item `y` to insert a new item `x`, `x`'s count is reset to `1`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Space-Saving sets `count[x] = count[y] + 1` and `error[x] = count[y]`, preserving the overestimation bound `error[x] <= N / M`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If you need **exact** Top-$K$ counts for billing or creator payouts rather than approximate trending, what architecture should you use?",
+      "options": [
+        { "id": "a", "text": "Key-partitioned stateful stream processing (e.g., Flink + RocksDB state backend) with Stage-1 salted pre-aggregation" },
+        { "id": "b", "text": "A single unsharded Count-Min Sketch" },
+        { "id": "c", "text": "HyperLogLog without a database" },
+        { "id": "d", "text": "Sampling 0.1% of events randomly" }
+      ],
+      "answer": ["a"],
+      "explanation": "Salted Stage-1 pre-aggregation avoids hot-key skew while Stage-2 stateful Flink computes exact per-key totals."
+    }
+  ]
+}

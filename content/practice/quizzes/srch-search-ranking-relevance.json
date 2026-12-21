@@ -1,0 +1,213 @@
+{
+  "title": "Search Ranking & Relevance: TF-IDF, BM25, Boosting, Learning to Rank",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/16-search/04-search-ranking-relevance/README.md",
+  "description": "BM25 saturation and length normalization, Block-Max WAND pruning, bounded business boosts, multi-stage ranking with Learning to Rank (LTR), and NDCG@10 evaluation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What problem does BM25's $k_1$ parameter solve compared to naive TF-IDF?",
+      "options": [
+        { "id": "a", "text": "Term-frequency saturation: repeated occurrences of a term yield diminishing returns instead of linear score growth" },
+        { "id": "b", "text": "It encrypts postings lists on disk" },
+        { "id": "c", "text": "It removes all stop words from the index" },
+        { "id": "d", "text": "It distributes shards evenly across Availability Zones" }
+      ],
+      "answer": ["a"],
+      "explanation": "With $k_1 = 1.2$, normalized TF saturates at $k_1 + 1 = 2.2$, stopping keyword stuffing."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does BM25's $b$ parameter (default `0.75`) control?",
+      "options": [
+        { "id": "a", "text": "Document length normalization relative to the corpus average length (`avgdl`)" },
+        { "id": "b", "text": "The number of primary shards per index" },
+        { "id": "c", "text": "The refresh interval in seconds" },
+        { "id": "d", "text": "The size of the FST prefix trie" }
+      ],
+      "answer": ["a"],
+      "explanation": "Longer documents are penalized so a 5,000-word article doesn't beat a concise 12-word title solely by having more words."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "With Lucene's default $k_1 = 1.2$, what is the upper bound of BM25's normalized TF factor as $f(q, D) \\to \\infty$?",
+      "options": [
+        { "id": "a", "text": "$2.2$" },
+        { "id": "b", "text": "$1.2$" },
+        { "id": "c", "text": "$10.0$" },
+        { "id": "d", "text": "Unbounded ($\\infty$)" }
+      ],
+      "answer": ["a"],
+      "explanation": "As $f \\to \\infty$, $\\frac{f(k_1+1)}{f + k_1(\\dots)} \\to k_1 + 1 = 2.2$."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does Block-Max WAND speed up top-$K$ BM25 queries by 3–10x without losing exactness?",
+      "options": [
+        { "id": "a", "text": "It stores each 128-doc block's max impact score and skips any block whose upper bound cannot beat the current $K$-th best heap score" },
+        { "id": "b", "text": "It randomly samples 10% of documents" },
+        { "id": "c", "text": "It caches every query result in Redis permanently" },
+        { "id": "d", "text": "It disables IDF calculation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because the block-max is a strict mathematical upper bound, skipping below-threshold blocks is 100% exact for top-$K$."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Setting `track_total_hits: true` on hot-path search queries keeps Block-Max WAND pruning enabled.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Forcing an exact total hit count requires visiting all matching postings, disabling Block-Max WAND early termination."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why do production search systems use a 3-stage ranking pipeline (BM25 -> Rescore -> LTR) instead of running LTR on all matching documents?",
+      "options": [
+        { "id": "a", "text": "Running a 40-feature ML model on 50,000 docs takes seconds; running it only on the top 50–200 BM25 candidates takes ~5–15 ms" },
+        { "id": "b", "text": "LTR models cannot read numeric fields" },
+        { "id": "c", "text": "BM25 cannot sort results by score" },
+        { "id": "d", "text": "Elasticsearch forbids ML models in Stage 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-stage funneling pairs high-recall sub-15 ms retrieval with expensive ML re-ranking on a small candidate window."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is `bm25_score * sales_count` an anti-pattern in e-commerce ranking?",
+      "options": [
+        { "id": "a", "text": "An unbounded multiplicative boost lets a best-selling generic item outrank an exact lexical match for a niche query" },
+        { "id": "b", "text": "Elasticsearch cannot multiply floating-point numbers" },
+        { "id": "c", "text": "It disables field boosting on `title`" },
+        { "id": "d", "text": "It causes segment explosion" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bound business signals with `log1p()`, `saturation()`, or `rank_feature` and combine them carefully (e.g., `boost_mode: sum`)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When should you place `match_phrase` inside `rescore` rather than `bool.should`?",
+      "options": [
+        { "id": "a", "text": "When you want phrase-proximity boosting without paying `.pos` positional-postings I/O across millions of matching documents" },
+        { "id": "b", "text": "When you want to filter out documents that don't have the exact phrase" },
+        { "id": "c", "text": "When `norms` is disabled on the field" },
+        { "id": "d", "text": "Never; `rescore` does not support `match_phrase`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`rescore` (`window_size: 200`) evaluates expensive positional postings only on the top 200 BM25 candidates."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which `multi_match` type should you use when users type `\"Alice Smith\"` across separate `first_name` and `last_name` fields?",
+      "options": [
+        { "id": "a", "text": "`cross_fields` (with `operator: \"and\"`)" },
+        { "id": "b", "text": "`best_fields`" },
+        { "id": "c", "text": "`phrase_prefix`" },
+        { "id": "d", "text": "`bool_prefix`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`cross_fields` blends term frequencies across fields so terms split across `first_name` and `last_name` match cleanly."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens to BM25 scoring if you set `norms: false` on a full-text field?",
+      "options": [
+        { "id": "a", "text": "Length normalization is disabled ($b = 0$), treating 5-word and 5,000-word documents as equal length" },
+        { "id": "b", "text": "IDF becomes zero for all terms" },
+        { "id": "c", "text": "The field becomes unsearchable" },
+        { "id": "d", "text": "Synonyms stop working" }
+      ],
+      "answer": ["a"],
+      "explanation": "Disabling `norms` saves 1 byte/doc on filter-only fields, but breaks length normalization on scored text fields."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does training an LTR model directly on raw user click logs produce a biased model?",
+      "options": [
+        { "id": "a", "text": "Position bias: users click position 1 far more than position 5 even when position 5 is equally relevant" },
+        { "id": "b", "text": "Click logs cannot be joined with document IDs" },
+        { "id": "c", "text": "LambdaMART only accepts binary labels" },
+        { "id": "d", "text": "Clicks are always negatively correlated with conversion" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mitigate position bias with Inverse Propensity Scoring (IPS), randomized exploration, or human-judged golden labels."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which offline evaluation metric measures graded ranking quality with a logarithmic discount for lower positions?",
+      "options": [
+        { "id": "a", "text": "NDCG@K (Normalized Discounted Cumulative Gain)" },
+        { "id": "b", "text": "Accuracy" },
+        { "id": "c", "text": "Mean Squared Error of latency" },
+        { "id": "d", "text": "Recall@10000" }
+      ],
+      "answer": ["a"],
+      "explanation": "NDCG@10 rewards placing highly relevant (grade 3) results at positions 1–3 rather than 8–10."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the role of **IDF** in BM25?",
+      "options": [
+        { "id": "a", "text": "It assigns higher weight to rare, discriminating terms (like `\"titanium\"`) and near-zero weight to ubiquitous terms (like `\"the\"`)" },
+        { "id": "b", "text": "It sorts results alphabetically" },
+        { "id": "c", "text": "It caps the number of shards queried" },
+        { "id": "d", "text": "It normalizes document length" }
+      ],
+      "answer": ["a"],
+      "explanation": "Inverse Document Frequency measures how informative a term is across the corpus of $N$ documents."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Before deploying a BM25 or boost change to production, what is the recommended offline validation step?",
+      "options": [
+        { "id": "a", "text": "Evaluate NDCG@10 on a 200+ query golden set with human or debiased relevance grades" },
+        { "id": "b", "text": "Run `?explain=true` on 1 query in production" },
+        { "id": "c", "text": "Delete all replica shards to speed up testing" },
+        { "id": "d", "text": "Inspect the FST binary file size" }
+      ],
+      "answer": ["a"],
+      "explanation": "A golden evaluation set prevents regressions where fixing 1 head query breaks 20 tail queries."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "You should enable `?explain=true` on all production search requests so you can debug ranking later.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`?explain=true` builds detailed score-breakdown trees for every hit, adding significant CPU and payload overhead; use it in staging or targeted debugging only."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which field mapping type is purpose-built in Elasticsearch to store bounded positive numeric signals (like popularity or PageRank) for fast `rank_feature` scoring?",
+      "options": [
+        { "id": "a", "text": "`rank_feature`" },
+        { "id": "b", "text": "`nested`" },
+        { "id": "c", "text": "`completion`" },
+        { "id": "d", "text": "`percolator`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`rank_feature` encodes positive floats compactly and integrates natively with Block-Max WAND pruning."
+    }
+  ]
+}

@@ -1,15 +1,30 @@
 # Vector Index Tuning: HNSW M, ef_search & int8 Quantisation
 
-> **Prerequisites:** [Lesson 09: Vector Search Fundamentals](../09-vector-search-fundamentals/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Engineers optimizing production vector search clusters for lower RAM cost, faster index builds, and strict latency/recall SLAs.  
-> **Free PDF Notes:** [Download SD-P-010.pdf](https://backendroadmap.com/notes/system-design/SD-P-010.pdf)
+<!-- hero: hld -->
+**Track 16: Search · Lesson 10 of 12** · Prerequisites: [Lesson 09: Vector Search Fundamentals](../09-vector-search-fundamentals/README.md)
 
-> [!NOTE]
-> **In one line:** HNSW performance is governed by three knobs—**$M$** (graph connectivity/RAM), **`ef_construction`** (build-time quality), and **`ef_search`** (query-time beam width)—while **scalar (`int8`) and binary quantisation** slash memory by **$4\times$ to $32\times$** and recover nearly 100% of lost accuracy via **oversampling + full-precision rescoring**.
+> [!sixty]
+> 1. **Three knobs govern HNSW:** `M` (edges/node, build-time RAM), `ef_construction` (build-time graph quality), and `ef_search` (live query-time beam width trading latency for recall).
+> 2. **Scalar quantisation (`int8`) cuts RAM 4x with $< 1\%$ recall drop.** Clip bounds at the **1st and 99th percentiles (`p01`–`p99`)** so rogue outlier dimensions don't crush 8-bit resolution.
+> 3. **Quantized traversal + disk rescoring recovers ~98.5% recall.** Traverse the `int8` HNSW graph in RAM, oversample $2\times\text{–}3\times K$ candidates, and rescore exact `float32` vectors from NVMe SSD in $< 0.5\text{ ms}$.
+> 4. **`int8` can actually make HNSW queries *faster* than `float32`.** 4x smaller vectors fit better in CPU L2/L3 caches and use AVX-512 VNNI / NEON `int8` SIMD instructions.
+> 5. **Reserve Binary Quantisation (1-bit, 32x smaller) for $d \ge 1024$.** Binary quantisation fails on low-dimensional vectors ($d = 384$) and always requires $5\times\text{–}10\times$ oversampling + `float32` rescoring.
 
 > [!TIP]
-> **The Golden Rule:** Start with `M = 16`, `ef_construction = 100–200`, and tune `ef_search` dynamically at query time to hit your Recall@10 target. When RAM is the bottleneck, enable **`int8` scalar quantisation** with `1.5x–2x` oversampling and rescore from `float32` on disk—cutting RAM by $4\times$ with $< 0.5\%$ recall drop.
+> **Free PDF Notes:** [Download SD-P-010.pdf](/notes/system-design/SD-P-010.pdf)
+
+## Roadmap
+
+Memory is the #1 cost driver in vector search. Tuning HNSW parameters and applying scalar/binary quantisation lets you cut cluster RAM by $4\times$ without sacrificing Recall@10 or $p_{99}$ latency.
+
+After this lecture you will be able to:
+- Tune `M`, `ef_construction`, and per-request `ef_search` for multi-tier latency and recall SLAs.
+- Apply `int8` scalar quantisation with `p01`–`p99` quantile clipping and calculate exact RAM savings.
+- Design a two-stage quantized HNSW + NVMe `float32` rescoring pipeline and budget its `io_uring` IOPS.
+- Decide when to use `float16`, `int8`, Binary Quantisation, or Product Quantisation (ADC).
+
+> [!key]
+> HNSW performance is governed by three knobs—**$M$** (graph connectivity/RAM), **`ef_construction`** (build-time quality), and **`ef_search`** (query-time beam width)—while **scalar (`int8`) and binary quantisation** slash memory by **$4\times$ to $32\times$** and recover nearly 100% of lost accuracy via **oversampling + full-precision rescoring**.
 
 ---
 
@@ -51,8 +66,14 @@ flowchart TD
 | **`int8` (Scalar)** | `1,536 B` (+8 B min/max) | $4\times$ | $96.5\text{–}97.8\%$ | **$98.4\%$** |
 | **Binary (1-bit)** | `192 B` | $32\times$ | $65\text{–}80\%$ | **$94\text{–}96\%$** (with $10\times$ oversample) |
 
+> [!model]
+> **Think of `int8` + NVMe rescoring as a two-tier memory hierarchy.** Compact `int8` vectors act as a fast L1/RAM index to narrow 20 million candidates down to 30 IDs, while NVMe SSDs hold the authoritative `float32` vectors for exact final scoring.
+
 > [!WARNING]
 > **Binary quantisation (`1-bit`) fails on low-dimensional vectors ($d < 512$) or uncentered embeddings.** It relies on high-dimensional concentration of measure ($d \ge 1024$, e.g., `text-embedding-3-large` or OpenAI `1536-d`) and *always* requires $5\times\text{–}10\times$ oversampling + `float32` rescoring.
+
+> [!pitfall]
+> **Never compute `int8` quantisation bounds using absolute min/max.** A single rogue embedding dimension at `12.0` stretches the 256 buckets across `[-12, 12]`, squeezing 99% of normal `[-0.5, 0.5]` values into ~10 buckets and destroying recall. Always clip bounds at `p01`–`p99`.
 
 ---
 
@@ -554,24 +575,84 @@ At every hop in HNSW, the engine evaluates distances to all $M$ (or $2M$) neighb
 
 ---
 
-## 16. One-Page Master Cheat Sheet
+## Interview questions
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    VECTOR INDEX TUNING — MASTER CHEAT SHEET                                             |
-+---------------------------------------------------------------------------------------------------------+
-| 1. HNSW KNOBS:                                                                                          |
-|    - M (16-32): Graph edges/node. Fixed at build time. Controls RAM & build speed.                      |
-|    - ef_construction (100-200): Build-time beam. Fixed at build time. Higher = slower build.            |
-|    - ef_search (64-256): Query-time beam. Tunable live! Higher = higher recall & higher latency.        |
-+---------------------------------------------------------------------------------------------------------+
-| 2. QUANTISATION:                                                                                        |
-|    - int8 (Scalar): 4x smaller vectors, < 1% recall drop. Always clip bounds at p01/p99!                |
-|    - Binary (1-bit): 32x smaller, ONLY for d >= 1024 + mandatory 5x-10x oversample & float32 rescore.   |
-+---------------------------------------------------------------------------------------------------------+
-| 3. TWO-STAGE PATTERN: Traverse int8 HNSW in RAM -> fetch 2x-3x float32 vectors from NVMe -> rescore.    |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!interview]
+> **How do `M`, `ef_construction`, and `ef_search` differ in HNSW, and which one can you change without reindexing?**  
+> `M` (max edges per node) and `ef_construction` (build-time candidate beam) are fixed at index build time and govern RAM and graph quality. `ef_search` is the query-time beam width ($\ge K$), so you can dial it per request (e.g., `48` for free tier, `200` for enterprise RAG) without rebuilding.
+
+> [!interview]
+> **Why does `int8` scalar quantisation with `2x–3x` NVMe rescoring cut RAM by ~4x while keeping Recall@10 near `float32`?**  
+> `int8` shrinks each 1536-d vector from 6,144 B to 1,536 B (fitting 20M vectors in ~33.5 GB instead of ~125.7 GB), and `p01`–`p99` quantile clipping preserves 8-bit resolution. Oversampling 30 candidates and reading 180 KB of `float32` vectors from NVMe via `io_uring` takes $< 0.5\text{ ms}$ and restores ~98.4% recall.
+
+> [!interview]
+> **Why can `int8` quantisation make HNSW queries faster than `float32` even when both fit in RAM?**  
+> 4x smaller vectors fit 4x better into CPU L2/L3 caches (cutting DRAM stalls during random graph hops), and modern CPUs execute `int8` SIMD instructions (AVX-512 VNNI / ARM NEON) at higher throughput than `float32`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Vector Index Tuning Quiz](/practice/quizzes/srch-vector-index-tuning/).
+
+<details>
+<summary><strong>1. Why does scalar quantisation clip bounds at `p01`–`p99` instead of absolute min/max?</strong></summary>
+
+Outlier dimensions (e.g., `12.0` when 99% of values lie in `[-0.5, 0.5]`) stretch the 256 `int8` buckets over `[-12, 12]`, collapsing normal values into just a few buckets and ruining precision.
+</details>
+
+<details>
+<summary><strong>2. Why can increasing `M` beyond 32 sometimes *increase* query latency?</strong></summary>
+
+At every hop, HNSW evaluates distances to all $M$ (or $2M$) neighbors of the current node. Doubling $M$ doubles distance math and cache misses per hop, outweighing slightly fewer hops.
+</details>
+
+<details>
+<summary><strong>3. When should you push back against using 1-bit Binary Quantisation (BQ)?</strong></summary>
+
+On low-dimensional vectors ($d = 384$) or uncentered embeddings, where BQ loses too much angular precision. Use `int8` for $d = 384$ and reserve BQ for $d \ge 1024$ with $5\times\text{–}10\times$ oversampling + rescoring.
+</details>
+
+<details>
+<summary><strong>4. What is Asymmetric Distance Computation (ADC) in Product Quantisation?</strong></summary>
+
+Instead of quantizing the query vector, ADC keeps the query in `float32`, precomputes a distance lookup table to codebook centroids per sub-vector, and scores database vectors via fast table lookups.
+</details>
+
+<details>
+<summary><strong>5. How do you serve a 50 ms free tier and a 99% recall enterprise tier from the same HNSW index?</strong></summary>
+
+Keep one HNSW index (`M=16`, `ef_construction=150`) and pass `ef_search=48` for free-tier requests and `ef_search=200` + `3x` rescoring for enterprise requests.
+</details>
+
+<details>
+<summary><strong>6. Can tuning `ef_search` fix a bad embedding model that fails to capture domain jargon?</strong></summary>
+
+No. `ef_search` only recovers a higher fraction of the *exact $k$-NN* neighbors in the current embedding space; fixing semantic failures requires fine-tuning or upgrading the embedding model.
+</details>
+
+---
+
+## One-Page Master Cheat Sheet
+
+> [!cheatsheet] Vector Index Tuning — Master Cheat Sheet
+> ### 1. HNSW Knobs
+> - **`M` (16–32):** Edges/node (fixed at build). Controls RAM ($\approx 8M \cdot 1.1$ B/vec) & build time.
+> - **`ef_construction` (100–200):** Build-time beam (fixed at build). Higher = better graph, slower build.
+> - **`ef_search` (64–256):** Query-time beam (tunable live!). Higher = higher recall & latency.
+>
+> ### 2. Quantisation Ladder
+> - **`int8` (Scalar):** 4x smaller, $< 1\%$ recall drop; always clip bounds at `p01`–`p99`.
+> - **Binary (1-bit):** 32x smaller; ONLY for $d \ge 1024$ + mandatory $5\times\text{–}10\times$ oversample & `float32` rescore.
+> - **Product Quantisation (PQ):** Codebook IDs + Asymmetric Distance Computation (ADC) for 100M+ scale.
+>
+> ### 3. Two-Stage Rescoring Pattern
+> - Traverse `int8` HNSW in RAM $\to$ oversample $2\times\text{–}3\times K$ IDs $\to$ read `float32` from NVMe (`io_uring`) $\to$ exact Dot Product rescore.
+>
+> ### 4. Production Checklist
+> - [ ] Start at `M=16`, `ef_construction=100–200`, and tune `ef_search` per tier
+> - [ ] Enable `int8` with `p01`–`p99` clipping when RAM is the bottleneck
+> - [ ] Measure both Recall@10 and NVMe `iowait` under peak rescoring QPS
 
 ---
 
@@ -585,7 +666,7 @@ At every hop in HNSW, the engine evaluates distances to all $M$ (or $2M$) neighb
 
 ## Free PDF Notes
 
-[SD-P-010.pdf](https://backendroadmap.com/notes/system-design/SD-P-010.pdf)
+[SD-P-010.pdf](/notes/system-design/SD-P-010.pdf)
 
 ---
 

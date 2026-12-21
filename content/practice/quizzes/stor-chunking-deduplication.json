@@ -1,0 +1,213 @@
+{
+  "title": "Chunking & Deduplication: Rolling Hashes and Delta Sync",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/15-storage/08-chunking-deduplication/README.md",
+  "description": "Content-Defined Chunking (CDC) vs fixed chunking, Rabin vs FastCDC Gear hash, min/max chunk bounds, CDC->Dedup->Compress->Encrypt order, packfiles, Bloom filters, and oracle prevention.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens when you use fixed-size chunking (e.g., 4 MB) and insert 10 bytes at offset 0 of a 2 GB file?",
+      "options": [
+        { "id": "a", "text": "Every subsequent 4 MB boundary shifts by 10 bytes, changing all chunk SHA-256 hashes and yielding 0% deduplication" },
+        { "id": "b", "text": "Only the first 4 MB chunk changes; the remaining 499 chunks match" },
+        { "id": "c", "text": "The rolling hash automatically re-synchronizes after 8 KB" },
+        { "id": "d", "text": "Compression eliminates the boundary shift" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fixed-offset cuts (`offset % C == 0`) are not shift-invariant; a 1-byte insert invalidates the entire rest of the file."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does Content-Defined Chunking (CDC) achieve shift-invariance?",
+      "options": [
+        { "id": "a", "text": "It slides a window computing a rolling hash and cuts whenever `(hash & mask) == 0`, so boundaries depend on local content rather than file offset" },
+        { "id": "b", "text": "It pads every edit to a multiple of 4 MB" },
+        { "id": "c", "text": "It hashes the filename instead of the bytes" },
+        { "id": "d", "text": "It splits files only on newline characters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Once the sliding window passes the edited region, the rolling hash hits the same cut points and downstream chunks match."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is FastCDC (Gear hash) typically preferred over Rabin fingerprinting?",
+      "options": [
+        { "id": "a", "text": "Gear hash (`h = (h << 1) + GEAR[byte]`) needs no ring buffer or outgoing-byte subtraction, running at 2-4 GB/s (~10x faster)" },
+        { "id": "b", "text": "Rabin fingerprinting cannot detect 1-byte insertions" },
+        { "id": "c", "text": "FastCDC is cryptographically collision-resistant like SHA-256" },
+        { "id": "d", "text": "Gear hash requires zero CPU instructions" }
+      ],
+      "answer": ["a"],
+      "explanation": "FastCDC eliminates ring-buffer bookkeeping and skips hashing before `min_size`, achieving multi-GB/s throughput."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why do CDC implementations enforce both `min_size` and `max_size` chunk bounds?",
+      "options": [
+        { "id": "a", "text": "`min_size` prevents tiny chunks that explode index metadata (and speeds CPU), while `max_size` prevents huge chunks on uniform data like zeros" },
+        { "id": "b", "text": "`min_size` forces all chunks to be identical in size" },
+        { "id": "c", "text": "`max_size` is required by S3's 128 KB minimum billable rule" },
+        { "id": "d", "text": "Without them, SHA-256 throws an overflow error" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clamping the geometric cut distribution bounds both metadata overhead and worst-case delta sync size."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the ONLY correct pipeline order for CDC, deduplication, compression, and encryption?",
+      "options": [
+        { "id": "a", "text": "CDC -> Deduplicate -> Compress (zstd) -> Encrypt" },
+        { "id": "b", "text": "Encrypt -> Compress -> CDC -> Deduplicate" },
+        { "id": "c", "text": "Compress -> CDC -> Deduplicate -> Encrypt" },
+        { "id": "d", "text": "Encrypt -> CDC -> Deduplicate -> Compress" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compressing or encrypting before chunking causes an avalanche effect where a 1% edit changes 100% of bytes, destroying dedup."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A backup system writes 16 KB CDC chunks as individual S3 objects, and S3 `PUT` request fees ($320/TB) exceed storage costs. How do you fix it?",
+      "options": [
+        { "id": "a", "text": "Bundle deduplicated chunks into 4-16 MB packfiles (single PUT each) and index `(chunk_sha256 -> packfile_id, offset, length)`" },
+        { "id": "b", "text": "Switch to S3 Glacier Deep Archive for each 16 KB chunk" },
+        { "id": "c", "text": "Use `ListObjectsV2` instead of a chunk index" },
+        { "id": "d", "text": "Disable deduplication" }
+      ],
+      "answer": ["a"],
+      "explanation": "Packfiles cut S3 PUT count by ~500x while allowing S3 byte-range GETs on restore."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you prevent a 50-billion-entry (~2 TB) chunk index from crippling ingest throughput when it no longer fits in RAM?",
+      "options": [
+        { "id": "a", "text": "Use larger avg chunks, put an in-memory Bloom filter in front of the on-disk index, and prefetch the previous version's container index (locality)" },
+        { "id": "b", "text": "Scan the entire 2 TB index sequentially on every chunk" },
+        { "id": "c", "text": "Store all 50 billion keys in S3 `x-amz-meta-*` headers" },
+        { "id": "d", "text": "Remove SHA-256 and use only 8-bit rolling hashes as keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bloom filters short-circuit brand-new chunks in RAM, and segment locality hits 95%+ of repeated chunks in cache."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a deduplication existence oracle attack, and how do you prevent it?",
+      "options": [
+        { "id": "a", "text": "An attacker probes whether another tenant owns a known file by checking if its upload is skipped; prevent by scoping dedup per-tenant" },
+        { "id": "b", "text": "A Zip Bomb inside a packfile; prevent with `MaxRecursion`" },
+        { "id": "c", "text": "An expired STS token; prevent with shorter TTLs" },
+        { "id": "d", "text": "A 503 SlowDown on S3 prefixes; prevent with hash prefixes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-tenant dedup responses leak file existence; per-tenant dedup (or indistinguishable async server-side dedup) closes the side-channel."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does `rsync`'s two-level checksum differ from Content-Defined Chunking?",
+      "options": [
+        { "id": "a", "text": "`rsync` is point-to-point between two machines holding v1 and v2; CDC is stateless/global and defines boundaries from v2 alone" },
+        { "id": "b", "text": "`rsync` requires S3 packfiles; CDC only works over SSH" },
+        { "id": "c", "text": "`rsync` uses SHA-256 at every byte; CDC uses MD5 only" },
+        { "id": "d", "text": "`rsync` cannot handle insertions at offset 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "CDC's stateless boundary definition makes it ideal for multi-version cloud storage and deduplicated backups."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In a content-addressed chunk store (`PUT /chunks/{sha256}`), the server can safely skip recomputing `SHA-256` if the client already sent the hash in the URL.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The server must recompute SHA-256 over the received bytes and reject mismatches to prevent hash-poisoning attacks."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you reclaim space when only 10% of chunks inside an 8 MB packfile are still referenced?",
+      "options": [
+        { "id": "a", "text": "Run background packfile compaction: copy live chunks into a new dense packfile, update index pointers atomically, and delete the sparse packfile" },
+        { "id": "b", "text": "Use S3 in-place byte-range writes to shrink the packfile" },
+        { "id": "c", "text": "Delete the entire packfile immediately without copying live chunks" },
+        { "id": "d", "text": "Overwrite dead chunks with zeros via `If-Match`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Since S3 objects are immutable, mark-and-sweep compaction rewrites live chunks into dense packfiles."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is a 'chunk recipe' (or manifest) in a deduplicated storage system?",
+      "options": [
+        { "id": "a", "text": "An ordered list of `(chunk_sha256, size)` references that reconstructs a specific file version" },
+        { "id": "b", "text": "The Gear lookup table used by FastCDC" },
+        { "id": "c", "text": "A CORS policy for pre-signed uploads" },
+        { "id": "d", "text": "An S3 lifecycle rule for Glacier" }
+      ],
+      "answer": ["a"],
+      "explanation": "File versions are lightweight ordered manifests pointing to immutable content-addressed chunks."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "CDC + deduplication also gives resumable uploads almost for free because every chunk is an immutable content-addressed blob.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "After a disconnect, `POST /sync/diff` simply skips chunks already stored on the server."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In CDC, if `(rolling_hash & 0x1FFF) == 0` (13 zero bits) is the cut condition, what is the expected average chunk size (ignoring min/max clamps)?",
+      "options": [
+        { "id": "a", "text": "8 KB (`2^13` bytes)" },
+        { "id": "b", "text": "13 bytes" },
+        { "id": "c", "text": "1 MB" },
+        { "id": "d", "text": "64 bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Matching 13 bits occurs with probability $1/2^{13} = 1/8192$, yielding an average chunk size of 8 KB."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why do cloud drives (like Dropbox) often use larger chunk sizes (1–4 MB) than local backup tools like Restic/Borg (16–64 KB)?",
+      "options": [
+        { "id": "a", "text": "Larger chunks keep HTTP request counts, manifest sizes, and global chunk index RAM manageable over WANs" },
+        { "id": "b", "text": "FastCDC cannot produce chunks smaller than 1 MB" },
+        { "id": "c", "text": "S3 rejects objects smaller than 1 MB" },
+        { "id": "d", "text": "SHA-256 only works on 4 MB blocks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cloud drives trade slightly coarser delta granularity for dramatically smaller metadata indexes and fewer HTTP round-trips."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How do you prevent concurrent sync clients from overwriting each other's file versions when committing a chunk recipe?",
+      "options": [
+        { "id": "a", "text": "Use an optimistic concurrency check (`base_version` / CAS) on the manifest commit" },
+        { "id": "b", "text": "Disable chunk hashing" },
+        { "id": "c", "text": "Upload chunks without a manifest" },
+        { "id": "d", "text": "Set `UNSIGNED-PAYLOAD` on the manifest" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking `expected_base_version` detects concurrent edits and creates a conflicted copy instead of silent data loss."
+    }
+  ]
+}

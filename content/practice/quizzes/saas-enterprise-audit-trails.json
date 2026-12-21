@@ -1,0 +1,213 @@
+{
+  "title": "Enterprise Audit Trails: Tamper-Evident, Exportable Logs",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/18-multi-tenant-saas/08-enterprise-audit-trails/README.md",
+  "description": "Transactional outbox audit capture, hot ClickHouse search vs S3 Object Lock WORM archives, lock-free SHA-256 hash chaining, GDPR crypto-shredding, and isolated SIEM streaming.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How do you guarantee an audit event is never lost if your API crashes right after committing a role change to PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "Use the Transactional Outbox pattern: insert into audit_outbox inside the same ACID DB transaction as the mutation" },
+        { "id": "b", "text": "Make a fire-and-forget HTTP POST inside a try/catch block" },
+        { "id": "c", "text": "Write to local pod stdout and grep it once a week" },
+        { "id": "d", "text": "Ask the client browser to send the audit log separately" }
+      ],
+      "answer": ["a"],
+      "explanation": "Transactional Outbox makes business state changes and audit event capture atomic, eliminating dual-write gaps."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the key difference between S3 Object Lock Compliance Mode and Governance Mode?",
+      "options": [
+        { "id": "a", "text": "In Compliance Mode, no one—not even the AWS account root user—can delete or overwrite objects before RetainUntilDate" },
+        { "id": "b", "text": "Governance Mode encrypts data while Compliance Mode does not" },
+        { "id": "c", "text": "Compliance Mode only retains objects for 24 hours" },
+        { "id": "d", "text": "Governance Mode is stricter than Compliance Mode" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compliance Mode provides true WORM immutability required by SOC2, HIPAA, and SEC/FINRA audits."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do you compute a sequential per-tenant SHA-256 hash chain at 5,000 events/sec without a global database lock?",
+      "options": [
+        { "id": "a", "text": "Partition the Kafka audit topic by tenant_id so a single Sealer worker per partition computes H_i = SHA256(H_{i-1} || e_i) sequentially in memory" },
+        { "id": "b", "text": "Acquire a PostgreSQL table lock on every API request" },
+        { "id": "c", "text": "Skip PrevHash and hash each event independently" },
+        { "id": "d", "text": "Compute hashes on the client browser" }
+      ],
+      "answer": ["a"],
+      "explanation": "Partitioning by tenant_id guarantees per-tenant ordering and single-writer sealing with zero distributed lock contention."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why must audit events be serialized as Canonical JSON (sorted keys, UTF-8, no extra whitespace) before hashing?",
+      "options": [
+        { "id": "a", "text": "Key order and whitespace vary across languages/serializers; canonical JSON ensures every verifier computes the exact same SHA-256 digest" },
+        { "id": "b", "text": "JSON cannot be stored in S3 unless keys are sorted" },
+        { "id": "c", "text": "SHA-256 only accepts strings shorter than 64 bytes" },
+        { "id": "d", "text": "Canonical JSON automatically encrypts passwords" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deterministic serialization (RFC 8785) prevents false tamper alerts when verifying across Go, TypeScript, Python, and C#."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you satisfy a GDPR 'Right to be Forgotten' erasure request on immutable WORM audit logs?",
+      "options": [
+        { "id": "a", "text": "Use crypto-shredding: encrypt PII fields with a per-user key stored outside WORM and delete that key on erasure, keeping the hash chain intact" },
+        { "id": "b", "text": "Delete the entire S3 Object Lock bucket for all tenants" },
+        { "id": "c", "text": "Edit the Parquet file in-place and re-upload it" },
+        { "id": "d", "text": "Tell the customer GDPR does not apply to audit logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Crypto-shredding renders the user's PII permanently unreadable without mutating WORM objects or breaking the SHA-256 chain."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Tenant B rotates their Splunk HEC token and starts returning `401 Unauthorized`. How do you stop this from stalling Tenant A's SIEM stream?",
+      "options": [
+        { "id": "a", "text": "Use per-tenant circuit breakers, short 3–5s timeouts, and isolated per-tenant DLQs so Tenant B's failures trip only Tenant B" },
+        { "id": "b", "text": "Retry Tenant B synchronously in an infinite loop on the shared consumer" },
+        { "id": "c", "text": "Make synchronous HTTP calls to Splunk inside the API request handler" },
+        { "id": "d", "text": "Disable SIEM exports for all tenants until Tenant B fixes their token" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-tenant circuit breakers and DLQs isolate broken customer SIEM endpoints while alerting the tenant's security admin."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Application `logger.info()` debug logs and compliance audit trails should share the same unguaranteed, mutable logging pipeline.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Debug logs are sampled, unstructured, short-lived, and mutable; audit trails require guaranteed atomic capture and WORM retention."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What are the three storage/delivery tiers in an enterprise audit trail architecture?",
+      "options": [
+        { "id": "a", "text": "Hot query tier (ClickHouse/OpenSearch 30–90d), Cold WORM archive (S3 Object Lock 1–7yr), and Real-time SIEM export workers" },
+        { "id": "b", "text": "Browser localStorage, Redis TTL 60s, and CSV emails" },
+        { "id": "c", "text": "One unindexed SQLite file, syslog, and FTP" },
+        { "id": "d", "text": "RAM-only ring buffer, Memcached, and DNS TXT" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating hot search, immutable WORM archival, and decoupled SIEM streaming optimizes query latency, compliance, and cost."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What prevents an attacker who compromises the Sealer service from rewriting a tenant's entire hash chain from `seq = 1`?",
+      "options": [
+        { "id": "a", "text": "Anchoring each sealed segment's root hash (`H_end`) externally in a separate cross-account WORM ledger or signing it with an HSM" },
+        { "id": "b", "text": "Using MD5 instead of SHA-256" },
+        { "id": "c", "text": "Storing the root hash in the same writable memory as the Sealer" },
+        { "id": "d", "text": "Disabling sequence numbers" }
+      ],
+      "answer": ["a"],
+      "explanation": "External root-hash anchoring or HSM signing ensures historical checkpoints cannot be forged retroactively."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should internal SaaS SRE support actions on a customer's tenant be recorded in the audit trail?",
+      "options": [
+        { "id": "a", "text": "Record both identities explicitly (actor: sre@saas.com, actor_type: saas_support, on_behalf_of: tenant_id, ticket_id) in the customer's audit log" },
+        { "id": "b", "text": "Omit SRE actions from the customer's audit log to keep it clean" },
+        { "id": "c", "text": "Attribute the action to a random customer admin" },
+        { "id": "d", "text": "Log only to an internal Slack channel" }
+      ],
+      "answer": ["a"],
+      "explanation": "Explicit dual-attribution provides full non-repudiation and transparency for enterprise security teams."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the SEV-1 silent audit gap post-mortem, why did 1,200 admin role escalations go unrecorded?",
+      "options": [
+        { "id": "a", "text": "The API used an async HTTP call inside a try/catch block that swallowed timeouts during a traffic spike" },
+        { "id": "b", "text": "S3 Object Lock deleted the events" },
+        { "id": "c", "text": "SHA-256 hashing took 10 seconds per event" },
+        { "id": "d", "text": "ClickHouse ran out of disk space after 10 events" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fire-and-forget HTTP audit calls with swallowed errors silently drop events; Transactional Outbox + monotonic seq numbers prevent this."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which `GET` (read) requests should typically be audited in an enterprise SaaS?",
+      "options": [
+        { "id": "a", "text": "Sensitive reads such as viewing PII/PHI records, bulk data exports, or revealing API secrets (not noisy UI polling)" },
+        { "id": "b", "text": "Every single CSS and favicon GET request" },
+        { "id": "c", "text": "Zero GET requests ever" },
+        { "id": "d", "text": "Only Kubernetes /healthz probes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Auditing sensitive data access and bulk exports satisfies HIPAA/SOC2 without exploding storage 100x on static/polling GETs."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How fast can a single CPU core verify a 1-million-event SHA-256 hash chain?",
+      "options": [
+        { "id": "a", "text": "~2 seconds (~500,000 SHA-256 hashes/sec)" },
+        { "id": "b", "text": "~2 hours" },
+        { "id": "c", "text": "~2 days" },
+        { "id": "d", "text": "O(N^2) time, taking months" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hash-chain verification is linear O(N), making scheduled daily/weekly integrity checks fast and cheap."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What security risk occurs if an audit logger blindly serializes `changes.before` and `changes.after` for every model?",
+      "options": [
+        { "id": "a", "text": "Passwords, API keys, or OAuth tokens leak into the audit log and customer SIEM" },
+        { "id": "b", "text": "Parquet compression stops working" },
+        { "id": "c", "text": "Kafka partitions merge automatically" },
+        { "id": "d", "text": "PostgreSQL drops the primary key" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always use a field-level allowlist or redaction filter so credentials and secrets never enter audit payloads."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Batching 100–500 audit events per HTTP POST when pushing to Splunk HEC or Datadog amortizes TLS/HTTP overhead.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Batching (e.g., 100–500 events or 1 MB) keeps SIEM push throughput high without opening a new TLS/HTTP request per event."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does an automated daily audit integrity verifier check?",
+      "options": [
+        { "id": "a", "text": "Sequence continuity (no gaps: max(seq) - min(seq) + 1 == count) and SHA-256 hash-chain validity against anchored roots" },
+        { "id": "b", "text": "That all events are deleted after 24 hours" },
+        { "id": "c", "text": "That every tenant has the same number of events" },
+        { "id": "d", "text": "That S3 Object Lock is disabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking both sequence gaps and hash-chain links detects dropped events as well as any retroactive tampering."
+    }
+  ]
+}

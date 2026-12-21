@@ -1,15 +1,37 @@
 # Data Lifecycle Management: Rules, Retention & Legal Hold
 
-> **Prerequisites:** [Lesson 11: CDN for Private Content: Signed Cookies, Cache Keys, Shielding](../11-cdn-for-private-content/README.md).  
-> **Estimated Reading Time:** 23–27 minutes  
-> **Target Audience:** Backend, data, and compliance engineers managing petabyte-scale object stores, audit logs, and GDPR/SEC-regulated datasets, and candidates asked "how do you control storage costs while satisfying 7-year retention and GDPR right-to-be-forgotten?"  
-> **Free PDF Notes:** [Download SD-O-012.pdf](https://backendroadmap.com/notes/system-design/SD-O-012.pdf)
+<!-- hero: hld -->
+**Track 15: Storage · Lesson 12 of 13** · Prerequisites: [Lesson 11: CDN for Private Content](../11-cdn-for-private-content/README.md)
 
-> [!NOTE]
-> **In one line:** Data Lifecycle Management (DLM) automates how objects **transition** across storage tiers (Hot -> Infrequent Access -> Glacier), **expire** when no longer needed, and stay **immutable** under **Retention Locks** (WORM) or **Legal Holds**—balancing exponential storage cost growth against regulatory compliance and litigation risk.
+> [!sixty]
+> 1. **Automate hygiene on every bucket.** Noncurrent versions and abandoned multipart uploads silently eat 20–40% of cloud storage bills; always configure `AbortIncompleteMultipartUpload` (7d), `NoncurrentVersionExpiration`, and `ExpiredObjectDeleteMarker`.
+> 2. **Guard transitions with `ObjectSizeGreaterThan: 131072`.** Transitioning 10 KB files to IA/Glacier Instant bills each object as 128 KB (12.8× inflation) plus transition fees—compact small logs to 64–256 MB Parquet first.
+> 3. **Governance vs. Compliance Mode.** Governance lets privileged IAM (`s3:BypassGovernanceRetention`) override locks for ops safety; Compliance blocks *everyone* (even root) until `RetainUntilDate` for SEC 17a-4/FINRA.
+> 4. **Legal Hold is an independent `ON`/`OFF` freeze.** An object cannot be deleted if *either* an active `RetainUntilDate` *or* a `LegalHold` is `ON`—even after retention expires.
+> 5. **Lifecycle sweeps lag 24–48 hours; use crypto-shredding for GDPR + WORM.** Issue explicit `DeleteObject` for immediate privacy/security deletions, and destroy per-user DEKs to crypto-shred PII inside immutable WORM records.
 
 > [!TIP]
-> **The Golden Rule:** Never delete or tier objects using ad-hoc cron scripts that scan buckets with `LIST`—use native **bucket lifecycle policies** for automated tiering/expiration, keep **Legal Hold** decoupled from time-based retention, and watch out for **minimum storage duration penalties** on small objects.
+> **Free PDF Notes:** [Download SD-O-012.pdf](/notes/system-design/SD-O-012.pdf)
+
+## Roadmap
+
+Production object stores follow a steep access-decay curve where 90% of reads hit recent data while 90% of the bill comes from aging records—yet regulatory and litigation holds forbid naive deletion.
+
+After this lecture you will be able to:
+- Configure native bucket **Lifecycle Transition** and **Expiration** rules without expensive `LIST` cron scripts.
+- Prevent small-object ($< 128\text{ KB}$) transition fee explosions using `ObjectSizeGreaterThan` and compaction.
+- Distinguish **Object Lock Retention** (**Governance** vs. **Compliance**) from **Legal Hold** (`ON`/`OFF`).
+- Satisfy both **7-year WORM retention** and **GDPR Right to Erasure** via **crypto-shredding**.
+- Account for **24–48 hour lifecycle execution lag** vs. synchronous `DeleteObject`.
+
+> [!key]
+> **Data Lifecycle Management (DLM)** automates how objects **transition** across storage tiers (Hot $\to$ Infrequent Access $\to$ Glacier), **expire** when no longer needed, and stay **immutable** under **Retention Locks** (WORM) or **Legal Holds**—balancing exponential storage cost growth against regulatory compliance and litigation risk.
+
+> [!model]
+> Think of **Retention (`RetainUntilDate`)** as a scheduled timer lock on a vault, **Legal Hold (`ON`/`OFF`)** as a separate court padlock on the same door (both must be unlocked before expiration can purge the object), and **Lifecycle Transitions** as moving the locked vault from expensive downtown real estate (Standard) to a suburban warehouse (Glacier) without ever unlocking it.
+
+> [!pitfall]
+> **Relying on lifecycle expiration for immediate GDPR/security deletion, or transitioning $< 128\text{ KB}$ objects.** Cloud lifecycle rules are eventually-consistent batch sweeps taking 24–48 hours (issue explicit `DeleteObject` for immediate deletions), and transitioning tiny objects to IA/Glacier inflates bills via 128 KB minimum billing + per-object transition fees.
 
 ---
 
@@ -535,25 +557,82 @@ Enable **Bucket Versioning** + **Object Lock in Governance or Compliance Mode** 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Your team transitioned 200M 10 KB log files to Glacier Instant Retrieval and the AWS bill went UP. Why?**  
+> Two reasons: S3 charged a per-1,000-object transition fee (`$0.02/1k = $4,000`), and Glacier Instant bills a **128 KB minimum** per object—inflating 10 KB files by `12.8×`. Compact small logs into 64–256 MB Parquet/Zstd files before tiering, and filter rules with `ObjectSizeGreaterThan: 131072`.
+
+> [!interview]
+> **How do you satisfy both 7-year immutable SEC/FINRA WORM retention and GDPR "Right to be Forgotten"?**  
+> Use **crypto-shredding**: encrypt each user's PII fields with a dedicated per-user Data Encryption Key (DEK) stored in KMS/Key Vault *before* writing the record to WORM storage. On a GDPR erasure request, permanently destroy that user's DEK—the immutable WORM record stays intact for compliance while the PII inside it is cryptographically unrecoverable.
+
+> [!interview]
+> **A user deleted their account 2 hours ago, yet their profile export is still in S3 despite a lifecycle expiration rule. Why?**  
+> Cloud lifecycle expiration rules are **eventually consistent batch sweeps** that can take 24–48 hours to execute after eligibility. Never rely on lifecycle rules for immediate security or privacy deletion—issue an explicit synchronous `DeleteObject` (and delete versions) from your application workflow.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Data Lifecycle Management Quiz](/practice/quizzes/stor-data-lifecycle-management/).
+
+<details>
+<summary><strong>1. What is the difference between Object Lock Retention and Legal Hold?</strong></summary>
+
+**Retention** is time-based (`RetainUntilDate`, e.g., 7 years), whereas **Legal Hold** is an indefinite boolean flag (`ON`/`OFF`) for active litigation. Deletion is blocked if *either* is active.
+</details>
+
+<details>
+<summary><strong>2. What distinguishes Governance Mode from Compliance Mode in WORM Object Lock?</strong></summary>
+
+In **Governance Mode**, privileged IAM users (`s3:BypassGovernanceRetention`) can override/delete locks; in **Compliance Mode**, *nobody* (not even the root user) can delete or shorten the lock before `RetainUntilDate`.
+</details>
+
+<details>
+<summary><strong>3. Why do deleted files in a versioned S3 bucket keep costing money?</strong></summary>
+
+`DELETE` only inserts a **Delete Marker** as the latest version; all prior versions remain billed until purged by `NoncurrentVersionExpiration` + `ExpiredObjectDeleteMarker`.
+</details>
+
+<details>
+<summary><strong>4. How does S3 Intelligent-Tiering differ from fixed 30/90-day Lifecycle transition rules?</strong></summary>
+
+Manual Lifecycle rules transition purely by **creation age** (risking retrieval fees if an old file turns hot), whereas **Intelligent-Tiering** monitors actual read access on objects `> 128 KB` and promotes hot reads back automatically with **zero retrieval fees**.
+</details>
+
+<details>
+<summary><strong>5. Why should mixed-size buckets set `ObjectSizeGreaterThan: 131072` on Lifecycle transition rules?</strong></summary>
+
+It keeps tiny metadata/thumbnail files (`< 128 KB`) in S3 Standard while transitioning large media files to IA/Glacier, avoiding 128 KB minimum billing penalties and transition fees on small objects.
+</details>
+
+<details>
+<summary><strong>6. Do Lifecycle transitions (Standard $\to$ IA $\to$ Glacier) still work when an object is under Compliance Lock or Legal Hold?</strong></summary>
+
+**Yes**—objects can still transition to cheaper cold/archive tiers to save money while remaining completely immutable and undeletable.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    DATA LIFECYCLE MANAGEMENT — MASTER CHEAT SHEET                                       |
-+---------------------------------------------------------------------------------------------------------+
-| 1. HYGIENE: Always set AbortIncompleteMultipartUpload (7d) + NoncurrentVersionExpiration + DeleteMarkers.|
-+---------------------------------------------------------------------------------------------------------+
-| 2. SMALL OBJECT TRAP: Never tier < 128 KB objects to IA/Glacier (128 KB min billing + transition fees). |
-+---------------------------------------------------------------------------------------------------------+
-| 3. WORM LOCKS: Governance (privileged bypass; ops safety) vs Compliance (nobody/root can delete; SEC).   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. LEGAL HOLD: Independent ON/OFF boolean freeze; blocks expiration even past RetainUntilDate.          |
-+---------------------------------------------------------------------------------------------------------+
-| 5. GDPR + WORM: Encrypt PII with per-user DEK -> destroy DEK to crypto-shred without breaking WORM.     |
-+---------------------------------------------------------------------------------------------------------+
-| 6. TIMING: Lifecycle sweeps lag 24-48h -> use explicit DeleteObject for immediate privacy/security.     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Data Lifecycle Management — Master Cheat Sheet
+> ### 1. Bucket Hygiene Rules
+> - **Abort orphans:** `AbortIncompleteMultipartUpload` (e.g., 7 days).
+> - **Prune versions:** `NoncurrentVersionExpiration` + `ExpiredObjectDeleteMarker: true`.
+> - **Small-object guard:** Add `ObjectSizeGreaterThan: 131072` (128 KB) on IA/Glacier transitions, or compact logs into 64–256 MB Parquet first.
+>
+> ### 2. WORM Locks & Legal Hold
+> - **Governance Mode:** Privileged IAM bypass (`s3:BypassGovernanceRetention`) for ops guardrails.
+> - **Compliance Mode:** Nobody (even root) can delete/shorten until `RetainUntilDate`.
+> - **Legal Hold:** Independent `ON`/`OFF` freeze; blocks deletion even after `RetainUntilDate` passes.
+>
+> ### 3. Compliance & Timing Checklist
+> - [ ] Encrypt PII with per-user DEKs before WORM ingest to support **crypto-shredding** for GDPR
+> - [ ] Issue explicit `DeleteObject` (never wait 24–48h for lifecycle sweeps) for immediate privacy/security deletes
+> - [ ] Use native bucket lifecycle policies instead of ad-hoc `LIST` cron scripts
+> - [ ] Pair Compliance Lock + Versioning to block ransomware encryption + version purging
 
 ---
 
@@ -568,7 +647,7 @@ Enable **Bucket Versioning** + **Object Lock in Governance or Compliance Mode** 
 
 ## Free PDF Notes
 
-[SD-O-012.pdf](https://backendroadmap.com/notes/system-design/SD-O-012.pdf)
+[SD-O-012.pdf](/notes/system-design/SD-O-012.pdf)
 
 ---
 

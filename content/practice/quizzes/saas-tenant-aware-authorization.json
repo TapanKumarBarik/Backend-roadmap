@@ -1,0 +1,213 @@
+{
+  "title": "Tenant-Aware Authorization: Tenant Claims, Context & Row-Level Security",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/18-multi-tenant-saas/03-tenant-aware-authorization/README.md",
+  "description": "Three-gate defense in depth: verified JWT tenant claims, tenant-scoped RBAC/OPA, fail-closed PostgreSQL RLS, async worker context propagation, and preventing BOLA/IDOR.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the three independent gates in tenant-aware defense-in-depth authorization?",
+      "options": [
+        { "id": "a", "text": "Verified JWT/mTLS tenant claim extraction, tenant-scoped RBAC/OPA policy check, and database Row-Level Security (RLS)" },
+        { "id": "b", "text": "Client-side React routing, CSS hiding, and an X-Tenant-ID browser header" },
+        { "id": "c", "text": "TLS termination, gzip compression, and CDN caching" },
+        { "id": "d", "text": "Three consecutive SQL WHERE clauses in the same ORM method" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating identity extraction, policy evaluation, and DB-level RLS ensures a single missed WHERE clause cannot leak cross-tenant data."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does PostgreSQL silently skip RLS policies if your application connects as the table owner?",
+      "options": [
+        { "id": "a", "text": "Table owners bypass RLS by default unless FORCE ROW LEVEL SECURITY is enabled and a non-owner NOBYPASSRLS role is used" },
+        { "id": "b", "text": "PostgreSQL only enforces RLS on temporary tables" },
+        { "id": "c", "text": "Table owners cannot execute SELECT queries" },
+        { "id": "d", "text": "RLS only applies to INSERT statements" }
+      ],
+      "answer": ["a"],
+      "explanation": "Migrations should run as db_owner while runtime traffic connects as app_runtime (NOSUPERUSER NOBYPASSRLS) with FORCE ROW LEVEL SECURITY."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is `NULLIF(current_setting('app.current_tenant', true), '')::uuid` used in PostgreSQL RLS policies?",
+      "options": [
+        { "id": "a", "text": "It converts an empty string '' (after RESET or unset) to NULL so the comparison fails closed with 0 rows instead of crashing on ''::uuid" },
+        { "id": "b", "text": "It disables RLS when app.current_tenant is empty" },
+        { "id": "c", "text": "It generates a random UUID for unauthenticated requests" },
+        { "id": "d", "text": "It automatically creates an index on tenant_id" }
+      ],
+      "answer": ["a"],
+      "explanation": "current_setting(..., true) returns '' when unset/reset; NULLIF converts '' to NULL so tenant_id = NULL evaluates to false (0 rows)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens if an RLS policy defines `USING (...)` but omits `WITH CHECK (...)`?",
+      "options": [
+        { "id": "a", "text": "Reads/deletes are filtered, but an INSERT could write a row with another tenant's tenant_id" },
+        { "id": "b", "text": "PostgreSQL refuses to create the policy" },
+        { "id": "c", "text": "SELECT queries return all tenants' rows" },
+        { "id": "d", "text": "The database switches to serializable isolation" }
+      ],
+      "answer": ["a"],
+      "explanation": "USING governs existing row visibility, while WITH CHECK validates new/updated row values on INSERT and UPDATE."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "If a developer uses 128-bit UUIDv4 primary keys instead of sequential integers, they no longer need tenant authorization checks on GET endpoints.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Unguessable UUIDs slow down enumeration but never replace authorization; leaked URLs, logs, or referrers still expose IDs."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A user is an Admin in Workspace A and a Viewer in Workspace B. How should your auth service issue JWTs?",
+      "options": [
+        { "id": "a", "text": "Mint short-lived single-tenant access tokens scoped to one (user_id, tenant_id) and require /auth/switch-tenant to change workspaces" },
+        { "id": "b", "text": "Put role: 'admin' globally in the JWT without a tenant_id" },
+        { "id": "c", "text": "Let the frontend pass whichever role it wants in an HTTP header" },
+        { "id": "d", "text": "Issue a 10-year non-expiring token containing all future workspaces" }
+      ],
+      "answer": ["a"],
+      "explanation": "Single-tenant tokens with 5–15 minute TTLs prevent cross-workspace privilege confusion and limit revocation lag."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the SEV-1 nightly billing worker post-mortem, why did Tenant A's PDF invoices get emailed to Tenant B?",
+      "options": [
+        { "id": "a", "text": "The Python cron worker connected as the `postgres` superuser (BYPASSRLS) and lacked TenantContext scoping" },
+        { "id": "b", "text": "The API gateway forgot to validate TLS certificates" },
+        { "id": "c", "text": "PostgreSQL RLS does not work on Python clients" },
+        { "id": "d", "text": "The user switched workspaces mid-request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Background jobs bypass HTTP middleware; running as a superuser skipped RLS when a refactor dropped the per-tenant loop."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should cross-tenant resource ID requests return `404 Not Found` rather than `403 Forbidden`?",
+      "options": [
+        { "id": "a", "text": "Returning 403 acts as an existence oracle confirming the ID exists in another tenant" },
+        { "id": "b", "text": "HTTP 403 is not supported over HTTPS" },
+        { "id": "c", "text": "404 causes the browser to clear cookies" },
+        { "id": "d", "text": "RLS cannot return 404" }
+      ],
+      "answer": ["a"],
+      "explanation": "Masking cross-tenant IDs as 404 prevents attackers from probing whether specific UUIDs or IDs exist in other workspaces."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does 3-gate defense in depth (App WHERE + RLS + CI cross-tenant tests) affect leak probability across 250 endpoints?",
+      "options": [
+        { "id": "a", "text": "All three gates must fail simultaneously on the same endpoint, reducing leak probability by orders of magnitude (e.g., from ~92% to ~0.125%)" },
+        { "id": "b", "text": "It triples the probability of a leak because there are three gates" },
+        { "id": "c", "text": "It has no effect if developers write raw SQL" },
+        { "id": "d", "text": "It makes every SQL query 10x slower" }
+      ],
+      "answer": ["a"],
+      "explanation": "Independent gates multiply their failure probabilities (p_dev * p_rls * p_ci), dramatically shrinking joint leak risk."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should Kafka/SQS background workers restore `TenantContext` safely?",
+      "options": [
+        { "id": "a", "text": "Extract tenant_id from the signed/validated message envelope header and wrap DB work in a SET LOCAL transaction as app_runtime" },
+        { "id": "b", "text": "Query all tenants' rows in one batch as superuser and filter in Python" },
+        { "id": "c", "text": "Skip tenant_id in async jobs to reduce message size" },
+        { "id": "d", "text": "Store tenant_id in a global mutable variable shared across worker threads" }
+      ],
+      "answer": ["a"],
+      "explanation": "Propagating tenant_id in message headers and enforcing app_runtime + SET LOCAL keeps async paths as isolated as HTTP."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How should internal support engineers debug a customer's workspace without disabling RLS?",
+      "options": [
+        { "id": "a", "text": "Issue a short-lived, ticket-linked impersonation JWT scoped strictly to that single tenant_id with full audit logging" },
+        { "id": "b", "text": "Disable RLS globally during business hours" },
+        { "id": "c", "text": "Give every support agent the postgres superuser password" },
+        { "id": "d", "text": "Ask the customer to email their password" }
+      ],
+      "answer": ["a"],
+      "explanation": "Time-bound, ticket-linked, audited single-tenant impersonation tokens preserve least privilege and compliance."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How can a PostgreSQL RLS policy accidentally hurt query performance?",
+      "options": [
+        { "id": "a", "text": "Using a volatile function or correlated subquery per row instead of an indexable tenant_id = ... equality predicate" },
+        { "id": "b", "text": "Using UUIDs for tenant_id" },
+        { "id": "c", "text": "Enabling FORCE ROW LEVEL SECURITY" },
+        { "id": "d", "text": "Running SET LOCAL inside a transaction" }
+      ],
+      "answer": ["a"],
+      "explanation": "Simple equality against a composite index leading with tenant_id lets Postgres use fast Index Scans (~2–8% overhead)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you model a table that contains both global system defaults (`tenant_id IS NULL`) and tenant-specific overrides?",
+      "options": [
+        { "id": "a", "text": "Allow SELECT where (tenant_id IS NULL OR tenant_id = current_tenant), but restrict WITH CHECK writes strictly to (tenant_id = current_tenant)" },
+        { "id": "b", "text": "Allow any tenant to UPDATE rows where tenant_id IS NULL" },
+        { "id": "c", "text": "Disable RLS on the entire database" },
+        { "id": "d", "text": "Duplicate global rows into every tenant's browser localStorage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tenants can read shared defaults alongside their own overrides, while WITH CHECK prevents them from mutating global rows."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A CI schema check that fails the build if any table with a `tenant_id` column lacks `ENABLE` and `FORCE ROW LEVEL SECURITY` is a recommended guardrail.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Automating pg_class/pg_policies checks in CI prevents newly added tables from shipping without RLS."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is BOLA (OWASP API1:2023) in a multi-tenant SaaS API?",
+      "options": [
+        { "id": "a", "text": "Broken Object Level Authorization—accessing or mutating another tenant's resource by manipulating its object ID" },
+        { "id": "b", "text": "Buffer Overflow in Load Balancers" },
+        { "id": "c", "text": "Binary Object Logging Architecture" },
+        { "id": "d", "text": "Background OAuth Lease Expiration" }
+      ],
+      "answer": ["a"],
+      "explanation": "BOLA/IDOR occurs when an endpoint validates authentication but fails to verify tenant/object ownership."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Node.js or Python, what mechanism safely carries `TenantContext` across async/await boundaries within a single request?",
+      "options": [
+        { "id": "a", "text": "AsyncLocalStorage (Node.js) or contextvars.ContextVar (Python)" },
+        { "id": "b", "text": "A module-level global dictionary" },
+        { "id": "c", "text": "An environment variable mutated per request" },
+        { "id": "d", "text": "A static class field without locking" }
+      ],
+      "answer": ["a"],
+      "explanation": "AsyncLocalStorage and ContextVar isolate context per async execution chain without leaking across concurrent requests."
+    }
+  ]
+}

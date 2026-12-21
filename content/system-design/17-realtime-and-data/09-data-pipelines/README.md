@@ -1,15 +1,36 @@
 # Data Pipelines: ETL vs ELT, Lakehouse & Medallion Layers
 
-> **Prerequisites:** [Lesson 08: Lambda vs Kappa Architecture: Batch + Speed Layers or Replay](../08-lambda-vs-kappa-architecture/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and data platform engineers designing company-wide data warehouses, CDC ingestion, and analytics lakes, and candidates asked "how do you design a modern data pipeline from OLTP Postgres to BI dashboards?"  
-> **Free PDF Notes:** [Download SD-Q-009.pdf](https://backendroadmap.com/notes/system-design/SD-Q-009.pdf)
+<!-- hero: hld -->
+**Track 17: Real-Time & Data · Lesson 9 of 15** · Prerequisites: [Lesson 08: Lambda vs Kappa Architecture: Batch + Speed Layers or Replay](../08-lambda-vs-kappa-architecture/README.md)
 
-> [!NOTE]
-> **In one line:** **ETL** transforms data *before* loading into a rigid warehouse; **ELT** lands raw data cheaply in cloud storage/warehouses first and transforms it in-place with SQL (dbt). A **Lakehouse** (Iceberg/Delta over S3 Parquet) combines data-lake economics with warehouse ACID transactions, organized into **Bronze (raw), Silver (cleaned), and Gold (aggregated)** Medallion layers.
+> [!sixty]
+> 1. **ELT flips ETL by loading raw data first.** Land raw events/CDC cheaply in object storage or a cloud warehouse, then transform in-place with SQL/dbt rather than maintaining heavy pre-load Spark transforms.
+> 2. **Log-based CDC (Debezium WAL/binlog) beats SQL polling.** Polling `WHERE updated_at > last_run` misses hard `DELETE`s and hammers OLTP indexes; WAL CDC captures every insert, update, and delete in order—just cap `max_slot_wal_keep_size`.
+> 3. **Medallion layers isolate raw truth from BI consumers.** **Bronze** (immutable raw append with `lsn` + `op`), **Silver** (deduplicated, typed, PII-masked), and **Gold** (conformed star schemas and BI/ML marts).
+> 4. **Lakehouses bring ACID transactions to S3 Parquet.** Apache Iceberg and Delta Lake write new Parquet + metadata files immutably and perform an atomic Compare-And-Swap (CAS) on the central Catalog.
+> 5. **Choose CoW for batch and MoR for streaming CDC.** Copy-on-Write (CoW) gives fast reads with higher write amplification; Merge-on-Read (MoR) absorbs fast streaming deletes/updates until background compaction runs.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-Q-009.pdf](/notes/system-design/SD-Q-009.pdf)
+
+## Roadmap
+
+Decoupling analytical BI and ML workloads from OLTP databases requires reliable ingestion, clear schema boundaries, and transactional table formats over object storage.
+
+After this lecture you will be able to:
+- Contrast ETL vs. ELT and explain why log-based CDC (Debezium) outperforms `SELECT * WHERE updated_at > ?` polling.
+- Structure Bronze, Silver, and Gold Medallion layers with `lsn` ordering and PII masking.
+- Explain how Apache Iceberg achieves ACID snapshots on S3 via Catalog Compare-And-Swap (CAS).
+- Choose between Copy-on-Write (CoW) and Merge-on-Read (MoR) and manage Postgres replication slot WAL retention.
+
+> [!key]
+> **ELT** lands raw data cheaply in cloud storage/warehouses first and transforms it in-place with SQL (dbt), while a **Lakehouse** (Iceberg/Delta over S3 Parquet) adds ACID transactions and schema evolution across **Bronze (raw), Silver (cleansed), and Gold (aggregated)** Medallion layers.
+
+> [!model]
 > **The Golden Rule:** Always preserve an **immutable Bronze layer** of raw events/CDC so you can fix downstream transformation bugs without re-extracting from production OLTP databases. Never let BI tools query raw Bronze directly.
+
+> [!pitfall]
+> **Unbounded Postgres Replication Slots:** If Debezium goes down for 48 hours, Postgres retains all unconsumed WAL segments for that slot until the primary disk fills and crashes the database. Always set `max_slot_wal_keep_size` and alert on WAL lag.
 
 ---
 
@@ -465,25 +486,82 @@ Because at-least-once delivery and out-of-order replays happen. Without `lsn` (m
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How does Apache Iceberg achieve ACID transactions on S3 when S3 has no multi-object transactions?**  
+> Iceberg writes new Parquet files and a new metadata JSON file (`v11.metadata.json`) immutably to S3 first, then performs an atomic **Compare-And-Swap (CAS)** on the central Catalog (e.g., AWS Glue, Hive, or REST Catalog) to swap the table pointer from `v10` to `v11`. Readers only ever see complete snapshots.
+
+> [!interview]
+> **What happens to your OLTP Postgres primary if Debezium is down for 48 hours, and how do you protect it?**  
+> Postgres holds onto every unconsumed WAL segment for the replication slot, which can fill the primary's disk and crash the database. Set `max_slot_wal_keep_size` in Postgres, alert on WAL lag, and keep a runbook to re-snapshot if the slot is invalidated.
+
+> [!interview]
+> **Why should Bronze CDC tables preserve `lsn` and `op` instead of just storing the latest row state?**  
+> Because at-least-once delivery and out-of-order replays occur. Without the monotonically increasing log position (`lsn`) and operation type (`c`/`u`/`d`), Silver cannot tell whether an `UPDATE` happened before or after a `DELETE`, causing "zombie" resurrected rows.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Data Pipelines Quiz](/practice/quizzes/rt-data-pipelines/).
+
+<details>
+<summary><strong>1. What is the key difference between ETL and ELT?</strong></summary>
+
+ETL transforms data in an external compute engine *before* loading it into a warehouse; ELT loads raw data cheaply first and runs transformations inside the warehouse/lakehouse using SQL (e.g., dbt).
+</details>
+
+<details>
+<summary><strong>2. Why does log-based CDC (Debezium) beat polling `SELECT * WHERE updated_at > last_run`?</strong></summary>
+
+SQL polling misses hard `DELETE`s, can miss rapid updates between polls, and adds read load to OLTP indexes. Log-based CDC reads the WAL/binlog sequentially to capture every insert, update, and delete with minimal OLTP overhead.
+</details>
+
+<details>
+<summary><strong>3. What belongs in Bronze, Silver, and Gold Medallion layers?</strong></summary>
+
+**Bronze** stores immutable raw append-only events/CDC (`lsn`, `op`, `ingest_ts`); **Silver** stores deduplicated, typed, PII-masked, conformed tables; **Gold** stores business star schemas and pre-aggregated BI/ML marts.
+</details>
+
+<details>
+<summary><strong>4. When should you choose Merge-on-Read (MoR) over Copy-on-Write (CoW) in Iceberg?</strong></summary>
+
+Use **MoR** for minute-level streaming CDC writes (it appends small delete files quickly until background compaction merges them) and **CoW** for hourly/daily batch where fast read scans outweigh write amplification.
+</details>
+
+<details>
+<summary><strong>5. How do you execute a GDPR user deletion in a Medallion Lakehouse?</strong></summary>
+
+Run Iceberg `DELETE FROM ... WHERE user_id = ?` across Silver and Gold, then run `rewrite_data_files` and `expire_snapshots` so physical Parquet bytes are purged from S3 (and use crypto-shredding or purge for Bronze).
+</details>
+
+<details>
+<summary><strong>6. Why should BI dashboards never query the Bronze layer directly?</strong></summary>
+
+Bronze contains raw duplicates, unmasked PII, and unparsed/evolving JSON payloads. Exposing Gold (or curated Silver) isolates BI tools from upstream schema churn and enforces consistent business definitions.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    DATA PIPELINES (ETL/ELT, LAKEHOUSE & MEDALLION) — MASTER CHEAT SHEET                 |
-+---------------------------------------------------------------------------------------------------------+
-| 1. ETL vs ELT: ELT lands raw data cheaply first, then transforms in-place with SQL (dbt/Spark).         |
-+---------------------------------------------------------------------------------------------------------+
-| 2. INGESTION: Use log-based CDC (Debezium WAL/binlog), never SQL polling. Cap Postgres WAL slot size!   |
-+---------------------------------------------------------------------------------------------------------+
-| 3. MEDALLION:                                                                                           |
-|    - Bronze: Immutable raw append-only (with lsn, op, ingest_ts).                                       |
-|    - Silver: Deduplicated (by lsn), typed, PII-masked, conformed.                                       |
-|    - Gold:   Business star schemas & pre-aggregated BI/ML marts.                                        |
-+---------------------------------------------------------------------------------------------------------+
-| 4. LAKEHOUSE (Iceberg/Delta): S3 Parquet + atomic Catalog CAS -> ACID, Time Travel, Schema Evolution.   |
-|    MoR for fast CDC writes + scheduled compaction (`rewrite_data_files`) + `expire_snapshots`.          |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Data Pipelines (ETL/ELT & Lakehouse) — Master Cheat Sheet
+> ### 1. ETL vs. ELT & Ingestion
+> - **ELT:** Land raw data cheaply first, then transform in-place with SQL (dbt/Spark).
+> - **Log-Based CDC:** Debezium reads Postgres WAL / MySQL binlog—captures deletes and avoids OLTP query load.
+>
+> ### 2. Medallion & Lakehouse
+> - **Bronze:** Immutable raw append-only (`lsn`, `op`, `ingest_ts`).
+> - **Silver:** Deduplicated (by `lsn`), typed, PII-masked, conformed.
+> - **Gold:** Business star schemas and pre-aggregated BI/ML marts.
+> - **Iceberg/Delta:** S3 Parquet + atomic Catalog CAS $\to$ ACID, Time Travel, Schema Evolution.
+>
+> ### 3. Production Checklist
+> - [ ] Set `max_slot_wal_keep_size` on Postgres so a stalled CDC consumer never fills primary disk
+> - [ ] Preserve `lsn` and `op` in Bronze to prevent zombie rows during Silver deduplication
+> - [ ] Use MoR for streaming CDC + scheduled `rewrite_data_files` compaction + `expire_snapshots`
+> - [ ] Restrict BI dashboards to Gold/Silver—never expose raw Bronze
 
 ---
 
@@ -498,7 +576,7 @@ Because at-least-once delivery and out-of-order replays happen. Without `lsn` (m
 
 ## Free PDF Notes
 
-[SD-Q-009.pdf](https://backendroadmap.com/notes/system-design/SD-Q-009.pdf)
+[SD-Q-009.pdf](/notes/system-design/SD-Q-009.pdf)
 
 ---
 

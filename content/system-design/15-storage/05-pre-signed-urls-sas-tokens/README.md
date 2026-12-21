@@ -1,15 +1,37 @@
 # Pre-Signed URLs & SAS Tokens: How They Work and Their Risks
 
-> **Prerequisites:** [Lesson 04: File Upload Architecture](../04-file-upload-architecture/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and security engineers designing direct-to-object-store uploads/downloads, and candidates asked "how do you let clients upload or download private files without proxying bytes through your API servers?"  
-> **Free PDF Notes:** [Download SD-O-005.pdf](https://backendroadmap.com/notes/system-design/SD-O-005.pdf)
+<!-- hero: hld -->
+**Track 15: Storage · Lesson 5 of 13** · Prerequisites: [Lesson 04: File Upload Architecture](../04-file-upload-architecture/README.md)
 
-> [!NOTE]
-> **In one line:** A **pre-signed URL** (AWS S3 / GCS) or **Shared Access Signature (SAS) token** (Azure Blob Storage) is a **short-lived, HMAC-signed capability token** embedded in a URL that delegates exact, time-bounded object-store permissions (`GET` or `PUT`) to an untrusted client without exposing your cloud credentials or routing bytes through your backend.
+> [!sixty]
+> 1. **Offline HMAC minting, zero S3 RPCs.** Your API computes a SigV4 / SAS HMAC-SHA256 signature locally in ~20 microseconds, separating the control plane (auth/quota) from the data plane (client $\to$ S3).
+> 2. **A pre-signed URL is a bearer token.** Anyone who intercepts it can `GET` or `PUT` until expiry—keep TTLs short (60–300 s `PUT`, 15–60 s `GET`), redact query strings from logs, and set `Referrer-Policy: no-referrer`.
+> 3. **Unsigned `PUT`s allow 5 TB uploads.** Use `PresignedPost` (`content-length-range`) or sign an exact `Content-Length` into `X-Amz-SignedHeaders`, and verify actual size on `ObjectCreated`.
+> 4. **Watch the STS session cap.** Effective URL lifetime is $\min(\text{X-Amz-Expires}, \text{Signing\_Credential\_Expiry})$—1-hour IAM role credentials silently truncate 4-hour pre-signed URLs.
+> 5. **Never put unique S3 pre-signed URLs behind a CDN.** Each signature busts the cache (0% hit rate); keep S3 private with Origin Access Control (OAC) and issue **CDN Signed URLs/Cookies** instead.
 
 > [!TIP]
-> **The Golden Rule:** Mint pre-signed URLs with **minimum TTL** (seconds to a few minutes), **exact object key + HTTP verb**, and **signed constraints** (`content-length-range`, `Content-Type`, `Content-MD5` / SHA-256). Treat a pre-signed URL as a **bearer token**: anyone who intercepts it can use it until it expires.
+> **Free PDF Notes:** [Download SD-O-005.pdf](/notes/system-design/SD-O-005.pdf)
+
+## Roadmap
+
+Pre-signed URLs and Azure SAS tokens let untrusted clients transfer gigabytes directly with object storage, but misconfigured TTLs, unsigned headers, or leaked URLs create severe security and reliability bugs.
+
+After this lecture you will be able to:
+- Explain how SigV4 pre-signed URLs and Azure SAS tokens authorize requests without backend proxying or S3 RPCs.
+- Enforce file size and MIME constraints using `PresignedPost` policies and `X-Amz-SignedHeaders`.
+- Diagnose mid-upload `403` failures caused by **STS credential expiration** caps.
+- Design immediate revocation strategies (short TTLs, Azure Stored Access Policies / User Delegation Keys, edge authorizers).
+- Combine private buckets with **CDN Signed URLs** instead of cache-busting S3 signatures.
+
+> [!key]
+> A **pre-signed URL** (AWS S3 / GCS) or **Shared Access Signature (SAS) token** (Azure Blob Storage) is a **short-lived, HMAC-signed capability token** embedded in a URL that delegates exact, time-bounded object-store permissions (`GET` or `PUT`) to an untrusted client without exposing cloud credentials or routing bytes through your backend.
+
+> [!model]
+> Think of a pre-signed URL as a **signed, single-door valet ticket** stamped with an exact expiry time and license plate (key + HTTP verb + content-length): the garage gate (S3) verifies the signature locally without calling the front desk (your API).
+
+> [!pitfall]
+> **Minting 4-hour pre-signed URLs from an IAM Role with a 1-hour STS session.** S3 rejects the URL as soon as *either* `X-Amz-Expires` *or* the temporary STS token expires—causing 2-hour uploads to fail with `403` at minute 60. Refresh STS credentials proactively and mint short-lived (300 s) per-part URLs on demand.
 
 ---
 
@@ -643,29 +665,81 @@ Nothing breaks! Unlike SDK-signed requests where the *client* generates `X-Amz-D
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How does a pre-signed URL work without your API server making any network call to S3?**  
+> Your API and S3 share a secret (IAM key or STS session token). The API builds a canonical string (HTTP verb, bucket, key, expiration, signed headers) and computes an HMAC-SHA256 signature locally in ~20 microseconds. When the client sends the request, S3 recomputes the HMAC and checks the expiration timestamp.
+
+> [!interview]
+> **Users report 2-hour video uploads failing with `403` after 1 hour even though `X-Amz-Expires` is set to 4 hours. Why?**  
+> Your API pods are signing URLs with an IAM Role's temporary STS credentials whose session expires in 1 hour. Effective URL lifetime is $\min(\text{X-Amz-Expires}, \text{STS\_Expiry})$. Fix by refreshing STS credentials proactively and minting short-lived (300 s) per-part multipart URLs on demand.
+
+> [!interview]
+> **How can you revoke a pre-signed URL immediately after a user's access is revoked?**  
+> Stateless S3 pre-signed URLs cannot be individually revoked once minted. Mitigate by keeping `GET` TTLs ultra-short (15–30 s), using Azure **Stored Access Policies** or revoking a **User Delegation Key** on Azure, or placing an edge authorizer (CloudFront Functions / Cloudflare Worker) in front of the bucket to check a fast revocation list.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Pre-Signed URLs & SAS Tokens Quiz](/practice/quizzes/stor-pre-signed-urls-sas-tokens/).
+
+<details>
+<summary><strong>1. What is the difference between a pre-signed `PUT` URL and a `PresignedPost` policy?</strong></summary>
+
+A pre-signed `PUT` signs a single HTTP `PUT` (only supporting an exact `Content-Length` if signed), whereas `PresignedPost` signs an HTML form policy supporting range conditions like `["content-length-range", 1, 10485760]` and `["starts-with", "$Content-Type", "image/"]`.
+</details>
+
+<details>
+<summary><strong>2. Why should you never serve unique S3 pre-signed `GET` URLs behind a CDN?</strong></summary>
+
+Every user gets a different `X-Amz-Signature` query string, which busts the CDN cache key (0% hit rate). Instead, keep S3 private via Origin Access Control (OAC) and issue **CDN Signed URLs or Signed Cookies**.
+</details>
+
+<details>
+<summary><strong>3. What happens if a client's local clock is 2 hours behind UTC when using a pre-signed URL?</strong></summary>
+
+Nothing breaks: `X-Amz-Date` is stamped by your NTP-synced API server when minting the URL, and S3 compares `X-Amz-Date + X-Amz-Expires` against S3's own UTC clock.
+</details>
+
+<details>
+<summary><strong>4. Why do browser uploads typically use `UNSIGNED-PAYLOAD` in SigV4 pre-signed URLs?</strong></summary>
+
+Hashing a multi-gigabyte file with SHA-256 in browser JavaScript before requesting the URL adds huge latency and memory pressure; TLS still protects payload integrity in transit.
+</details>
+
+<details>
+<summary><strong>5. How do you prevent a client from replaying a pre-signed `PUT` URL to overwrite an already-scanned file?</strong></summary>
+
+Upload into a `quarantine/<uploadId>` prefix, promote clean files to `ready/<fileId>`, and have workers ignore duplicate `ObjectCreated` events once the DB record is `READY`.
+</details>
+
+<details>
+<summary><strong>6. What query parameter or header prevents XSS when serving uploaded files via a pre-signed `GET` URL?</strong></summary>
+
+Include `response-content-disposition=attachment` in the signed `GET` URL and serve user uploads from a separate sandboxed origin with `X-Content-Type-Options: nosniff`.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    PRE-SIGNED URLs & SAS TOKENS — MASTER CHEAT SHEET                                    |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CORE IDEA: Separate control plane (API mints HMAC URL in ~20 us) from data plane (client -> S3).     |
-|    Offloads ~99.99% of API bandwidth for MB/GB files with zero RPCs to object storage.                  |
-+---------------------------------------------------------------------------------------------------------+
-| 2. BEARER RISK: Anyone with the URL can use it until expiry. Keep TTL short (60-300s PUT, 15-60s GET).  |
-|    Redact signatures from logs; set Referrer-Policy: no-referrer.                                       |
-+---------------------------------------------------------------------------------------------------------+
-| 3. SIZE & TYPE: PUT without signed Content-Length allows 5 TB uploads! Use PresignedPost                |
-|    (content-length-range) or signed Content-Length + async ObjectCreated verification.                  |
-+---------------------------------------------------------------------------------------------------------+
-| 4. STS TRAP: Effective TTL = min(X-Amz-Expires, Signing_Credential_Expiry). Refresh IAM role creds.     |
-+---------------------------------------------------------------------------------------------------------+
-| 5. SECURITY: Server-generated UUID keys · response-content-disposition=attachment (anti-XSS) ·          |
-|    quarantine prefix -> scan -> move to ready prefix.                                                   |
-+---------------------------------------------------------------------------------------------------------+
-| 6. CDN: Never put unique S3 pre-signed URLs behind a CDN (0% hit rate). Use CDN Signed URLs + OAC.      |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Pre-Signed URLs & SAS Tokens — Master Cheat Sheet
+> ### 1. Core Mechanism
+> - **Control vs. Data Plane:** API mints HMAC-SHA256 URL locally in ~20 µs (zero S3 RPCs); client transfers bytes directly to/from S3/GCS/Azure.
+> - **Bearer Token:** Possession = permission until expiry. Keep TTLs short (`60–300 s` PUT, `15–60 s` GET).
+>
+> ### 2. Constraints & Pitfalls
+> - **Size Limits:** `PUT` without signed `Content-Length` allows up to 5 TB! Use `PresignedPost` (`content-length-range`) or signed `Content-Length` + `ObjectCreated` size check.
+> - **STS Cap:** $\text{Effective TTL} = \min(\text{X-Amz-Expires}, \text{STS\_Credential\_Expiry})$.
+> - **CDN:** Never put unique S3 pre-signed URLs behind a CDN — use CDN Signed URLs/Cookies + OAC.
+>
+> ### 3. Security Checklist
+> - [ ] Redact query strings (`X-Amz-Signature`, `sig`) from access logs and set `Referrer-Policy: no-referrer`
+> - [ ] Generate random server-side UUID keys (never trust client filenames as keys)
+> - [ ] Set `response-content-disposition=attachment` on `GET` URLs to block inline XSS
+> - [ ] Use Azure User Delegation SAS (Entra ID) or Stored Access Policies for revocability
 
 ---
 
@@ -680,7 +754,7 @@ Nothing breaks! Unlike SDK-signed requests where the *client* generates `X-Amz-D
 
 ## Free PDF Notes
 
-[SD-O-005.pdf](https://backendroadmap.com/notes/system-design/SD-O-005.pdf)
+[SD-O-005.pdf](/notes/system-design/SD-O-005.pdf)
 
 ---
 

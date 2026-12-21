@@ -1,15 +1,30 @@
 # Inverted Indexes: Postings Lists, Positions & Segments Explained
 
-> **Prerequisites:** [Lesson 01: Full-Text Search Basics](../01-full-text-search-basics/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers wanting to understand how Lucene/Elasticsearch actually store and intersect terms on disk, and candidates asked "how does an inverted index work under the hood?"  
-> **Free PDF Notes:** [Download SD-P-002.pdf](https://backendroadmap.com/notes/system-design/SD-P-002.pdf)
+<!-- hero: hld -->
+**Track 16: Search · Lesson 2 of 12** · Prerequisites: [Lesson 01: Full-Text Search Basics](../01-full-text-search-basics/README.md)
 
-> [!NOTE]
-> **In one line:** An **inverted index** flips the document-to-terms relationship into a sorted **term dictionary** mapping each unique term to a compressed **postings list** of document IDs (plus frequencies and positions). Writes are buffered in memory and flushed as **immutable segments** that merge in the background—giving lock-free OS page-cache reads at the cost of periodic merge I/O and tombstoned deletes.
+> [!sixty]
+> 1. **An inverted index flips doc-to-terms into term-to-docs.** A sorted term dictionary (indexed by an in-RAM FST) maps each term to a compressed, sorted postings list of `doc_id`s, term frequencies, and positions.
+> 2. **Skip lists make multi-term `AND` queries sublinear.** The engine drives intersections from the shortest postings list and calls `advance(target_doc_id)` on larger lists, skipping 128-doc blocks in $O(|A|\log(|B|/|A|))$.
+> 3. **Compression keeps postings in OS page cache.** Delta (d-gap) encoding + PFOR bit-packing shrink integer `doc_id` lists 4–8x, while Roaring Bitsets represent dense postings in 1 bit/doc.
+> 4. **Lucene segments are immutable.** Writes buffer in RAM and `refresh` into new read-only segments; updates are a tombstone bitset (`.liv`) plus a new insert, and deletes only reclaim disk during background merges.
+> 5. **Split RAM 50/50 between JVM heap and OS page cache.** Never starve the OS page cache (and cap JVM heap at 31 GB), because Lucene reads `.tim`, `.doc`, and `.pos` segment files directly through the filesystem cache.
 
 > [!TIP]
-> **The Golden Rule:** Because Lucene segments are **immutable**, updates are actually a *delete (tombstone bitset) + new insert*, and deletes only reclaim disk space during background **segment merges**. Never run heavy `UPDATE`/`DELETE` churn on a search index without monitoring merge throttling and deleted-doc ratios.
+> **Free PDF Notes:** [Download SD-P-002.pdf](/notes/system-design/SD-P-002.pdf)
+
+## Roadmap
+
+Understanding how Lucene lays out inverted indexes and immutable segments on disk explains every operational lever in search: refresh intervals, merge throttling, memory sizing, and delete amplification.
+
+After this lecture you will be able to:
+- Trace a multi-term query through the in-RAM FST, on-disk term dictionary (`.tim`), and compressed postings (`.doc`, `.pos`).
+- Calculate postings compression ratios using delta encoding + PFOR bit-packing and explain skip-list intersection cost.
+- Distinguish `refresh` (OS page cache visibility) from `flush` (`fsync` + `translog` truncation) and `merge` (compaction + tombstone reclamation).
+- Size JVM heap vs OS page cache and diagnose segment explosion or high deleted-document ratios.
+
+> [!key]
+> An **inverted index** maps each unique term in a sorted **term dictionary** (FST + prefix blocks) to a compressed **postings list** of sorted document IDs, frequencies, and positions. Writes are buffered in memory and flushed as **immutable segments** that merge in the background—giving lock-free OS page-cache reads at the cost of periodic merge I/O and tombstoned deletes.
 
 ---
 
@@ -59,8 +74,14 @@ When a query searches for `"red"` AND `"shoe"`, the engine:
 | **Roaring Bitsets** | Dense postings ($> 65{,}536$ docs/chunk) stored as bitmaps | 1 bit/doc for frequent terms |
 | **FST (Finite State Transducer)** | Shared-prefix trie for the term dictionary | Fits millions of term prefixes in MBs of RAM |
 
+> [!model]
+> **Think of Lucene as an LSM-tree for inverted indexes.** Just as LSM-trees buffer writes in a memtable and flush immutable SSTables that compact in the background, Lucene buffers documents in RAM, refreshes immutable segments into the OS page cache, and compacts them via `TieredMergePolicy`.
+
 > [!WARNING]
 > **Too many small segments kill query latency and file descriptors.** Every search must query *every* segment in a shard sequentially or in parallel and merge the results. If you flush/refresh every 50 ms under heavy writes, you create thousands of tiny segments, exhausting open file descriptors (`ulimit -n`) and slowing queries by 10x.
+
+> [!pitfall]
+> **Do not run `forcemerge(max_num_segments=1)` on an active read-write index.** A single multi-gigabyte segment resists `TieredMergePolicy` until it accumulates a huge percentage of tombstones, leaving deleted documents consuming disk and page cache for far longer. Reserve `forcemerge` for read-only, time-rolled indices.
 
 ---
 
@@ -575,25 +596,86 @@ It creates a single multi-gigabyte segment. Because `TieredMergePolicy` prefers 
 
 ---
 
-## 16. One-Page Master Cheat Sheet
+## Interview questions
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    INVERTED INDEXES & SEGMENTS — MASTER CHEAT SHEET                                     |
-+---------------------------------------------------------------------------------------------------------+
-| 1. INVERTED INDEX: Term -> FST (RAM) -> Term Dict (.tim) -> Postings (.doc, .pos) sorted by doc_id.     |
-+---------------------------------------------------------------------------------------------------------+
-| 2. INTERSECTION: Shortest list drives skip-list advance() -> O(|A| log(|B|/|A|)), 1000x+ faster.        |
-+---------------------------------------------------------------------------------------------------------+
-| 3. COMPRESSION: Delta (d-gap) + PFOR bit-packing (128-doc blocks) + Roaring Bitsets for dense terms.    |
-+---------------------------------------------------------------------------------------------------------+
-| 4. IMMUTABLE SEGMENTS: Lock-free reads + OS page cache. Updates = tombstone (.liv) + new insert.        |
-+---------------------------------------------------------------------------------------------------------+
-| 5. LIFECYCLE: Buffer -> Refresh (1s, searchable) -> Flush (fsync, clear translog) -> Merge (frees space)|
-+---------------------------------------------------------------------------------------------------------+
-| 6. RAM RULE: <= 50% JVM heap (max 31 GB); >= 50% OS page cache for segment files.                       |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!interview]
+> **How does Lucene intersect a 10M-document postings list with a 100-document postings list in microseconds?**  
+> It drives the intersection from the shortest postings list (100 docs) and uses skip lists (`advance(target_doc_id)`) on the 10M-doc list to jump over 128-doc PFOR blocks that cannot match, reducing work to $O(|A| \log(|B|/|A|))$ comparisons.
+
+> [!interview]
+> **Why are Lucene segments immutable, and what happens when you update or delete a document?**  
+> Immutability allows lock-free concurrent reads, tight delta/PFOR compression, and zero-copy OS page-cache caching. An update marks the old `doc_id` as `0` in the segment's live-docs tombstone bitset (`.liv`) and writes a brand-new document into the active memory buffer; disk space is only reclaimed later during background segment merges.
+
+> [!interview]
+> **What is the difference between `refresh` and `flush` in Elasticsearch/Lucene?**  
+> `refresh` (default every 1 s) writes the in-memory indexing buffer to a new segment in the OS page cache so documents become searchable without an `fsync`. `flush` performs a Lucene commit (`fsync`ing segments to disk) and truncates the write-ahead `translog`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Inverted Indexes Quiz](/practice/quizzes/srch-inverted-indexes/).
+
+<details>
+<summary><strong>1. Why does Lucene keep an FST (Finite State Transducer) in RAM instead of the entire term dictionary?</strong></summary>
+
+Storing every unique term string in RAM would exhaust memory at billions of documents. The FST stores shared term prefixes in ~1–2% of the dictionary size to jump directly to the right prefix block in `.tim` on disk.
+</details>
+
+<details>
+<summary><strong>2. How do delta encoding and PFOR compress postings lists?</strong></summary>
+
+Delta encoding stores gaps (`[3, 14, 25]`) instead of raw 32-bit `doc_id`s (`[3, 17, 42]`), and PFOR packs blocks of 128 small gaps using the minimum bit width needed per block.
+</details>
+
+<details>
+<summary><strong>3. Why should you allocate ~50% of host RAM to the OS page cache rather than the JVM heap?</strong></summary>
+
+Lucene reads `.tim`, `.doc`, and `.pos` segment files directly via the OS filesystem cache. Starving the OS page cache forces disk reads on queries while inflating JVM GC pause times.
+</details>
+
+<details>
+<summary><strong>4. What is the hard document limit per single Lucene shard, and what hidden factor eats into it?</strong></summary>
+
+$2^{31} - 1 \approx 2.14\text{ billion}$ documents because internal `doc_id`s are signed 32-bit integers. Nested objects are stored as separate hidden Lucene documents and count toward that limit.
+</details>
+
+<details>
+<summary><strong>5. How do you speed up a 100M-document bulk load at the segment level?</strong></summary>
+
+Temporarily set `refresh_interval: -1` (or `60s`) and `number_of_replicas: 0` to avoid creating and merging thousands of tiny segments during the load, then restore them afterward.
+</details>
+
+<details>
+<summary><strong>6. What happens if a node crashes after a `refresh` but before a `flush`?</strong></summary>
+
+The un-flushed segments in OS page cache are lost, so on restart Lucene replays operations from the durable `translog` to recover all acknowledged writes.
+</details>
+
+---
+
+## One-Page Master Cheat Sheet
+
+> [!cheatsheet] Inverted Indexes & Segments — Master Cheat Sheet
+> ### 1. On-Disk & In-RAM Anatomy
+> - **FST (RAM):** Prefix trie pointing to disk blocks in the term dictionary (`.tim`).
+> - **Postings (`.doc`, `.pos`):** Sorted `doc_id`s, term frequencies, and word positions.
+> - **Live Docs (`.liv`):** Per-segment tombstone bitset filtering deleted documents.
+>
+> ### 2. Speed & Compression
+> - **Intersection:** Shortest list drives `advance()` skip-list jumps in $O(|A| \log(|B|/|A|))$.
+> - **Compression:** Delta (d-gap) + PFOR (128-int SIMD blocks) + Roaring Bitsets for dense terms.
+>
+> ### 3. Segment Lifecycle
+> - **Buffer $\to$ Refresh (1s):** New immutable segment in OS page cache (searchable, not `fsync`ed).
+> - **Flush:** `fsync` segments to disk and truncate `translog`.
+> - **Merge:** `TieredMergePolicy` compacts small segments and reclaims `.liv` tombstones.
+>
+> ### 4. Operational Checklist
+> - [ ] Cap JVM heap at $\le 50\%$ RAM (max 31 GB) and leave $\ge 50\%$ for OS page cache
+> - [ ] Keep fast-changing counters out of search indices to avoid tombstone/merge churn
+> - [ ] Tune `refresh_interval: -1` during bulk loads; avoid `forcemerge` on active indices
+> - [ ] Watch `doc_id` count per shard ($< 2.14\text{B}$, including nested docs)
 
 ---
 
@@ -608,7 +690,7 @@ It creates a single multi-gigabyte segment. Because `TieredMergePolicy` prefers 
 
 ## Free PDF Notes
 
-[SD-P-002.pdf](https://backendroadmap.com/notes/system-design/SD-P-002.pdf)
+[SD-P-002.pdf](/notes/system-design/SD-P-002.pdf)
 
 ---
 

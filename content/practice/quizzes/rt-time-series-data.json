@@ -1,0 +1,213 @@
+{
+  "title": "Time-Series Data: Rollups, Retention & Cardinality at 1M pts/s",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/17-realtime-and-data/10-time-series-data/README.md",
+  "description": "TSDB sequential head chunks, Gorilla delta-of-delta + XOR compression, cardinality budgets, O(1) block retention, and ClickHouse vs Prometheus.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does a standard PostgreSQL B-tree table collapse at 1,000,000 time-series points per second?",
+      "options": [
+        { "id": "a", "text": "Every insert updates multiple random B-tree secondary index pages, exhausting disk IOPS and burning 40+ bytes per sample" },
+        { "id": "b", "text": "PostgreSQL cannot store 64-bit floats" },
+        { "id": "c", "text": "B-trees cannot index timestamps" },
+        { "id": "d", "text": "PostgreSQL rejects more than 100 rows per table" }
+      ],
+      "answer": ["a"],
+      "explanation": "TSDBs convert random B-tree I/O into sequential WAL + in-memory chunk appends, flushing immutable compressed blocks."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does Gorilla compression shrink a 16-byte `(int64 ts, float64 val)` sample down to ~1.37-1.4 bytes?",
+      "options": [
+        { "id": "a", "text": "Delta-of-delta encoding for regular timestamps (1 bit) + XOR encoding for steady float values (1-2 bits)" },
+        { "id": "b", "text": "Rounding all floats to zero" },
+        { "id": "c", "text": "Dropping 90% of incoming samples randomly" },
+        { "id": "d", "text": "Storing timestamps as 32-character ASCII strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Regular 10s scrape intervals have delta-of-delta = 0 (1 bit), and slowly changing gauges XOR to 0 or small trailing bit windows."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "At 1,000,000 points/sec, roughly how much daily storage does Gorilla compression require compared to raw 16-byte samples?",
+      "options": [
+        { "id": "a", "text": "~121 GB/day compressed vs ~1.38 TB/day raw" },
+        { "id": "b", "text": "~121 TB/day compressed vs ~1.38 GB/day raw" },
+        { "id": "c", "text": "~1 MB/day compressed" },
+        { "id": "d", "text": "They use the exact same storage" }
+      ],
+      "answer": ["a"],
+      "explanation": "1M * 16 B/s = 16 MB/s (~1.38 TB/day), whereas ~1.4 B/pt = 1.4 MB/s (~121 GB/day)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is 'cardinality' in a time-series database?",
+      "options": [
+        { "id": "a", "text": "The number of active unique series (distinct metric name + label key=value combinations)" },
+        { "id": "b", "text": "The number of bytes per float64" },
+        { "id": "c", "text": "The scrape interval in seconds" },
+        { "id": "d", "text": "The number of Grafana dashboards" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tag combinations multiply (100 services * 50 hosts * 5 status codes = 25,000 series), and each active series consumes ~1.5 KB in the RAM inverted index."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Adding `user_id` or `request_id` as a label on a Prometheus HTTP latency metric is a best practice for debugging per-user latency.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Unbounded IDs explode cardinality and OOM the TSDB inverted index; store unbounded IDs in logs or traces (ClickHouse / Tempo)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do TSDBs expire 7-day-old raw metrics in $O(1)$ without B-tree fragmentation or `VACUUM` stalls?",
+      "options": [
+        { "id": "a", "text": "By partitioning storage into immutable time blocks (e.g., 2h or 1d directories) and deleting whole expired block directories" },
+        { "id": "b", "text": "By running `DELETE FROM metrics WHERE ts < NOW() - INTERVAL '7 days'` every second" },
+        { "id": "c", "text": "By restarting the database and wiping RAM" },
+        { "id": "d", "text": "By overwriting old samples in-place with nulls" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dropping whole immutable time-partition directories is instantaneous and leaves live write paths untouched."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you compute an accurate `p99` latency in a downsampled 1-hour rollup?",
+      "options": [
+        { "id": "a", "text": "Store a mergeable sketch (t-digest, DDSketch, HdrHistogram, or cumulative `le` histogram buckets) in 1m rollups and merge them into 1h rollups" },
+        { "id": "b", "text": "Take `AVG(p99)` across the sixty 1-minute buckets" },
+        { "id": "c", "text": "Take `MIN(p99)` across the sixty 1-minute buckets" },
+        { "id": "d", "text": "Use `COUNT(*)`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Averaging percentiles is mathematically invalid; mergeable quantile sketches preserve accuracy across rollup tiers."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does Kubernetes 'series churn' hurt Prometheus even if the number of simultaneously running pods stays at 50,000?",
+      "options": [
+        { "id": "a", "text": "Rolling deploys/autoscaling create 50k new `pod_name` values per hour, forcing the inverted index to retain 100k-1.2M dead series over 2h-24h" },
+        { "id": "b", "text": "Kubernetes deletes Prometheus blocks every 10 seconds" },
+        { "id": "c", "text": "Pods cannot emit metrics over HTTP" },
+        { "id": "d", "text": "Gorilla compression fails on Kubernetes IP addresses" }
+      ],
+      "answer": ["a"],
+      "explanation": "Even after a pod terminates, its series stays in the current block's inverted index until block compaction/retention; aggregate at deployment level or drop `pod_uid`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When should you choose ClickHouse over Prometheus or VictoriaMetrics?",
+      "options": [
+        { "id": "a", "text": "When you need to slice and aggregate across billions of unbounded high-cardinality `user_id`/`trace_id` values" },
+        { "id": "b", "text": "When you only have 10,000 bounded infrastructure series and want 5 ms PromQL dashboards" },
+        { "id": "c", "text": "When you want an in-memory Redis cache" },
+        { "id": "d", "text": "When you need sub-millisecond WebSocket routing" }
+      ],
+      "answer": ["a"],
+      "explanation": "ClickHouse uses sorted columnar MergeTree tables on disk with sparse primary indexes—no per-series RAM inverted index."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do modern TSDBs handle out-of-order (late) IoT samples when Gorilla compression expects monotonic timestamps?",
+      "options": [
+        { "id": "a", "text": "Buffer late samples in a separate in-memory Out-of-Order (OOO) buffer and merge/sort them into dedicated OOO chunks on compaction" },
+        { "id": "b", "text": "Silently drop every sample with an older timestamp" },
+        { "id": "c", "text": "Rewrite the entire 2-year database from scratch" },
+        { "id": "d", "text": "Disable Gorilla compression globally" }
+      ],
+      "answer": ["a"],
+      "explanation": "An OOO buffer isolates late arrivals from the fast-path Gorilla append buffer and reconciles them during compaction."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How should a downsampled 1-hour rollup compute an exact mean (`avg`) from 1-minute rollups?",
+      "options": [
+        { "id": "a", "text": "Store `sum` and `count` in each 1-minute rollup and compute `SUM(sum) / SUM(count)`" },
+        { "id": "b", "text": "Store only `avg` in 1-minute rollups and take `AVG(avg)` (ignoring varying sample counts)" },
+        { "id": "c", "text": "Store only `max`" },
+        { "id": "d", "text": "Use `XOR` on timestamps" }
+      ],
+      "answer": ["a"],
+      "explanation": "If minute 1 had 10 samples and minute 2 had 10,000 samples, averaging the two averages weights them equally and gives the wrong mean."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the role of the Write-Ahead Log (WAL) in a TSDB ingestor?",
+      "options": [
+        { "id": "a", "text": "Persist incoming samples sequentially to disk so un-flushed in-memory head chunks survive a process crash" },
+        { "id": "b", "text": "Serve Grafana PNG images" },
+        { "id": "c", "text": "Replace the inverted index" },
+        { "id": "d", "text": "Encrypt client browser cookies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Head chunks live in RAM for ~2 hours before flushing to immutable blocks; the WAL ensures zero data loss on crash."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Tiered retention (e.g., 10s raw for 7 days, 1m rollups for 90 days, 1h rollups for 2 years) typically cuts 2-year storage costs by 10x-30x while keeping long-range dashboard queries fast.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A 1-year chart only has ~1,000 pixels horizontally; scanning 1-hour rollups instead of 10s raw points reduces scanned rows by 360x."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you horizontally shard a high-volume TSDB ingestor tier?",
+      "options": [
+        { "id": "a", "text": "Consistent-hash by `(metric_name + sorted_labels)` across ingestor/storage shards and enforce per-tenant active series limits" },
+        { "id": "b", "text": "Send all samples from one series to random shards on every tick" },
+        { "id": "c", "text": "Put all 1M pts/s on a single SQLite file" },
+        { "id": "d", "text": "Shard by random UUID per sample" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consistent-hashing by series identity keeps all samples for a time series co-located on the same shard for Gorilla compression and fast range scans."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What data structure maps `tag=value` predicates (like `service=\"api\"`) to matching series IDs in a TSDB?",
+      "options": [
+        { "id": "a", "text": "An **inverted index** mapping `key=value` to sorted posting lists of series IDs" },
+        { "id": "b", "text": "A linked list of raw JSON strings" },
+        { "id": "c", "text": "A Geohash Z-order curve" },
+        { "id": "d", "text": "A Bloom filter without storage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Posting list intersections (`service=\"api\" AND status=\"500\"`) resolve matching series IDs in sub-millisecond time."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Approximately how much RAM does each active series consume in a TSDB's inverted index and head chunk metadata?",
+      "options": [
+        { "id": "a", "text": "~1.5 KB per active series" },
+        { "id": "b", "text": "~1 byte per active series" },
+        { "id": "c", "text": "~10 MB per active series" },
+        { "id": "d", "text": "0 bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "At ~1.5 KB/series, 10M active series need ~15 GB RAM, which is why unbounded cardinality quickly triggers OOM."
+    }
+  ]
+}

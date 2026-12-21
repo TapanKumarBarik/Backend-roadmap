@@ -1,15 +1,37 @@
 # Video Streaming: Transcoding, HLS, DASH & Adaptive Bitrate
 
-> **Prerequisites:** [Lesson 09: Image Processing Pipelines](../09-image-processing-pipelines/README.md).  
-> **Estimated Reading Time:** 25–30 minutes  
-> **Target Audience:** Backend and media-platform engineers designing VOD or live video systems (YouTube, Netflix, Coursera, Loom), and candidates asked "design a video streaming platform."  
-> **Free PDF Notes:** [Download SD-O-010.pdf](https://backendroadmap.com/notes/system-design/SD-O-010.pdf)
+<!-- hero: hld -->
+**Track 15: Storage · Lesson 10 of 13** · Prerequisites: [Lesson 09: Image Processing Pipelines](../09-image-processing-pipelines/README.md)
 
-> [!NOTE]
-> **In one line:** Video streaming works by **splitting** a master video into short, fixed-duration **segments** (2–6 seconds) across an **Adaptive Bitrate (ABR) ladder** (e.g., 360p, 720p, 1080p, 4K), indexed by a **manifest** (HLS `.m3u8` or DASH `.mpd`) so the player switches quality seamlessly mid-playback over standard HTTP/CDN caching.
+> [!sixty]
+> 1. **Segment videos into 2–6 s HTTP chunks, never stream one `.mp4`.** Monolithic files cannot downshift quality mid-stream; short segments across an **ABR ladder** let players switch rungs cleanly over standard CDN HTTP caching.
+> 2. **Align GOP keyframes across every ABR rung.** Force fixed keyframe intervals (`-sc_threshold 0`) so switching from `1080p/seg_05.m4s` to `480p/seg_06.m4s` has zero visual tearing or audio desync.
+> 3. **Use CMAF (`.m4s`) to unify HLS and DASH.** One set of fMP4 segments shared by `.m3u8` (HLS) and `.mpd` (DASH) cuts origin storage by 50% and doubles CDN cache hit ratio.
+> 4. **Split-and-stitch DAG transcoding cuts latency 100×.** Split masters at IDR keyframes into 6 s chunks for parallel spot-worker transcoding; ship `360p`/`720p` H.264 first and gate expensive AV1 behind view thresholds.
+> 5. **Cache live manifests briefly and encrypt segments once for DRM.** Set `max-age=1` + Origin Shield collapsing on live `.m3u8`, `immutable` on `.m4s`, and use Common Encryption (CENC) so DRM never busts CDN caches.
 
 > [!TIP]
-> **The Golden Rule:** Never stream a single monolithic `.mp4` over HTTP range requests for adaptive playback, and never transcode a 2-hour video on a single machine. Split at **GOP (keyframe) boundaries**, transcode chunks in parallel, and align keyframes across every bitrate rung so ABR switches are glitch-free.
+> **Free PDF Notes:** [Download SD-O-010.pdf](/notes/system-design/SD-O-010.pdf)
+
+## Roadmap
+
+Modern VOD and live streaming platforms deliver 4K video to millions of concurrent viewers by turning video playback into immutable static HTTP segment caching.
+
+After this lecture you will be able to:
+- Distinguish **containers** (MP4, fMP4/CMAF) from **codecs** (H.264, VP9, AV1) and explain **GOP keyframe alignment**.
+- Design a **split-and-stitch DAG transcoding pipeline** with priority queues and **Per-Title Encoding** (VMAF).
+- Compare **HLS**, **MPEG-DASH**, **LL-HLS** (`< 2 s` latency), and **WebRTC** (`< 200 ms` interactive calls).
+- Prevent origin meltdowns during live streams using `Cache-Control` tuning and **Origin Shield** request collapsing.
+- Deliver **DRM-protected** video at 99% CDN cache hit ratio using **Common Encryption (CENC)** + a License Server.
+
+> [!key]
+> Video streaming works by **splitting** a master video into short, fixed-duration **segments** (2–6 seconds) across an **Adaptive Bitrate (ABR) ladder** (`360p`, `720p`, `1080p`, `4K`), indexed by a **manifest** (HLS `.m3u8` or DASH `.mpd`) so the player switches quality seamlessly mid-playback over standard HTTP/CDN caching.
+
+> [!model]
+> Think of **ABR streaming** as a stack of parallel train tracks (`360p`, `720p`, `1080p`) with aligned switches every 2–6 seconds (GOP IDR keyframes): whenever your network bandwidth drops, the player smoothly switches tracks at the next 4-second junction without stopping the train.
+
+> [!pitfall]
+> **Unaligned GOPs or uncached live `.m3u8` manifests.** If scene-cut detection shifts keyframes differently across rungs, ABR switches stall or glitch; if live `.m3u8` manifests have `no-cache`, 300k viewers polling every 2 seconds will melt your origin server.
 
 ---
 
@@ -551,25 +573,80 @@ The player already has the `media.m3u8` in memory, sums `#EXTINF` durations to f
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **A user uploads a 2-hour 4K lecture and expects it to be playable within 2 minutes. How do you design the transcoding pipeline?**  
+> Use **split-and-stitch parallel DAG transcoding**: probe the master, split at IDR keyframes into 1,200 six-second chunks, and fan them out to 100+ spot workers in parallel. Prioritize `360p` and `720p` H.264 rungs in a fast queue so playback starts in ~60–90 seconds while `1080p`/`4K` and AV1 finish asynchronously.
+
+> [!interview]
+> **How do you protect paid/DRM video content without destroying CDN cache hit ratios?**  
+> Encrypt the `.m4s` segments *once* using **Common Encryption (CENC)** with a content key. Because every authorized viewer fetches the *exact same encrypted `.m4s` bytes*, the CDN caches segments at 99% hit ratio. Per-user authorization happens when the player requests the tiny decryption license from a separate License Server (Widevine/FairPlay/PlayReady).
+
+> [!interview]
+> **Why can't you use HLS or DASH (even Low-Latency HLS) for a Zoom-style 1:1 video call?**  
+> Even LL-HLS requires segmenting, manifest reloads, and a 1–2 second client jitter buffer, making conversational turn-taking awkward. Interactive calls require **WebRTC** (SRTP over UDP with congestion control like GCC) to send individual frames at `< 150–200 ms` glass-to-glass latency.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Video Streaming Quiz](/practice/quizzes/stor-video-streaming/).
+
+<details>
+<summary><strong>1. What is CMAF and why does it cut storage and improve CDN caching?</strong></summary>
+
+Common Media Application Format (CMAF) uses one shared set of fragmented MP4 (`.m4s`) segments referenced by both HLS (`.m3u8`) and MPEG-DASH (`.mpd`), cutting origin storage by **50%** and consolidating CDN cache hits.
+</details>
+
+<details>
+<summary><strong>2. Why must GOP keyframes be aligned at identical timestamps across all ABR rungs?</strong></summary>
+
+Every segment must begin with an independent IDR keyframe so the player can switch from one rung's segment $N$ to another rung's segment $N+1$ without missing reference frames or glitching.
+</details>
+
+<details>
+<summary><strong>3. Your live stream has 300,000 concurrent viewers and the origin server is melting. What is the first thing to check?</strong></summary>
+
+Check live `.m3u8`/`.mpd` manifest `Cache-Control` headers and **Origin Shield** request collapsing—if manifests are `no-cache`, 300k players polling every 1–2 s hit origin directly. Set `max-age=1` on live manifests and `immutable` on `.m4s` segments.
+</details>
+
+<details>
+<summary><strong>4. How do you cut video CDN egress by ~35% without hurting perceived visual quality?</strong></summary>
+
+Use **Per-Title Encoding** (targeting VMAF ~92 instead of fixed bitrates), encode **AV1/VP9** for the top 10% most-viewed videos, and cap initial startup rung + pre-buffer depth (20–30 s).
+</details>
+
+<details>
+<summary><strong>5. How does Low-Latency HLS (LL-HLS) achieve `< 2 s` latency over standard HTTP/CDN?</strong></summary>
+
+It splits each 4 s segment into 200–500 ms CMAF parts (`EXT-X-PART`) and uses **blocking playlist reloads** (`_HLS_msn`, `_HLS_part`) so the CDN/origin holds the request and pushes the part immediately when ready.
+</details>
+
+<details>
+<summary><strong>6. When a viewer seeks to `42:15` in a 1-hour HLS video, how does the player find the right bytes?</strong></summary>
+
+It sums `#EXTINF` durations in the in-memory `media.m3u8` playlist, maps `42:15` directly to segment `seg_0633.m4s`, cancels in-flight downloads, and issues `GET /720p/seg_0633.m4s`.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    VIDEO STREAMING & ABR — MASTER CHEAT SHEET                                           |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CORE IDEA: Split video into 2-6s self-contained segments across an ABR ladder -> serve over HTTP/CDN.|
-+---------------------------------------------------------------------------------------------------------+
-| 2. CMAF: Use fMP4 (.m4s) segments shared by HLS (.m3u8) & DASH (.mpd) -> 50% less storage, 2x CDN CHR.  |
-+---------------------------------------------------------------------------------------------------------+
-| 3. ALIGNMENT: Force fixed GOPs (-sc_threshold 0) across all rungs so ABR switches never glitch/stall.   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. TRANSCODE: Split-and-stitch DAG at keyframes in parallel; gate expensive AV1 behind view thresholds. |
-+---------------------------------------------------------------------------------------------------------+
-| 5. CACHING: Live .m3u8 = max-age=1 + Origin Shield collapsing | .m4s segments = immutable (1 year).     |
-+---------------------------------------------------------------------------------------------------------+
-| 6. DRM: Encrypt segments once (CENC) for 99% CDN caching; authorize per-user via License Server.        |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Video Streaming & ABR — Master Cheat Sheet
+> ### 1. Core Architecture
+> - **Segmented HTTP:** Split into 2–6 s immutable segments across an ABR ladder (`360p` $\to$ `4K`), indexed by `.m3u8` (HLS) / `.mpd` (DASH).
+> - **CMAF (`.m4s`):** Shared fMP4 segments for both HLS & DASH $\to$ 50% less storage, 2× CDN CHR.
+> - **GOP Alignment:** Force fixed keyframes (`-sc_threshold 0`) across all rungs for glitch-free ABR switches.
+>
+> ### 2. Transcoding & Cost Optimization
+> - **Split-and-Stitch DAG:** Parallel chunk transcoding on spot workers; ship `360p`/`720p` H.264 first, gate AV1 by view count.
+> - **Per-Title Encoding:** Target VMAF ~92 instead of fixed bitrates to cut egress ~30%+.
+>
+> ### 3. Caching, Live & DRM Checklist
+> - [ ] Set `Cache-Control: max-age=1` + Origin Shield collapsing on live `.m3u8`; `immutable` on `.m4s`
+> - [ ] Use **CENC** (encrypt segments once) + separate License Server for 99% DRM CDN cache hit ratio
+> - [ ] Use **LL-HLS** (`EXT-X-PART`) for `< 2 s` broadcast; **WebRTC** for `< 200 ms` 1:1 calls
 
 ---
 
@@ -584,7 +661,7 @@ The player already has the `media.m3u8` in memory, sums `#EXTINF` durations to f
 
 ## Free PDF Notes
 
-[SD-O-010.pdf](https://backendroadmap.com/notes/system-design/SD-O-010.pdf)
+[SD-O-010.pdf](/notes/system-design/SD-O-010.pdf)
 
 ---
 

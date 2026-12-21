@@ -1,0 +1,211 @@
+{
+  "title": "Shared vs Dedicated Databases: Choosing a Multi-Tenant Data Model",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/18-multi-tenant-saas/02-shared-vs-dedicated-databases/README.md",
+  "description": "Comparing Shared Schema, Separate Schemas, and Dedicated DB per Tenant: composite keys, PgBouncer SET LOCAL safety, catalog bloat, whale eviction, and single-tenant PITR.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which multi-tenant data model keeps PostgreSQL system catalog (`pg_class`) metadata constant at O(1) regardless of tenant count?",
+      "options": [
+        { "id": "a", "text": "Shared Database, Shared Schema" },
+        { "id": "b", "text": "Shared Database, Separate Schemas" },
+        { "id": "c", "text": "Schema-per-tenant with dynamic search_path" },
+        { "id": "d", "text": "One tablespace per tenant in a single schema" }
+      ],
+      "answer": ["a"],
+      "explanation": "In Shared Schema, all tenants share the same tables, so pg_class rows stay constant whether you have 10 or 100,000 tenants."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should `tenant_id` be the leading column in composite primary keys and indexes like `(tenant_id, id)`?",
+      "options": [
+        { "id": "a", "text": "It co-locates a tenant's rows contiguously in B-tree leaf pages, boosting buffer-pool hit rates" },
+        { "id": "b", "text": "PostgreSQL refuses to create indexes unless tenant_id is first" },
+        { "id": "c", "text": "It automatically enables Row-Level Security without creating policies" },
+        { "id": "d", "text": "It eliminates the need for PgBouncer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Leading with tenant_id groups each tenant's working set on contiguous leaf pages, maximizing RAM cache locality."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens in the Separate Schemas (schema-per-tenant) model at 5,000+ tenants with 25 tables each?",
+      "options": [
+        { "id": "a", "text": "Catalog bloat (125,000+ pg_class entries) degrades query planning time, autovacuum, and pg_dump" },
+        { "id": "b", "text": "Query planning becomes faster because each schema is smaller" },
+        { "id": "c", "text": "Schema migrations run atomically in 1 DDL statement" },
+        { "id": "d", "text": "PostgreSQL automatically merges schemas into a shared table" }
+      ],
+      "answer": ["a"],
+      "explanation": "System catalog metadata scales as O(N * T), slowing down planning, backups, and autovacuum past ~1,000–5,000 tenants."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why did the PgBouncer SEV-1 post-mortem leak Tenant A's invoices to Tenant B?",
+      "options": [
+        { "id": "a", "text": "Middleware ran session-level `SET app.tenant_id` outside a transaction in transaction-pooling mode, leaving the variable set on the pooled backend connection" },
+        { "id": "b", "text": "PgBouncer encrypted all rows with the same TLS key" },
+        { "id": "c", "text": "PostgreSQL RLS does not support UUID columns" },
+        { "id": "d", "text": "The database ran out of disk space during COMMIT" }
+      ],
+      "answer": ["a"],
+      "explanation": "In transaction pooling mode, backend connections are reassigned after COMMIT without resetting session-level SET variables."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Using `SET LOCAL` (or `set_config('app.current_tenant', $1, true)`) inside an explicit `BEGIN ... COMMIT` block prevents tenant context leaks in PgBouncer transaction pooling mode.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "SET LOCAL scopes the setting strictly to the current transaction, so it is automatically cleared on COMMIT or ROLLBACK."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "You have 20 stateless API pods, 10 connections per pod, and 500 Dedicated DBs without a centralized connection multiplexer. How many total DB connections are attempted?",
+      "options": [
+        { "id": "a", "text": "100,000 connections" },
+        { "id": "b", "text": "200 connections" },
+        { "id": "c", "text": "5,000 connections" },
+        { "id": "d", "text": "530 connections" }
+      ],
+      "answer": ["a"],
+      "explanation": "C_total = P * c * D = 20 * 10 * 500 = 100,000 connections, which requires a dynamic multiplexer/proxy or serverless DBs."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you safely perform Point-in-Time Recovery (PITR) for one customer who accidentally deleted 50,000 rows in a Shared Schema database?",
+      "options": [
+        { "id": "a", "text": "Restore the snapshot + WAL to a temporary DB instance, extract only that tenant's rows, and upsert them back into production" },
+        { "id": "b", "text": "Roll back the entire production Shared Schema database to 2 hours ago" },
+        { "id": "c", "text": "Run VACUUM FULL on the production database" },
+        { "id": "d", "text": "Ask the customer to wait for the next scheduled schema migration" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rolling back the shared DB would erase every other tenant's last 2 hours of writes; extracting from a temporary PITR clone isolates recovery."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How should you prevent a bug from linking Tenant A's order to Tenant B's user in a Shared Schema?",
+      "options": [
+        { "id": "a", "text": "Include tenant_id in composite foreign keys: FOREIGN KEY (tenant_id, user_id) REFERENCES users(tenant_id, id)" },
+        { "id": "b", "text": "Remove all foreign keys from the database" },
+        { "id": "c", "text": "Use separate schemas for orders and users" },
+        { "id": "d", "text": "Store user_id as a nullable text column" }
+      ],
+      "answer": ["a"],
+      "explanation": "Composite foreign keys enforce at the database constraint layer that both parent and child rows belong to the same tenant_id."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A single 'whale' tenant generates 80% of the rows and IOPS in your Shared Schema table, thrashing the buffer pool for 999 other tenants. What is the best fix?",
+      "options": [
+        { "id": "a", "text": "Evict only the whale tenant to a Dedicated DB via CDC/logical replication and update the Control Plane router" },
+        { "id": "b", "text": "Move all 1,000 tenants to Dedicated DBs immediately" },
+        { "id": "c", "text": "Switch from Shared Schema to 1,000 Separate Schemas on the same server" },
+        { "id": "d", "text": "Disable autovacuum permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "Evicting only the whale restores 99%+ buffer-pool hit rates for the 999 SMB tenants without sacrificing Pool unit economics."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "To support enterprise custom fields on a Shared Schema table, you should run `ALTER TABLE` to add tenant-specific physical columns.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Per-tenant DDL creates schema drift and breaks ORMs; use a JSONB custom_fields column (with GIN index if needed) validated by metadata."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why do Citus and Vitess shard Shared Schema databases by `tenant_id`?",
+      "options": [
+        { "id": "a", "text": "So single-tenant transactions, joins, and foreign keys stay local to one shard without distributed 2PC" },
+        { "id": "b", "text": "So every tenant's rows are spread across all shards evenly" },
+        { "id": "c", "text": "To eliminate the need for primary keys" },
+        { "id": "d", "text": "To convert relational tables into key-value blobs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Co-locating a tenant's tables on the same shard via tenant_id lets the router push joins and transactions down to one shard."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does a PostgreSQL buffer pool hit ratio dropping below 99% in a Shared Schema typically indicate?",
+      "options": [
+        { "id": "a", "text": "Working-set thrashing, missing composite indexes, or catalog bloat forcing disk reads" },
+        { "id": "b", "text": "Too many CPU cores on the API pods" },
+        { "id": "c", "text": "JWT expiration times are too short" },
+        { "id": "d", "text": "PgBouncer is in session pooling mode" }
+      ],
+      "answer": ["a"],
+      "explanation": "When hot index/data pages no longer fit in shared_buffers, queries fall back to disk IOPS and tail latency degrades."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why should GDPR tenant deletion in a Shared Schema be executed in small batches (e.g., 1,000–5,000 rows) rather than one giant `DELETE`?",
+      "options": [
+        { "id": "a", "text": "A single huge DELETE holds row locks, balloons WAL, and stalls autovacuum for other tenants" },
+        { "id": "b", "text": "SQL DELETE statements only delete 1,000 rows by default" },
+        { "id": "c", "text": "Batching automatically backs up the deleted rows to S3" },
+        { "id": "d", "text": "Small batches bypass Row-Level Security" }
+      ],
+      "answer": ["a"],
+      "explanation": "Soft-deleting immediately and purging in bounded batches keeps WAL generation, lock duration, and replication lag under control."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If migrating 2,000 Separate Schemas takes 1.5s per schema with 10 concurrent workers (and zero failures), how long does one rollout take?",
+      "options": [
+        { "id": "a", "text": "300 seconds (5 minutes)" },
+        { "id": "b", "text": "1.5 seconds" },
+        { "id": "c", "text": "30 seconds" },
+        { "id": "d", "text": "3,000 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "T_migrate = (N * t_ddl) / k = (2,000 * 1.5) / 10 = 300 seconds, compared to 1.5s for a single Shared Schema."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How should PostgreSQL RLS policies handle an unset `app.current_tenant` session variable?",
+      "options": [
+        { "id": "a", "text": "Fail closed (return 0 rows or error) using NULLIF(current_setting('app.current_tenant', true), '')::uuid" },
+        { "id": "b", "text": "Fail open and return all rows so health checks pass" },
+        { "id": "c", "text": "Default to the first tenant in the tenants table" },
+        { "id": "d", "text": "Disable RLS for read-only queries" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fail-closed RLS guarantees that any code path forgetting to set tenant context receives zero rows instead of leaking data."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Dedicated DB per Tenant is generally the wrong default for a freemium or $10/month SMB SaaS product.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Minimum per-instance DB costs ($15–$150+/month) and O(N) migration/connection overhead make Dedicated DBs unprofitable for low-ARPU tiers."
+    }
+  ]
+}

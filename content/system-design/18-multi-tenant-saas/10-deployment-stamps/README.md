@@ -1,12 +1,30 @@
 # Deployment Stamps: Scaling SaaS with Cells Across Regions
 
-> **Prerequisites:** [Lesson 09: Tenant Configuration](../09-tenant-configuration/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Staff/principal engineers scaling multi-tenant SaaS beyond single-cluster limits, and candidates asked "how do you cap blast radius and scale to 100,000+ tenants across regions?"  
-> **Free PDF Notes:** [Download SD-R-010.pdf](https://backendroadmap.com/notes/system-design/SD-R-010.pdf)
+<!-- hero: hld -->
+**Track 18: Multi-Tenant SaaS · Lesson 10 of 10** · Prerequisites: [Lesson 09: Tenant Configuration](../09-tenant-configuration/README.md) · [Track: Multi-Tenant SaaS](../README.md)
 
-> [!NOTE]
-> **In one line:** A **Deployment Stamp (Cell-Based Architecture)** packages your entire application stack (API, workers, database, cache, queue) into an independent, fixed-capacity unit called a **stamp** or **cell**, isolates each tenant to one cell, and scales horizontally by stamping out new cells—capping blast radius, eliminating shared bottlenecks, and enabling safe canary rollouts.
+> [!sixty]
+> 1. **Share-nothing cells cap blast radius.** Each Deployment Stamp (Cell) bundles its own API, workers, DB, Redis, and queues for a fixed scale unit; with 20 cells, a cell outage affects at most 5% of tenants.
+> 2. **Never share Redis, Kafka, or a global DB across cells.** Any shared runtime dependency reintroduces a 100% blast radius and defeats cell isolation.
+> 3. **Keep the Edge Router razor-thin.** Resolve `tenant_id -> cell_url` from locally cached edge KV in $< 2\text{ ms}$ with a 24-hour stale fallback; never run business logic or DB queries at the router.
+> 4. **Roll out code, schemas, AND config flags in rings.** Use Ring 0 (canary) $\rightarrow$ Ring 1 (10%) $\rightarrow$ Ring 2 (100%) with backward-compatible expand-and-contract DB migrations.
+> 5. **Cap cell fill at 70–85% and evacuate whales via CDC.** Stamp new cells with Terraform before hitting capacity, and live-migrate noisy whales to dedicated silo cells with minimal downtime.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-R-010.pdf](/notes/system-design/SD-R-010.pdf)
+
+## Roadmap
+
+Scaling a multi-tenant SaaS past single-cluster and single-database limits requires bounding failure domains so no bad deploy or noisy tenant can take down 100% of customers.
+
+After this lecture you will be able to:
+- Design **share-nothing Deployment Stamps (Cells)** with fixed scale units and zero cross-cell runtime dependencies.
+- Calculate cell blast radius ($1 / N_{\text{cells}}$) and fleet availability across a thin **Edge Router** and independent cells.
+- Orchestrate **progressive ring rollouts** (Ring 0 $\rightarrow$ Ring 1 $\rightarrow$ Ring 2) for code, expand-and-contract DB migrations, and config flags.
+- Place new tenants with least-loaded allocation (70–85% cap) and evacuate fast-growing whales via **live CDC replication**.
+
+> [!key]
+> A **Deployment Stamp (Cell-Based Architecture)** packages your entire application stack into independent, fixed-capacity, share-nothing cells—isolating each tenant to one cell and scaling horizontally by stamping new cells to cap blast radius and enable safe ring rollouts.
 
 > [!TIP]
 > **The Golden Rule:** Never scale a single monolithic cluster or shared database indefinitely until one bad migration or noisy neighbor takes down 100% of your customers. Cap every cell at a fixed **maximum tenant/RPS ceiling** (e.g., 5% or 10% of fleet) and scale by **adding cells**, not making cells bigger.
@@ -56,6 +74,9 @@ Every cell is **hermetically sealed**:
 | **Scaling ceiling** | Hits single-DB IOPS, lock contention, cloud quotas | Virtually unlimited (add more cells) |
 | **Deployment risk** | All-or-nothing or complex feature-flag rollbacks | Progressive ring rollouts (`cell-01` $\to$ `cell-02..20`) |
 | **Operational overhead** | Low (1 cluster to manage) | Higher (must automate IaC, fleet schema migrations, monitoring) |
+
+> [!model]
+> **Think of Deployment Stamps like watertight bulkheads on a ship:** Instead of one giant open hull where a single leak sinks the entire vessel, 20 sealed compartments mean a hull breach floods at most 5% of the ship while the other 95% stays afloat.
 
 > [!WARNING]
 > **If your cells share a single Redis cluster, Kafka cluster, or "shared global DB," you do NOT have a cell-based architecture.** Any shared runtime dependency reintroduces a 100% blast radius. Keep the Edge Router ultra-thin, stateless, and backed by locally cached routing tables.
@@ -148,6 +169,9 @@ sequenceDiagram
 | **How do you assign new tenants to cells?** | Use **least-loaded placement** among active pooled cells in the tenant's home region (e.g., weighted random across cells below $70\%$ capacity), excluding Ring 0 canary cells for paid enterprise signups. |
 | **How do you move a noisy whale out of a pooled cell?** | Run **live CDC replication** (e.g., Postgres logical replication) for `WHERE tenant_id = 'whale'` to a fresh dedicated cell, pause writes briefly (5–15 s) to drain lag to zero, flip the Cell Directory pointer, and delete old rows. |
 | **How do you keep the Edge Router from becoming a bottleneck?** | Keep it **ultra-thin** (only parse `Host` / `X-Tenant-ID` / JWT `cell` claim, look up in-memory/KV map, and proxy). Never run business logic, DB queries, or heavy transforms at the router. |
+
+> [!pitfall]
+> **Pushing global feature flags outside deployment rings:** Teams often roll out code through Ring 0 $\rightarrow$ Ring 1 $\rightarrow$ Ring 2, then push a broken config flag or routing rule to all 50 cells simultaneously—recreating a 100% fleet outage. Treat config and schema changes with the exact same ring progression as code.
 
 **When not to use Deployment Stamps.** If you have fewer than 1,000 tenants, low traffic, and no data-residency or enterprise silo requirements, managing 10 cells adds unnecessary IaC and schema-migration complexity. Start with a well-partitioned single cell (`cell-01`) and design your tenant routing + share-nothing boundaries early so stamping `cell-02` later is a config change, not a rewrite.
 
@@ -581,25 +605,81 @@ They fit together naturally: **regions** define *where* cells are stamped (`eu-c
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is a Deployment Stamp (Cell-Based Architecture), and what invalidates it?**  
+> A Deployment Stamp packages your full data-plane stack (API, workers, DB, Redis, queues) into an independent, fixed-capacity **share-nothing** cell serving a subset of tenants. Sharing a single Redis cluster, Kafka cluster, or global database across cells invalidates the pattern because it reintroduces a 100% blast radius.
+
+> [!interview]
+> **A single tenant in a pooled cell grows 50x and saturates DB IOPS. How do you evacuate them without downtime?**  
+> Provision a dedicated silo cell via Terraform, start live **CDC / logical replication** filtered by `WHERE tenant_id = 'whale'`, pause writes briefly (5–15 seconds) to drain lag to zero, atomically flip `tenant_id -> cell_url` in the Edge Router directory, and delete the old rows from the pooled cell.
+
+> [!interview]
+> **Product wants a cross-tenant global search or leaderboard across 30 cells. How do you build it without breaking cell isolation?**  
+> Never run live scatter-gather queries across 30 cell databases—tail latency will explode and one slow cell breaks the feature. Instead, have each cell stream authorized/anonymized events asynchronously to a separate analytical plane (ClickHouse/warehouse) and serve global views from that eventually consistent read model.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Deployment Stamps Quiz](/practice/quizzes/saas-deployment-stamps/).
+
+<details>
+<summary><strong>1. With 20 equal share-nothing cells, what is the maximum blast radius of a single-cell database outage?</strong></summary>
+
+$1 / 20 = 5\%$ of tenants; the other 95% remain completely unaffected.
+</details>
+
+<details>
+<summary><strong>2. Why must DB schema migrations in a cell-based fleet be backward-compatible (expand-and-contract)?</strong></summary>
+
+During progressive ring rollouts (Ring 0 $\rightarrow$ Ring 1 $\rightarrow$ Ring 2), different cells temporarily run different code and schema versions simultaneously.
+</details>
+
+<details>
+<summary><strong>3. Why should new tenant placement stop at 70–85% of a cell's capacity rather than 100%?</strong></summary>
+
+To preserve burst headroom for existing tenants on that cell and give Terraform/IaC enough buffer time to provision a fresh cell.
+</details>
+
+<details>
+<summary><strong>4. How do you keep the Edge Router from becoming a latency bottleneck or SPOF?</strong></summary>
+
+Keep it ultra-thin and stateless: only parse `tenant_id` / subdomain / JWT `cell_id` claim, resolve against locally cached edge KV with a 24h stale fallback ($< 2\text{ ms}$), and never run business logic or DB queries at the router.
+</details>
+
+<details>
+<summary><strong>5. Why should you use least-loaded placement across active pooled cells instead of filling `cell-01` to 85% before touching `cell-02`?</strong></summary>
+
+Least-loaded placement spreads new-tenant onboarding bursts evenly across cells, avoiding hot-spotting a single cell during signup spikes.
+</details>
+
+<details>
+<summary><strong>6. When should an early-stage startup NOT adopt multi-cell Deployment Stamps?</strong></summary>
+
+When they have $< 1{,}000$ tenants fitting comfortably on one multi-AZ database with no data-residency or silo requirements—start with one clean share-nothing cell so stamping `cell-02` later is a config change.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    DEPLOYMENT STAMPS (CELL ARCHITECTURE) — MASTER CHEAT SHEET                           |
-+---------------------------------------------------------------------------------------------------------+
-| 1. DEFINITION: Full-stack, share-nothing unit (API + Workers + DB + Redis + Queue) with a fixed scale   |
-|    unit (e.g., 5,000 tenants). Scale by adding cells, not making one cluster bigger.                    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. BLAST RADIUS: 20 cells = max 5% impact per cell outage. Zero shared DB/Redis/Kafka between cells!    |
-+---------------------------------------------------------------------------------------------------------+
-| 3. ROUTING: Thin, stateless Edge Router (<2 ms) with cached tenant_id -> cell_url + 24h stale fallback. |
-+---------------------------------------------------------------------------------------------------------+
-| 4. ROLLOUTS: Progressive Rings (Ring 0 Canary -> Ring 1 -> Ring 2) for code, schemas, AND config flags. |
-+---------------------------------------------------------------------------------------------------------+
-| 5. WHALES & GROWTH: Cap placement at 70-85%; provision new cells via IaC; evacuate noisy whales via     |
-|    live CDC replication into dedicated silo cells.                                                      |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Deployment Stamps (Cell Architecture) — Master Cheat Sheet
+> ### 1. Core Architecture
+> - **Share-Nothing Cell:** Full-stack unit (API + Workers + DB + Redis + Queue) with a fixed scale unit (e.g., 5,000 tenants). Zero shared DB/Redis/Kafka across cells.
+> - **Blast Radius:** $B = 1 / N_{\text{cells}}$ (20 cells $\rightarrow$ max 5% impact per cell outage).
+> - **Thin Edge Router:** Stateless $< 2\text{ ms}$ `tenant_id -> cell_url` lookup with 24h stale-while-revalidate fallback.
+>
+> ### 2. Rollouts & Placement
+> - **Progressive Rings:** Roll out code, expand-and-contract DB migrations, AND config flags via Ring 0 (canary) $\rightarrow$ Ring 1 $\rightarrow$ Ring 2.
+> - **Placement:** Least-loaded allocation capped at 70–85% capacity; stamp new cells via 100% IaC.
+>
+> ### 3. Operations & Scale Checklist
+> - [ ] Block VPC peering between data-plane cells to enforce share-nothing boundaries
+> - [ ] Evacuate noisy whales to dedicated silo cells using live CDC replication
+> - [ ] Serve cross-cell global views from an async analytical warehouse, never live scatter-gather
+> - [ ] Combine Regions (residency) + Cells (blast radius) in the Edge Router directory
 
 ---
 
@@ -614,7 +694,7 @@ They fit together naturally: **regions** define *where* cells are stamped (`eu-c
 
 ## Free PDF Notes
 
-[SD-R-010.pdf](https://backendroadmap.com/notes/system-design/SD-R-010.pdf)
+[SD-R-010.pdf](/notes/system-design/SD-R-010.pdf)
 
 ---
 

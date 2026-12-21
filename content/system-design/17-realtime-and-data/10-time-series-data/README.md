@@ -1,15 +1,36 @@
 # Time-Series Data: Rollups, Retention & Cardinality at 1M pts/s
 
-> **Prerequisites:** [Lesson 09: Data Pipelines: ETL vs ELT, Lakehouse & Medallion Layers](../09-data-pipelines/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and observability engineers designing metrics platforms (Prometheus, VictoriaMetrics, InfluxDB, TimescaleDB), IoT telemetry ingestors, and candidates asked "how do you ingest 1M metrics/sec and survive high-cardinality tags?"  
-> **Free PDF Notes:** [Download SD-Q-010.pdf](https://backendroadmap.com/notes/system-design/SD-Q-010.pdf)
+<!-- hero: hld -->
+**Track 17: Real-Time & Data · Lesson 10 of 15** · Prerequisites: [Lesson 09: Data Pipelines: ETL vs ELT, Lakehouse & Medallion Layers](../09-data-pipelines/README.md)
 
-> [!NOTE]
-> **In one line:** Time-series databases (TSDBs) optimize for **append-heavy, immutable `(timestamp, value)` streams** grouped by **series labels**. At 1M pts/s, B-trees collapse under random I/O — TSDBs survive via **LSM-like time-partitioned chunks**, **delta-of-delta + XOR compression** (~1.4 bytes/sample), **automated downsampling rollups**, and strict **cardinality budgets** so an unbounded tag (like `user_id`) never OOMs the inverted index.
+> [!sixty]
+> 1. **TSDBs turn random B-tree IOPS into sequential appends.** At 1M pts/s, B-tree secondary indexes collapse; TSDBs append to in-memory head chunks + WAL and flush immutable time-partitioned blocks.
+> 2. **Gorilla compression shrinks 16-byte samples to ~1.4 bytes.** Delta-of-delta timestamps (1 bit for regular intervals) + XOR float compression cut 1M pts/s from 1.38 TB/day raw down to ~121 GB/day.
+> 3. **Cardinality is the #1 TSDB outage trigger.** Inverted-index RAM scales with `Active_Series × 1.5 KB`—never put unbounded `user_id`, `request_id`, or `trace_id` values in TSDB metric labels.
+> 4. **Downsample with associative monoids and sketches.** Tier retention (10s raw 7d $\to$ 1m 90d $\to$ 1h 2y) using `min`, `max`, `sum`, `count`, and mergeable **t-digest/DDSketch/HdrHistogram** sketches—never average `avg` or `p99`.
+> 5. **Expire old data in $O(1)$ by dropping time blocks.** Deleting whole 2-hour or 1-day block directories avoids B-tree fragmentation and `VACUUM` stalls; use ClickHouse `MergeTree` when you need billions of high-cardinality IDs.
 
 > [!TIP]
-> **The Golden Rule:** Never put unbounded values (`user_id`, `request_id`, `ip_address`, `trace_id`) into TSDB metric labels. Cardinality multiplies across tag combinations — store bounded dimensions in your TSDB and unbounded IDs in **logs or traces** (ClickHouse / Tempo).
+> **Free PDF Notes:** [Download SD-Q-010.pdf](/notes/system-design/SD-Q-010.pdf)
+
+## Roadmap
+
+Ingesting 1,000,000 telemetry samples per second while keeping 2-year dashboards under 200 ms requires specialized compression, inverted-index discipline, and tiered rollups.
+
+After this lecture you will be able to:
+- Explain why TSDBs (LSM head chunks + Gorilla delta-of-delta/XOR compression) outperform OLTP B-trees at 1M pts/s.
+- Calculate active-series cardinality and prevent OOMs from unbounded labels or Kubernetes pod churn.
+- Design tiered downsampling rollups (`10s -> 1m -> 1h`) using associative monoids and mergeable percentile sketches (`t-digest`, `HdrHistogram`).
+- Choose between RAM-indexed TSDBs (Prometheus/VictoriaMetrics) and disk-sorted columnar stores (ClickHouse) for high-cardinality analytics.
+
+> [!key]
+> Time-series databases survive 1M+ pts/s by converting random writes into **sequential time-partitioned chunks**, compressing samples to ~1.4 bytes via **delta-of-delta + XOR**, **downsampling** into tiered rollups, and enforcing strict **cardinality budgets** so unbounded tags never OOM the inverted index.
+
+> [!model]
+> **The Golden Rule:** Never put unbounded values (`user_id`, `request_id`, `ip_address`, `trace_id`) into TSDB metric labels. Cardinality multiplies across tag combinations—store bounded dimensions in your TSDB and unbounded IDs in **logs or traces** (ClickHouse / Tempo).
+
+> [!pitfall]
+> **Averaging Averages or `p99`s During Downsampling:** Averaging 1-minute `p99` latencies into a 1-hour rollup produces mathematically invalid numbers. Always store raw `sum` + `count` (for exact means) and mergeable sketches (`t-digest`, `DDSketch`, `HdrHistogram`, or cumulative `le` buckets) for accurate rolled-up percentiles.
 
 ---
 
@@ -473,24 +494,81 @@ Classic Gorilla assumes monotonically increasing timestamps per series. Modern T
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you compute accurate `p99` latency in a downsampled 1-hour rollup without keeping raw 10-second points for 2 years?**  
+> You cannot average `p99` values across minutes. Store a **mergeable quantile sketch** such as **t-digest**, **DDSketch**, or **HdrHistogram** (or cumulative Prometheus histogram buckets `le`) in each 1-minute rollup, merge those sketches into the 1-hour rollup, and extract `p99` at query time.
+
+> [!interview]
+> **What is Kubernetes "series churn" and why can it OOM Prometheus even when instantaneous active pods are low?**  
+> If autoscaling or rolling deploys create and destroy 50,000 pods/hour, instantaneous active series may be 50k, but over a 2-hour block the **inverted index** must hold 100k distinct `pod_name` series—and over 24 hours, 1.2M series. Mitigate by aggregating at the `deployment` level or dropping high-churn `pod_uid` labels.
+
+> [!interview]
+> **When should you choose ClickHouse over Prometheus or VictoriaMetrics?**  
+> TSDBs keep an inverted index of all active series in RAM, which breaks above ~50M–100M series. **ClickHouse** uses a sorted columnar `MergeTree` on disk with sparse primary indexes and ZSTD compression—handling **billions** of `user_id`/`trace_id` combinations effortlessly at slightly higher query latency (50–300 ms vs. 5–20 ms).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Time-Series Data Quiz](/practice/quizzes/rt-time-series-data/).
+
+<details>
+<summary><strong>1. Why does a standard PostgreSQL B-tree collapse at 1,000,000 time-series points per second?</strong></summary>
+
+Each insert updates multiple random B-tree secondary index pages (`(metric, host, region, ts)`), exhausting disk IOPS and burning 40+ bytes per sample, whereas a TSDB appends sequentially to memory/WAL and flushes compressed time blocks.
+</details>
+
+<details>
+<summary><strong>2. How much storage does Gorilla (delta-of-delta + XOR) compression save at 1M pts/s?</strong></summary>
+
+Raw 16-byte `(int64 ts, float64 val)` samples require 16 MB/s (1.38 TB/day); Gorilla compresses them to ~1.37–1.4 bytes/sample, cutting bandwidth to ~1.4 MB/s (~121 GB/day).
+</details>
+
+<details>
+<summary><strong>3. Why is putting `user_id` or `request_id` in TSDB metric labels dangerous?</strong></summary>
+
+Cardinality multiplies across label combinations and each active series consumes ~1.5 KB in the RAM inverted index; an unbounded ID tag can OOM a 128 GB TSDB instance in minutes.
+</details>
+
+<details>
+<summary><strong>4. How do TSDBs expire 7-day-old raw data without triggering expensive `VACUUM` or B-tree fragmentation?</strong></summary>
+
+Data is partitioned into immutable time blocks (e.g., 2-hour or 1-day directories), so expiring data is an $O(1)$ directory deletion (`rm -rf`) with zero impact on live writes.
+</details>
+
+<details>
+<summary><strong>5. How do modern TSDBs like Prometheus handle out-of-order (late) samples without breaking Gorilla compression?</strong></summary>
+
+They maintain a separate **out-of-order (OOO) buffer** in memory that sorts and merges late samples into dedicated OOO chunks on compaction without corrupting the fast-path Gorilla append buffer.
+</details>
+
+<details>
+<summary><strong>6. Which metrics can be safely rolled up from 10s to 1m to 1h using simple arithmetic?</strong></summary>
+
+Associative monoids (`min`, `max`, `sum`, `count`); averages must be recomputed as `sum(sums) / sum(counts)` and percentiles must use mergeable sketches (`t-digest`, `DDSketch`, `HdrHistogram`).
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    TIME-SERIES DATA AT 1M PTS/S — MASTER CHEAT SHEET                                    |
-+---------------------------------------------------------------------------------------------------------+
-| 1. WHY TSDB: Sequential WAL + RAM Head Chunks + Gorilla compression (~1.4 B/pt) + O(1) block drops.     |
-|    1M pts/s raw = 16 MB/s (1.38 TB/day) -> Gorilla compressed = 1.4 MB/s (121 GB/day).                  |
-+---------------------------------------------------------------------------------------------------------+
-| 2. CARDINALITY IS KING: RAM ~ Active_Series * 1.5 KB.                                                   |
-|    NEVER put user_id / request_id / raw URLs in TSDB labels! Use ClickHouse/logs for unbounded IDs.     |
-+---------------------------------------------------------------------------------------------------------+
-| 3. ROLLUPS & RETENTION: Raw (10s) 7d -> 1m 90d -> 1h 2y (cuts 2-year storage 10x-30x).                  |
-|    Store associative monoids: min, max, sum, count, t-digest/HDR. NEVER average `avg` or `p99`!         |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SHARDING: Consistent-hash by (metric + labels) across shards; cap per-tenant active series.          |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Time-Series Data at 1M pts/s — Master Cheat Sheet
+> ### 1. Storage & Compression
+> - **Write Path:** Sequential WAL + RAM Head Chunks $\to$ immutable 2h/1d disk blocks + $O(1)$ directory drops.
+> - **Gorilla Compression:** Delta-of-delta timestamps + XOR floats shrink 16 B/sample to ~1.4 B/sample (1.38 TB/day $\to$ 121 GB/day at 1M pts/s).
+>
+> ### 2. Cardinality & Rollups
+> - **Cardinality Budget:** Inverted-index RAM $\approx \text{Active\_Series} \times 1.5\text{ KB}$.
+> - **Tiered Retention:** Raw (10s) 7d $\to$ 1m rollup 90d $\to$ 1h rollup 2y (10×–30× storage savings).
+> - **Rollup Math:** Store `min`, `max`, `sum`, `count`, and `t-digest`/`HdrHistogram` sketches—never average `avg` or `p99`.
+>
+> ### 3. Production Checklist
+> - [ ] Forbid unbounded tags (`user_id`, `request_id`, `trace_id`) in TSDB labels; route those to ClickHouse/logs
+> - [ ] Drop high-churn `pod_uid` labels in Kubernetes to protect the inverted index
+> - [ ] Consistent-hash by `(metric + labels)` across TSDB shards and enforce per-tenant series caps
+> - [ ] Enable OOO chunk support if late-arriving IoT/edge samples are expected
 
 ---
 
@@ -505,7 +583,7 @@ Classic Gorilla assumes monotonically increasing timestamps per series. Modern T
 
 ## Free PDF Notes
 
-[SD-Q-010.pdf](https://backendroadmap.com/notes/system-design/SD-Q-010.pdf)
+[SD-Q-010.pdf](/notes/system-design/SD-Q-010.pdf)
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "Blob Storage Patterns: Hot, Cool & Archive Tiers, Versioning, WORM",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/15-storage/03-blob-storage-patterns/README.md",
+  "description": "Lifecycle tiering (Hot, Cool, Glacier, Deep Archive), break-even read rates, 128 KB minimum billable size, Object Versioning, WORM Object Lock, and crypto-shredding.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens when a team moves 100 million 5 KB JSON log files from S3 Standard to S3 Standard-IA?",
+      "options": [
+        { "id": "a", "text": "The bill spikes because Standard-IA bills a 128 KB minimum per object (25.6x inflation) plus per-object transition fees" },
+        { "id": "b", "text": "Storage costs drop by 95% immediately with zero transition fees" },
+        { "id": "c", "text": "S3 automatically merges the 5 KB files into 64 MB Parquet files" },
+        { "id": "d", "text": "Objects become unreadable for 12 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cool and Archive tiers enforce a 128 KB minimum billable size per object plus transition request fees. Tiny files must be compacted first."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When does S3 Standard-IA (~$0.0125/GB) beat S3 Standard (~$0.023/GB)?",
+      "options": [
+        { "id": "a", "text": "When objects are >= 128 KB, retained >= 30 days, and read less than ~1x per month" },
+        { "id": "b", "text": "When objects are 4 KB logs read 10 times per day" },
+        { "id": "c", "text": "When objects are deleted after 3 days" },
+        { "id": "d", "text": "Only when Object Lock is disabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "The break-even read rate is (0.023 - 0.0125) / 0.01 = 1.05 full reads/month, subject to 30-day min duration and 128 KB min size."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does S3 Object Versioning handle a standard `DELETE` request on a key?",
+      "options": [
+        { "id": "a", "text": "It inserts a Delete Marker as the latest version so GET returns 404, while preserving prior versions" },
+        { "id": "b", "text": "It permanently destroys all historical versions across all AZs" },
+        { "id": "c", "text": "It moves the object to Glacier Deep Archive" },
+        { "id": "d", "text": "It blocks the DELETE with 403 Forbidden unless Governance Mode is on" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deleting a versioned object adds a Delete Marker; deleting that Delete Marker restores the previous version."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the key difference between Glacier Instant Retrieval and Glacier Deep Archive?",
+      "options": [
+        { "id": "a", "text": "Glacier Instant serves reads in milliseconds (~$0.004/GB); Deep Archive (~$0.00099/GB) requires an async 12-48 hour restore" },
+        { "id": "b", "text": "Glacier Instant requires a 48-hour restore; Deep Archive is millisecond access" },
+        { "id": "c", "text": "Glacier Deep Archive has no minimum storage duration" },
+        { "id": "d", "text": "Glacier Instant does not support Object Versioning" }
+      ],
+      "answer": ["a"],
+      "explanation": "Glacier Instant Retrieval (90-day min) provides ms access; Deep Archive (180-day min) trades 12-48h async restore for ~4x lower storage cost."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is Object Lock Governance Mode insufficient to protect backups against a compromised admin IAM account?",
+      "options": [
+        { "id": "a", "text": "An admin can grant themselves `s3:BypassGovernanceRetention` and delete locked objects immediately" },
+        { "id": "b", "text": "Governance Mode expires every 24 hours automatically" },
+        { "id": "c", "text": "Governance Mode only locks object metadata, not bytes" },
+        { "id": "d", "text": "Governance Mode disables Bucket Versioning" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only Compliance Mode prevents even the root account from deleting or shortening retention before `RetainUntilDate`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you satisfy GDPR 'Right to Erasure' when user PII is stored inside a WORM Compliance-locked bucket?",
+      "options": [
+        { "id": "a", "text": "Encrypt each user's PII with a per-user DEK stored outside the WORM bucket and delete (crypto-shred) that DEK" },
+        { "id": "b", "text": "Use `s3:BypassGovernanceRetention` to delete the Compliance-locked object" },
+        { "id": "c", "text": "Overwrite the key with zeros using `If-Match`" },
+        { "id": "d", "text": "Wait 180 days for Deep Archive minimum duration to expire" }
+      ],
+      "answer": ["a"],
+      "explanation": "Crypto-shredding destroys the per-user key in a mutable KMS/key store, rendering the immutable WORM ciphertext unrecoverable."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why did enabling S3 Intelligent-Tiering on 500 million 20 KB IoT payloads fail to save any money?",
+      "options": [
+        { "id": "a", "text": "Intelligent-Tiering skips objects under 128 KB while still charging monthly per-object monitoring fees ($0.0025/1,000 objects)" },
+        { "id": "b", "text": "Intelligent-Tiering converts 20 KB objects into 128 KB objects" },
+        { "id": "c", "text": "Intelligent-Tiering only works on Glacier Deep Archive" },
+        { "id": "d", "text": "Intelligent-Tiering requires manual `RestoreObject` calls on every read" }
+      ],
+      "answer": ["a"],
+      "explanation": "Small objects (<128 KB) never tier down in Intelligent-Tiering, yet monitoring fees still apply."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A bucket with Versioning enabled grew 10x in size because user avatars are overwritten frequently. Which lifecycle configuration fixes this?",
+      "options": [
+        { "id": "a", "text": "Add `NoncurrentVersionExpiration` (e.g., 7-30 days) and `ExpiredObjectDeleteMarker: true`" },
+        { "id": "b", "text": "Disable Versioning and keep all historical versions manually" },
+        { "id": "c", "text": "Set `RetainUntilDate` to 10 years in Compliance Mode" },
+        { "id": "d", "text": "Move avatars to Glacier Deep Archive after 1 day" }
+      ],
+      "answer": ["a"],
+      "explanation": "NoncurrentVersionExpiration automatically purges superseded versions after a grace period."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "You call `RestoreObject` with `Days=7` on a Glacier Deep Archive object and try to `GET` it 10 days later. What happens?",
+      "options": [
+        { "id": "a", "text": "GET fails with `403 InvalidObjectState` because the temporary Standard copy expired after 7 days" },
+        { "id": "b", "text": "The object is permanently deleted after 7 days" },
+        { "id": "c", "text": "S3 serves the object from Standard-IA automatically" },
+        { "id": "d", "text": "S3 extends the temporary copy for another 30 days automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Glacier restores create a temporary copy for `Days` days; once expired, you must re-issue `RestoreObject`."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "To make backups truly ransomware-proof, Object Lock Compliance Mode should be combined with storing backups in a separate, isolated cloud account from production.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Account isolation prevents compromised production IAM credentials from altering bucket policies or deleting unlocked/new backups."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the minimum storage duration for S3 Glacier Deep Archive?",
+      "options": [
+        { "id": "a", "text": "180 days" },
+        { "id": "b", "text": "30 days" },
+        { "id": "c", "text": "90 days" },
+        { "id": "d", "text": "7 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deep Archive has a 180-day minimum storage duration; deleting earlier still incurs the remaining 180-day prorated charge."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the best practice before archiving millions of 4 KB JSON events to Glacier or Cool tiers?",
+      "options": [
+        { "id": "a", "text": "Compact them into 64 MB+ Parquet or Zstd tarballs before transitioning" },
+        { "id": "b", "text": "Upload each 4 KB event with a `LegalHold` enabled" },
+        { "id": "c", "text": "Enable S3 Intelligent-Tiering without compaction" },
+        { "id": "d", "text": "Rename the prefix to `archive/` using `CopyObject`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compaction eliminates the 128 KB minimum billable penalty and cuts per-object transition/monitoring fees by orders of magnitude."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which Object Lock feature holds an object indefinitely regardless of `RetainUntilDate`, until explicitly cleared?",
+      "options": [
+        { "id": "a", "text": "`LegalHold`" },
+        { "id": "b", "text": "`DeleteMarker`" },
+        { "id": "c", "text": "`NoncurrentVersionExpiration`" },
+        { "id": "d", "text": "`If-None-Match`" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Legal Hold places an indefinite WORM hold on an object version until an authorized principal turns it off."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "When Versioning is enabled, deleting a specific `VersionId` permanently removes that version rather than creating a Delete Marker.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Specifying `VersionId` in `DeleteObject` permanently deletes that exact version (unless blocked by Object Lock)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which tier is best suited for medical imaging or compliance records that are rarely accessed (1x/year) but must load in milliseconds when a doctor opens them?",
+      "options": [
+        { "id": "a", "text": "Glacier Instant Retrieval" },
+        { "id": "b", "text": "Glacier Deep Archive" },
+        { "id": "c", "text": "EBS gp3" },
+        { "id": "d", "text": "Instance-Store Local NVMe" }
+      ],
+      "answer": ["a"],
+      "explanation": "Glacier Instant Retrieval provides archive-level pricing (~$0.004/GB) with millisecond first-byte latency."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does WORM stand for in compliance storage?",
+      "options": [
+        { "id": "a", "text": "Write-Once-Read-Many" },
+        { "id": "b", "text": "Write-Often-Read-Monthly" },
+        { "id": "c", "text": "Weekly-Object-Replication-Mode" },
+        { "id": "d", "text": "Wide-Object-Retention-Manager" }
+      ],
+      "answer": ["a"],
+      "explanation": "WORM stands for Write-Once-Read-Many, guaranteeing immutability for a retention period."
+    }
+  ]
+}

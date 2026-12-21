@@ -1,0 +1,213 @@
+{
+  "title": "Hybrid Search: BM25 + Vectors with Reciprocal Rank Fusion",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/16-search/11-hybrid-search/README.md",
+  "description": "Combining lexical BM25 and dense vector ANN in parallel, Reciprocal Rank Fusion (RRF k=60), why raw score addition fails, cross-encoder reranking, and graceful degradation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does pure vector search struggle on queries like `\"error 502 nginx upstream timeout\"` or `\"SKU-9921\"`?",
+      "options": [
+        { "id": "a", "text": "Dense embeddings smooth out exact rare tokens, part numbers, and error codes into general semantic neighborhoods" },
+        { "id": "b", "text": "Vectors cannot embed strings containing numbers" },
+        { "id": "c", "text": "HNSW drops digits during tokenization" },
+        { "id": "d", "text": "Cosine similarity returns 0 for strings under 20 chars" }
+      ],
+      "answer": ["a"],
+      "explanation": "BM25 excels at exact identifiers and rare tokens, while vectors excel at synonyms and conceptual intent."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "Adding raw BM25 scores (`0..45+`) directly to Cosine Similarity scores (`0..1`) is a reliable way to fuse hybrid search results.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "BM25 is unbounded and query-dependent while Cosine is bounded $[-1, 1]$; raw addition lets BM25 dominate completely."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does min-max score normalization fail when BM25 returns 100 docs with tightly clustered scores `[12.1, 12.0, ..., 11.8]`?",
+      "options": [
+        { "id": "a", "text": "It stretches a negligible 0.3 spread across `[0.0, 1.0]`, exaggerating tiny noise differences" },
+        { "id": "b", "text": "Min-max produces negative infinity" },
+        { "id": "c", "text": "Min-max requires GPU inference" },
+        { "id": "d", "text": "It deletes documents below 0.5" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rank-based RRF is completely immune to score scale and spread artifacts."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the Reciprocal Rank Fusion (RRF) formula for document $d$ across retrievers?",
+      "options": [
+        { "id": "a", "text": "$\\sum_i \\frac{w_i}{k + r_i(d)}$ (standard $k = 60$)" },
+        { "id": "b", "text": "$\\prod_i \\text{score}_i(d)$" },
+        { "id": "c", "text": "$\\max_i (r_i(d))$" },
+        { "id": "d", "text": "$\\sum_i \\log(\\text{score}_i(d))$" }
+      ],
+      "answer": ["a"],
+      "explanation": "RRF sums inverse shifted ranks across retrievers without needing raw score calibration."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "With unweighted RRF ($w_i = 1, k = 60$), which document scores higher: #1 in BM25 only, or #5 in both BM25 and Vector?",
+      "options": [
+        { "id": "a", "text": "#5 in both ($\\frac{1}{65} + \\frac{1}{65} = 0.03077 > \\frac{1}{61} = 0.01639$)" },
+        { "id": "b", "text": "#1 in BM25 only" },
+        { "id": "c", "text": "They tie exactly" },
+        { "id": "d", "text": "Cannot be determined without raw BM25 scores" }
+      ],
+      "answer": ["a"],
+      "explanation": "RRF rewards consensus across multiple retrievers."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does RRF use $k = 60$ instead of $k = 0$ or $k = 1$?",
+      "options": [
+        { "id": "a", "text": "$k=60$ flattens the top of the curve (`1/61` vs `1/62`) so a #1 outlier in one list doesn't overpower consistent top hits across both lists" },
+        { "id": "b", "text": "Because Elasticsearch only stores 60 documents per shard" },
+        { "id": "c", "text": "Because 60 is the max Cosine similarity" },
+        { "id": "d", "text": "To disable vector search for ranks > 60" }
+      ],
+      "answer": ["a"],
+      "explanation": "With $k=0$, rank 1 (`1.0`) is double rank 2 (`0.5`), letting single-retriever outliers dominate."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In a hybrid pipeline with $T_{\\text{BM25}} = 12\\text{ ms}$, $T_{\\text{embed}} = 15\\text{ ms}$, $T_{\\text{HNSW}} = 6\\text{ ms}$, and $T_{\\text{RRF}} = 0.2\\text{ ms}$ (no reranker), what is total latency?",
+      "options": [
+        { "id": "a", "text": "21.2 ms ($\\max(12, 15 + 6) + 0.2$)" },
+        { "id": "b", "text": "33.2 ms" },
+        { "id": "c", "text": "12.2 ms" },
+        { "id": "d", "text": "6.2 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Running BM25 and Vector retrieval in parallel means you pay the `max`, not the `sum`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Exact SKU searches like `\"A100-80GB\"` are still slightly outranked by vector hits under unweighted RRF. What fixes this?",
+      "options": [
+        { "id": "a", "text": "Use weighted RRF ($w_{\\text{lex}} = 1.5, w_{\\text{vec}} = 0.8$) or route SKU/code regex matches to BM25/keyword boost" },
+        { "id": "b", "text": "Set $k = 0$" },
+        { "id": "c", "text": "Remove BM25 from the pipeline" },
+        { "id": "d", "text": "Disable `keyword` fields" }
+      ],
+      "answer": ["a"],
+      "explanation": "Weighted RRF or lightweight query classification ensures exact-code intent wins."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Adding a cross-encoder reranker spiked $p_{99}$ from 22 ms to 180 ms. Which set of optimizations brings it down?",
+      "options": [
+        { "id": "a", "text": "Shrink rerank window to Top 20–30, truncate passages to 256–512 tokens, batch on GPU (`fp16`/ONNX), and add a queue-depth circuit breaker" },
+        { "id": "b", "text": "Pass Top 1,000 full 10-page documents to the CPU reranker" },
+        { "id": "c", "text": "Run the cross-encoder before BM25" },
+        { "id": "d", "text": "Disable RRF" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-encoder cost scales linearly with candidate count and quadratic/linear with token length."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does distributed RRF work when an index has 10 shards?",
+      "options": [
+        { "id": "a", "text": "The coordinator gathers global top `rank_window_size` (50–100) from *each* retriever and computes RRF on the merged global ranks" },
+        { "id": "b", "text": "Each shard computes RRF locally and returns only 1 document" },
+        { "id": "c", "text": "RRF only runs on Shard 0" },
+        { "id": "d", "text": "Shards average their raw BM25 scores" }
+      ],
+      "answer": ["a"],
+      "explanation": "Local shard IDF and vector distributions differ, so global rank merging is required."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When can score-based fusion (Convex Combination / z-score) beat RRF by ~1–2% nDCG?",
+      "options": [
+        { "id": "a", "text": "When you have labeled training data to tune weights and need to preserve score magnitude (e.g., `0.95` vs `0.10` cliffs)" },
+        { "id": "b", "text": "When you have zero training data" },
+        { "id": "c", "text": "When scores are tightly clustered in `[12.0, 12.1]`" },
+        { "id": "d", "text": "Never" }
+      ],
+      "answer": ["a"],
+      "explanation": "RRF discards score magnitude; tuned convex combinations can leverage score confidence when calibrated."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Can learned sparse models like SPLADE completely replace BM25 in hybrid search?",
+      "options": [
+        { "id": "a", "text": "No—SPLADE solves synonym mismatch but still misses unseen SKUs/error codes outside its tokenizer vocabulary" },
+        { "id": "b", "text": "Yes—SPLADE has zero vocabulary limits" },
+        { "id": "c", "text": "No—SPLADE cannot run on inverted indexes" },
+        { "id": "d", "text": "Yes—SPLADE is identical to `pg_trgm`" }
+      ],
+      "answer": ["a"],
+      "explanation": "BM25 remains essential for arbitrary out-of-vocabulary codes and identifiers."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens if the embedding inference service goes down during a hybrid search request?",
+      "options": [
+        { "id": "a", "text": "A per-branch timeout + circuit breaker degrades gracefully to BM25-only results" },
+        { "id": "b", "text": "The cluster deletes the HNSW index" },
+        { "id": "c", "text": "RRF synthesizes fake embeddings" },
+        { "id": "d", "text": "BM25 also stops working" }
+      ],
+      "answer": ["a"],
+      "explanation": "Graceful degradation keeps search available during ML service outages."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A cross-encoder reranker scores `(query, document)` pairs jointly with full cross-attention, making it far more accurate—and far slower—than bi-encoder dot products.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "That is why cross-encoders are only run on the top 20–50 candidates after fast bi-encoder + BM25 retrieval."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Roughly how much nDCG@10 improvement does hybrid search typically deliver over BM25-only or vector-only on benchmarks like BEIR?",
+      "options": [
+        { "id": "a", "text": "+5–15% nDCG@10" },
+        { "id": "b", "text": "-10% nDCG@10" },
+        { "id": "c", "text": "+0.01% nDCG@10" },
+        { "id": "d", "text": "+90% nDCG@10" }
+      ],
+      "answer": ["a"],
+      "explanation": "Combining lexical precision with semantic recall consistently lifts relevance across diverse domains."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the role of `rank_window_size` (e.g., 50–100) in RRF?",
+      "options": [
+        { "id": "a", "text": "It sets how many top candidates each retriever contributes to the RRF merge pool" },
+        { "id": "b", "text": "It sets the HNSW `M` parameter" },
+        { "id": "c", "text": "It sets the JVM heap size in GB" },
+        { "id": "d", "text": "It sets the refresh interval in seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "A window of 50–100 gives RRF enough overlap between BM25 and Vector lists to surface consensus winners."
+    }
+  ]
+}

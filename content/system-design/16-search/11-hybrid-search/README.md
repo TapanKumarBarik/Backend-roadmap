@@ -1,15 +1,30 @@
 # Hybrid Search: BM25 + Vectors with Reciprocal Rank Fusion
 
-> **Prerequisites:** [Lesson 10: Vector Index Tuning](../10-vector-index-tuning/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Search and RAG engineers building high-precision retrieval systems that handle both exact keywords and semantic intent.  
-> **Free PDF Notes:** [Download SD-P-011.pdf](https://backendroadmap.com/notes/system-design/SD-P-011.pdf)
+<!-- hero: hld -->
+**Track 16: Search · Lesson 11 of 12** · Prerequisites: [Lesson 10: Vector Index Tuning](../10-vector-index-tuning/README.md)
 
-> [!NOTE]
-> **In one line:** Lexical **BM25** excels at exact IDs, SKUs, and rare terms, while **dense vectors** excel at synonyms and conceptual intent. **Hybrid search** runs both in parallel and merges their ranked lists using **Reciprocal Rank Fusion (RRF)**—a rank-only formula immune to incompatible score scales—optionally followed by a **cross-encoder reranker** on the top 20–50 hits.
+> [!sixty]
+> 1. **Neither BM25 nor vectors win every query.** BM25 nails exact SKUs, error codes (`"502"`), and rare terms; dense vectors nail synonyms and conceptual intent. Hybrid search outperforms either alone by 5–15% nDCG@10.
+> 2. **Never add raw BM25 (`0..45+`) and Cosine (`0..1`) scores.** Their scales are incompatible and query-dependent, and min-max normalization exaggerates noise on tightly clustered lists.
+> 3. **Use Reciprocal Rank Fusion (RRF) with $k = 60$ as your zero-calibration baseline.** RRF ($\sum \frac{w_i}{k + r_i(d)}$) uses only ordinal ranks, rewarding documents that appear near the top of *both* lists.
+> 4. **Run BM25 and Vector HNSW in parallel, then optionally rerank Top 25–50.** Parallel execution keeps base retrieval latency at $\max(T_{\text{BM25}}, T_{\text{embed}} + T_{\text{HNSW}})$; reserve GPU cross-encoders (`fp16`/ONNX) for high-value top-10 precision.
+> 5. **Add circuit breakers so vector outages degrade gracefully to BM25.** If the embedding service or ANN tier times out, return BM25-only results instead of failing the search request.
 
 > [!TIP]
-> **The Golden Rule:** Never add raw BM25 scores (`0..45+`) directly to Cosine similarity scores (`0..1`). Use **Reciprocal Rank Fusion (RRF)** with $k = 60$ as your zero-tuning baseline, and only add a cross-encoder reranker on the top 25–50 candidates when relevance gains justify an extra 30–80 ms.
+> **Free PDF Notes:** [Download SD-P-011.pdf](/notes/system-design/SD-P-011.pdf)
+
+## Roadmap
+
+Modern search and RAG systems combine lexical precision with semantic recall—and must fuse incompatible scoring systems cleanly under strict latency and resilience budgets.
+
+After this lecture you will be able to:
+- Explain why BM25 and dense vectors fail on complementary query classes and why raw score addition breaks.
+- Compute Reciprocal Rank Fusion (RRF) scores and explain why $k = 60$ outperforms $k = 0$ or $k = 1$.
+- Design a parallel hybrid retrieval + cross-encoder reranking pipeline with bounded tail latency.
+- Handle exact-SKU overrides, distributed multi-shard RRF (`rank_window_size`), and graceful BM25 fallback.
+
+> [!key]
+> Lexical **BM25** excels at exact IDs, SKUs, and rare terms, while **dense vectors** excel at synonyms and conceptual intent. **Hybrid search** runs both in parallel and merges their ranked lists using **Reciprocal Rank Fusion (RRF)**—a rank-only formula immune to incompatible score scales—optionally followed by a **cross-encoder reranker** on the top 20–50 hits.
 
 ---
 
@@ -53,8 +68,14 @@ flowchart TD
 | **RRF ($k = 60$)** | **No** (rank-only) | **Excellent** | $< 0.2\text{ ms}$ | General-purpose hybrid search |
 | **Cross-Encoder Rerank** | No | **Best** (deep attention) | $30\text{–}100\text{ ms}$ (GPU) | RAG, high-value top-10 precision |
 
+> [!model]
+> **Think of RRF as ranked-choice voting between two independent experts.** BM25 votes on exact vocabulary; HNSW votes on semantic meaning; RRF ($k=60$) awards points by rank position rather than raw score so neither expert's scale can drown out the other.
+
 > [!WARNING]
 > **Beware of min-max normalization on single-result or low-spread lists.** If BM25 returns 100 docs with tightly clustered scores `[12.1, 12.0, ..., 11.8]`, min-max stretches `11.8` to `0.0` and `12.1` to `1.0`—exaggerating noise. RRF avoids this trap completely by using only ordinal ranks.
+
+> [!pitfall]
+> **Never fuse only each shard's local Top-10 in a multi-shard cluster.** Because shard-level BM25 IDF and vector distributions differ, each shard must send `rank_window_size` (e.g., 50–100) candidates from each retriever to the coordinator for global RRF.
 
 ---
 
@@ -474,23 +495,85 @@ Yes. Learned sparse models like SPLADE expand documents with weighted synonyms i
 
 ---
 
-## 16. One-Page Master Cheat Sheet
+## Interview questions
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    HYBRID SEARCH (BM25 + VECTORS + RRF) — MASTER CHEAT SHEET                            |
-+---------------------------------------------------------------------------------------------------------+
-| 1. WHY HYBRID: BM25 wins on exact IDs/SKUs/rare terms; Vectors win on synonyms/intent. Together: +10%   |
-|    nDCG@10 over either alone.                                                                           |
-+---------------------------------------------------------------------------------------------------------+
-| 2. NEVER ADD RAW SCORES: BM25 [0..inf) != Cosine [-1..1].                                               |
-|    Use RRF: score(d) = sum( w_i / (k + rank_i(d)) ), default k = 60, rank_window_size = 50-100.         |
-+---------------------------------------------------------------------------------------------------------+
-| 3. ARCHITECTURE: Run BM25 & Vector in PARALLEL -> RRF (<1 ms) -> Optional Cross-Encoder (Top 25-50).    |
-+---------------------------------------------------------------------------------------------------------+
-| 4. RESILIENCE: Per-branch timeout + circuit breaker -> degrade to BM25-only if embedding/ANN fails.     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!interview]
+> **Why can't you just add BM25 and Cosine Similarity scores together, and how does RRF solve it?**  
+> BM25 is unbounded ($[0, \infty)$) and varies wildly per query, while Cosine is bounded ($[-1, 1]$). Adding them lets BM25 dominate; min-max normalization amplifies noise on flat score distributions. RRF ($\sum \frac{w_i}{k + r_i(d)}$) uses only ordinal ranks, requiring zero calibration.
+
+> [!interview]
+> **Why does RRF use $k = 60$ instead of $k = 0$ or $k = 1$?**  
+> With $k = 0$, rank 1 gets `1.0` and rank 2 gets `0.5`—a huge cliff that lets a #1 outlier in one retriever beat a doc ranked #2 in both. $k = 60$ flattens the top (`1/61 = 0.0164` vs `1/62 = 0.0161`), rewarding consensus across retrievers.
+
+> [!interview]
+> **You add a cross-encoder reranker and $p_{99}$ jumps from 22 ms to 180 ms. How do you bring it back under 65 ms?**  
+> Shrink the reranker window to the top 20–30 RRF candidates, truncate passages to 256–512 tokens, run `fp16`/ONNX batching on GPU, and add a queue-depth load-shedding circuit breaker that falls back to RRF order.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Hybrid Search Quiz](/practice/quizzes/srch-hybrid-search/).
+
+<details>
+<summary><strong>1. Under unweighted RRF ($k=60$), which scores higher: a doc ranked #1 in BM25 only, or a doc ranked #5 in both BM25 and Vector?</strong></summary>
+
+Rank #5 in both ($\frac{1}{65} + \frac{1}{65} = 0.03077$) beats #1 in only one ($\frac{1}{61} = 0.01639$)—rewarding cross-retriever consensus.
+</details>
+
+<details>
+<summary><strong>2. Why does min-max score normalization break on tightly clustered BM25 scores like `[12.1, 12.0, ..., 11.8]`?</strong></summary>
+
+It stretches a negligible 0.3 difference across the full `[0.0, 1.0]` range, turning tiny score noise into artificial confidence.
+</details>
+
+<details>
+<summary><strong>3. Exact SKU searches like `"A100-80GB"` are still slightly outranked by vector matches in RRF. How do you fix this?</strong></summary>
+
+Use weighted RRF favoring BM25 ($w_{\text{lex}} = 1.5, w_{\text{vec}} = 0.8$), or add a lightweight regex/query classifier that boosts/routes SKU patterns directly to BM25/keyword match.
+</details>
+
+<details>
+<summary><strong>4. How does distributed RRF work across a 10-shard index?</strong></summary>
+
+The coordinator gathers the top `rank_window_size` (50–100) from *each* retriever globally across shards and computes RRF on the merged global ranks rather than fusing local shard Top-10s.
+</details>
+
+<details>
+<summary><strong>5. Can learned sparse models like SPLADE completely replace BM25 in hybrid search?</strong></summary>
+
+No. While SPLADE handles synonyms via weighted term expansion, it still misses unseen SKUs, error codes, or part numbers outside its tokenizer vocabulary—so BM25 remains essential.
+</details>
+
+<details>
+<summary><strong>6. What should happen if the embedding inference service times out during a hybrid search request?</strong></summary>
+
+A per-branch timeout + circuit breaker should degrade gracefully to BM25-only results rather than failing the entire user search with HTTP 500.
+</details>
+
+---
+
+## One-Page Master Cheat Sheet
+
+> [!cheatsheet] Hybrid Search (BM25 + Vectors + RRF) — Master Cheat Sheet
+> ### 1. Complementary Strengths
+> - **BM25:** Exact IDs, SKUs, error codes, rare terms.
+> - **Vectors:** Synonyms, paraphrases, conceptual intent.
+> - **Together:** +5–15% nDCG@10 over either retriever alone.
+>
+> ### 2. Fusion Rules
+> - **Never add raw scores:** BM25 $[0, \infty)$ $\neq$ Cosine $[-1, 1]$.
+> - **RRF Formula:** $\text{RRF}(d) = \sum \frac{w_i}{k + r_i(d)}$ with default $k = 60$, `rank_window_size = 50–100`.
+>
+> ### 3. Pipeline & Resilience
+> - **Parallel Execution:** BM25 + (Embed $\to$ HNSW) in parallel $\to$ RRF ($< 1\text{ ms}$) $\to$ optional Cross-Encoder (Top 25–30).
+> - **Circuit Breaker:** Per-branch timeout degrades gracefully to BM25-only if embedding/ANN fails.
+>
+> ### 4. Production Checklist
+> - [ ] Run BM25 and Vector branches concurrently (`max`, not `sum` latency)
+> - [ ] Use weighted RRF or SKU regex routing when exact codes must win
+> - [ ] Bound cross-encoder window (20–30 docs, $\le 512$ tokens) with GPU `fp16`/ONNX batching
+> - [ ] Gather `rank_window_size` globally before RRF on multi-shard indices
 
 ---
 
@@ -504,7 +587,7 @@ Yes. Learned sparse models like SPLADE expand documents with weighted synonyms i
 
 ## Free PDF Notes
 
-[SD-P-011.pdf](https://backendroadmap.com/notes/system-design/SD-P-011.pdf)
+[SD-P-011.pdf](/notes/system-design/SD-P-011.pdf)
 
 ---
 

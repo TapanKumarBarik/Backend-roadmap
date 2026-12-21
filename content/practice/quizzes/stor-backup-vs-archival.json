@@ -1,0 +1,213 @@
+{
+  "title": "Backup vs Archival: Glacier Tiers, WORM Locks & Cross-Region Copies",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/15-storage/13-backup-vs-archival/README.md",
+  "description": "Operational backups vs compliance archives, RPO/RTO, why CRR is not a backup, 3-2-1-1-0 rule, Glacier tiers, PITR, destination KMS re-encryption, and automated restore drills.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the fundamental difference between a backup and an archive?",
+      "options": [
+        { "id": "a", "text": "A backup optimizes fast operational recovery (low RTO/RPO) of active data; an archive optimizes $/GB for long-term immutable retention of inactive data" },
+        { "id": "b", "text": "An archive has lower RTO than a backup" },
+        { "id": "c", "text": "A backup is only for compliance audits; an archive is for `DROP TABLE` recovery" },
+        { "id": "d", "text": "They are identical terms for S3 Cross-Region Replication" }
+      ],
+      "answer": ["a"],
+      "explanation": "Putting active operational backups into 12-48h Deep Archive destroys RTO and triggers 180-day early-delete penalties."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is S3 Cross-Region Replication (CRR) or a streaming Read Replica NOT a backup?",
+      "options": [
+        { "id": "a", "text": "Replication mirrors logical errors (`DROP TABLE`), Delete Markers, and ransomware encryption to the second region within seconds" },
+        { "id": "b", "text": "CRR only replicates metadata, not object bytes" },
+        { "id": "c", "text": "Read replicas cannot be promoted during an outage" },
+        { "id": "d", "text": "CRR deletes objects after 30 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "Replication protects against regional hardware/AZ failure, not human error, software bugs, or cyberattacks."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does the `3-2-1-1-0` backup rule stand for?",
+      "options": [
+        { "id": "a", "text": "3 copies, 2 media/tiers, 1 cross-region/offsite, 1 immutable WORM air-gapped copy, 0 unverified restore errors" },
+        { "id": "b", "text": "3 regions, 2 buckets, 1 KMS key, 1 snapshot per week, 0 WAL logs" },
+        { "id": "c", "text": "3 hours RPO, 2 hours RTO, 1 copy, 1 archive, 0 tests" },
+        { "id": "d", "text": "3 AZs, 2 replicas, 1 Glacier vault, 1 CDN, 0 encryption" }
+      ],
+      "answer": ["a"],
+      "explanation": "The final `1` (immutable WORM vault in an isolated account) and `0` (verified restore drills) defeat ransomware and silent backup rot."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Your CTO wants to move 30-day rolling daily Postgres backups to Glacier Deep Archive. What are the two fatal flaws?",
+      "options": [
+        { "id": "a", "text": "12-48h retrieval staging breaks operational RTO, and the 180-day minimum duration incurs 150-day early-deletion penalties" },
+        { "id": "b", "text": "Deep Archive does not support Postgres snapshots or KMS" },
+        { "id": "c", "text": "Deep Archive costs more per GB than S3 Standard" },
+        { "id": "d", "text": "Deep Archive automatically deletes objects after 7 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keep 7-30 days of operational backups in a warm tier (Standard-IA/EBS snapshots) and reserve Deep Archive for >90-day compliance archives."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why must cross-region DR backup copies be re-encrypted with a KMS key in the **destination** region (Region B)?",
+      "options": [
+        { "id": "a", "text": "KMS keys are regional; if Region A suffers a total control-plane outage, Region B cannot call Region A's KMS to decrypt your DR backups" },
+        { "id": "b", "text": "S3 CRR refuses to copy objects encrypted with Region A keys" },
+        { "id": "c", "text": "Destination KMS keys are 10x cheaper per GB" },
+        { "id": "d", "text": "Region A KMS keys expire every 24 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "True regional independence requires Region B backups to be decryptable using Region B's own KMS infrastructure."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the difference between RPO and RTO?",
+      "options": [
+        { "id": "a", "text": "RPO is max acceptable data loss in time (e.g., 5 min); RTO is max acceptable downtime to restore service (e.g., 1 hour)" },
+        { "id": "b", "text": "RPO is downtime; RTO is data loss" },
+        { "id": "c", "text": "RPO applies only to archives; RTO applies only to CDNs" },
+        { "id": "d", "text": "RPO and RTO are both measured in GB/s" }
+      ],
+      "answer": ["a"],
+      "explanation": "WAL/binlog shipping frequency determines RPO; snapshot warmth and restore automation determine RTO."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A developer ran `DROP TABLE invoices;` in production at `11:03 UTC`. How does Point-in-Time Recovery (PITR) recover it?",
+      "options": [
+        { "id": "a", "text": "Restore the latest base snapshot to a new DB instance and replay archived WAL/binlog segments up to `11:02:59 UTC`" },
+        { "id": "b", "text": "Promote a synchronous Read Replica" },
+        { "id": "c", "text": "Run `RestoreObject` on Glacier Deep Archive and wait 48 hours" },
+        { "id": "d", "text": "Delete the Delete Marker in S3 Versioning" }
+      ],
+      "answer": ["a"],
+      "explanation": "Base snapshot + continuous WAL replay lets you stop 1 second before the destructive DDL."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "You must restore 80 TB of 5-year-old compliance logs from Glacier Deep Archive for an audit due next week. Which retrieval tier is optimal?",
+      "options": [
+        { "id": "a", "text": "Bulk Retrieval (48h staging, ~$0.0025/GB = $200 vs $1,600 for Standard)" },
+        { "id": "b", "text": "Expedited Retrieval" },
+        { "id": "c", "text": "S3 Standard-IA" },
+        { "id": "d", "text": "Fast Snapshot Restore (FSR)" }
+      ],
+      "answer": ["a"],
+      "explanation": "When a 48-hour staging window fits the audit deadline, Bulk Retrieval saves ~87% on retrieval costs."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should production backup vaults live in a **separate isolated cloud account** with WORM Vault Lock?",
+      "options": [
+        { "id": "a", "text": "If an attacker compromises production IAM/CI-CD credentials, they cannot delete or tamper with backups in the isolated WORM vault" },
+        { "id": "b", "text": "Separate accounts double EBS IOPS" },
+        { "id": "c", "text": "Cross-account vaults bypass the 180-day Deep Archive minimum" },
+        { "id": "d", "text": "S3 Versioning only works cross-account" }
+      ],
+      "answer": ["a"],
+      "explanation": "Attackers routinely wipe same-account snapshots before encrypting prod; cross-account isolation + WORM stops this."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you safely run weekly automated restore drills without risking production or leaking PII into dev?",
+      "options": [
+        { "id": "a", "text": "Restore into an isolated ephemeral sandbox VPC with zero internet egress, run SQL/checksum assertions, measure RTO, and destroy" },
+        { "id": "b", "text": "Restore directly onto the production primary database" },
+        { "id": "c", "text": "Copy unmasked production backups to developers' laptops" },
+        { "id": "d", "text": "Only check that the S3 `ListObjectsV2` size is > 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Automated sandbox restore drills catch silent KMS, WAL-gap, and schema-drift failures before a real outage."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do Glacier Instant Retrieval and Glacier Flexible Retrieval differ for backup workloads?",
+      "options": [
+        { "id": "a", "text": "Instant serves reads in milliseconds (~$0.03/GB retrieval); Flexible needs a 1m-12h `RestoreObject` job but is much cheaper for bulk restores" },
+        { "id": "b", "text": "Flexible serves reads in milliseconds; Instant takes 12 hours" },
+        { "id": "c", "text": "Instant has a 180-day minimum; Flexible has no minimum" },
+        { "id": "d", "text": "Flexible does not support Object Lock" }
+      ],
+      "answer": ["a"],
+      "explanation": "Instant trades higher retrieval $/GB for zero staging delay; Flexible trades staging delay for cheap bulk restores."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do immutable WORM backups reconcile with GDPR 'Right to be Forgotten' requests?",
+      "options": [
+        { "id": "a", "text": "Via per-user crypto-shredding (destroy DEK) or a post-restore suppression log that re-applies erasures right after any DR restore" },
+        { "id": "b", "text": "By opening every historical snapshot and deleting single SQL rows" },
+        { "id": "c", "text": "By disabling backups for European users" },
+        { "id": "d", "text": "By storing backups in unencrypted S3 Standard" }
+      ],
+      "answer": ["a"],
+      "explanation": "Since WORM snapshots cannot be edited in place, crypto-shredding or post-restore suppression preserves both immutability and GDPR compliance."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Roughly 20–30% of unverified backup pipelines fail on real restore attempts due to missing KMS permissions, corrupt archives, or missing WAL segments.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Untested backups are 'Schrödinger's backups'—automated restore drills are essential."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is 'Hydration / Staging' in Glacier restores?",
+      "options": [
+        { "id": "a", "text": "Creating a temporary accessible copy of Glacier archive bytes in Standard storage during `RestoreObject` before reading" },
+        { "id": "b", "text": "Compressing WAL logs with zstd" },
+        { "id": "c", "text": "Pre-warming an EBS snapshot with `dd`" },
+        { "id": "d", "text": "Rotating a KMS Customer-Managed Key" }
+      ],
+      "answer": ["a"],
+      "explanation": "Offline Glacier Flexible/Deep Archive objects must be hydrated into temporary readable storage before `GET` succeeds."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "To achieve `RPO < 5 minutes` on a 10 TB PostgreSQL database, how often must WAL segments be archived?",
+      "options": [
+        { "id": "a", "text": "Continuously (e.g., every 60 seconds or per 16 MB WAL segment)" },
+        { "id": "b", "text": "Once every 24 hours" },
+        { "id": "c", "text": "Once a week" },
+        { "id": "d", "text": "Only before major schema migrations" }
+      ],
+      "answer": ["a"],
+      "explanation": "RPO is bounded by the interval between durable off-host WAL/binlog ships."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Glacier Deep Archive has a 180-day minimum storage duration and 12–48 hour retrieval latency.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Deep Archive (~$0.00099/GB/mo) is built for multi-year compliance archives, not fast operational backups."
+    }
+  ]
+}

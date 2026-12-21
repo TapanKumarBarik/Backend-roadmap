@@ -1,0 +1,213 @@
+{
+  "title": "Deployment Stamps: Scaling SaaS with Cells Across Regions",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/18-multi-tenant-saas/10-deployment-stamps/README.md",
+  "description": "Share-nothing cell-based architecture, blast-radius math, thin edge routing, progressive ring rollouts for code/schemas/configs, least-loaded placement, and CDC whale evacuation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What defines a Deployment Stamp (Cell) in a multi-tenant SaaS architecture?",
+      "options": [
+        { "id": "a", "text": "An independent, fixed-capacity, share-nothing instance of the full data-plane stack (API, workers, DB, cache, queue) serving a subset of tenants" },
+        { "id": "b", "text": "Adding horizontal pod autoscaling in front of one giant shared database" },
+        { "id": "c", "text": "Deploying only static frontend assets to a CDN" },
+        { "id": "d", "text": "Sharing one global Redis cluster across 20 Kubernetes namespaces" }
+      ],
+      "answer": ["a"],
+      "explanation": "A cell bundles compute and stateful stores into a hermetically sealed scale unit with zero cross-cell runtime dependencies."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "If you distribute tenants evenly across 20 independent cells, what is the maximum blast radius of a catastrophic single-cell DB outage?",
+      "options": [
+        { "id": "a", "text": "5% of tenants (1 / 20)" },
+        { "id": "b", "text": "100% of tenants" },
+        { "id": "c", "text": "50% of tenants" },
+        { "id": "d", "text": "20% of tenants" }
+      ],
+      "answer": ["a"],
+      "explanation": "Share-nothing isolation caps blast radius to B = 1 / N_cells = 5%, leaving 95% of customers unaffected."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "If 20 cells share a single centralized Redis cluster for sessions and rate limiting, you still get full cell-based blast-radius isolation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Any shared runtime dependency (Redis, Kafka, or a global DB) reintroduces a 100% fleet-wide blast radius."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you keep the Edge Router from becoming a latency bottleneck or single point of failure?",
+      "options": [
+        { "id": "a", "text": "Keep it razor-thin and stateless: only resolve tenant_id -> cell_url from locally cached edge KV (< 2 ms) with a 24h stale fallback" },
+        { "id": "b", "text": "Run complex SQL joins and billing checks inside the Edge Router" },
+        { "id": "c", "text": "Query the Control Plane PostgreSQL primary synchronously on every HTTP request" },
+        { "id": "d", "text": "Have the Edge Router buffer all file uploads in memory" }
+      ],
+      "answer": ["a"],
+      "explanation": "An ultra-thin stateless router with local KV caching achieves 99.999% availability and < 2 ms routing overhead."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why must database schema migrations in a cell-based architecture follow the backward-compatible expand-and-contract pattern?",
+      "options": [
+        { "id": "a", "text": "During progressive ring rollouts (Ring 0 -> Ring 1 -> Ring 2), cells temporarily run different code and schema versions simultaneously" },
+        { "id": "b", "text": "PostgreSQL does not support ALTER TABLE inside cells" },
+        { "id": "c", "text": "Expand-and-contract eliminates the need for indexes" },
+        { "id": "d", "text": "It allows cells to share one database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Staggered deployment rings mean old and new application versions coexist across the fleet during rollout waves."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the 'Global Config Blast' failure mode, why did a bad feature flag take down all 50 cells despite Ring 0 code canaries?",
+      "options": [
+        { "id": "a", "text": "The control plane pushed the config/feature flag to all 50 cells simultaneously instead of rolling it through Ring 0 -> 1 -> 2" },
+        { "id": "b", "text": "The Edge Router ran out of TLS certificates" },
+        { "id": "c", "text": "Ring 0 had too many tenants" },
+        { "id": "d", "text": "Terraform deleted all 50 cells" }
+      ],
+      "answer": ["a"],
+      "explanation": "Configuration, routing rules, and feature flags must follow the exact same progressive deployment rings as application code."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "One tenant in a pooled cell grows 50x and saturates the cell's database IOPS. How do you evacuate them with minimal downtime?",
+      "options": [
+        { "id": "a", "text": "Provision a silo cell, run tenant-filtered CDC replication, briefly pause writes (5–15s) to drain lag, flip the Edge Router pointer, and delete old rows" },
+        { "id": "b", "text": "Delete the tenant's data from the pooled cell and ask them to re-import" },
+        { "id": "c", "text": "Take all 20 cells offline for 4 hours" },
+        { "id": "d", "text": "Throttle the other 1,999 tenants in that cell to 0 RPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Live CDC replication into a dedicated silo cell isolates the whale with only a brief write-drain cutover."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should new tenant placement stop at 70–85% of a cell's certified capacity?",
+      "options": [
+        { "id": "a", "text": "To preserve burst headroom for existing tenants and give IaC time (15–30 min) to provision a new cell" },
+        { "id": "b", "text": "PostgreSQL crashes above 85% disk usage" },
+        { "id": "c", "text": "Edge KV caches only hold 85% of keys" },
+        { "id": "d", "text": "To force every customer onto a dedicated silo cell" }
+      ],
+      "answer": ["a"],
+      "explanation": "Leaving 15–30% headroom prevents existing tenants' growth or traffic spikes from overloading the cell before a new stamp is ready."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How should you assign 1,000 new signups per hour across pooled cells below the 85% capacity cap?",
+      "options": [
+        { "id": "a", "text": "Least-loaded or weighted-random placement across eligible non-canary cells" },
+        { "id": "b", "text": "Fill cell-01 to 100% before placing anyone on cell-02" },
+        { "id": "c", "text": "Place all new enterprise signups onto the Ring 0 canary cell" },
+        { "id": "d", "text": "Assign tenants round-robin including full cells" }
+      ],
+      "answer": ["a"],
+      "explanation": "Least-loaded placement spreads signup bursts evenly and keeps Ring 0 canary cells isolated from general enterprise onboarding."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Product requests a cross-tenant leaderboard or global admin report across 30 cells. How do you implement it without breaking cell isolation?",
+      "options": [
+        { "id": "a", "text": "Stream events asynchronously from each cell to an analytical data warehouse (e.g., ClickHouse) and serve global views from there" },
+        { "id": "b", "text": "Run synchronous scatter-gather SQL joins across all 30 cell databases on every page load" },
+        { "id": "c", "text": "Merge all 30 cell databases back into one monolith" },
+        { "id": "d", "text": "Allow cell-01 API pods to query cell-02..30 RDS instances directly" }
+      ],
+      "answer": ["a"],
+      "explanation": "Live scatter-gather amplifies tail latency and couples cell availability; async warehouse aggregation preserves share-nothing isolation."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "With 20 cells each at 99.95% availability and a thin Edge Router at 99.999% availability, what dominates the probability of a *simultaneous total fleet outage*?",
+      "options": [
+        { "id": "a", "text": "The Edge Router (1 - 0.99999 = 0.001%), because the probability of 20 independent cells failing simultaneously is ~10^-66" },
+        { "id": "b", "text": "All 20 cells crashing at the exact same millisecond" },
+        { "id": "c", "text": "The Ring 0 canary cell" },
+        { "id": "d", "text": "A single tenant's Redis cache miss" }
+      ],
+      "answer": ["a"],
+      "explanation": "Uncorrelated cell failures make simultaneous multi-cell outages negligible, leaving the ultra-simple Edge Router as the primary fleet-wide factor."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens in Ring 0 (`cell-us-00`, 2% of traffic) if error rates spike 3x during a 30-minute canary soak?",
+      "options": [
+        { "id": "a", "text": "The Wave Orchestrator halts the rollout automatically before Ring 1 or Ring 2 are touched, sparing 98% of customers" },
+        { "id": "b", "text": "The rollout continues to Ring 1 and Ring 2 to average out the errors" },
+        { "id": "c", "text": "All tenants on cell-us-00 are deleted" },
+        { "id": "d", "text": "The Edge Router disables HTTPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Automated metric gates on Ring 0 catch regressions early and contain blast radius to the canary cell."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Manual console hotfixes on individual cells (e.g., tweaking RDS parameters on `cell-us-04`) are harmless in a 50-cell fleet.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Manual edits cause configuration drift so cells behave differently during future rollouts; 100% of cell infra must be parameterized IaC."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do Deployment Stamps work together with Data Residency (Lesson 06)?",
+      "options": [
+        { "id": "a", "text": "Regions define where stamps are deployed (eu-central-1 vs us-east-1), and cells bound capacity and blast radius inside each region" },
+        { "id": "b", "text": "Deployment Stamps replace the need for regions" },
+        { "id": "c", "text": "Every cell must span both US and EU availability zones" },
+        { "id": "d", "text": "EU tenants are placed on US canary cells" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Edge Router maps tenant_id -> regional_cell_url (e.g., cell-eu-01), satisfying both residency and blast-radius goals."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How can authenticated clients avoid directory lookups at the Edge Router on subsequent API calls?",
+      "options": [
+        { "id": "a", "text": "Embed `cell_id` in the signed JWT claim or assign tenant-specific cell subdomains/CNAMEs after login" },
+        { "id": "b", "text": "Hardcode cell-us-01 in the mobile app binary" },
+        { "id": "c", "text": "Let the client pick a random cell per request" },
+        { "id": "d", "text": "Disable authentication" }
+      ],
+      "answer": ["a"],
+      "explanation": "Signed JWT cell claims and cell-pinned subdomains enable O(1) routing without extra directory round-trips."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When is it premature to adopt a 20-cell Deployment Stamp architecture?",
+      "options": [
+        { "id": "a", "text": "When you have < 1,000 tenants fitting on one multi-AZ DB with no residency or silo mandates—start with 1 well-isolated cell" },
+        { "id": "b", "text": "When a single PostgreSQL primary hits IOPS and connection limits" },
+        { "id": "c", "text": "When a bad migration would impact 50,000+ customers at once" },
+        { "id": "d", "text": "When enterprise customers require dedicated silo stamps" }
+      ],
+      "answer": ["a"],
+      "explanation": "Over-sharding too early burns ops time and idle DB costs; design share-nothing boundaries early in cell-01 and stamp cell-02 when needed."
+    }
+  ]
+}

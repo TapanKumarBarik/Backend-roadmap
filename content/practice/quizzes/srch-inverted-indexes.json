@@ -1,0 +1,215 @@
+{
+  "title": "Inverted Indexes: Postings Lists, Positions & Segments Explained",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/16-search/02-inverted-indexes/README.md",
+  "description": "How inverted indexes store term dictionaries (FST), compressed postings lists (delta + PFOR, Roaring Bitsets), skip-list intersections, and immutable Lucene segments.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does an inverted index map compared to a forward index?",
+      "options": [
+        { "id": "a", "text": "It maps each normalized term to a sorted list of matching `doc_id`s (postings list)" },
+        { "id": "b", "text": "It maps each `doc_id` to its raw JSON payload only" },
+        { "id": "c", "text": "It maps each shard to its primary network IP" },
+        { "id": "d", "text": "It maps SQL foreign keys to B-tree leaf pages" }
+      ],
+      "answer": ["a"],
+      "explanation": "A forward index maps `doc_id -> terms/fields`, while an inverted index flips that mapping to `term -> sorted [doc_id]`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does Lucene keep an FST (Finite State Transducer) in RAM instead of loading the entire term dictionary?",
+      "options": [
+        { "id": "a", "text": "The FST indexes shared term prefixes in ~1–2% of the dictionary size so lookups jump directly to the right disk block in `.tim`" },
+        { "id": "b", "text": "FSTs automatically encrypt postings lists on disk" },
+        { "id": "c", "text": "FSTs replace the need for postings lists on phrase queries" },
+        { "id": "d", "text": "FSTs are only used for numeric range filters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping every unique term string in RAM would exhaust memory; the FST fits in MBs of RAM and points to the sorted term blocks on disk."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When intersecting a rare term $A$ (100 docs) and a common term $B$ (10M docs), how does Lucene avoid scanning 10M entries?",
+      "options": [
+        { "id": "a", "text": "It drives from $A$ and calls `advance(target_doc_id)` using skip lists on $B$, taking $O(|A| \\log(|B|/|A|))$" },
+        { "id": "b", "text": "It loads all 10M `doc_id`s into a Python set" },
+        { "id": "c", "text": "It scans $B$ linearly from doc 0 and stops at doc 100" },
+        { "id": "d", "text": "It drops term $B$ from the query" }
+      ],
+      "answer": ["a"],
+      "explanation": "Skip-list pointers every 128 postings let the engine leap over non-matching blocks in $B$."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does delta (d-gap) encoding compress a sorted postings list like `[3, 17, 42]`?",
+      "options": [
+        { "id": "a", "text": "It stores the differences `[3, 14, 25]`, which are smaller integers that pack into fewer bits with PFOR" },
+        { "id": "b", "text": "It converts integers into UTF-8 strings" },
+        { "id": "c", "text": "It deletes every second `doc_id` from the list" },
+        { "id": "d", "text": "It stores only the first and last `doc_id`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Small d-gaps pack tightly into 128-integer Frame-of-Reference (PFOR) blocks that decode with SIMD instructions."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which structure does Lucene use for very dense postings lists (> 65,536 docs in a chunk) in filter bitsets?",
+      "options": [
+        { "id": "a", "text": "Roaring Bitsets" },
+        { "id": "b", "text": "Uncompressed 64-bit pointer arrays" },
+        { "id": "c", "text": "B+ tree leaf nodes" },
+        { "id": "d", "text": "JSON arrays in `_source`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Roaring Bitsets compress dense 16-bit chunks into 1-bit-per-doc bitmaps and sparse chunks into sorted arrays."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which postings file component is required to evaluate an exact phrase query like `\"distributed consensus\"`?",
+      "options": [
+        { "id": "a", "text": "Term positions (`.pos`) recording each term's word offset inside the document" },
+        { "id": "b", "text": "Only the term frequency (`tf`) count" },
+        { "id": "c", "text": "Only the live-docs bitset (`.liv`)" },
+        { "id": "d", "text": "Only the FST prefix trie" }
+      ],
+      "answer": ["a"],
+      "explanation": "Positions let the engine verify that `\"consensus\"` appears at `pos(distributed) + 1` without reading raw `_source` text."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Lucene updates an existing document by mutating its postings lists in place on disk.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Segments are immutable. An update sets the old `doc_id` bit to `0` in `.liv` (tombstone) and indexes a new document into the active memory buffer."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When is disk space from deleted or updated documents actually reclaimed in Lucene?",
+      "options": [
+        { "id": "a", "text": "During background segment merges (`TieredMergePolicy`), which rewrite segments without tombstoned docs" },
+        { "id": "b", "text": "Immediately upon receiving the `DELETE` HTTP response" },
+        { "id": "c", "text": "On every 1-second `refresh`" },
+        { "id": "d", "text": "When the JVM runs a minor garbage collection" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deletes only flip a bit in `.liv`; physical bytes are freed when segments are merged into new segments."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the operational difference between `refresh` and `flush` in Elasticsearch/Lucene?",
+      "options": [
+        { "id": "a", "text": "`refresh` makes buffered docs searchable in the OS page cache without `fsync`; `flush` `fsync`s segments to disk and truncates the `translog`" },
+        { "id": "b", "text": "`refresh` deletes old segments; `flush` restarts the JVM" },
+        { "id": "c", "text": "`flush` runs every 1 second; `refresh` runs once a day" },
+        { "id": "d", "text": "They are exact synonyms for segment merging" }
+      ],
+      "answer": ["a"],
+      "explanation": "`refresh` gives near-real-time search visibility cheaply via OS page cache, while `flush` guarantees on-disk commit durability."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "If a node crashes after a `refresh` but before a `flush`, how are acknowledged writes recovered?",
+      "options": [
+        { "id": "a", "text": "By replaying the durable `translog` on node startup" },
+        { "id": "b", "text": "They are permanently lost because `refresh` didn't `fsync`" },
+        { "id": "c", "text": "From the client's browser cache" },
+        { "id": "d", "text": "By reading the FST from JVM heap" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every acknowledged write is appended to the `translog` (which is `fsync`ed per request or async), allowing crash recovery."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should you leave ~50% of host RAM to the OS page cache rather than giving it all to the Elasticsearch JVM heap?",
+      "options": [
+        { "id": "a", "text": "Lucene reads segment files (`.tim`, `.doc`, `.pos`) through the OS page cache; starving it causes disk reads and worse GC pauses" },
+        { "id": "b", "text": "Elasticsearch cannot start if JVM heap exceeds 4 GB" },
+        { "id": "c", "text": "The OS page cache stores the Raft cluster state" },
+        { "id": "d", "text": "JVM heap is only used for HTTP TLS termination" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hot postings and term blocks live in the OS filesystem cache; large JVM heaps only increase GC pause duration."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if you set `refresh_interval` to `50ms` during heavy write traffic?",
+      "options": [
+        { "id": "a", "text": "Segment explosion: thousands of tiny segments exhaust file descriptors and degrade query latency" },
+        { "id": "b", "text": "Compression ratio improves by 10x" },
+        { "id": "c", "text": "Segment merges stop completely" },
+        { "id": "d", "text": "The `translog` shrinks to zero bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every refresh creates a new segment that every search must inspect, triggering aggressive merge storms."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which settings speed up a 100M-document initial bulk load?",
+      "options": [
+        { "id": "a", "text": "Set `refresh_interval: -1` and `number_of_replicas: 0` during the load, then restore them afterward" },
+        { "id": "b", "text": "Run `forcemerge` after every 1,000 documents" },
+        { "id": "c", "text": "Set `refresh_interval: 100ms` and `number_of_replicas: 3`" },
+        { "id": "d", "text": "Disable the `translog` permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "Disabling refresh and replicas during bulk ingestion eliminates intermediate segment flushes and replica network/CPU overhead."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why does a single Lucene shard have a hard limit of ~2.14 billion documents?",
+      "options": [
+        { "id": "a", "text": "Internal Lucene `doc_id`s are signed 32-bit integers (`int32`, max $2^{31}-1$)" },
+        { "id": "b", "text": "TCP ports only go up to 65,535" },
+        { "id": "c", "text": "Linux ext4 files cannot exceed 2 GB" },
+        { "id": "d", "text": "BM25 overflows IEEE-754 floats at 2 billion docs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every Lucene document (including each hidden nested object) consumes one `int32` internal `doc_id`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why can `forcemerge(max_num_segments=1)` hurt an index that still receives writes and deletes?",
+      "options": [
+        { "id": "a", "text": "It creates one giant segment that `TieredMergePolicy` avoids merging until it accumulates a huge percentage of tombstones" },
+        { "id": "b", "text": "It converts the index into read-only SQLite" },
+        { "id": "c", "text": "It deletes the FST from RAM permanently" },
+        { "id": "d", "text": "It doubles the primary shard count" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only run `forcemerge` on frozen, read-only indices (such as yesterday's log index)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Your cluster has 40% deleted documents and queries are slowing down. What is the root cause?",
+      "options": [
+        { "id": "a", "text": "Queries still traverse postings and filter out tombstones via `.liv`, wasting CPU, disk, and OS page cache" },
+        { "id": "b", "text": "Deleted documents automatically disable BM25" },
+        { "id": "c", "text": "The FST drops 40% of valid terms" },
+        { "id": "d", "text": "Replica shards stop serving reads" }
+      ],
+      "answer": ["a"],
+      "explanation": "High update/delete churn creates tombstone bloat; offload fast-changing counters to Redis/DB instead of mutating search docs constantly."
+    }
+  ]
+}

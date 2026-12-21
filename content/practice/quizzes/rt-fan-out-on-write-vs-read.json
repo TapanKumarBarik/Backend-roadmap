@@ -1,0 +1,211 @@
+{
+  "title": "Fan-Out on Write vs Read: Push, Pull & the Celebrity Problem",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/17-realtime-and-data/05-fan-out-on-write-vs-read/README.md",
+  "description": "Push vs Pull read/write amplification, Hybrid Fan-out celebrity thresholds, Redis inbox budgets, chunked workers, and lazy delete handling.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the read and write time complexity of pure Fan-out on Write (Push) for an author with $F$ followers?",
+      "options": [
+        { "id": "a", "text": "$O(1)$ read per `GET /feed`, $O(F)$ writes per `CreatePost`" },
+        { "id": "b", "text": "$O(F)$ read per `GET /feed`, $O(1)$ write per `CreatePost`" },
+        { "id": "c", "text": "$O(1)$ read and $O(1)$ write regardless of follower count" },
+        { "id": "d", "text": "$O(F^2)$ read and $O(F^2)$ write" }
+      ],
+      "answer": ["a"],
+      "explanation": "Push pre-computes every follower's Redis inbox at write time ($O(F)$ writes), making reads an $O(1)$ `ZREVRANGE`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does pure Fan-out on Write fail when Cristiano Ronaldo (600M followers) or Taylor Swift (100M followers) posts?",
+      "options": [
+        { "id": "a", "text": "A single post triggers 100M+ inbox writes, saturating queues and Redis while wasting RAM on dormant followers" },
+        { "id": "b", "text": "Redis `ZSET`s cannot store celebrity `post_id`s" },
+        { "id": "c", "text": "Followers cannot read from Redis" },
+        { "id": "d", "text": "It makes `GET /feed` slower than $O(F)$" }
+      ],
+      "answer": ["a"],
+      "explanation": "Massive write amplification stalls fan-out queues for minutes and pushes millions of IDs to inactive accounts."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does pure Fan-out on Read (Pull) struggle at 250,000 `GET /feed` QPS when users follow an average of 300 accounts?",
+      "options": [
+        { "id": "a", "text": "250k reads/sec multiply into 75 million outbox reads/sec plus a 300-way merge on every feed load" },
+        { "id": "b", "text": "It triggers 75 million writes per post" },
+        { "id": "c", "text": "Users cannot follow more than 10 accounts" },
+        { "id": "d", "text": "Outboxes cannot be cached" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pull keeps writes $O(1)$ but shifts the amplification to the read path: 250k * 300 = 75M outbox reads/sec."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does Hybrid Fan-out combine Push and Pull?",
+      "options": [
+        { "id": "a", "text": "Push posts from normal authors (< 10k followers) into follower Redis inboxes; pull celebrity posts (> 10k followers) at read time and $K$-way merge" },
+        { "id": "b", "text": "Push celebrity posts and pull normal users" },
+        { "id": "c", "text": "Run Push on odd days and Pull on even days" },
+        { "id": "d", "text": "Store all feeds in a single unsharded SQLite file" }
+      ],
+      "answer": ["a"],
+      "explanation": "99.9% of users have small follower counts (cheap to push), while the 0.1% celebrity head is pulled and merged at read time."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "In a Hybrid Fan-out system, the celebrity threshold (`follower_count > T_celeb`) should be checked dynamically at publish time rather than stored as an immutable static flag.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A normal user who goes viral and crosses 10k followers in an hour must automatically switch to the Pull outbox path."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does Active-Only Push cut Redis inbox RAM and write amplification?",
+      "options": [
+        { "id": "a", "text": "Workers only push to followers active in the last 7-14 days, backfilling dormant users on demand if they return" },
+        { "id": "b", "text": "Workers delete accounts inactive for 24 hours" },
+        { "id": "c", "text": "Workers push only to the author themselves" },
+        { "id": "d", "text": "Workers skip all Redis writes and use S3" }
+      ],
+      "answer": ["a"],
+      "explanation": "In large social networks, 50-70% of followers may be dormant; skipping them saves huge Redis RAM and write QPS."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you bound Redis memory per user inbox in Fan-out on Write?",
+      "options": [
+        { "id": "a", "text": "Cap each inbox `ZSET` at ~800 `post_id`s (`ZREMRANGEBYRANK 0 -801`) with a ~30-day TTL, backfilling from DB on deep scroll" },
+        { "id": "b", "text": "Store every post since 2010 in every follower's Redis `ZSET`" },
+        { "id": "c", "text": "Set TTL to 1 second" },
+        { "id": "d", "text": "Store full 4K video binaries inside the Redis `ZSET`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Capping inboxes at ~800 IDs and expiring dormant keys keeps Redis RAM bounded and predictable."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens when an author deletes a post or Alice unfollows Bob in a Push-based inbox?",
+      "options": [
+        { "id": "a", "text": "Filter deleted posts and unfollowed authors lazily during Hydration / read-time merge instead of fanning out deletes" },
+        { "id": "b", "text": "Scan all 500M Redis inboxes synchronously on every unfollow" },
+        { "id": "c", "text": "Flush the entire Redis cluster" },
+        { "id": "d", "text": "Allow deleted posts to remain visible forever" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lazy filtering during hydration (or async cleanup) avoids massive delete fan-out storms while hiding deleted/unfollowed content immediately."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why shouldn't fan-out workers be sharded purely by `author_id`?",
+      "options": [
+        { "id": "a", "text": "A 9,999-follower author lands on one worker and blocks other authors on that shard; chunking into 500-follower tasks parallelizes the job" },
+        { "id": "b", "text": "Because `author_id` is not unique" },
+        { "id": "c", "text": "Because Redis cannot accept writes from multiple workers" },
+        { "id": "d", "text": "Because Kafka cannot hash integers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Splitting a 10k-follower fan-out into 20 chunks of 500 followers lets 20 workers complete it in <20 ms with no head-of-line blocking."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you prevent celebrity hot-key contention when 10M users simultaneously pull Cristiano Ronaldo's outbox?",
+      "options": [
+        { "id": "a", "text": "Replicate hot outboxes across Redis read replicas and cache them in each Feed Mixer pod's local RAM for 3-5 seconds" },
+        { "id": "b", "text": "Route all 10M reads to a single Redis primary node" },
+        { "id": "c", "text": "Disable caching on Feed Mixer pods" },
+        { "id": "d", "text": "Switch Cristiano Ronaldo back to Push fan-out" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 3-5s in-process cache in each Feed Mixer pod absorbs millions of concurrent reads without hitting a single Redis shard."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the 'Heavy Follower' edge case in a Hybrid Fan-out system?",
+      "options": [
+        { "id": "a", "text": "A user who follows 5,000+ celebrities, making read-time celebrity merging slow" },
+        { "id": "b", "text": "A user who never opens the app" },
+        { "id": "c", "text": "A celebrity with 0 followers" },
+        { "id": "d", "text": "A post with more than 280 characters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fix Heavy Followers by capping read-time celebrity pulls (e.g., top 50-100 by recent affinity) or maintaining a short-lived pre-merged cache for that account."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In an ML-ranked feed (like X or Instagram), Fan-out on Write pre-computes the final ML ranking order for every user's feed.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Fan-out on Write only populates the In-Network Candidate Pool (~800 post_ids in Redis); the Feed Mixer still merges celebrity outboxes and Out-of-Network candidates and runs the Heavy Ranker at read time."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens if an author has 500 followers, 400 of whom are dormant, and posts a photo under Active-Only Push?",
+      "options": [
+        { "id": "a", "text": "Workers only write to the ~100 active followers' Redis `ZSET`s, saving 80% of inbox writes" },
+        { "id": "b", "text": "The 400 dormant users can never see the post even if they log back in" },
+        { "id": "c", "text": "The post is deleted after 7 days" },
+        { "id": "d", "text": "The author is classified as a celebrity" }
+      ],
+      "answer": ["a"],
+      "explanation": "Active-only push skips dormant followers on the write path; if a dormant user returns, a cache-miss backfill populates their inbox from the DB."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which Redis data structure is most commonly used for a user's pre-computed Push inbox?",
+      "options": [
+        { "id": "a", "text": "Sorted Set (`ZSET`) with `member = post_id` and `score = timestamp_ms` (or Snowflake ID)" },
+        { "id": "b", "text": "HyperLogLog" },
+        { "id": "c", "text": "Pub/Sub channel" },
+        { "id": "d", "text": "Geospatial index" }
+      ],
+      "answer": ["a"],
+      "explanation": "A ZSET keeps post_ids ordered by timestamp/Snowflake ID and supports O(log N) inserts plus O(1) `ZREVRANGE` and `ZREMRANGEBYRANK` trimming."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why do celebrity outboxes work well with Pull (Fan-out on Read)?",
+      "options": [
+        { "id": "a", "text": "A celebrity writes once to their own outbox ($O(1)$), and hot outbox reads are easily cached across Feed Mixer pods" },
+        { "id": "b", "text": "Celebrities post 10,000 times per second" },
+        { "id": "c", "text": "Pull requires zero network calls" },
+        { "id": "d", "text": "Pull removes the need for a database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Writing once to the celebrity outbox avoids 50M inbox writes, while short-TTL pod caches absorb millions of concurrent readers."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In Hybrid Fan-out, the celebrity threshold $T_{\\text{celeb}}$ is typically tuned based on the ratio of write amplification to read QPS and follower activity.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Setting T_celeb (commonly 10k-50k followers) balances async fan-out worker cost against read-time K-way merge latency."
+    }
+  ]
+}

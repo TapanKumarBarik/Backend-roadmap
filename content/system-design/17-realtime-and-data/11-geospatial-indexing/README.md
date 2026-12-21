@@ -1,15 +1,36 @@
 # Geospatial Indexing: Geohash, Quadtree, S2 & H3
 
-> **Prerequisites:** [Lesson 10: Time-Series Data](../10-time-series-data/README.md) · [Track Overview](../README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers building ride-hailing, food delivery, or proximity search ("nearby drivers/restaurants"), and candidates asked "how do you index 100M moving locations and query within 5 km?"  
-> **Free PDF Notes:** [Download SD-Q-011.pdf](https://backendroadmap.com/notes/system-design/SD-Q-011.pdf)
+<!-- hero: hld -->
+**Track 17: Real-Time & Data · Lesson 11 of 15** · Prerequisites: [Lesson 10: Time-Series Data](../10-time-series-data/README.md) · [Track Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** Two-dimensional coordinates `(lat, lon)` cannot be range-queried efficiently with a single B-tree index; geospatial indexes map 2D space onto **1D space-filling curves** (Geohash, S2, H3) or **adaptive trees** (Quadtree, R-tree) so "find within $r$ km" becomes a handful of fast prefix or cell lookups.
+> [!sixty]
+> 1. **Single B-trees cannot index 2D proximity.** Interleaving or projecting `(lat, lon)` onto 1D space-filling curves (Geohash, S2, H3) or adaptive trees (Quadtree, R-tree) turns "find within $r$ km" into fast prefix or cell lookups.
+> 2. **Pick the index by write vs. read profile.** Use a **Quadtree** or **PostGIS R-tree** for static/skewed POIs (restaurants), and **Geohash / S2 / H3** in Redis or sharded RAM for 500k+/s moving drivers.
+> 3. **Always query center + 8 neighbors (or H3 $k$-ring).** Two points 10 meters apart across a Geohash boundary can have completely different prefixes—coarse-filter cell + neighbors, then exact-sort by Haversine distance.
+> 4. **Uber H3 hexagons beat squares for spatial smoothing.** Hexagons have 6 equidistant neighbors and uniform area across latitudes via icosahedron projection, avoiding the $d$ vs. $\sqrt{2}\,d$ distortion of squares.
+> 5. **Watch Redis `GEOADD` TTLs and Geohash sharding.** Redis `ZSET` members have no per-member TTL (run a stale-driver sweeper), and never shard by Geohash prefix alone or NYC/Tokyo will melt one shard.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-Q-011.pdf](/notes/system-design/SD-Q-011.pdf)
+
+## Roadmap
+
+Proximity queries ("10 nearest drivers within 3 km") at 500,000 location updates per second require choosing the right 2D-to-1D spatial index and avoiding boundary and hot-shard traps.
+
+After this lecture you will be able to:
+- Compare Geohash (Z-order), Quadtree, Google S2 (Hilbert on cube), Uber H3 (icosahedral hexagons), and PostGIS R-trees.
+- Implement the two-phase spatial query pipeline (coarse cell + neighbors $\to$ exact Haversine refine) with adaptive radius expansion.
+- Explain Redis `GEOADD` internals (52-bit Geohash in a `ZSET`) and build stale-driver eviction.
+- Shard spatial indexes without melting downtown hot-spots and handle $\pm 180^\circ$ antimeridian/polar edge cases.
+
+> [!key]
+> Two-dimensional coordinates `(lat, lon)` cannot be range-queried efficiently with a single B-tree; geospatial indexes map 2D space onto **1D space-filling curves** (Geohash, S2, H3) or **adaptive trees** (Quadtree, R-tree) so proximity search becomes fast cell lookups followed by exact Haversine filtering.
+
+> [!model]
 > **The Golden Rule:** For **static/skewed POIs** (restaurants, landmarks), use a **Quadtree** or **PostGIS R-tree**. For **high-write moving entities** (1M drivers updating every 4 s), use **Geohash / S2 / H3** in Redis or in-memory shards—never update a global B-tree or R-tree 250,000 times per second.
+
+> [!pitfall]
+> **Querying Only One Geohash Cell or Sharding by Geohash Prefix:** Querying a single Geohash cell misses drivers 5 meters away across a cell boundary (always query center + 8 neighbors), and sharding by Geohash prefix routes all of Manhattan onto one hot shard (shard hot cities by `hash(entity_id) % K` with scatter-gather reads).
 
 ---
 
@@ -592,27 +613,82 @@ At $\pm 180^\circ$, naive bounding boxes wrap around the whole globe (`lon_min >
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why did Uber choose H3 hexagons over Geohash rectangles and S2 squares for surge pricing and dispatch?**  
+> Squares have two distinct neighbor distances—4 edge neighbors at $d$ and 4 diagonal corner neighbors at $\sqrt{2}\,d$—which distorts spatial smoothing and surge heatmaps. Hexagons have **6 equidistant neighbors** and uniform cell area across latitudes via icosahedron projection.
+
+> [!interview]
+> **How does Redis `GEOADD` work under the hood, and what is its biggest operational gotcha?**  
+> Redis encodes `(lat, lon)` into a 52-bit Geohash integer and stores it as the score in a standard `ZSET`. The biggest gotcha is that **`ZSET` members cannot have individual TTLs**—if a driver loses signal without disconnecting, they stay in the index forever unless you run a background `ZREM` sweeper or check a companion `last_seen` key.
+
+> [!interview]
+> **If you shard your spatial index by Geohash prefix, what breaks—and how do you fix it?**  
+> Downtown NYC or Tokyo melts a single shard while 90% of shards sit idle. Instead, shard by **coarse region/country** for isolation, and within hot cities shard by `hash(entity_id) % K` with parallel scatter-gather reads.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Geospatial Indexing Quiz](/practice/quizzes/rt-geospatial-indexing/).
+
+<details>
+<summary><strong>1. Why can't two separate B-tree indexes on `lat` and `lon` efficiently answer "10 nearest drivers within 3 km"?</strong></summary>
+
+A single B-tree sorts by one dimension at a time; filtering `lat` in a dense city still returns tens of thousands of rows across all longitudes, forcing expensive row scans or huge index intersections.
+</details>
+
+<details>
+<summary><strong>2. Why must a Geohash proximity query always check the center cell plus its 8 surrounding neighbors?</strong></summary>
+
+Two points 10 meters apart on opposite sides of a Z-order/equator/prime-meridian boundary can have completely different Geohash prefixes, so querying only one cell causes false misses.
+</details>
+
+<details>
+<summary><strong>3. When is a Quadtree preferable to Geohash, and when is Geohash/H3 preferable?</strong></summary>
+
+Quadtrees adapt cell size to density, making them great for **static/skewed POIs** (restaurants), whereas Geohash/S2/H3 in Redis/sharded RAM give $O(1)$ grid updates for **high-write moving drivers** (500k+/s).
+</details>
+
+<details>
+<summary><strong>4. How do you handle sparse rural areas where a 3 km radius returns zero drivers?</strong></summary>
+
+Use **adaptive radius expansion**: query $r = 2\text{ km}$ (precision 6) first, and if fewer than $K$ drivers are found, expand to $r = 5\text{ km}$ (precision 5) or $r = 15\text{ km}$ (precision 4).
+</details>
+
+<details>
+<summary><strong>5. What breaks with naive bounding boxes near the $\pm 180^\circ$ antimeridian or the poles?</strong></summary>
+
+At $\pm 180^\circ$, `lon_min > lon_max` wraps around the globe (requiring modulo $360^\circ$ split boxes), and near the poles Geohash rectangle widths collapse—whereas **S2** and **H3** project onto 3D polyhedra without polar singularities.
+</details>
+
+<details>
+<summary><strong>6. Why is exact Haversine distance still needed after querying Geohash/S2/H3 cells?</strong></summary>
+
+Grid cells are rectangular/hexagonal approximations of a circle; a two-phase pipeline uses the grid for fast coarse candidate retrieval (200–1,000 IDs) and Haversine math to filter exact radius $r$ and sort top-$K$.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    GEOSPATIAL INDEXING — MASTER CHEAT SHEET                                             |
-+---------------------------------------------------------------------------------------------------------+
-| 1. TWO-PHASE PIPELINE: Coarse Index (Geohash / Quadtree / S2 / H3) -> Exact Refine (Haversine sort).    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. CHOOSE BY WORKLOAD:                                                                                  |
-|    - Static POIs (Yelp): Quadtree or PostGIS R-tree (adaptive to density, slow writes).                 |
-|    - Moving Entities (Uber, 500k/s): Geohash / S2 / H3 in Redis or sharded RAM (O(1) overwrites).       |
-+---------------------------------------------------------------------------------------------------------+
-| 3. BOUNDARY RULE: Always query center + 8 neighbors (Geohash) or k-ring (H3). Never 1 cell alone!       |
-+---------------------------------------------------------------------------------------------------------+
-| 4. REDIS GEO: 52-bit Geohash score in a ZSET. No per-member TTL -> build a stale-driver sweeper!        |
-+---------------------------------------------------------------------------------------------------------+
-| 5. SHARDING: Never shard by Geohash prefix (NYC melts 1 shard). Shard hot cities by hash(id) % K.       |
-+---------------------------------------------------------------------------------------------------------+
-| 6. H3 ADVANTAGE: Hexagons have 6 equidistant neighbors & uniform area -> ideal for surge & ML grids.      |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Geospatial Indexing — Master Cheat Sheet
+> ### 1. Two-Phase Pipeline & Index Choice
+> - **Pipeline:** Coarse Spatial Index (Geohash / Quadtree / S2 / H3) $\to$ Exact Haversine Refine & Top-$K$ Sort.
+> - **Static POIs (Yelp):** Quadtree or PostGIS R-tree (adapts to density, slower writes).
+> - **Moving Entities (Uber, 500k/s):** Geohash / S2 / H3 in Redis or sharded RAM ($O(1)$ cell updates).
+>
+> ### 2. Grid Traps & Solutions
+> - **Boundary Trap:** Always query center + 8 neighbors (Geohash) or $k$-ring (H3)—never 1 cell alone.
+> - **Redis Geo:** 52-bit Geohash score in a `ZSET`; no per-member TTL $\to$ run a stale-driver `ZREM` sweeper.
+> - **H3 Advantage:** 6 equidistant neighbors + uniform area across latitudes (ideal for surge & spatial ML).
+>
+> ### 3. Production Checklist
+> - [ ] Never shard hot cities by Geohash prefix—shard within a metro by `hash(entity_id) % K`
+> - [ ] Use adaptive radius expansion (`2 km -> 5 km -> 15 km`) for sparse rural regions
+> - [ ] Sweep stale offline drivers from Redis `GEO` `ZSET`s using a companion `last_seen` TTL
+> - [ ] Use S2 or H3 instead of Geohash if global coverage near poles/antimeridian is required
 
 ---
 
@@ -627,7 +703,7 @@ At $\pm 180^\circ$, naive bounding boxes wrap around the whole globe (`lon_min >
 
 ## Free PDF Notes
 
-[SD-Q-011.pdf](https://backendroadmap.com/notes/system-design/SD-Q-011.pdf)
+[SD-Q-011.pdf](/notes/system-design/SD-Q-011.pdf)
 
 ---
 

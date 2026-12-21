@@ -1,15 +1,36 @@
 # Block Storage vs File Storage: EBS, EFS, NFS, IOPS and Throughput
 
-> **Prerequisites:** [Lesson 01: Object Storage Fundamentals](../01-object-storage-fundamentals/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and infrastructure engineers sizing database volumes, shared filesystems, and answering "EBS vs EFS vs S3—which do you pick, and how do you size IOPS and throughput?"  
-> **Free PDF Notes:** [Download SD-O-002.pdf](https://backendroadmap.com/notes/system-design/SD-O-002.pdf)
+<!-- hero: hld -->
+**Track 15: Storage · Lesson 2 of 13** · Prerequisites: [Lesson 01: Object Storage Fundamentals](../01-object-storage-fundamentals/README.md)
 
-> [!NOTE]
-> **In one line:** **Block storage** (EBS, Persistent Disk) gives a single VM raw fixed-size blocks over NVMe/iSCSI for sub-millisecond random I/O (databases, OS disks). **File storage** (EFS, NFS, FSx) mounts a shared POSIX directory tree over the network so *many* compute nodes can read and write the same files concurrently—at the cost of higher latency and network-filesystem locking overhead.
+> [!sixty]
+> 1. **Block = 1 VM, sub-ms; File = many VMs, POSIX.** Block storage (EBS) attaches raw fixed-size blocks to a single VM for OS disks and databases; file storage (EFS/NFS) mounts a shared POSIX tree across many nodes at 2–10 ms latency.
+> 2. **Throughput = IOPS $\times$ I/O Size.** Random 8–16 KB database I/O is IOPS-bound, while 256 KB–1 MB sequential analytics I/O is throughput-bound—and the EC2 instance's EBS bandwidth caps both.
+> 3. **Little's Law governs disk IOPS.** $\text{IOPS} = \text{Queue Depth} / \text{Latency}$: single-threaded `QD=1` at $0.5\text{ ms}$ latency caps at $2{,}000\text{ IOPS}$ even on a `32,000 IOPS` `io2` volume.
+> 4. **Never use `gp2` or un-replicated local NVMe for primary DBs.** `gp2` suffers burst-credit cliffs (`gp3` gives 3,000 IOPS + 125 MB/s baseline for ~20% less), and instance-store NVMe vanishes on host failure or VM stop.
+> 5. **Pre-warm restored EBS snapshots.** Snapshots live in S3 and lazy-load blocks on first read; enable Fast Snapshot Restore (FSR) or sequentially read blocks (`fio`/`dd`) before serving traffic.
 
 > [!TIP]
-> **The Golden Rule:** Put **databases** on **block storage** (or local NVMe) for predictable sub-millisecond IOPS; put **shared POSIX workloads** (CMS assets, ML training checkpoints, legacy lift-and-shift apps) on **file storage**; put **everything else** (uploads, backups, static media) on **object storage**.
+> **Free PDF Notes:** [Download SD-O-002.pdf](/notes/system-design/SD-O-002.pdf)
+
+## Roadmap
+
+Choosing the wrong storage primitive—such as putting PostgreSQL on NFS or user uploads on a single-attach EBS volume—creates immediate latency cliffs and scaling dead ends.
+
+After this lecture you will be able to:
+- Select cleanly between **block storage** (EBS), **file storage** (EFS/NFS), **local NVMe**, and **object storage** (S3).
+- Size EBS volumes using $\text{Throughput} = \text{IOPS} \times \text{I/O Size}$ and check EC2 instance bandwidth ceilings.
+- Apply Little's Law ($\text{IOPS} = \text{QD} / \text{Latency}$) to diagnose why high-IOPS volumes underperform at `QD=1`.
+- Avoid `gp2` burst cliffs, `ext4` Multi-Attach corruption, NFS metadata storms, and cold snapshot lazy-loading.
+
+> [!key]
+> **Block storage** (EBS, Persistent Disk) gives a single VM raw fixed-size blocks over NVMe/iSCSI for sub-millisecond random I/O (databases, boot disks), whereas **file storage** (EFS, NFS, FSx) mounts a shared POSIX directory tree over the network so *many* compute nodes can read and write concurrently at higher latency.
+
+> [!model]
+> Think of **block storage** as a dedicated local SSD attached via a private cable to one server, and **file storage** as a shared office filing cabinet over the network where every `open()` or `stat()` requires a round-trip lock check.
+
+> [!pitfall]
+> **Mounting EBS Multi-Attach with `ext4` or `XFS`.** Standard local filesystems cache inode and directory state in each VM's RAM without coordination—mounting the same block volume read-write on two VMs corrupts the filesystem immediately. Use EFS/NFS or a cluster-aware filesystem (GFS2/OCFS2).
 
 ---
 
@@ -462,25 +483,82 @@ For ultra-low-latency ($0.1\text{ ms}$) or massive-throughput ($10+\text{ GB/s}$
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you choose between EBS (block), EFS (file), and S3 (object) in a system design interview?**  
+> Put transactional databases and boot disks on **block storage** (EBS) for sub-millisecond random I/O. Put legacy shared-POSIX workloads (shared CMS directories, ML checkpoints) on **file storage** (EFS/FSx). Put user uploads, backups, logs, and static media on **object storage** (S3) for infinite horizontal scale and 11 nines durability.
+
+> [!interview]
+> **Your `io2` volume has 32,000 provisioned IOPS and 0.4 ms latency, yet a benchmark only achieves 2,500 IOPS. Why?**  
+> By Little's Law, $\text{IOPS} = \text{Queue Depth} / \text{Latency}$. With synchronous single-threaded I/O (`QD=1`) and $0.4\text{ ms}$ latency, the physical ceiling is $1 / 0.0004 = 2{,}500\text{ IOPS}$. Increasing concurrency (`iodepth >= 13` via `io_uring` or worker threads) is required to saturate 32,000 IOPS.
+
+> [!interview]
+> **Why do queries time out for 30 minutes after restoring a 2 TB PostgreSQL database from an EBS snapshot?**  
+> EBS snapshots are stored in S3 and **lazy-load** blocks on first read. Every cold database page read incurs a network fetch from S3. Enable **Fast Snapshot Restore (FSR)** before restoring, or pre-warm the volume by reading blocks sequentially with `fio` or `dd` before routing production traffic.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Block vs File Storage Quiz](/practice/quizzes/stor-block-storage-vs-file-storage/).
+
+<details>
+<summary><strong>1. A PostgreSQL workload needs 10,000 random 16 KB IOPS. What minimum throughput (MB/s) must you provision on EBS `gp3`?</strong></summary>
+
+$10{,}000 \times 16\text{ KB} / 1024 = 156.25\text{ MB/s}$ (provision ~200 MB/s for headroom, and verify the EC2 instance's EBS bandwidth exceeds 200 MB/s).
+</details>
+
+<details>
+<summary><strong>2. Why is `gp3` almost always preferred over `gp2`?</strong></summary>
+
+`gp3` includes 3,000 IOPS and 125 MB/s baseline at any volume size, decouples IOPS/throughput from GiB capacity, eliminates `gp2` burst-credit cliffs, and costs ~20% less per GB.
+</details>
+
+<details>
+<summary><strong>3. Why is `fsync()` latency on EFS noticeably higher than on EBS?</strong></summary>
+
+EFS synchronously replicates writes across **multiple Availability Zones** (3+ AZs) before acknowledging `COMMIT`, whereas EBS replicates within a single AZ.
+</details>
+
+<details>
+<summary><strong>4. When is instance-store local NVMe a good fit for a production database?</strong></summary>
+
+When the database performs application-layer replication across 3+ nodes in separate AZs (such as Cassandra, ScyllaDB, ClickHouse, or Kafka with `RF=3`), avoiding double replication overhead while getting ~0.1 ms latency.
+</details>
+
+<details>
+<summary><strong>5. Why does running `composer install` or `npm install` on an EFS mount stall ECS tasks?</strong></summary>
+
+Package extraction issues thousands of tiny sequential `stat`/`create` metadata RPCs over NFSv4 (2–10 ms each). Keep code/dependencies on local container/EBS storage and use EFS only for shared media.
+</details>
+
+<details>
+<summary><strong>6. Why does EBS still require cross-AZ replication and S3 snapshots if it replicates writes internally?</strong></summary>
+
+EBS replicates within a *single* AZ—an AZ outage makes the volume unavailable, and logical corruption (`DROP TABLE`) replicates immediately across all underlying disks.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|               BLOCK STORAGE vs FILE STORAGE — MASTER CHEAT SHEET                                        |
-+---------------------------------------------------------------------------------------------------------+
-| 1. BLOCK (EBS): 1 VM · raw LBA · ext4/XFS in OS · 0.3-1 ms · single-AZ -> Use for OLTP DBs & boot disks.|
-| 2. FILE (EFS/NFS): Many VMs · POSIX tree + locks · 1-10 ms · multi-AZ -> Use for shared POSIX files.    |
-| 3. LOCAL NVMe: 0.1 ms · ephemeral -> Use for caches or app-replicated DBs (Kafka, Cassandra).           |
-+---------------------------------------------------------------------------------------------------------+
-| 4. CORE FORMULAS:                                                                                       |
-|    Throughput (MB/s) = (IOPS * IO_Size_KB) / 1024                                                       |
-|    Achieved IOPS     = Queue_Depth / Latency_sec   (Little's Law: QD=1 @ 0.5 ms caps at 2,000 IOPS!)    |
-+---------------------------------------------------------------------------------------------------------+
-| 5. WATCH OUT FOR:                                                                                       |
-|    - gp2 burst cliff (upgrade to gp3!)      - EC2 EBS bandwidth cap (instance throttles volume)       |
-|    - Snapshot lazy-loading (use FSR/prewarm)- NFS metadata storms (stat/open RPCs) & cross-AZ EFS fees. |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Block Storage vs File Storage — Master Cheat Sheet
+> ### 1. Storage Primitives
+> - **Block (EBS):** 1 VM · raw LBA (`ext4`/`XFS` in OS) · 0.3–1 ms · single-AZ — *OLTP databases & boot disks*.
+> - **File (EFS/NFS):** Many VMs · shared POSIX tree + locks · 1–10 ms · multi-AZ — *shared POSIX files*.
+> - **Local NVMe:** ~0.1 ms · ephemeral on host stop/failure — *caches or app-replicated DBs (Kafka, Cassandra)*.
+>
+> ### 2. Core Sizing Formulas
+> - **Throughput:** $\text{Throughput (MB/s)} = (\text{IOPS} \times \text{I/O Size KB}) / 1024$
+> - **Little's Law:** $\text{Achieved IOPS} = \text{Queue Depth} / \text{Latency (sec)}$ (`QD=1` @ 0.5 ms caps at 2,000 IOPS!)
+>
+> ### 3. Production Pitfalls Checklist
+> - [ ] Upgrade `gp2` volumes to `gp3` to eliminate burst-credit exhaustion cliffs
+> - [ ] Verify EC2 instance EBS bandwidth exceeds provisioned volume throughput
+> - [ ] Pre-warm restored EBS snapshots (`fio`/`dd`) or enable Fast Snapshot Restore (FSR)
+> - [ ] Never mount EBS Multi-Attach with `ext4`/`XFS` (causes silent filesystem corruption)
+> - [ ] Keep high-metadata workloads (`node_modules`, builds) off NFS/EFS
 
 ---
 
@@ -495,7 +573,7 @@ For ultra-low-latency ($0.1\text{ ms}$) or massive-throughput ($10+\text{ GB/s}$
 
 ## Free PDF Notes
 
-[SD-O-002.pdf](https://backendroadmap.com/notes/system-design/SD-O-002.pdf)
+[SD-O-002.pdf](/notes/system-design/SD-O-002.pdf)
 
 ---
 

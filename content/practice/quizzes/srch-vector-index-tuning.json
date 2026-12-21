@@ -1,0 +1,213 @@
+{
+  "title": "Vector Index Tuning: HNSW M, ef_search & int8 Quantisation",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/16-search/10-vector-index-tuning/README.md",
+  "description": "Tuning HNSW M, ef_construction, and ef_search; int8 scalar quantisation with p01-p99 clipping; binary quantisation limits; and two-stage NVMe float32 rescoring.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which HNSW parameter can be tuned dynamically per query without rebuilding the index?",
+      "options": [
+        { "id": "a", "text": "`ef_search`" },
+        { "id": "b", "text": "`M`" },
+        { "id": "c", "text": "`ef_construction`" },
+        { "id": "d", "text": "Vector dimension $d$" }
+      ],
+      "answer": ["a"],
+      "explanation": "`ef_search` controls the query-time search beam width, whereas `M` and `ef_construction` are baked into the graph at build time."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In HNSW, how many bi-directional edges per node are allowed in Layer 0 compared to upper layers?",
+      "options": [
+        { "id": "a", "text": "`2M` in Layer 0 and `M` in upper layers" },
+        { "id": "b", "text": "`M` in Layer 0 and `2M` in upper layers" },
+        { "id": "c", "text": "`1` in Layer 0 and `M` in upper layers" },
+        { "id": "d", "text": "`ef_search` in all layers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Denser connectivity (`2M`) at Layer 0 ensures high local recall during final greedy descent."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does increasing `M` beyond 32 sometimes *increase* query latency?",
+      "options": [
+        { "id": "a", "text": "Every hop must compute distances to $M$ (or $2M$) neighbors, doubling CPU math and cache misses per hop" },
+        { "id": "b", "text": "HNSW switches to brute-force $k$-NN above `M=32`" },
+        { "id": "c", "text": "It forces `float64` precision" },
+        { "id": "d", "text": "It disables `ef_search`" }
+      ],
+      "answer": ["a"],
+      "explanation": "More edges per node inflate both RAM and per-hop distance evaluations."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How much does `int8` scalar quantisation shrink raw `float32` vector storage?",
+      "options": [
+        { "id": "a", "text": "$4\\times$ smaller (1 byte/dim vs 4 bytes/dim)" },
+        { "id": "b", "text": "$32\\times$ smaller" },
+        { "id": "c", "text": "$2\\times$ smaller" },
+        { "id": "d", "text": "$1.2\\times$ smaller" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 1536-d vector drops from 6,144 B to 1,536 B (+8 B min/max metadata), cutting 20M-vector HNSW RAM from ~125.7 GB to ~33.5 GB."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does `int8` scalar quantisation use `p01`–`p99` quantile clipping instead of absolute min/max?",
+      "options": [
+        { "id": "a", "text": "Rogue outlier dimensions stretch the 256 buckets across a huge range, crushing 99% of normal values into ~10 buckets" },
+        { "id": "b", "text": "Absolute min/max causes integer overflow in `int8`" },
+        { "id": "c", "text": "Quantile clipping doubles vector dimension $d$" },
+        { "id": "d", "text": "NVMe SSDs cannot store unclipped `int8`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clipping at the 1st and 99th percentiles preserves full 8-bit resolution for the bulk of the distribution."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why can `int8` quantisation make HNSW queries *faster* than `float32` even when both fit in RAM?",
+      "options": [
+        { "id": "a", "text": "$4\\times$ smaller vectors fit better in CPU L2/L3 caches and use `int8` SIMD (AVX-512 VNNI / NEON) instructions" },
+        { "id": "b", "text": "`int8` skips HNSW upper layers" },
+        { "id": "c", "text": "`int8` disables `ef_search`" },
+        { "id": "d", "text": "`int8` vectors do not need graph edges" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fewer cache misses during random HNSW hops plus higher SIMD width speeds up traversal."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does the two-stage quantized HNSW + NVMe rescoring pattern recover ~98.4% Recall@10?",
+      "options": [
+        { "id": "a", "text": "Traverse `int8` HNSW in RAM, oversample $2\\times\\text{–}3\\times K$ IDs, read full `float32` vectors from NVMe, and compute exact Dot Products" },
+        { "id": "b", "text": "Run exact $k$-NN over all 20M `float32` vectors on SSD" },
+        { "id": "c", "text": "Increase `M` to 512" },
+        { "id": "d", "text": "Convert `int8` back to `float32` using random noise" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reading 30 `float32` vectors (180 KB) from NVMe via `io_uring` takes $< 0.5\\text{ ms}$ and restores full-precision ranking."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "For $d = 1536$, how much compression does 1-bit Binary Quantisation (BQ) achieve?",
+      "options": [
+        { "id": "a", "text": "$32\\times$ (192 B vs 6,144 B)" },
+        { "id": "b", "text": "$4\\times$" },
+        { "id": "c", "text": "$2\\times$" },
+        { "id": "d", "text": "$8\\times$" }
+      ],
+      "answer": ["a"],
+      "explanation": "1 bit per dimension is 32x smaller than 32-bit floats, but standalone recall is ~65–80% without $5\\times\\text{–}10\\times$ oversampling + rescoring."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "1-bit Binary Quantisation works well out-of-the-box on 384-dimensional vectors without rescoring.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Binary quantisation loses too much angular precision at $d < 512$; reserve it for $d \\ge 1024$ with $5\\times\\text{–}10\\times$ oversampling + `float32` rescoring."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you serve a free tier (50 ms SLA, ~93% recall) and an enterprise RAG tier (99% recall SLA) from one HNSW index?",
+      "options": [
+        { "id": "a", "text": "Vary `ef_search` per request (`ef_search=48` for free tier, `ef_search=200` + `3x` rescoring for enterprise)" },
+        { "id": "b", "text": "Rebuild the index with a different `M` for each request" },
+        { "id": "c", "text": "Disable HNSW for enterprise users" },
+        { "id": "d", "text": "Use Binary Quantisation for enterprise and `float32` for free tier" }
+      ],
+      "answer": ["a"],
+      "explanation": "`ef_search` is a per-query runtime parameter."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is Asymmetric Distance Computation (ADC) in Product Quantisation (PQ)?",
+      "options": [
+        { "id": "a", "text": "Keeping the query in `float32`, precomputing a distance table to sub-vector codebook centroids, and summing table lookups for each DB vector" },
+        { "id": "b", "text": "Quantizing the query to 1 bit while keeping DB vectors in `float32`" },
+        { "id": "c", "text": "Using Euclidean distance on query and Cosine on DB" },
+        { "id": "d", "text": "Dropping half the dimensions of the query" }
+      ],
+      "answer": ["a"],
+      "explanation": "ADC avoids adding quantization error to the query vector while scoring database vectors via fast lookup-table additions."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Increasing `ef_search` can fix an embedding model that doesn't understand your domain's medical terminology.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Index tuning only improves ANN Recall@K relative to exact $k$-NN in the *existing* vector space; semantic quality comes from the embedding model."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a solid default starting configuration for `M` and `ef_construction` in HNSW?",
+      "options": [
+        { "id": "a", "text": "`M = 16`, `ef_construction = 100–200`" },
+        { "id": "b", "text": "`M = 2`, `ef_construction = 10`" },
+        { "id": "c", "text": "`M = 256`, `ef_construction = 5000`" },
+        { "id": "d", "text": "`M = 1`, `ef_construction = 1`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`M = 16` and `ef_construction = 100–200` balance build speed, RAM overhead, and 95–98% recall."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the two-stage `int8` + NVMe rescore pattern for $K = 10$ with $3\\times$ oversampling, how many `float32` vectors are read from SSD?",
+      "options": [
+        { "id": "a", "text": "30 vectors (~180 KB at $d = 1536$)" },
+        { "id": "b", "text": "10,000 vectors" },
+        { "id": "c", "text": "All 20,000,000 vectors" },
+        { "id": "d", "text": "3 vectors" }
+      ],
+      "answer": ["a"],
+      "explanation": "$3 \\times 10 = 30$ random NVMe reads, taking $< 0.5\\text{ ms}$ via `io_uring`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which storage type is required on disk for the `float32` rescoring step so random reads finish in $< 0.5\\text{ ms}$?",
+      "options": [
+        { "id": "a", "text": "Local NVMe SSD (with async/parallel I/O like `io_uring`)" },
+        { "id": "b", "text": "7200 RPM spinning HDD" },
+        { "id": "c", "text": "Cold object storage (S3 Glacier)" },
+        { "id": "d", "text": "Magnetic tape" }
+      ],
+      "answer": ["a"],
+      "explanation": "NVMe SSDs deliver ~100 $\\mu$s random reads, whereas HDDs take ~10 ms per seek (300 ms for 30 serial reads)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why must `ef_search` always be $\\ge K$ (the number of requested results)?",
+      "options": [
+        { "id": "a", "text": "`ef_search` is the size of the dynamic candidate list maintained during graph traversal; it must hold at least $K$ candidates to return $K$ results" },
+        { "id": "b", "text": "Because `ef_search` equals `M * K`" },
+        { "id": "c", "text": "Otherwise Cosine becomes negative" },
+        { "id": "d", "text": "Because `int8` requires $K$ bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "If the candidate beam is smaller than $K$, HNSW cannot return $K$ neighbors."
+    }
+  ]
+}

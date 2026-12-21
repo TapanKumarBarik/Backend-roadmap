@@ -1,15 +1,37 @@
 # Chunking & Deduplication: Rolling Hashes and Delta Sync
 
-> **Prerequisites:** [Lesson 07: File Metadata Storage](../07-file-metadata-storage/README.md).  
-> **Estimated Reading Time:** 25–30 minutes  
-> **Target Audience:** Backend and storage engineers building cloud drives, backup agents, or artifact registries, and candidates asked "how does Dropbox or rsync sync a 2 GB file when you edit 10 bytes at the beginning?"  
-> **Free PDF Notes:** [Download SD-O-008.pdf](https://backendroadmap.com/notes/system-design/SD-O-008.pdf)
+<!-- hero: hld -->
+**Track 15: Storage · Lesson 8 of 13** · Prerequisites: [Lesson 07: File Metadata Storage](../07-file-metadata-storage/README.md)
 
-> [!NOTE]
-> **In one line:** **Content-Defined Chunking (CDC)** uses a **rolling hash** (Rabin fingerprint or FastCDC/Gear hash) to place chunk boundaries based on *file content* rather than fixed offsets, so inserting bytes at the start of a file only invalidates **one chunk** instead of shifting and re-uploading every chunk that follows (**delta sync** + **deduplication**).
+> [!sixty]
+> 1. **Fixed chunking breaks on a 1-byte insert.** Shifting offset 0 by 1 byte invalidates every downstream `offset % C == 0` boundary (0% dedup), forcing a full re-upload.
+> 2. **Content-Defined Chunking (CDC) re-synchronizes boundaries.** Cutting whenever `(rolling_hash & mask) == 0` isolates edits to one local chunk, preserving ~99% of downstream chunks.
+> 3. **FastCDC (Gear hash) runs 10× faster than Rabin.** `h = (h << 1) + GEAR[byte]` hits 2–4 GB/s without a ring buffer, clamped by `min_size` (skip hashing) and `max_size` (bound variance).
+> 4. **Always run `CDC -> Deduplicate -> Compress -> Encrypt`.** Compressing or encrypting *before* chunking triggers an avalanche effect that destroys deduplication across versions.
+> 5. **Pack tiny chunks into 4–16 MB packfiles and guard the index.** Writing 16 KB chunks directly to S3 causes a `PUT` fee explosion (`$320/TB`); pack them, front the chunk index with a Bloom filter, and scope dedup per-tenant.
 
 > [!TIP]
-> **The Golden Rule:** Never use fixed-size chunking for delta sync—a 1-byte insertion at offset 0 shifts every boundary and causes 0% deduplication. Use **Content-Defined Chunking (CDC)** with `min_size = 2–4 KB` and `max_size = 16–64 KB` (or `1–4 MB` for cloud drives) to bound chunk variance while preserving shift-invariance.
+> **Free PDF Notes:** [Download SD-O-008.pdf](/notes/system-design/SD-O-008.pdf)
+
+## Roadmap
+
+Cloud drives (Dropbox, iCloud), backup engines (Restic, Borg), and container registries sync gigabyte-scale edits in seconds by transferring only changed chunks rather than entire files.
+
+After this lecture you will be able to:
+- Explain why **fixed-size chunking** fails on byte insertions and how **Content-Defined Chunking (CDC)** restores shift-invariance.
+- Compare **Rabin fingerprinting**, **FastCDC (Gear hash)**, and **rsync**'s two-level rolling checksum.
+- Enforce the canonical pipeline order (**CDC $\to$ Deduplicate $\to$ Compress $\to$ Encrypt**).
+- Scale S3 storage and chunk indexes using **packfiles**, **Bloom filters**, and **segment locality**.
+- Prevent **cross-tenant existence oracle attacks** and **poisoned-hash CAS uploads**.
+
+> [!key]
+> **Content-Defined Chunking (CDC)** uses a **rolling hash** (Rabin fingerprint or FastCDC/Gear hash) to place chunk boundaries based on *file content* rather than fixed offsets, so inserting bytes at the start of a file only invalidates **one chunk** instead of shifting and re-uploading every chunk that follows (**delta sync** + **deduplication**).
+
+> [!model]
+> Think of **CDC** as cutting a book into chapters at every sentence containing a rare magic phrase (`rolling_hash & mask == 0`): adding a paragraph to Chapter 1 changes Chapter 1, but Chapters 2–20 still start on the exact same magic sentences and match word-for-word.
+
+> [!pitfall]
+> **Compressing or encrypting before chunking, or writing 16 KB chunks directly to S3.** Encrypting/gzipping first turns a 1% edit into completely different pseudo-random bytes (0% dedup), while writing 64M 16 KB S3 objects/TB costs `$320/TB` in `PUT` fees alone—always chunk plaintext first and bundle small chunks into 4–16 MB packfiles.
 
 ---
 
@@ -580,26 +602,79 @@ Use **compaction** (mark-and-sweep, similar to LSM-tree or log-structured storag
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does fixed-size chunking fail for delta sync when 10 bytes are inserted at the start of a 2 GB file?**  
+> Fixed-size chunking cuts at `offset % C == 0`. Inserting 10 bytes at offset 0 shifts every subsequent boundary by 10 bytes, changing every chunk's `SHA-256` hash and yielding 0% deduplication. **CDC** cuts on local content (`rolling_hash & mask == 0`), so only the first chunk changes and remaining boundaries re-synchronize.
+
+> [!interview]
+> **Your backup system writes 16 KB CDC chunks directly as S3 objects, and `PUT` request fees exceed storage costs. How do you fix it?**  
+> 1 TB of 16 KB chunks is 64M S3 `PUT`s (`$320/TB` in `PUT` fees alone). Buffer deduplicated chunks into **4–16 MB packfiles** (500× fewer `PUT`s), index `(chunk_sha256 -> packfile_id, offset, length)`, and use S3 byte-range `GET`s on restore with background compaction for sparse packfiles.
+
+> [!interview]
+> **How can global cross-tenant deduplication leak confidential data, and how do you mitigate it?**  
+> If Tenant B uploads a known salary template and the server immediately skips the upload ("already exists"), Tenant B gains an **existence oracle** proving someone on the platform owns that file. Mitigate by scoping deduplication **strictly per-tenant**, or always accepting the upload and deduplicating asynchronously server-side without observable timing/response differences.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Chunking & Deduplication Quiz](/practice/quizzes/stor-chunking-deduplication/).
+
+<details>
+<summary><strong>1. Why is FastCDC (Gear hash) preferred over Rabin fingerprinting for high-throughput chunking?</strong></summary>
+
+FastCDC (`h = (h << 1) + GEAR[byte]`) needs no ring buffer or subtraction of the outgoing byte, running at **2–4 GB/s** (roughly 10× faster than Rabin's ~200–500 MB/s).
+</details>
+
+<details>
+<summary><strong>2. Why do CDC algorithms enforce `min_size` and `max_size` bounds?</strong></summary>
+
+Rolling-hash cuts follow a geometric distribution: `min_size` prevents tiny chunks that bloat index metadata (and speeds up CPU by skipping hashing), while `max_size` prevents huge chunks on uniform data (e.g., all zeros) from ruining delta sync.
+</details>
+
+<details>
+<summary><strong>3. Users see 0% deduplication on encrypted SQLite backups even when only 1% of rows changed. Why?</strong></summary>
+
+They are encrypting or compressing *before* chunking, causing an avalanche effect that changes all ciphertext bytes. The pipeline must be **CDC $\to$ Deduplicate $\to$ Compress per-chunk $\to$ Encrypt per-chunk**.
+</details>
+
+<details>
+<summary><strong>4. How do you scale a 50-billion-entry (~2 TB) chunk index that no longer fits in RAM?</strong></summary>
+
+Increase average chunk size (e.g., 16 KB $\to$ 256 KB), place an in-memory **Bloom filter** in front of the on-disk index to skip lookups for new chunks, and exploit **segment locality** by preloading the previous version's container index.
+</details>
+
+<details>
+<summary><strong>5. How does `rsync` differ from Content-Defined Chunking (CDC)?</strong></summary>
+
+`rsync` is **point-to-point** between two hosts holding `v1` and `v2` (comparing `v2` against `v1`'s weak/strong block hashes), whereas **CDC** is **stateless/global**—defining chunk boundaries from `v2` alone for multi-version cloud CAS.
+</details>
+
+<details>
+<summary><strong>6. What must the server do when a client uploads a chunk under `PUT /chunks/{sha256}`?</strong></summary>
+
+Recompute `SHA-256` server-side over the received bytes and reject mismatches (`400 Bad Request`) so a malicious client cannot poison a shared content-addressed key.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    CHUNKING & DEDUPLICATION — MASTER CHEAT SHEET                                        |
-+---------------------------------------------------------------------------------------------------------+
-| 1. WHY CDC: Fixed chunking breaks on 1-byte insert (0% reuse). CDC cuts on rolling hash (hash & mask=0) |
-|    so boundaries re-sync after an edit -> 99% chunk reuse (delta sync).                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 2. FASTCDC (GEAR HASH): h = (h << 1) + GEAR[byte] -> 2-4 GB/s (10x faster than Rabin).                  |
-|    Clamp with min_size (skip hashing!) and max_size (bound variance).                                   |
-+---------------------------------------------------------------------------------------------------------+
-| 3. PIPELINE ORDER: CDC -> Deduplicate -> Compress (zstd) -> Encrypt. NEVER encrypt/compress first!      |
-+---------------------------------------------------------------------------------------------------------+
-| 4. S3 & INDEX SCALE: Pack small (< 1 MB) CDC chunks into 4-16 MB packfiles to avoid S3 PUT fee explosion.|
-|    Put a Bloom filter in front of the chunk index.                                                      |
-+---------------------------------------------------------------------------------------------------------+
-| 5. SECURITY: Verify SHA-256 server-side on chunk PUT. Scope dedup per-tenant (prevent oracle attacks).  |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Chunking & Deduplication — Master Cheat Sheet
+> ### 1. Core Mechanism
+> - **CDC vs. Fixed:** Fixed breaks on 1-byte insert (0% reuse); CDC cuts on `(rolling_hash & mask) == 0` so boundaries re-sync (~99% reuse).
+> - **FastCDC (Gear):** `h = (h << 1) + GEAR[byte]` at 2–4 GB/s, clamped by `min_size` (skip hashing) and `max_size` (bound variance).
+>
+> ### 2. Canonical Pipeline Order
+> - **Order:** `CDC` $\to$ `Deduplicate` $\to$ `Compress (zstd)` $\to$ `Encrypt`. *Never compress or encrypt before chunking!*
+>
+> ### 3. Scale & Security Checklist
+> - [ ] Bundle small ($< 1\text{ MB}$) CDC chunks into **4–16 MB packfiles** to avoid S3 `PUT` fee explosion
+> - [ ] Front large chunk indexes with an in-memory **Bloom filter** + segment-locality prefetching
+> - [ ] Recompute `SHA-256` server-side on every chunk `PUT` to prevent CAS hash poisoning
+> - [ ] Scope deduplication **per-tenant** to eliminate cross-tenant existence oracle leaks
 
 ---
 
@@ -614,7 +689,7 @@ Use **compaction** (mark-and-sweep, similar to LSM-tree or log-structured storag
 
 ## Free PDF Notes
 
-[SD-O-008.pdf](https://backendroadmap.com/notes/system-design/SD-O-008.pdf)
+[SD-O-008.pdf](/notes/system-design/SD-O-008.pdf)
 
 ---
 

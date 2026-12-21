@@ -1,0 +1,213 @@
+{
+  "title": "Counting at Scale: Sharded Counters, Write-Behind & HyperLogLog",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/17-realtime-and-data/13-counting-at-scale/README.md",
+  "description": "Hot-row lock ceilings, adaptive sharded counters, durable write-behind batching with idempotency keys, HyperLogLog unique counting, and one-like-per-user enforcement.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does executing `UPDATE videos SET view_count = view_count + 1 WHERE id = 'vid_99'` collapse at ~1,000–3,000 writes/s?",
+      "options": [
+        { "id": "a", "text": "Every concurrent transaction queues behind an exclusive row lock on `vid_99`, saturating the lock-hold ceiling and connection pool" },
+        { "id": "b", "text": "PostgreSQL cannot increment 64-bit integers" },
+        { "id": "c", "text": "NVMe SSDs only support 1,000 reads per second" },
+        { "id": "d", "text": "SQL `UPDATE` statements bypass the WAL" }
+      ],
+      "answer": ["a"],
+      "explanation": "At ~0.5 ms lock hold time per transaction, Little's Law caps a single row at 1 / 0.0005 = 2,000 updates/s regardless of disk speed."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "To absorb 200,000 writes/s on one viral item while keeping each shard at or below 1,000 writes/s, how many counter shards $K$ are needed?",
+      "options": [
+        { "id": "a", "text": "K = 200 shards" },
+        { "id": "b", "text": "K = 2 shards" },
+        { "id": "c", "text": "K = 2,000 shards" },
+        { "id": "d", "text": "K = 20 shards" }
+      ],
+      "answer": ["a"],
+      "explanation": "K = ceil(200,000 / 1,000) = 200 independent sub-rows, multiplying single-row write capacity by 200x."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do you avoid wasting 100x storage on sharded counters when 100M videos exist in your catalog but only 100 are viral?",
+      "options": [
+        { "id": "a", "text": "Use adaptive sharding: start every item at K = 1 shard and dynamically expand K (e.g., 1 -> 16 -> 128) only when write rate crosses a threshold" },
+        { "id": "b", "text": "Pre-create 200 shards for all 100M videos on day one" },
+        { "id": "c", "text": "Delete cold videos after 10 seconds" },
+        { "id": "d", "text": "Store all counts in a single global row" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adaptive sharding keeps storage overhead near 1x for the long tail while letting viral items fan out across K shards."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the primary risk of buffering `+delta` increments purely in application server RAM before flushing every 5 seconds?",
+      "options": [
+        { "id": "a", "text": "If an app server crashes before its 5-second flush, all buffered increments in its RAM are permanently lost" },
+        { "id": "b", "text": "It doubles the number of exclusive row locks in PostgreSQL" },
+        { "id": "c", "text": "It increases read latency to O(N)" },
+        { "id": "d", "text": "It prevents caching the read path" }
+      ],
+      "answer": ["a"],
+      "explanation": "In-process RAM buffers are volatile; for billing or durable counts, buffer in a durable log like Kafka and aggregate in Flink/Kafka Streams."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you prevent double-counting when a Kafka write-behind consumer crashes after updating the database but before committing its offset?",
+      "options": [
+        { "id": "a", "text": "Attach a deterministic window idempotency key `(item_id, partition_id, window_end_ts)` and insert it with `ON CONFLICT DO NOTHING` in the same DB transaction" },
+        { "id": "b", "text": "Disable Kafka consumer retries" },
+        { "id": "c", "text": "Use `rand()` as the primary key on every flush" },
+        { "id": "d", "text": "Flush every 1 millisecond" }
+      ],
+      "answer": ["a"],
+      "explanation": "Recording the window idempotency key atomically with the delta update ensures replayed batches are safely ignored."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the approximate single-key `INCR` throughput ceiling on a single Redis instance?",
+      "options": [
+        { "id": "a", "text": "~80k–100k ops/s (single-threaded CPU core limit)" },
+        { "id": "b", "text": "~1,000 ops/s" },
+        { "id": "c", "text": "~50 million ops/s" },
+        { "id": "d", "text": "~10 ops/s" }
+      ],
+      "answer": ["a"],
+      "explanation": "Redis executes commands on a single main thread, so one hot key tops out around ~80k–100k INCRs/s and must be sharded above ~50k/s."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How much memory does a dense Redis HyperLogLog use to estimate `COUNT(DISTINCT)` up to $2^{64}$ unique items?",
+      "options": [
+        { "id": "a", "text": "12 KB (16,384 6-bit registers)" },
+        { "id": "b", "text": "12 MB" },
+        { "id": "c", "text": "500 MB" },
+        { "id": "d", "text": "128 bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Redis HyperLogLog uses 16,384 registers of 6 bits each (~12 KB total) with a standard error of 0.81%."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why doesn't storing HyperLogLogs for 10 million cold videos (each with ~5 views) consume 120 GB of Redis RAM?",
+      "options": [
+        { "id": "a", "text": "Redis uses a compact sparse encoding (~50–300 bytes) for small HLLs and promotes to the 12 KB dense format only above ~3,000 uniques" },
+        { "id": "b", "text": "Redis automatically deletes HLLs with fewer than 1,000 items" },
+        { "id": "c", "text": "All 10 million videos share one global HLL" },
+        { "id": "d", "text": "HLLs are stored on disk by default" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sparse run-length encoding keeps low-cardinality HLL keys tiny until they grow past ~3,000 unique elements."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you compute 30-day unique visitors (MAU) from 30 daily HyperLogLog keys without storing raw user IDs?",
+      "options": [
+        { "id": "a", "text": "Run `PFMERGE` across the 30 daily HLL keys (taking the element-wise maximum of each register) and call `PFCOUNT`" },
+        { "id": "b", "text": "Sum the 30 daily `PFCOUNT` values together" },
+        { "id": "c", "text": "Multiply the 1-day `PFCOUNT` by 30" },
+        { "id": "d", "text": "Intersect the 30 HLLs with `SINTER`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Summing daily counts double-counts repeat users, whereas `PFMERGE` takes the element-wise max of registers with zero extra error."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "You can check whether a specific `user_42` has already watched a video by querying a Redis HyperLogLog.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "HyperLogLog only estimates distinct cardinality (`COUNT(DISTINCT)`); it cannot test set membership or retrieve individual IDs."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "You can decrement or delete a single user from a HyperLogLog when they close their account.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Each HLL register stores only the maximum leading-zero count seen; because `max` is not invertible, deletions are impossible."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you enforce 'one like per user' at 500k likes/s without creating a hot-row lock on the viral post?",
+      "options": [
+        { "id": "a", "text": "Shard the `likes(user_id, item_id)` table by `hash(user_id, item_id)` so each unique pair has zero contention, and only emit `+1` to the counter when the insert succeeds" },
+        { "id": "b", "text": "Lock the `posts` row while checking `SELECT * FROM likes`" },
+        { "id": "c", "text": "Use a HyperLogLog to enforce exact one-like-per-user" },
+        { "id": "d", "text": "Store all likes in one unsharded SQLite file" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharding `(user_id, item_id)` by both IDs distributes writes evenly across all partitions; only successful new inserts increment the sharded/write-behind counter."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why should reads of a 200-shard counter be cached in Redis or CDN for 1–5 seconds?",
+      "options": [
+        { "id": "a", "text": "So millions of viewers don't trigger a 200-row `SUM(count)` fan-out query on every single page load" },
+        { "id": "b", "text": "Because SQL `SUM()` returns wrong results without Redis" },
+        { "id": "c", "text": "Because sharded counters cannot be read from SQL" },
+        { "id": "d", "text": "To make writes strongly consistent" }
+      ],
+      "answer": ["a"],
+      "explanation": "Caching the aggregated `SUM(shards)` for 1–5 s keeps read amplification constant regardless of how many shards $K$ absorb writes."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which use case is **unsafe** for eventual write-behind batching and HyperLogLog?",
+      "options": [
+        { "id": "a", "text": "Financial account balances and ad-impression billing" },
+        { "id": "b", "text": "YouTube public video view counts" },
+        { "id": "c", "text": "Daily Active Users (DAU) analytics dashboards" },
+        { "id": "d", "text": "Unique article reader counts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Financial ledgers and billing require exact, strongly consistent accounting rather than ±0.81% estimation or volatile lag."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the standard error of a standard Redis HyperLogLog (16,384 registers)?",
+      "options": [
+        { "id": "a", "text": "~0.81% ($1.04 / \\sqrt{16{,}384}$)" },
+        { "id": "b", "text": "~15%" },
+        { "id": "c", "text": "0% (exact)" },
+        { "id": "d", "text": "~25%" }
+      ],
+      "answer": ["a"],
+      "explanation": "With $m = 16{,}384$ registers, the theoretical standard error is $1.04 / \\sqrt{16{,}384} \\approx 0.81\\%$."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A user clicks Like, refreshes the page 500 ms later during a 5-second write-behind flush window, and sees the count hasn't updated yet. How do you fix this UX issue?",
+      "options": [
+        { "id": "a", "text": "Use read-your-own-writes: optimistically update the client UI and read the user's own `liked = true` state from a fast per-user store" },
+        { "id": "b", "text": "Remove write-behind batching and lock the single post row" },
+        { "id": "c", "text": "Disable page refresh in the browser" },
+        { "id": "d", "text": "Switch from sharded counters to HyperLogLog" }
+      ],
+      "answer": ["a"],
+      "explanation": "Optimistic UI + reading the user's own `(user_id, item_id)` like state gives instant feedback while the global aggregate catches up asynchronously."
+    }
+  ]
+}

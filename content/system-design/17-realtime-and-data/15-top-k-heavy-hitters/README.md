@@ -1,15 +1,37 @@
 # Top-K & Heavy Hitters: Designing Trending Hashtags
 
-> **Prerequisites:** [Lesson 14: Probabilistic Data Structures](../14-probabilistic-data-structures/README.md) · [Track Overview](../README.md).  
-> **Estimated Reading Time:** 25–30 minutes  
-> **Target Audience:** Backend engineers building trending hashtags, YouTube trending, or DDoS IP detection, and candidates asked "design a real-time Top-K heavy hitters system over 500k events/s."  
-> **Free PDF Notes:** [Download SD-Q-015.pdf](https://backendroadmap.com/notes/system-design/SD-Q-015.pdf)
+<!-- hero: hld -->
+**Track 17: Real-Time & Data · Lesson 15 of 15** · Prerequisites: [Lesson 14: Probabilistic Data Structures](../14-probabilistic-data-structures/README.md) · [Track Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** Finding the Top-$K$ most frequent items in an unbounded stream of 500k events/s cannot fit an exact hash map of every unique hashtag in RAM; instead, **Heavy Hitter algorithms** combine a **Count-Min Sketch + Min-Heap** (or **Space-Saving / Lossy Counting**) with **tumbling/sliding time windows** and **two-stage distributed aggregation** to track the Top-$K$ in kilobytes of RAM.
+> [!sixty]
+> 1. **Exact hash maps fail at 50M distinct keys.** Maintaining an exact frequency map or Redis `ZSET` over 500k events/s burns 4–8 GB RAM and melts a single shard on viral keys—**Space-Saving** ($M=10\text{k}$, ~640 KB, error $\le N/M$) or **CMS + Min-Heap** (~310 KB) solve Top-$K$ in kilobytes.
+> 2. **Never merge only local Top-$K$ from random workers.** An item ranked #11 on all 10 workers can still be #1 globally; always collect **local Top-$M$ ($M \ge 5K\text{–}10K$)** or use **two-stage salting** (`(key, rand() % 32)` $\to$ 5s pre-aggregation $\to$ `hash(key)`).
+> 3. **Expire sliding windows with a ring buffer of tumbling buckets.** Keep 60 separate 1-minute buckets for a 1-hour sliding window; drop the oldest bucket on each tick instead of decrementing a single Count-Min Sketch.
+> 4. **Trending $\ne$ Most Frequent.** All-time counts stagnate on evergreen tags (`#love`, `#news`); rank by **burst velocity Z-score** $(c_t - \mu)/\sqrt{\sigma^2 + \alpha}$ with a minimum volume floor (e.g., $c_t \ge 500$).
+> 5. **Stop botnet manipulation and protect reads.** Count unique authors per tag (per-tag HLL or 1 vote per `user_id` per window), and cache the final Top-100 in Redis/CDN for 5–10 s.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-Q-015.pdf](/notes/system-design/SD-Q-015.pdf)
+
+## Roadmap
+
+Real-time Top-$K$ pipelines must surface trending hashtags, viral videos, or DDoS source IPs over 500k+ events/s in bounded RAM without falling prey to hot-key skew or distributed merge bugs.
+
+After this lecture you will be able to:
+- Compare **Count-Min Sketch + Min-Heap**, **Space-Saving (Misra-Gries)**, and **HeavyKeeper** (`RedisBloom TOPK`) for bounded-RAM heavy hitters.
+- Avoid the **Distributed Merge Trap** using local Top-$M$ ($M \ge 5K\text{–}10K$) or salted two-stage pre-aggregation.
+- Implement a 1-hour sliding window cleanly using a 60-bucket tumbling ring buffer.
+- Rank **trending** bursts over evergreen popularity using smoothed Z-score velocity + minimum volume floors.
+- Defend trending lists against botnet spam using per-tag unique-author deduplication.
+
+> [!key]
+> Finding the Top-$K$ most frequent items in an unbounded stream of 500k events/s cannot fit an exact hash map of every unique hashtag in RAM; instead, **Heavy Hitter algorithms** combine a **Count-Min Sketch + Min-Heap** (or **Space-Saving / Lossy Counting**) with **tumbling/sliding time windows** and **two-stage distributed aggregation** to track the Top-$K$ in kilobytes of RAM.
+
+> [!model]
 > **The Golden Rule:** A "Trending" system is **never** just raw all-time counts—all-time Top-$K$ stagnates on `#love` and `#news`. Real trending ranks by **velocity / anomaly** over a sliding window (e.g., $\text{count}_{5\text{m}} / \text{baseline}_{7\text{d}}$) using **partitioned local Top-$M$ $\to$ global merge** ($M \gg K$).
+
+> [!pitfall]
+> **The Distributed Merge Trap & Tiny-Denominator Spikes:** Merging only local Top-10 from 10 random workers drops globally #1 items that rank #11 on every worker; similarly, ranking by raw ratio $c_t / \mu$ lets a tag jumping from 1 to 20 posts dominate—always collect $M \ge 5K\text{–}10K$ and enforce a smoothing constant $\alpha$ plus a minimum volume floor.
 
 ---
 
@@ -549,26 +571,81 @@ HeavyKeeper uses a fixed array of `(fingerprint, count)` buckets. When a new ite
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Design Twitter/X Trending Hashtags for 500k posts/s over a 1-hour sliding window.**  
+> Ingest posts into Kafka. Stage-1 Flink workers consume round-robin, run Space-Saving ($M=1{,}000$) or CMS + Min-Heap over 1-minute tumbling buckets, and emit local Top-500 every 5 seconds. A Stage-2 aggregator maintains a 60-bucket ring buffer for the 1-hour sliding window, scores bursts via smoothed Z-score against 7-day baselines with a minimum volume floor, filters bot spam via unique-author HLL, and caches Top-100 in Redis/CDN for 5–10 seconds.
+
+> [!interview]
+> **Why does merging local Top-10 from 10 random workers fail to produce the global Top-10, and what if you hash-partition by `hashtag` instead?**  
+> With random partitioning, a globally #1 hashtag with 950 events on each of the 10 workers (9,500 total) ranks #11 on every worker if 10 noise tags spike to 1,000 on individual workers—so it is missing from every local Top-10! Fix random partitioning by collecting local Top-$M$ ($M \ge 5K\text{–}10K$). Conversely, if you hash-partition by `hashtag`, a viral `#worldcup` at 200k/s melts one worker—fix that with two-stage salting (`(hashtag, rand() % 32)` $\to$ 5s pre-aggregate $\to$ `hash(hashtag)`).
+
+> [!interview]
+> **How do you implement a 1-hour sliding window without storing every raw event, and how do you stop evergreen tags from dominating?**  
+> Divide the 1-hour window into 60 tumbling 1-minute buckets, each holding a compact sketch or Space-Saving summary; on each new minute, drop the oldest bucket and sum the remaining 60. To avoid evergreen tags (`#music`, `#love`), rank by burst velocity Z-score $(c_t - \mu)/\sqrt{\sigma^2 + \alpha}$ with a minimum volume floor ($c_t \ge 500$) rather than raw counts.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Top-K & Heavy Hitters Quiz](/practice/quizzes/rt-top-k-heavy-hitters/).
+
+<details>
+<summary><strong>1. How does the Space-Saving algorithm bound frequency error in fixed RAM?</strong></summary>
+
+It maintains at most $M$ `(item, count, error)` entries. When full and a new item arrives, it evicts the item with minimum count `min_c` and assigns the new item `count = min_c + 1, error = min_c`. Over $N$ events, the error for any item is at most $N / M$.
+</details>
+
+<details>
+<summary><strong>2. In Count-Min Sketch + Min-Heap, what happens on each incoming event `x`?</strong></summary>
+
+Update `CMS.add(x)` in $O(d)$, read the estimated frequency $\hat{f}(x) = \text{CMS.estimate}(x)$, and if `x` is in the $K$-element Min-Heap update it, or if $\hat{f}(x) > \text{heap.min}()$ replace the heap's minimum in $O(\log K)$.
+</details>
+
+<details>
+<summary><strong>3. How does two-stage salting fix hot-key skew when `#worldcup` hits 200k/s?</strong></summary>
+
+Stage 1 partitions by `(hashtag, rand() % 32)` and pre-aggregates deltas in 5-second windows, collapsing 200k/s into 32 updates per 5s before Stage 2 merges by `hash(hashtag)`.
+</details>
+
+<details>
+<summary><strong>4. Why shouldn't a tag jumping from 1 post/day to 20 posts/hour rank #1 Trending?</strong></summary>
+
+Pure ratio ($20 / 1 = 20\times$) over-indexes on tiny denominators. Apply a minimum volume floor (e.g., $c_t \ge 500$) and add a smoothing constant $\alpha$ in the Z-score denominator ($\sqrt{\sigma^2 + \alpha}$).
+</details>
+
+<details>
+<summary><strong>5. How does HeavyKeeper (`RedisBloom TOPK`) improve on Count-Min Sketch + Min-Heap?</strong></summary>
+
+HeavyKeeper stores `(fingerprint, count)` buckets and probabilistically **decays** existing counts ($b^{-c}$) on collisions instead of blindly incrementing them, letting low-frequency "mice" decay quickly while heavy-hitter "elephants" resist decay in less RAM.
+</details>
+
+<details>
+<summary><strong>6. When is an approximate Heavy Hitter algorithm unnecessary?</strong></summary>
+
+When the total number of distinct keys is small ($< 100{,}000$, such as top 50 countries or top 1,000 SKUs)—an exact hash map or Redis `ZINCRBY` fits easily in RAM without approximation.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    TOP-K & HEAVY HITTERS — MASTER CHEAT SHEET                                           |
-+---------------------------------------------------------------------------------------------------------+
-| 1. BOUNDED-RAM ALGORITHMS:                                                                              |
-|    - Space-Saving: M counters (~640 KB for M=10k); evict min-count; error <= N/M.                       |
-|    - CMS + Min-Heap: O(d) sketch update + O(log K) heap check (~310 KB total).                          |
-+---------------------------------------------------------------------------------------------------------+
-| 2. DISTRIBUTED MERGE TRAP: Never merge local Top-K from random shards! Collect local Top-M (M >= 5K-10K)|
-|    OR use Stage-1 salting (pre-aggregate 5s) -> Stage-2 key-hash merge.                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 3. SLIDING WINDOWS: Ring buffer of 60x 1-min tumbling buckets; drop oldest bucket on tick.              |
-+---------------------------------------------------------------------------------------------------------+
-| 4. TRENDING != FREQUENT: Rank by velocity Z-score = (c_t - mean_7d) / sqrt(var + alpha) + volume floor. |
-+---------------------------------------------------------------------------------------------------------+
-| 5. ANTI-ABUSE & READS: Deduplicate per user_id (stop bots); cache Top-100 in Redis/CDN for 5-10s.       |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Top-K & Heavy Hitters — Master Cheat Sheet
+> ### 1. Bounded-RAM Algorithms
+> - **Space-Saving:** $M$ counters (~640 KB for $M=10\text{k}$); evict min-count; error $\le N/M$.
+> - **CMS + Min-Heap:** $O(d)$ sketch update + $O(\log K)$ heap check (~310 KB total).
+> - **HeavyKeeper (`Redis TOPK`):** `(fingerprint, count)` buckets with probabilistic $b^{-c}$ decay on collision.
+>
+> ### 2. Distributed Top-$K$ & Windows
+> - **Merge Trap:** Never merge local Top-$K$ from random workers! Collect local Top-$M$ ($M \ge 5K\text{–}10K$) OR use Stage-1 salting (`(key, rand() % 32)` $\to$ 5s pre-aggregate $\to$ Stage-2 `hash(key)`).
+> - **Sliding Windows:** Ring buffer of $60 \times 1$-min tumbling buckets; drop oldest bucket on tick.
+>
+> ### 3. Trending Quality & Production Checklist
+> - [ ] Rank by smoothed velocity Z-score $(c_t - \mu)/\sqrt{\sigma^2 + \alpha}$ + minimum volume floor ($c_t \ge 500$)
+> - [ ] Deduplicate/rate-limit per `user_id` (or per-tag HLL) to block botnet manipulation
+> - [ ] Cache the published Top-100 list in Redis/CDN for 5–10 s to isolate stream workers from reads
+> - [ ] Use exact hash maps / RocksDB state when distinct keys $< 100\text{k}$ or billing accuracy is required
 
 ---
 
@@ -583,7 +660,7 @@ HeavyKeeper uses a fixed array of `(fingerprint, count)` buckets. When a new ite
 
 ## Free PDF Notes
 
-[SD-Q-015.pdf](https://backendroadmap.com/notes/system-design/SD-Q-015.pdf)
+[SD-Q-015.pdf](/notes/system-design/SD-Q-015.pdf)
 
 ---
 

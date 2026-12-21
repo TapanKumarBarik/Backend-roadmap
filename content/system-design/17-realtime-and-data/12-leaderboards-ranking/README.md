@@ -1,15 +1,36 @@
 # Leaderboards & Ranking: Redis Sorted Sets for 100M Players
 
-> **Prerequisites:** [Lesson 11: Geospatial Indexing](../11-geospatial-indexing/README.md) · [Track Overview](../README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers building gaming rankings, fitness streaks, or live creator charts, and candidates asked "design a real-time global leaderboard for 100 million users."  
-> **Free PDF Notes:** [Download SD-Q-012.pdf](https://backendroadmap.com/notes/system-design/SD-Q-012.pdf)
+<!-- hero: hld -->
+**Track 17: Real-Time & Data · Lesson 12 of 15** · Prerequisites: [Lesson 11: Geospatial Indexing](../11-geospatial-indexing/README.md) · [Track Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** A relational `ORDER BY score DESC` collapses under millions of rows and frequent updates; a **Redis Sorted Set (`ZSET`)** combines a **skiplist** and a **hash table** to give $O(\log N)$ score updates, $O(\log N)$ rank lookups, and $O(\log N + K)$ top-$K$ queries—while **100M+ players** require **score-bucket sharding** or **approximate quantile trees** so memory and single-threaded CPU don't bottleneck.
+> [!sixty]
+> 1. **SQL `COUNT(*)` fails for rank lookups.** A B-tree serves `TOP 100` fast, but finding *"what is my exact rank?"* (`WHERE score > my_score`) scans millions of rows ($O(N)$)—Redis `ZSET`s solve both in $O(\log N)$.
+> 2. **Redis `ZSET` pairs a Hash Table + Skiplist with span pointers.** The hash table gives $O(1)$ score lookup (`ZSCORE`) while skiplist span counts give $O(\log N)$ `ZREVRANK` and `ZREVRANGE` (~105 B/player: 10M = ~1 GB).
+> 3. **Never hash-shard a global `ZSET` by `user_id`.** Hash sharding forces scatter-gather across all $K$ shards on every rank and Top-100 read; use **score-range bucket sharding** (with cached higher-bucket `ZCARD` counts) or Top-10k `ZSET` + approximate quantile histograms for 100M+ players.
+> 4. **Pack tie-breakers inside 53 bits.** Redis stores scores as IEEE-754 `double` (53 exact significand bits); pack `(score << 21) | (MAX_TS - ts)` within 53 bits so earlier achievers win ties deterministically.
+> 5. **Treat Redis `ZSET` as a rebuildable rank index, not primary storage.** Persist scores durably in Postgres/DynamoDB, cache Top-100 for 1–5s, rotate seasonal keys (`lb:2026-W48`), and reclaim old seasons with `UNLINK` (never `DEL`).
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-Q-012.pdf](/notes/system-design/SD-Q-012.pdf)
+
+## Roadmap
+
+Global real-time leaderboards must serve Top-100, exact player rank, and $\pm 5$ neighbors at 200k reads/s and 50k score updates/s without collapsing at 100M players.
+
+After this lecture you will be able to:
+- Explain how Redis `ZSET` skiplist span pointers compute `ZREVRANK` in $O(\log N)$ compared to SQL's $O(N)$ `COUNT(*)`.
+- Size single-node `ZSET` RAM (~105 B/player) and CPU (~80k–100k ops/s) and identify when to shard.
+- Shard 100M+ player leaderboards via **score-range buckets** or **Top-10k + quantile histograms** without hash-sharding `user_id`.
+- Design 53-bit IEEE-754 tie-breaking scores, friends leaderboards (`ZMSCORE`), and zero-downtime seasonal key rotation.
+
+> [!key]
+> A **Redis Sorted Set (`ZSET`)** combines a **hash table** and a **skiplist with span pointers** for $O(\log N)$ score updates and rank lookups; scaling to **100M+ players** requires **score-bucket sharding** or **Top-K + quantile histograms** rather than `hash(user_id)` sharding.
+
+> [!model]
 > **The Golden Rule:** For $\le 10\text{M}$ active players, a single Redis `ZSET` is unbeatable ($< 1\text{ GB}$ RAM, $< 2\text{ ms}$ p99). At $100\text{M}+$ players, **never put all 100M in one `ZSET`**: split by **score-range buckets** (exact rank) or **region/league shards** (e.g., Top 1,000 exact + approximate percentile for the tail).
+
+> [!pitfall]
+> **Sharding a Global `ZSET` by `hash(user_id) % K` or Exceeding 53 Bits:** Hash-sharding forces every rank query and Top-100 fetch to scatter-gather all $K$ shards, and packing integers $> 2^{53}$ into a Redis `double` silently rounds away your timestamp tie-breaker bits.
 
 ---
 
@@ -544,25 +565,82 @@ Do not build a `ZSET` per user (100M `ZSET`s = massive overhead). Instead, fetch
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does sharding a global `ZSET` by `hash(user_id) % K` fail for leaderboards, and what replaces it?**  
+> With `hash(user_id)` sharding, computing a player's global rank requires running `ZCOUNT` across *all $K$ shards*, and fetching Top 100 requires fetching Top 100 from all $K$ shards and merge-sorting. **Score-range bucket sharding** keeps Top 100 on 1 shard and computes exact rank from 1 local `ZREVRANK` plus cached `ZCARD` counts of higher buckets.
+
+> [!interview]
+> **Why is 53 bits the magic limit for Redis `ZSET` composite tie-breaker scores?**  
+> Redis stores `ZSET` scores as C `double` (IEEE-754 64-bit float), which has 1 sign bit, 11 exponent bits, and **52 explicit + 1 implicit = 53 significand bits**. Integers $> 2^{53}$ lose low-order precision, corrupting the timestamp tie-breaker.
+
+> [!interview]
+> **How do you implement a "Friends Leaderboard" for a player with 500 friends out of 100M total users?**  
+> Never create 100M per-user `ZSET`s. Fetch the player's 500 friend IDs, issue a pipelined `ZMSCORE lb friend_1 ... friend_500` (or `HMGET scores:hash`), and sort those 500 scores in application memory in $< 0.2\text{ ms}$.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Leaderboards & Ranking Quiz](/practice/quizzes/rt-leaderboards-ranking/).
+
+<details>
+<summary><strong>1. Why does SQL `SELECT COUNT(*) FROM scores WHERE score > my_score` fail at 10M+ players?</strong></summary>
+
+Even with a B-tree index on `score`, `COUNT(*)` must scan all index entries above `my_score` ($O(N)$), turning every leaderboard page load into millions of index reads.
+</details>
+
+<details>
+<summary><strong>2. How does a Redis `ZSET` achieve both $O(1)$ score lookup and $O(\log N)$ rank lookup?</strong></summary>
+
+It maintains two synchronized structures: a **hash table** (`member -> score`) for $O(1)$ `ZSCORE` and a **skiplist** with **span pointers** on forward links so `ZREVRANK` sums spans in $O(\log N)$.
+</details>
+
+<details>
+<summary><strong>3. What happens when a player's score crosses a bucket boundary in score-bucket sharding?</strong></summary>
+
+You must `ZREM` them from the old bucket and `ZADD` them to the new bucket. Use a Lua script if co-located on one shard, or a durable DB source of truth + idempotent reconciliation if across shards.
+</details>
+
+<details>
+<summary><strong>4. How do you run weekly/monthly seasonal leaderboards with zero downtime at midnight UTC?</strong></summary>
+
+Rotate keys by season (`lb:2026-W48` starts at `00:00:00 UTC`), keep `lb:2026-W47` read-only for 24h for final results, and later reclaim memory asynchronously with `UNLINK` (never blocking `DEL`).
+</details>
+
+<details>
+<summary><strong>5. How can you serve a 100M-player leaderboard in ~1 MB of Redis RAM if exact ranks aren't needed for the bottom 99.99%?</strong></summary>
+
+Keep an exact `ZSET` only for the **Top 10,000** players (~1 MB) and a **1,000-bucket score histogram** in Redis so players outside the Top 10k see an approximate percentile (e.g., *"Top 4.2%"*).
+</details>
+
+<details>
+<summary><strong>6. What happens if your leaderboard Redis cluster suffers total memory loss?</strong></summary>
+
+Because match scores are durably persisted in Postgres/DynamoDB, you spin up fresh Redis nodes and run a parallel pipelined `ZADD` batch job to rebuild the `ZSET` in minutes.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    LEADERBOARDS & RANKING — MASTER CHEAT SHEET                                          |
-+---------------------------------------------------------------------------------------------------------+
-| 1. WHY ZSET: Hash table (O(1) score) + Skiplist w/ spans (O(log N) ZREVRANK). SQL COUNT(*) is O(N).     |
-+---------------------------------------------------------------------------------------------------------+
-| 2. MEMORY & CPU: ~105 B/player (10M = 1 GB, 100M = 10.5 GB). 1 Redis core = ~80k-100k ops/s.            |
-+---------------------------------------------------------------------------------------------------------+
-| 3. 100M+ SCALING: NEVER hash-shard by user_id!                                                          |
-|    - Exact rank: Score-range buckets + cached higher-bucket ZCARD counts.                               |
-|    - Approximate tail: Top-10k ZSET (1 MB) + 1,000-bucket histogram ("Top 4.2%").                       |
-+---------------------------------------------------------------------------------------------------------+
-| 4. TIE-BREAKING: Pack (score << 21) | (MAX_TS - ts) inside 53 bits (IEEE-754 double exact limit).       |
-+---------------------------------------------------------------------------------------------------------+
-| 5. OPS RULES: Cache Top-100 for 1-5s; rotate keys per season; use UNLINK (never DEL); keep DB backup.   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Leaderboards & Ranking — Master Cheat Sheet
+> ### 1. Redis `ZSET` Internals & Sizing
+> - **Dual Structure:** Hash Table ($O(1)$ `ZSCORE`) + Skiplist with span pointers ($O(\log N)$ `ZREVRANK`).
+> - **Sizing:** ~105 B/player (10M = ~1 GB, 100M = ~10.5 GB); 1 Redis core $\approx 80\text{k–}100\text{k ops/s}$.
+> - **Tie-Breaking:** Pack `(score << 21) | (MAX_TS - ts)` inside **53 bits** (IEEE-754 `double` exact limit).
+>
+> ### 2. Scaling to 100M+ Players
+> - **Never hash-shard by `user_id`!**
+> - **Exact Rank:** Score-range buckets + cached higher-bucket `ZCARD` counts.
+> - **Approximate Tail:** Top-10k `ZSET` (~1 MB) + 1,000-bucket histogram (*"Top 4.2%"*).
+>
+> ### 3. Production Checklist
+> - [ ] Cache Top-100 responses for 1–5s so 200k reads/s don't hammer Redis
+> - [ ] Persist scores durably in Postgres/DynamoDB so `ZSET`s can be rebuilt via pipelined `ZADD`
+> - [ ] Rotate seasonal keys (`lb:2026-W48`) and reclaim expired seasons with `UNLINK` (never `DEL`)
+> - [ ] Serve Friends Leaderboards via pipelined `ZMSCORE` + in-app sort rather than 100M per-user `ZSET`s
 
 ---
 
@@ -577,7 +655,7 @@ Do not build a `ZSET` per user (100M `ZSET`s = massive overhead). Instead, fetch
 
 ## Free PDF Notes
 
-[SD-Q-012.pdf](https://backendroadmap.com/notes/system-design/SD-Q-012.pdf)
+[SD-Q-012.pdf](/notes/system-design/SD-Q-012.pdf)
 
 ---
 

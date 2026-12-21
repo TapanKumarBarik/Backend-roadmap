@@ -1,15 +1,30 @@
 # Filtering & Faceting: Filter Context, Aggregations, Doc Values
 
-> **Prerequisites:** [Lesson 04: Search Ranking & Relevance](../04-search-ranking-relevance/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers building e-commerce facets, analytics dashboards, and multi-filter search, and candidates asked "how do you make filtering and faceted counts fast at scale?"  
-> **Free PDF Notes:** [Download SD-P-005.pdf](https://backendroadmap.com/notes/system-design/SD-P-005.pdf)
+<!-- hero: hld -->
+**Track 16: Search · Lesson 5 of 12** · Prerequisites: [Lesson 04: Search Ranking & Relevance](../04-search-ranking-relevance/README.md)
 
-> [!NOTE]
-> **In one line:** **Filter context** answers binary yes/no predicates (`brand = "Nike"`, `price <= 100`) without computing BM25 scores and caches results as **Roaring Bitsets**, while **faceting (aggregations)** and **sorting** read from **Doc Values**—an on-disk, OS-page-cached **columnar store** (`doc_id -> value`) that avoids scanning the inverted index or blowing up JVM heap.
+> [!sixty]
+> 1. **Put non-scoring predicates in `bool.filter`, never `bool.must`.** Exact filters (`brand`, `in_stock`, `tenant_id`, price ranges) skip BM25 scoring and cache per-segment **Roaring Bitsets**.
+> 2. **Doc Values power sorting and faceting off-heap.** Stored as an on-disk columnar array (`doc_id -> value`) in the OS page cache, Doc Values eliminate JVM-heap `fielddata` OOMs.
+> 3. **Roaring Bitsets compress both sparse and dense filters.** Sparse 65K chunks use `uint16` arrays (2 B/doc); dense chunks ($\ge 4{,}096$ hits) cap at 8 KB bitmaps—allowing microsecond bitwise intersections.
+> 4. **Use `post_filter` only when faceted sidebars need sibling counts.** `post_filter` runs *after* aggregations so selecting `Brand: Nike` keeps Adidas and Asics counts visible.
+> 5. **Guard against aggregation cardinality explosions.** Cap `terms.size`, set `search.max_buckets`, use `composite` aggregations for deep pagination, and enable `eager_global_ordinals` on hot facet fields.
 
 > [!TIP]
-> **The Golden Rule:** Put every non-scoring constraint (`status`, `tenant_id`, `in_stock`, `price` range) inside **`bool.filter`**, never `bool.must`. You skip BM25 math *and* unlock Lucene's per-segment bitset filter cache.
+> **Free PDF Notes:** [Download SD-P-005.pdf](/notes/system-design/SD-P-005.pdf)
+
+## Roadmap
+
+E-commerce sidebars, multi-tenant ACLs, and analytics dashboards require sub-50 ms filtering and faceted counts without exhausting JVM heap.
+
+After this lecture you will be able to:
+- Separate Query Context (`bool.must` with BM25) from Filter Context (`bool.filter` with Roaring Bitsets).
+- Explain why Lucene maintains both an inverted index (`term -> doc_ids`) and Doc Values (`doc_id -> value`).
+- Size Roaring Bitset caches and prevent cache-thrashing from unrounded `now` timestamps.
+- Tune `shard_size` on distributed `terms` aggregations, use `composite` for pagination, and apply `post_filter` appropriately.
+
+> [!key]
+> **Filter context** answers binary yes/no predicates (`brand = "Nike"`, `price <= 100`) without computing BM25 scores and caches results as **Roaring Bitsets**, while **faceting (aggregations)** and **sorting** read from **Doc Values**—an on-disk, OS-page-cached **columnar store** (`doc_id -> value`) that avoids scanning the inverted index or blowing up JVM heap.
 
 ---
 
@@ -55,8 +70,14 @@ Why does Lucene store **both** an inverted index and Doc Values for `keyword`/`n
 | **Memory location** | Off-heap / Roaring Bitset cache | OS page cache | OS page cache |
 | **Best for** | Exact match, ranges, ACLs, tenants | Full-text relevance | Sorting, `terms`/`range` facets, stats |
 
+> [!model]
+> **Think of the inverted index as row-filtering and Doc Values as columnar analytics.** The inverted index tells you *which* `doc_id`s match (`brand:nike -> [1, 4, 9]`); Doc Values tell you *what* values those `doc_id`s hold (`doc 1 -> price: 120, brand: nike`) so aggregations and sorts scan sequentially in OS page cache.
+
 > [!WARNING]
 > **Nested high-cardinality aggregations (`terms` inside `terms` inside `date_histogram`) cause OOMs.** A 3-level aggregation with `size: 1000` per level can allocate $1000 \times 1000 \times 100 = 10^8$ buckets in coordinator heap! Always bound `size`, use `composite` aggregations for pagination, and set `search.max_buckets` circuit breakers.
+
+> [!pitfall]
+> **Unrounded `now` timestamps bust the filter cache on every request.** A filter like `created_at >= "now-1h"` evaluates to a different millisecond on every query and never hits the bitset cache. Round to `now-1h/m` or `now-1h/h` so thousands of queries share the same cached Roaring Bitset.
 
 ---
 
@@ -505,25 +526,85 @@ Small segments are scanned directly in microseconds and will soon be merged away
 
 ---
 
-## 16. One-Page Master Cheat Sheet
+## Interview questions
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    FILTERING & FACETING — MASTER CHEAT SHEET                                            |
-+---------------------------------------------------------------------------------------------------------+
-| 1. FILTER CONTEXT: Put exact/range predicates in bool.filter -> skips BM25 + caches Roaring Bitsets.   |
-+---------------------------------------------------------------------------------------------------------+
-| 2. ROARING BITSETS: < 4096 hits/chunk = uint16 array; >= 4096 = 8 KB bitmap. Round 'now' (now-1h/m)!   |
-+---------------------------------------------------------------------------------------------------------+
-| 3. DOC VALUES: On-disk columnar store (doc_id -> val) in OS page cache. Powers sort & aggs off-heap.   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. FIELDDATA: Never enable on text (JVM OOM). Always use .keyword sub-fields + eager_global_ordinals.  |
-+---------------------------------------------------------------------------------------------------------+
-| 5. FACETS: Bound terms.size + search.max_buckets (65536). Increase shard_size if counts drift.          |
-+---------------------------------------------------------------------------------------------------------+
-| 6. POST_FILTER: Runs AFTER aggs so multi-select sidebars keep sibling counts; avoid if no aggs.        |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!interview]
+> **Why should non-scoring constraints like `in_stock: true` or `tenant_id` go in `bool.filter` instead of `bool.must`?**  
+> `bool.must` computes BM25 scores for every clause and cannot be cached as a boolean mask. `bool.filter` skips scoring entirely and caches the matching `doc_id`s per segment as a **Roaring Bitset**, turning repeated filters into microsecond bitwise `AND`s.
+
+> [!interview]
+> **How does Elasticsearch compute facets and sorts without loading the inverted index into JVM heap?**  
+> At index time, `keyword`, numeric, and date fields write **Doc Values**—an on-disk columnar store (`doc_id -> value`) read through the OS page cache. Legacy `fielddata` uninverted `text` fields in JVM heap and caused OOMs, which is why it is disabled by default.
+
+> [!interview]
+> **In an e-commerce sidebar, how do you filter search hits to `Brand: Nike` while still showing facet counts for Adidas and Asics?**  
+> Put `Brand: Nike` inside **`post_filter`** instead of `bool.filter`. `bool.filter` narrows both hits and aggregations, whereas `post_filter` runs *after* aggregations—preserving sibling brand counts while filtering the returned hits.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Filtering & Faceting Quiz](/practice/quizzes/srch-filtering-faceting/).
+
+<details>
+<summary><strong>1. How do Roaring Bitsets stay compact for both very sparse and very dense filters?</strong></summary>
+
+They split the 32-bit `doc_id` space into chunks of $65{,}536$ docs: sparse chunks ($< 4{,}096$ hits) use a sorted `uint16` array (2 B/doc), while dense chunks ($\ge 4{,}096$ hits) use a fixed 8 KB bitmap (1 bit/doc).
+</details>
+
+<details>
+<summary><strong>2. Why are numeric and date range filters indexed in a BKD-tree instead of a string term dictionary?</strong></summary>
+
+A string term dictionary would have to enumerate every unique timestamp or price in `[10 TO 100]` and union thousands of postings lists; a BKD-tree resolves range and multi-dimensional queries in $O(\log N + k)$.
+</details>
+
+<details>
+<summary><strong>3. Users see 2-second latency spikes on facet queries right after every index refresh. What fixes it?</strong></summary>
+
+Set `eager_global_ordinals: true` on the `keyword` facet field so global ordinals are built on the background refresh thread rather than lazily on the first user query.
+</details>
+
+<details>
+<summary><strong>4. Why doesn't Lucene cache a filter bitset on a brand-new 500-document segment?</strong></summary>
+
+Small segments scan in microseconds and merge away quickly; caching them would thrash the LRU cache. Lucene only caches filters on segments with $\ge 10{,}000$ docs (or $\ge 3\%$ of total index docs).
+</details>
+
+<details>
+<summary><strong>5. How do you paginate through 500,000 unique facet buckets without tripping `search.max_buckets`?</strong></summary>
+
+Use a `composite` aggregation with `after` key pagination (`size: 1000` per page) instead of a massive `terms` aggregation.
+</details>
+
+<details>
+<summary><strong>6. Why can a distributed `terms` aggregation return slightly inaccurate counts for tail buckets, and how do you fix it?</strong></summary>
+
+Each shard only returns its local top `shard_size` buckets to the coordinator. A bucket that is #15 globally might rank #25 on a shard and get truncated. Increase `shard_size` (e.g., `size * 1.5 + 10` or higher) to reduce truncation error.
+</details>
+
+---
+
+## One-Page Master Cheat Sheet
+
+> [!cheatsheet] Filtering & Faceting — Master Cheat Sheet
+> ### 1. Filter Context vs Query Context
+> - **`bool.filter`:** Binary yes/no, zero BM25 scoring, cached as per-segment **Roaring Bitsets**.
+> - **Roaring Bitsets:** $< 4{,}096$ hits/chunk = `uint16` array; $\ge 4{,}096$ = 8 KB bitmap.
+> - **Range Indexes:** Numbers, dates, and IPs use **BKD-trees**, not string postings.
+>
+> ### 2. Doc Values vs Fielddata
+> - **Doc Values:** On-disk columnar store (`doc_id -> val`) in OS page cache; powers `sort` and `aggs` off-heap.
+> - **Fielddata:** In-heap uninversion for `text` fields; disabled by default (OOM risk). Always use `.keyword` sub-fields.
+>
+> ### 3. Faceting Patterns
+> - **`post_filter`:** Runs *after* aggregations so multi-select sidebars keep sibling counts (avoid when no aggs).
+> - **High Cardinality:** Bound `terms.size`, set `search.max_buckets`, and use `composite` + `after` for exports.
+>
+> ### 4. Production Checklist
+> - [ ] Put all exact/range/tenant predicates in `bool.filter`
+> - [ ] Round date math (`now-1h/m`, never raw `now`) so filter bitsets cache
+> - [ ] Enable `eager_global_ordinals: true` on high-traffic `keyword` facet fields
+> - [ ] Tune `shard_size` when tail facet counts matter
 
 ---
 
@@ -538,7 +619,7 @@ Small segments are scanned directly in microseconds and will soon be merged away
 
 ## Free PDF Notes
 
-[SD-P-005.pdf](https://backendroadmap.com/notes/system-design/SD-P-005.pdf)
+[SD-P-005.pdf](/notes/system-design/SD-P-005.pdf)
 
 ---
 

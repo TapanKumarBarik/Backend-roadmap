@@ -1,15 +1,30 @@
 # Elasticsearch / OpenSearch Architecture: Shards, Replicas, Sizing
 
-> **Prerequisites:** [Lesson 02: Inverted Indexes](../02-inverted-indexes/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and platform engineers designing, sizing, and operating Elasticsearch/OpenSearch clusters, and candidates asked "how do you shard and size a search cluster?"  
-> **Free PDF Notes:** [Download SD-P-003.pdf](https://backendroadmap.com/notes/system-design/SD-P-003.pdf)
+<!-- hero: hld -->
+**Track 16: Search · Lesson 3 of 12** · Prerequisites: [Lesson 02: Inverted Indexes](../02-inverted-indexes/README.md)
 
-> [!NOTE]
-> **In one line:** An Elasticsearch/OpenSearch index is split into **primary shards** (each a full Lucene instance for horizontal write/storage scaling) and **replica shards** (exact copies for high availability and horizontal read QPS scaling). Queries execute as a two-phase **scatter-gather** (Query-Then-Fetch) across one copy of every shard, while sizing balances shard size (10–50 GB), JVM heap ($\le 31\text{ GB}$), and total shards per node.
+> [!sixty]
+> 1. **Primary shards scale storage and writes; replicas scale availability and read QPS.** Primary shard count $P$ is fixed at index creation, while replica count $R$ can be changed dynamically—though every replica still indexes every write.
+> 2. **Queries run two-phase scatter-gather (Query-Then-Fetch).** Phase 1 collects top-$K$ `(doc_id, score)` from one copy of all $P$ shards; Phase 2 fetches full `_source` documents only for the global top $K$.
+> 3. **Size shards to 10–50 GB and cap JVM heap at 31 GB.** Keep $\le 20$ shards per GB of heap and stay under 32 GB heap so the JVM retains 32-bit Compressed OOPs.
+> 4. **Always run 3 dedicated master-eligible nodes.** Sharing data/query load with cluster-manager nodes risks GC-induced master elections and cluster-wide write stalls.
+> 5. **Never use deep `from + size` pagination.** `from=10000, size=20` forces every shard to score and sort $10{,}020$ docs; use `search_after` with a Point-In-Time (PIT) snapshot instead.
 
 > [!TIP]
-> **The Golden Rule:** Target **10–50 GB per shard**, keep **$\le 20$ shards per GB of JVM heap**, and **never exceed 31 GB JVM heap** (to preserve 32-bit compressed object pointers). Oversharding wastes heap and slows fan-out; undersharding makes recovery and rebalancing painful.
+> **Free PDF Notes:** [Download SD-P-003.pdf](/notes/system-design/SD-P-003.pdf)
+
+## Roadmap
+
+Sizing and partitioning a search cluster requires balancing shard fan-out, heap overhead, and quorum stability so neither oversharding nor hot-shard skew takes down production.
+
+After this lecture you will be able to:
+- Trace the distributed write path (primary $\to$ in-sync replicas) and Query-Then-Fetch read path across coordinating and data nodes.
+- Calculate primary shard count, replica storage, and minimum data nodes from raw corpus size and disk/heap constraints.
+- Explain why JVM heap must never exceed 31 GB (Compressed OOPs) and why 3 dedicated master nodes prevent quorum loss.
+- Replace deep `from + size` pagination with `search_after` + PIT and mitigate hot-shard skew from custom `_routing`.
+
+> [!key]
+> An Elasticsearch/OpenSearch index is split into **primary shards** (each a full Lucene instance for horizontal write/storage scaling) and **replica shards** (exact copies for high availability and horizontal read QPS scaling). Queries execute as a two-phase **scatter-gather** (Query-Then-Fetch) across one copy of every shard, while sizing balances shard size (10–50 GB), JVM heap ($\le 31\text{ GB}$), and total shards per node.
 
 ---
 
@@ -56,8 +71,14 @@ flowchart TD
 | **Read QPS** | Partially (more fan-out per query) | Yes (more copies to serve queries) |
 | **Single-query latency** | Yes, up to core count (parallel shard scan) | No (only 1 copy per shard is queried) |
 
+> [!model]
+> **Think of an index as a logical table and each shard as an independent Lucene server.** Every query fans out to one copy of each primary shard (`P` parallel Lucene searches), so `P` controls parallelism and storage capacity, while `R` (replicas) controls fault tolerance and concurrent read QPS.
+
 > [!WARNING]
 > **Dedicated master/cluster-manager nodes are mandatory in production.** If a data node running heavy queries or GC pauses also holds the cluster-manager role, a 30-second GC pause triggers a master election, causing split-brain risk or cluster-wide write stalls. Always run **3 dedicated master-eligible nodes** with no data/ingest load.
+
+> [!pitfall]
+> **Crossing 31 GB JVM heap shrinks usable memory.** Above 32 GB, the JVM disables 32-bit Compressed OOPs and switches to 64-bit pointers, increasing object overhead by ~20–25% while lengthening GC pauses. Keep `-Xms31g -Xmx31g` max.
 
 ---
 
@@ -490,25 +511,85 @@ The `_split` API creates a *new* read-only-source-backed target index with a mul
 
 ---
 
-## 16. One-Page Master Cheat Sheet
+## Interview questions
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    ELASTICSEARCH / OPENSEARCH ARCHITECTURE — MASTER CHEAT SHEET                         |
-+---------------------------------------------------------------------------------------------------------+
-| 1. SHARDS: Primary = 1/P of data (fixed at creation). Replica = full copy (dynamic, scales read QPS).   |
-+---------------------------------------------------------------------------------------------------------+
-| 2. SIZING: 10–50 GB per shard · <= 20 shards/GB heap · JVM heap <= 31 GB (Compressed OOPs) + 50% OS RAM.|
-+---------------------------------------------------------------------------------------------------------+
-| 3. WRITE PATH: hash(id) % P -> Primary -> parallel replicate to In-Sync Replicas -> Ack.                |
-+---------------------------------------------------------------------------------------------------------+
-| 4. READ PATH: Query-Then-Fetch (scatter top-K doc_ids -> global merge -> fetch _source for K winners).  |
-+---------------------------------------------------------------------------------------------------------+
-| 5. TOPOLOGY: 3 dedicated master nodes (odd quorum) + AZ allocation awareness + ILM size rollover.       |
-+---------------------------------------------------------------------------------------------------------+
-| 6. PAGINATION: Never deep `from + size` (O(P*(F+K))). Use `search_after` + Point-In-Time (PIT).         |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!interview]
+> **How do you size primary shards, replicas, and JVM heap for a 1.2 TB search corpus?**  
+> Account for ~1.25x indexing expansion ($\approx 1.5\text{ TB}$), then divide by the 10–50 GB shard target (e.g., 30 GB $\to$ 50 primary shards). Add $R=1$ replica for HA (100 total shards, 3 TB data + 25% disk headroom), cap JVM heap at 31 GB per node (leaving $\ge 50\%$ RAM for OS page cache), and keep $\le 20$ shards per GB of heap.
+
+> [!interview]
+> **Why does deep pagination (`from=10000, size=20`) hurt cluster stability, and how do you fix it?**  
+> In Query-Then-Fetch across $P$ shards, every shard must score, sort, and return $10{,}020$ doc IDs, forcing the coordinator to merge $P \times 10{,}020$ items in heap. Cap `index.max_result_window` at 10,000 and use `search_after` with a Point-In-Time (PIT) snapshot for deep paging.
+
+> [!interview]
+> **What happens if you deploy 2 master-eligible nodes instead of 3?**  
+> Quorum for 2 nodes is $\lfloor 2/2 \rfloor + 1 = 2$. Losing either node—or partitioning them—breaks quorum and stalls all cluster writes and shard allocations. Always deploy an odd number (typically 3) of dedicated master-eligible nodes.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Elasticsearch & OpenSearch Architecture Quiz](/practice/quizzes/srch-elasticsearch-opensearch-architecture/).
+
+<details>
+<summary><strong>1. Which scaling dimension does adding replica shards improve, and which does it NOT improve?</strong></summary>
+
+Replicas improve high availability and concurrent read QPS, but they do **not** increase write throughput because every replica must index every write.
+</details>
+
+<details>
+<summary><strong>2. What happens in the two phases of Query-Then-Fetch?</strong></summary>
+
+Phase 1 (Query) sends the query to one copy of each of the $P$ shards and collects top-$K$ `(doc_id, score)` pairs; Phase 2 (Fetch) merges them globally and fetches full `_source` documents only for the $K$ winners.
+</details>
+
+<details>
+<summary><strong>3. Why should JVM heap never exceed 31 GB even on a 256 GB RAM node?</strong></summary>
+
+Crossing 32 GB disables 32-bit Compressed OOPs, inflating object/pointer overhead by ~20–25% and worsening GC pauses—leaving less effective heap than 31 GB.
+</details>
+
+<details>
+<summary><strong>4. One node in a 10-node cluster is at 95% CPU while others are at 10%. What is the likely cause?</strong></summary>
+
+Hot-shard skew from custom `_routing` (e.g., a whale `tenant_id` mapped to one shard). Mitigate with `routing_partition_size > 1` or a dedicated index for the whale tenant.
+</details>
+
+<details>
+<summary><strong>5. Why can BM25 scores look skewed on a tiny 500-document index with 10 primary shards?</strong></summary>
+
+Each shard computes IDF using only its local document frequencies. On tiny sharded indices, random document distribution skews local IDF; use 1 shard or `dfs_query_then_fetch`.
+</details>
+
+<details>
+<summary><strong>6. How does `_split` change primary shard count if primary shard count is fixed at creation?</strong></summary>
+
+It creates a new target index with an integer multiple of the source's primary shards (e.g., $2 \to 4$), hard-links the segments while the source is read-only, and deletes non-matching docs in each split shard.
+</details>
+
+---
+
+## One-Page Master Cheat Sheet
+
+> [!cheatsheet] Elasticsearch / OpenSearch Architecture — Master Cheat Sheet
+> ### 1. Shards & Replicas
+> - **Primary Shards ($P$):** Fixed at creation; each is a full Lucene index holding $1/P$ of docs; scales storage and writes.
+> - **Replica Shards ($R$):** Dynamic copies; scale HA and read QPS (every replica also indexes writes).
+>
+> ### 2. Sizing & Memory Rules
+> - **Shard Size:** Target **10–50 GB** per shard; keep **$\le 20$ shards per GB of JVM heap**.
+> - **JVM Heap:** Cap at **31 GB** (`-Xms31g -Xmx31g`) to preserve 32-bit Compressed OOPs; leave $\ge 50\%$ RAM for OS page cache.
+>
+> ### 3. Distributed Execution
+> - **Write Path:** `hash(_routing_or_id) % P` $\to$ Primary $\to$ parallel replicate to In-Sync Replicas $\to$ Ack.
+> - **Read Path:** **Query-Then-Fetch** (scatter top-$K$ `doc_id`s $\to$ coordinator merge $\to$ fetch `_source` for $K$ winners).
+> - **Pagination:** Never deep `from + size` ($O(P \cdot (F+K))$); use `search_after` + Point-In-Time (PIT).
+>
+> ### 4. Production Checklist
+> - [ ] Run 3 dedicated master-eligible nodes (odd quorum, no data/ingest load)
+> - [ ] Enable AZ shard allocation awareness (`cluster.routing.allocation.awareness.attributes`)
+> - [ ] Use ILM size-based rollover (e.g., 30–50 GB) for logs/time-series indices
+> - [ ] Mitigate whale-tenant skew with `routing_partition_size > 1` or dedicated indices
 
 ---
 
@@ -523,7 +604,7 @@ The `_split` API creates a *new* read-only-source-backed target index with a mul
 
 ## Free PDF Notes
 
-[SD-P-003.pdf](https://backendroadmap.com/notes/system-design/SD-P-003.pdf)
+[SD-P-003.pdf](/notes/system-design/SD-P-003.pdf)
 
 ---
 

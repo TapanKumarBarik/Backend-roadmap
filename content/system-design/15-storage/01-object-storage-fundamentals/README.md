@@ -1,15 +1,37 @@
 # Object Storage Fundamentals: Buckets, Keys and Eleven Nines (S3, Blob)
 
-> **Prerequisites:** [Lesson 18: Feature Flags](../../14-observability-and-delivery/18-feature-flags/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers choosing storage for unstructured data, and candidates asked "how does S3 achieve 11 nines of durability, and why is it not a filesystem?"  
-> **Free PDF Notes:** [Download SD-O-001.pdf](https://backendroadmap.com/notes/system-design/SD-O-001.pdf)
+<!-- hero: hld -->
+**Track 15: Storage · Lesson 1 of 13** · Prerequisites: [Lesson 18: Feature Flags](../../14-observability-and-delivery/18-feature-flags/README.md)
 
-> [!NOTE]
-> **In one line:** Object storage stores immutable blobs of data addressed by a **flat key** inside a **bucket** over **HTTP**, with rich metadata attached directly to each object. By trading away POSIX file locking, in-place byte-range writes, and directory renames, systems like Amazon S3 and Azure Blob Storage scale to trillions of objects and deliver **99.999999999% (11 nines)** annual durability across multiple Availability Zones.
+> [!sixty]
+> 1. **Flat keyspace, not a filesystem.** Keys like `2026/11/invoice.pdf` are flat UTF-8 strings in a bucket—there are no real directories, no POSIX file locks, and no $O(1)$ folder renames.
+> 2. **Eleven nines durability $\neq$ availability.** Reed-Solomon erasure coding across 3+ AZs delivers `99.999999999%` durability (bytes survive), while front-end index availability is `99.99%` (~52 min/yr transient errors).
+> 3. **Partition prefixes to avoid `503 SlowDown`.** S3 caps a single prefix at ~3,500 `PUT`/s and ~5,500 `GET`/s; prepend a short hash/shard prefix for bursty workloads.
+> 4. **Use Multipart Upload and Conditional Writes.** Split objects $>100\text{ MB}$ into parallel parts (with a 7-day `AbortIncompleteMultipartUpload` rule) and prevent overwrite races with `If-None-Match: *` or `If-Match: <etag>`.
+> 5. **Eliminate hidden egress and list traps.** Use a free VPC Gateway Endpoint instead of a NAT Gateway (`$0.045/GB`), front public reads with a CDN, and index metadata in a DB instead of calling `ListObjectsV2` in hot paths.
 
 > [!TIP]
-> **The Golden Rule:** Never treat an object store like a POSIX filesystem. Keys with slashes (`2026/11/invoice.pdf`) are **flat strings**, not directories—renaming a "folder" of 100,000 objects means copying and deleting 100,000 objects.
+> **Free PDF Notes:** [Download SD-O-001.pdf](/notes/system-design/SD-O-001.pdf)
+
+## Roadmap
+
+Object storage is the default backing store for user uploads, backups, data lakes, and ML artifacts in modern backend architectures.
+
+After this lecture you will be able to:
+- Explain why object storage trades away POSIX locking and in-place writes for massive horizontal scale.
+- Distinguish **11 nines of durability** (erasure coding across AZs) from **4 nines of availability** (control/index plane).
+- Design key prefixes and Multipart Upload workflows that avoid `503 SlowDown` and orphaned-part billing leaks.
+- Prevent concurrent write races using `If-None-Match` and `If-Match` conditional headers.
+- Eliminate NAT Gateway egress charges and `ListObjectsV2` bottlenecks in production.
+
+> [!key]
+> **Object storage** stores immutable blobs addressed by a **flat key** inside a **bucket** over HTTP/HTTPS, trading away POSIX file locking, in-place byte-range writes, and atomic directory renames to scale to trillions of objects with **99.999999999% (11 nines)** annual durability across multiple Availability Zones.
+
+> [!model]
+> Think of an object store as a **global HTTP hash map** (`(bucket, key) -> immutable blob + metadata`), not a mounted hard drive. Slashes in keys are just visual delimiters for prefix queries—renaming a "folder" of 100,000 objects requires 100,000 `CopyObject` + `DeleteObject` calls.
+
+> [!pitfall]
+> **Relying on `ETag` as a universal MD5 checksum.** For single-part SSE-S3 uploads, `ETag` equals the MD5, but for **multipart uploads** or **SSE-KMS** objects it does not. Always use `x-amz-checksum-sha256` for end-to-end integrity verification.
 
 ---
 
@@ -526,30 +548,85 @@ They batch writes into immutable **Log-Structured Merge (LSM)** segments or **Ap
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How does S3 achieve 11 nines of durability at lower storage overhead than 3-way replication?**  
+> 3-way replication costs $3\times$ storage (200% overhead) and tolerates 2 failures. Reed-Solomon erasure coding—for example $(k=8, m=4)$—splits an object into 8 data and 4 parity shards ($1.5\times$ storage, 50% overhead) distributed across 3+ Availability Zones, surviving up to 4 simultaneous node failures while cutting disk cost in half.
+
+> [!interview]
+> **Why can an object store have 99.999999999% durability but only 99.99% availability?**  
+> Durability measures whether stored bytes are permanently destroyed; availability measures whether the front-end and index subsystems can serve requests *right now*. During the 2017 S3 `us-east-1` outage, the index plane was offline for ~4 hours (breaking availability), yet zero stored bytes were lost (preserving 11 nines durability).
+
+> [!interview]
+> **Your analytics pipeline writes 15,000 objects/sec under `events/2026/11/25/` and hits `503 SlowDown`. How do you fix it?**  
+> S3 limits a single partitioned prefix to ~3,500 `PUT`/s (and ~5,500 `GET`/s). Prepend a short hash or shard prefix (e.g., `events/a3f9/2026/11/25/...`) to spread writes across multiple partitions immediately, and configure client retries with exponential backoff and full jitter.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Object Storage Fundamentals Quiz](/practice/quizzes/stor-object-storage-fundamentals/).
+
+<details>
+<summary><strong>1. Why is renaming a "folder" of 100,000 objects in S3 slow and non-atomic?</strong></summary>
+
+Because S3 has a flat keyspace—`/` is only a delimiter convention, not a directory inode. Renaming requires issuing 100,000 `CopyObject` calls followed by 100,000 `DeleteObject` calls ($O(N)$).
+</details>
+
+<details>
+<summary><strong>2. What is the per-prefix throughput limit on Amazon S3 before `503 SlowDown` occurs?</strong></summary>
+
+**3,500 `PUT/COPY/POST/DELETE` requests/sec** and **5,500 `GET/HEAD` requests/sec** per partitioned prefix.
+</details>
+
+<details>
+<summary><strong>3. How do two microservices prevent silent concurrent overwrite races on the same S3 key?</strong></summary>
+
+Use conditional writes: `If-None-Match: *` for create-once semantics (`412 Precondition Failed` if the key already exists) or `If-Match: "<etag>"` for optimistic compare-and-swap updates.
+</details>
+
+<details>
+<summary><strong>4. Why must you configure an `AbortIncompleteMultipartUpload` lifecycle rule when using Multipart Uploads?</strong></summary>
+
+If a client crashes before calling `CompleteMultipartUpload`, the already-uploaded parts remain billed in S3 indefinitely as invisible storage until aborted.
+</details>
+
+<details>
+<summary><strong>5. How do you eliminate $0.045/GB NAT Gateway charges when EKS pods read 200 TB/month from S3 in the same region?</strong></summary>
+
+Create a **VPC Gateway Endpoint** for S3, which routes in-region S3 traffic over the AWS private backbone at **$0/GB** processing cost.
+</details>
+
+<details>
+<summary><strong>6. Why shouldn't `ETag` be used as a universal MD5 checksum across all S3 uploads?</strong></summary>
+
+For multipart uploads or SSE-KMS encrypted objects, `ETag` is *not* the MD5 of the file (for multipart, it is the MD5 of concatenated part MD5s + `-<partCount>`). Use `x-amz-checksum-sha256` instead.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  OBJECT STORAGE FUNDAMENTALS — MASTER CHEAT SHEET                                       |
-+---------------------------------------------------------------------------------------------------------+
-| 1. MODEL: Bucket + flat Key (<=1024 B) + immutable Value (<=5 TB) + Metadata over HTTP/HTTPS.           |
-|    Keys with "/" are flat strings, NOT directories (no atomic O(1) folder rename).                      |
-+---------------------------------------------------------------------------------------------------------+
-| 2. DURABILITY vs AVAILABILITY:                                                                          |
-|    - 11 nines (99.999999999%) durability = ~1 lost object / 100B / yr via Erasure Coding across 3+ AZs. |
-|    - 99.99% availability = ~52 min/yr transient errors -> always retry 500/503 with full jitter.        |
-+---------------------------------------------------------------------------------------------------------+
-| 3. THROUGHPUT & SIZE LIMITS:                                                                            |
-|    - 3,500 PUT/s and 5,500 GET/s per partitioned prefix -> add hash prefix if bursting higher.          |
-|    - Single PUT <= 5 GB; use Multipart Upload > 100 MB + 7-day AbortIncompleteMultipartUpload rule.     |
-+---------------------------------------------------------------------------------------------------------+
-| 4. CONSISTENCY & CONCURRENCY:                                                                           |
-|    - Strong read-after-write consistency; prevent races with If-None-Match: * or If-Match: <etag>.      |
-+---------------------------------------------------------------------------------------------------------+
-| 5. COST TRAPS: NAT Gateway egress ($0.045/GB -> use VPC Gateway Endpoint) + Internet egress ($0.09/GB   |
-|    -> use CloudFront CDN) + ListObjectsV2 in hot paths (-> index metadata in a DB).                     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Object Storage Fundamentals — Master Cheat Sheet
+> ### 1. Core Model
+> - **Structure:** Bucket + flat Key ($\le 1024\text{ B}$) + immutable Blob ($\le 5\text{ TB}$) + Metadata over HTTP/HTTPS.
+> - **No POSIX:** Keys with `/` are flat strings, not directories (no atomic $O(1)$ folder rename or in-place byte writes).
+>
+> ### 2. Durability vs. Availability
+> - **Durability (`99.999999999%`):** Reed-Solomon erasure coding across 3+ AZs (~1 lost object per 100B/yr); still needs Versioning + Object Lock against accidental deletes/ransomware.
+> - **Availability (`99.99%`):** ~52 min/yr transient errors — always retry `500`/`503` with exponential backoff and full jitter.
+>
+> ### 3. Throughput, Size & Consistency
+> - **Prefix limits:** 3,500 `PUT`/s and 5,500 `GET`/s per partitioned prefix — prepend a hash shard if bursting higher.
+> - **Upload sizing:** Single `PUT` $\le 5\text{ GB}$; use **Multipart Upload** above $100\text{ MB}$ (5 MB–5 GB parts).
+> - **Concurrency:** Strong read-after-write consistency; guard races with `If-None-Match: *` or `If-Match: <etag>`.
+>
+> ### 4. Production Safety Checklist
+> - [ ] Configure a 7-day `AbortIncompleteMultipartUpload` lifecycle rule to stop orphaned-part billing
+> - [ ] Deploy a free **VPC Gateway Endpoint** so private-subnet S3 traffic bypasses NAT Gateways
+> - [ ] Index object metadata in a database instead of calling `ListObjectsV2` in hot request paths
+> - [ ] Use `x-amz-checksum-sha256` (not `ETag`) for end-to-end integrity verification
 
 ---
 
@@ -564,7 +641,7 @@ They batch writes into immutable **Log-Structured Merge (LSM)** segments or **Ap
 
 ## Free PDF Notes
 
-[SD-O-001.pdf](https://backendroadmap.com/notes/system-design/SD-O-001.pdf)
+[SD-O-001.pdf](/notes/system-design/SD-O-001.pdf)
 
 ---
 

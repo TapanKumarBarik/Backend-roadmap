@@ -1,15 +1,30 @@
 # Search Consistency: Refresh Delays, Read-Your-Writes & Drift
 
-> **Prerequisites:** [Lesson 06: Indexing Pipelines](../06-indexing-pipelines/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and search engineers handling stale search results, read-your-writes bugs, and silent index drift between primary databases and Elasticsearch/OpenSearch.  
-> **Free PDF Notes:** [Download SD-P-007.pdf](https://backendroadmap.com/notes/system-design/SD-P-007.pdf)
+<!-- hero: hld -->
+**Track 16: Search · Lesson 7 of 12** · Prerequisites: [Lesson 06: Indexing Pipelines](../06-indexing-pipelines/README.md)
 
-> [!NOTE]
-> **In one line:** A search engine is an **eventually consistent secondary index** with two separate lag layers: pipeline lag (DB commit to index write) and **refresh lag** (in-memory buffer to searchable Lucene segment). Bridging the gap requires **monotonically increasing version numbers** (`external` versioning) to stop out-of-order overwrites, **read-your-writes** bypasses for the acting user, and continuous **reconciliation** to heal silent drift.
+> [!sixty]
+> 1. **Search visibility has two distinct lag layers.** Total lag equals **pipeline lag** (DB commit $\to$ CDC $\to$ Kafka $\to$ bulk write) plus **refresh lag** (indexing buffer $\to$ searchable Lucene segment, 1 s default).
+> 2. **Never call `?refresh=true` on production write paths.** Forcing an immediate segment flush on every write creates hundreds of tiny segments/sec, exhausting file descriptors and triggering merge storms.
+> 3. **Bridge Read-Your-Writes (RYW) at the gateway, not the search cluster.** Cache the acting user's recent mutations in Redis (TTL $>$ $p_{99.9}$ lag) and overlay them on search responses, while using `preference=<session_id>` to avoid replica refresh skew.
+> 4. **Use monotonic DB sequences—never wall-clock timestamps—for `version_type=external`.** NTP clock skew across app servers lets older writes overwrite newer ones; `LSN` or `txid` guarantees strict ordering.
+> 5. **Soft-delete with versioned tombstones and reconcile continuously.** Hard-deleting a doc erases its version history and lets late Kafka retries resurrect it; run throttled keyset/`search_after` reconcilers to heal silent drift.
 
 > [!TIP]
-> **The Golden Rule:** Never call `refresh=true` on every write in production, and never trust wall-clock timestamps for CDC ordering. Use primary-DB sequence numbers for optimistic concurrency (`version_type=external`), keep `refresh_interval` at `1s–30s`, and serve the author's own recent writes from the primary DB or a short-lived cache.
+> **Free PDF Notes:** [Download SD-P-007.pdf](/notes/system-design/SD-P-007.pdf)
+
+## Roadmap
+
+Users expect to see their own edits immediately even though search engines are eventually consistent secondary indexes—and silent drift between Postgres and Elasticsearch will erode trust if left unmonitored.
+
+After this lecture you will be able to:
+- Model end-to-end search visibility lag across CDC pipeline buffers and Lucene `refresh_interval`.
+- Choose between default NRT (`1s–30s`), `refresh=wait_for`, and gateway RYW overlays without causing segment explosions.
+- Prevent document resurrection and clock-skew overwrites using monotonic external versions and soft-delete tombstones.
+- Design a throttled background reconciler (`search_after` + DB keyset pagination) to detect and heal silent index drift.
+
+> [!key]
+> A search engine is an **eventually consistent secondary index** with two separate lag layers: pipeline lag (DB commit to index write) and **refresh lag** (in-memory buffer to searchable Lucene segment). Bridging the gap requires **monotonically increasing version numbers** (`external` versioning) to stop out-of-order overwrites, **read-your-writes** bypasses for the acting user, and continuous **reconciliation** to heal silent drift.
 
 ---
 
@@ -61,8 +76,14 @@ A write travels through two distinct buffers before a normal search query can se
 | **RYW Cache / DB Overlay** | 0 ms for acting user | Zero impact on search cluster | E-commerce sellers, SaaS CRUD |
 | **Async Reconciliation** | Heals drift in minutes/hours | Low (throttled background scan) | All production search systems |
 
+> [!model]
+> **Think of search consistency as two independent queues in series.** Queue 1 is your async CDC/Kafka/bulk pipeline; Queue 2 is Lucene's in-memory indexing buffer waiting for the next `refresh` tick. Fixing only one (or calling `refresh=true`) still leaves the other lag layer intact.
+
 > [!WARNING]
 > **Never call `?refresh=true` on user-facing write paths.** Every forced refresh flushes the in-memory buffer into a tiny Lucene segment on disk. At 500 writes/sec, this creates 500 tiny segments per second, exhausting file descriptors, thrashing the JVM heap with segment readers, and triggering a cascading background merge storm that stalls queries.
+
+> [!pitfall]
+> **Hard-deleting documents in Elasticsearch allows late events to resurrect them.** Once a doc is hard-deleted, Elasticsearch discards its `version` metadata; if a delayed retry from Kafka arrives later with an older version, it recreates the deleted document. Use versioned soft-delete tombstones (`deleted: true`) until retention expires.
 
 ---
 
@@ -524,28 +545,86 @@ During initial bulk indexing or full index rebuilds into a green/shadow index be
 
 ---
 
-## 16. One-Page Master Cheat Sheet
+## Interview questions
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    SEARCH CONSISTENCY — MASTER CHEAT SHEET                                              |
-+---------------------------------------------------------------------------------------------------------+
-| 1. TWO LAG LAYERS: Pipeline lag (DB -> CDC -> Kafka -> Indexer) + Refresh lag (Buffer -> Segment).      |
-|    Total Lag = L_cdc + L_pipe + L_batch + U(0, T_refresh).                                              |
-+---------------------------------------------------------------------------------------------------------+
-| 2. NEVER USE refresh=true IN PROD: Causes segment explosion & merge storms. Use refresh=wait_for        |
-|    only for rare admin mutations, or keep refresh_interval at 1s-30s.                                   |
-+---------------------------------------------------------------------------------------------------------+
-| 3. ORDERING: Partition Kafka by doc_id AND enforce version_type=external with monotonic DB sequences.   |
-|    Treat HTTP 409 VersionConflict as a safe no-op.                                                      |
-+---------------------------------------------------------------------------------------------------------+
-| 4. READ-YOUR-WRITES: Cache actor's recent writes in Redis (TTL > p99.9 lag) and overlay in Gateway.     |
-|    Use preference=<session_id> to avoid primary/replica refresh skew.                                   |
-+---------------------------------------------------------------------------------------------------------+
-| 5. TOMBSTONES & DRIFT: Soft-delete with version so late events don't resurrect docs. Run throttled      |
-|    keyset/search_after reconcilers to heal silent drift.                                                |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!interview]
+> **A seller updates a product price in Postgres and immediately reloads search, still seeing the old price. How do you give Read-Your-Writes without `?refresh=true`?**  
+> Calling `?refresh=true` per write causes segment explosion. Instead, record the acting user's recent mutation in a short-lived Redis RYW cache (TTL $>$ $p_{99.9}$ pipeline+refresh lag) and merge/overlay it in the Search Gateway, while pinning the user's session with `preference=<session_id>` to avoid primary/replica refresh skew.
+
+> [!interview]
+> **Why can't you use app-server wall-clock timestamps (`Date.now()`) as `version` in `version_type=external`?**  
+> NTP clock skew between distributed app servers means an earlier write from a fast-clock node gets a higher timestamp than a newer write from a slow-clock node, permanently blocking or overwriting the newer state. Always use a single-source monotonic sequence (`LSN`, `txid`, or DB sequence).
+
+> [!interview]
+> **How do you detect and heal silent drift between Postgres and Elasticsearch at 100M documents?**  
+> Run a throttled background reconciler using keyset pagination on the DB replica and `search_after` on `_id` in Elasticsearch. Compare `(id, version)` pairs: reindex missing or stale docs with `version_type=external` and issue versioned deletes for orphaned search IDs.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Search Consistency Quiz](/practice/quizzes/srch-search-consistency/).
+
+<details>
+<summary><strong>1. What are the two lag layers between a primary DB commit and a document appearing in search?</strong></summary>
+
+1) **Pipeline lag** (DB WAL $\to$ CDC $\to$ Kafka $\to$ `_bulk` write) and 2) **Refresh lag** (Lucene indexing buffer $\to$ searchable OS page cache segment on `refresh_interval`).
+</details>
+
+<details>
+<summary><strong>2. What is the difference between `refresh=true` and `refresh=wait_for`?</strong></summary>
+
+`refresh=true` forces an immediate segment creation (causing segment explosion under load), whereas `refresh=wait_for` blocks the client until the next scheduled `refresh_interval` tick without creating extra segments.
+</details>
+
+<details>
+<summary><strong>3. A document is deleted in Postgres, then an older update arrives late from Kafka. Why might it resurrect, and how do you stop it?</strong></summary>
+
+Hard-deleting in ES erases the document's stored version, letting the older update recreate it. Index a soft-delete tombstone (`deleted: true`) with the higher delete version and filter `deleted: false` in queries.
+</details>
+
+<details>
+<summary><strong>4. Even after `refresh` finishes on the primary shard, a user sees stale results on alternate reloads. Why?</strong></summary>
+
+Primary and replica shards run their `refresh_interval` timers independently. Route the user's queries consistently to one shard copy using `preference=<session_id>`.
+</details>
+
+<details>
+<summary><strong>5. What is the expected visibility lag if `L_cdc + L_pipe + L_batch = 600 ms` and `T_refresh = 1,000 ms`?</strong></summary>
+
+$600 + \frac{1{,}000}{2} = 1{,}100\text{ ms}$ expected ($1.1\text{ s}$), and up to $1{,}600\text{ ms}$+ at $p_{99}$.
+</details>
+
+<details>
+<summary><strong>6. When is `refresh_interval: -1` safe to use?</strong></summary>
+
+During initial bulk loads or blue-green shadow index builds (`v2`) before an alias swap, where live search traffic is still served by `v1`.
+</details>
+
+---
+
+## One-Page Master Cheat Sheet
+
+> [!cheatsheet] Search Consistency — Master Cheat Sheet
+> ### 1. Two Lag Layers
+> - **Pipeline Lag:** DB commit $\to$ CDC $\to$ Kafka $\to$ `_bulk` API.
+> - **Refresh Lag:** Lucene buffer $\to$ searchable segment (`T_refresh`, 1 s default).
+> - **Total Lag:** $L_{\text{vis}} = L_{\text{cdc}} + L_{\text{pipe}} + L_{\text{batch}} + U(0, T_{\text{refresh}})$.
+>
+> ### 2. Refresh & Ordering Rules
+> - **Never `?refresh=true` in prod:** Triggers segment explosion & merge storms; use `refresh=wait_for` only for rare admin writes.
+> - **Monotonic Ordering:** Partition Kafka by `doc_id` and pass DB `LSN`/`txid` with `version_type=external` (never wall-clock timestamps).
+>
+> ### 3. Read-Your-Writes & Drift Healing
+> - **RYW Overlay:** Cache actor's recent writes in Redis (TTL $>$ $p_{99.9}$ lag) and merge in Search Gateway.
+> - **Replica Skew:** Pin user queries with `preference=<session_id>`.
+> - **Tombstones & Reconcilers:** Soft-delete with versioned tombstones; run throttled `search_after` vs DB keyset audits.
+>
+> ### 4. Production Checklist
+> - [ ] Keep `refresh_interval` at `1s–30s` on live indices
+> - [ ] Use monotonic DB sequence numbers for `version_type=external`
+> - [ ] Add RYW Redis overlay for user-facing edit/create flows
+> - [ ] Run continuous background reconciliation to catch silent drift
 
 ---
 
@@ -560,7 +639,7 @@ During initial bulk indexing or full index rebuilds into a green/shadow index be
 
 ## Free PDF Notes
 
-[SD-P-007.pdf](https://backendroadmap.com/notes/system-design/SD-P-007.pdf)
+[SD-P-007.pdf](/notes/system-design/SD-P-007.pdf)
 
 ---
 

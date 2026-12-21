@@ -1,0 +1,215 @@
+{
+  "title": "Elasticsearch / OpenSearch Architecture: Shards, Replicas, Sizing",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/16-search/03-elasticsearch-opensearch-architecture/README.md",
+  "description": "Primary vs replica shards, Query-Then-Fetch scatter-gather, shard sizing (10-50 GB), 31 GB JVM heap Compressed OOPs limit, dedicated masters, and search_after pagination.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Elasticsearch/OpenSearch, what is the primary role of a primary shard vs a replica shard?",
+      "options": [
+        { "id": "a", "text": "Primary shards partition data to scale storage and writes; replica shards copy primaries to provide HA and scale read QPS" },
+        { "id": "b", "text": "Primary shards handle reads only; replica shards handle writes only" },
+        { "id": "c", "text": "Primary shards store `_source`; replica shards store the inverted index" },
+        { "id": "d", "text": "Replica shards are fixed at creation and cannot be changed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Primary shard count $P$ is fixed at index creation; replica count $R$ can be adjusted dynamically."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "Adding more replica shards increases your cluster's maximum write indexing throughput.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Every replica must index every write too, so adding replicas multiplies total write work rather than increasing write throughput."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens during the two phases of `query_then_fetch`?",
+      "options": [
+        { "id": "a", "text": "Phase 1 collects top-$K$ `(doc_id, score)` from one copy of each shard; Phase 2 fetches full `_source` only for the global top $K$" },
+        { "id": "b", "text": "Phase 1 fetches all `_source` docs to the coordinator; Phase 2 runs the analyzer" },
+        { "id": "c", "text": "Phase 1 queries only Shard 0; Phase 2 queries replicas if Shard 0 is busy" },
+        { "id": "d", "text": "Phase 1 flushes segments; Phase 2 runs BM25" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fetching full JSON payloads only for the global top $K$ winners avoids shipping $P \times K$ full documents over the network."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the recommended size range per shard in production Elasticsearch/OpenSearch?",
+      "options": [
+        { "id": "a", "text": "10–50 GB per shard" },
+        { "id": "b", "text": "50–100 MB per shard" },
+        { "id": "c", "text": "500 GB–1 TB per shard" },
+        { "id": "d", "text": "1–5 MB per shard" }
+      ],
+      "answer": ["a"],
+      "explanation": "10–50 GB balances fan-out overhead and heap usage against shard recovery/rebalancing speed."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should you never set the Elasticsearch JVM heap above 31 GB, even on a 256 GB RAM server?",
+      "options": [
+        { "id": "a", "text": "Above 32 GB, the JVM disables 32-bit Compressed OOPs, inflating object/pointer memory by ~20–25% and lengthening GC pauses" },
+        { "id": "b", "text": "Linux forbids any process from allocating more than 32 GB" },
+        { "id": "c", "text": "Lucene segments stop merging above 31 GB" },
+        { "id": "d", "text": "HTTP requests fail with 413 Payload Too Large" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 31 GB heap retains 32-bit compressed pointers and leaves the remaining host RAM for the OS page cache."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the maximum recommended shard-to-heap ratio rule of thumb?",
+      "options": [
+        { "id": "a", "text": "$\\le 20$ shards per GB of JVM heap" },
+        { "id": "b", "text": "$\\le 200$ shards per GB of JVM heap" },
+        { "id": "c", "text": "Exactly 1 shard per node regardless of data size" },
+        { "id": "d", "text": "1,000 shards per GB of JVM heap" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every shard consumes JVM heap for segment metadata, FSTs, and field caches; oversharding causes cluster OOMs."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "You have 1.2 TB of raw JSON with a 1.25x indexing expansion factor (1.5 TB indexed) and target 30 GB per primary shard. How many primary shards $P$ should you create?",
+      "options": [
+        { "id": "a", "text": "50 primary shards" },
+        { "id": "b", "text": "5 primary shards" },
+        { "id": "c", "text": "500 primary shards" },
+        { "id": "d", "text": "12 primary shards" }
+      ],
+      "answer": ["a"],
+      "explanation": "$1{,}500\\text{ GB} / 30\\text{ GB} = 50$ primary shards."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why are 3 dedicated master-eligible (cluster-manager) nodes required in production?",
+      "options": [
+        { "id": "a", "text": "To isolate Raft/Zen2 quorum from heavy data-node GC pauses and survive 1 master node failure without losing quorum" },
+        { "id": "b", "text": "Because master nodes store all `_source` backups" },
+        { "id": "c", "text": "Because queries cannot run without 3 coordinators" },
+        { "id": "d", "text": "To triple the primary shard count automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "With 2 master-eligible nodes, losing 1 loses quorum ($\\lfloor 2/2 \\rfloor + 1 = 2$); 3 dedicated masters survive 1 failure cleanly."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does deep pagination like `from=10000, size=20` hurt cluster performance across $P$ shards?",
+      "options": [
+        { "id": "a", "text": "Every shard must score, sort, and return 10,020 doc IDs, forcing the coordinator to sort $P \\times 10{,}020$ items in heap" },
+        { "id": "b", "text": "It triggers a full `forcemerge` on every shard" },
+        { "id": "c", "text": "It bypasses all replica shards" },
+        { "id": "d", "text": "It reindexes the matching documents" }
+      ],
+      "answer": ["a"],
+      "explanation": "The sort buffer grows as $O(P \\cdot (\\text{from} + \\text{size}))$."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What should you use instead of `from + size` for deep pagination or large exports?",
+      "options": [
+        { "id": "a", "text": "`search_after` paired with a Point-In-Time (PIT) snapshot" },
+        { "id": "b", "text": "Increase `index.max_result_window` to 10,000,000" },
+        { "id": "c", "text": "Run `GET /_all/_search?size=100000`" },
+        { "id": "d", "text": "Disable all replica shards" }
+      ],
+      "answer": ["a"],
+      "explanation": "`search_after` + PIT acts like a stateless cursor over a consistent segment snapshot in $O(K)$ per page."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "One data node in a 10-node cluster is at 95% CPU while the others sit at 10%. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "Hot-shard skew from custom `_routing` (e.g., a massive tenant pinned to one shard)" },
+        { "id": "b", "text": "Compressed OOPs are enabled on that node" },
+        { "id": "c", "text": "The cluster has 3 dedicated master nodes" },
+        { "id": "d", "text": "The index uses `search_after` pagination" }
+      ],
+      "answer": ["a"],
+      "explanation": "Custom `_routing` by `tenant_id` places an entire whale tenant onto one shard; fix it with `routing_partition_size > 1` or a dedicated index."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why can BM25 scores look slightly skewed on a tiny 500-document index split across 10 shards?",
+      "options": [
+        { "id": "a", "text": "By default, each shard computes IDF using only its local shard document frequencies" },
+        { "id": "b", "text": "Replicas always drop the highest-scoring document" },
+        { "id": "c", "text": "Coordinating nodes round scores to integers" },
+        { "id": "d", "text": "BM25 requires at least 1 million documents per shard" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use 1 shard for small indices, or `search_type=dfs_query_then_fetch` to aggregate global term frequencies first."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does the `_split` API increase primary shard count if $P$ is fixed at index creation?",
+      "options": [
+        { "id": "a", "text": "It creates a new target index with an integer multiple of $P$ (e.g., $2 \\to 4$), hard-links segments from a read-only source, and deletes non-matching docs" },
+        { "id": "b", "text": "It splits live shards in place without creating a new index" },
+        { "id": "c", "text": "It converts replica shards into primary shards" },
+        { "id": "d", "text": "It halves the JVM heap on each node" }
+      ],
+      "answer": ["a"],
+      "explanation": "`_split` only works by integer multiples and requires the source index to be read-only."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you prevent both a primary shard and its replica from landing in the same Availability Zone?",
+      "options": [
+        { "id": "a", "text": "Configure shard allocation awareness (`cluster.routing.allocation.awareness.attributes: zone`)" },
+        { "id": "b", "text": "Set `number_of_replicas: 0`" },
+        { "id": "c", "text": "Disable `query_then_fetch`" },
+        { "id": "d", "text": "Use `routing_partition_size: 1`" }
+      ],
+      "answer": ["a"],
+      "explanation": "AZ allocation awareness ensures primary and replica copies are placed in different failure domains."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the write path, how does a coordinating node determine which primary shard owns a document?",
+      "options": [
+        { "id": "a", "text": "`hash(_routing_or_id) % number_of_primary_shards`" },
+        { "id": "b", "text": "Round-robin across all data nodes" },
+        { "id": "c", "text": "Least-loaded CPU shard" },
+        { "id": "d", "text": "Alphabetical order of the document title" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deterministic modulo hashing routes reads/writes by ID directly to the owning shard (which is also why $P$ is fixed)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "For time-series logs, what is the best way to keep shards in the 10–50 GB sweet spot over months?",
+      "options": [
+        { "id": "a", "text": "Index Lifecycle Management (ILM) size-based rollover (e.g., roll over at 30–50 GB per shard)" },
+        { "id": "b", "text": "Create a separate 10-shard index every hour regardless of volume" },
+        { "id": "c", "text": "Store all years in a single 1-shard index" },
+        { "id": "d", "text": "Run `_split` every 5 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Size-based rollover avoids creating thousands of tiny shards on quiet days and oversized shards on busy days."
+    }
+  ]
+}

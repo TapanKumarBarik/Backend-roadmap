@@ -1,0 +1,213 @@
+{
+  "title": "Tenant Configuration: Plans, Overrides & Entitlements",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/18-multi-tenant-saas/09-tenant-configuration/README.md",
+  "description": "Capability-based entitlements, layered compilation (Defaults < Plan < Add-ons < Overrides), L1/Redis snapshot caching, immutable plan grandfathering, and typed Unlimited limits.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should application code check `entitlements.has('sso.saml')` rather than `if (tenant.plan === 'enterprise')`?",
+      "options": [
+        { "id": "a", "text": "It decouples business logic from commercial packaging so sales can offer add-ons, trials, and custom overrides without code deploys" },
+        { "id": "b", "text": "String comparisons on 'enterprise' are slower than SHA-256" },
+        { "id": "c", "text": "Stripe does not support plan names" },
+        { "id": "d", "text": "Databases cannot index plan columns" }
+      ],
+      "answer": ["a"],
+      "explanation": "Capability checks let product and sales repackage plans, launch Pro_v2, and grant custom overrides without changing application code."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the correct precedence order when compiling a tenant's Entitlement Snapshot?",
+      "options": [
+        { "id": "a", "text": "Global Defaults < Immutable Plan Version < Add-ons < Tenant Overrides < Operational Kill-Switch" },
+        { "id": "b", "text": "Tenant Overrides < Global Defaults < Plan Version < Add-ons" },
+        { "id": "c", "text": "Plan Version < Global Defaults < Add-ons" },
+        { "id": "d", "text": "Random order based on database row ID" }
+      ],
+      "answer": ["a"],
+      "explanation": "More specific commercial layers override broader defaults, with an emergency operational kill-switch at the top."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "To save database calls, API middleware should query the Stripe Subscription API synchronously on every incoming user request.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Sync Stripe calls add hundreds of milliseconds and couple API uptime to Stripe; materialize compiled snapshots into Redis + pod L1 RAM instead."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you support grandfathering cleanly when raising prices or lowering seat limits for new signups?",
+      "options": [
+        { "id": "a", "text": "Keep published plan versions immutable (pro_v1, pro_v2) so existing tenants remain on pro_v1" },
+        { "id": "b", "text": "Edit the existing Pro plan row in place and email customers to apologize" },
+        { "id": "c", "text": "Hardcode customer IDs in an if/else block" },
+        { "id": "d", "text": "Disable all seat checks for old accounts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Immutable plan versions preserve contracted terms for existing customers without special-case code."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the `-1` unlimited seats SEV-1, why were Enterprise customers blocked from inviting users?",
+      "options": [
+        { "id": "a", "text": "A check wrote `if currentSeats >= limit` and `5 >= -1` evaluated to true" },
+        { "id": "b", "text": "PostgreSQL cannot store negative integers" },
+        { "id": "c", "text": "Redis evicted all Enterprise keys" },
+        { "id": "d", "text": "Stripe rejected negative seat counts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Magic sentinel integers like -1 leak into arithmetic; use an explicit typed Limit{Unlimited: bool, Value: int64} struct."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "With 15,000 active tenants, 50 API pods, and a 60s L1 TTL without Pub/Sub invalidation, Redis sees 12,500 req/s. How does adding Pub/Sub invalidation + 300s fallback TTL help?",
+      "options": [
+        { "id": "a", "text": "Steady-state Redis QPS drops 5x (to 2,500 req/s) while plan upgrades propagate to all 50 pods in < 50 ms" },
+        { "id": "b", "text": "It eliminates the need for pod L1 memory" },
+        { "id": "c", "text": "It increases Redis QPS by 5x" },
+        { "id": "d", "text": "It delays plan upgrades by 5 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pub/Sub pushes immediate invalidations on changes while a longer fallback TTL slashes background Redis polling."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A tenant on `Pro` (100 seats) has an absolute override `max_seats = 200`. Later they upgrade to `Enterprise` (500 seats). What bug occurs?",
+      "options": [
+        { "id": "a", "text": "The stale override pins them at 200 seats, effectively downgrading them from Enterprise's 500 seats" },
+        { "id": "b", "text": "They automatically receive 700 seats" },
+        { "id": "c", "text": "Their account is deleted" },
+        { "id": "d", "text": "PostgreSQL throws a foreign key error" }
+      ],
+      "answer": ["a"],
+      "explanation": "Model numeric overrides as additive deltas, max(plan, override), or clear obsolete overrides upon plan upgrades."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you prevent 'Upgrade required' flashes right after a customer completes Stripe Checkout before the async webhook arrives?",
+      "options": [
+        { "id": "a", "text": "Trigger a synchronous ReconcileSubscription(tenantId) on the Checkout success callback before redirecting to the app" },
+        { "id": "b", "text": "Tell the customer to refresh the page for 5 minutes" },
+        { "id": "c", "text": "Grant Enterprise to every unauthenticated user" },
+        { "id": "d", "text": "Disable L1 caching across the fleet" }
+      ],
+      "answer": ["a"],
+      "explanation": "Syncing on the checkout redirect callback updates Redis + Pub/Sub before the user's browser loads the dashboard."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you handle out-of-order Stripe webhooks (e.g., `subscription.updated` arriving before `subscription.created`)?",
+      "options": [
+        { "id": "a", "text": "Store last_event_ts to discard older events, or treat webhooks as wake-up signals and fetch canonical state from Stripe's API" },
+        { "id": "b", "text": "Overwrite the database blindly with whichever HTTP POST arrived last" },
+        { "id": "c", "text": "Sleep 60 seconds in the webhook handler" },
+        { "id": "d", "text": "Disable webhook signature verification" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monotonic timestamp guards or canonical API re-fetches prevent stale webhooks from reverting newer subscription states."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you ensure a 14-day trial override stops working at the exact expiration timestamp even if a cleanup cron is delayed?",
+      "options": [
+        { "id": "a", "text": "Check `now < override.expires_at` deterministically at evaluation/read time in addition to running a background sweeper" },
+        { "id": "b", "text": "Rely exclusively on a daily midnight cron job" },
+        { "id": "c", "text": "Store expiration in a browser cookie" },
+        { "id": "d", "text": "Restart all API pods at midnight" }
+      ],
+      "answer": ["a"],
+      "explanation": "Read-time expiration enforcement guarantees exact boundary accuracy regardless of background job lag."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the primary difference between Commercial Entitlements and Engineering Feature Flags?",
+      "options": [
+        { "id": "a", "text": "Entitlements govern what a customer paid for (long-lived, contractual); Feature flags govern rollouts and kill-switches (short-lived, operational)" },
+        { "id": "b", "text": "Feature flags are stored in Stripe; Entitlements are stored in Git" },
+        { "id": "c", "text": "Entitlements only apply to Free users" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping them separate avoids accidentally disabling a paid customer's contractual feature when cleaning up an old rollout flag."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Roughly how much Redis RAM is needed to store compiled entitlement snapshots (~1.2 KB each) for 100,000 active tenants?",
+      "options": [
+        { "id": "a", "text": "~120 MB" },
+        { "id": "b", "text": "~120 GB" },
+        { "id": "c", "text": "~1.2 TB" },
+        { "id": "d", "text": "~12 KB" }
+      ],
+      "answer": ["a"],
+      "explanation": "100,000 * 1.2 KB = 120 MB—small enough to fit comfortably in Redis and hot-tenant L1 pod RAM."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you safely deprecate and remove an old entitlement feature key without breaking running pods?",
+      "options": [
+        { "id": "a", "text": "Two-phase removal: first stop reading the key in code and deploy, then remove it from plan configs and recompile snapshots" },
+        { "id": "b", "text": "Delete the key from the database first while old pods are still running" },
+        { "id": "c", "text": "Flush Redis completely during peak traffic" },
+        { "id": "d", "text": "Rename the plan to Pro_v0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Removing readers before removing the config key prevents KeyError/missing-feature regressions during rolling deploys."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What should happen if Redis is unreachable and an API pod has a cold L1 cache miss for a tenant's entitlements?",
+      "options": [
+        { "id": "a", "text": "Fall back to reading the compiled snapshot from primary Postgres (or safe Free defaults) rather than crashing the API with 500" },
+        { "id": "b", "text": "Return 500 Internal Server Error for all endpoints" },
+        { "id": "c", "text": "Grant unlimited admin seats to everyone" },
+        { "id": "d", "text": "Call Stripe synchronously on every request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Postgres fallback or safe defaults keep the platform available during Redis blips."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Manual sales overrides (e.g., granting 500 seats at $0) should require a ticket_id/reason and emit an immutable enterprise audit log event.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Auditing manual overrides prevents silent revenue leakage and satisfies SOC2 change-management controls."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When is a full layered Entitlement Compiler unnecessary?",
+      "options": [
+        { "id": "a", "text": "Early-stage startups with 2 standard plans and zero custom enterprise overrides, where a simple static plan->limits map suffices" },
+        { "id": "b", "text": "When sales negotiates custom limits and add-ons per enterprise deal" },
+        { "id": "c", "text": "When supporting time-bounded trials and grandfathered plan versions" },
+        { "id": "d", "text": "At 50,000+ RPS where Stripe cannot be called synchronously" }
+      ],
+      "answer": ["a"],
+      "explanation": "Start simple with a static plan map, and introduce the layered compiler + override store once custom deals and grandfathering arrive."
+    }
+  ]
+}

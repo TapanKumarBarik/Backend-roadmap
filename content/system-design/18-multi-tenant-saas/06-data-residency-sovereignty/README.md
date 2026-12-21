@@ -1,12 +1,30 @@
 # Data Residency & Sovereignty: Keeping EU Data in the EU
 
-> **Prerequisites:** [Lesson 05: Quotas and Usage Metering](../05-quotas-and-usage-metering/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and platform engineers building multi-region SaaS, and candidates asked "how do you keep EU customer data in the EU without breaking global features?"  
-> **Free PDF Notes:** [Download SD-R-006.pdf](https://backendroadmap.com/notes/system-design/SD-R-006.pdf)
+<!-- hero: hld -->
+**Track 18: Multi-Tenant SaaS · Lesson 6 of 10** · Prerequisites: [Lesson 05: Quotas and Usage Metering](../05-quotas-and-usage-metering/README.md) · [Track: Multi-Tenant SaaS](../README.md)
 
-> [!NOTE]
-> **In one line:** **Data residency** pins where data is stored and processed at rest and in transit, while **data sovereignty** governs whose laws, encryption keys, and legal jurisdiction control access to that data. Achieving both in a multi-tenant SaaS requires splitting a **global control plane** (routing, auth discovery, billing metadata) from **regional data planes** (tenant databases, object storage, search, logs, backups) and enforcing **tenant-to-region pinning** at the edge.
+> [!sixty]
+> 1. **Residency != Sovereignty.** **Data residency** pins *where* bytes live and are processed (e.g., `eu-central-1`); **data sovereignty** governs *whose laws and encryption keys* (BYOK/HYOK) control access.
+> 2. **Split Global Control Plane from Regional Data Planes.** Keep only pseudonymous routing metadata (`tenant_id`, `home_region`, `domain_hash`) in the global directory; keep all PII, DBs, S3, search, and logs inside the regional data plane.
+> 3. **Pin at the edge and fail closed.** Resolve `tenant_id -> region` at the edge in $< 5\text{ ms}$ (eliminating $90\text{ ms}$ transatlantic hairpinning) and assert `token.region == LOCAL_REGION` (`421 Misdirected Request`) in every data-plane service.
+> 4. **Cache DEKs in RAM for envelope encryption.** Unwrapping a customer CMK via KMS on every row blows through KMS quotas and latency; cache unwrapped DEKs in pod memory for $\tau \approx 5\text{ min}$.
+> 5. **Telemetry and backups are the #1 leak vector.** Centralizing Sentry/Datadog logs, Kafka DLQs, or cross-region RDS snapshots in `us-east-1` silently breaks EU residency—scrub PII at regional OTel collectors and enforce Cloud SCPs.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-R-006.pdf](/notes/system-design/SD-R-006.pdf)
+
+## Roadmap
+
+Winning regulated EU, UK, or healthcare enterprise deals requires proving that customer PII, backups, logs, and keys never cross regional boundaries.
+
+After this lecture you will be able to:
+- Separate a pseudonymous **Global Control Plane** from **Regional Data Planes** without "Control Plane Creep."
+- Eliminate transatlantic hairpin latency ($N \cdot 90\text{ ms}$) using edge tenant-to-region routing and `421` region guards.
+- Size **BYOK/HYOK envelope encryption** DEK caches ($\text{KMS}_{\text{QPS}} = N_{\text{tenants}} \cdot N_{\text{pods}} / \tau$) and handle key revocation (`423 Locked`).
+- Prevent hidden residency leaks across Sentry/Datadog telemetry, Kafka DLQs, backups, and support tooling using Cloud SCPs and regional OTel scrubbers.
+
+> [!key]
+> **Data residency** pins where data is stored and processed, while **data sovereignty** governs whose laws and keys control access—achieved by splitting a pseudonymous **global control plane** from **regional data planes** and enforcing **tenant-to-region pinning** at the edge and in every regional service.
 
 > [!TIP]
 > **The Golden Rule:** Never let a global microservice query a regional database over a cross-border link, and never ship regional PII into a centralized US logging/analytics pipeline. Route the user to their home region at the edge, process the request inside that region, and export only anonymized or aggregated telemetry.
@@ -58,6 +76,9 @@ The **edge router** inspects the tenant identifier (subdomain `acme.saas.com`, J
 | **Application data** | None (zero customer payloads) | Databases, object storage, search, caches, queues |
 | **Observability** | Aggregated health metrics (error rate, p99) | Structured logs, APM traces with request payloads |
 | **Encryption keys** | Key IDs / ARN pointers only | Regional KMS CMKs or customer-managed HSM keys |
+
+> [!model]
+> **Think of regional data planes like sovereign embassies:** The global directory is just the address book telling visitors which embassy to walk into; once inside the EU embassy, all documents, shredders (logs), and vault keys (BYOK) stay strictly on EU soil.
 
 > [!WARNING]
 > **The #1 residency trap is "Control Plane Creep."** Teams put `user_email`, `company_name`, or `last_login_ip` into the global tenant directory "just for the admin portal." Suddenly, EU PII is replicated globally to `us-east-1` and `ap-southeast-1`, violating the residency guarantee. Keep the global directory strictly **pseudonymous** (`tenant_id`, `region`, `domain_hash`).
@@ -153,6 +174,9 @@ sequenceDiagram
 | **Where do cross-tenant features (e.g., shared links) live?** | Either disallow cross-region sharing, or require explicit user consent to transfer a snapshot to the recipient's region. |
 | **How do you handle search and analytics?** | Run separate OpenSearch/ClickHouse clusters per region; aggregate only non-PII counts to the global billing plane. |
 | **How do you prevent accidental cross-region API calls?** | Enforce `reg` claim matching in middleware + AWS SCPs / GCP Org Policies blocking non-approved regions. |
+
+> [!pitfall]
+> **Cross-region read replicas do NOT satisfy residency:** Putting a read replica in Frankfurt while writes go to `us-east-1` still stores the primary dataset and processes all mutations in the US. Every regional data plane must be self-contained for reads, writes, backups, and logs.
 
 **When not to use regional data planes.** If you are building a B2C app with no enterprise compliance requirements and no regional latency need, running full regional data planes triples operational overhead. Start with one region and add a second only when enterprise contracts or latency justify the stamp.
 
@@ -575,29 +599,81 @@ Meter usage inside the EU data plane (seats, API calls, GB stored) and emit only
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is the difference between data residency and data sovereignty, and why isn't an EU read replica enough?**  
+> **Residency** is *where* bytes are stored and processed (`eu-central-1`), while **sovereignty** is *whose laws and cryptographic keys* (BYOK/HYOK) govern access. An EU read replica still sends all writes and full primary storage to the US; true residency requires a self-contained EU data plane for DBs, S3, search, backups, and logs.
+
+> [!interview]
+> **How do you route `acme.saas.com` to the EU data plane without making the global Control Plane a single point of failure?**  
+> Replicate the pseudonymous `tenant_id -> region` directory to edge KV stores globally with a 24-hour stale-while-revalidate window, and embed `reg: "eu-central-1"` inside signed JWTs. Even if the central directory goes dark, the edge and regional APIs keep routing existing sessions and cached domains.
+
+> [!interview]
+> **How do you prevent hidden residency leaks in error tracking, analytics, and Kafka DLQs?**  
+> Deploy regional observability sinks and OTel collectors that scrub PII before any metric leaves the region, replace wildcard Kafka MirrorMaker rules with strict allowlists of pseudonymous billing counters, and enforce VPC egress firewalls + Cloud SCPs (`aws:RequestedRegion`).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Data Residency & Sovereignty Quiz](/practice/quizzes/saas-data-residency-sovereignty/).
+
+<details>
+<summary><strong>1. What is "Control Plane Creep" in a multi-region SaaS?</strong></summary>
+
+Putting PII such as `user_email`, `company_name`, or `last_login_ip` into the globally replicated tenant directory, which leaks EU PII to US/AP replicas. Keep the global directory strictly pseudonymous (`tenant_id`, `home_region`, `domain_hash`).
+</details>
+
+<details>
+<summary><strong>2. Why do we cache unwrapped Data Encryption Keys (DEKs) in pod RAM when using BYOK?</strong></summary>
+
+Calling KMS `Decrypt` on every request adds 5–15 ms latency and quickly exhausts regional KMS QPS limits. Caching DEKs for $\tau = 300\text{ s}$ reduces KMS QPS to $(N_{\text{tenants}} \cdot N_{\text{pods}}) / \tau$.
+</details>
+
+<details>
+<summary><strong>3. What HTTP status code should a `us-east-1` data-plane API return if it receives a request for an `eu-central-1` tenant?</strong></summary>
+
+`421 Misdirected Request` (fail closed), preventing accidental cross-border processing or writes.
+</details>
+
+<details>
+<summary><strong>4. How should your API behave if an EU bank revokes its BYOK KMS key?</strong></summary>
+
+Within the DEK cache TTL ($\le 5\text{ min}$), `kms:Decrypt` returns `AccessDeniedException`. Evict that tenant's cached DEK and return `423 Locked` (`tenant_key_revoked`) for that tenant alone without paging on-call as a platform outage.
+</details>
+
+<details>
+<summary><strong>5. How do you handle global usage billing without shipping EU PII to a US billing service?</strong></summary>
+
+Meter usage inside the EU data plane and emit only pseudonymous aggregated counters (`{tenant_id, metric, count, period}`)—never user names, emails, or request payloads.
+</details>
+
+<details>
+<summary><strong>6. What cloud-level guardrails prevent engineers from accidentally creating an EU backup bucket in `us-east-1`?</strong></summary>
+
+OPA/Conftest checks on Terraform plans in CI paired with Cloud Org Policies / AWS Service Control Policies (SCPs) restricting `aws:RequestedRegion` to approved EU regions.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    DATA RESIDENCY & SOVEREIGNTY — MASTER CHEAT SHEET                                    |
-+---------------------------------------------------------------------------------------------------------+
-| 1. RESIDENCY vs SOVEREIGNTY: Residency = where bytes live (Frankfurt). Sovereignty = whose laws & keys  |
-|    control access (EU legal entity + BYOK/HYOK KMS).                                                    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. CONTROL vs DATA PLANE: Control plane = pseudonymous directory (tenant_id -> region).                 |
-|    Data plane = DBs, S3, Redis, Kafka, Search, Logs, Backups—100% pinned inside the region.             |
-+---------------------------------------------------------------------------------------------------------+
-| 3. ROUTING & GUARD: Edge resolves tenant -> region (<5 ms). Data plane asserts token.reg == LOCAL_REG   |
-|    and fails closed with 421 Misdirected Request. Avoid hairpinning (8 * 90ms = 720ms tax).             |
-+---------------------------------------------------------------------------------------------------------+
-| 4. ENVELOPE ENCRYPTION: Wrap data with DEK, wrap DEK with customer CMK. Cache DEK in RAM (TTL = 5 min)  |
-|    so KMS QPS = (Tenants * Pods) / TTL.                                                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 5. LEAKAGE VECTORS: Sentry/Datadog logs, Kafka DLQs, cross-region backups, support tools, billing.      |
-+---------------------------------------------------------------------------------------------------------+
-| 6. GUARDRAILS: AWS SCPs / GCP Org Policies + OPA in CI + regional OTel PII scrubbers + JIT support.     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Data Residency & Sovereignty — Master Cheat Sheet
+> ### 1. Residency vs. Sovereignty
+> - **Residency:** Physical location where data is stored and processed (`eu-central-1`).
+> - **Sovereignty:** Legal jurisdiction and cryptographic key control (EU entity + BYOK/HYOK KMS).
+>
+> ### 2. Control Plane vs. Data Plane
+> - **Global Control Plane:** Pseudonymous directory (`tenant_id -> region`, `domain_hash`, `plan_tier`)—zero PII.
+> - **Regional Data Plane:** DBs, S3, Redis, Kafka, Search, Logs, Backups—100% pinned inside the region.
+> - **Routing & Guard:** Edge resolves region ($< 5\text{ ms}$); data plane asserts `token.reg == LOCAL_REGION` (`421` if mismatched).
+>
+> ### 3. Keys, Telemetry & Guardrails Checklist
+> - [ ] Use envelope encryption with DEK RAM cache ($\tau \le 5\text{ min}$); handle BYOK revocation with `423 Locked`
+> - [ ] Keep Sentry/Datadog logs, Kafka DLQs, and backups strictly inside the home region
+> - [ ] Scrub PII at regional OTel collectors; export only pseudonymous billing counters
+> - [ ] Enforce AWS SCPs / GCP Org Policies + OPA Terraform checks in CI
 
 ---
 
@@ -612,7 +688,7 @@ Meter usage inside the EU data plane (seats, API calls, GB stored) and emit only
 
 ## Free PDF Notes
 
-[SD-R-006.pdf](https://backendroadmap.com/notes/system-design/SD-R-006.pdf)
+[SD-R-006.pdf](/notes/system-design/SD-R-006.pdf)
 
 ---
 

@@ -1,15 +1,36 @@
 # Image Processing Pipelines: Thumbnails, WebP, AVIF, On-Demand
 
-> **Prerequisites:** [Lesson 08: Chunking & Deduplication](../08-chunking-deduplication/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and platform engineers designing media-heavy applications (e-commerce, social feeds, SaaS DAM), and candidates asked "how do you store and serve millions of images at different sizes and formats?"  
-> **Free PDF Notes:** [Download SD-O-009.pdf](https://backendroadmap.com/notes/system-design/SD-O-009.pdf)
+<!-- hero: hld -->
+**Track 15: Storage · Lesson 9 of 13** · Prerequisites: [Lesson 08: Chunking & Deduplication](../08-chunking-deduplication/README.md)
 
-> [!NOTE]
-> **In one line:** An image processing pipeline separates **immutable original storage** from **derived variants** (resized thumbnails, WebP/AVIF transcodes, stripped EXIF). You choose between **eager pre-generation** (predictable read latency, wasted storage for unrequested variants) and **on-demand edge transformation** (zero wasted compute/storage, cold-miss tail latency that must be shielded by CDN caching and request coalescing).
+> [!sixty]
+> 1. **Separate immutable masters from derived variants.** Store the EXIF-stripped, auto-rotated, magic-byte-checked original once (`sha256` key) and never overwrite it—180 variant permutations make eager pre-generation financially ruinous.
+> 2. **Use a hybrid eager + lazy pipeline.** Pre-warm 2–3 guaranteed-viewed sizes (`150px` avatar, `400/640px` feed card) asynchronously on upload, and derive all tail widths/codecs on demand via `libvips`.
+> 3. **Choose codecs by CPU vs. byte trade-off.** WebP cuts JPEG size ~25–35% at 2–3× CPU; AVIF cuts ~45–55% at 10–25× CPU—serve fast WebP synchronously and warm AVIF asynchronously.
+> 4. **Normalize `Accept` at the CDN edge and coalesce misses.** Raw `Vary: Accept` fragments caches (CHR drops 97% $\to$ 60%); normalize to `avif`/`webp`/`jpeg` at the edge and use an **Origin Shield** with singleflight coalescing.
+> 5. **Defend against decompression bombs and cache-busting DoS.** Probe pixel dimensions *before* decoding (`< 100 MP`), HMAC-sign transformation URLs, snap widths to 6–8 discrete buckets, and set `Cache-Control: immutable` on content-addressed URLs.
 
 > [!TIP]
-> **The Golden Rule:** Store the original master once (content-addressed, EXIF-sanitized on ingest), never overwrite it, and derive variants lazily at the CDN/edge—except for the 2–3 guaranteed-viewed thumbnails (e.g., feed card, avatar) which you pre-warm asynchronously right after upload.
+> **Free PDF Notes:** [Download SD-O-009.pdf](/notes/system-design/SD-O-009.pdf)
+
+## Roadmap
+
+Serving raw 5 MB smartphone photos into 200 px mobile cards destroys page load speed, leaks EXIF GPS coordinates, and balloons CDN egress—while eagerly pre-rendering every size × DPR × codec combination wastes terabytes of storage.
+
+After this lecture you will be able to:
+- Design a **hybrid eager + on-demand** image pipeline backed by immutable, EXIF-sanitized masters.
+- Compare **JPEG**, **WebP**, and **AVIF** compression ratios vs. encoding CPU cost, and explain why **libvips** outperforms ImageMagick.
+- Protect CDN cache hit ratios using **edge `Accept` normalization**, **width snapping**, and **Origin Shield singleflight**.
+- Prevent **decompression bombs** (pixel floods), **cache-busting DoS**, and **Cumulative Layout Shift (CLS)**.
+
+> [!key]
+> An image processing pipeline separates **immutable original storage** from **derived variants** (resized thumbnails, WebP/AVIF transcodes, stripped EXIF): store the sanitized master once, pre-warm 2–3 guaranteed-viewed thumbnails asynchronously, and derive tail variants lazily at the CDN/edge shielded by **request coalescing** and **HMAC-signed URLs**.
+
+> [!model]
+> Think of your **master bucket** as a photographic negative vault and your **Origin Shield + `libvips` proxy** as a custom print shop: keep a few wallet-sized prints ready for common frames, and print poster sizes only when someone actually orders one—caching each print permanently on the CDN.
+
+> [!pitfall]
+> **Decoding untrusted images before probing pixel dimensions, or using `Vary: Accept` raw.** A 200 KB PNG declaring `40,000 × 40,000` pixels expands to 6.4 GB of RGBA RAM and OOM-kills workers, while raw `Vary: Accept` splits CDN caches per browser string—always probe headers first (`< 100 MP`) and normalize `Accept` at the CDN edge.
 
 ---
 
@@ -674,25 +695,80 @@ Mutable URLs force short `max-age` TTLs or expensive CDN cache invalidations (`C
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Design an image pipeline for an Instagram-like app with 50M daily uploads. Would you choose eager, lazy, or hybrid?**  
+> **Hybrid.** Quarantine and sanitize uploads (magic bytes, `< 100 MP` probe, auto-rotate, strip EXIF) into an immutable master bucket. Eagerly generate the 2–3 guaranteed-viewed sizes (avatar 150 px, feed card 640 px WebP/AVIF) asynchronously on upload so feeds have zero cold-start latency, and generate all tail sizes lazily via a `libvips` proxy behind CDN + Origin Shield.
+
+> [!interview]
+> **Your CDN cache hit ratio dropped from 97% to 60% after enabling WebP/AVIF content negotiation. Why, and how do you fix it?**  
+> `Vary: Accept` puts the raw `Accept` header string in the CDN cache key, which varies across Chrome, Safari, Firefox, and bots. Normalize `Accept` at the CDN edge (Cloudflare Worker / CloudFront Function) into a canonical token (`avif`, `webp`, or `jpeg`) and key the cache on `(id, snapped_width, fmt)`.
+
+> [!interview]
+> **A celebrity posts a photo and 50,000 followers request the uncached 640 px AVIF variant in the same second. How do you survive the thundering herd?**  
+> Place an **Origin Shield** with **singleflight request coalescing** in front of the `libvips` proxy so all 50,000 misses collapse into 1 transcode for `(id, 640, avif)`. Additionally, pre-warm hot sizes on upload or serve fast WebP synchronously while warming CPU-heavy AVIF asynchronously.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Image Processing Pipelines Quiz](/practice/quizzes/stor-image-processing-pipelines/).
+
+<details>
+<summary><strong>1. Why is resizing a 4.8 MB photo in the browser with CSS an anti-pattern?</strong></summary>
+
+CSS only scales display dimensions *after* downloading the full 4.8 MB file, wasting mobile data, delaying FCP, and consuming tens of megabytes of decoded bitmap RAM.
+</details>
+
+<details>
+<summary><strong>2. Why do engineers prefer `libvips` over ImageMagick for on-demand image proxies?</strong></summary>
+
+`libvips` uses a demand-driven, streaming tile pipeline that processes scanlines as they flow, using **5–10× less RAM** and running **4–8× faster** than ImageMagick.
+</details>
+
+<details>
+<summary><strong>3. A 200 KB PNG upload OOM-crashes your image worker. What happened, and how do you prevent it?</strong></summary>
+
+It is a **decompression bomb** (e.g., `40,000 × 40,000` solid-color PNG expanding to 6.4 GB of RGBA RAM). Probe pixel dimensions from the header *before* decoding and reject anything above 50–100 megapixels.
+</details>
+
+<details>
+<summary><strong>4. How do you prevent a cache-busting DoS attack against an on-demand image proxy?</strong></summary>
+
+**HMAC-SHA256 sign** transformation URLs (`id + width + crop + quality`), snap widths to a discrete allowlist (`150, 320, 640, 960, 1280, 1920`), and rate-limit origin misses.
+</details>
+
+<details>
+<summary><strong>5. Why should you apply EXIF orientation auto-rotation *before* stripping EXIF metadata?</strong></summary>
+
+Smartphone cameras store rotation in an EXIF orientation tag rather than rotating raw pixels; stripping EXIF first causes portrait photos to render sideways.
+</details>
+
+<details>
+<summary><strong>6. Why should image variant URLs be content-addressed (e.g., `/img/sha256_abc?w=320`) rather than mutable (`/avatars/user_42.jpg`)?</strong></summary>
+
+Content-addressed URLs allow `Cache-Control: public, max-age=31536000, immutable` (near-100% cache efficiency), whereas mutable URLs require short TTLs or expensive CDN invalidations and risk stale browser caches.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    IMAGE PROCESSING PIPELINES — MASTER CHEAT SHEET                                      |
-+---------------------------------------------------------------------------------------------------------+
-| 1. SEPARATE: Immutable Master (EXIF-stripped, auto-rotated, magic-byte checked) vs Derived Variants.    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. HYBRID: Pre-warm 2-3 hot sizes (150px, 400px) on upload; derive tail widths & codecs on-demand.      |
-+---------------------------------------------------------------------------------------------------------+
-| 3. CODECS: MozJPEG (1.0x, fast) | WebP (0.65x, 2-3x CPU) | AVIF (0.45x, 10-25x CPU -> async/warm).     |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SECURITY: Probe dimensions first (<100 MP bomb guard) · HMAC-sign URLs · Snap widths to 6-8 buckets. |
-+---------------------------------------------------------------------------------------------------------+
-| 5. CACHE: Normalize Accept at CDN edge -> key on (id, snapped_w, fmt) · Singleflight at Origin Shield.  |
-+---------------------------------------------------------------------------------------------------------+
-| 6. ENGINE: Use libvips (streaming scanlines, 5-10x less RAM than ImageMagick) + immutable Cache-Control.|
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Image Processing Pipelines — Master Cheat Sheet
+> ### 1. Hybrid Architecture
+> - **Masters:** Immutable, EXIF-stripped, auto-rotated, magic-byte checked (`sha256` key).
+> - **Variants:** Eagerly pre-warm 2–3 hot sizes (`150px`, `400/640px`); derive tail widths/codecs lazily via **`libvips`** (streaming scanlines, 5–10× less RAM than ImageMagick).
+>
+> ### 2. Codecs & Caching
+> - **Codecs:** JPEG (`1.0×`, fast) | WebP (`~0.65×`, 2–3× CPU) | AVIF (`~0.45×`, 10–25× CPU $\to$ async/pre-warm).
+> - **CDN Keys:** Normalize `Accept` at edge $\to$ key on `(id, snapped_w, fmt)`; use **Origin Shield singleflight** and `Cache-Control: public, max-age=31536000, immutable`.
+>
+> ### 3. Security & UX Checklist
+> - [ ] Probe image pixel dimensions before allocating RAM (`< 100 MP` bomb guard)
+> - [ ] Apply EXIF orientation auto-rotation *before* stripping GPS/EXIF metadata
+> - [ ] HMAC-sign transformation URLs and snap widths to 6–8 discrete buckets
+> - [ ] Return `width` and `height` (and optional `BlurHash`) in API JSON to prevent CLS
 
 ---
 
@@ -707,7 +783,7 @@ Mutable URLs force short `max-age` TTLs or expensive CDN cache invalidations (`C
 
 ## Free PDF Notes
 
-[SD-O-009.pdf](https://backendroadmap.com/notes/system-design/SD-O-009.pdf)
+[SD-O-009.pdf](/notes/system-design/SD-O-009.pdf)
 
 ---
 

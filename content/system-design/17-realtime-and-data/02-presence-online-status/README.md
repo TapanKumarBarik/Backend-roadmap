@@ -1,15 +1,36 @@
 # Presence & Online Status: Heartbeats, TTL Keys & Fan-Out
 
-> **Prerequisites:** [Lesson 01: Real-Time Messaging](../01-real-time-messaging/README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Backend engineers designing green-dot indicators, "Last seen 2m ago", or typing indicators at scale, and candidates asked "How do you scale online presence for 100M users?"  
-> **Free PDF Notes:** [Download SD-Q-002.pdf](https://backendroadmap.com/notes/system-design/SD-Q-002.pdf)
+<!-- hero: hld -->
+**Track 17: Real-Time & Data · Lesson 2 of 15** · Prerequisites: [Lesson 01: Real-Time Messaging](../01-real-time-messaging/README.md)
 
-> [!NOTE]
-> **In one line:** Presence is **ephemeral, high-churn state** driven by periodic heartbeats and expiring **TTL keys** (e.g., Redis `SETEX`), where **pull-on-view / lazy fan-out** replaces blind push-to-all-friends so a celebrity coming online does not trigger a $100{,}000\times$ broadcast storm.
+> [!sixty]
+> 1. **Presence is ephemeral, high-churn state.** 60M online users sending 30s heartbeats generate 2M writes/sec—far too hot for SQL, so keep it in Redis with expiring TTL keys (`TTL = 2.5 × heartbeat`).
+> 2. **Emit events only on state transitions.** Broadcast `offline -> online` (and vice versa) to active watchers rather than pushing every 30s heartbeat.
+> 3. **Use pull-on-view for large rosters and celebrities.** Query `MGET` only for the ~20 contacts visible on screen, and disable push fan-out for accounts with $> 1{,}000$ followers (back them with a 30s edge cache).
+> 4. **Prevent flapping with hysteresis.** A 15-second disconnect grace period plus `TTL = 2.5 × heartbeat` (e.g., 75s for a 30s ping) absorbs brief tunnel drops and packet loss.
+> 5. **Model multi-device presence with a Redis `ZSET`.** Store `(device_id -> expires_at)` per user so a user stays `online` as long as `ZCARD > 0` after pruning expired members.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-Q-002.pdf](/notes/system-design/SD-Q-002.pdf)
+
+## Roadmap
+
+Green-dot indicators and "Last seen" timestamps generate orders of magnitude more traffic than actual chat messages if designed naively.
+
+After this lecture you will be able to:
+- Size Redis memory and pipelined write throughput for tens of millions of concurrent heartbeats.
+- Combine heartbeat TTL keys with state-transition pub/sub and pull-on-view (`MGET`) to avoid $O(N \times F)$ broadcast storms.
+- Eliminate flapping on flaky mobile networks using disconnect grace periods and `2.5×` TTL ratios.
+- Support multi-device online status with Redis Sorted Sets (`ZSET`) and privacy-filtered `last_seen` persistence.
+
+> [!key]
+> Presence is **ephemeral, high-churn state** driven by periodic heartbeats and expiring **TTL keys** (e.g., Redis `SETEX`/`ZADD`), where **transition-only push** and **pull-on-view** replace blind push-to-all-friends so a celebrity coming online does not trigger a $100{,}000\times$ broadcast storm.
+
+> [!model]
 > **The Golden Rule:** Never broadcast every heartbeat to every friend. Broadcast only **state transitions** (`offline -> online`) to **currently active watchers**, and use **on-demand pull** for everyone else.
+
+> [!pitfall]
+> **Relying on Redis Keyspace Expiration Notifications (`__keyevent@0__:expired`):** Redis expires keys lazily or via probabilistic active sweeps, so expiration events are neither exact-time nor free—at 60M keys, keyspace notifications add heavy CPU overhead and risk single-threaded stalls. Use explicit disconnect hooks + grace timers or periodic sweeps instead.
 
 ---
 
@@ -552,25 +573,81 @@ Because presence is ephemeral and clients send heartbeats every 30s, the shard *
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you size Redis for 60 million concurrent online users sending 30-second heartbeats?**  
+> Write load is $60\text{M} / 30 = 2\text{M ops/sec}$. By pipelining 100 heartbeats per batch at the WebSocket gateways, that drops to ~20k pipelined calls/sec across ~16–24 Redis shards. At ~128 bytes per entry, $60\text{M} \times 128\text{ B} \approx 7.68\text{ GB}$ of RAM—easily fitting in memory.
+
+> [!interview]
+> **A celebrity with 5 million followers opens the app. How do you prevent a presence fan-out storm?**  
+> Disable push fan-out for accounts exceeding a watcher threshold (e.g., $> 1{,}000$ followers). Viewers fall back to **pull-on-view** backed by a 30-second CDN/edge cache so 5M viewers hit the edge cache rather than saturating Redis or the pub/sub cluster.
+
+> [!interview]
+> **How do you track online status accurately when a user is logged in on both a phone and a laptop?**  
+> Model each user's presence as a Redis `ZSET` where each member is `device_id` and its score is `expires_at` (epoch timestamp). On each heartbeat, `ZADD` refreshes that device's expiry; on read, prune expired members (`ZREMRANGEBYSCORE ... -inf now`) and treat the user as online if `ZCARD > 0`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Presence & Online Status Quiz](/practice/quizzes/rt-presence-online-status/).
+
+<details>
+<summary><strong>1. Why should presence heartbeats never be written directly to a relational database like PostgreSQL?</strong></summary>
+
+At 60M users and 30s heartbeats, presence generates 2M writes/sec of ephemeral data. Writing that churn to disk-backed SQL would saturate WAL I/O and vacuuming, whereas Redis handles it in RAM with native TTL expiration.
+</details>
+
+<details>
+<summary><strong>2. Why is TTL typically set to `2.5 × heartbeat_interval` (e.g., 75s for a 30s heartbeat)?</strong></summary>
+
+A `2.5×` TTL tolerates one missed or delayed heartbeat packet over flaky mobile networks without falsely flipping the user to `offline` and back (flapping).
+</details>
+
+<details>
+<summary><strong>3. What is the difference between Push Presence and Pull-on-View Presence?</strong></summary>
+
+Push Presence streams state-transition events over WebSockets to active watchers (best for small teams); Pull-on-View queries `MGET` only for the ~20–25 contacts currently visible in the user's viewport.
+</details>
+
+<details>
+<summary><strong>4. Why are Redis Keyspace Expiration Notifications (`__keyevent@0__:expired`) risky for presence at scale?</strong></summary>
+
+Redis expires keys lazily or via probabilistic sweeps, so notifications do not fire at exact TTLs and add heavy CPU overhead that can cause single-threaded stalls when thousands of keys expire together.
+</details>
+
+<details>
+<summary><strong>5. How do you support "Hide my online status" without breaking internal message routing?</strong></summary>
+
+Keep internal heartbeats and session directory entries running for message delivery, and enforce the `show_presence` privacy flag at the presence read API and before publishing external transition events.
+</details>
+
+<details>
+<summary><strong>6. What happens if a Redis presence shard restarts and loses its in-memory keys?</strong></summary>
+
+Because clients emit heartbeats every 30s, the shard self-heals within one heartbeat cycle without complex recovery—and chat delivery should never block on a presence lookup failure.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    PRESENCE & ONLINE STATUS — MASTER CHEAT SHEET                                        |
-+---------------------------------------------------------------------------------------------------------+
-| 1. WRITE PATH: Client heartbeat every 30s -> Gateway coalesces -> Redis SETEX/ZADD with TTL = 75s.      |
-+---------------------------------------------------------------------------------------------------------+
-| 2. SIZING: 60M online / 30s = 2M writes/sec; 60M * 128B = 7.68 GB RAM. Never write heartbeats to SQL.   |
-+---------------------------------------------------------------------------------------------------------+
-| 3. FAN-OUT: Emit events ONLY on state transitions (offline -> online). Pull-on-view for visible 20 IDs.  |
-+---------------------------------------------------------------------------------------------------------+
-| 4. ANTI-FLAPPING: TTL = 2.5 * heartbeat; 15s disconnect grace period; cap push for celebrities (>1k).   |
-+---------------------------------------------------------------------------------------------------------+
-| 5. MULTI-DEVICE: Use Redis ZSET (member=device_id, score=expires_at). Online if ZCARD > 0.              |
-+---------------------------------------------------------------------------------------------------------+
-| 6. LAST SEEN: Flush to durable DB only on disconnect (or throttled 5m), filtered by privacy settings.   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Presence & Online Status — Master Cheat Sheet
+> ### 1. Write Path & Sizing
+> - **Heartbeat:** Client pings every 30s $\to$ Gateway pipelines batches $\to$ Redis `SETEX`/`ZADD` (`TTL = 75s`).
+> - **Sizing:** $60\text{M} / 30\text{s} = 2\text{M writes/sec}$; $60\text{M} \times 128\text{ B} \approx 7.68\text{ GB}$ RAM. Never write heartbeats to SQL.
+>
+> ### 2. Fan-Out & Anti-Flapping
+> - **Transition-Only Push:** Emit events only on `offline <-> online` changes, never on every heartbeat.
+> - **Pull-on-View:** `MGET` only visible contacts; disable push for celebrities ($> 1{,}000$ followers) + 30s edge cache.
+> - **Hysteresis:** `TTL = 2.5 × heartbeat` + 15s disconnect grace period prevents mobile flapping.
+>
+> ### 3. Multi-Device & Checklist
+> - [ ] Use Redis `ZSET` (`member=device_id`, `score=expires_at`); user is online iff `ZCARD > 0`
+> - [ ] Flush `last_seen` to durable DB only on disconnect or throttled (e.g., every 5 min)
+> - [ ] Enforce privacy settings (`show_presence == false`) at read API and transition publisher
+> - [ ] Never rely on Redis keyspace expiration notifications for 60M+ keys
 
 ---
 
@@ -584,7 +661,7 @@ Because presence is ephemeral and clients send heartbeats every 30s, the shard *
 
 ## Free PDF Notes
 
-[SD-Q-002.pdf](https://backendroadmap.com/notes/system-design/SD-Q-002.pdf)
+[SD-Q-002.pdf](/notes/system-design/SD-Q-002.pdf)
 
 ---
 

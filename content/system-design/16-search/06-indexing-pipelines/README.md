@@ -1,15 +1,30 @@
 # Indexing Pipelines: CDC, Bulk Writes & Zero-Downtime Reindexing
 
-> **Prerequisites:** [Lesson 05: Filtering & Faceting](../05-filtering-faceting/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and data engineers syncing databases to search engines, and candidates asked "how do you keep Elasticsearch in sync with Postgres and reindex with zero downtime?"  
-> **Free PDF Notes:** [Download SD-P-006.pdf](https://backendroadmap.com/notes/system-design/SD-P-006.pdf)
+<!-- hero: hld -->
+**Track 16: Search · Lesson 6 of 12** · Prerequisites: [Lesson 05: Filtering & Faceting](../05-filtering-faceting/README.md)
 
-> [!NOTE]
-> **In one line:** Never dual-write directly from application code to Postgres and Elasticsearch—network failures cause silent drift. Use **Change Data Capture (CDC)** (e.g., Debezium + Kafka) or a **transactional outbox** feeding **bulk-batched, idempotent writes** (`_bulk`, 5–15 MB batches) with external versioning, and perform schema/analyzer changes via **index aliases + blue-green zero-downtime reindexing**.
+> [!sixty]
+> 1. **Never dual-write from application code.** Network timeouts and partial failures between Postgres and Elasticsearch cause silent drift; use **WAL CDC (Debezium + Kafka)** or a **transactional outbox**.
+> 2. **Batch writes with `_bulk` (5–15 MB / 1K–5K docs).** Single-document HTTP indexing is 20–50x slower and saturates search threadpools.
+> 3. **Inspect `items[]` inside every `_bulk` response.** `_bulk` returns `HTTP 200` even when individual documents fail; retry `429`/`5xx`, treat `409` as a safe no-op, and route `400` poison messages to a DLQ.
+> 4. **Prevent out-of-order overwrites with external versioning.** Partition Kafka by `doc_id` and pass a monotonic DB sequence (`LSN` / `updated_at_us`) with `version_type=external`.
+> 5. **Evolve schemas with Index Aliases and blue-green reindexing.** Always read/write through aliases (`products_read`, `products_write`), build `v2` (`replicas=0`, `refresh_interval=-1`), catch up CDC, and atomically swap via `POST /_aliases`.
 
 > [!TIP]
-> **The Golden Rule:** Always point application reads and writes at an **Index Alias** (`products_read`, `products_write`), never a concrete index name (`products_v1`). When you need to change a mapping or shard count, create `products_v2`, backfill + replay CDC, verify counts, and **atomically swap the alias** in one cluster-state operation.
+> **Free PDF Notes:** [Download SD-P-006.pdf](/notes/system-design/SD-P-006.pdf)
+
+## Roadmap
+
+Search engines are derived read indexes, not transactional systems of record—which means reliable ingestion and zero-downtime schema evolution are core distributed-systems problems.
+
+After this lecture you will be able to:
+- Compare app dual-writes, SQL polling, transactional outbox, and WAL-based CDC (Debezium + Kafka).
+- Size `_bulk` batches (5–15 MB) and handle partial failures (`429`, `409`, `400`) without stalling Kafka consumers.
+- Enforce monotonic ordering using `version_type=external` and DB sequence numbers.
+- Execute a zero-downtime blue-green reindex using `products_v1`, `products_v2`, and atomic `POST /_aliases` swaps.
+
+> [!key]
+> Never dual-write directly from application code to Postgres and Elasticsearch—network failures cause silent drift. Use **Change Data Capture (CDC)** (e.g., Debezium + Kafka) or a **transactional outbox** feeding **bulk-batched, idempotent writes** (`_bulk`, 5–15 MB batches) with external versioning, and perform schema/analyzer changes via **index aliases + blue-green zero-downtime reindexing**.
 
 ---
 
@@ -59,8 +74,14 @@ During a **zero-downtime reindex** from `products_v1` to `products_v2`:
 | **Transactional outbox** | Strong (atomic with DB tx) | Low (1 extra insert) | Medium | Domain-event architectures |
 | **WAL CDC (Debezium)** | Strong, captures deletes & order | Near-zero (reads WAL) | Medium-High | High-throughput production search |
 
+> [!model]
+> **Think of Elasticsearch as an asynchronous materialized view over your primary database.** Your OLTP database owns durability and transactions; the WAL/outbox stream is the ordered changelog; and `products_read`/`products_write` aliases let you swap out the physical index behind the scenes without downtime.
+
 > [!WARNING]
 > **Out-of-order writes corrupt search without external versioning.** During retries, DLQ replays, or parallel reindexing, an older update (`v10`) can arrive *after* a newer update (`v11`). Always pass a monotonic DB sequence (WAL LSN or `updated_at_us`) with `version_type=external` so Elasticsearch rejects stale overwrites with `409 Conflict` (which the indexer safely ignores).
+
+> [!pitfall]
+> **Assuming `_bulk` HTTP 200 means all documents succeeded.** Elasticsearch returns `HTTP 200` for the outer `_bulk` envelope even when half the items failed with `429 EsRejectedExecutionException` or `400 mapper_parsing_exception`. Always inspect `response.errors` and per-item `status` codes.
 
 ---
 
@@ -510,26 +531,86 @@ Never retry a `400` mapping error infinitely—it's a poison message that will b
 
 ---
 
-## 16. One-Page Master Cheat Sheet
+## Interview questions
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    INDEXING PIPELINES & REINDEXING — MASTER CHEAT SHEET                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 1. NO DUAL WRITES: Use WAL CDC (Debezium + Kafka keyed by doc_id) or Transactional Outbox.              |
-+---------------------------------------------------------------------------------------------------------+
-| 2. BULK API: Batch 5–15 MB (1K–5K docs) or 500 ms. 20–50x faster than single-doc HTTP writes.           |
-+---------------------------------------------------------------------------------------------------------+
-| 3. CHECK ITEMS[]: HTTP 200 can have errors:true! Retry 429/5xx, ignore 409, route 400 to DLQ.           |
-+---------------------------------------------------------------------------------------------------------+
-| 4. VERSIONING: Always pass monotonic DB version/LSN + version_type=external to stop stale overwrites.   |
-+---------------------------------------------------------------------------------------------------------+
-| 5. ZERO-DOWNTIME REINDEX: Always read/write via Aliases. Create v2 (replicas=0, refresh=-1) ->          |
-|    dual-write CDC + throttled backfill -> restore replicas & refresh -> atomic POST /_aliases swap.     |
-+---------------------------------------------------------------------------------------------------------+
-| 6. RECONCILE: Run periodic DB vs Search count/checksum audits to catch and heal silent drift.           |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!interview]
+> **Why is application-level dual-writing (write Postgres, then call `es.index`) an anti-pattern, and what replaces it?**  
+> Network timeouts, process crashes, or concurrent updates between the two calls cause silent drift ("ghost" deleted rows or missing products). Replace it with **WAL-based CDC** (Debezium $\to$ Kafka) or a **Transactional Outbox** table written in the same DB transaction.
+
+> [!interview]
+> **How do you change an existing field's analyzer or primary shard count in production with zero downtime?**  
+> Always access indices through **Index Aliases** (`products_read`, `products_write`). Create `products_v2` with the new mapping/shard count (`replicas: 0`, `refresh_interval: -1`), dual-write live CDC + backfill with `version_type=external`, restore replicas and `refresh_interval`, verify counts, and atomically swap the alias via `POST /_aliases`.
+
+> [!interview]
+> **Your `_bulk` consumer hits a `400 mapper_parsing_exception` on one malformed document. How do you keep the Kafka partition moving?**  
+> Never retry a `400` mapping error infinitely—it is a poison pill. Inspect `items[]` in the `_bulk` response: retry transient `429`/`5xx` with backoff, treat `409` version conflicts as a no-op, and route `400` items to a **Dead-Letter Queue (DLQ)** with alerts.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Indexing Pipelines Quiz](/practice/quizzes/srch-indexing-pipelines/).
+
+<details>
+<summary><strong>1. Why is `_bulk` (5–15 MB batches) 20–50x faster than single-document HTTP indexing?</strong></summary>
+
+Each HTTP call pays ~5 ms of network and coordinator parsing overhead. Batching 2,500 docs amortizes that fixed overhead across the entire batch while parallelizing shard writes.
+</details>
+
+<details>
+<summary><strong>2. What does `version_type=external` do when an older update (`version=10`) arrives after `version=11`?</strong></summary>
+
+Elasticsearch rejects the stale write with `409 Conflict` (`version_conflict_engine_exception`), which the indexer safely ignores instead of overwriting newer state.
+</details>
+
+<details>
+<summary><strong>3. Why does WAL CDC (Debezium) handle hard `DELETE`s better than periodic SQL polling (`WHERE updated_at > last_run`)?</strong></summary>
+
+Hard-deleted rows vanish from the table, so SQL polling never sees them unless soft-delete tombstones exist. WAL CDC captures the `DELETE` log record directly.
+</details>
+
+<details>
+<summary><strong>4. Why do we set `number_of_replicas: 0` and `refresh_interval: -1` on `v2` during a blue-green backfill?</strong></summary>
+
+It avoids replica write amplification and thousands of tiny 1-second segment refreshes/merges, often 2–3x speeding up backfill—while `v1` continues serving live traffic safely.
+</details>
+
+<details>
+<summary><strong>5. When is `_reindex` from `v1` to `v2` NOT possible?</strong></summary>
+
+If `_source` was disabled in `v1` or if `v2` requires a brand-new column that was never stored in `v1`, you must backfill from the primary database or data lake instead.
+</details>
+
+<details>
+<summary><strong>6. How do you index a search document that joins `products`, `brands`, and `inventory` tables?</strong></summary>
+
+Stream CDC from all three tables into Kafka and join/enrich in a stateful stream processor (Kafka Streams / Flink), or issue partial `_update` batches / read-replica lookups per changed key.
+</details>
+
+---
+
+## One-Page Master Cheat Sheet
+
+> [!cheatsheet] Indexing Pipelines & Reindexing — Master Cheat Sheet
+> ### 1. Sync Architecture
+> - **No Dual Writes:** Use **WAL CDC** (Debezium + Kafka keyed by `doc_id`) or **Transactional Outbox**.
+> - **Batching:** `_bulk` batches of **5–15 MB** (1K–5K docs) or 500 ms flush window.
+>
+> ### 2. Error Handling & Ordering
+> - **Inspect `items[]`:** `_bulk` returns `HTTP 200` even with `errors: true`.
+> - **Status Routing:** Retry `429`/`5xx` with backoff; ignore `409` (stale version); send `400` to DLQ.
+> - **Versioning:** Pass monotonic DB `LSN` / sequence with `version_type=external`.
+>
+> ### 3. Zero-Downtime Blue-Green Reindex
+> 1. Always read/write via **Aliases** (`_read`, `_write`).
+> 2. Create `v2` (`replicas=0`, `refresh_interval=-1`).
+> 3. Dual-write live CDC + throttled backfill (`version_type=external`).
+> 4. Restore replicas & `refresh_interval`, wait for `green`, atomically swap via `POST /_aliases`.
+>
+> ### 4. Production Checklist
+> - [ ] Partition Kafka topics by `doc_id` to preserve per-document order
+> - [ ] Parse every `_bulk` `items[]` array for partial `429`/`400` errors
+> - [ ] Run periodic DB vs Search count/checksum reconciliation audits
 
 ---
 
@@ -544,7 +625,7 @@ Never retry a `400` mapping error infinitely—it's a poison message that will b
 
 ## Free PDF Notes
 
-[SD-P-006.pdf](https://backendroadmap.com/notes/system-design/SD-P-006.pdf)
+[SD-P-006.pdf](/notes/system-design/SD-P-006.pdf)
 
 ---
 

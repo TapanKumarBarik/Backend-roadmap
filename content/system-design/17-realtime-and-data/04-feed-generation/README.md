@@ -1,15 +1,36 @@
 # Feed Generation: Candidates, Ranking, Blending & Cursors
 
-> **Prerequisites:** [Lesson 03: Notification Systems](../03-notification-systems/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and ML-infra engineers designing Twitter/X, Instagram, LinkedIn, or TikTok home feeds, and candidates asked "Design a personalized news feed."  
-> **Free PDF Notes:** [Download SD-Q-004.pdf](https://backendroadmap.com/notes/system-design/SD-Q-004.pdf)
+<!-- hero: hld -->
+**Track 17: Real-Time & Data · Lesson 4 of 15** · Prerequisites: [Lesson 03: Notification Systems](../03-notification-systems/README.md)
 
-> [!NOTE]
-> **In one line:** Modern feed generation is a **multi-stage funnel** — **Candidate Retrieval** (10,000s $\to$ 1,000s), **Scoring & Ranking** (1,000s $\to$ 100s), **Blending & Deduplication** (diversity, ads, seen-post filtering), and **Hydration** (top 20) — paginated via **opaque cursor tokens** rather than `OFFSET` so new posts never cause duplicates or skipped items.
+> [!sixty]
+> 1. **Use a 4-stage funnel to meet a 150–250 ms p99 latency budget.** Retrieve ~1,500 coarse candidates, filter seen posts, ML-rank the top 200, and blend/hydrate only the final 20 items.
+> 2. **Rank IDs first, hydrate objects last.** Scoring lightweight `(post_id, score)` tuples and hydrating full text/media/author payloads only for the top 20 cuts internal network bandwidth by ~65×.
+> 3. **Never use SQL `OFFSET/LIMIT` for live feeds.** New posts shift row offsets and cause duplicate items on scroll; use keyset cursors for chronological feeds or a Ranked Session Cache + opaque cursor for ML feeds.
+> 4. **Track seen posts on client viewport impression, not on `GET /feed`.** Batch lightweight impression beacons into a rolling 7-day Bloom filter or capped Redis `ZSET` (~1–2 KB/user) so scrolled-past unread posts aren't hidden forever.
+> 5. **Degrade gracefully and protect hot keys.** Enforce hard stage timeouts with a fast CPU time-decay fallback if the GPU ranker stalls, and use singleflight + local pod LRU (5–10s TTL) for viral posts during hydration.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-Q-004.pdf](/notes/system-design/SD-Q-004.pdf)
+
+## Roadmap
+
+Personalized home feeds blend in-network posts, out-of-network ML recommendations, and ads inside a strict ~200 ms latency budget without repeating seen items.
+
+After this lecture you will be able to:
+- Architect the 4-stage feed funnel (Candidate Retrieval, ML Ranking, Blending/Diversity, Hydration) and budget latency across stages.
+- Explain why ranking IDs before hydrating full payloads slashes internal RPC bandwidth.
+- Implement stable cursor pagination for both chronological (`(created_at, id)`) and ML-ranked (`feed_session_id + idx`) feeds.
+- Design seen-post deduplication using client impression beacons and rolling Bloom filters/ZSETs.
+
+> [!key]
+> Modern feed generation is a **multi-stage funnel** — **Candidate Retrieval** (10,000s $\to$ 1,000s), **Scoring & Ranking** (1,000s $\to$ 100s), **Blending & Deduplication** (diversity, ads, seen-post filtering), and **Hydration** (top 20) — paginated via **opaque cursor tokens** rather than `OFFSET` so new posts never cause duplicates or skipped items.
+
+> [!model]
 > **The Golden Rule:** **Rank IDs first, hydrate objects last.** Never fetch full post payloads, media URLs, and author profiles for 2,000 candidates when the user will only scroll through the top 20.
+
+> [!pitfall]
+> **Marking Posts Seen When `GET /feed` Returns Them:** A page returns 20 posts, but a user often views 3 and closes the app. Marking all 20 seen on API return permanently hides posts 4–20 before they were ever read—always emit seen beacons from client viewport impressions.
 
 ---
 
@@ -576,25 +597,81 @@ If `LRANGE` returns empty (TTL expired), the Feed Mixer transparently treats it 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does `SQL OFFSET 20 LIMIT 20` break on a live social feed, and what replaces it?**  
+> While the user reads page 1, new posts arrive at the top and push existing rows down, causing `OFFSET 20` to return duplicates from page 1. Use **keyset pagination** `(created_at, post_id)` for chronological feeds, or a **Ranked Session Cache** (`feed_session_id` + opaque `idx` cursor) for ML-ranked feeds.
+
+> [!interview]
+> **How do you track "seen posts" for 100M daily active users without overwhelming database writes?**  
+> Clients batch lightweight viewport impression beacons (e.g., every 10s or on scroll pause) rather than firing per-post HTTP requests, and only after a post actually enters the viewport. The backend stores a rolling 7-day per-user **Bloom filter** or capped Redis `ZSET` (~1–2 KB/user in Redis) to filter out seen IDs during candidate retrieval.
+
+> [!interview]
+> **A viral celebrity post is hydrated 50,000 times per second across feed requests. How do you prevent a Redis hot-key outage?**  
+> Combine **singleflight request coalescing** on hydrator pods with a short-lived **in-process local LRU cache** (5–10s TTL) for hot `post_id`s so 50k concurrent loads read from local pod RAM instead of hammering one Redis shard.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Feed Generation Quiz](/practice/quizzes/rt-feed-generation/).
+
+<details>
+<summary><strong>1. Why should a feed pipeline rank `post_id`s first and hydrate full post objects last?</strong></summary>
+
+Hydrating 1,500–2,000 full posts (text, media URLs, author profiles, counts) wastes massive RPC bandwidth and DB IOPS when the user only sees the top 20. Hydrating only the final 20 IDs cuts internal bandwidth by ~65×.
+</details>
+
+<details>
+<summary><strong>2. What is the difference between Candidate Generation and Heavy Ranking?</strong></summary>
+
+Candidate Generation uses fast, coarse retrieval (follow graph, ANN vector search, trending pools) to narrow millions of posts down to ~1,500 IDs; Heavy Ranking runs an ML model over those ~1,500 candidates using user/author/engagement features to score and pick the top ~200.
+</details>
+
+<details>
+<summary><strong>3. Why should posts be marked "seen" on client viewport impression rather than on `GET /feed`?</strong></summary>
+
+Users frequently scroll only 3–5 items of a 20-item page before closing the app. Marking all 20 seen on API response would suppress posts 4–20 before the user ever saw them.
+</details>
+
+<details>
+<summary><strong>4. How do you combine In-Network and Out-of-Network candidates when their raw model scores aren't directly comparable?</strong></summary>
+
+Normalize/calibrate scores per source, enforce **slot/ratio blending** (e.g., 70% In-Network, 30% Out-of-Network) plus diversity caps (max 2 posts per author), or train a single unified Heavy Ranker with `is_in_network` as a feature.
+</details>
+
+<details>
+<summary><strong>5. What happens if a user's Ranked Session Cache expires while they are idle for 20 minutes and then scroll?</strong></summary>
+
+When `LRANGE` misses, the Feed Mixer transparently runs a fresh feed generation pass, applies the user's Seen Bloom Filter so already-viewed posts don't repeat, and issues a new `feed_session_id`.
+</details>
+
+<details>
+<summary><strong>6. What is the fallback if the GPU ML Ranker times out at 80 ms?</strong></summary>
+
+Enforce a strict timeout budget and fall back to a fast CPU heuristic (e.g., recency + author affinity time-decay) so `GET /feed` still meets its 200 ms p99 SLO.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    FEED GENERATION (CANDIDATES, RANKING, BLENDING, CURSORS) — CHEAT SHEET               |
-+---------------------------------------------------------------------------------------------------------+
-| 1. 4-STAGE FUNNEL: Candidates (1,500) -> Seen Filter -> ML Rank (200) -> Blend (20) -> Hydrate (20).    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. GOLDEN RULE: Rank IDs first, hydrate full payloads last (cuts internal bandwidth ~65x).              |
-+---------------------------------------------------------------------------------------------------------+
-| 3. LATENCY BUDGET: Parallel retrieval (35 ms) + Filter (5 ms) + Rank (60 ms) + Blend/Hydrate (35 ms).   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. PAGINATION: Never SQL OFFSET. Use keyset (chronological) or Ranked Session Cache + opaque cursor.    |
-+---------------------------------------------------------------------------------------------------------+
-| 5. SEEN FILTER: Rolling 7-day Bloom filter / ZSET updated via client viewport impression beacons.       |
-+---------------------------------------------------------------------------------------------------------+
-| 6. RESILIENCE: Hard timeouts + CPU time-decay fallback if GPU ranker stalls; local LRU for hot posts.   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Feed Generation — Master Cheat Sheet
+> ### 1. The 4-Stage Funnel & Budget
+> - **Funnel:** Candidate Retrieval (~1,500) $\to$ Seen Filter (~1,200) $\to$ ML Ranker (200) $\to$ Blend & Hydrate (top 20).
+> - **Latency Budget:** Parallel retrieval (~35 ms) + Filter (~5 ms) + ML Rank (~60 ms) + Blend/Hydrate (~35 ms) $\approx 150\text{ ms}$.
+> - **Golden Rule:** Rank IDs first, hydrate full payloads last (~65× bandwidth savings).
+>
+> ### 2. Pagination & Seen Filtering
+> - **Cursors:** Never SQL `OFFSET`. Use keyset `(created_at, id)` for chrono feeds or Ranked Session Cache + opaque cursor for ML feeds.
+> - **Seen State:** Rolling 7-day Bloom filter or capped Redis `ZSET` (~1–2 KB/user) updated via batched viewport impression beacons.
+>
+> ### 3. Production Checklist
+> - [ ] Enforce hard stage timeouts with CPU time-decay fallback if GPU ranker stalls
+> - [ ] Apply diversity rules during blending (e.g., max 2 consecutive posts per author, ad slots)
+> - [ ] Protect hydration from viral hot keys with singleflight + 5–10s pod-local LRU cache
+> - [ ] Mark posts seen only on client viewport impression, never on API response
 
 ---
 
@@ -608,7 +685,7 @@ If `LRANGE` returns empty (TTL expired), the Feed Mixer transparently treats it 
 
 ## Free PDF Notes
 
-[SD-Q-004.pdf](https://backendroadmap.com/notes/system-design/SD-Q-004.pdf)
+[SD-Q-004.pdf](/notes/system-design/SD-Q-004.pdf)
 
 ---
 

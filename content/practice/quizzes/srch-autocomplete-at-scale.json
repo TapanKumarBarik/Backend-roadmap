@@ -1,0 +1,213 @@
+{
+  "title": "Autocomplete at Scale: Tries, Edge N-Grams & Caching",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/16-search/08-autocomplete-at-scale/README.md",
+  "description": "Keystroke QPS amplification, precomputed Top-K Tries and FSTs, edge n-grams, CDN/Redis caching, traffic-balanced prefix sharding, and offline query-log pipelines.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "If full-text search receives 2,000 QPS, average query length is 10 chars, and 150 ms debouncing yields $\\alpha = 0.4$, what is the autocomplete QPS?",
+      "options": [
+        { "id": "a", "text": "8,000 QPS" },
+        { "id": "b", "text": "200 QPS" },
+        { "id": "c", "text": "2,000 QPS" },
+        { "id": "d", "text": "80,000 QPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "$Q_{\\text{ac}} = 2{,}000 \\times 10 \\times 0.4 = 8{,}000\\text{ QPS}$."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "At query time, an autocomplete Trie should walk all descendant nodes under `\"s\"` and sort them dynamically to find the Top-10.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Walking millions of descendants for a 1-char prefix blows past the 30 ms SLA; precompute Top-$K$ completions at every node offline."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the lookup time complexity of a Trie with precomputed Top-$K$ suggestions at each node for a prefix of length $L$?",
+      "options": [
+        { "id": "a", "text": "$O(L)$" },
+        { "id": "b", "text": "$O(N \\log N)$" },
+        { "id": "c", "text": "$O(N)$" },
+        { "id": "d", "text": "$O(2^L)$" }
+      ],
+      "answer": ["a"],
+      "explanation": "You traverse $L$ character edges and immediately return the precomputed Top-$K$ list stored at that node."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why do FSTs (Finite State Transducers) use 5–10x less RAM than a standard pointer-based Trie?",
+      "options": [
+        { "id": "a", "text": "FSTs are compressed DAGs that share both common prefixes and common suffixes" },
+        { "id": "b", "text": "FSTs store all strings on S3 instead of RAM" },
+        { "id": "c", "text": "FSTs drop vowels from every phrase" },
+        { "id": "d", "text": "FSTs only store 1-character prefixes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharing both prefixes and suffixes collapses millions of redundant nodes into compact byte arrays."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why do 1–3 character prefixes absorb ~65% of autocomplete QPS at the CDN/Edge?",
+      "options": [
+        { "id": "a", "text": "There are only ~48K possible 1–3 char alphanumeric prefixes, and almost every user session hits them" },
+        { "id": "b", "text": "CDNs cannot cache strings longer than 3 characters" },
+        { "id": "c", "text": "Users never type more than 3 characters" },
+        { "id": "d", "text": "Tries only support 3 levels" }
+      ],
+      "answer": ["a"],
+      "explanation": "Low cardinality + ultra-high hit concentration make 1–3 char prefixes ideal for CDN caching."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you support mid-phrase token matching (e.g., typing `\"pro\"` matches `\"iphone 16 pro\"`) when a standard phrase Trie only matches left-anchored prefixes?",
+      "options": [
+        { "id": "a", "text": "Route misses or catalog queries to an Elasticsearch `edge_ngram` / `search_as_you_type` index (or index rotated token suffixes)" },
+        { "id": "b", "text": "Run `LIKE '%pro%'` on PostgreSQL" },
+        { "id": "c", "text": "Disable debouncing" },
+        { "id": "d", "text": "Use `post_filter`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Elasticsearch `edge_ngram` tokenizes each word independently (`iphone`, `16`, `pro`) and indexes their prefixes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How should you prevent inappropriate or PII queries (emails, phone numbers) from appearing in global autocomplete?",
+      "options": [
+        { "id": "a", "text": "Enforce a minimum distinct-user threshold (e.g., $\\ge 10$), run regex/NER PII scrubbers in log aggregation, and apply a blocklist" },
+        { "id": "b", "text": "Disable logging completely" },
+        { "id": "c", "text": "Encrypt every Trie node with per-user keys" },
+        { "id": "d", "text": "Only allow 1-character suggestions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Requiring multiple distinct users plus PII scrubbing and blocklists keeps rare personal queries out of global suggestions."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "If a Trie exceeds one machine's RAM, why should you NOT shard it into equal alphabet slices (`a-f`, `g-m`, `n-z`)?",
+      "options": [
+        { "id": "a", "text": "Letter frequencies and query traffic are heavily skewed (`s`, `t`, `a` vs `x`, `z`), creating hot shards" },
+        { "id": "b", "text": "Tries cannot be routed by first character" },
+        { "id": "c", "text": "UTF-8 doesn't support `a-f` comparisons" },
+        { "id": "d", "text": "Redis forbids sharding by prefix" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use consistent prefix-range splitting balanced by measured query volume and node count."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you personalize autocomplete without multiplying Trie memory by millions of users?",
+      "options": [
+        { "id": "a", "text": "Keep the global Trie shared, fetch Top-20 global candidates, and re-rank using a small per-user history/affinity list in Redis" },
+        { "id": "b", "text": "Build a separate 2 GB FST per user" },
+        { "id": "c", "text": "Cache personalized results on the public CDN" },
+        { "id": "d", "text": "Run LTR over all 10M phrases per keystroke" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fetching Top-20 global candidates and re-ranking with lightweight per-user signals keeps memory constant."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A user types fast: `\"ip\"` (40 ms) then `\"iph\"` (10 ms). How does the frontend avoid showing `\"ip\"` results after `\"iph\"`?",
+      "options": [
+        { "id": "a", "text": "Cancel stale requests with `AbortController` and discard any response whose monotonic `seq` is older than `currentSeq`" },
+        { "id": "b", "text": "Sleep 2 seconds between keystrokes" },
+        { "id": "c", "text": "Disable HTTP Keep-Alive" },
+        { "id": "d", "text": "Sort responses alphabetically in the browser" }
+      ],
+      "answer": ["a"],
+      "explanation": "Client-side sequence checks / `AbortController` prevent out-of-order network responses from flickering stale suggestions."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you support fuzzy/typo-tolerant autocomplete (`\"iphnoe\"`) without slowing down the hot path?",
+      "options": [
+        { "id": "a", "text": "Run exact-prefix Trie/FST on the fast path (< 5 ms), and fall back to a Levenshtein automaton (distance 1) or ES `edge_ngram` only when $< K$ hits return" },
+        { "id": "b", "text": "Run edit-distance 3 on every keystroke" },
+        { "id": "c", "text": "Precompute every possible typo in the CDN" },
+        { "id": "d", "text": "Use `bool.must` with `fuzziness: AUTO` on 1-char prefixes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Conditional fallback keeps 95%+ of keystrokes on the sub-5 ms exact path."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does the offline Trie builder apply exponential decay ($2^{-(t - t_i)/H}$) to query frequencies?",
+      "options": [
+        { "id": "a", "text": "So recent trending queries rise quickly while stale past queries fade out" },
+        { "id": "b", "text": "To compress UTF-8 characters" },
+        { "id": "c", "text": "To prevent CDN caching" },
+        { "id": "d", "text": "To convert a Trie into a B-tree" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exponential decay (e.g., 7-day half-life) balances long-term popularity with fresh trends."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you deploy a freshly built Trie/FST snapshot to serving nodes with zero downtime or lock contention?",
+      "options": [
+        { "id": "a", "text": "Load the new immutable snapshot into memory alongside the old one and atomically swap the reference pointer" },
+        { "id": "b", "text": "Mutate the live Trie nodes in place under a global mutex" },
+        { "id": "c", "text": "Restart all serving nodes simultaneously" },
+        { "id": "d", "text": "Clear Redis and rebuild the Trie on the first user request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Immutable snapshot + atomic pointer swap guarantees lock-free reads during updates."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Elasticsearch `edge_ngram` autocomplete, which analyzer should be used at **query time**?",
+      "options": [
+        { "id": "a", "text": "A standard/whitespace `search_analyzer` (NOT `edge_ngram`)" },
+        { "id": "b", "text": "The same `edge_ngram` analyzer" },
+        { "id": "c", "text": "A `keyword` analyzer that strips spaces" },
+        { "id": "d", "text": "A `reverse` character filter" }
+      ],
+      "answer": ["a"],
+      "explanation": "Edge n-grams belong at index time only so query terms aren't fragmented into 1-char prefixes."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Using `singleflight` (request coalescing) on Redis cache misses prevents a thundering herd from hitting the Trie/ES backend for a trending prefix.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`singleflight` collapses concurrent identical cache-miss lookups into a single backend call."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Redis data structure allows simple $O(\\log N)$ prefix lookups (`ZRANGEBYLEX`) for small-to-medium catalogs (< 1M items)?",
+      "options": [
+        { "id": "a", "text": "Redis Sorted Sets (`ZSET`) with lexicographical range queries" },
+        { "id": "b", "text": "Redis HyperLogLog" },
+        { "id": "c", "text": "Redis Pub/Sub channels" },
+        { "id": "d", "text": "Redis Streams" }
+      ],
+      "answer": ["a"],
+      "explanation": "When all scores in a `ZSET` are equal (0), Redis sorts members lexicographically, enabling `ZRANGEBYLEX` prefix scans."
+    }
+  ]
+}

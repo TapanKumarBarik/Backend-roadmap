@@ -1,0 +1,215 @@
+{
+  "title": "Vector Search Fundamentals: Embeddings, Cosine Similarity, HNSW, IVF",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/16-search/09-vector-search-fundamentals/README.md",
+  "description": "Embeddings, Cosine vs Dot Product vs L2 normalization, Exact k-NN vs HNSW vs IVF-PQ, HNSW RAM sizing, filtered vector search, and Matryoshka embeddings.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do vector search engines L2-normalize embeddings and use Dot Product instead of Cosine Similarity?",
+      "options": [
+        { "id": "a", "text": "When vectors have unit length, Dot Product equals Cosine Similarity and gives the exact same ranking as $L_2$ with fewer CPU cycles and faster SIMD" },
+        { "id": "b", "text": "Cosine Similarity cannot be computed on `float32` vectors" },
+        { "id": "c", "text": "L2-normalization reduces vector dimension $d$ by half" },
+        { "id": "d", "text": "Dot Product is only valid for binary vectors" }
+      ],
+      "answer": ["a"],
+      "explanation": "Normalizing once at index/query time eliminates norm divisions during millions of distance comparisons."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does brute-force Exact $k$-NN ($O(N \\cdot d)$) fail in production above ~50K–100K vectors?",
+      "options": [
+        { "id": "a", "text": "Scanning 10M 1536-dim `float32` vectors streams ~60 GB of memory bandwidth per single query, saturating RAM bandwidth at low QPS" },
+        { "id": "b", "text": "Exact $k$-NN has 0% recall on normalized vectors" },
+        { "id": "c", "text": "Exact $k$-NN requires building a 10-layer graph" },
+        { "id": "d", "text": "It only supports 2D coordinates" }
+      ],
+      "answer": ["a"],
+      "explanation": "Production systems use ANN indexes (HNSW, IVF) to inspect $< 1\\%$ of vectors while keeping 95–99% recall."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which index type offers $< 10\\text{ ms}$ query latency and 95–99% Recall@10 when the corpus fits in RAM?",
+      "options": [
+        { "id": "a", "text": "HNSW (Hierarchical Navigable Small World)" },
+        { "id": "b", "text": "Flat (Exact $k$-NN)" },
+        { "id": "c", "text": "B-tree index" },
+        { "id": "d", "text": "Inverted FST" }
+      ],
+      "answer": ["a"],
+      "explanation": "HNSW uses multi-layer proximity graphs for $O(\\log N \\cdot M \\cdot d)$ traversal in RAM."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens if an HNSW graph and its vectors exceed available RAM and spill to SSD?",
+      "options": [
+        { "id": "a", "text": "Random pointer-chasing graph hops trigger SSD page faults, spiking $p_{99}$ latency from ~5 ms to 400+ ms" },
+        { "id": "b", "text": "HNSW automatically converts into IVF-PQ" },
+        { "id": "c", "text": "Recall@10 rises to 100%" },
+        { "id": "d", "text": "Disk sequential throughput makes it faster than RAM" }
+      ],
+      "answer": ["a"],
+      "explanation": "HNSW traversal is inherently random-access across graph edges, so it must stay pinned in RAM (or use DiskANN for SSD)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Roughly how much RAM does HNSW need for 10M 768-dim `float32` vectors with $M = 16$ (before allocator overhead)?",
+      "options": [
+        { "id": "a", "text": "~32.1 GB (~30.7 GB raw vectors + ~1.4 GB graph links)" },
+        { "id": "b", "text": "~3.2 GB" },
+        { "id": "c", "text": "~320 GB" },
+        { "id": "d", "text": "~512 MB" }
+      ],
+      "answer": ["a"],
+      "explanation": "$10^7 \\times (4 \\cdot 768 + 8 \\cdot 16 \\cdot 1.1) \\approx 32.1\\text{ GB}$."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In an IVF index, what do `nlist` and `nprobe` control?",
+      "options": [
+        { "id": "a", "text": "`nlist` is the total $k$-means Voronoi clusters built at index time; `nprobe` is how many nearest clusters are scanned at query time" },
+        { "id": "b", "text": "`nlist` is the vector dimension; `nprobe` is the batch size" },
+        { "id": "c", "text": "`nlist` is the number of shards; `nprobe` is the number of replicas" },
+        { "id": "d", "text": "They control BM25 $k_1$ and $b$" }
+      ],
+      "answer": ["a"],
+      "explanation": "Increasing `nprobe` trades higher latency for higher recall without rebuilding the index."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does naive post-filtering fail when a metadata filter matches only 0.5% of documents?",
+      "options": [
+        { "id": "a", "text": "Fetching Top-20 ANN hits first and then applying the 0.5% filter often leaves 0–1 surviving results (empty-result starvation)" },
+        { "id": "b", "text": "Post-filtering corrupts L2 normalization" },
+        { "id": "c", "text": "Post-filtering doubles HNSW RAM" },
+        { "id": "d", "text": "HNSW cannot return more than 1 result" }
+      ],
+      "answer": ["a"],
+      "explanation": "If 99.5% of global top-K vectors don't match the filter, post-filtering starves the result list."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why can strict pre-filtering (forbidding HNSW hops onto non-matching nodes) break filtered vector search?",
+      "options": [
+        { "id": "a", "text": "A selective filter (e.g., 0.1% match) disconnects the HNSW graph so traversal gets trapped in isolated islands" },
+        { "id": "b", "text": "Strict pre-filtering uses too much GPU memory" },
+        { "id": "c", "text": "It converts Cosine into Euclidean distance" },
+        { "id": "d", "text": "It disables Roaring Bitsets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Single-stage filtered HNSW allows hops *through* non-matching nodes to bridge the graph, only adding matching nodes to the Top-$K$ heap."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When a metadata filter is ultra-selective (e.g., $< 2\\%$ of the shard), what fallback is faster and 100% exact?",
+      "options": [
+        { "id": "a", "text": "Bypass HNSW and run an exact brute-force $k$-NN scan over just the matching `doc_id`s in the Roaring Bitset" },
+        { "id": "b", "text": "Set `ef_search = 10000`" },
+        { "id": "c", "text": "Run `forcemerge`" },
+        { "id": "d", "text": "Drop the metadata filter" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scanning 1–2% of vectors sequentially with SIMD is faster and gives 100% recall."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In a vector search service, HNSW takes 4 ms but query $p_{99}$ is 65 ms. What is the usual culprit?",
+      "options": [
+        { "id": "a", "text": "Query embedding inference (40–80 ms on CPU or remote API calls)" },
+        { "id": "b", "text": "Dot product multiplication" },
+        { "id": "c", "text": "Roaring Bitset intersection" },
+        { "id": "d", "text": "L2 normalization" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cache normalized query embeddings in Redis and co-locate quantized ONNX/GPU inference."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you separate ANN index health from embedding model quality when evaluating changes?",
+      "options": [
+        { "id": "a", "text": "Measure ANN Recall@10 against exact $k$-NN for index health, and measure nDCG@10/MRR on human-judged pairs for embedding quality" },
+        { "id": "b", "text": "Only check query latency" },
+        { "id": "c", "text": "Compare JVM heap size before and after" },
+        { "id": "d", "text": "Measure segment count" }
+      ],
+      "answer": ["a"],
+      "explanation": "An index can have 99% ANN Recall@10 against a bad embedding model (or vice versa), so evaluate them independently."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why do heavy updates and deletes degrade HNSW performance over time?",
+      "options": [
+        { "id": "a", "text": "Deleted vectors become tombstones; graph traversal wastes hops stepping through dead nodes until segment merges rebuild the graph" },
+        { "id": "b", "text": "Deletes increase vector dimension $d$" },
+        { "id": "c", "text": "HNSW converts to Exact $k$-NN after 1 delete" },
+        { "id": "d", "text": "Tombstones disable Dot Product" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monitor deleted vector ratios and compact/merge segments when tombstones exceed ~15%."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the \"Curse of Dimensionality\" in vector search?",
+      "options": [
+        { "id": "a", "text": "In high dimensions, distances between random points concentrate, causing space-partitioning trees (like KD-trees) to degrade to $O(N)$ brute force" },
+        { "id": "b", "text": "Vectors with $d > 100$ cannot be L2-normalized" },
+        { "id": "c", "text": "HNSW fails whenever $d > 64$" },
+        { "id": "d", "text": "GPUs cannot multiply matrices above 512 dims" }
+      ],
+      "answer": ["a"],
+      "explanation": "Proximity graphs (HNSW) and quantization (PQ) remain effective because real embeddings lie on lower-dimensional semantic manifolds."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do Matryoshka Embeddings (MRL) help system architects reduce RAM and latency?",
+      "options": [
+        { "id": "a", "text": "You can truncate 1536-dim vectors to 256–512 dims for in-RAM HNSW ($3\\text{–}6\\times$ less RAM), then rescore top-100 with full 1536-dim vectors from disk" },
+        { "id": "b", "text": "They eliminate the need for any ANN index" },
+        { "id": "c", "text": "They compress text into SQL `LIKE` queries" },
+        { "id": "d", "text": "They automatically cluster documents with $k$-means" }
+      ],
+      "answer": ["a"],
+      "explanation": "MRL packs coarse semantic information into the earliest dimensions."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Dense vector search is a drop-in replacement for exact SKU, error code, and part-number matching.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Dense embeddings blur exact rare tokens like `\"XK-402\"` or `\"502\"`; always pair vectors with BM25/keyword search for exact identifiers."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which index family compresses 100M+ vectors into bounded RAM using sub-vector codebooks?",
+      "options": [
+        { "id": "a", "text": "IVF-PQ" },
+        { "id": "b", "text": "Flat `float32`" },
+        { "id": "c", "text": "B-tree" },
+        { "id": "d", "text": "Uncompressed HNSW" }
+      ],
+      "answer": ["a"],
+      "explanation": "IVF-PQ partitions space into Voronoi cells and compresses vectors into compact codebook IDs ($0.05\\times\\text{–}0.15\\times$ raw size)."
+    }
+  ]
+}

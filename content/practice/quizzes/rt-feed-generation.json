@@ -1,0 +1,211 @@
+{
+  "title": "Feed Generation: Candidates, Ranking, Blending & Cursors",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/17-realtime-and-data/04-feed-generation/README.md",
+  "description": "Multi-stage feed funnels, rank-IDs-first hydration, cursor pagination vs OFFSET, seen-post Bloom filters, and hot-key protection.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the correct order of stages in a modern personalized feed generation pipeline?",
+      "options": [
+        { "id": "a", "text": "Candidate Retrieval -> Seen Filtering -> ML Ranking -> Blending & Diversity -> Post Hydration" },
+        { "id": "b", "text": "Post Hydration -> ML Ranking -> Candidate Retrieval -> Blending" },
+        { "id": "c", "text": "SQL OFFSET -> Full Table Scan -> Post Hydration -> ML Ranking" },
+        { "id": "d", "text": "Blending -> Candidate Retrieval -> Seen Filtering -> Hydration" }
+      ],
+      "answer": ["a"],
+      "explanation": "You narrow down 10,000s of posts to ~1,500 IDs, filter seen items, score the remaining ~1,200 down to top 200, blend diversity/ads, and hydrate full payloads only for the final 20."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does 'Rank IDs first, hydrate objects last' save roughly 65x in internal network bandwidth?",
+      "options": [
+        { "id": "a", "text": "You only fetch heavy post text, media URLs, and author profiles for the final 20 posts instead of all ~1,500 candidates" },
+        { "id": "b", "text": "It compresses JSON using Gzip level 11" },
+        { "id": "c", "text": "It removes all images from the feed" },
+        { "id": "d", "text": "It skips the database entirely for all requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scoring lightweight IDs/features and hydrating only the top 20 avoids fetching ~1,480 unused full post payloads per request."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "SQL `OFFSET 20 LIMIT 20` is ideal for paginating a live, mutating social feed because it is stateless and simple.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "When new posts arrive while a user scrolls, row positions shift downward and OFFSET 20 returns duplicate posts from page 1 (and gets slower at deep offsets)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which pagination strategy works best for a purely chronological feed?",
+      "options": [
+        { "id": "a", "text": "Keyset cursor pagination encoding `(last_created_at, last_post_id)`" },
+        { "id": "b", "text": "`SQL OFFSET / LIMIT`" },
+        { "id": "c", "text": "Random sampling without state" },
+        { "id": "d", "text": "Re-fetching all posts since account creation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keyset pagination uses an indexed `WHERE (created_at, id) < (:ts, :id)` predicate, staying O(log N) and immune to new-post insertions."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why do ML-ranked feeds use a Ranked Session Cache (`feed_session_id` + opaque `idx` cursor) instead of simple `(created_at, id)` keysets?",
+      "options": [
+        { "id": "a", "text": "ML scores change as new posts and engagements arrive, so freezing the ranked list for the scroll session prevents duplicates and skipped items" },
+        { "id": "b", "text": "Redis cannot store timestamps" },
+        { "id": "c", "text": "Keyset pagination is illegal in GraphQL" },
+        { "id": "d", "text": "ML models only output alphabetical strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because ML scores are non-monotonic and shift dynamically, caching the user's ranked ID list for ~15-30 minutes lets `LRANGE` serve consistent pages."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When should a post be marked as 'seen' in the user's seen-post filter?",
+      "options": [
+        { "id": "a", "text": "When the client emits a batched viewport impression beacon confirming the user actually scrolled past/viewed it" },
+        { "id": "b", "text": "Immediately inside `GET /feed` before returning the HTTP response" },
+        { "id": "c", "text": "Only when the user leaves a comment" },
+        { "id": "d", "text": "Never; let users see the same post on every refresh" }
+      ],
+      "answer": ["a"],
+      "explanation": "Users often read only 3 of 20 returned posts; marking all 20 seen on API return would permanently hide unread posts 4-20."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which data structure compactly tracks a user's 7-day seen `post_id`s in ~1-2 KB of Redis RAM?",
+      "options": [
+        { "id": "a", "text": "A rolling per-user Bloom filter or capped Redis `ZSET` (e.g., last 2,000 IDs)" },
+        { "id": "b", "text": "A PostgreSQL table with unindexed JSON blobs" },
+        { "id": "c", "text": "An in-memory Python list on one web server" },
+        { "id": "d", "text": "A full copy of every post's image bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Bloom filter or capped ZSET fits 2,000+ seen IDs in 1-2 KB per active user, making 100M DAU fit in ~100-200 GB of sharded Redis."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you prevent a viral celebrity post from causing a Redis hot-key outage during the Hydration stage?",
+      "options": [
+        { "id": "a", "text": "Use singleflight request coalescing + a short-lived (5-10s TTL) local in-process LRU cache on hydrator pods" },
+        { "id": "b", "text": "Delete the viral post from Redis" },
+        { "id": "c", "text": "Force every hydrator pod to query the primary SQL database directly" },
+        { "id": "d", "text": "Disable hydration for celebrity posts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Local pod LRU + singleflight absorbs 50,000 concurrent hydration reads in pod RAM rather than hammering one Redis shard."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the purpose of the Blending & Diversity stage after ML Ranking?",
+      "options": [
+        { "id": "a", "text": "Enforce business rules like max 2 consecutive posts per author, In-Network vs Out-of-Network ratios, and ad slot injection" },
+        { "id": "b", "text": "Train the neural network weights synchronously per request" },
+        { "id": "c", "text": "Encrypt TCP packets" },
+        { "id": "d", "text": "Retrieve 10,000 raw candidates from disk" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pure engagement scoring can fill a feed with 10 consecutive posts from one viral author; blending enforces diversity, freshness, and ad spacing."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "If the GPU ML Ranker times out at 80 ms, `GET /feed` should fail with `504 Gateway Timeout` rather than falling back to a heuristic.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Enforce hard stage timeouts and degrade gracefully to a fast CPU time-decay/affinity heuristic so users still get a feed within the 200 ms SLO."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How can you combine In-Network (followed) and Out-of-Network (recommended) candidates when their raw model scores are not directly comparable?",
+      "options": [
+        { "id": "a", "text": "Calibrate/normalize scores per source, use slot/ratio blending (e.g., 70/30), or use a unified Heavy Ranker with `is_in_network` as a feature" },
+        { "id": "b", "text": "Sort purely by post_id integer value" },
+        { "id": "c", "text": "Always put every Out-of-Network post above every In-Network post" },
+        { "id": "d", "text": "Drop all Out-of-Network candidates" }
+      ],
+      "answer": ["a"],
+      "explanation": "Calibrated scoring, ratio slot-filling, or a unified ranker prevents one source's uncalibrated score scale from starving the other."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if a user pauses for 20 minutes, their Ranked Session Cache TTL expires, and they scroll to load page 2?",
+      "options": [
+        { "id": "a", "text": "The Feed Mixer transparently runs a fresh generation pass, filters via the Seen Bloom Filter, and issues a new `feed_session_id`" },
+        { "id": "b", "text": "The app crashes with a fatal exception" },
+        { "id": "c", "text": "The user is logged out" },
+        { "id": "d", "text": "The feed repeats the exact same 20 posts from page 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because the Seen Bloom Filter already recorded the posts viewed on page 1, a transparent re-generation serves fresh unseen items seamlessly."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a typical 150-200 ms feed latency budget, which stage usually consumes the largest single share (~50-70 ms)?",
+      "options": [
+        { "id": "a", "text": "ML Feature Hydration + Heavy Ranking" },
+        { "id": "b", "text": "JSON serialization of 20 items" },
+        { "id": "c", "text": "Checking the Seen Bloom filter in Redis (~5 ms)" },
+        { "id": "d", "text": "Generating the opaque cursor string" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fetching user/post/author features and running neural-net inference over ~1,200 candidates takes ~60 ms, making tight timeouts and two-stage ranking essential."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why does Candidate Retrieval run multiple sources (In-Network, ANN vector search, Trending) in parallel?",
+      "options": [
+        { "id": "a", "text": "So retrieval latency is bounded by `max(stage_latencies)` (~35 ms) instead of their sum" },
+        { "id": "b", "text": "Because Kafka only allows parallel reads" },
+        { "id": "c", "text": "To triple the final page size to 600 items" },
+        { "id": "d", "text": "To avoid needing a ranker" }
+      ],
+      "answer": ["a"],
+      "explanation": "Parallel fan-out across retrieval sources keeps candidate generation under ~35 ms while combining diverse candidate pools."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "A Bloom filter used for seen-post filtering can have false negatives (saying a seen post was NOT seen).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Bloom filters have zero false negatives and a small, tunable false-positive rate (e.g., 1%), which is acceptable for a social feed."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should clients batch impression beacons (e.g., every 10s or on scroll pause) instead of sending an HTTP request for every post scrolled?",
+      "options": [
+        { "id": "a", "text": "To reduce mobile battery drain, TLS handshakes, and backend ingestion QPS by 10x-20x" },
+        { "id": "b", "text": "Because HTTP/2 only allows 1 request per minute" },
+        { "id": "c", "text": "To delay seen-post filtering by 24 hours" },
+        { "id": "d", "text": "Because Bloom filters cannot accept batch inserts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Batching 10-20 impressions into a single beacon dramatically reduces QPS and mobile radio wakeups."
+    }
+  ]
+}

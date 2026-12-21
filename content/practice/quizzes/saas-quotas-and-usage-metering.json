@@ -1,0 +1,213 @@
+{
+  "title": "Quotas and Usage Metering: Billing Customers Accurately",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/18-multi-tenant-saas/05-quotas-and-usage-metering/README.md",
+  "description": "Decoupling fast hot-path quota enforcement from durable idempotent usage metering: event_id deduplication, soft reservations, watermarks, counters vs gauges, and reconciliation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does running `UPDATE billing_counters SET used = used + 1` synchronously in PostgreSQL fail on a high-throughput API?",
+      "options": [
+        { "id": "a", "text": "Row-lock contention caps single-tenant throughput to 1 / t_lock (a few hundred RPS) and couples API availability to the billing DB" },
+        { "id": "b", "text": "PostgreSQL cannot increment integers inside transactions" },
+        { "id": "c", "text": "SQL UPDATE statements bypass TLS encryption" },
+        { "id": "d", "text": "Customers prefer to wait 30 ms on every API call" }
+      ],
+      "answer": ["a"],
+      "explanation": "At 2 ms lock duration per update, a single tenant's counter row caps out at 500 RPS before connection pools queue up and fail."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the SEV-1 double-billing post-mortem, why were 1,400 customers charged 1.4x–2.1x their actual usage?",
+      "options": [
+        { "id": "a", "text": "Usage events lacked an `event_id`, so a Kafka rebalance replayed uncommitted offsets into a non-idempotent `+=` SQL update" },
+        { "id": "b", "text": "The clock on the API server jumped forward by 1 hour" },
+        { "id": "c", "text": "PostgreSQL rounded all integers up to the nearest thousand" },
+        { "id": "d", "text": "Stripe billed every tenant twice for the same invoice ID" }
+      ],
+      "answer": ["a"],
+      "explanation": "At-least-once delivery guarantees replays during rebalances; without event_id deduplication, += updates double-count replayed batches."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Redis `INCR` counters should be treated as the permanent billing source of truth for monthly invoices.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Redis is a disposable enforcement cache; an eviction or failover loses in-memory deltas. The immutable deduplicated event ledger is the source of truth."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A Free-tier tenant is rate-capped at 100 RPS and async quota sync lag is 5 seconds. What is the maximum quota overshoot?",
+      "options": [
+        { "id": "a", "text": "500 calls (R_max * delta_t)" },
+        { "id": "b", "text": "20 calls" },
+        { "id": "c", "text": "50,000 calls" },
+        { "id": "d", "text": "0 calls" }
+      ],
+      "answer": ["a"],
+      "explanation": "Max Overshoot <= R_max * delta_t = 100 * 5 = 500 calls (0.5% of a 100k monthly quota)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does 'soft reservation' enforce a strict 100k token quota for an AI API when output tokens are unknown until streaming finishes?",
+      "options": [
+        { "id": "a", "text": "Atomically DECRBY max_tokens in Redis before generation, then refund unused tokens and emit exact actual_tokens to Kafka" },
+        { "id": "b", "text": "Wait until month-end to check if the user exceeded 100k tokens" },
+        { "id": "c", "text": "Charge every user for max_tokens even if the model outputs 10 tokens" },
+        { "id": "d", "text": "Disable streaming and buffer all tokens in PostgreSQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Soft reservation prevents overshoot on variable-cost actions while billing exact actual usage in the immutable ledger."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you store `event_id` deduplication state for 50,000 events/s over a 24-hour replay window without exhausting RAM?",
+      "options": [
+        { "id": "a", "text": "Partition deduplication state into hourly time buckets (e.g., RocksDB/Bloom+DB) and drop buckets older than 24–72 hours" },
+        { "id": "b", "text": "Keep a single unbounded HashSet in API pod memory forever" },
+        { "id": "c", "text": "Disable deduplication during peak hours" },
+        { "id": "d", "text": "Store all event IDs in browser cookies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Time-partitioned dedup buckets bound memory/disk usage while covering the realistic broker replay window."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the purpose of an invoice watermark grace period (e.g., 2–6 hours past midnight UTC on month-end)?",
+      "options": [
+        { "id": "a", "text": "To capture late-arriving offline SDK or async webhook events by event-time before locking the monthly invoice" },
+        { "id": "b", "text": "To give customers 6 hours of free unbilled API calls" },
+        { "id": "c", "text": "To pause the API gateway during billing runs" },
+        { "id": "d", "text": "To reset all Redis rate limits to zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "Event-time aggregation with a watermark ensures delayed events aren't silently dropped when the billing window closes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How should you meter a stateful gauge metric like S3 storage GB-hours?",
+      "options": [
+        { "id": "a", "text": "Run a periodic sampler (e.g., hourly) that snapshots SUM(bytes) per tenant and emits idempotent events keyed by tenant_id:hour_iso" },
+        { "id": "b", "text": "Only count HTTP PUT requests and ignore file sizes" },
+        { "id": "c", "text": "Sum every TCP packet sent to S3" },
+        { "id": "d", "text": "Bill based on the tenant's employee headcount" }
+      ],
+      "answer": ["a"],
+      "explanation": "Gauges are sampled periodically and integrated over time (GB-hours) or billed via high-water mark (MAX)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How should quota checks behave for paying Enterprise customers if the Redis quota cache becomes unreachable?",
+      "options": [
+        { "id": "a", "text": "Fail-open: allow requests, keep emitting usage events to Kafka/local buffer, and reconcile later" },
+        { "id": "b", "text": "Fail-closed with 500 Internal Server Error for all Enterprise traffic" },
+        { "id": "c", "text": "Delete the tenant's account" },
+        { "id": "d", "text": "Fall back to synchronous PostgreSQL row locks on every request" }
+      ],
+      "answer": ["a"],
+      "explanation": "A billing/quota cache outage must never violate your core API availability SLA for paying customers."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When is synchronous DB/Redis reservation preferred over async eventual metering?",
+      "options": [
+        { "id": "a", "text": "For irreversible, high-cost single actions (e.g., sending paid SMS, spinning up $10/hr GPUs, or money transfers)" },
+        { "id": "b", "text": "For 100,000 RPS read-only GET API calls" },
+        { "id": "c", "text": "For static CSS asset downloads" },
+        { "id": "d", "text": "For internal health-check pings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Low-QPS, high-unit-cost actions cannot tolerate even a few seconds of async overshoot."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How can you compute approximate Monthly Active Users (UNIQUE_COUNT) across 50M events/day per tenant with minimal memory?",
+      "options": [
+        { "id": "a", "text": "HyperLogLog (HLL) (~12 KB per tenant per month, ~0.81% standard error)" },
+        { "id": "b", "text": "Storing every raw user_id in a single Redis STRING" },
+        { "id": "c", "text": "Running SELECT DISTINCT inside the API gateway middleware" },
+        { "id": "d", "text": "Dividing total API calls by 100" }
+      ],
+      "answer": ["a"],
+      "explanation": "HyperLogLog estimates distinct cardinalities in ~12 KB of memory; for exact contractual billing, use partitioned ClickHouse/BigQuery or bitmaps."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "When a billing adjustment or refund is needed on a finalized month, you should `UPDATE` the historical rollup rows directly.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Keep the usage ledger immutable and append explicit credit/debit adjustment records so audits and customer disputes are fully traceable."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does a daily reconciliation job check in a metering platform?",
+      "options": [
+        { "id": "a", "text": "Compares raw gateway/system event counts against the aggregated billing ledger and alerts if drift exceeds ~0.01%" },
+        { "id": "b", "text": "Deletes all usage events older than 1 hour" },
+        { "id": "c", "text": "Rotates every customer's JWT signing key" },
+        { "id": "d", "text": "Restarts all Kafka brokers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Daily reconciliation catches silent pipeline drops, DLQ backlogs, or aggregator bugs before invoices go out."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why do API pods batch usage events in memory (e.g., flush every 1s or 500 events) before sending to Kafka?",
+      "options": [
+        { "id": "a", "text": "It reduces downstream network/broker write QPS by 100–1,000x with negligible impact on quota freshness" },
+        { "id": "b", "text": "Kafka rejects batches smaller than 500 events" },
+        { "id": "c", "text": "Batching eliminates the need for event_id" },
+        { "id": "d", "text": "It encrypts the payload automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Buffered async flushing keeps hot-path overhead near zero (< 0.1 ms) and drastically lowers Kafka producer pressure."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a 'Hard Quota' vs a 'Soft Quota'?",
+      "options": [
+        { "id": "a", "text": "Hard quota blocks requests (402/429) at 100%; Soft quota allows overage and triggers alerts or overage billing" },
+        { "id": "b", "text": "Hard quota is stored on SSD; Soft quota is stored in RAM" },
+        { "id": "c", "text": "Hard quota applies to GETs; Soft quota applies to POSTs" },
+        { "id": "d", "text": "Soft quotas never appear on invoices" }
+      ],
+      "answer": ["a"],
+      "explanation": "Free tiers typically use hard caps to prevent abuse, while paid/Enterprise tiers use soft caps with overage billing so production traffic isn't broken."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which timezone and anchor should all usage metering timestamps and billing windows use internally?",
+      "options": [
+        { "id": "a", "text": "UTC timestamps anchored to UTC window boundaries" },
+        { "id": "b", "text": "Each API pod's local OS timezone" },
+        { "id": "c", "text": "Client browser local time with Daylight Saving shifts" },
+        { "id": "d", "text": "Unix timestamps rounded to the nearest week" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using UTC everywhere avoids Daylight Saving Time duplicate/missing hour bugs on hourly and monthly rollup boundaries."
+    }
+  ]
+}

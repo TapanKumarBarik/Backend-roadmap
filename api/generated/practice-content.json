@@ -186177,6 +186177,431 @@
     }
    ]
   },
+  "rt-counting-at-scale": {
+   "title": "Counting at Scale: Sharded Counters, Write-Behind & HyperLogLog",
+   "topic": "system-design",
+   "difficulty": "intermediate",
+   "module": "system-design/17-realtime-and-data/13-counting-at-scale/README.md",
+   "description": "Hot-row lock ceilings, adaptive sharded counters, durable write-behind batching with idempotency keys, HyperLogLog unique counting, and one-like-per-user enforcement.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Why does executing `UPDATE videos SET view_count = view_count + 1 WHERE id = 'vid_99'` collapse at ~1,000–3,000 writes/s?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Every concurrent transaction queues behind an exclusive row lock on `vid_99`, saturating the lock-hold ceiling and connection pool"
+      },
+      {
+       "id": "b",
+       "text": "PostgreSQL cannot increment 64-bit integers"
+      },
+      {
+       "id": "c",
+       "text": "NVMe SSDs only support 1,000 reads per second"
+      },
+      {
+       "id": "d",
+       "text": "SQL `UPDATE` statements bypass the WAL"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "At ~0.5 ms lock hold time per transaction, Little's Law caps a single row at 1 / 0.0005 = 2,000 updates/s regardless of disk speed."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "To absorb 200,000 writes/s on one viral item while keeping each shard at or below 1,000 writes/s, how many counter shards $K$ are needed?",
+     "options": [
+      {
+       "id": "a",
+       "text": "K = 200 shards"
+      },
+      {
+       "id": "b",
+       "text": "K = 2 shards"
+      },
+      {
+       "id": "c",
+       "text": "K = 2,000 shards"
+      },
+      {
+       "id": "d",
+       "text": "K = 20 shards"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "K = ceil(200,000 / 1,000) = 200 independent sub-rows, multiplying single-row write capacity by 200x."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "How do you avoid wasting 100x storage on sharded counters when 100M videos exist in your catalog but only 100 are viral?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Use adaptive sharding: start every item at K = 1 shard and dynamically expand K (e.g., 1 -> 16 -> 128) only when write rate crosses a threshold"
+      },
+      {
+       "id": "b",
+       "text": "Pre-create 200 shards for all 100M videos on day one"
+      },
+      {
+       "id": "c",
+       "text": "Delete cold videos after 10 seconds"
+      },
+      {
+       "id": "d",
+       "text": "Store all counts in a single global row"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Adaptive sharding keeps storage overhead near 1x for the long tail while letting viral items fan out across K shards."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What is the primary risk of buffering `+delta` increments purely in application server RAM before flushing every 5 seconds?",
+     "options": [
+      {
+       "id": "a",
+       "text": "If an app server crashes before its 5-second flush, all buffered increments in its RAM are permanently lost"
+      },
+      {
+       "id": "b",
+       "text": "It doubles the number of exclusive row locks in PostgreSQL"
+      },
+      {
+       "id": "c",
+       "text": "It increases read latency to O(N)"
+      },
+      {
+       "id": "d",
+       "text": "It prevents caching the read path"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "In-process RAM buffers are volatile; for billing or durable counts, buffer in a durable log like Kafka and aggregate in Flink/Kafka Streams."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "How do you prevent double-counting when a Kafka write-behind consumer crashes after updating the database but before committing its offset?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Attach a deterministic window idempotency key `(item_id, partition_id, window_end_ts)` and insert it with `ON CONFLICT DO NOTHING` in the same DB transaction"
+      },
+      {
+       "id": "b",
+       "text": "Disable Kafka consumer retries"
+      },
+      {
+       "id": "c",
+       "text": "Use `rand()` as the primary key on every flush"
+      },
+      {
+       "id": "d",
+       "text": "Flush every 1 millisecond"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Recording the window idempotency key atomically with the delta update ensures replayed batches are safely ignored."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What is the approximate single-key `INCR` throughput ceiling on a single Redis instance?",
+     "options": [
+      {
+       "id": "a",
+       "text": "~80k–100k ops/s (single-threaded CPU core limit)"
+      },
+      {
+       "id": "b",
+       "text": "~1,000 ops/s"
+      },
+      {
+       "id": "c",
+       "text": "~50 million ops/s"
+      },
+      {
+       "id": "d",
+       "text": "~10 ops/s"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Redis executes commands on a single main thread, so one hot key tops out around ~80k–100k INCRs/s and must be sharded above ~50k/s."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "How much memory does a dense Redis HyperLogLog use to estimate `COUNT(DISTINCT)` up to $2^{64}$ unique items?",
+     "options": [
+      {
+       "id": "a",
+       "text": "12 KB (16,384 6-bit registers)"
+      },
+      {
+       "id": "b",
+       "text": "12 MB"
+      },
+      {
+       "id": "c",
+       "text": "500 MB"
+      },
+      {
+       "id": "d",
+       "text": "128 bytes"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Redis HyperLogLog uses 16,384 registers of 6 bits each (~12 KB total) with a standard error of 0.81%."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why doesn't storing HyperLogLogs for 10 million cold videos (each with ~5 views) consume 120 GB of Redis RAM?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Redis uses a compact sparse encoding (~50–300 bytes) for small HLLs and promotes to the 12 KB dense format only above ~3,000 uniques"
+      },
+      {
+       "id": "b",
+       "text": "Redis automatically deletes HLLs with fewer than 1,000 items"
+      },
+      {
+       "id": "c",
+       "text": "All 10 million videos share one global HLL"
+      },
+      {
+       "id": "d",
+       "text": "HLLs are stored on disk by default"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Sparse run-length encoding keeps low-cardinality HLL keys tiny until they grow past ~3,000 unique elements."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "How do you compute 30-day unique visitors (MAU) from 30 daily HyperLogLog keys without storing raw user IDs?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Run `PFMERGE` across the 30 daily HLL keys (taking the element-wise maximum of each register) and call `PFCOUNT`"
+      },
+      {
+       "id": "b",
+       "text": "Sum the 30 daily `PFCOUNT` values together"
+      },
+      {
+       "id": "c",
+       "text": "Multiply the 1-day `PFCOUNT` by 30"
+      },
+      {
+       "id": "d",
+       "text": "Intersect the 30 HLLs with `SINTER`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Summing daily counts double-counts repeat users, whereas `PFMERGE` takes the element-wise max of registers with zero extra error."
+    },
+    {
+     "id": "q10",
+     "type": "truefalse",
+     "text": "You can check whether a specific `user_42` has already watched a video by querying a Redis HyperLogLog.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "HyperLogLog only estimates distinct cardinality (`COUNT(DISTINCT)`); it cannot test set membership or retrieve individual IDs."
+    },
+    {
+     "id": "q11",
+     "type": "truefalse",
+     "text": "You can decrement or delete a single user from a HyperLogLog when they close their account.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Each HLL register stores only the maximum leading-zero count seen; because `max` is not invertible, deletions are impossible."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "How do you enforce 'one like per user' at 500k likes/s without creating a hot-row lock on the viral post?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Shard the `likes(user_id, item_id)` table by `hash(user_id, item_id)` so each unique pair has zero contention, and only emit `+1` to the counter when the insert succeeds"
+      },
+      {
+       "id": "b",
+       "text": "Lock the `posts` row while checking `SELECT * FROM likes`"
+      },
+      {
+       "id": "c",
+       "text": "Use a HyperLogLog to enforce exact one-like-per-user"
+      },
+      {
+       "id": "d",
+       "text": "Store all likes in one unsharded SQLite file"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Sharding `(user_id, item_id)` by both IDs distributes writes evenly across all partitions; only successful new inserts increment the sharded/write-behind counter."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why should reads of a 200-shard counter be cached in Redis or CDN for 1–5 seconds?",
+     "options": [
+      {
+       "id": "a",
+       "text": "So millions of viewers don't trigger a 200-row `SUM(count)` fan-out query on every single page load"
+      },
+      {
+       "id": "b",
+       "text": "Because SQL `SUM()` returns wrong results without Redis"
+      },
+      {
+       "id": "c",
+       "text": "Because sharded counters cannot be read from SQL"
+      },
+      {
+       "id": "d",
+       "text": "To make writes strongly consistent"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Caching the aggregated `SUM(shards)` for 1–5 s keeps read amplification constant regardless of how many shards $K$ absorb writes."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Which use case is **unsafe** for eventual write-behind batching and HyperLogLog?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Financial account balances and ad-impression billing"
+      },
+      {
+       "id": "b",
+       "text": "YouTube public video view counts"
+      },
+      {
+       "id": "c",
+       "text": "Daily Active Users (DAU) analytics dashboards"
+      },
+      {
+       "id": "d",
+       "text": "Unique article reader counts"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Financial ledgers and billing require exact, strongly consistent accounting rather than ±0.81% estimation or volatile lag."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What is the standard error of a standard Redis HyperLogLog (16,384 registers)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "~0.81% ($1.04 / \\sqrt{16{,}384}$)"
+      },
+      {
+       "id": "b",
+       "text": "~15%"
+      },
+      {
+       "id": "c",
+       "text": "0% (exact)"
+      },
+      {
+       "id": "d",
+       "text": "~25%"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "With $m = 16{,}384$ registers, the theoretical standard error is $1.04 / \\sqrt{16{,}384} \\approx 0.81\\%$."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "A user clicks Like, refreshes the page 500 ms later during a 5-second write-behind flush window, and sees the count hasn't updated yet. How do you fix this UX issue?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Use read-your-own-writes: optimistically update the client UI and read the user's own `liked = true` state from a fast per-user store"
+      },
+      {
+       "id": "b",
+       "text": "Remove write-behind batching and lock the single post row"
+      },
+      {
+       "id": "c",
+       "text": "Disable page refresh in the browser"
+      },
+      {
+       "id": "d",
+       "text": "Switch from sharded counters to HyperLogLog"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Optimistic UI + reading the user's own `(user_id, item_id)` like state gives instant feedback while the global aggregate catches up asynchronously."
+    }
+   ]
+  },
   "rt-data-pipelines": {
    "title": "Data Pipelines: ETL vs ELT, Lakehouse & Medallion Layers",
    "topic": "system-design",
@@ -189537,6 +189962,431 @@
     }
    ]
   },
+  "rt-probabilistic-data-structures": {
+   "title": "Probabilistic Data Structures: Bloom, Cuckoo, HLL & Count-Min",
+   "topic": "system-design",
+   "difficulty": "intermediate",
+   "module": "system-design/17-realtime-and-data/14-probabilistic-data-structures/README.md",
+   "description": "Bloom vs Cuckoo filters, Kirsch-Mitzenmacher double hashing, Count-Min Sketch sizing and min-row estimation, cache penetration defense, and SSTable read skipping.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Roughly how much RAM does a Bloom filter need to store 1 billion keys at a 1% false-positive rate ($p = 0.01$)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "~1.14 GB (~9.58 bits per key)"
+      },
+      {
+       "id": "b",
+       "text": "~48 GB"
+      },
+      {
+       "id": "c",
+       "text": "~12 KB"
+      },
+      {
+       "id": "d",
+       "text": "~100 GB"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "At p = 0.01, m/n = 1.44 * log2(100) ≈ 9.58 bits/key, so 1 billion keys take ~1.14 GB instead of 32–50 GB for an exact HashSet."
+    },
+    {
+     "id": "q2",
+     "type": "truefalse",
+     "text": "A properly synced standard Bloom filter can return a false negative (saying a key is absent when it is actually in the set).",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Standard Bloom filters guarantee 0% false negatives because every inserted key sets all k of its bit positions to 1 and bits are never cleared."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "When should you choose a **Cuckoo filter** over a standard **Bloom filter**?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When you need to support `Delete(x)` cleanly or want better space efficiency at very low false-positive rates ($p < 3\\%$)"
+      },
+      {
+       "id": "b",
+       "text": "When you need to iterate and list all original keys stored in the set"
+      },
+      {
+       "id": "c",
+       "text": "When you need exact financial balance tracking"
+      },
+      {
+       "id": "d",
+       "text": "When you need to estimate `COUNT(DISTINCT)` in 12 KB of RAM"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Cuckoo filters store short fingerprints in two candidate buckets and support `Delete(x)` without introducing false negatives."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Why can a Cuckoo filter fail an insertion even before reaching 100% capacity?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Above ~95% load factor (or when > 4 items collide on the same two buckets), fingerprint displacement loops can exceed `max_kicks`"
+      },
+      {
+       "id": "b",
+       "text": "Because Cuckoo filters cannot use hash functions"
+      },
+      {
+       "id": "c",
+       "text": "Because Cuckoo filters only store 1 bit per bucket"
+      },
+      {
+       "id": "d",
+       "text": "Because `Delete(x)` corrupts all adjacent buckets"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "When both candidate buckets are full, cuckoo kicking can cycle past `max_kicks` at high load factors, signaling that the filter must resize."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Why does a **Count-Min Sketch** take the **`min`** across its $d$ rows instead of the **`mean`** when estimating frequency?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Hash collisions only add positive noise (overestimation), so every row is $\\ge f(x)$ and the minimum is the closest upper bound to true frequency"
+      },
+      {
+       "id": "b",
+       "text": "Taking the mean requires $O(N)$ sorting"
+      },
+      {
+       "id": "c",
+       "text": "Count-Min Sketch underestimates frequencies by default"
+      },
+      {
+       "id": "d",
+       "text": "Only row 0 stores valid counts"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "With non-negative increments, every row counter is at least the true frequency f(x); taking the min minimizes collision overestimation."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Using Count-Min Sketch sizing formulas $w = \\lceil e/\\varepsilon \\rceil$ and $d = \\lceil \\ln(1/\\delta) \\rceil$, what dimensions are needed for $\\varepsilon = 0.001$ and $\\delta = 0.01$?",
+     "options": [
+      {
+       "id": "a",
+       "text": "w = 2,719 counters per row and d = 5 rows (~54.4 KB with uint32 counters)"
+      },
+      {
+       "id": "b",
+       "text": "w = 100 and d = 100"
+      },
+      {
+       "id": "c",
+       "text": "w = 5 and d = 2,719"
+      },
+      {
+       "id": "d",
+       "text": "w = 1,000,000 and d = 20"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "ceil(2.718 / 0.001) = 2,719 and ceil(ln(100)) = 5, totaling 2,719 * 5 * 4 bytes = 54.4 KB."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "How do you stop a cache-penetration attack where bots flood `GET /users/{random_uuid}`, bypassing Redis and hitting PostgreSQL?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Place a Bloom filter in front of Redis/Postgres to reject 99% of non-existent UUIDs in ~50 ns, and negative-cache the remaining 1% false positives in Redis"
+      },
+      {
+       "id": "b",
+       "text": "Remove Redis so all requests go directly to PostgreSQL"
+      },
+      {
+       "id": "c",
+       "text": "Use a HyperLogLog to return 404 for missing UUIDs"
+      },
+      {
+       "id": "d",
+       "text": "Increase PostgreSQL connection pool size to 100,000"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A front-end Bloom filter blocks 99% of invalid lookups before they ever reach Redis or Postgres, while short-TTL negative caching absorbs the 1% FP tail."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How do LSM-tree storage engines like RocksDB and Cassandra use Bloom filters?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Each immutable SSTable has an in-memory Bloom filter (~10 bits/key) so `GET(key)` skips 99% of non-matching SSTables with zero disk I/O"
+      },
+      {
+       "id": "b",
+       "text": "They replace the WAL with a Bloom filter"
+      },
+      {
+       "id": "c",
+       "text": "They store all column values inside the Bloom filter"
+      },
+      {
+       "id": "d",
+       "text": "They use Bloom filters to sort keys on disk"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Checking per-SSTable Bloom filters in RAM (~30 ns) avoids unnecessary NVMe/disk seeks across SSTable levels for missing keys."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What happens if you insert 50 million items into a Bloom filter that was sized for 10 million items?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The bit array saturates toward 100% ones and the false-positive rate explodes toward 100%, rendering the filter useless"
+      },
+      {
+       "id": "b",
+       "text": "The Bloom filter automatically halves its false-positive rate"
+      },
+      {
+       "id": "c",
+       "text": "The Bloom filter silently deletes older items"
+      },
+      {
+       "id": "d",
+       "text": "The false-negative rate rises to 50%"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Oversaturating a Bloom filter fills most bits with 1s, causing almost every query to match all k bits and return true."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "How does **Kirsch-Mitzenmacher double hashing** compute $k = 10$ Bloom filter bit positions efficiently?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Compute just two fast 64-bit hashes $h_1(x)$ and $h_2(x)$ and generate $g_i(x) = (h_1(x) + i \\cdot h_2(x)) \\bmod m$ for $i = 0 \\dots k-1$"
+      },
+      {
+       "id": "b",
+       "text": "Run SHA-256 ten separate times with different salts"
+      },
+      {
+       "id": "c",
+       "text": "Only hash the first byte of the key"
+      },
+      {
+       "id": "d",
+       "text": "Pick 10 random numbers on every lookup"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Two independent non-crypto hashes (or one split 128-bit xxHash/Murmur3 digest) suffice to generate k probes with no loss in asymptotic false-positive rate."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "How can you merge two distributed Bloom filters and two distributed Count-Min Sketches that share identical dimensions and hash seeds?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Bitwise `OR` (`bits1 | bits2`) for Bloom filters, and element-wise addition (`grid1 + grid2`) for Count-Min Sketches"
+      },
+      {
+       "id": "b",
+       "text": "Bitwise `AND` for Bloom filters, and element-wise `min` for Count-Min Sketches"
+      },
+      {
+       "id": "c",
+       "text": "Concatenate their arrays end-to-end"
+      },
+      {
+       "id": "d",
+       "text": "Neither structure can be merged across workers"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Both merges are associative and commutative when dimensions and hash seeds match."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Why must you update a front-end Bloom filter on every new database `INSERT` (via write-through or CDC)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "If a newly inserted valid key is missing from the Bloom filter, the filter will return `false` and cause a false-negative 404"
+      },
+      {
+       "id": "b",
+       "text": "Otherwise PostgreSQL refuses to commit the `INSERT`"
+      },
+      {
+       "id": "c",
+       "text": "To keep the bit saturation at 100%"
+      },
+      {
+       "id": "d",
+       "text": "To allow `Delete(x)` in a standard Bloom filter"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The 0% false-negative guarantee only holds if every valid key in the database has actually been added to the filter."
+    },
+    {
+     "id": "q13",
+     "type": "truefalse",
+     "text": "You can iterate through a Bloom filter or Count-Min Sketch to list all the original keys that were inserted.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Both store hashed bit positions or counter grids rather than original keys, so you cannot enumerate or retrieve inserted keys."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Which use case is **unsafe** for relying solely on a Bloom filter without an exact fallback check?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Password/API-token validation or financial payment deduplication"
+      },
+      {
+       "id": "b",
+       "text": "Skipping non-matching SSTables before disk reads"
+      },
+      {
+       "id": "c",
+       "text": "Web crawler URL 'already seen' filtering (1% skip acceptable)"
+      },
+      {
+       "id": "d",
+       "text": "Blocking random non-existent IDs before hitting Postgres"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A 1% false positive on auth or payment deduplication would let 1% of invalid tokens succeed or drop 1% of valid payments."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Which probabilistic structure is best suited for estimating the frequency of 500M distinct search queries in ~1.5 MB of RAM?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Count-Min Sketch"
+      },
+      {
+       "id": "b",
+       "text": "HyperLogLog"
+      },
+      {
+       "id": "c",
+       "text": "Standard Bloom Filter"
+      },
+      {
+       "id": "d",
+       "text": "Cuckoo Filter"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Count-Min Sketch tracks per-item frequencies in fixed d x w RAM, whereas Bloom/Cuckoo only test membership and HLL only counts distinct uniques."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "For a Bloom filter with $p = 0.01$ (~9.58 bits/key), what is the optimal number of hash functions $k$?",
+     "options": [
+      {
+       "id": "a",
+       "text": "k = 7 hashes ($\\lceil 0.693 \\times 9.58 \\rceil$)"
+      },
+      {
+       "id": "b",
+       "text": "k = 1 hash"
+      },
+      {
+       "id": "c",
+       "text": "k = 64 hashes"
+      },
+      {
+       "id": "d",
+       "text": "k = 200 hashes"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Optimal k = (m/n) * ln(2) ≈ 0.693 * 9.58 ≈ 7 hashes."
+    }
+   ]
+  },
   "rt-real-time-messaging": {
    "title": "Real-Time Messaging: Routing Chat Across WebSocket Servers",
    "topic": "system-design",
@@ -190801,6 +191651,431 @@
       "a"
      ],
      "explanation": "At ~1.5 KB/series, 10M active series need ~15 GB RAM, which is why unbounded cardinality quickly triggers OOM."
+    }
+   ]
+  },
+  "rt-top-k-heavy-hitters": {
+   "title": "Top-K & Heavy Hitters: Designing Trending Hashtags",
+   "topic": "system-design",
+   "difficulty": "advanced",
+   "module": "system-design/17-realtime-and-data/15-top-k-heavy-hitters/README.md",
+   "description": "Count-Min Sketch + Min-Heap, Space-Saving error bounds, HeavyKeeper decay, distributed Top-M merge and salting, sliding window ring buffers, and velocity Z-score trending.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Why does maintaining an exact `HashMap<hashtag, count>` or global Redis `ZSET` fail for 500k posts/s across 50M distinct hashtags?",
+     "options": [
+      {
+       "id": "a",
+       "text": "50M distinct strings consume ~4–8 GB RAM, sorting takes seconds of CPU, and `ZINCRBY` on evergreen `#news` melts one Redis core"
+      },
+      {
+       "id": "b",
+       "text": "HashMaps cannot store strings starting with `#`"
+      },
+      {
+       "id": "c",
+       "text": "Redis `ZSET` only supports 100 members"
+      },
+      {
+       "id": "d",
+       "text": "Kafka forbids hashtags"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Unbounded cardinality blows up RAM and single-key hot-spot throughput, requiring bounded-memory Heavy Hitter algorithms."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "In a **Count-Min Sketch + Min-Heap** tracker for Top-$K$, what is the per-event update flow?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Increment `x` in the CMS ($O(d)$), read estimate $\\hat{f}(x)$, and update or replace the Min-Heap's minimum if $\\hat{f}(x) > \\text{heap.min}()$ ($O(\\log K)$)"
+      },
+      {
+       "id": "b",
+       "text": "Sort the entire stream on every event"
+      },
+      {
+       "id": "c",
+       "text": "Store all 50M items in the Min-Heap"
+      },
+      {
+       "id": "d",
+       "text": "Delete the Min-Heap every second"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The CMS provides O(d) frequency estimates in ~304 KB while the size-K Min-Heap retains the current Top-K candidates in ~6 KB."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "With a **Space-Saving** table of $M = 10{,}000$ counters over a 1-minute stream of $N = 10{,}000{,}000$ events, what is the maximum possible error per item?",
+     "options": [
+      {
+       "id": "a",
+       "text": "$N / M = 1{,}000$ (0.01% of the stream)"
+      },
+      {
+       "id": "b",
+       "text": "$N \\times M = 10^{11}$"
+      },
+      {
+       "id": "c",
+       "text": "50% of the stream"
+      },
+      {
+       "id": "d",
+       "text": "100,000"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Space-Saving guarantees `error[x] <= N / M`, so any heavy hitter exceeding 0.1% (10,000 events) is guaranteed to remain in the table."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Why does merging only the **local Top-10** from 10 randomly partitioned workers fail to produce the true global Top-10?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A globally #1 item with 950 events on each worker (9,500 total) can rank #11 on every worker behind local spikes and be excluded from all local Top-10 lists"
+      },
+      {
+       "id": "b",
+       "text": "Min-Heaps cannot be merged across machines"
+      },
+      {
+       "id": "c",
+       "text": "Random partitioning duplicates every event 10 times"
+      },
+      {
+       "id": "d",
+       "text": "Kafka drops items ranked #11"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Collecting local Top-M where M >= 5K–10K (e.g., Top-500 for K=100) prevents evenly split global heavy hitters from falling out of local summaries."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "You hash-partition your stream by `hash(hashtag) % 20`, and `#worldcup` spikes to 200k/s. What breaks and how do you fix it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The single worker owning `#worldcup` melts from hot-key skew; fix with two-stage salting `(hashtag, rand() % 32)` and 5s pre-aggregation before key-hashing"
+      },
+      {
+       "id": "b",
+       "text": "All 20 workers run out of disk space equally"
+      },
+      {
+       "id": "c",
+       "text": "Switch from Space-Saving to a Bubble Sort"
+      },
+      {
+       "id": "d",
+       "text": "Reduce the number of workers from 20 to 1"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Salting spreads the 200k/s spike across 32 Stage-1 tasks, collapsing it into 32 delta messages per 5s window for Stage 2."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "How do you maintain a **1-hour sliding window** over Count-Min Sketches without decrementing a single sketch?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Maintain a ring buffer of 60 tumbling 1-minute buckets; on each new minute, drop the oldest bucket and sum the active 60 buckets"
+      },
+      {
+       "id": "b",
+       "text": "Store every raw event for 1 hour in PostgreSQL"
+      },
+      {
+       "id": "c",
+       "text": "Reset the entire sketch to zero every 60 minutes and lose all history"
+      },
+      {
+       "id": "d",
+       "text": "Divide all counters by 2 every second"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Dropping the oldest 1-minute bucket cleanly expires stale counts with zero sketch corruption."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Why does ranking by all-time or raw 1-hour counts fail for a **Trending** hashtags feature?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Evergreen tags like `#love` and `#news` permanently dominate raw counts instead of newly emerging bursts"
+      },
+      {
+       "id": "b",
+       "text": "Raw counts cannot be sorted in a Min-Heap"
+      },
+      {
+       "id": "c",
+       "text": "Evergreen tags have zero events"
+      },
+      {
+       "id": "d",
+       "text": "Z-scores are always negative"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Trending measures burst velocity relative to a tag's historical 7-day baseline rather than static popularity."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "In the trending velocity formula $\\text{trend\\_score}(x) = (c_t - \\mu) / \\sqrt{\\sigma^2 + \\alpha}$, what is the role of $\\alpha$ and a minimum volume floor?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They prevent tiny-denominator tags (e.g., jumping from 1 post/day to 20 posts/hour) from falsely dominating Trending"
+      },
+      {
+       "id": "b",
+       "text": "They double the weight of `#love` and `#music`"
+      },
+      {
+       "id": "c",
+       "text": "They convert Space-Saving into HyperLogLog"
+      },
+      {
+       "id": "d",
+       "text": "They disable 7-day baseline tracking"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Smoothing constant alpha and a minimum count floor (e.g., c_t >= 500) suppress noisy low-volume spikes."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "How do you prevent a botnet of 100 accounts from pushing a spam hashtag to #1 Trending by posting it 50,000 times?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Count unique authors per hashtag (per-tag HyperLogLog or rate-limiting each `user_id` to 1 contribution per window) and filter low-trust accounts"
+      },
+      {
+       "id": "b",
+       "text": "Increase the Min-Heap size K from 100 to 1,000"
+      },
+      {
+       "id": "c",
+       "text": "Remove the 5-second CDN cache"
+      },
+      {
+       "id": "d",
+       "text": "Disable Kafka partitioning"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Deduplicating by `user_id` ensures 100 bots can only contribute at most 100 unique-author votes regardless of post spam volume."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "How does **HeavyKeeper** (used in Redis `TOPK`) improve accuracy over Count-Min Sketch + Min-Heap?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It stores `(fingerprint, count)` buckets and probabilistically decays existing counts ($b^{-c}$) on collisions so mice decay while elephants resist decay"
+      },
+      {
+       "id": "b",
+       "text": "It stores every raw event on disk"
+      },
+      {
+       "id": "c",
+       "text": "It uses 100x more RAM than a HashMap"
+      },
+      {
+       "id": "d",
+       "text": "It only tracks the single most recent event"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Exponential decay (b^-c) quickly evicts low-frequency noise ('mice') while protecting true heavy hitters ('elephants')."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "In a distributed two-stage Top-100 pipeline, what local candidate count $M$ should each Stage-1 worker emit to the global aggregator?",
+     "options": [
+      {
+       "id": "a",
+       "text": "$M \\ge 5K\\text{–}10K$ (e.g., Top-500 to Top-1,000 for global Top-100)"
+      },
+      {
+       "id": "b",
+       "text": "$M = 1$"
+      },
+      {
+       "id": "c",
+       "text": "$M = K / 10$ (Top-10)"
+      },
+      {
+       "id": "d",
+       "text": "$M = 50{,}000{,}000$"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Oversampling local Top-M by 5x–10x ensures high Recall@K when merging across randomly partitioned workers."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "How should millions of mobile clients reading the Top-100 Trending list be served?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Cache the ~4 KB Top-100 JSON in Redis and CDN with a 5–10 second TTL so readers never touch the stream processors"
+      },
+      {
+       "id": "b",
+       "text": "Have each client query all Stage-1 Flink workers directly"
+      },
+      {
+       "id": "c",
+       "text": "Recompute the 1-hour sliding window per HTTP GET request"
+      },
+      {
+       "id": "d",
+       "text": "Stream raw Kafka events to every mobile browser"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Decoupling reads via a 5–10s Redis/CDN cache isolates the streaming pipeline from read traffic spikes."
+    },
+    {
+     "id": "q13",
+     "type": "truefalse",
+     "text": "If you only have 500 distinct keys total (such as Top-10 countries or Top-500 SKUs), you should still deploy a Count-Min Sketch + two-stage salting.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "When distinct cardinality is small (< 100,000 keys), an exact hash map or simple counter is simpler and completely exact."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "How can an edge router detect the Top-100 DDoS source IPs in real time using only ~2 MB of RAM?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Run a Space-Saving table ($M = 10{,}000$, ~640 KB) or CMS + Min-Heap (~350 KB) in the packet path, rotating windows every 10 seconds"
+      },
+      {
+       "id": "b",
+       "text": "Log every packet to PostgreSQL and run `GROUP BY ip ORDER BY COUNT(*) DESC`"
+      },
+      {
+       "id": "c",
+       "text": "Store all 4 billion IPv4 addresses in an exact array"
+      },
+      {
+       "id": "d",
+       "text": "Use a Bloom filter to rank IPs by frequency"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Bounded-RAM heavy-hitter sketches run in O(1)/O(log K) per packet inside L1/L2 cache budgets."
+    },
+    {
+     "id": "q15",
+     "type": "truefalse",
+     "text": "In the Space-Saving algorithm, when a full table of $M$ counters evicts the minimum-count item `y` to insert a new item `x`, `x`'s count is reset to `1`.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Space-Saving sets `count[x] = count[y] + 1` and `error[x] = count[y]`, preserving the overestimation bound `error[x] <= N / M`."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "If you need **exact** Top-$K$ counts for billing or creator payouts rather than approximate trending, what architecture should you use?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Key-partitioned stateful stream processing (e.g., Flink + RocksDB state backend) with Stage-1 salted pre-aggregation"
+      },
+      {
+       "id": "b",
+       "text": "A single unsharded Count-Min Sketch"
+      },
+      {
+       "id": "c",
+       "text": "HyperLogLog without a database"
+      },
+      {
+       "id": "d",
+       "text": "Sampling 0.1% of events randomly"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Salted Stage-1 pre-aggregation avoids hot-key skew while Stage-2 stateful Flink computes exact per-key totals."
     }
    ]
   },

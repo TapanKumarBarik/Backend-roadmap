@@ -1,15 +1,37 @@
 # File Upload Architecture: Direct Uploads, Virus Scanning & Events
 
-> **Prerequisites:** [Lesson 03: Blob Storage Patterns](../03-blob-storage-patterns/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers building scalable media/document upload pipelines, and candidates asked "how do you handle 100k concurrent file uploads without melting your API servers?"  
-> **Free PDF Notes:** [Download SD-O-004.pdf](https://backendroadmap.com/notes/system-design/SD-O-004.pdf)
+<!-- hero: hld -->
+**Track 15: Storage · Lesson 4 of 13** · Prerequisites: [Lesson 03: Blob Storage Patterns](../03-blob-storage-patterns/README.md)
 
-> [!NOTE]
-> **In one line:** Never proxy user file bytes through your application servers. Use the **Claim-Check / Direct-to-Object-Store** pattern: your API authenticates the request, enforces quotas, and issues a short-lived **pre-signed URL** to a **quarantine bucket**; the client uploads directly to S3/Blob, which triggers an **event-driven pipeline** (ClamAV/malware scan, magic-byte validation, thumbnailing) before promoting the file to the **clean bucket**.
+> [!sixty]
+> 1. **Never proxy file bytes through your API servers.** Use the Claim-Check / Direct-to-Object-Store pattern: the API authenticates, checks quotas, and signs a short-lived pre-signed URL; the client uploads bytes directly to S3/Blob.
+> 2. **Quarantine first, promote on clean.** Land untrusted uploads in an isolated Quarantine bucket with zero public/CDN access, scan asynchronously, and only then promote to the Clean bucket.
+> 3. **Verify magic bytes, not `Content-Type` or extensions.** Attackers spoof filenames and headers; inspect leading bytes (`%PDF-`, `89 50 4E 47`) and run a persistent `clamd` daemon with zip-bomb limits.
+> 4. **Drive state from S3 events, not client `/complete` callbacks.** Transition `PENDING` $\to$ `SCANNING` $\to$ `READY` from server-side `ObjectCreated` events, with idempotent SQS consumers.
+> 5. **Serve uploads from a sandbox domain.** Prevent Stored XSS by serving user files from a separate origin without auth cookies, forcing `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`.
 
 > [!TIP]
-> **The Golden Rule:** **Quarantine first, promote on clean.** Never allow public or downstream reads from the raw upload bucket—always scan and validate uploaded bytes asynchronously in an isolated quarantine bucket before moving them to production storage.
+> **Free PDF Notes:** [Download SD-O-004.pdf](/notes/system-design/SD-O-004.pdf)
+
+## Roadmap
+
+Proxying user uploads through application servers causes OOM crashes, doubles bandwidth bills, and triggers load-balancer timeouts—while serving raw uploads directly risks Stored XSS and malware distribution.
+
+After this lecture you will be able to:
+- Separate the **control plane** (auth, quota, DB metadata) from the **data plane** (direct client-to-S3 uploads).
+- Build an event-driven **Quarantine $\to$ Scan $\to$ Promote** pipeline using S3 `ObjectCreated` and SQS.
+- Enforce server-side size limits using Pre-Signed `POST` policies (`content-length-range`).
+- Defend against **Zip Bombs**, spoofed extensions (magic-byte checks), and **Stored XSS** on downloads.
+- Design **idempotent** scan workers and real-time UI status updates (SSE/WebSockets).
+
+> [!key]
+> Never proxy user file bytes through your application servers: use **direct-to-object-store uploads** via short-lived pre-signed URLs into an isolated **quarantine bucket**, then trigger an **event-driven pipeline** (magic-byte check, `clamd` virus scan, EXIF strip) before promoting clean files to production storage.
+
+> [!model]
+> Think of your API as a **coat-check attendant** issuing a claim ticket (pre-signed URL + `PENDING` DB row): the guest drops their heavy luggage directly at the vault (Quarantine S3), security X-rays it asynchronously (`clamd`), and only cleared bags move to the claim shelf (Clean S3).
+
+> [!pitfall]
+> **Trusting client `POST /uploads/complete` callbacks or `clamscan` in Lambda.** Clients can spoof `/complete` without uploading valid bytes (always drive `READY` from S3 `ObjectCreated` events), and spawning `clamscan` per Lambda invocation reloads ~300 MB of signatures every time—use a warm `clamd` daemon instead.
 
 ---
 
@@ -484,21 +506,80 @@ Show an optimistic "Processing / Scanning..." state immediately after S3 `PUT` c
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why shouldn't clients upload files through your backend API before forwarding to S3?**  
+> Proxying buffers gigabytes in API server RAM/disk, doubles network bandwidth (client $\to$ API $\to$ S3), hits load-balancer request timeouts on slow mobile links, and ties up worker threads. Direct-to-S3 uploads via pre-signed URLs separate the lightweight control plane from the petabyte data plane.
+
+> [!interview]
+> **A user is limited to 10 MB uploads, but tries to upload a 10 GB file using your pre-signed URL. How do you stop it?**  
+> Issue a **Pre-Signed `POST` Policy** with `["content-length-range", 1, 10485760]` (or sign an exact `Content-Length` into a `PUT` URL). S3 enforces the byte range at the edge and rejects oversized payloads with `400`/`403` before storing them.
+
+> [!interview]
+> **How do you prevent Stored XSS when users upload and download arbitrary files (e.g., HTML or SVG)?**  
+> Serve user-uploaded content from a **separate sandbox domain** (`files.example-cdn.net` with no auth cookies), force `Content-Disposition: attachment` for non-image/risky types, and set `X-Content-Type-Options: nosniff`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question File Upload Architecture Quiz](/practice/quizzes/stor-file-upload-architecture/).
+
+<details>
+<summary><strong>1. Why must you validate magic bytes rather than trusting `Content-Type` or the file extension?</strong></summary>
+
+Both `Content-Type` and filename extensions are attacker-controlled strings. Inspecting the leading magic bytes (`89 50 4E 47` for PNG, `%PDF-` for PDF) verifies the actual binary payload format.
+</details>
+
+<details>
+<summary><strong>2. Why shouldn't the API mark an upload `READY` when the client calls `POST /uploads/complete`?</strong></summary>
+
+Untrusted clients can spoof `/complete` without uploading valid bytes. Drive `PENDING` $\to$ `SCANNING` $\to$ `READY` from server-side **S3 `ObjectCreated` events** (or `HeadObject` + checksum verification).
+</details>
+
+<details>
+<summary><strong>3. What happens if S3 delivers a duplicate `ObjectCreated` event after a worker already moved the file to Clean?</strong></summary>
+
+A naive worker tries `GetObject` on Quarantine, gets `404 NoSuchKey`, and loops into the DLQ. Make workers **idempotent** by checking the DB status first and acknowledging the SQS message if already `READY` or `REJECTED`.
+</details>
+
+<details>
+<summary><strong>4. Why does a ClamAV pod OOM-crash on a 200 KB `.zip` upload, and how do you prevent it?</strong></summary>
+
+It is a **Zip Bomb** expanding to gigabytes in RAM/disk. Enforce `MaxScanSize`, `MaxFileSize`, and `MaxRecursion` in `clamd`, run scanners in cgroup-bounded containers with timeouts, and route poison messages to a DLQ.
+</details>
+
+<details>
+<summary><strong>5. Why is a persistent `clamd` worker fleet 50x faster than invoking `clamscan` in AWS Lambda per file?</strong></summary>
+
+`clamscan` reloads ~300 MB of virus definitions from disk on every invocation (10–15 s cold overhead), whereas `clamd` keeps definitions resident in RAM and scans files in ~100 ms.
+</details>
+
+<details>
+<summary><strong>6. What is the Claim-Check pattern in an event-driven upload pipeline?</strong></summary>
+
+Instead of passing large binary blobs through APIs or message queues (SQS/Kafka have 256 KB–1 MB limits), store the blob in S3 and pass only the lightweight object key/URL ("claim check") in events and DB rows.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|               FILE UPLOAD ARCHITECTURE — MASTER CHEAT SHEET                                             |
-+---------------------------------------------------------------------------------------------------------+
-| 1. NEVER PROXY BYTES THROUGH API: API signs short-lived Pre-Signed URL; Client PUTs directly to S3.     |
-| 2. QUARANTINE FIRST: Client -> Quarantine Bucket (no public read) -> S3 ObjectCreated -> SQS -> Worker. |
-| 3. SCAN & VALIDATE: Check Magic Bytes + run warm clamd (with zip-bomb limits) + strip EXIF -> Clean.    |
-| 4. STATE MACHINE: Drive PENDING -> READY from S3 events (not client callbacks); workers must be         |
-|    idempotent on duplicate ObjectCreated deliveries.                                                    |
-| 5. SERVE SAFELY: Separate sandbox domain + Content-Disposition: attachment + X-Content-Type-Options:    |
-|    nosniff. Auto-expire Quarantine objects after 24h via lifecycle rule.                                |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] File Upload Architecture — Master Cheat Sheet
+> ### 1. Control Plane vs. Data Plane
+> - **Control Plane (API + DB):** Auth, quota check, `PENDING` DB row, 5-min pre-signed URL (`content-length-range`).
+> - **Data Plane (Client $\to$ S3):** Client `PUT`/`POST`s bytes directly to an isolated **Quarantine Bucket** (no public reads).
+>
+> ### 2. Event-Driven Scan & Promote
+> - **Trigger:** S3 `ObjectCreated` $\to$ SQS $\to$ idempotent worker fleet.
+> - **Checks:** Magic-byte validation + warm `clamd` daemon (with `MaxScanSize`/`MaxRecursion` zip-bomb limits) + EXIF strip $\to$ copy to **Clean Bucket** $\to$ mark `READY` (notify UI via SSE/WebSockets).
+>
+> ### 3. Security & Cleanup Checklist
+> - [ ] Never proxy file bytes through API servers or trust client `/complete` callbacks
+> - [ ] Serve downloads from a cookie-free sandbox domain with `Content-Disposition: attachment` and `nosniff`
+> - [ ] Make scan workers idempotent on duplicate S3 `ObjectCreated` deliveries
+> - [ ] Auto-expire Quarantine objects after 24 hours via a lifecycle rule
 
 ---
 
@@ -513,7 +594,7 @@ Show an optimistic "Processing / Scanning..." state immediately after S3 `PUT` c
 
 ## Free PDF Notes
 
-[SD-O-004.pdf](https://backendroadmap.com/notes/system-design/SD-O-004.pdf)
+[SD-O-004.pdf](/notes/system-design/SD-O-004.pdf)
 
 ---
 

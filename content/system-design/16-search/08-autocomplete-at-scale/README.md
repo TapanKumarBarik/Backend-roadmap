@@ -1,15 +1,30 @@
 # Autocomplete at Scale: Tries, Edge N-Grams & Caching
 
-> **Prerequisites:** [Lesson 07: Search Consistency](../07-search-consistency/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Engineers designing typeahead/search-as-you-type systems under strict $< 30\text{ ms}$ $p_{99}$ budgets and high QPS.  
-> **Free PDF Notes:** [Download SD-P-008.pdf](https://backendroadmap.com/notes/system-design/SD-P-008.pdf)
+<!-- hero: hld -->
+**Track 16: Search · Lesson 8 of 12** · Prerequisites: [Lesson 07: Search Consistency](../07-search-consistency/README.md)
 
-> [!NOTE]
-> **In one line:** Autocomplete is a **read-heavy prefix-lookup problem** where every keystroke fires a query. At scale, you **precompute Top-$K$ suggestions at each trie node** (or compile into a compressed **FST**) for $O(|p|)$ lookups, pair it with **edge n-grams** for multi-word/fuzzy matching, and absorb 80%+ of keystrokes in **CDN/Redis caches**.
+> [!sixty]
+> 1. **Autocomplete sees 5–10x more QPS than search under a $< 30\text{ ms}$ $p_{99}$ budget.** Debounce client keystrokes (150–200 ms) and cancel stale in-flight requests with `AbortController` / monotonic sequence IDs.
+> 2. **Precompute Top-$K$ completions at every Trie node.** Never traverse descendants at query time (a 1-char prefix like `"s"` would walk millions of nodes); store Top-10 weighted completions directly on each node for $O(|p|)$ lookup.
+> 3. **Compress Tries into FSTs to shrink RAM 5–10x.** Finite State Transducers share both prefixes and suffixes, fitting 10M+ phrases in $< 2\text{ GB}$ RAM.
+> 4. **Absorb 80%+ of keystrokes in CDN and Redis caches.** Short 1–3 character prefixes (~48K keys) are static/hot and absorb ~65% of traffic at the CDN/Edge, with Redis absorbing another ~20%.
+> 5. **Separate hot-path exact prefix from fuzzy/multi-word fallback.** Build the Trie/FST offline with 7-day exponential decay + PII/profanity filtering, swap snapshots atomically, and only fall back to ES `edge_ngram` / Levenshtein on `< K` hits.
 
 > [!TIP]
-> **The Golden Rule:** Never traverse a subtree at query time to rank suggestions. Precompute the Top-10 weighted completions per prefix offline, debounce client keystrokes (150–200 ms), and serve short prefixes (`1–3` chars) directly from edge/CDN cache.
+> **Free PDF Notes:** [Download SD-P-008.pdf](/notes/system-design/SD-P-008.pdf)
+
+## Roadmap
+
+Typeahead systems face extreme keystroke QPS amplification and tight latency budgets where a single slow subtree walk or cache stampede degrades the entire search bar experience.
+
+After this lecture you will be able to:
+- Calculate keystroke QPS amplification and design client debouncing + request cancellation (`AbortController`).
+- Compare Standard Tries, Radix Tries, FSTs, and Elasticsearch `edge_ngram` indexes on RAM, latency, and fuzzy support.
+- Design a multi-tier cache (CDN for 1–3 char prefixes + Redis with singleflight) and shard large Tries by traffic-balanced prefix ranges.
+- Build an offline query-log aggregation pipeline with exponential decay, PII scrubbing, and atomic snapshot swaps.
+
+> [!key]
+> Autocomplete is a **read-heavy prefix-lookup problem** where every keystroke fires a query. At scale, you **precompute Top-$K$ suggestions at each trie node** (or compile into a compressed **FST**) for $O(|p|)$ lookups, pair it with **edge n-grams** for multi-word/fuzzy matching, and absorb 80%+ of keystrokes in **CDN/Redis caches**.
 
 ---
 
@@ -53,8 +68,14 @@ flowchart TD
 | **Edge N-Gram (ES/OS)** | $O(\text{postings})$ (10–30 ms) | Medium (disk + OS cache) | **Excellent** (token-level + typo) | Product catalogs, multi-word |
 | **Redis Sorted Sets (`ZRANGEBYLEX`)** | $O(\log N)$ (1–3 ms) | Medium-High | Prefix only | Small-medium catalogs (< 1M) |
 
+> [!model]
+> **Think of autocomplete as a read-only static lookup table compiled from search logs.** The serving path never aggregates logs or walks subtrees—it simply indexes into an immutable FST/Trie snapshot (or CDN/Redis cache) in microseconds and swaps snapshots atomically in the background.
+
 > [!WARNING]
 > **Never traverse all descendants of a prefix node at query time.** For a 1-character prefix like `s`, a naive trie walk visits millions of nodes, blowing past your 30 ms SLA and pegging CPU at 100%. Always store the precomputed Top-$K$ list directly on each node.
+
+> [!pitfall]
+> **Never shard a Trie by equal alphabet slices (`a-f`, `g-m`, `n-z`).** Prefixes like `"s"`, `"t"`, and `"a"` carry far more traffic than `"x"` or `"z"`. Always shard by traffic-weighted prefix ranges so QPS and memory stay balanced.
 
 ---
 
@@ -564,26 +585,85 @@ Keep the hot path exact-prefix (FST/Trie) for $< 5\text{ ms}$. Only when the exa
 
 ---
 
-## 16. One-Page Master Cheat Sheet
+## Interview questions
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    AUTOCOMPLETE AT SCALE — MASTER CHEAT SHEET                                           |
-+---------------------------------------------------------------------------------------------------------+
-| 1. QPS AMPLIFICATION: Every keystroke = 1 query. Debounce 150-200 ms + AbortController cuts QPS 60%.    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. DATA STRUCTURES:                                                                                     |
-|    - Trie + Precomputed Top-K per node -> O(|prefix|) lookup, zero subtree traversal at query time.     |
-|    - FST -> Shares prefixes & suffixes; 5x-10x smaller RAM than naive Trie.                             |
-|    - Edge N-Gram (ES) -> Token-level & typo-tolerant; index-time only, standard analyzer at query time. |
-+---------------------------------------------------------------------------------------------------------+
-| 3. CACHING: 1-3 char prefixes (~48k keys) absorb ~65% of QPS at CDN/Edge; Redis absorbs another ~20%.   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. UPDATES: Offline log aggregation (7-day exponential decay) -> atomic snapshot swap (zero locks).     |
-+---------------------------------------------------------------------------------------------------------+
-| 5. SAFETY: Minimum unique-user threshold + PII/profanity blocklists + singleflight on cache misses.     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!interview]
+> **Why can't you just traverse a Trie at query time to collect and sort the top 10 suggestions for prefix `"s"`?**  
+> A 1-character prefix like `"s"` has millions of descendant phrases. Walking and sorting them at query time blows past a 30 ms SLA and pegs CPU at 100%. Precomputing Top-$K$ weighted completions at each Trie node makes every lookup $O(|p|)$ regardless of subtree size.
+
+> [!interview]
+> **How do you personalize autocomplete suggestions without multiplying Trie memory by millions of users?**  
+> Keep the global Trie/FST shared across all users, fetch the Top-20 global candidates for the prefix, and re-rank them at query time using a tiny per-user history or category-affinity list stored in Redis.
+
+> [!interview]
+> **A user types fast: `"ip"` (40 ms) then `"iph"` (10 ms). How do you prevent `"ip"` results from overwriting `"iph"` in the UI?**  
+> Use client-side debouncing (150–200 ms), cancel superseded requests with `AbortController`, and tag every request with a monotonic sequence number so late responses (`seq < currentSeq`) are discarded.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Autocomplete at Scale Quiz](/practice/quizzes/srch-autocomplete-at-scale/).
+
+<details>
+<summary><strong>1. Why does autocomplete receive 5–10x more QPS than full-text search, and how do clients reduce it?</strong></summary>
+
+Every keystroke fires a request ($Q_{\text{ac}} = Q_{\text{search}} \cdot L_{\text{avg}} \cdot \alpha$). Client-side debouncing (150–200 ms) cuts QPS by ~60% ($\alpha \approx 0.4$).
+</details>
+
+<details>
+<summary><strong>2. Why do FSTs fit 5–10x more phrases in RAM than a standard pointer-based Trie?</strong></summary>
+
+An FST is a compressed DAG that shares both common **prefixes** and common **suffixes**, eliminating pointer-heavy per-node allocations.
+</details>
+
+<details>
+<summary><strong>3. Why do 1–3 character prefixes absorb ~65% of autocomplete QPS at the CDN/Edge?</strong></summary>
+
+There are only ~$26 + 26^2 + 26^3 \approx 18{,}278$ (or ~48K alphanumeric) 1–3 char prefixes, and nearly every typing session starts with them—making them ideal for short-TTL CDN caching.
+</details>
+
+<details>
+<summary><strong>4. How do you support mid-phrase or multi-word matching (`"pro"` matching `"iphone 16 pro"`) if a Trie only matches left-anchored prefixes?</strong></summary>
+
+Route misses or catalog queries to an Elasticsearch `edge_ngram` / `search_as_you_type` index where each word is tokenized independently, or index rotated token suffixes into the Trie.
+</details>
+
+<details>
+<summary><strong>5. How do you prevent PII or offensive queries from leaking into global autocomplete?</strong></summary>
+
+Require a minimum distinct-user/IP threshold (e.g., $\ge 10$ users), run regex/NER PII scrubbers in the offline log aggregator, and apply a curated blocklist at build time and runtime.
+</details>
+
+<details>
+<summary><strong>6. How do you support typo-tolerant autocomplete (`"iphnoe"`) without hurting hot-path `< 5 ms` latency?</strong></summary>
+
+Serve exact-prefix lookups from the Trie/FST on the fast path, and only fall back to a Levenshtein automaton (edit distance 1) or ES `edge_ngram` with `fuzziness: 1` when exact lookup returns $< K$ hits.
+</details>
+
+---
+
+## One-Page Master Cheat Sheet
+
+> [!cheatsheet] Autocomplete at Scale — Master Cheat Sheet
+> ### 1. QPS & Client Controls
+> - **Keystroke Amplification:** $Q_{\text{ac}} = Q_{\text{search}} \cdot L_{\text{avg}} \cdot \alpha$.
+> - **Client Hygiene:** 150–200 ms debounce + `AbortController` / monotonic `seq` IDs to drop out-of-order replies.
+>
+> ### 2. Data Structures
+> - **Trie + Precomputed Top-$K$:** $O(|p|)$ lookup, zero subtree traversal at query time.
+> - **FST:** Shares prefixes & suffixes; 5–10x smaller RAM than naive Trie.
+> - **Edge N-Gram (ES):** Index-time only (`search_analyzer: standard`); handles multi-word & typos.
+>
+> ### 3. Caching & Offline Updates
+> - **Multi-Tier Cache:** CDN/Edge caches 1–3 char prefixes (~65% QPS); Redis + singleflight absorbs ~20%.
+> - **Offline Builder:** 7-day exponential decay ($2^{-(t-t_i)/H}$) + atomic snapshot swap (zero locks).
+>
+> ### 4. Production Checklist
+> - [ ] Precompute Top-$K$ at every Trie/FST node (never walk subtrees online)
+> - [ ] Shard large Tries by traffic-balanced prefix ranges, not equal alphabet slices
+> - [ ] Enforce min distinct-user threshold + PII/profanity blocklists
+> - [ ] Personalize by re-ranking Top-20 global candidates with per-user Redis history
 
 ---
 
@@ -598,7 +678,7 @@ Keep the hot path exact-prefix (FST/Trie) for $< 5\text{ ms}$. Only when the exa
 
 ## Free PDF Notes
 
-[SD-P-008.pdf](https://backendroadmap.com/notes/system-design/SD-P-008.pdf)
+[SD-P-008.pdf](/notes/system-design/SD-P-008.pdf)
 
 ---
 

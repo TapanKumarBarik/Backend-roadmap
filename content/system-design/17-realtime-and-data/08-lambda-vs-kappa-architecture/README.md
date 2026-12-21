@@ -1,15 +1,36 @@
 # Lambda vs Kappa Architecture: Batch + Speed Layers or Replay
 
-> **Prerequisites:** [Lesson 07: Stream Processing: Event Time, Windows & Watermarks](../07-stream-processing/README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Backend and data architects choosing between dual-pipeline Lambda and stream-first Kappa topologies, and candidates asked "how do you serve both sub-second dashboards and 100% accurate historical numbers?"  
-> **Free PDF Notes:** [Download SD-Q-008.pdf](https://backendroadmap.com/notes/system-design/SD-Q-008.pdf)
+<!-- hero: hld -->
+**Track 17: Real-Time & Data · Lesson 8 of 15** · Prerequisites: [Lesson 07: Stream Processing: Event Time, Windows & Watermarks](../07-stream-processing/README.md)
 
-> [!NOTE]
-> **In one line:** **Lambda Architecture** runs two separate pipelines — a **Batch Layer** (accurate, high-latency) and a **Speed Layer** (fast, approximate) — merged at query time in a Serving Layer. **Kappa Architecture** eliminates the Batch Layer and maintains a single **stream-processing** codebase that handles both live traffic and historical **replay** from an immutable log (Kafka/Pulsar) or lakehouse.
+> [!sixty]
+> 1. **Lambda trades two codebases for exactness + speed.** A Batch Layer (Spark) recomputes exact historical views while a Speed Layer (Flink) serves low-latency deltas, merged in a Serving Layer.
+> 2. **Kappa unifies on one stream codebase + log replay.** Eliminate the Batch Layer and recompute historical views by replaying an immutable log (Kafka/Pulsar) with a new consumer group (`v2`) into a shadow table, then swap aliases.
+> 3. **Replay throughput must vastly exceed live ingest.** If live ingest is 35 MB/s and max replay is 40 MB/s, net catch-up is only 5 MB/s (taking 210 days to replay 30 days!); size partitions or use Iceberg HybridSource.
+> 4. **Determinism is non-negotiable during replay.** Never call live mutable HTTP APIs or use processing time during stream processing—embed context at ingest or use temporal table joins, and gate external side effects.
+> 5. **Modern Lakehouse converges both.** Engines like Flink `HybridSource` or Spark Unified Lambda read cold columnar Iceberg/S3 files and seamlessly switch to live Kafka with one codebase.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-Q-008.pdf](/notes/system-design/SD-Q-008.pdf)
+
+## Roadmap
+
+Combining sub-second live dashboards with 100% reconciled historical numbers forces a fundamental choice between dual-pipeline Lambda and replay-driven Kappa.
+
+After this lecture you will be able to:
+- Compare Lambda (Batch + Speed + Serving) and Kappa (single Stream + Replay) architectures and their operational trade-offs.
+- Execute a zero-downtime Blue/Green Kappa replay (`v2` job + atomic table alias swap).
+- Size Kafka replay throughput vs. live ingest rate and explain how Flink `HybridSource` + Iceberg solves partition-capped replays.
+- Enforce replay determinism and handle GDPR erasure (crypto-shredding) in immutable logs.
+
+> [!key]
+> **Lambda Architecture** runs a **Batch Layer** (accurate, high-latency) and a **Speed Layer** (fast, approximate) merged at query time, whereas **Kappa Architecture** maintains a single **stream-processing** codebase that handles both live traffic and historical **replay** from an immutable log or lakehouse.
+
+> [!model]
 > **The Golden Rule:** Default to **Kappa** (or a **Unified Engine** like Flink/Spark on Iceberg) if your logic can be expressed as a stream and you can retain/replay the event log. Choose **Lambda** only when batch requires complex global joins/ML models that cannot run in a stream, and accept the tax of maintaining two codebases.
+
+> [!pitfall]
+> **Under-Provisioned Kafka Replay Throughput or Non-Deterministic Lookups:** Replaying 30 days of data when replay speed (40 MB/s) barely exceeds live ingest (35 MB/s) takes 210 days, and calling live user-tier APIs during replay corrupts historical state. Read cold history from columnar Iceberg/Parquet and embed point-in-time context at ingest.
 
 ---
 
@@ -488,25 +509,81 @@ You cannot easily delete a single user's old events inside an append-only log. S
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What breaks determinism during a Kappa log replay, and how do you prevent it?**  
+> Three things break determinism: calling external mutable APIs/DBs during stream processing (reading *today's* user tier instead of the tier at event time), using processing-time windows instead of event time, and triggering non-deterministic side effects (sending emails). Embed point-in-time context at ingest, use temporal table joins, and gate external side effects during replay.
+
+> [!interview]
+> **Why is Kafka partition count a bottleneck for long Kappa replays, and how does Iceberg solve it?**  
+> Kafka consumer parallelism is capped by partition count (16 partitions = max 16 parallel readers per group) over row-oriented logs. **Apache Iceberg** stores cold history in columnar Parquet files on S3, allowing a replay engine (or Flink `HybridSource`) to fan out 10,000 Parquet files across 500 workers with column/predicate pushdown before switching to live Kafka.
+
+> [!interview]
+> **How do you handle GDPR "Right to be Forgotten" deletions in a Kappa immutable log?**  
+> Use **crypto-shredding**: encrypt each user's PII with a per-user KMS key and delete that key on erasure, rendering historical log events unreadable without rewriting immutable Kafka segments (or use log compaction by `user_id` with tombstones for state logs).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Lambda vs Kappa Architecture Quiz](/practice/quizzes/rt-lambda-vs-kappa-architecture/).
+
+<details>
+<summary><strong>1. What is the "dual-codebase tax" in Lambda Architecture?</strong></summary>
+
+Maintaining business logic in two separate codebases/engines (e.g., Batch SQL/Spark and Speed Java/Flink) causes subtle metric drift between historical and today's numbers and doubles engineering/ops overhead.
+</details>
+
+<details>
+<summary><strong>2. How does a Blue/Green Kappa replay deploy a bug fix with zero downtime?</strong></summary>
+
+Deploy `v2` reading from offset `0` into a new `table_v2`, wait until `v2` catches up to live traffic (`lag = 0`), atomically swap the serving view/alias from `table_v1` to `table_v2`, and decommission `v1`.
+</details>
+
+<details>
+<summary><strong>3. If live ingest is 35 MB/s and max replay throughput is 40 MB/s, how long does a 30-day replay take?</strong></summary>
+
+Net catch-up speed is only `40 - 35 = 5 MB/s` (7× slower than live ingest), so replaying 30 days takes `30 × 7 = 210 days`! Replay capacity must be 5–10× live ingest.
+</details>
+
+<details>
+<summary><strong>4. What is Unified Lambda (or Medallion Streaming)?</strong></summary>
+
+Using a single engine like Spark Structured Streaming + Batch to share the exact same DataFrame transformation code across live streaming and nightly Iceberg reconciliation, avoiding two-language drift.
+</details>
+
+<details>
+<summary><strong>5. How does Flink `HybridSource` bridge Kappa and Lakehouse architectures?</strong></summary>
+
+`HybridSource` lets one Flink job read bounded cold history from Apache Iceberg/S3 with high parallelism and then seamlessly transition to unbounded live Kafka topics at the exact handoff timestamp/offset.
+</details>
+
+<details>
+<summary><strong>6. When is classic Lambda still justified over pure Kappa?</strong></summary>
+
+When the Batch Layer runs heavy global graph algorithms, multi-terabyte cross-month joins, or full ML model retraining that cannot be expressed cleanly as an incremental stream.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    LAMBDA VS KAPPA ARCHITECTURE — MASTER CHEAT SHEET                                    |
-+---------------------------------------------------------------------------------------------------------+
-| 1. LAMBDA: Batch Layer (exact, slow) + Speed Layer (fast, approx) -> Merged in Serving Layer.           |
-|    Pro: fast columnar backfills. Con: 2 codebases, logic drift, 2x ops.                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 2. KAPPA: Single Stream Layer + Immutable Replayable Log.                                               |
-|    Pro: 1 codebase, zero drift. Con: replay speed capped by partitions; needs Tiered Storage/Iceberg.   |
-+---------------------------------------------------------------------------------------------------------+
-| 3. BLUE/GREEN REPLAY: Deploy v2 at offset 0 -> write to table_v2 -> wait lag=0 -> atomic alias swap.    |
-+---------------------------------------------------------------------------------------------------------+
-| 4. DETERMINISM: Never call live HTTP APIs during stream processing; use event time + embedded context.  |
-+---------------------------------------------------------------------------------------------------------+
-| 5. MODERN CONVERGENCE: Flink HybridSource (Iceberg cold + Kafka hot) gives 1 codebase + fast replay.    |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Lambda vs Kappa Architecture — Master Cheat Sheet
+> ### 1. Lambda vs. Kappa Trade-Offs
+> - **Lambda:** Batch Layer (exact, slow) + Speed Layer (fast, approx) $\to$ Serving Layer. Fast columnar backfills, but 2 codebases and metric drift.
+> - **Kappa:** Single Stream Layer + Immutable Replayable Log. 1 codebase and zero drift, but replay speed is capped by partitions unless backed by Iceberg.
+>
+> ### 2. Replay & Determinism Rules
+> - **Blue/Green Replay:** Deploy `v2` at offset `0` $\to$ write `table_v2` $\to$ wait `lag = 0` $\to$ atomic alias swap.
+> - **Determinism:** Never call live mutable HTTP APIs during stream processing; use event time + embedded point-in-time context.
+> - **Modern Convergence:** Flink `HybridSource` (Iceberg cold + Kafka hot) delivers 1 codebase + fast columnar replay.
+>
+> ### 3. Production Checklist
+> - [ ] Size replay throughput to 5–10× live ingest (or read cold history from Iceberg Parquet)
+> - [ ] Gate external side effects (emails/webhooks) during historical replays
+> - [ ] Use crypto-shredding (per-user KMS keys) for GDPR erasure in immutable logs
+> - [ ] Validate `table_v2` parity against `table_v1` before flipping the serving alias
 
 ---
 
@@ -521,7 +598,7 @@ You cannot easily delete a single user's old events inside an append-only log. S
 
 ## Free PDF Notes
 
-[SD-Q-008.pdf](https://backendroadmap.com/notes/system-design/SD-Q-008.pdf)
+[SD-Q-008.pdf](/notes/system-design/SD-Q-008.pdf)
 
 ---
 

@@ -1,0 +1,211 @@
+{
+  "title": "Presence & Online Status: Heartbeats, TTL Keys & Fan-Out",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/17-realtime-and-data/02-presence-online-status/README.md",
+  "description": "Ephemeral heartbeat TTL keys, Redis sizing, state-transition fan-out vs pull-on-view, anti-flapping hysteresis, and multi-device ZSETs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is presence traffic often 100x-1,000x larger than chat message traffic?",
+      "options": [
+        { "id": "a", "text": "Every open client emits periodic heartbeats continuously, and naive push fans out each update to all friends" },
+        { "id": "b", "text": "Each presence payload is larger than a 4K video" },
+        { "id": "c", "text": "Presence requires synchronous two-phase commit across three continents" },
+        { "id": "d", "text": "Clients send a heartbeat on every keystroke" }
+      ],
+      "answer": ["a"],
+      "explanation": "60M-100M users pinging every 10-30s creates millions of writes/sec, and naive O(N x F) fan-out multiplies that by hundreds of friends per user."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "Writing every 30-second user heartbeat directly to PostgreSQL is a good way to guarantee durable presence.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Presence is ephemeral high-churn state (2M writes/sec for 60M users). Disk-backed SQL would saturate WAL I/O and vacuuming; Redis with TTL keys is the right fit."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "With 60 million concurrent online users sending a heartbeat every 30 seconds, what is the raw heartbeat write rate?",
+      "options": [
+        { "id": "a", "text": "2,000,000 writes/sec" },
+        { "id": "b", "text": "60,000 writes/sec" },
+        { "id": "c", "text": "200,000 writes/sec" },
+        { "id": "d", "text": "1,800,000,000 writes/sec" }
+      ],
+      "answer": ["a"],
+      "explanation": "60,000,000 / 30 s = 2,000,000 heartbeat writes per second, which gateways can pipeline (e.g., 100 per batch -> ~20k pipelined Redis calls/sec)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Roughly how much Redis RAM is needed for 60 million presence entries at ~128 bytes per entry?",
+      "options": [
+        { "id": "a", "text": "~7.68 GB" },
+        { "id": "b", "text": "~768 MB" },
+        { "id": "c", "text": "~768 GB" },
+        { "id": "d", "text": "~60 KB" }
+      ],
+      "answer": ["a"],
+      "explanation": "60,000,000 * 128 bytes = 7,680,000,000 bytes (~7.68 GB), fitting easily across 16-24 Redis shards."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is the Redis presence key TTL typically set to ~2.5x the heartbeat interval (e.g., 75s for a 30s heartbeat)?",
+      "options": [
+        { "id": "a", "text": "To absorb one missed or delayed heartbeat packet without falsely flipping the user offline" },
+        { "id": "b", "text": "Because Redis does not support TTLs shorter than 60 seconds" },
+        { "id": "c", "text": "To double the number of heartbeats sent by the client" },
+        { "id": "d", "text": "To force users to appear online for 2 hours after closing the app" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting TTL = 2.5 x heartbeat provides hysteresis so transient packet loss on mobile networks doesn't cause rapid online/offline flapping."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When should a presence service publish a `user_online` or `user_offline` event to pub/sub watchers?",
+      "options": [
+        { "id": "a", "text": "Only on actual state transitions (e.g., offline -> online), never on every 30s heartbeat" },
+        { "id": "b", "text": "On every single 30s heartbeat regardless of prior state" },
+        { "id": "c", "text": "Only once per day at midnight UTC" },
+        { "id": "d", "text": "Every time any user opens any chat screen" }
+      ],
+      "answer": ["a"],
+      "explanation": "Steady-state heartbeats only refresh the TTL; emitting pub/sub events only on state transitions cuts fan-out traffic by orders of magnitude."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does Pull-on-View (lazy presence) scale a contact list of 2,000 friends?",
+      "options": [
+        { "id": "a", "text": "The client queries `MGET` only for the ~20 contacts currently visible on screen" },
+        { "id": "b", "text": "The server pushes every friend's status every 5 seconds" },
+        { "id": "c", "text": "The client downloads the global presence table of all 60M users" },
+        { "id": "d", "text": "Presence is disabled for users with more than 10 friends" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pull-on-view fetches presence only for the viewport's ~20 visible IDs (using Redis MGET), avoiding wasted push traffic for off-screen contacts."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you prevent a celebrity with 5 million followers from causing a broadcast storm when coming online?",
+      "options": [
+        { "id": "a", "text": "Disable push fan-out above a watcher threshold (e.g., >1,000) and serve pull-on-view via a 30s edge/CDN cache" },
+        { "id": "b", "text": "Send 5 million WebSocket frames in a synchronous for-loop" },
+        { "id": "c", "text": "Store 5 million copies of the green dot in PostgreSQL" },
+        { "id": "d", "text": "Increase heartbeat frequency to once per second" }
+      ],
+      "answer": ["a"],
+      "explanation": "Capping push fan-out at a watcher threshold and routing celebrity lookups through a short-TTL edge cache absorbs millions of readers without hitting Redis."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which Redis data structure cleanly models multi-device presence (phone + laptop) with per-device expiration?",
+      "options": [
+        { "id": "a", "text": "A Sorted Set (`ZSET`) with `member = device_id` and `score = expires_at`; online if `ZCARD > 0` after pruning" },
+        { "id": "b", "text": "A single plain string key `presence:user_id` overwritten by whichever device pinged last" },
+        { "id": "c", "text": "A HyperLogLog counter" },
+        { "id": "d", "text": "A Redis Stream with infinite retention" }
+      ],
+      "answer": ["a"],
+      "explanation": "A ZSET tracks each device's individual expiry timestamp so closing the laptop doesn't mark the user offline while their phone is still active."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Redis Keyspace Expiration Notifications (`__keyevent@0__:expired`) fire at the exact millisecond a key's TTL hits zero and scale effortlessly to 60 million keys.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Redis expires keys lazily on access or via probabilistic active sweeps, so expiration notifications are delayed and add heavy CPU overhead at 60M-key scale."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the purpose of a 15-second disconnect grace period before broadcasting `user_offline`?",
+      "options": [
+        { "id": "a", "text": "It suppresses transient offline/online flapping when a client switches from Wi-Fi to 5G or reconnects to a new gateway" },
+        { "id": "b", "text": "It delays message delivery by 15 seconds" },
+        { "id": "c", "text": "It gives SQL time to run a full table scan" },
+        { "id": "d", "text": "It forces the user to re-enter their password" }
+      ],
+      "answer": ["a"],
+      "explanation": "A short grace timer waits before emitting user_offline; if the client reconnects within 15s, no transition storm is emitted."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How should you implement a user's 'Hide my online status' privacy setting?",
+      "options": [
+        { "id": "a", "text": "Keep internal heartbeats running for routing, and filter external read APIs and pub/sub transitions using the privacy flag" },
+        { "id": "b", "text": "Stop the WebSocket connection entirely so they cannot receive messages" },
+        { "id": "c", "text": "Delete the user's account from the session directory" },
+        { "id": "d", "text": "Ask every friend's client app to voluntarily hide the green dot" }
+      ],
+      "answer": ["a"],
+      "explanation": "Internal liveness is still needed for message routing, while server-side privacy checks hide external status and last_seen."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When should `last_seen_at` be flushed to durable storage?",
+      "options": [
+        { "id": "a", "text": "Only on disconnect or throttled (e.g., once every 5 minutes), rather than on every 30s heartbeat" },
+        { "id": "b", "text": "On every 30s heartbeat with a synchronous SQL `UPDATE`" },
+        { "id": "c", "text": "Never; `last_seen_at` cannot be stored" },
+        { "id": "d", "text": "Only when a user sends a photo" }
+      ],
+      "answer": ["a"],
+      "explanation": "Throttling or flushing last_seen on disconnect avoids 2M SQL writes/sec while keeping 'Last seen 2m ago' accurate."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "If a Redis presence shard restarts and loses its in-memory keys, it self-heals within one heartbeat cycle (e.g., 30 seconds) as active clients ping again.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because presence is ephemeral and clients continuously emit 30s heartbeats, the cache repopulates naturally within one cycle."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why do WebSocket gateways pipeline or batch heartbeats (e.g., 100 heartbeats per Redis call) instead of issuing one network round-trip per client ping?",
+      "options": [
+        { "id": "a", "text": "To cut Redis network round-trips and syscall overhead by 100x (from 2M/sec to 20k/sec)" },
+        { "id": "b", "text": "Because Redis only accepts commands in multiples of 100" },
+        { "id": "c", "text": "To increase client battery drain" },
+        { "id": "d", "text": "To bypass TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pipelining 100 SETEX/ZADD commands per batch reduces packet and syscall overhead by ~100x without sacrificing TTL accuracy."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which failure mode should NEVER happen if the presence Redis cluster becomes temporarily unreachable?",
+      "options": [
+        { "id": "a", "text": "Blocking or failing live chat message delivery" },
+        { "id": "b", "text": "Temporarily degrading green dots to unknown/offline" },
+        { "id": "c", "text": "Falling back to cached `last_seen` timestamps" },
+        { "id": "d", "text": "Emitting a metric alert for presence cache errors" }
+      ],
+      "answer": ["a"],
+      "explanation": "Presence is non-critical UX metadata; chat delivery must degrade gracefully and never fail because presence lookup timed out."
+    }
+  ]
+}

@@ -1,12 +1,30 @@
 # Tenant Isolation Strategies: Silo vs Pool vs Bridge
 
-> **Prerequisites:** [Lesson 15: Top-K Heavy Hitters](../../17-realtime-and-data/15-top-k-heavy-hitters/README.md) · [Track: Multi-Tenant SaaS](../README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and platform engineers designing B2B/B2C SaaS architectures, and candidates asked "how do you isolate tenants in a multi-tenant system?"  
-> **Free PDF Notes:** [Download SD-R-001.pdf](https://backendroadmap.com/notes/system-design/SD-R-001.pdf)
+<!-- hero: hld -->
+**Track 18: Multi-Tenant SaaS · Lesson 1 of 10** · Prerequisites: [Lesson 15: Top-K Heavy Hitters](../../17-realtime-and-data/15-top-k-heavy-hitters/README.md) · [Track: Multi-Tenant SaaS](../README.md)
 
-> [!NOTE]
-> **In one line:** Multi-tenant isolation chooses where the boundary sits between **Silo** (dedicated compute and storage per tenant), **Pool** (shared compute and storage with logical isolation), and **Bridge** (shared compute with isolated storage or schema-per-tenant). You trade **infrastructure cost and operational agility** against **blast radius, noisy-neighbour risk, and compliance guarantees**.
+> [!sixty]
+> 1. **Three isolation models.** **Silo** dedicates compute and storage per tenant; **Pool** shares both with logical `tenant_id` boundaries; **Bridge** shares stateless compute while isolating storage per tenant.
+> 2. **Pool drives SaaS unit economics.** Statistical multiplexing smooths uncorrelated tenant bursts, cutting infrastructure cost by 90%+ compared to provisioning idle Silo stacks for every SMB customer.
+> 3. **Keep the Control Plane pooled.** Authentication, billing, onboarding, and tenant routing always live in a shared control plane—even when enterprise data planes are fully siloed.
+> 4. **Use a tier-aware routing layer.** Resolve `tenant_id -> isolation_mode & DSN` at the gateway/router from a fast control-plane cache so tenants can upgrade from Pool to Silo without application code changes.
+> 5. **Logical isolation != performance isolation.** PostgreSQL RLS prevents cross-tenant data leaks, but shared CPU, IOPS, and connection pools still allow noisy neighbours unless paired with cells, quotas, and scoped cache/IAM keys.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-R-001.pdf](/notes/system-design/SD-R-001.pdf)
+
+## Roadmap
+
+Every multi-tenant SaaS interview tests whether you can balance gross margin against blast radius, noisy-neighbour risk, and enterprise compliance.
+
+After this lecture you will be able to:
+- Compare **Silo**, **Pool**, and **Bridge** across COGS, blast radius, noisy-neighbour risk, and operational toil.
+- Separate a pooled **Control Plane** from a tier-aware **Data Plane** using cached tenant routing metadata.
+- Quantify multiplexing savings ($\sqrt{N}$ burst margin) vs $O(N)$ Silo migration compounding.
+- Partition monolithic Pools into **Cells** and enforce isolation across SQL (RLS), Redis (`t:{tenant_id}:`), and object storage (dynamic IAM session tags).
+
+> [!key]
+> Multi-tenant isolation chooses where the boundary sits between **Silo** (dedicated compute and storage per tenant), **Pool** (shared compute and storage with logical isolation), and **Bridge** (shared compute with isolated storage)—trading **infrastructure cost and operational agility** against **blast radius, noisy-neighbour risk, and compliance guarantees**.
 
 > [!TIP]
 > **The Golden Rule:** Default to **Pool** for control planes and small/mid-tier tenants so unit economics work, and reserve **Silo** (or **Bridge**) for regulated enterprise tiers or workloads with extreme noisy-neighbour profiles—using a **tier-aware routing layer** so you never rewrite application code when a tenant upgrades.
@@ -64,6 +82,9 @@ In **Silo**, Tenant A and Tenant B share zero runtime resources: separate comput
 | **Noisy neighbour risk** | None across tenants | Low at storage, medium at compute | High without quotas and throttling |
 | **Deployment / ops** | Hardest (N stacks to patch/migrate) | Medium (N schemas to migrate) | Easiest (1 fleet, 1 schema) |
 | **Compliance (HIPAA/PCI)** | Easiest to certify | Moderate (requires key/access proof) | Hardest (logical boundary only) |
+
+> [!model]
+> **Think of tenancy like housing:** **Pool** is an apartment building (shared foundation, plumbing, and elevators—cheap per unit, but a loud neighbour affects the floor); **Bridge** is a townhouse row (shared street and utilities, private walls and garages); **Silo** is a standalone estate (total privacy and zero neighbour noise, at $10\times$ the maintenance cost).
 
 > [!WARNING]
 > **Do not confuse logical isolation with physical isolation.** A Pool model with `WHERE tenant_id = $1` protects against casual bugs only if enforced at the database/IAM boundary (e.g., PostgreSQL RLS + session context). Even then, shared CPU, IOPS, and connection pools mean one tenant can still cause a **performance** blast radius (noisy neighbour) even without a **data** leak.
@@ -157,6 +178,9 @@ sequenceDiagram
 | **How do you move a tenant from Pool to Silo?** | Dual-write or CDC sync to the new Silo DB, flip the Control Plane routing flag atomically, drain, and delete Pool rows |
 | **Can the Control Plane itself be Silo?** | No; onboarding, auth, and billing must be pooled so you have one pane of glass |
 | **What if the Control Plane cache is stale after a tier upgrade?** | Publish an invalidation event on tier change and keep TTL short (e.g., 30–60 s) |
+
+> [!pitfall]
+> **Trusting client-supplied `tenant_id`:** Never read `tenant_id` from a query parameter, HTTP header, or JSON body. Always extract it from a cryptographically verified JWT claim or mTLS client certificate at the gateway, and validate user-to-tenant membership.
 
 **When NOT to use Silo:** For freemium, self-serve, or high-churn SMB products where ARPU is under $\$50/\text{month}$—provisioning dedicated infrastructure per tenant will make gross margins negative.
 
@@ -557,26 +581,82 @@ A user may belong to multiple workspaces, or be removed from a tenant while hold
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is the difference between Silo, Pool, and Bridge isolation, and when do you use each?**  
+> **Silo** dedicates compute and storage per tenant (zero noisy neighbours, easiest HIPAA/PCI audit, highest COGS and $O(N)$ ops). **Pool** shares compute and storage with logical `tenant_id`/RLS isolation (90%+ cost savings via statistical multiplexing, higher blast radius). **Bridge** shares stateless compute while isolating storage per tenant—useful when data isolation is needed without dedicating idle app servers.
+
+> [!interview]
+> **Why must the Control Plane stay Pooled even when Data Planes are Siloed?**  
+> Onboarding, authentication, billing, and tenant-to-endpoint routing require a single global source of truth across all customers. Siloing the control plane fragments login, billing, and routing, making cross-tier upgrades and unified observability unmanageable.
+
+> [!interview]
+> **How do you prevent cross-tenant leaks outside PostgreSQL (e.g., Redis and S3) in a Pool model?**  
+> Wrap cache clients to enforce mandatory `t:{tenant_id}:` key prefixes from verified request context (and ban raw client injection in CI), and use dynamic cloud IAM session policies (such as AWS STS `${aws:PrincipalTag/tenant_id}`) so a compromised pod cannot read another tenant's object prefix.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Tenant Isolation Strategies Quiz](/practice/quizzes/saas-tenant-isolation-strategies/).
+
+<details>
+<summary><strong>1. Which isolation model reduces infrastructure cost by 90%+ for thousands of bursty SMB tenants?</strong></summary>
+
+**Pool**—statistical multiplexing shares capacity across uncorrelated bursts so provisioned capacity scales with the sum of averages plus a $\sqrt{N}$ burst margin rather than $N \times \text{peak}$.
+</details>
+
+<details>
+<summary><strong>2. Why is a Bridge (schema-per-tenant) model risky on a single PostgreSQL cluster above ~5,000 tenants?</strong></summary>
+
+Each tenant duplicates all table metadata in `pg_class`/`pg_attribute`, causing catalog bloat, slower query planning, and $O(N)$ schema migration duration.
+</details>
+
+<details>
+<summary><strong>3. Does PostgreSQL Row-Level Security (RLS) eliminate the noisy-neighbour problem?</strong></summary>
+
+No. RLS enforces *data* isolation so Tenant A cannot read Tenant B's rows, but co-located tenants still share CPU, memory, disk IOPS, and connection pools.
+</details>
+
+<details>
+<summary><strong>4. How does Cell-Based Architecture reduce the blast radius of a Pool model?</strong></summary>
+
+Instead of placing all 50,000 tenants in one Pool DB, you partition them into bounded cells (e.g., 500 tenants per cell) and roll out migrations canary-first, capping any bad rollout to one cell.
+</details>
+
+<details>
+<summary><strong>5. Where must `tenant_id` come from on every incoming API request?</strong></summary>
+
+From a verified JWT claim, session token, or mTLS certificate—never from a mutable URL query parameter, header, or JSON request body.
+</details>
+
+<details>
+<summary><strong>6. How can you migrate a tenant from Pool to Silo with minimal downtime?</strong></summary>
+
+Provision the Silo DB, backfill via CDC/logical replication filtered by `tenant_id`, briefly drain/pause writes to verify parity, atomically flip the Control Plane routing pointer, and delete old Pool rows asynchronously.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  TENANT ISOLATION STRATEGIES — MASTER CHEAT SHEET                                       |
-+---------------------------------------------------------------------------------------------------------+
-| 1. THREE MODELS:                                                                                        |
-|    - Silo:   Dedicated compute + DB per tenant. Zero noisy neighbour, high COGS, O(N) ops.              |
-|    - Pool:   Shared compute + DB (RLS). 90%+ cost savings via multiplexing, high blast radius.          |
-|    - Bridge: Shared compute + isolated DB/schema. Balanced, but schemas bloat past ~1,000/DB.           |
-+---------------------------------------------------------------------------------------------------------+
-| 2. GOLDEN ARCHITECTURE: Pooled Control Plane (auth, billing, routing) + Tier-Aware Data Plane Router.   |
-+---------------------------------------------------------------------------------------------------------+
-| 3. BLAST RADIUS CONTROL: Partition Pool into Cells (e.g., 500 tenants/cell) for canary rollouts.        |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SECURITY BOUNDARY: Never trust body/query tenant_id. Extract from verified JWT; enforce in DB + IAM. |
-+---------------------------------------------------------------------------------------------------------+
-| 5. CACHE/STORAGE: Wrap Redis (t:{tenant_id}:...) and scope S3 with dynamic IAM session tags.            |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Tenant Isolation Strategies — Master Cheat Sheet
+> ### 1. The Three Models
+> - **Silo:** Dedicated compute + DB per tenant. Zero noisy neighbour, high COGS, $O(N)$ ops toil.
+> - **Pool:** Shared compute + DB (RLS). 90%+ cost savings via statistical multiplexing, higher blast radius.
+> - **Bridge:** Shared compute + isolated DB/schema. Balanced, but schemas bloat past ~1,000–5,000 per DB.
+>
+> ### 2. Golden Architecture
+> - **Pooled Control Plane:** Auth, billing, provisioning, and routing stay centralized.
+> - **Tier-Aware Data Plane Router:** Resolves `tenant_id -> {mode, dsn}` from cache in $< 1\text{ ms}$.
+> - **Cell Architecture:** Partition Pools into bounded cells (e.g., 500 tenants/cell) for canary rollouts.
+>
+> ### 3. Security & Non-SQL Boundaries Checklist
+> - [ ] Extract `tenant_id` only from verified JWT/mTLS claims (never body/query params)
+> - [ ] Enforce Pool isolation in DB (RLS) and IAM (dynamic STS session tags)
+> - [ ] Prefix every Redis/cache key with `t:{tenant_id}:` via a mandatory wrapper
+> - [ ] Run cross-tenant leak integration tests in CI on every PR
 
 ---
 
@@ -591,7 +671,7 @@ A user may belong to multiple workspaces, or be removed from a tenant while hold
 
 ## Free PDF Notes
 
-[SD-R-001.pdf](https://backendroadmap.com/notes/system-design/SD-R-001.pdf)
+[SD-R-001.pdf](/notes/system-design/SD-R-001.pdf)
 
 ---
 

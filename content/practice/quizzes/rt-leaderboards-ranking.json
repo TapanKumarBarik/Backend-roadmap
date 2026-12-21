@@ -1,0 +1,213 @@
+{
+  "title": "Leaderboards & Ranking: Redis Sorted Sets for 100M Players",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/17-realtime-and-data/12-leaderboards-ranking/README.md",
+  "description": "Redis ZSET skiplist spans vs SQL COUNT(*), 100M-player score-bucket sharding, 53-bit IEEE-754 tie-breaking, seasonal key rotation, and friends leaderboards.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does a relational `SELECT COUNT(*) FROM scores WHERE score > my_score` fail on a 10M-player leaderboard?",
+      "options": [
+        { "id": "a", "text": "Even with a B-tree index on `score`, `COUNT(*)` must scan millions of index entries above `my_score` ($O(N)$) on every rank lookup" },
+        { "id": "b", "text": "SQL cannot compare integers" },
+        { "id": "c", "text": "PostgreSQL limits tables to 1 million rows" },
+        { "id": "d", "text": "B-trees cannot sort in descending order" }
+      ],
+      "answer": ["a"],
+      "explanation": "B-trees serve `ORDER BY score DESC LIMIT 100` fast, but computing exact rank via `COUNT(*)` is O(N) without subtree-size augments."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What two data structures power a Redis Sorted Set (`ZSET`)?",
+      "options": [
+        { "id": "a", "text": "A Hash Table (`member -> score` in $O(1)$) and a Skiplist with span pointers (`ZREVRANK` in $O(\\log N)$)" },
+        { "id": "b", "text": "A Bloom filter and a Kafka topic" },
+        { "id": "c", "text": "A Geohash and a SQLite table" },
+        { "id": "d", "text": "A stack and a ring buffer" }
+      ],
+      "answer": ["a"],
+      "explanation": "The hash table enables O(1) `ZSCORE`, while skiplist forward-link spans let Redis sum skipped nodes in O(log N) for `ZREVRANK`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Roughly how much Redis RAM does a 10M-player `ZSET` consume at ~105 bytes per player?",
+      "options": [
+        { "id": "a", "text": "~1.05 GB" },
+        { "id": "b", "text": "~105 MB" },
+        { "id": "c", "text": "~105 GB" },
+        { "id": "d", "text": "~10 MB" }
+      ],
+      "answer": ["a"],
+      "explanation": "10M * 105 B = ~1.05 GB (easily fitting on one Redis node), whereas 100M players = ~10.5 GB and exceeds single-core CPU throughput."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does sharding a global `ZSET` by `hash(user_id) % K` fail?",
+      "options": [
+        { "id": "a", "text": "Every rank lookup must run `ZCOUNT` across all $K$ shards and every Top-100 read must fetch and merge-sort from all $K$ shards" },
+        { "id": "b", "text": "Redis Cluster forbids hashing `user_id`" },
+        { "id": "c", "text": "It breaks tie-breaking" },
+        { "id": "d", "text": "It doubles the size of each score" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hash-sharding scatters scores randomly across all shards, destroying the global order needed for rank and Top-K queries."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does **score-range bucket sharding** compute a player's exact global rank across 100M players?",
+      "options": [
+        { "id": "a", "text": "Sum the cached `ZCARD` counts of all higher score buckets plus the player's local `ZREVRANK` inside their own bucket" },
+        { "id": "b", "text": "Scan all 100M players in PostgreSQL" },
+        { "id": "c", "text": "Multiply the player's score by $K$" },
+        { "id": "d", "text": "Use `KEYS *` on every read" }
+      ],
+      "answer": ["a"],
+      "explanation": "Top-100 lives in the highest bucket (1 shard) and exact rank only touches 1 bucket + cached counts of higher buckets."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is **53 bits** the strict upper limit for packing a composite `(score, timestamp)` tie-breaker into a Redis `ZSET` score?",
+      "options": [
+        { "id": "a", "text": "Redis stores `ZSET` scores as IEEE-754 64-bit `double`, which has 53 exact significand bits; integers $> 2^{53}$ lose low-order bits" },
+        { "id": "b", "text": "Redis runs on 53-bit CPUs" },
+        { "id": "c", "text": "TCP headers are 53 bits wide" },
+        { "id": "d", "text": "Skiplists only have 53 nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exceeding $2^{53}$ silently rounds away the least-significant timestamp bits, breaking deterministic tie-breaking."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If two players have the same game score and the player who reached it *earlier* should rank higher, how should you pack the tie-breaker?",
+      "options": [
+        { "id": "a", "text": "`(score << 21) | (MAX_TS - achieved_ts)` (within 53 bits)" },
+        { "id": "b", "text": "`(score << 21) | achieved_ts`" },
+        { "id": "c", "text": "`achieved_ts` only, ignoring `score`" },
+        { "id": "d", "text": "Random float jitter" }
+      ],
+      "answer": ["a"],
+      "explanation": "Subtracting `achieved_ts` from `MAX_TS` gives earlier achievers a larger low-order value so `ZREVRANK` (descending) ranks them higher."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you serve a 100M-player leaderboard in ~1 MB of Redis RAM if exact ranks are only needed for the Top 10,000?",
+      "options": [
+        { "id": "a", "text": "Keep an exact `ZSET` for Top 10,000 (~1 MB) plus a 1,000-bucket score histogram for the tail (e.g., 'Top 4.2%')" },
+        { "id": "b", "text": "Delete all players outside Top 10,000 from the game" },
+        { "id": "c", "text": "Store all 100M in a single `ZSET` and hope" },
+        { "id": "d", "text": "Use a HyperLogLog for scores" }
+      ],
+      "answer": ["a"],
+      "explanation": "Combining an exact Top-10k ZSET with a quantile histogram serves 99.99% of players in ~1 MB of RAM."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How should you implement a 'Friends Leaderboard' for a player with 500 friends out of 100M total players?",
+      "options": [
+        { "id": "a", "text": "Fetch the 500 friend IDs, run a pipelined `ZMSCORE` (or `HMGET`), and sort those 500 scores in app memory (< 0.2 ms)" },
+        { "id": "b", "text": "Maintain 100M separate per-user `ZSET`s updated on every match" },
+        { "id": "c", "text": "Scan the entire 100M global `ZSET` on every page load" },
+        { "id": "d", "text": "Force friends to play in the same score bucket" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fetching 500 scores in one pipelined batch and sorting in RAM avoids 100M per-user ZSETs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you run weekly seasonal leaderboards with zero downtime at `00:00:00 UTC`?",
+      "options": [
+        { "id": "a", "text": "Rotate keys (`lb:2026-W48` starts at midnight), keep `lb:2026-W47` read-only for 24h, and reclaim old keys with `UNLINK`" },
+        { "id": "b", "text": "Run `FLUSHALL` at midnight UTC" },
+        { "id": "c", "text": "Run blocking `DEL` on a 100M-member `ZSET` on the main thread" },
+        { "id": "d", "text": "Take the game offline for 2 hours every Sunday" }
+      ],
+      "answer": ["a"],
+      "explanation": "`UNLINK` frees large ZSET memory asynchronously in a background thread, whereas `DEL` blocks Redis's single event loop."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Using Redis `DEL` on a 10-million-element `ZSET` is instantaneous and never blocks other Redis clients.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`DEL` deallocates all 10M nodes synchronously on Redis's single main thread, causing multi-second stalls; always use `UNLINK`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if a player's score crosses a bucket boundary in score-bucket sharding?",
+      "options": [
+        { "id": "a", "text": "You must `ZREM` from the old bucket and `ZADD` to the new bucket (via Lua if co-located, or DB-backed reconciliation if cross-shard)" },
+        { "id": "b", "text": "Redis automatically moves keys between separate `ZSET`s" },
+        { "id": "c", "text": "The player's score is reset to zero" },
+        { "id": "d", "text": "Both buckets are merged into one" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-bucket moves require removing from the old bucket and inserting into the new bucket atomically or idempotently."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you recover if the leaderboard Redis cluster loses all in-memory data?",
+      "options": [
+        { "id": "a", "text": "Treat Redis as a rebuildable rank index and run a parallel pipelined `ZADD` backfill from durable Postgres/DynamoDB scores" },
+        { "id": "b", "text": "Ask players to replay all their matches" },
+        { "id": "c", "text": "Restore from browser cookies" },
+        { "id": "d", "text": "It is unrecoverable" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always persist authoritative scores in a durable DB so Redis ZSETs can be rebuilt cleanly in minutes."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you protect Redis from 200,000 reads/sec all requesting the Global Top-100?",
+      "options": [
+        { "id": "a", "text": "Cache the Top-100 response at the API/CDN or local pod RAM for 1-5 seconds" },
+        { "id": "b", "text": "Force every client to run `ZREVRANGE 0 99` directly on Redis primary" },
+        { "id": "c", "text": "Disable Top-100 during peak hours" },
+        { "id": "d", "text": "Store Top-100 in S3 without caching" }
+      ],
+      "answer": ["a"],
+      "explanation": "Top-100 is identical for every user; a 1-5s cache cuts 200k identical Redis reads/sec down to <1 read/sec per pod."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which Redis command fetches the 5 players immediately above and below a player at rank $R$?",
+      "options": [
+        { "id": "a", "text": "`ZREVRANGE lb (R - 5) (R + 5) WITHSCORES`" },
+        { "id": "b", "text": "`ZSCAN lb 0`" },
+        { "id": "c", "text": "`HGETALL lb`" },
+        { "id": "d", "text": "`LPOP lb`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Once `ZREVRANK` returns $R$ in O(log N), `ZREVRANGE` fetches `[R-5, R+5]` in O(log N + 11)."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "A single Redis core can sustain roughly 80,000-100,000 simple `ZSET` operations per second before CPU saturates.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Single-core Redis command execution tops out around 80k-100k ops/s, which is why 100M-player leaderboards need caching and sharding."
+    }
+  ]
+}

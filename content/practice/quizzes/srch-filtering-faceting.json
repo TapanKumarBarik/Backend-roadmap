@@ -1,0 +1,213 @@
+{
+  "title": "Filtering & Faceting: Filter Context, Aggregations, Doc Values",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/16-search/05-filtering-faceting/README.md",
+  "description": "Filter context vs query context, Roaring Bitsets, Doc Values vs fielddata, BKD-trees for ranges, post_filter, and preventing aggregation cardinality OOMs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should non-scoring constraints (`in_stock: true`, `tenant_id`, `price <= 100`) be placed in `bool.filter` instead of `bool.must`?",
+      "options": [
+        { "id": "a", "text": "`bool.filter` skips BM25 scoring and caches matching `doc_id`s per segment as Roaring Bitsets" },
+        { "id": "b", "text": "`bool.must` cannot evaluate boolean fields" },
+        { "id": "c", "text": "`bool.filter` automatically deletes non-matching documents" },
+        { "id": "d", "text": "`bool.filter` bypasses replica shards" }
+      ],
+      "answer": ["a"],
+      "explanation": "Skipping score calculation and reusing cached Roaring Bitsets cuts CPU and latency dramatically."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What are **Doc Values** in Lucene/Elasticsearch?",
+      "options": [
+        { "id": "a", "text": "An on-disk columnar store (`doc_id -> field_value`) read through the OS page cache for sorting and aggregations" },
+        { "id": "b", "text": "An in-JVM-heap hash map of analyzed text tokens" },
+        { "id": "c", "text": "The raw JSON `_source` blob compressed with gzip" },
+        { "id": "d", "text": "A Raft log of cluster state changes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Doc Values avoid uninverting the inverted index in JVM heap, keeping sorting and faceting off-heap."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Enabling `fielddata: true` on high-cardinality `text` fields is the recommended way to sort and aggregate in production.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`fielddata` uninverts `text` fields directly into JVM heap and causes OOMs; use `.keyword` sub-fields backed by Doc Values instead."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do Roaring Bitsets store a 65,536-doc chunk that has fewer than 4,096 matching documents?",
+      "options": [
+        { "id": "a", "text": "As a sorted `uint16` array (2 bytes per matching doc)" },
+        { "id": "b", "text": "As a 1 MB uncompressed string" },
+        { "id": "c", "text": "As a fixed 8 KB bitmap" },
+        { "id": "d", "text": "As a BKD-tree" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sparse chunks use `uint16` arrays; chunks with $\\ge 4{,}096$ hits switch to an 8 KB bitmap."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "For 5,000 matching docs across 10M total docs, how much memory does a Roaring Bitset use compared to a naive dense bitset (1.25 MB)?",
+      "options": [
+        { "id": "a", "text": "~10 KB (~125x smaller)" },
+        { "id": "b", "text": "~10 MB (8x larger)" },
+        { "id": "c", "text": "~1.25 MB (identical)" },
+        { "id": "d", "text": "~500 KB" }
+      ],
+      "answer": ["a"],
+      "explanation": "$5{,}000 \\times 2\\text{ bytes} = 10\\text{ KB}$ in sparse `uint16` array chunks."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which data structure does Lucene use to index numeric, date, and IP range filters instead of a string term dictionary?",
+      "options": [
+        { "id": "a", "text": "BKD-tree (block k-d tree)" },
+        { "id": "b", "text": "Edge n-gram trie" },
+        { "id": "c", "text": "Bloom filter" },
+        { "id": "d", "text": "Skip-list over UTF-8 strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "BKD-trees resolve numeric and multi-dimensional range queries in $O(\\log N + k)$ without enumerating every value."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does `created_at >= \"now-1h\"` hurt filter-cache hit rates?",
+      "options": [
+        { "id": "a", "text": "Unrounded `now` changes every millisecond, producing a unique cache key per request; round to `now-1h/m` instead" },
+        { "id": "b", "text": "Dates cannot be cached in Roaring Bitsets" },
+        { "id": "c", "text": "`now` forces a segment merge on every query" },
+        { "id": "d", "text": "It disables Doc Values" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rounding (`now-1h/m`) lets all requests within the same minute reuse the exact same cached bitset."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In an e-commerce sidebar, you want clicking `Brand: Nike` to filter the product list while keeping facet counts for `Adidas` and `Asics` visible. Which clause do you use?",
+      "options": [
+        { "id": "a", "text": "`post_filter`" },
+        { "id": "b", "text": "`bool.filter`" },
+        { "id": "c", "text": "`bool.must_not`" },
+        { "id": "d", "text": "`rescore`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`post_filter` executes after aggregations are computed, keeping sibling facet buckets intact."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why shouldn't you use `post_filter` when your query has NO aggregations?",
+      "options": [
+        { "id": "a", "text": "Without aggregations, `post_filter` runs after scoring/collection and loses the early-pruning benefit of `bool.filter`" },
+        { "id": "b", "text": "Elasticsearch returns HTTP 400 if `aggs` is omitted" },
+        { "id": "c", "text": "`post_filter` deletes documents from the index" },
+        { "id": "d", "text": "`post_filter` triggers `fielddata` loading" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use `bool.filter` whenever you don't need aggregations to remain broader than the hit list."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Users see 2-second latency spikes on facet queries right after every index refresh. What fixes this?",
+      "options": [
+        { "id": "a", "text": "Set `eager_global_ordinals: true` on the `keyword` facet field" },
+        { "id": "b", "text": "Disable Doc Values on the field" },
+        { "id": "c", "text": "Set `refresh_interval: 50ms`" },
+        { "id": "d", "text": "Move the facet into `bool.must`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Eager global ordinals shift ordinal-map building onto the background refresh thread instead of the first user query."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What causes a 3-level nested aggregation (`terms` -> `terms` -> `date_histogram`) with `size: 1000` to OOM a coordinator node?",
+      "options": [
+        { "id": "a", "text": "Combinatorial bucket explosion ($1000 \\times 1000 \\times 100 = 10^8$ buckets) in coordinator heap" },
+        { "id": "b", "text": "Roaring Bitsets exceeding 8 KB per chunk" },
+        { "id": "c", "text": "BKD-tree leaf overflow" },
+        { "id": "d", "text": "Too many `post_filter` clauses" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always bound `size`, enforce `search.max_buckets`, and avoid deep high-cardinality nested `terms` aggregations."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you paginate or export 500,000 unique facet buckets without tripping `search.max_buckets`?",
+      "options": [
+        { "id": "a", "text": "Use a `composite` aggregation with `after` key pagination" },
+        { "id": "b", "text": "Set `terms.size: 500000`" },
+        { "id": "c", "text": "Use `from=500000`" },
+        { "id": "d", "text": "Enable `fielddata: true`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`composite` streams deterministic pages of buckets without materializing all 500,000 buckets in memory."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why can a distributed `terms` aggregation return slightly inaccurate document counts for lower-ranked buckets?",
+      "options": [
+        { "id": "a", "text": "Each shard only returns its local top `shard_size` buckets to the coordinator, which can truncate globally relevant buckets" },
+        { "id": "b", "text": "Doc Values drop 5% of values on disk" },
+        { "id": "c", "text": "Roaring Bitsets are probabilistic like Bloom filters" },
+        { "id": "d", "text": "Replicas ignore `terms` aggregations" }
+      ],
+      "answer": ["a"],
+      "explanation": "Increasing `shard_size` reduces truncation error at the cost of slightly more per-shard work and network payload."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why doesn't Lucene cache a filter bitset on a brand-new 500-document segment?",
+      "options": [
+        { "id": "a", "text": "Tiny segments scan in microseconds and merge away soon; caching them would thrash the query cache LRU" },
+        { "id": "b", "text": "Roaring Bitsets require at least 1M documents" },
+        { "id": "c", "text": "New segments have no `doc_id`s" },
+        { "id": "d", "text": "Filter caching is only supported on replica shards" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lucene's default policy caches filters only on segments with $\\ge 10{,}000$ docs (or $\\ge 3\\%$ of index docs)."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In Lucene, a `keyword` field has both an inverted index (for `bool.filter` lookups) and Doc Values (for `sort` and `aggs`) enabled by default.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The inverted index answers `term -> doc_ids`, while Doc Values answer `doc_id -> term`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which circuit-breaker setting protects an Elasticsearch cluster from runaway aggregation bucket allocations?",
+      "options": [
+        { "id": "a", "text": "`search.max_buckets`" },
+        { "id": "b", "text": "`index.max_result_window`" },
+        { "id": "c", "text": "`refresh_interval`" },
+        { "id": "d", "text": "`routing_partition_size`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`search.max_buckets` (default 65,536) aborts queries that attempt to allocate too many aggregation buckets in memory."
+    }
+  ]
+}

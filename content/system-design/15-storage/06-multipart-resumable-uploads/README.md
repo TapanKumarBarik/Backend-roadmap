@@ -1,15 +1,37 @@
 # Multipart & Resumable Uploads: Parts, Retries and tus
 
-> **Prerequisites:** [Lesson 05: Pre-Signed URLs & SAS Tokens](../05-pre-signed-urls-sas-tokens/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and mobile/web engineers building reliable large-file upload pipelines, and candidates asked "how do you upload a 10 GB video over an unreliable mobile network?"  
-> **Free PDF Notes:** [Download SD-O-006.pdf](https://backendroadmap.com/notes/system-design/SD-O-006.pdf)
+<!-- hero: hld -->
+**Track 15: Storage · Lesson 6 of 13** · Prerequisites: [Lesson 05: Pre-Signed URLs & SAS Tokens](../05-pre-signed-urls-sas-tokens/README.md)
 
-> [!NOTE]
-> **In one line:** **Multipart uploads** split a large object into independent chunks (parts) uploaded in parallel and stitched atomically at the object store; **resumable upload protocols (like tus)** add offset-based checkpointing so a dropped connection resumes from the last acknowledged byte instead of restarting from zero.
+> [!sixty]
+> 1. **Switch to multipart at 5–10 MB.** A single `PUT` drop at 90% discards all bytes; multipart isolates retries to one part (8–64 MB) and scales up to 5 TB.
+> 2. **Respect the 5 MiB / 10,000-part rule.** Every part except the last must be $\ge 5\text{ MiB}$, with at most 10,000 parts—so compute $\text{partSize} = \max(5\text{ MiB}, \text{target}, \lceil \text{fileSize}/10000 \rceil)$.
+> 3. **Parallelism multiplies throughput.** Uploading 3–6 parts concurrently bypasses single-TCP-stream congestion limits, and `ListParts` lets clients resume without re-uploading finished parts.
+> 4. **Expose `ETag` in CORS and abort orphans.** Browsers hide `ETag` unless `ExposeHeaders: ["ETag"]` is set in S3 CORS, and `AbortIncompleteMultipartUpload` (3–7 days) stops invisible orphaned parts from billing forever.
+> 5. **Use `tus` for sub-5-MB byte-offset resume.** `tus` (`POST` $\to$ `PATCH` with `Upload-Offset` $\to$ `HEAD`) resumes at exact byte offsets over ultra-flaky mobile links or multi-backend ingestion tiers.
 
 > [!TIP]
-> **The Golden Rule:** Switch from single `PUT` to **multipart upload at 5–10 MB**. Choose part sizes between **8 MB and 64 MB** (never exceed the 10,000-part limit), upload 3–6 parts concurrently, and **always** attach an S3/GCS **AbortIncompleteMultipartUpload** lifecycle rule (e.g., 7 days) so abandoned parts don't silently drain your storage budget.
+> **Free PDF Notes:** [Download SD-O-006.pdf](/notes/system-design/SD-O-006.pdf)
+
+## Roadmap
+
+Uploading gigabyte-scale files over mobile or Wi-Fi links as a single HTTP `PUT` fails catastrophically on any transient disconnect—and naive multipart implementations leak thousands of dollars in invisible orphaned parts.
+
+After this lecture you will be able to:
+- Walk through the three S3 Multipart Upload phases (`CreateMultipartUpload` $\to$ `UploadPart` $\to$ `CompleteMultipartUpload`).
+- Calculate valid part sizes using the **5 MiB minimum** and **10,000-part ceiling**.
+- Build resumable upload flows using `ListParts`, on-demand per-part pre-signed URLs, and CORS `ExposeHeaders: ["ETag"]`.
+- Compare **S3 Multipart Upload** against the **tus** byte-offset resumable protocol.
+- Verify end-to-end integrity and prevent orphaned-part billing leaks.
+
+> [!key]
+> **Multipart uploads** split a large object into independent numbered parts uploaded in parallel and stitched atomically at the object store; **resumable upload protocols (like `tus`)** add byte-offset checkpointing (`HEAD` + `PATCH`) so dropped connections resume from the last acknowledged byte instead of restarting from zero.
+
+> [!model]
+> Think of **Multipart Upload** as shipping a 400-piece bookshelf in numbered boxes: if Box 351 falls off the truck, you only re-ship Box 351, and `CompleteMultipartUpload` is the atomic assembly at the destination.
+
+> [!pitfall]
+> **Omitting `AbortIncompleteMultipartUpload` and CORS `ExposeHeaders: ["ETag"]`.** Incomplete parts are hidden from `ListObjectsV2` yet billed monthly forever, and browsers cannot read part `ETag`s to call `CompleteMultipartUpload` unless `ETag` is explicitly exposed in S3 CORS.
 
 ---
 
@@ -631,29 +653,80 @@ Technically S3 keeps `UploadId` alive until aborted or completed, *unless* a lif
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **A browser uploads every part with `200 OK`, yet `CompleteMultipartUpload` fails because `ETag` is `undefined` in JavaScript. Why?**  
+> Browsers block cross-origin JavaScript from reading non-safelisted response headers like `ETag` by default. You must add `"ExposeHeaders": ["ETag"]` to the S3 bucket's CORS policy.
+
+> [!interview]
+> **How do you design resume and cost control for 50 GB uploads over spotty Wi-Fi?**  
+> Set `partSize = max(16 MiB, ceil(fileSize / 10000))` and persist `(fileId, uploadId)` in your DB. On reconnect, the client queries `GET /uploads/{id}/status`, the API calls S3 `ListParts`, and mints fresh short-lived (300 s) pre-signed URLs only for missing parts. Attach a 3-day `AbortIncompleteMultipartUpload` lifecycle rule to purge abandoned parts.
+
+> [!interview]
+> **When would you choose the `tus` protocol over direct-to-S3 pre-signed multipart uploads?**  
+> Choose **`tus`** when you need sub-5-MB byte-offset resumability over ultra-flaky mobile links, multi-cloud storage abstraction behind one client SDK, or inline stream inspection/encryption on your ingestion tier. Choose **direct-to-S3 multipart** when you want zero data-plane proxy infrastructure and maximum parallel throughput.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Multipart & Resumable Uploads Quiz](/practice/quizzes/stor-multipart-resumable-uploads/).
+
+<details>
+<summary><strong>1. What are the minimum part size and maximum part count in an S3 Multipart Upload?</strong></summary>
+
+Every part except the final part must be at least **5 MiB**, and a single object can have at most **10,000 parts** (scaling up to 5 TB total).
+</details>
+
+<details>
+<summary><strong>2. Why does `ListObjectsV2` hide incomplete multipart uploads, and how do you audit them?</strong></summary>
+
+Uncompleted parts are not committed objects in the bucket namespace yet. Audit them with `ListMultipartUploads` / `ListParts` or S3 Storage Lens, and clean them up with `AbortIncompleteMultipartUpload`.
+</details>
+
+<details>
+<summary><strong>3. How does `tus` resume an upload after a dropped TCP connection?</strong></summary>
+
+The client sends a `HEAD` request to the upload URL, reads the server's `Upload-Offset` response header, and sends a `PATCH` (`application/offset+octet-stream`) starting at that exact byte offset.
+</details>
+
+<details>
+<summary><strong>4. Why shouldn't you mint all 1,000 pre-signed part URLs upfront with a 4-hour TTL?</strong></summary>
+
+STS IAM role credentials may expire in 1 hour (breaking later parts with `403`) and long-lived URLs widen bearer-token exposure. Mint short-lived (300 s) per-part URLs on demand in small batches.
+</details>
+
+<details>
+<summary><strong>5. How do you verify end-to-end integrity of a multipart upload when S3's final `ETag` is not the whole-file MD5?</strong></summary>
+
+Send `Content-MD5` or `x-amz-checksum-sha256` on **every `UploadPart`** request, or use S3's full-object CRC32C/SHA-256 `ChecksumAlgorithm` support.
+</details>
+
+<details>
+<summary><strong>6. How do you fix `CompleteMultipartUpload` timeouts and duplicate uploads on a 9,000-part file?</strong></summary>
+
+Increase part size (e.g., 64 MB instead of 5 MB) to cut part count by 12×, and make `/complete` idempotent on `uploadId` so retries return the existing `READY` record.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    MULTIPART & RESUMABLE UPLOADS — MASTER CHEAT SHEET                                   |
-+---------------------------------------------------------------------------------------------------------+
-| 1. WHEN TO SWITCH: Single PUT for < 5-10 MB. Multipart for >= 10 MB (up to 5 TB).                       |
-+---------------------------------------------------------------------------------------------------------+
-| 2. S3 LIMITS: Min part = 5 MiB (except last). Max part = 5 GiB. Max parts = 10,000.                     |
-|    Formula: partSize = max(5 MiB, targetPartSize, ceil(fileSize / 10000)).                              |
-+---------------------------------------------------------------------------------------------------------+
-| 3. THROUGHPUT & RESUME: 3-6 parallel part PUTs saturate uplink. Persist uploadId; resume via ListParts. |
-|    Mint per-part pre-signed URLs on demand (300s TTL), NOT all upfront.                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 4. CORS & ETAG: Must set ExposeHeaders: ["ETag"] in S3 CORS.                                            |
-|    Multipart ETag = <md5-of-part-md5s>-<N> (NOT whole-file MD5!). Use per-part Content-MD5 / SHA256.    |
-+---------------------------------------------------------------------------------------------------------+
-| 5. ORPHAN TRAP: Incomplete parts are hidden from ListObjectsV2 but billed!                              |
-|    ALWAYS add AbortIncompleteMultipartUpload lifecycle rule (e.g., 3 days).                             |
-+---------------------------------------------------------------------------------------------------------+
-| 6. TUS PROTOCOL: POST (Upload-Length) -> PATCH (Upload-Offset) -> HEAD (resume byte offset).            |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Multipart & Resumable Uploads — Master Cheat Sheet
+> ### 1. Thresholds & S3 Limits
+> - **Switch threshold:** Single `PUT` $< 5\text{–}10\text{ MB}$; **Multipart** $\ge 10\text{ MB}$ (up to 5 TB).
+> - **Part bounds:** Min `5 MiB` (except last), max `5 GiB`, max `10,000` parts: $\text{partSize} = \max(5\text{ MiB}, \text{target}, \lceil \text{fileSize}/10000 \rceil)$.
+>
+> ### 2. Throughput, Resume & `tus`
+> - **S3 Multipart:** `CreateMultipartUpload` $\to$ 3–6 parallel `UploadPart`s $\to$ `CompleteMultipartUpload`; resume via `ListParts`.
+> - **`tus` Protocol:** `POST` (`Upload-Length`) $\to$ `PATCH` (`Upload-Offset`) $\to$ `HEAD` (query current byte offset).
+>
+> ### 3. Production Checklist
+> - [ ] Set `ExposeHeaders: ["ETag"]` in S3 bucket CORS for browser uploads
+> - [ ] Mint short-lived (300 s) per-part pre-signed URLs on demand (avoid STS expiry cliffs)
+> - [ ] Configure `AbortIncompleteMultipartUpload` lifecycle rule (3–7 days) to stop orphan billing
+> - [ ] Use per-part `Content-MD5` / `SHA-256` (not composite multipart `ETag`) for integrity
 
 ---
 
@@ -668,7 +741,7 @@ Technically S3 keeps `UploadId` alive until aborted or completed, *unless* a lif
 
 ## Free PDF Notes
 
-[SD-O-006.pdf](https://backendroadmap.com/notes/system-design/SD-O-006.pdf)
+[SD-O-006.pdf](/notes/system-design/SD-O-006.pdf)
 
 ---
 

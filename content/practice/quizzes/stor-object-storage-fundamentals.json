@@ -1,0 +1,211 @@
+{
+  "title": "Object Storage Fundamentals: Buckets, Keys and Eleven Nines",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/15-storage/01-object-storage-fundamentals/README.md",
+  "description": "Buckets, flat keyspaces, 11 nines durability via erasure coding, availability vs durability, prefix partitioning, conditional writes, and egress traps.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens in Amazon S3 when you rename a 'folder' containing 100,000 objects from `2025/` to `archive/2025/`?",
+      "options": [
+        { "id": "a", "text": "It executes 100,000 CopyObject calls followed by 100,000 DeleteObject calls because keys are flat strings" },
+        { "id": "b", "text": "It updates a single directory inode pointer in O(1) time" },
+        { "id": "c", "text": "It acquires a POSIX exclusive write lock across all 100,000 keys" },
+        { "id": "d", "text": "It performs an in-place byte-range rewrite on the prefix header" }
+      ],
+      "answer": ["a"],
+      "explanation": "Object storage uses a flat keyspace where `/` is only a delimiter convention, so folder renames are O(N) copy-and-delete operations."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does 99.999999999% (11 nines) annual durability mean if you store 100 billion objects?",
+      "options": [
+        { "id": "a", "text": "You statistically expect to lose at most 1 object per year due to hardware or media failure" },
+        { "id": "b", "text": "Every GET request will succeed 99.999999999% of the time with zero 503 errors" },
+        { "id": "c", "text": "Accidental DeleteObject calls are automatically blocked" },
+        { "id": "d", "text": "Objects are stored in a single Availability Zone with RAID-1" }
+      ],
+      "answer": ["a"],
+      "explanation": "11 nines durability means 10^-11 annual loss probability per object, which is distinct from availability and does not protect against accidental deletes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does Reed-Solomon (k=8, m=4) erasure coding compare to 3-way replication?",
+      "options": [
+        { "id": "a", "text": "It uses 1.5x storage (50% overhead) and tolerates up to 4 simultaneous shard failures" },
+        { "id": "b", "text": "It uses 3x storage (200% overhead) and tolerates 2 failures" },
+        { "id": "c", "text": "It uses 4x storage and tolerates 8 failures" },
+        { "id": "d", "text": "It eliminates the need to distribute shards across multiple Availability Zones" }
+      ],
+      "answer": ["a"],
+      "explanation": "(8 + 4) / 8 = 1.5x storage overhead while surviving any m=4 lost shards across AZs."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "During the 2017 S3 us-east-1 outage, customers lost millions of stored objects permanently because availability dropped below 99.99%.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The index/front-end plane was unavailable for ~4 hours (availability incident), while 100% of stored bytes remained intact on disk (durability preserved)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What are the baseline per-partitioned-prefix request limits in Amazon S3?",
+      "options": [
+        { "id": "a", "text": "3,500 PUT/COPY/POST/DELETE/s and 5,500 GET/HEAD/s" },
+        { "id": "b", "text": "100 PUT/s and 500 GET/s" },
+        { "id": "c", "text": "100,000 PUT/s and 100,000 GET/s per bucket" },
+        { "id": "d", "text": "50 PUT/s with mandatory POSIX locking" }
+      ],
+      "answer": ["a"],
+      "explanation": "S3 supports 3,500 write requests/s and 5,500 read requests/s per partitioned prefix before returning 503 SlowDown."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "An analytics job bursts 15,000 PUTs/s into `events/2026/11/25/` and receives `503 SlowDown`. What is the cleanest fix?",
+      "options": [
+        { "id": "a", "text": "Prepend a short hash or shard prefix (e.g., `events/a3f9/2026/11/25/...`) and retry with full jitter" },
+        { "id": "b", "text": "Mount the bucket via FUSE so the OS buffers writes" },
+        { "id": "c", "text": "Disable TLS and SigV4 signing" },
+        { "id": "d", "text": "Switch from 16 MB objects to 10-byte objects" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adding a high-entropy prefix spreads keys across multiple S3 index partitions immediately."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the maximum size of a single-request S3 PUT operation, and the maximum total size of an S3 object?",
+      "options": [
+        { "id": "a", "text": "5 GB single PUT; 5 TB maximum object size via Multipart Upload" },
+        { "id": "b", "text": "100 MB single PUT; 5 GB maximum object size" },
+        { "id": "c", "text": "5 TB single PUT; unlimited object size" },
+        { "id": "d", "text": "64 MB single PUT; 500 GB maximum object size" }
+      ],
+      "answer": ["a"],
+      "explanation": "Single PUTs cap at 5 GB (recommended to switch to Multipart above 100 MB), and Multipart Uploads scale up to 5 TB."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should you always configure an `AbortIncompleteMultipartUpload` lifecycle rule?",
+      "options": [
+        { "id": "a", "text": "Abandoned multipart upload parts remain stored and billed indefinitely unless aborted" },
+        { "id": "b", "text": "S3 automatically deletes completed objects after 7 days without it" },
+        { "id": "c", "text": "It increases single-part PUT limit from 5 GB to 50 GB" },
+        { "id": "d", "text": "It enables POSIX file locking on parts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Uncommitted parts from crashed uploads are invisible in normal listings yet still incur monthly storage charges."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which HTTP header enforces create-once semantics in S3 so concurrent writers do not silently overwrite an existing key?",
+      "options": [
+        { "id": "a", "text": "`If-None-Match: *`" },
+        { "id": "b", "text": "`Cache-Control: no-store`" },
+        { "id": "c", "text": "`Content-Disposition: attachment`" },
+        { "id": "d", "text": "`X-Amz-Acl: public-read`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`If-None-Match: *` fails with `412 Precondition Failed` if the key already exists; `If-Match: <etag>` provides optimistic CAS updates."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "EKS pods in private subnets read 200 TB/month from S3 in the same region and incur $9,000/month in NAT Gateway fees. How do you eliminate that cost?",
+      "options": [
+        { "id": "a", "text": "Attach a free VPC Gateway Endpoint for S3 to route traffic over the AWS private backbone" },
+        { "id": "b", "text": "Enable S3 Object Lock Compliance Mode" },
+        { "id": "c", "text": "Switch all reads to `ListObjectsV2`" },
+        { "id": "d", "text": "Move the bucket to Glacier Deep Archive" }
+      ],
+      "answer": ["a"],
+      "explanation": "A VPC Gateway Endpoint for S3 is free and keeps in-region S3 traffic off the $0.045/GB NAT Gateway."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "The S3 `ETag` header is guaranteed to be the raw MD5 hash of the object payload for both multipart uploads and SSE-KMS encrypted objects.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Multipart uploads produce an MD5-of-part-MD5s ETag ending in `-<partCount>`, and SSE-KMS objects also have non-MD5 ETags. Use `x-amz-checksum-sha256`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is calling `ListObjectsV2` in a hot user-facing request path an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "It is paginated (max 1,000 keys/call), adds high latency, and incurs per-request LIST charges" },
+        { "id": "b", "text": "It is eventually consistent and misses recently uploaded objects" },
+        { "id": "c", "text": "It locks the entire bucket for writes" },
+        { "id": "d", "text": "It only returns objects larger than 128 KB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Store searchable file metadata in PostgreSQL or DynamoDB instead of scanning bucket keyspaces at request time."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do modern analytical/cloud-native engines like Snowflake or DuckDB+Iceberg run efficiently on S3 despite 10-100 ms latency and immutability?",
+      "options": [
+        { "id": "a", "text": "They batch writes into large immutable Parquet/LSM segments, cache hot blocks on local NVMe, and use conditional PUTs/catalogs for commits" },
+        { "id": "b", "text": "They mount S3 with FUSE and issue 4 KB random `fseek` writes" },
+        { "id": "c", "text": "They disable durability across Availability Zones" },
+        { "id": "d", "text": "They store each row as a separate 100-byte S3 object" }
+      ],
+      "answer": ["a"],
+      "explanation": "Batching into megabyte-scale immutable files amortizes HTTP PUT latency, while local NVMe caches hot reads."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Amazon S3 provides strong read-after-write consistency for all PUTs, overwrites, and DELETEs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Since December 2020, S3 guarantees strong read-after-write consistency for GET, HEAD, and LIST after PUT or DELETE."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which mechanism protects S3 data against accidental deletion or ransomware—where 11 nines hardware durability alone does not?",
+      "options": [
+        { "id": "a", "text": "Object Versioning combined with Object Lock (WORM)" },
+        { "id": "b", "text": "Increasing Multipart Upload part size to 1 GB" },
+        { "id": "c", "text": "Adding a VPC Gateway Endpoint" },
+        { "id": "d", "text": "Using `If-None-Match: *` on GET requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Durability protects against hardware failure; Versioning and WORM Object Lock protect against logical deletion and tampering."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the key byte-length limit for an S3 object key?",
+      "options": [
+        { "id": "a", "text": "1,024 bytes (UTF-8)" },
+        { "id": "b", "text": "64 bytes (ASCII only)" },
+        { "id": "c", "text": "255 bytes per directory level" },
+        { "id": "d", "text": "1 MB" }
+      ],
+      "answer": ["a"],
+      "explanation": "An S3 object key is a flat UTF-8 string up to 1,024 bytes long."
+    }
+  ]
+}

@@ -1,15 +1,37 @@
 # Probabilistic Data Structures: Bloom, Cuckoo, HLL & Count-Min
 
-> **Prerequisites:** [Lesson 13: Counting at Scale](../13-counting-at-scale/README.md) · [Track Overview](../README.md).  
-> **Estimated Reading Time:** 25–30 minutes  
-> **Target Audience:** Backend engineers protecting databases from cache penetration, filtering malicious URLs, or tracking stream frequencies in bounded RAM, and candidates asked "how do you check 1 billion items in 1 GB of RAM?"  
-> **Free PDF Notes:** [Download SD-Q-014.pdf](https://backendroadmap.com/notes/system-design/SD-Q-014.pdf)
+<!-- hero: hld -->
+**Track 17: Real-Time & Data · Lesson 14 of 15** · Prerequisites: [Lesson 13: Counting at Scale](../13-counting-at-scale/README.md) · [Track Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** Probabilistic data structures trade a tiny, mathematically bounded error (false positives or $\epsilon$-approximation) for **$O(1)$ time and $10\times\text{–}1000\times$ less memory** than exact hash sets or maps—**Bloom/Cuckoo** answer *"is $x$ in the set?"*, **HyperLogLog** answers *"how many uniques?"*, and **Count-Min Sketch** answers *"how frequent is $x$?"*.
+> [!sixty]
+> 1. **Trade tiny bounded error for $10\times\text{–}1{,}000\times$ less RAM.** Storing 1 billion 16-byte keys in an exact HashSet takes ~32–50 GB; a 1% false-positive Bloom filter stores them in **~1.14 GB** ($\approx 9.58$ bits/key) and rejects non-existent keys in ~50 ns.
+> 2. **Match the structure to the question.** **Bloom/Cuckoo** answer *"is $x$ in $S$?"* (0% false negatives), **HyperLogLog** answers *"how many uniques?"* (12 KB fixed), and **Count-Min Sketch** answers *"how frequent is $x$?"* (overestimates only, query = `min` across rows).
+> 3. **Use Cuckoo filters when you need `Delete(x)`.** Standard Bloom filters cannot delete without false negatives; Cuckoo filters store fingerprints in two candidate buckets and support `Delete(x)` cleanly up to ~95% load factor.
+> 4. **Use Kirsch-Mitzenmacher double hashing and monitor saturation.** Generate all $k$ probes via $g_i(x) = (h_1(x) + i \cdot h_2(x)) \bmod m$ using fast non-crypto hashes (xxHash/Murmur3), and size with $1.5\times\text{–}2\times$ headroom so bit saturation never spikes false positives.
+> 5. **Never use probabilistic structures as sole truth for auth or money.** Keep them as front-end filters (cache penetration defense, SSTable read skipping) or telemetry sketches—and sync additions via CDC so new valid keys never suffer false negatives.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-Q-014.pdf](/notes/system-design/SD-Q-014.pdf)
+
+## Roadmap
+
+When systems handle billions of keys, exact hash sets and frequency maps blow past RAM budgets and expose databases to cache-penetration storms.
+
+After this lecture you will be able to:
+- Size a Bloom filter ($m, k$) from target capacity $n$ and false-positive rate $p$, and compute $k$ probes via Kirsch-Mitzenmacher double hashing.
+- Decide when a Cuckoo filter is required over a Bloom filter (e.g., `Delete(x)` support and low-$p$ space efficiency).
+- Size a Count-Min Sketch ($w, d$) from error tolerance $\varepsilon$ and confidence $\delta$, and explain why queries take `min` across rows.
+- Deploy Bloom filters to stop cache-penetration DDoS storms and eliminate 99% of unnecessary SSTable disk reads in RocksDB/Cassandra.
+- Merge distributed Bloom filters (bitwise `OR`) and Count-Min Sketches (element-wise `+`) across stream workers.
+
+> [!key]
+> Probabilistic data structures trade a tiny, mathematically bounded error (false positives or $\varepsilon$-approximation) for **$O(1)$ time and $10\times\text{–}1{,}000\times$ less memory** than exact hash sets or maps—**Bloom/Cuckoo** answer *"is $x$ in the set?"*, **HyperLogLog** answers *"how many uniques?"*, and **Count-Min Sketch** answers *"how frequent is $x$?"*.
+
+> [!model]
 > **The Golden Rule:** Never use a probabilistic structure when a **false positive** or **approximation** violates correctness (e.g., auth checks, financial balances). Use them as **fast front-end filters** (reject 99% of non-existent keys before hitting disk/DB) or **bounded-RAM telemetry sketches**.
+
+> [!pitfall]
+> **Oversaturating a Bloom Filter or Forgetting New-Key Sync:** Inserting $2\times\text{–}5\times$ more keys than a Bloom filter was sized for pushes bit fill past 50% toward 100%, exploding false positives; conversely, failing to update the filter on new DB `INSERT`s (via write-through or CDC) causes false negatives on valid keys.
 
 ---
 
@@ -550,25 +572,82 @@ Yes—**if** they share the exact same dimensions ($m, k$ or $w, d$) and hash se
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Attackers are flooding your API with random `GET /users/{uuid}` requests, bypassing Redis and crashing Postgres. How do you stop it?**  
+> Place a Bloom filter (e.g., ~120 MB for 100M users at 1% FP) in front of Redis and Postgres, updated via DB write-through or CDC on every new user `INSERT`. 99% of random missing UUIDs return `false` in ~50 ns and immediately return `404` without touching Redis or Postgres; negative-cache the remaining 1% false positives in Redis with a short 60-second TTL.
+
+> [!interview]
+> **When do you choose a Cuckoo filter over a Bloom filter, and what failure mode must you handle?**  
+> Choose a Cuckoo filter when you need `Delete(x)` (such as active session IDs or revoked tokens) or better space efficiency at very low false-positive rates ($p < 3\%$). Unlike Bloom filters, Cuckoo insertions can fail above ~95% load factor (or if $> 4$ items collide on the same two buckets) when displacement exceeds `max_kicks`, requiring a resize.
+
+> [!interview]
+> **Why does Count-Min Sketch take `min` across rows instead of `mean`, and can you merge sketches across distributed workers?**  
+> With non-negative increments, hash collisions only *increase* counter values, so every row's counter is $\ge f(x)$; taking the `min` across the $d$ independent rows gives the tightest upper bound ($f(x) \le \hat{f}(x) \le f(x) + \varepsilon N$). You can merge Count-Min Sketches across workers via element-wise `+` (`grid1 + grid2`)—and Bloom filters via bitwise `OR` (`bits1 | bits2`)—as long as both share identical dimensions and hash seeds.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Probabilistic Data Structures Quiz](/practice/quizzes/rt-probabilistic-data-structures/).
+
+<details>
+<summary><strong>1. Can a standard Bloom filter ever produce a false negative (claiming a present key is absent) if synced properly?</strong></summary>
+
+No—standard Bloom filters have **0% false negatives** (as long as new inserts are synced to the filter). They only produce tunable **false positives** when bit positions collide across other keys.
+</details>
+
+<details>
+<summary><strong>2. Roughly how many bits per key does a Bloom filter need for a 1% false-positive rate ($p = 0.01$)?</strong></summary>
+
+Using $m/n \approx 1.44 \log_2(1/p) = 1.44 \times \log_2(100) \approx \mathbf{9.58\text{ bits/key}}$ with $k = 7$ hash functions (~114.3 MB for 100M keys).
+</details>
+
+<details>
+<summary><strong>3. How do RocksDB and Cassandra avoid scanning 20 SSTable files on disk for a missing key?</strong></summary>
+
+Each immutable SSTable embeds an in-memory **Bloom filter** (~10 bits/key). On `GET(key)`, the engine checks the filters in RAM (~30 ns) and skips ~99% of SSTables with zero disk I/O.
+</details>
+
+<details>
+<summary><strong>4. Why shouldn't you compute 10 separate SHA-256 hashes for a Bloom filter with $k = 10$?</strong></summary>
+
+Cryptographic hashes like SHA-256 are orders of magnitude slower than needed. Instead, compute two fast non-crypto hashes $h_1(x), h_2(x)$ (xxHash/Murmur3) and generate all $k$ probes via **Kirsch-Mitzenmacher double hashing**: $g_i(x) = (h_1(x) + i \cdot h_2(x)) \bmod m$.
+</details>
+
+<details>
+<summary><strong>5. What happens if you insert $50\text{M}$ items into a Bloom filter sized for $10\text{M}$ items?</strong></summary>
+
+The bit array saturates well past 50% toward 100% ones, causing the false-positive rate to spike exponentially toward 100% and rendering the filter useless. Size with $1.5\times\text{–}2\times$ headroom or use Scalable Bloom Filters.
+</details>
+
+<details>
+<summary><strong>6. How do you merge two distributed Count-Min Sketches vs two distributed Bloom filters?</strong></summary>
+
+Provided they share the exact same dimensions and hash seeds, merge Count-Min Sketches with **element-wise addition** (`grid1 + grid2`) and Bloom filters with **bitwise OR** (`bits1 | bits2`).
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    PROBABILISTIC DATA STRUCTURES — MASTER CHEAT SHEET                                   |
-+---------------------------------------------------------------------------------------------------------+
-| 1. BLOOM FILTER (Membership): 0% false negatives, tunable FP p. Size: ~9.6 bits/key for p=1% (k=7).     |
-|    NO deletes! Use Kirsch-Mitzenmacher (h1 + i*h2). Merge via bitwise OR.                               |
-+---------------------------------------------------------------------------------------------------------+
-| 2. CUCKOO FILTER (Membership + Delete): Stores fingerprints in 2 candidate buckets. Supports Delete(x). |
-+---------------------------------------------------------------------------------------------------------+
-| 3. HYPERLOGLOG (Cardinality): 12 KB fixed RAM, 0.81% std error. Merge via PFMERGE (element-wise max).   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. COUNT-MIN SKETCH (Frequency): d x w grid. Overestimates only; query = min(rows).                     |
-|    Width w = ceil(e / eps), Depth d = ceil(ln(1 / delta)). Merge via element-wise sum.                  |
-+---------------------------------------------------------------------------------------------------------+
-| 5. GOLDEN RULE: Use as front-end filters (cache penetration, SSTables) or telemetry—never sole auth/money.|
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Probabilistic Data Structures — Master Cheat Sheet
+> ### 1. Structure Selection Matrix
+> - **Bloom Filter (Membership):** 0% false negatives, tunable FP $p$ (~9.58 bits/key at $p=1\%$, $k=7$). No deletes; merge via bitwise `OR`.
+> - **Cuckoo Filter (Membership + Delete):** Fingerprints in 2 candidate buckets; supports `Delete(x)`, resize above ~95% load.
+> - **HyperLogLog (Cardinality):** 12 KB fixed RAM, $\pm 0.81\%$ error; merge via `PFMERGE` (element-wise `max`).
+> - **Count-Min Sketch (Frequency):** $d \times w$ counter grid; overestimates only (`min` across rows). Merge via element-wise `+`.
+>
+> ### 2. Sizing Formulas
+> - **Bloom:** $m \approx 1.44\,n \log_2(1/p)$, $k = (m/n)\ln 2$; probes via $h_1(x) + i \cdot h_2(x) \bmod m$.
+> - **Count-Min Sketch:** $w = \lceil e/\varepsilon \rceil$, $d = \lceil \ln(1/\delta) \rceil$, guarantee $f(x) \le \hat{f}(x) \le f(x) + \varepsilon N$.
+>
+> ### 3. Production Checklist
+> - [ ] Size Bloom filters with $1.5\times\text{–}2\times$ headroom and alert at 55% bit saturation
+> - [ ] Sync new DB inserts to the filter via write-through or CDC to prevent false negatives
+> - [ ] Pair front-end Bloom filters with short-TTL negative caching in Redis for the 1% FP tail
+> - [ ] Never rely on a Bloom filter alone for auth tokens, passwords, or financial deduplication
 
 ---
 
@@ -583,7 +662,7 @@ Yes—**if** they share the exact same dimensions ($m, k$ or $w, d$) and hash se
 
 ## Free PDF Notes
 
-[SD-Q-014.pdf](https://backendroadmap.com/notes/system-design/SD-Q-014.pdf)
+[SD-Q-014.pdf](/notes/system-design/SD-Q-014.pdf)
 
 ---
 

@@ -1,12 +1,32 @@
 # Quotas and Usage Metering: Billing Customers Accurately
 
-> **Prerequisites:** [Lesson 04: Noisy Neighbour Mitigation](../04-noisy-neighbour-mitigation/README.md) · [Track: Multi-Tenant SaaS](../README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and billing-platform engineers building usage-based SaaS pricing, and candidates asked "how do you meter millions of API events per second and bill customers accurately without slowing down requests or double-charging?"  
-> **Free PDF Notes:** [Download SD-R-005.pdf](https://backendroadmap.com/notes/system-design/SD-R-005.pdf)
+<!-- hero: hld -->
+**Track 18: Multi-Tenant SaaS · Lesson 5 of 10** · Prerequisites: [Lesson 04: Noisy Neighbour Mitigation](../04-noisy-neighbour-mitigation/README.md) · [Track: Multi-Tenant SaaS](../README.md)
 
-> [!NOTE]
-> **In one line:** Usage metering separates the **fast hot path** (asynchronous, idempotent event emission and approximate cached quota checks) from the **accurate cold path** (deduplicated stream aggregation, late-arrival watermarks, and immutable billing ledgers). You trade **sub-second hard-stop precision** against **request latency, high availability, and zero double-billing**.
+> [!sixty]
+> 1. **Separate hot-path checks from cold-path billing.** Never run a synchronous `UPDATE billing_counters` SQL query on the API request path; read a cached Redis/local quota snapshot in $< 1\text{ ms}$ and emit usage events asynchronously.
+> 2. **Every event needs a deterministic `event_id`.** At-least-once brokers (Kafka/SQS) replay messages during rebalances; deduplicating on `event_id` in partitioned time buckets prevents double-charging customers.
+> 3. **Redis is a cache, not the ledger.** An eviction or failover loses in-memory `INCR` counters; treat immutable, deduplicated events in durable storage as the billing source of truth.
+> 4. **Use soft reservations for variable-cost work.** For LLM tokens or GPU jobs, `DECRBY max_tokens` in Redis before starting, refund the unused delta afterward, and emit the exact `event_id` to Kafka.
+> 5. **Aggregate by event-time with a watermark.** Wait 1–6 hours past period end before closing invoices so offline/delayed events are billed accurately, and fail-open for paid tiers during Redis hiccups.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-R-005.pdf](/notes/system-design/SD-R-005.pdf)
+
+## Roadmap
+
+Usage-based SaaS pricing requires sub-millisecond quota checks at ingress alongside financial-grade accuracy at month-end invoicing.
+
+After this lecture you will be able to:
+- Decouple fast **quota enforcement** (Redis/local cache) from durable **usage metering** (Kafka + deduplicated ledger).
+- Eliminate double-billing during consumer rebalances using deterministic `event_id` deduplication in bounded time windows.
+- Apply **soft reservations** for variable-cost operations (like LLM tokens) and **event-time watermarks** for late-arriving usage.
+- Distinguish **counters** (API calls) from **gauges** (storage GB-hours, high-water-mark seats) and design fail-open paid-tier fallbacks.
+
+> [!key]
+> Usage metering separates the **fast hot path** (asynchronous, idempotent event emission and approximate cached quota checks) from the **accurate cold path** (deduplicated stream aggregation, late-arrival watermarks, and immutable billing ledgers)—trading **sub-second hard-stop precision** against **request latency, availability, and zero double-billing**.
+
+<!-- play: token-bucket -->
 
 > [!TIP]
 > **The Golden Rule:** Never run a synchronous `UPDATE billing_counters` SQL statement on the API hot path. Emit immutable **idempotent usage events** (`event_id`, `tenant_id`, `metric`, `quantity`, `timestamp`) to a durable stream, aggregate into time buckets, and enforce quotas via asynchronously synced Redis/in-memory snapshots.
@@ -57,6 +77,9 @@ flowchart TD
 | **Sync DB Increment** | $10\text{–}30\text{ ms}$ | Exact ($0\%$ overshoot) | DB lock contention; outage blocks API | Low-QPS high-value actions (e.g., creating a VM) |
 | **Redis `INCR` + Async Flush** | $1\text{–}2\text{ ms}$ | Near-exact | Redis crash loses delta since last flush | Medium-QPS hard quotas |
 | **Local Buffer + Async Stream** | $< 0.1\text{ ms}$ | Eventual ($1\text{–}5\text{ s}$ lag) | Small overshoot ($< 1\%$) during burst | High-QPS API metering, LLM tokens, bytes |
+
+> [!model]
+> **Think of metering like a toll highway transponder:** The toll gate reads your pre-funded transponder balance in $< 1\text{ ms}$ without stopping traffic (hot path), while the clearinghouse deduplicates trip IDs and reconciles your monthly statement overnight (cold path).
 
 > [!WARNING]
 > **Never rely on Redis `INCR` alone as your billing source of truth.** Redis is an in-memory cache: an eviction, failover, or `FLUSH` loses the month's billable usage. Always treat **immutable, deduplicated events in durable storage** as the billing ledger, and Redis as a *disposable enforcement cache*.
@@ -146,6 +169,9 @@ sequenceDiagram
 | **How do you meter *stateful* resources like Storage GB-hours?** | Run a periodic gauge sampler (e.g., every hour, snapshot `SUM(bytes)` per `tenant_id` from S3/DB) and emit `storage_gb_hour` events with `event_id = "{tenant_id}:{hour_iso}"` |
 | **How do you handle a customer upgrading their plan mid-month?** | Store immutable plan-change events with `effective_at` timestamps; the billing engine prorates or applies tiered pricing per window |
 | **Should quota checks fail-open or fail-closed if Redis is down?** | **Fail-open** for paid/Enterprise customers (keep serving, meter via Kafka, reconcile later); optionally fail-closed or use local fallback for Free tier |
+
+> [!pitfall]
+> **Unbounded deduplication sets:** Keeping every `event_id` for a full month in RAM at 50k events/s requires ~4.1 TB! Partition deduplication state by hourly/daily time buckets and expire buckets older than 24–72 hours.
 
 **When NOT to use async eventual metering:** For irreversible, high-cost single actions (e.g., sending an SMS, spinning up a $\$10/\text{hr}$ GPU cluster, or transferring money) where even a $5\text{-second}$ overshoot is unacceptable—use synchronous Redis/DB reservation.
 
@@ -558,20 +584,81 @@ Provide an **immutable, queryable usage ledger** (or daily S3 export) containing
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why shouldn't you run `UPDATE billing_counters SET used = used + 1` in PostgreSQL on every API request?**  
+> Every request for the same tenant contends on the same row lock, capping single-tenant throughput to $1 / t_{\text{lock}}$ (~500 RPS at 2 ms lock time) and coupling API availability to the billing database. Instead, check a cached quota in Redis ($< 1\text{ ms}$) and emit idempotent usage events asynchronously to Kafka.
+
+> [!interview]
+> **How do you guarantee zero double-billing when Kafka rebalances and replays 50,000 events?**  
+> Attach a deterministic `event_id` (e.g., `request_id` or `job_id:batch_seq`) at the source. In the aggregator, deduplicate on `event_id` inside partitioned time buckets (24–72h retention) or a `processed_events(event_id PRIMARY KEY)` table in the same DB transaction as the rollup `UPSERT`.
+
+> [!interview]
+> **How do you enforce a strict 100k token free tier for an AI API when output token count isn't known until streaming finishes?**  
+> Use **soft reservation**: before calling the LLM, atomically `DECRBY max_tokens` in Redis. When the stream finishes with actual tokens $A < \text{max\_tokens}$, refund $(\text{max\_tokens} - A)$ to Redis and emit the exact `event_id` with quantity $A$ to the durable billing stream.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Quotas and Usage Metering Quiz](/practice/quizzes/saas-quotas-and-usage-metering/).
+
+<details>
+<summary><strong>1. Why is Redis `INCR` unsafe as the permanent billing source of truth?</strong></summary>
+
+Redis is an in-memory cache; an eviction, failover, or restart loses un-flushed counters. Use Redis only as a disposable quota-enforcement cache and rebuild it from the immutable event stream + billing ledger.
+</details>
+
+<details>
+<summary><strong>2. With a hard-capped Free tier at $R_{\max} = 100\text{ RPS}$ and async quota sync lag $\Delta t = 5\text{ s}$, what is the maximum overshoot?</strong></summary>
+
+$\text{Max Overshoot} \le R_{\max} \cdot \Delta t = 100 \times 5 = 500$ calls.
+</details>
+
+<details>
+<summary><strong>3. How do you meter stateful resources like S3 storage GB-hours?</strong></summary>
+
+Run a periodic gauge sampler (e.g., hourly) that snapshots `SUM(bytes)` per `tenant_id` and emits an idempotent event with `event_id = "{tenant_id}:{hour_iso}"`.
+</details>
+
+<details>
+<summary><strong>4. Why do billing pipelines use an event-time watermark grace period (e.g., 2–6 hours) after month-end?</strong></summary>
+
+Offline mobile SDKs and delayed async webhooks can arrive 30–90 minutes after midnight UTC; a watermark captures them on the right invoice instead of silently dropping revenue.
+</details>
+
+<details>
+<summary><strong>5. Should quota checks fail-open or fail-closed for paying Enterprise customers if Redis goes down?</strong></summary>
+
+**Fail-open** (allow traffic, keep emitting usage events to Kafka/local buffer, and reconcile later) so a billing/cache hiccup never violates your API availability SLA.
+</details>
+
+<details>
+<summary><strong>6. How can you store `event_id` deduplication state for billions of events/day without exhausting RAM?</strong></summary>
+
+Partition deduplication state by hourly/daily time buckets (e.g., RocksDB + Bloom filters or partitioned DB tables) and drop buckets older than the 24–72h replay window.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  QUOTAS AND USAGE METERING — MASTER CHEAT SHEET                                         |
-+---------------------------------------------------------------------------------------------------------+
-| 1. SEPARATE PATHS: Hot Path (Redis quota check < 1ms) != Cold Path (Kafka -> Dedup -> Billing Ledger).  |
-| 2. IDEMPOTENCY: Every event carries a deterministic `event_id`; dedup in partitioned time buckets.      |
-| 3. REDIS IS CACHE: Never use Redis INCR as billing source of truth; rebuild from the immutable ledger.  |
-| 4. SOFT RESERVATION: Reserve max estimated cost in Redis before work; refund unused delta afterward.    |
-| 5. LATE DATA: Aggregate by event-time with a 2-6h watermark grace period before locking invoices.       |
-| 6. FAIL-OPEN PAID TIERS: Billing/Redis blips must never cause 500s for paying customers.                |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Quotas and Usage Metering — Master Cheat Sheet
+> ### 1. Hot Path vs. Cold Path
+> - **Hot Path:** Read Redis/local quota snapshot ($< 1\text{ ms}$); zero SQL writes on request path.
+> - **Cold Path:** Buffered async emission to Kafka $\rightarrow$ `event_id` dedup $\rightarrow$ immutable ledger rollups $\rightarrow$ sync back to Redis.
+>
+> ### 2. Accuracy & Edge Cases
+> - **Idempotency:** Deterministic `event_id` per action; deduplicate in partitioned 24–72h time buckets.
+> - **Soft Reservation:** Reserve `max_tokens` in Redis before variable-cost work; refund unused delta afterward.
+> - **Late Data:** Aggregate by event-time with a 2–6h watermark grace period before locking invoices.
+>
+> ### 3. Reliability & Operations Checklist
+> - [ ] Treat Redis as a disposable enforcement cache, never the permanent billing ledger
+> - [ ] Fail-open for paid tiers on Redis outages; alert customers at 80% and 100% quota
+> - [ ] Separate counters (`SUM`) from gauges (sampled `GB-hours` or high-water `MAX`)
+> - [ ] Run daily reconciliation comparing raw gateway logs vs ledger ($< 0.001\%$ drift)
 
 ---
 
@@ -586,7 +673,7 @@ Provide an **immutable, queryable usage ledger** (or daily S3 export) containing
 
 ## Free PDF Notes
 
-[SD-R-005.pdf](https://backendroadmap.com/notes/system-design/SD-R-005.pdf)
+[SD-R-005.pdf](/notes/system-design/SD-R-005.pdf)
 
 ---
 

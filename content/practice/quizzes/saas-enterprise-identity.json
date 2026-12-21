@@ -1,0 +1,213 @@
+{
+  "title": "Enterprise Identity: SAML/OIDC SSO, SCIM & Group-to-Role Mapping",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/18-multi-tenant-saas/07-enterprise-identity/README.md",
+  "description": "Separating SAML/OIDC authentication, SCIM 2.0 lifecycle provisioning, and Group-to-Role RBAC mapping: offboarding exposure windows, XSW prevention, dual-cert rotation, and SCIM PATCH normalization.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How do SAML/OIDC and SCIM 2.0 divide responsibilities in enterprise identity?",
+      "options": [
+        { "id": "a", "text": "SAML/OIDC handles login-time authentication; SCIM handles out-of-band user/group creation, updates, and deprovisioning" },
+        { "id": "b", "text": "SAML handles deprovisioning; SCIM handles password hashing" },
+        { "id": "c", "text": "OIDC replaces RBAC completely" },
+        { "id": "d", "text": "SCIM only runs inside browser cookies" }
+      ],
+      "answer": ["a"],
+      "explanation": "SSO authenticates users interactively at login, while SCIM keeps user status and group memberships synchronized from HR/IdP out-of-band."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "Just-In-Time (JIT) SSO provisioning is sufficient for enterprise offboarding because terminated employees are blocked when they next log in.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Fired employees do not need to log in again if they still hold valid refresh tokens or active sessions; SCIM push deprovisioning + session revocation is required."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What determines the Offboarding Exposure Window (W_expose) after an employee is terminated in HR?",
+      "options": [
+        { "id": "a", "text": "T_(HR->IdP) + T_(SCIM_push) + max(T_access_JWT, T_session_cache)" },
+        { "id": "b", "text": "Only the SAML certificate expiration date" },
+        { "id": "c", "text": "The size of the user's browser cookie" },
+        { "id": "d", "text": "The number of Okta groups the user belongs to" }
+      ],
+      "answer": ["a"],
+      "explanation": "Even if SCIM disables the user in seconds, an unrevoked 24-hour stateless JWT keeps working until it expires."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why do logins fail with `431 Request Header Fields Too Large` when an enterprise user belongs to 220+ Okta/AD groups?",
+      "options": [
+        { "id": "a", "text": "Embedding 220 group names into the JWT or cookie exceeds the 4 KB cookie and 8 KB NGINX/ALB header limits" },
+        { "id": "b", "text": "PostgreSQL cannot store more than 100 strings" },
+        { "id": "c", "text": "OIDC only supports 5 groups per tenant" },
+        { "id": "d", "text": "DNS TXT records are too long" }
+      ],
+      "answer": ["a"],
+      "explanation": "Store group-to-role mappings server-side via SCIM and put only a compact session_id or small role mask in the JWT/cookie."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should SSO users be keyed by `(tenant_id, idp_issuer, sub/externalId)` rather than `email`?",
+      "options": [
+        { "id": "a", "text": "Emails can change (name changes, domain migrations), whereas sub/externalId is immutable and prevents duplicate accounts" },
+        { "id": "b", "text": "Email addresses cannot contain @ symbols in SAML" },
+        { "id": "c", "text": "SCIM does not transmit email fields" },
+        { "id": "d", "text": "JWTs cannot encode email strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keying by immutable IdP subject/externalId ensures email updates cleanly update the existing user record."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you prevent a malicious tenant from claiming `acme.com` in Home Realm Discovery and hijacking Acme Corp's SSO logins?",
+      "options": [
+        { "id": "a", "text": "Require DNS TXT domain ownership verification before enabling domain-based HRD and enforce unique verified domain ownership" },
+        { "id": "b", "text": "Allow any admin to type any domain into a text box" },
+        { "id": "c", "text": "Disable SSO for all .com domains" },
+        { "id": "d", "text": "Send a confirmation email to support@yoursaas.com" }
+      ],
+      "answer": ["a"],
+      "explanation": "DNS TXT verification proves the tenant actually controls the domain before routing users to their IdP."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is an XML Signature Wrapping (XSW) attack in SAML 2.0?",
+      "options": [
+        { "id": "a", "text": "Moving a legitimately signed Assertion into an ignored XML node and injecting an unsigned forged Assertion that a naive parser reads" },
+        { "id": "b", "text": "Compressing XML with gzip to shrink the HTTP POST body" },
+        { "id": "c", "text": "Rotating a SAML certificate 7 days early" },
+        { "id": "d", "text": "Using OIDC PKCE instead of SAML" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prevent XSW by disabling DTDs/XXE, validating against SAML XSD, and reading claims strictly from the exact DOM element whose ID was signature-verified."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why did Microsoft Entra ID deprovisioning silently fail in the SCIM `PATCH` production case study?",
+      "options": [
+        { "id": "a", "text": "Entra ID sent capitalized `\"op\": \"Replace\"` and string `\"value\": \"False\"`, which a strict lowercase/boolean check ignored while returning 200 OK" },
+        { "id": "b", "text": "Entra ID only supports SOAP XML for SCIM" },
+        { "id": "c", "text": "Okta blocked Entra ID's IP address" },
+        { "id": "d", "text": "The SaaS database rejected boolean columns" }
+      ],
+      "answer": ["a"],
+      "explanation": "IdPs vary in SCIM PATCH casing, string vs boolean values, and pathless nested objects; handlers must normalize all RFC 7644 variants."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you enable zero-downtime SAML X.509 certificate rotation for 1,000 enterprise tenants?",
+      "options": [
+        { "id": "a", "text": "Support at least 2 active certs (`current` and `next`) per tenant and send automated expiry alerts at 30, 14, and 7 days" },
+        { "id": "b", "text": "Disable signature verification during rotation week" },
+        { "id": "c", "text": "Require all 1,000 customers to rotate at the exact same second" },
+        { "id": "d", "text": "Hardcode a single global cert for all tenants" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rolling dual-cert validation lets IT upload the next cert ahead of time so cutover has zero login downtime."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A user belongs to both `Eng-ReadOnly` and `Eng-Admins` in Okta. How should Group-to-Role mapping resolve this?",
+      "options": [
+        { "id": "a", "text": "Deterministically using an explicit role-priority hierarchy (highest rank) or permission union—never arbitrary map iteration order" },
+        { "id": "b", "text": "Pick whichever group name comes first alphabetically" },
+        { "id": "c", "text": "Randomly choose a role on each request" },
+        { "id": "d", "text": "Reject the login with 500 Internal Server Error" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deterministic priority or union resolution ensures predictable, auditable RBAC outcomes."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens to a customer's admins if their corporate Okta/Entra IdP suffers an outage, and how do you prevent total lockout?",
+      "options": [
+        { "id": "a", "text": "Provide 1–2 MFA-protected break-glass local owner accounts per tenant, disabled for normal SSO and audited on use" },
+        { "id": "b", "text": "Allow all users to log in without authentication during IdP outages" },
+        { "id": "c", "text": "Ask users to email their corporate Okta password to support" },
+        { "id": "d", "text": "Delete the tenant's SAML configuration permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "Break-glass accounts protected by hardware MFA/TOTP prevent total tenant lockout when the external IdP is unreachable."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is a standard SAML `NotBefore` / `NotOnOrAfter` clock skew tolerance?",
+      "options": [
+        { "id": "a", "text": "+/- 2 to 3 minutes" },
+        { "id": "b", "text": "+/- 24 hours" },
+        { "id": "c", "text": "0 milliseconds" },
+        { "id": "d", "text": "+/- 30 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "A small 2–3 minute leeway absorbs minor NTP drift between IdP and SP without meaningfully widening replay windows."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How should your SCIM endpoint handle a customer importing 50,000 employees and large group memberships on day one?",
+      "options": [
+        { "id": "a", "text": "Return fast 200/201s for user creates, use 429 + Retry-After for burst limits, and fan out large group updates asynchronously per tenant" },
+        { "id": "b", "text": "Block each HTTP request for 60 seconds while syncing all 50,000 users" },
+        { "id": "c", "text": "Drop requests after the first 100 users without returning an error" },
+        { "id": "d", "text": "Run a global FIFO queue without tenant isolation" }
+      ],
+      "answer": ["a"],
+      "explanation": "IdPs enforce strict 3–10s timeouts on SCIM calls, so fast responses plus async per-tenant group fan-out prevent timeouts and noisy neighbours."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "OIDC uses signed JSON/JWT tokens and supports PKCE for SPAs/mobile, whereas SAML 2.0 uses signed XML assertions.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Supporting both SAML 2.0 and OIDC covers legacy enterprise IdPs as well as modern JSON/PKCE integrations."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How should SCIM 2.0 API requests from Okta or Entra ID be authenticated?",
+      "options": [
+        { "id": "a", "text": "Per-tenant hashed rotatable Bearer token or OAuth 2.0 client credentials scoped strictly to that tenant_id" },
+        { "id": "b", "text": "One shared global API key across all 1,000 customers" },
+        { "id": "c", "text": "Unauthenticated HTTP POSTs" },
+        { "id": "d", "text": "IP allowlisting alone without any token" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tenant-scoped, hashed, rotatable credentials ensure one customer's leaked SCIM token cannot modify another tenant's directory."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What should your SCIM `active: false` handler do immediately after updating the user row in the database?",
+      "options": [
+        { "id": "a", "text": "Synchronously revoke all active refresh tokens and server-side sessions for that user and emit an audit log event" },
+        { "id": "b", "text": "Wait 7 days for the refresh token to expire naturally" },
+        { "id": "c", "text": "Send a password reset email to the terminated employee" },
+        { "id": "d", "text": "Promote the user to Viewer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Immediate session and refresh-token revocation ensures the terminated employee cannot mint new access JWTs."
+    }
+  ]
+}

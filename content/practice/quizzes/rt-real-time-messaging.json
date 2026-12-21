@@ -1,0 +1,211 @@
+{
+  "title": "Real-Time Messaging: Routing Chat Across WebSocket Servers",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/17-realtime-and-data/01-real-time-messaging/README.md",
+  "description": "Stateful WebSocket gateways, session directories, durable message logs, per-conversation sequence IDs, reconnect sync, and large-group fan-out.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why can't a standard stateless L7 load balancer push a new chat message from Alice to Bob's client?",
+      "options": [
+        { "id": "a", "text": "WebSockets are stateful TCP connections pinned to specific gateway pods, so the sender's gateway needs a session directory to locate Bob's gateway" },
+        { "id": "b", "text": "L7 load balancers block all TCP traffic on port 443" },
+        { "id": "c", "text": "HTTP/1.1 cannot upgrade to WebSockets behind a load balancer" },
+        { "id": "d", "text": "Chat clients must open a direct peer-to-peer TCP connection to each other" }
+      ],
+      "answer": ["a"],
+      "explanation": "Alice's socket terminates on gw-03 while Bob's socket terminates on gw-19. A session directory mapping user_id -> gateway_id plus an internal pub/sub or gRPC mesh bridges the two gateways."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which transport protocol provides full-duplex binary/text framing over a single persistent TCP connection with 2-14 byte headers?",
+      "options": [
+        { "id": "a", "text": "WebSockets (WSS)" },
+        { "id": "b", "text": "Server-Sent Events (SSE)" },
+        { "id": "c", "text": "HTTP Long Polling" },
+        { "id": "d", "text": "Short HTTP Polling" }
+      ],
+      "answer": ["a"],
+      "explanation": "WebSockets upgrade from HTTP/1.1 (101 Switching Protocols) to a full-duplex framed channel with 2-14 byte headers, whereas SSE is server-to-client only and polling repeats HTTP headers."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Redis Pub/Sub alone is sufficient as the primary message store for a chat application because it delivers frames in sub-millisecond time.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Redis Pub/Sub is fire-and-forget. If a recipient's gateway disconnects briefly or the user is offline, published messages vanish forever unless persisted to a durable message store first."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the primary purpose of separating connection state from message state in a chat architecture?",
+      "options": [
+        { "id": "a", "text": "Gateways remain ephemeral routers that can crash or deploy without losing conversation history" },
+        { "id": "b", "text": "It eliminates the need for TLS encryption on WebSockets" },
+        { "id": "c", "text": "It allows clients to skip authentication on reconnect" },
+        { "id": "d", "text": "It removes the need for sequence numbers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Connection state (which gateway holds a socket) is ephemeral, whereas message state (conversation history) lives in a durable log/database."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Approximately how many concurrent WebSocket connections can an 8 GB gateway node hold at ~40 KB of memory per socket?",
+      "options": [
+        { "id": "a", "text": "~200,000 connections" },
+        { "id": "b", "text": "~5,000 connections" },
+        { "id": "c", "text": "~20,000,000 connections" },
+        { "id": "d", "text": "~65,535 connections maximum across the entire server" }
+      ],
+      "answer": ["a"],
+      "explanation": "8 GB / 40 KB = ~200,000 sockets (with OS file descriptor limits raised). Note that 65,535 is the ephemeral source port limit per (src_ip, dst_ip, dst_port) tuple, not the inbound accept limit on port 443."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does a chat server prevent duplicate messages when a client retries a send after missing a `WS_ACK`?",
+      "options": [
+        { "id": "a", "text": "Deduplicate using a client-generated `client_msg_id` idempotency key scoped to the conversation" },
+        { "id": "b", "text": "Drop any message sent within 5 seconds of the previous message" },
+        { "id": "c", "text": "Compare message body text globally across all users" },
+        { "id": "d", "text": "Close the WebSocket and force a full app restart" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each WS_SEND carries a client-generated UUID (client_msg_id). If the server already persisted that key, it returns the existing seq_id in WS_ACK without creating a duplicate."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What mechanism lets a client detect and recover missed messages after a brief tunnel disconnect?",
+      "options": [
+        { "id": "a", "text": "Per-conversation monotonic `seq_id` paired with `SYNC(after_seq=last_acked_seq)` on reconnect" },
+        { "id": "b", "text": "Replaying Redis Pub/Sub history from memory" },
+        { "id": "c", "text": "Sorting messages by client wall-clock timestamps only" },
+        { "id": "d", "text": "Disabling sequence numbers and trusting TCP ordering across reconnects" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monotonic per-conversation seq_ids let clients detect gaps (e.g., jumping from 4810 to 4812) and fetch missed records via SYNC(after_seq)."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "When Bob is logged in on both his phone and his laptop, the session directory must map `user_id` to a list of `(device_id, gateway_id)` pairs rather than a single `gateway_id`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Multi-device users hold simultaneous sockets on different gateways (e.g., gw-19 and gw-07), so a single scalar gateway_id would overwrite one device and drop its live frames."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A gateway pod with 200,000 open WebSockets crashes. What happens if all 200,000 clients reconnect immediately without delay?",
+      "options": [
+        { "id": "a", "text": "A thundering herd of TLS handshakes and auth lookups overloads surviving gateways" },
+        { "id": "b", "text": "Surviving gateways automatically merge their TCP states" },
+        { "id": "c", "text": "The load balancer caches TLS session tickets and skips all CPU work" },
+        { "id": "d", "text": "Clients automatically switch to UDP" }
+      ],
+      "answer": ["a"],
+      "explanation": "200k simultaneous TLS handshakes and JWT/session checks cause cascading overload. Truncated exponential backoff with full jitter spreads reconnects over 30-60 seconds."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should you handle fan-out for a 10,000-member group chat without stalling the sender's gateway?",
+      "options": [
+        { "id": "a", "text": "Offload resolution to async fan-out workers and coalesce recipients by destination `gateway_id`" },
+        { "id": "b", "text": "Have the sender's gateway loop synchronously over 10,000 Redis lookups and send 10,000 individual RPCs" },
+        { "id": "c", "text": "Create a dedicated Kafka topic per user" },
+        { "id": "d", "text": "Broadcast every group message to every connected user globally" }
+      ],
+      "answer": ["a"],
+      "explanation": "Async fan-out workers resolve room membership off the gateway's hot path and group recipients by destination gateway_id so each gateway gets one batched RPC."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is creating one Kafka partition per chat conversation an anti-pattern at 50 million conversations?",
+      "options": [
+        { "id": "a", "text": "Kafka clusters have practical limits on total partitions (tens to low hundreds of thousands) due to metadata and file handles" },
+        { "id": "b", "text": "Kafka partitions cannot store UTF-8 text" },
+        { "id": "c", "text": "Kafka only supports 1 consumer per cluster" },
+        { "id": "d", "text": "Partitions automatically delete messages after 1 second" }
+      ],
+      "answer": ["a"],
+      "explanation": "50M topics or partitions will overwhelm broker metadata and open file descriptors. Partition by hash(conversation_id) % N_partitions instead."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do gateways detect a 'zombie' WebSocket when a mobile phone enters airplane mode without sending a TCP `FIN`?",
+      "options": [
+        { "id": "a", "text": "Application-level `PING/PONG` heartbeats every ~30s, closing sockets after 2 missed pongs" },
+        { "id": "b", "text": "Relying on Linux's default 2-hour TCP keepalive timer" },
+        { "id": "c", "text": "Restarting the gateway pod every 60 seconds" },
+        { "id": "d", "text": "Sending a push notification on every frame" }
+      ],
+      "answer": ["a"],
+      "explanation": "Default Linux TCP keepalive takes ~2 hours. App-level PING/PONG every 30s reaps silent dead connections in ~60s and clears stale session directory entries."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens when a message is persisted to the Message Store, but the gateway crashes before pushing it to the Pub/Sub mesh?",
+      "options": [
+        { "id": "a", "text": "A Transactional Outbox / CDC stream reliably publishes the committed row, or the recipient fetches it via `SYNC` on reconnect" },
+        { "id": "b", "text": "The message is permanently lost even though it is in the database" },
+        { "id": "c", "text": "The sender's client deletes the message automatically" },
+        { "id": "d", "text": "Redis Pub/Sub recovers the message from the crashed pod's RAM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Persisting first plus Transactional Outbox / CDC (and client SYNC catch-up) prevents the dual-write gap from losing messages."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Server-Sent Events (SSE) are bidirectional and support binary framing just like WebSockets.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "SSE is unidirectional (server-to-client only) over HTTP chunked UTF-8 text; clients must send messages via separate HTTP POST requests."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When should the chat pipeline trigger an APNs/FCM mobile push notification for a new message?",
+      "options": [
+        { "id": "a", "text": "When the recipient has zero active WebSocket sessions (or fails to ack within a short grace window)" },
+        { "id": "b", "text": "On every single message even while the user is actively typing in that chat" },
+        { "id": "c", "text": "Only once every 24 hours via a batch cron job" },
+        { "id": "d", "text": "Before the message is persisted to the database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Offline fallback checks active sessions (or ack grace window) so users actively reading the chat aren't spammed with redundant mobile pushes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "For massive broadcast channels with more than 100,000 concurrent viewers, what routing pattern is preferred over per-user session lookup?",
+      "options": [
+        { "id": "a", "text": "Have gateways subscribe to a shared channel topic and fan out locally to connected room subscribers" },
+        { "id": "b", "text": "Query Redis 100,000 times on the sender's gateway for every message" },
+        { "id": "c", "text": "Use HTTP short polling every 50 ms" },
+        { "id": "d", "text": "Store all 100,000 sockets on a single gateway instance" }
+      ],
+      "answer": ["a"],
+      "explanation": "Gateway-level channel subscriptions deliver one copy of the message per gateway hosting room members, avoiding 100k per-user directory lookups."
+    }
+  ]
+}

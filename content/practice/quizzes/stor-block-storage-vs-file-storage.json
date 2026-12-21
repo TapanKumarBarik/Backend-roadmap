@@ -1,0 +1,211 @@
+{
+  "title": "Block Storage vs File Storage: EBS, EFS, NFS, IOPS and Throughput",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/15-storage/02-block-storage-vs-file-storage/README.md",
+  "description": "Comparing block storage (EBS), file storage (EFS/NFS), and local NVMe; IOPS vs throughput sizing; Little's Law; gp2 vs gp3; and snapshot warm-up.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should you place an OLTP PostgreSQL database on Block Storage (EBS) rather than File Storage (EFS/NFS)?",
+      "options": [
+        { "id": "a", "text": "Block storage delivers sub-millisecond random I/O without network filesystem locking or multi-AZ fsync overhead" },
+        { "id": "b", "text": "Block storage automatically mounts read-write on 100 EC2 instances with ext4" },
+        { "id": "c", "text": "File storage cannot store files larger than 5 GB" },
+        { "id": "d", "text": "Block storage has 11 nines of cross-region durability without snapshots" }
+      ],
+      "answer": ["a"],
+      "explanation": "EBS provides ~0.3-1 ms random block I/O; EFS incurs 2-10 ms network RPCs, POSIX lock overhead, and cross-AZ fsync latency."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A workload performs 10,000 random 16 KB IOPS. What throughput in MB/s does it require?",
+      "options": [
+        { "id": "a", "text": "156.25 MB/s" },
+        { "id": "b", "text": "10.0 MB/s" },
+        { "id": "c", "text": "640 MB/s" },
+        { "id": "d", "text": "1,600 MB/s" }
+      ],
+      "answer": ["a"],
+      "explanation": "Throughput = (10,000 * 16 KB) / 1024 = 156.25 MB/s."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "An EBS `io2` volume is provisioned for 32,000 IOPS with 0.4 ms latency, yet a single-threaded (`QD=1`) benchmark only achieves 2,500 IOPS. Why?",
+      "options": [
+        { "id": "a", "text": "By Little's Law (IOPS = QD / Latency), QD=1 at 0.4 ms is physically capped at 1 / 0.0004 = 2,500 IOPS" },
+        { "id": "b", "text": "io2 volumes throttle below 5,000 IOPS until burst credits accumulate" },
+        { "id": "c", "text": "ext4 caps all block devices at 2,500 IOPS" },
+        { "id": "d", "text": "S3 lazy-loading is throttling the benchmark" }
+      ],
+      "answer": ["a"],
+      "explanation": "Achieving high provisioned IOPS requires sufficient Queue Depth (`iodepth >= 13` here) via async I/O (`io_uring`) or multiple threads."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens if two EC2 instances mount the same EBS Multi-Attach volume read-write formatted with `ext4`?",
+      "options": [
+        { "id": "a", "text": "Silent filesystem corruption because ext4 caches metadata in each VM's RAM without cluster coordination" },
+        { "id": "b", "text": "EBS automatically converts ext4 into NFSv4" },
+        { "id": "c", "text": "IOPS doubles linearly across both instances" },
+        { "id": "d", "text": "Only reads work; writes return HTTP 412" }
+      ],
+      "answer": ["a"],
+      "explanation": "ext4 and XFS are single-host filesystems; Multi-Attach requires a cluster-aware filesystem like GFS2/OCFS2, or EFS for shared files."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is EBS `gp3` almost always preferred over `gp2`?",
+      "options": [
+        { "id": "a", "text": "gp3 gives 3,000 IOPS and 125 MB/s baseline at any size, decouples IOPS from GB, has no burst cliff, and costs ~20% less" },
+        { "id": "b", "text": "gp3 is multi-AZ while gp2 is single-AZ" },
+        { "id": "c", "text": "gp3 is an ephemeral local NVMe disk" },
+        { "id": "d", "text": "gp3 supports POSIX locking across 1,000 VMs" }
+      ],
+      "answer": ["a"],
+      "explanation": "gp2 ties IOPS to capacity (3 IOPS/GB) and relies on finite burst credits that exhaust under sustained load."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "After restoring a 2 TB database from an EBS snapshot, queries time out for 30 minutes despite 16,000 provisioned IOPS. What is the cause?",
+      "options": [
+        { "id": "a", "text": "EBS snapshots live in S3 and lazy-load blocks on first read; use Fast Snapshot Restore (FSR) or pre-warm with fio/dd" },
+        { "id": "b", "text": "The volume defaulted to NFSv4" },
+        { "id": "c", "text": "fsync() is disabled on restored volumes" },
+        { "id": "d", "text": "gp3 burst credits were depleted during restore" }
+      ],
+      "answer": ["a"],
+      "explanation": "Restored EBS volumes fetch cold blocks from S3 on demand unless pre-warmed or restored with FSR."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Instance-store local NVMe survives EC2 instance stop/start cycles as long as you do not terminate the instance.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Stopping or terminating an instance—or a host hardware failure—permanently erases all data on instance-store local NVMe."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When is choosing ephemeral local NVMe over EBS `io2` a strong architectural decision?",
+      "options": [
+        { "id": "a", "text": "For distributed engines like Cassandra, ScyllaDB, ClickHouse, or Kafka that already replicate across 3+ AZs at the application layer" },
+        { "id": "b", "text": "For a single-node PostgreSQL database with no replicas" },
+        { "id": "c", "text": "For long-term compliance archival" },
+        { "id": "d", "text": "For sharing a CMS upload directory across 20 web servers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Application-replicated stores gain ~0.1 ms latency and massive throughput without paying twice for EBS storage-layer replication."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does mounting EFS for `npm install` or `composer install` cause severe slowdowns on ECS/EC2?",
+      "options": [
+        { "id": "a", "text": "Thousands of tiny sequential `stat`/`create` metadata RPCs each pay a 2-10 ms network round-trip over NFSv4" },
+        { "id": "b", "text": "EFS caps file sizes at 128 KB" },
+        { "id": "c", "text": "EFS only supports read-only mounts" },
+        { "id": "d", "text": "EFS strips executable file permissions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Network filesystems amplify metadata-heavy workloads; keep code and dependencies on local container/EBS disks."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is `fsync()` latency higher on Amazon EFS than on Amazon EBS?",
+      "options": [
+        { "id": "a", "text": "EFS synchronously replicates writes across 3+ Availability Zones before acknowledging, whereas EBS replicates within a single AZ" },
+        { "id": "b", "text": "EFS uses spinning HDDs exclusively" },
+        { "id": "c", "text": "EBS ignores fsync() calls" },
+        { "id": "d", "text": "EFS batches fsync() calls once every 60 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-AZ replication fiber RTT plus distributed lock/metadata coordination adds milliseconds per durable write."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "If you provision 1,000 MB/s of throughput on an EBS `gp3` volume attached to an EC2 instance whose EBS bandwidth limit is 500 MB/s, you will still achieve 1,000 MB/s.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The EC2 instance's dedicated EBS network bandwidth caps total throughput across all attached volumes."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Even though EBS replicates writes across multiple servers inside one Availability Zone, why do production databases on EBS still need streaming replicas and snapshots?",
+      "options": [
+        { "id": "a", "text": "EBS is single-AZ (an AZ outage makes it unreachable) and logical corruption like DROP TABLE replicates immediately" },
+        { "id": "b", "text": "EBS deletes all blocks after 30 days" },
+        { "id": "c", "text": "EBS only replicates reads, not writes" },
+        { "id": "d", "text": "EBS volumes cannot exceed 100 GB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-AZ DB replication provides AZ fault tolerance; S3 snapshots provide point-in-time recovery from logical errors."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which workload is primarily throughput-bound rather than IOPS-bound?",
+      "options": [
+        { "id": "a", "text": "Sequential 1 MB reads for video encoding or analytical table scans" },
+        { "id": "b", "text": "Random 8 KB B-tree index lookups in PostgreSQL" },
+        { "id": "c", "text": "4 KB random WAL writes" },
+        { "id": "d", "text": "Frequent `stat()` calls on small files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Large sequential I/Os (256 KB-1 MB) saturate MB/s bandwidth before hitting IOPS ceilings."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the role of the operating system's filesystem (ext4/XFS) on top of EBS block storage?",
+      "options": [
+        { "id": "a", "text": "It maps files and directories onto raw fixed-size Logical Block Addresses (LBAs) exposed by the block device" },
+        { "id": "b", "text": "It exposes an HTTP REST API for pre-signed URLs" },
+        { "id": "c", "text": "It automatically replicates blocks to S3 Glacier" },
+        { "id": "d", "text": "It provides multi-region active-active POSIX locking" }
+      ],
+      "answer": ["a"],
+      "explanation": "Block storage provides raw sectors; the VM's OS formats and manages the filesystem on top."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Object storage (S3) is generally a better fit than EFS for storing user-uploaded images and PDFs in a horizontally scaled web app.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "User uploads do not need POSIX locking; S3 + CDN is cheaper, infinitely scalable, and avoids NFS bottlenecks."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens to a `gp2` EBS volume when its I/O burst credit balance drops to zero under sustained load?",
+      "options": [
+        { "id": "a", "text": "Performance suddenly drops to its size-based baseline (3 IOPS/GB, min 100 IOPS), causing latency spikes" },
+        { "id": "b", "text": "The volume automatically upgrades to `io2`" },
+        { "id": "c", "text": "The EC2 instance terminates immediately" },
+        { "id": "d", "text": "IOPS doubles to clear the backlog" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exhausting `gp2` burst credits creates a sudden throughput/IOPS cliff that often stalls production databases."
+    }
+  ]
+}

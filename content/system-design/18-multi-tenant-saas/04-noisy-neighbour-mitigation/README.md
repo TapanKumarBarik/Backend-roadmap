@@ -1,12 +1,30 @@
 # Noisy Neighbour Mitigation: Per-Tenant Limits, Quotas & Fair Queues
 
-> **Prerequisites:** [Lesson 03: Tenant-Aware Authorization](../03-tenant-aware-authorization/README.md) · [Track: Multi-Tenant SaaS](../README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and SRE engineers running shared Pool/Bridge infrastructure, and candidates asked "how do you stop one customer's traffic spike from taking down everyone else?"  
-> **Free PDF Notes:** [Download SD-R-004.pdf](https://backendroadmap.com/notes/system-design/SD-R-004.pdf)
+<!-- hero: hld -->
+**Track 18: Multi-Tenant SaaS · Lesson 4 of 10** · Prerequisites: [Lesson 03: Tenant-Aware Authorization](../03-tenant-aware-authorization/README.md) · [Track: Multi-Tenant SaaS](../README.md)
 
-> [!NOTE]
-> **In one line:** Noisy neighbour mitigation protects shared compute, queues, and databases by bounding **concurrency**, **request rate**, **queue fairness (Weighted Fair Queueing / Shuffle Sharding)**, and **blast radius** per `tenant_id`, turning one tenant's $50\times$ spike into `429 Too Many Requests` or bounded delay *for that tenant alone*.
+> [!sixty]
+> 1. **RPS limits alone don't stop noisy neighbours.** By Little's Law ($L = \lambda W$), even 5 RPS of a slow 40-second export occupies 200 worker threads and starves the entire fleet.
+> 2. **Bound three dimensions per `tenant_id`.** Combine **Rate** (Token Bucket RPS), **Concurrency** (in-flight semaphores), and **Queue Fairness** (Deficit Round Robin / tiered topics).
+> 3. **FIFO queues amplify head-of-line blocking.** One tenant's 100k-job batch in a shared FIFO queue stalls every other tenant's interactive jobs; use DRR or per-tier queues.
+> 4. **Shuffle Sharding isolates blast radius cheaply.** Hashing each tenant to $k$ of $N$ workers (e.g., 4 of 32 $\rightarrow$ 1 in 35,960 full overlap) gives near-Silo isolation on pooled hardware.
+> 5. **Protect the DB and Redis too.** Enforce `SET LOCAL statement_timeout`, route heavy exports to read replicas, short-circuit hot-throttled tenants in L1 memory, and return `429` + `Retry-After`.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-R-004.pdf](/notes/system-design/SD-R-004.pdf)
+
+## Roadmap
+
+Shared Pool infrastructure only delivers 90% cost savings if one customer's $50\times$ spike or unindexed query cannot degrade SLA for everyone else.
+
+After this lecture you will be able to:
+- Explain why RPS rate limiting fails without **per-tenant concurrency caps** using Little's Law ($L = \lambda W$).
+- Replace head-of-line-blocking FIFO queues with **Deficit Round Robin (DRR)** fair queueing or tiered topics.
+- Calculate **Shuffle Sharding** overlap probability ($1 / \binom{N}{k}$) to isolate poison-pill worker crashes.
+- Protect Redis and PostgreSQL with L1 negative caches, `SET LOCAL statement_timeout`, and `429` + `Retry-After` load shedding.
+
+> [!key]
+> Noisy neighbour mitigation protects shared compute, queues, and databases by bounding **request rate**, **in-flight concurrency**, **queue fairness (DRR / Shuffle Sharding)**, and **query duration** per `tenant_id`—turning one tenant's $50\times$ spike into bounded delay or `429` *for that tenant alone*.
 
 > [!TIP]
 > **The Golden Rule:** Rate limits (RPS) alone do not stop noisy neighbours—one slow expensive query holds a DB connection for 10 seconds at just 1 RPS. You must bound **three dimensions per tenant**: **Rate** (token bucket), **Concurrency** (in-flight semaphores), and **Queue Fairness** (DRR / Shuffle Sharding).
@@ -52,6 +70,9 @@ flowchart TD
 | **3. Async Queue** | Per-tenant virtual queues + Deficit Round Robin (DRR) | Head-of-line blocking from bulk imports/exports |
 | **4. Worker Pool** | Shuffle sharding ($k$ of $N$ workers per tenant) | Crash/OOM/poison-pill blast radius |
 | **5. Database** | `statement_timeout`, per-tenant connection cap, read-replica routing | One heavy analytical query starving OLTP |
+
+> [!model]
+> **Think of a highway toll plaza:** **Rate limiting** caps cars entering per minute; **Concurrency** caps how many cars can sit in the tunnel at once (one broken-down truck blocks a lane regardless of entry rate); **DRR Fair Queueing** gives each customer their own fast-pass lane so one fleet of 500 trucks never blocks a single sedan.
 
 > [!WARNING]
 > **FIFO queues are a noisy-neighbour amplifier.** If Tenant A dumps 500,000 background jobs into a single FIFO queue at 09:00:00, and Tenant B enqueues 1 password-reset email at 09:00:01, Tenant B waits behind all 500,000 jobs—even if your API gateway has rate limits!
@@ -145,6 +166,9 @@ sequenceDiagram
 | **What if a noisy tenant floods Redis itself?** | Put a tiny **L1 local token bucket** (e.g., per-pod cache) in front of Redis; once a tenant is hard-throttled, short-circuit `429` in memory for 1–2 seconds |
 | **How do you implement Fair Queues on Kafka or SQS?** | Use separate per-tier topics (e.g., `jobs.free`, `jobs.pro`, `jobs.enterprise`) or a lightweight Redis-backed virtual queue per `tenant_id` scheduled via DRR into worker pods |
 | **Should Enterprise and Free tenants share the same rate limits?** | No—store `{rps, burst, max_concurrency, weight}` per tier in the Control Plane and pass into the limiter |
+
+> [!pitfall]
+> **Keying limits by `api_key` or `user_id` instead of `tenant_id`:** A noisy tenant can bypass per-key limits simply by spinning up 50 API keys. Always roll up rate and concurrency budgets to the parent `tenant_id`.
 
 **When NOT to use Shuffle Sharding:** When $N$ (number of workers) is tiny ($< 4$), because $\binom{3}{2} = 3$ gives high overlap. At small scale, per-tenant concurrency caps and DRR give better protection.
 
@@ -552,20 +576,81 @@ Instrument **per-tenant resource attribution** (DB CPU time, buffer reads, cache
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why did a `100 RPS` per-tenant rate limit fail to stop a tenant sending only `5 RPS` of CSV imports?**  
+> By Little's Law ($L = \lambda W$), $5\text{ RPS} \times 45\text{ s} = 225$ concurrent threads—saturating a 200-worker fleet while staying 20x under the RPS cap. You must pair RPS rate limits with **per-tenant concurrency semaphores** and move long-running exports to an async Fair Queue.
+
+> [!interview]
+> **How does Shuffle Sharding isolate noisy neighbours without dedicating hardware per tenant?**  
+> Assign each tenant a deterministic random subset of $k$ workers out of $N$ total workers (e.g., $k=4, N=32$). Total combinations are $\binom{32}{4} = 35{,}960$, so the probability that two tenants share the exact same shard is $0.0028\%$—containing poison pills and traffic floods at zero idle hardware cost.
+
+> [!interview]
+> **How do you stop a `429`-throttled tenant from DDoSing your Redis rate-limiter cluster?**  
+> Place a tiny **L1 in-memory negative cache / local token bucket** on each API gateway pod. Once Redis indicates a tenant is over quota, cache the block locally for 1–2 seconds so flood requests are rejected with `429` + `Retry-After` in $< 0.01\text{ ms}$ without hitting Redis.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Noisy Neighbour Mitigation Quiz](/practice/quizzes/saas-noisy-neighbour-mitigation/).
+
+<details>
+<summary><strong>1. According to Little's Law ($L = \lambda W$), how many worker threads does a tenant sending 10 RPS of 9-second queries occupy?</strong></summary>
+
+$L = 10 \times 9 = 90$ concurrent worker threads—which is why per-tenant concurrency limits are essential alongside RPS limits.
+</details>
+
+<details>
+<summary><strong>2. Why do shared FIFO queues fail in multi-tenant systems?</strong></summary>
+
+A single FIFO queue suffers from head-of-line blocking: one tenant's 100,000 bulk jobs delay every other tenant's interactive jobs until the batch drains.
+</details>
+
+<details>
+<summary><strong>3. How does Deficit Round Robin (DRR) restore fairness?</strong></summary>
+
+Each active tenant virtual queue receives a weighted quantum per round and accumulates a deficit counter, ensuring quiet tenants get immediate service while heavy tenants share leftover capacity fairly.
+</details>
+
+<details>
+<summary><strong>4. With $N = 16$ workers and $k = 2$ workers per shuffle shard, what is the probability two tenants share the exact same shard?</strong></summary>
+
+$1 / \binom{16}{2} = 1 / 120 \approx 0.83\%$.
+</details>
+
+<details>
+<summary><strong>5. What PostgreSQL setting prevents one tenant's runaway regex or unindexed `JOIN` from holding a connection indefinitely?</strong></summary>
+
+`SET LOCAL statement_timeout = '5000ms'` inside the transaction, paired with routing heavy exports/reports to read replicas.
+</details>
+
+<details>
+<summary><strong>6. What HTTP status code and headers prevent throttled clients from entering a retry storm?</strong></summary>
+
+`429 Too Many Requests` with `Retry-After` and `X-RateLimit-Remaining` / `X-RateLimit-Reset` headers.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  NOISY NEIGHBOUR MITIGATION — MASTER CHEAT SHEET                                        |
-+---------------------------------------------------------------------------------------------------------+
-| 1. THREE DIMENSIONS: Rate (Token Bucket RPS) + Concurrency (Semaphore) + Fairness (DRR / Tiers).        |
-| 2. LITTLE'S LAW TRAP: L = lambda * W. Low RPS x High Latency (45s) still exhausts all worker threads!   |
-| 3. FAIR QUEUEING: Replace single FIFO with Deficit Round Robin (DRR) or tier-separated topics.          |
-| 4. SHUFFLE SHARDING: Assign k of N workers per tenant (e.g., 4 of 32 -> 1/35,960 full overlap).         |
-| 5. DB PROTECTION: SET LOCAL statement_timeout + per-tenant pool cap + offload exports to read replicas. |
-| 6. EDGE PROTECTION: L1 in-memory short-circuit for hot-throttled tenants + return 429 + Retry-After.    |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Noisy Neighbour Mitigation — Master Cheat Sheet
+> ### 1. Three Dimensions of Isolation
+> - **Rate:** Per-tenant Token Bucket (Redis Lua + L1 local short-circuit).
+> - **Concurrency:** Per-tenant in-flight semaphore (defeats Little's Law $L = \lambda W$ slow-query trap).
+> - **Fairness:** Deficit Round Robin (DRR) or tier-separated queues (eliminates FIFO head-of-line blocking).
+>
+> ### 2. Blast Radius & Database Guards
+> - **Shuffle Sharding:** Assign $k$ of $N$ workers per tenant (e.g., 4 of 32 $\rightarrow$ 1 in 35,960 full overlap).
+> - **DB Guardrails:** `SET LOCAL statement_timeout` + per-tenant pool caps + read-replica offloading.
+>
+> ### 3. Operations Checklist
+> - [ ] Key all rate/concurrency limits by `tenant_id` (not just `api_key` or `user_id`)
+> - [ ] Return `429` + `Retry-After` to prevent blind client retry storms
+> - [ ] Short-circuit hot-throttled tenants in L1 pod memory to protect Redis
+> - [ ] Track per-tenant DB time, CPU, and `429` rate to catch slow-query noisy neighbours
 
 ---
 
@@ -580,7 +665,7 @@ Instrument **per-tenant resource attribution** (DB CPU time, buffer reads, cache
 
 ## Free PDF Notes
 
-[SD-R-004.pdf](https://backendroadmap.com/notes/system-design/SD-R-004.pdf)
+[SD-R-004.pdf](/notes/system-design/SD-R-004.pdf)
 
 ---
 

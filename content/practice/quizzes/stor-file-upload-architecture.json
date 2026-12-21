@@ -1,0 +1,213 @@
+{
+  "title": "File Upload Architecture: Direct Uploads, Virus Scanning & Events",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/15-storage/04-file-upload-architecture/README.md",
+  "description": "Direct-to-object-store uploads, Claim-Check pattern, Quarantine-and-Promote, magic-byte validation, ClamAV zip-bomb limits, idempotent workers, and Stored XSS defense.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should clients upload large files directly to S3 via pre-signed URLs instead of through your backend API?",
+      "options": [
+        { "id": "a", "text": "It keeps gigabytes off API RAM/CPU, avoids 2x bandwidth (client->API->S3), and prevents load-balancer timeouts" },
+        { "id": "b", "text": "It bypasses all authentication and user quota checks" },
+        { "id": "c", "text": "S3 automatically runs ClamAV on every pre-signed PUT" },
+        { "id": "d", "text": "Pre-signed URLs do not require TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating the control plane (auth/quota/signing) from the data plane (direct client-to-S3 bytes) lets a small API fleet handle massive upload volume."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the Quarantine-and-Promote pattern?",
+      "options": [
+        { "id": "a", "text": "Clients upload to an isolated Quarantine bucket with no public read access; async workers scan/validate and copy clean files to the Clean bucket" },
+        { "id": "b", "text": "Clients upload directly to the public CDN bucket and delete infected files 24 hours later" },
+        { "id": "c", "text": "API servers buffer the file in RAM, scan it synchronously, and return a 504 if scanning takes over 1s" },
+        { "id": "d", "text": "Moving all uploads immediately to Glacier Deep Archive" }
+      ],
+      "answer": ["a"],
+      "explanation": "Quarantine-and-Promote ensures unscanned, potentially malicious bytes are never exposed to other users or downstream services."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is checking `Content-Type: image/png` and the `.png` filename extension insufficient for upload validation?",
+      "options": [
+        { "id": "a", "text": "Both are attacker-controlled strings; you must inspect the binary magic bytes (e.g., `89 50 4E 47` for PNG)" },
+        { "id": "b", "text": "S3 strips Content-Type headers automatically" },
+        { "id": "c", "text": "Browsers do not send Content-Type on pre-signed uploads" },
+        { "id": "d", "text": "PNG files do not have magic bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Magic-byte inspection verifies the actual file header bytes rather than trusting client-supplied headers or extensions."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you prevent a user on a 10 MB plan from uploading a 10 GB file using a pre-signed upload?",
+      "options": [
+        { "id": "a", "text": "Use a Pre-Signed POST Policy with `content-length-range` (or sign an exact `Content-Length` into a PUT URL)" },
+        { "id": "b", "text": "Check `file.size` only in browser JavaScript" },
+        { "id": "c", "text": "Delete the file 7 days later via a lifecycle rule" },
+        { "id": "d", "text": "Set `Cache-Control: max-age=10`" }
+      ],
+      "answer": ["a"],
+      "explanation": "S3 enforces signed `content-length-range` policies and signed `Content-Length` headers at the edge before storing the payload."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you prevent Stored XSS when serving user-uploaded files (such as HTML or SVG) back to browsers?",
+      "options": [
+        { "id": "a", "text": "Serve from a separate cookie-free sandbox domain with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`" },
+        { "id": "b", "text": "Serve them inline from `app.example.com/uploads/` with `SameSite=None`" },
+        { "id": "c", "text": "Rely solely on the browser's `.html` extension warning" },
+        { "id": "d", "text": "Disable HTTPS on the download endpoint" }
+      ],
+      "answer": ["a"],
+      "explanation": "Origin isolation (sandbox domain) ensures any script cannot access main-app cookies/DOM, while `attachment` and `nosniff` block inline execution."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A ClamAV scanner container OOM-crashes when scanning a 200 KB `.zip` upload. What is the root cause and fix?",
+      "options": [
+        { "id": "a", "text": "A Zip Bomb; enforce `MaxScanSize`, `MaxFileSize`, and `MaxRecursion`, cap container memory, and route poison messages to a DLQ" },
+        { "id": "b", "text": "S3 Multipart Upload corruption; increase part size to 5 GB" },
+        { "id": "c", "text": "A NAT Gateway timeout; add a VPC Gateway Endpoint" },
+        { "id": "d", "text": "The Quarantine bucket needs Object Lock enabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "Zip bombs expand tiny archives into gigabytes; strict ClamAV scan/recursion limits and DLQs prevent infinite crash loops."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Your backend API should mark an upload as `READY` as soon as the client calls `POST /uploads/complete`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Untrusted clients can spoof `/complete`. Drive `PENDING -> SCANNING -> READY` from server-side S3 `ObjectCreated` events."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "S3 Event Notifications deliver a duplicate `ObjectCreated` message after your worker already promoted the file from Quarantine to Clean. What should an idempotent worker do?",
+      "options": [
+        { "id": "a", "text": "Check the DB record first; if already `READY` or `REJECTED`, acknowledge and delete the SQS message" },
+        { "id": "b", "text": "Throw an unhandled exception so the message retries 100 times" },
+        { "id": "c", "text": "Delete the file from the Clean bucket" },
+        { "id": "d", "text": "Create a duplicate Clean bucket key" }
+      ],
+      "answer": ["a"],
+      "explanation": "S3/SQS provides at-least-once delivery; checking DB state prevents `404 NoSuchKey` crash loops on duplicate events."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is running a persistent `clamd` daemon fleet much faster than invoking `clamscan` per file in a serverless function?",
+      "options": [
+        { "id": "a", "text": "`clamscan` reloads ~300 MB of virus definitions from disk on every run (10-15s), whereas `clamd` keeps them in RAM (~100 ms/scan)" },
+        { "id": "b", "text": "`clamd` skips scanning files larger than 1 MB" },
+        { "id": "c", "text": "`clamscan` cannot scan PDFs" },
+        { "id": "d", "text": "`clamd` runs inside the client's browser" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping virus signatures resident in RAM avoids repeated 10-15s cold-load penalties."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the Claim-Check pattern?",
+      "options": [
+        { "id": "a", "text": "Storing heavy binary payloads in S3/Blob and passing only the lightweight key/reference through APIs, DBs, and queues" },
+        { "id": "b", "text": "Sending 50 MB base64-encoded payloads inside SQS messages" },
+        { "id": "c", "text": "Checking client-side MD5 hashes before issuing a pre-signed URL" },
+        { "id": "d", "text": "Requiring users to solve a CAPTCHA before downloading" }
+      ],
+      "answer": ["a"],
+      "explanation": "Message queues (SQS 256 KB, Kafka ~1 MB) are designed for lightweight references, not raw binary blobs."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How should the frontend learn that an asynchronous 1-3 second virus scan has finished and the file is `READY`?",
+      "options": [
+        { "id": "a", "text": "Via WebSockets/SSE push notifications or short exponential-backoff polling on `GET /uploads/:id`" },
+        { "id": "b", "text": "By polling `ListObjectsV2` on the Clean bucket from the browser" },
+        { "id": "c", "text": "By keeping the S3 PUT HTTP connection open during ClamAV scanning" },
+        { "id": "d", "text": "By reloading the entire page every 100 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Optimistic 'Scanning...' UI paired with SSE/WebSockets or bounded status polling gives responsive UX without blocking the upload."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why should the Quarantine bucket have a 24-hour lifecycle expiration rule?",
+      "options": [
+        { "id": "a", "text": "To automatically purge abandoned uploads and quarantined malware so they don't accumulate storage costs" },
+        { "id": "b", "text": "To promote unscanned files to Clean after 24 hours" },
+        { "id": "c", "text": "To refresh pre-signed URL signatures" },
+        { "id": "d", "text": "To satisfy GDPR without crypto-shredding" }
+      ],
+      "answer": ["a"],
+      "explanation": "Failed/abandoned or infected files left in Quarantine should expire automatically."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Stripping EXIF metadata from user-uploaded images during post-processing protects user privacy (such as GPS coordinates) and removes potential polyglot payloads.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Re-encoding/stripping EXIF removes embedded GPS/device metadata and neutralizes image polyglot exploits."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In a direct-to-S3 upload architecture, which component generates the unique object key (e.g., UUID)?",
+      "options": [
+        { "id": "a", "text": "The backend Upload API, so attackers cannot choose colliding or path-traversal keys" },
+        { "id": "b", "text": "The client browser using `window.location`" },
+        { "id": "c", "text": "ClamAV after scanning finishes" },
+        { "id": "d", "text": "The CDN edge node" }
+      ],
+      "answer": ["a"],
+      "explanation": "Server-generated UUID keys prevent key collisions, overwrites, and path-traversal issues; original filenames are stored safely as DB metadata."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens if your API sets a 5-minute expiration on a pre-signed URL for a 2 GB video upload on a slow 1 Mbps connection?",
+      "options": [
+        { "id": "a", "text": "A single-PUT 5-minute URL will fail mid-upload or expire; use Multipart Upload with per-part pre-signed URLs" },
+        { "id": "b", "text": "S3 pauses the upload and resumes it automatically next week" },
+        { "id": "c", "text": "The API server automatically proxies the rest of the upload" },
+        { "id": "d", "text": "S3 ignores URL expiration once TCP connects" }
+      ],
+      "answer": ["a"],
+      "explanation": "Large uploads over slow links need Multipart Upload with parallel/resumable chunks and fresh per-part URLs."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which HTTP response header prevents browsers from MIME-sniffing a `.txt` upload and executing it as JavaScript?",
+      "options": [
+        { "id": "a", "text": "`X-Content-Type-Options: nosniff`" },
+        { "id": "b", "text": "`If-None-Match: *`" },
+        { "id": "c", "text": "`Access-Control-Allow-Origin: *`" },
+        { "id": "d", "text": "`ETag: nosniff`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`X-Content-Type-Options: nosniff` instructs browsers to strictly honor the declared `Content-Type` instead of sniffing."
+    }
+  ]
+}

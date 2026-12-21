@@ -1,12 +1,30 @@
 # Tenant-Aware Authorization: Tenant Claims, Context & Row-Level Security
 
-> **Prerequisites:** [Lesson 02: Shared vs Dedicated Databases](../02-shared-vs-dedicated-databases/README.md) · [Track: Multi-Tenant SaaS](../README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and security engineers building multi-tenant auth, and candidates asked "how do you guarantee Tenant A can never access Tenant B's data, even if a developer forgets a `WHERE` clause?"  
-> **Free PDF Notes:** [Download SD-R-003.pdf](https://backendroadmap.com/notes/system-design/SD-R-003.pdf)
+<!-- hero: hld -->
+**Track 18: Multi-Tenant SaaS · Lesson 3 of 10** · Prerequisites: [Lesson 02: Shared vs Dedicated Databases](../02-shared-vs-dedicated-databases/README.md) · [Track: Multi-Tenant SaaS](../README.md)
 
-> [!NOTE]
-> **In one line:** Tenant-aware authorization binds a **verified identity** (`sub`, `tenant_id`, `roles`) from an immutable token into an **in-process request context**, enforces **RBAC/ABAC** at the service/policy layer, and pushes **Row-Level Security (RLS)** down to the database so missing `WHERE` clauses still fail closed.
+> [!sixty]
+> 1. **Three independent gates.** Extract `tenant_id` only from a verified JWT/mTLS claim, evaluate tenant-scoped RBAC/OPA in the service, and enforce PostgreSQL Row-Level Security (RLS) at the database layer.
+> 2. **PostgreSQL table owners bypass RLS.** Unless you run `ALTER TABLE ... FORCE ROW LEVEL SECURITY` and connect as a restricted `app_runtime` role (`NOSUPERUSER NOBYPASSRLS`), PostgreSQL silently skips RLS policies.
+> 3. **Fail closed on unset context.** Use `NULLIF(current_setting('app.current_tenant', true), '')::uuid` in both `USING` and `WITH CHECK` so an uninitialized variable returns 0 rows instead of crashing or leaking.
+> 4. **Background workers drop HTTP middleware.** Every Kafka/SQS message and cron job must carry `tenant_id` in its envelope and restore `TenantContext` + `app_runtime` transactions before touching the DB.
+> 5. **Return `404`, not `403`, for cross-tenant IDs.** Masking cross-tenant resource probes as `404 Not Found` eliminates existence oracles.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-R-003.pdf](/notes/system-design/SD-R-003.pdf)
+
+## Roadmap
+
+In a 250-endpoint SaaS codebase, relying on developers to remember `WHERE tenant_id = ?` in every query guarantees a cross-tenant leak eventually.
+
+After this lecture you will be able to:
+- Build a **three-gate defense-in-depth** authorization pipeline across gateway, policy engine, and database.
+- Mint **tenant-scoped short-lived JWTs** (`/auth/switch-tenant`) so multi-workspace users never mix roles across tenants.
+- Write fail-closed PostgreSQL **RLS policies** (`USING` + `WITH CHECK` + `FORCE ROW LEVEL SECURITY`) with a `NOBYPASSRLS` runtime role.
+- Propagate `TenantContext` safely into async background workers and time-bound support impersonation flows.
+
+> [!key]
+> Tenant-aware authorization binds a **verified identity** (`sub`, `tenant_id`, `roles`) from an immutable token into an **in-process request context**, enforces **tenant-scoped RBAC/ABAC** at the policy layer, and pushes **Row-Level Security (RLS)** down to the database so missing `WHERE` clauses still fail closed.
 
 > [!TIP]
 > **The Golden Rule:** Defense in depth requires **three independent gates**: (1) extract `tenant_id` *only* from a cryptographically verified token, (2) authorize `action` on `resource` against `(user, tenant, role)`, and (3) enforce `tenant_id` in PostgreSQL RLS using a non-superuser role with `FORCE ROW LEVEL SECURITY`.
@@ -53,6 +71,9 @@ flowchart TD
 | **JWT `tid` claim** | Header/body spoofing | Privilege escalation within a tenant, or missing SQL `WHERE` |
 | **Tenant-scoped RBAC/OPA** | Unauthorized actions (`Viewer` calling `DELETE`) | Raw SQL bugs or forgotten `tenant_id` filters in ORM |
 | **PostgreSQL RLS** | Missing `WHERE tenant_id = ?` in any SQL query | Superuser connections, `BYPASSRLS` roles, or Redis/S3 leaks |
+
+> [!model]
+> **Think of Three-Gate AuthZ like airport security:** Gate 1 checks your boarding pass (`tid` claim) at the entrance; Gate 2 checks your gate/seat permission (RBAC/OPA); Gate 3 is the locked cabin door (PostgreSQL RLS) that keeps you out of the cockpit even if an attendant forgets to check your ticket.
 
 > [!WARNING]
 > **PostgreSQL table owners bypass RLS by default!** If your application connects as the same DB user (`app_owner`) that ran `CREATE TABLE`, PostgreSQL **silently skips RLS policies** unless you either run `ALTER TABLE ... FORCE ROW LEVEL SECURITY` or connect as a separate restricted role (`app_runtime`) with `NOBYPASSRLS`.
@@ -145,6 +166,9 @@ sequenceDiagram
 | **Why `NULLIF(..., '')`?** | `current_setting('app.current_tenant', true)` returns `''` (empty string) after a `RESET` or if unset; casting `''::uuid` throws a SQL error, whereas `NULL::uuid` evaluates `tenant_id = NULL` to `UNKNOWN` (false), returning 0 rows cleanly |
 | **How do internal admin/cron jobs scan all tenants?** | Explicitly use a separate, audited `tenant_scanner` role or iterate tenant-by-tenant setting `app.current_tenant` for each iteration—never give the web API `BYPASSRLS` |
 | **Should you return 403 or 404 on cross-tenant ID access?** | Return **404 Not Found** for cross-tenant resource IDs so attackers cannot even confirm whether an ID exists in another tenant |
+
+> [!pitfall]
+> **Missing `WITH CHECK` on RLS:** Defining only `USING (...)` filters `SELECT`/`UPDATE`/`DELETE` reads, but lets a bug `INSERT` a row with another tenant's `tenant_id`. Always specify both `USING` and `WITH CHECK` on every RLS policy.
 
 **When NOT to use PostgreSQL RLS:** When your database does not support it (e.g., MySQL—use Vitess or views/repository wrappers instead) or when you run **Dedicated DB per Tenant** where physical/credential isolation already separates tenants.
 
@@ -526,25 +550,81 @@ Enforce the boundary in a mandatory client wrapper that reads `TenantContext`: R
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you guarantee Tenant A can never read Tenant B's rows even if a developer forgets `WHERE tenant_id = ?`?**  
+> Enforce **three-gate defense in depth**: extract `tenant_id` from a verified JWT/mTLS claim into an immutable `TenantContext`, check tenant-scoped RBAC/OPA in the service, and push fail-closed **Row-Level Security (RLS)** down to PostgreSQL (`ENABLE` + `FORCE ROW LEVEL SECURITY`) running as a `NOBYPASSRLS` role.
+
+> [!interview]
+> **Why did enabling RLS fail in practice for many teams, and how do you prevent it?**  
+> Two classic causes: (1) the app connects as the **table owner** or `postgres` superuser, which bypasses RLS unless `FORCE ROW LEVEL SECURITY` and a separate `app_runtime` (`NOBYPASSRLS`) role are used; (2) PgBouncer in transaction mode leaks session `SET` variables unless `SET LOCAL` (`set_config(..., true)`) is used inside an explicit transaction.
+
+> [!interview]
+> **A user is an Admin in Workspace A and a Viewer in Workspace B. How do you prevent cross-workspace privilege escalation?**  
+> Mint **single-tenant access tokens** (`sub`, `tid`, `roles` for one workspace, 5–15 min TTL). Switching workspaces calls `/auth/switch-tenant`, which re-verifies `(user_id, tenant_id)` membership in the Control Plane and issues a fresh token for the target workspace.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Tenant-Aware Authorization Quiz](/practice/quizzes/saas-tenant-aware-authorization/).
+
+<details>
+<summary><strong>1. Why does connecting as the PostgreSQL table owner defeat Row-Level Security?</strong></summary>
+
+PostgreSQL table owners and `SUPERUSER`/`BYPASSRLS` roles bypass RLS by default. You must run `ALTER TABLE ... FORCE ROW LEVEL SECURITY` and connect the app as a restricted `app_runtime` (`NOBYPASSRLS`) role.
+</details>
+
+<details>
+<summary><strong>2. Why use `NULLIF(current_setting('app.current_tenant', true), '')::uuid` in RLS policies?</strong></summary>
+
+If `app.current_tenant` is unset or reset, `current_setting(..., true)` returns `''`. Casting `''::uuid` throws a SQL error, whereas `NULLIF(..., '')` yields `NULL::uuid` so `tenant_id = NULL` fails closed with 0 rows.
+</details>
+
+<details>
+<summary><strong>3. What is the difference between `USING` and `WITH CHECK` in a PostgreSQL RLS policy?</strong></summary>
+
+`USING` filters existing rows visible to `SELECT`, `UPDATE`, and `DELETE`; `WITH CHECK` validates new/modified rows on `INSERT` and `UPDATE` so a tenant cannot write another tenant's `tenant_id`.
+</details>
+
+<details>
+<summary><strong>4. Why should cross-tenant resource ID lookups return `404 Not Found` instead of `403 Forbidden`?</strong></summary>
+
+Returning `403` confirms to an attacker that the ID exists in another tenant (an existence oracle); `404` reveals nothing.
+</details>
+
+<details>
+<summary><strong>5. How do background Kafka/SQS workers preserve tenant isolation?</strong></summary>
+
+Producers attach `tenant_id` in the message envelope headers, and consumer middleware restores `TenantContext` and wraps DB calls in `withTenantTx(tenant_id)` using the `app_runtime` (`NOBYPASSRLS`) role.
+</details>
+
+<details>
+<summary><strong>6. How should support engineers debug a customer's account without disabling RLS?</strong></summary>
+
+Issue a short-lived (e.g., 15-minute), ticket-linked impersonation JWT scoped to that single `tenant_id` with full audit logging.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  TENANT-AWARE AUTHORIZATION — MASTER CHEAT SHEET                                        |
-+---------------------------------------------------------------------------------------------------------+
-| 1. THREE GATES:                                                                                         |
-|    Gate 1: Extract `tid` ONLY from verified JWT/mTLS (ignore client headers/body).                      |
-|    Gate 2: Evaluate RBAC/OPA within `(user_id, tenant_id)` + return 404 on cross-tenant IDs.            |
-|    Gate 3: PostgreSQL RLS (`ENABLE` + `FORCE`) with `app_runtime` (`NOBYPASSRLS`).                      |
-+---------------------------------------------------------------------------------------------------------+
-| 2. FAIL-CLOSED RLS: `tenant_id = NULLIF(current_setting('app.current_tenant', true), '')::uuid`.        |
-|    Always include BOTH `USING` (reads/updates/deletes) and `WITH CHECK` (inserts/updates).              |
-+---------------------------------------------------------------------------------------------------------+
-| 3. ASYNC WORKERS: Propagate `tenant_id` in message headers; never run workers as `postgres` superuser.  |
-+---------------------------------------------------------------------------------------------------------+
-| 4. CI GUARDRAILS: Lint migrations for missing RLS + run cross-tenant negative tests on every endpoint.  |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Tenant-Aware Authorization — Master Cheat Sheet
+> ### 1. Three-Gate Defense in Depth
+> - **Gate 1 (Gateway):** Extract `tid` ONLY from verified JWT/mTLS (ignore client headers/body).
+> - **Gate 2 (Service/Policy):** Evaluate RBAC/OPA within `(user_id, tenant_id)`; return `404` on cross-tenant IDs.
+> - **Gate 3 (Database):** PostgreSQL RLS (`ENABLE` + `FORCE`) with `app_runtime` (`NOBYPASSRLS`).
+>
+> ### 2. Fail-Closed RLS Pattern
+> - `USING (tenant_id = NULLIF(current_setting('app.current_tenant', true), '')::uuid)`
+> - Always include BOTH `USING` (reads/updates/deletes) and `WITH CHECK` (inserts/updates).
+>
+> ### 3. Workers & CI Guardrails Checklist
+> - [ ] Mint single-tenant short-lived JWTs (`5–15 min` TTL) via `/auth/switch-tenant`
+> - [ ] Propagate `tenant_id` in Kafka/SQS headers; never run workers as `postgres` superuser
+> - [ ] Lint every migration in CI to ensure all `tenant_id` tables have `ENABLE` + `FORCE RLS`
+> - [ ] Run cross-tenant negative integration tests (`Tenant B` probing `Tenant A` IDs -> `404`)
 
 ---
 
@@ -559,7 +639,7 @@ Enforce the boundary in a mandatory client wrapper that reads `TenantContext`: R
 
 ## Free PDF Notes
 
-[SD-R-003.pdf](https://backendroadmap.com/notes/system-design/SD-R-003.pdf)
+[SD-R-003.pdf](/notes/system-design/SD-R-003.pdf)
 
 ---
 

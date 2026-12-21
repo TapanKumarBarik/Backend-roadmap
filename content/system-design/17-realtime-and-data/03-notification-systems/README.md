@@ -1,15 +1,36 @@
 # Notification Systems: Preferences, Templates & No Duplicates
 
-> **Prerequisites:** [Lesson 02: Presence & Online Status](../02-presence-online-status/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers building multi-channel alert pipelines (APNs, FCM, SMS, Email, In-App), and candidates asked "Design a scalable notification system."  
-> **Free PDF Notes:** [Download SD-Q-003.pdf](https://backendroadmap.com/notes/system-design/SD-Q-003.pdf)
+<!-- hero: hld -->
+**Track 17: Real-Time & Data · Lesson 3 of 15** · Prerequisites: [Lesson 02: Presence & Online Status](../02-presence-online-status/README.md)
 
-> [!NOTE]
-> **In one line:** A production notification system is a **decoupled, priority-queued delivery pipeline** that resolves user preferences, frequency caps, and templates *before* dispatching to isolated per-channel workers (Push, SMS, Email), using **idempotency keys** so retries never spam the user twice.
+> [!sixty]
+> 1. **Isolate queues by priority and channel.** Never mix P0 OTPs, P1 transactional alerts, and P2 marketing blasts in the same queue or email IP pool—a promo campaign must never delay a 2FA SMS.
+> 2. **Resolve preferences, quiet hours, and frequency caps before dispatch.** Check opt-ins, IANA timezone quiet hours (`22:00–08:00`), and per-user caps before rendering localized templates.
+> 3. **Prevent duplicates with two-phase idempotency.** Acquire a short `PROCESSING` lease (60s TTL) on `(event_id, user_id, channel)` before calling the provider, then upgrade to `SENT` (24h TTL) on `200 OK`.
+> 4. **Batch pushes and prune dead tokens.** FCM multicast batches up to 500 tokens per HTTP call (cutting worker concurrency dramatically), and `410 Gone` / `Unregistered` responses must immediately prune invalid device tokens.
+> 5. **Protect P0 delivery with circuit breakers and multi-vendor failover.** Monitor 5xx/timeout rates per `(provider, region)` and fail over OTPs automatically from Twilio to a secondary provider when errors spike.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-Q-003.pdf](/notes/system-design/SD-Q-003.pdf)
+
+## Roadmap
+
+Multi-channel notification pipelines must survive slow third-party providers, rate limits, and retries without dropping 2FA codes or spamming users twice.
+
+After this lecture you will be able to:
+- Architect a decoupled pipeline separating event ingestion, preference/quiet-hour evaluation, template rendering, priority queues, and channel workers.
+- Design two-phase idempotency keys that prevent duplicate notifications without dropping crashed retries.
+- Apply FCM/APNs batching, `collapse_id` coalescing, `410` token pruning, and SMS GSM-7 vs UCS-2 segment math.
+- Implement per-provider circuit breakers, multi-vendor failover, and Dead-Letter Queues (DLQs).
+
+> [!key]
+> A production notification system is a **decoupled, priority-queued delivery pipeline** that resolves user preferences, frequency caps, and templates *before* dispatching to isolated per-channel workers (Push, SMS, Email), using **two-phase idempotency keys** so retries never spam the user twice.
+
+> [!model]
 > **The Golden Rule:** **Never share one queue across channels or priorities.** An overloaded email provider or promotional blast must never delay a 2FA OTP SMS by even 100 milliseconds.
+
+> [!pitfall]
+> **Setting a Permanent Dedup Key Before Calling the Provider:** If a worker writes `SETNX notif:123 1` permanently *before* calling Twilio/FCM and then crashes mid-request, the redelivered message sees the key and silently drops the notification. Always use a short `PROCESSING` lease (e.g., 60s) and upgrade to `SENT` only after `200 OK`.
 
 ---
 
@@ -570,25 +591,81 @@ Check the **Presence / Active-Focus state** before dispatching mobile push: if t
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **If a worker sets `SETNX` before calling the push provider and crashes mid-call, wouldn't `SETNX` block the retry and drop the notification?**  
+> Yes—if you write a permanent dedup key first! Use a **two-phase dedup state**: acquire a short `PROCESSING` lease (60s TTL) before calling the provider, and upgrade it to `SENT` (24h TTL) only after receiving `200 OK`. If the worker crashes, the 60s lease expires so the retry proceeds safely.
+
+> [!interview]
+> **How do you implement "Do Not Disturb / Quiet Hours" for a global user base without dropping messages?**  
+> Store each user's IANA timezone (e.g., `Asia/Tokyo`). When a `P2` or non-urgent `P1` notification arrives during local quiet hours (`22:00–08:00`), compute `next_08:00_local_utc` and enqueue it into a **delayed scheduling queue** (e.g., Redis `ZSET` poller or SQS delay) rather than dropping it or waking the user.
+
+> [!interview]
+> **How do you stop a viral post from sending 500 push notifications to a user's phone, and suppress pushes when they are already reading the chat?**  
+> Coalesce viral events in a short aggregation window (e.g., `"Alice and 49 others liked your post"`) and pass a `collapse_id` / `apns-collapse-id` so the OS replaces stale banners. Before dispatching a chat push, check the **Presence / Active-Focus state**—if the user has an active WebSocket focused on that `conversation_id`, suppress the mobile push.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Notification Systems Quiz](/practice/quizzes/rt-notification-systems/).
+
+<details>
+<summary><strong>1. Why must P0 (OTP), P1 (Transactional), and P2 (Marketing) notifications use separate queues?</strong></summary>
+
+A million-user P2 marketing blast or a slow email provider would otherwise fill the shared queue and cause head-of-line blocking, delaying time-sensitive P0 2FA codes past their expiry window.
+</details>
+
+<details>
+<summary><strong>2. How does FCM 500-token multicast batching improve push worker throughput?</strong></summary>
+
+Instead of making 10M individual HTTP requests (requiring ~3,334 concurrent workers at 100 ms latency), batching 500 device tokens per request cuts HTTP calls by 500× and drops required concurrency to ~10 workers.
+</details>
+
+<details>
+<summary><strong>3. What should a push worker do when APNs or FCM returns `410 Gone` / `Unregistered`?</strong></summary>
+
+Immediately mark the device token inactive or delete it from the token store so future notifications stop wasting quota and latency on dead devices.
+</details>
+
+<details>
+<summary><strong>4. Why can a single emoji in an SMS triple your SMS provider bill?</strong></summary>
+
+Standard GSM-7 encoding fits 160 characters per SMS segment, whereas any non-GSM character (like an emoji) forces UCS-2/UTF-16 encoding, dropping the limit to 70 characters per segment (67 for multi-part) and splitting a 140-char message into 3 billed segments.
+</details>
+
+<details>
+<summary><strong>5. How does a circuit breaker protect P0 OTP delivery when Twilio returns 503s?</strong></summary>
+
+A per-`(provider, region)` circuit breaker trips when the 5xx/timeout rate exceeds a threshold (e.g., 5% over 30s) and automatically routes P0 OTP traffic to a pre-warmed secondary provider (e.g., Vonage or AWS SNS) while probing Twilio with canaries.
+</details>
+
+<details>
+<summary><strong>6. Where do notifications go when a payload is malformed or permanently rejected after max retries?</strong></summary>
+
+They are routed to a **Dead-Letter Queue (DLQ)** for inspection, alerting, and replay—never retried infinitely in the main worker queue.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    NOTIFICATION SYSTEMS — MASTER CHEAT SHEET                                            |
-+---------------------------------------------------------------------------------------------------------+
-| 1. PIPELINE: Event -> Prefs & Quiet Hours -> Freq Cap -> Template -> Priority Queue -> Channel Worker.  |
-+---------------------------------------------------------------------------------------------------------+
-| 2. PRIORITY ISOLATION: Never mix P0 (OTP), P1 (Tx), and P2 (Marketing) in one queue or email IP pool.   |
-+---------------------------------------------------------------------------------------------------------+
-| 3. NO DUPLICATES: Two-phase dedup key (60s PROCESSING lease -> 24h SENT) on (event_id, user, channel).  |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SCALE MATH: 10M pushes / 300s = 33.3k/s. FCM 500-token batching drops concurrency from 3,334 to ~10. |
-+---------------------------------------------------------------------------------------------------------+
-| 5. HYGIENE &UX: Prune 410 tokens; coalesce viral likes; use collapse_id; defer P2 during quiet hours.   |
-+---------------------------------------------------------------------------------------------------------+
-| 6. RESILIENCE: Circuit breakers + multi-vendor failover for P0 SMS; DLQ for poison payloads.            |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Notification Systems — Master Cheat Sheet
+> ### 1. Decoupled Pipeline
+> - **Flow:** Upstream Event $\to$ Prefs, Quiet Hours & Freq Cap $\to$ Template Engine $\to$ Priority Queues (`P0`/`P1`/`P2`) $\to$ Isolated Channel Workers.
+> - **Priority Isolation:** Never mix P0 (OTP), P1 (Transactional), and P2 (Marketing) in one queue or email IP pool.
+>
+> ### 2. Reliability & Scale Math
+> - **Two-Phase Dedup:** 60s `PROCESSING` lease before provider call $\to$ 24h `SENT` on `200 OK` keyed on `(event_id, user, channel)`.
+> - **Push Batching:** 10M pushes / 300s = 33.3k/s; FCM 500-token batching drops worker concurrency from ~3,334 to ~10.
+> - **SMS Encoding:** GSM-7 = 160 chars/segment; 1 emoji forces UCS-2 = 70 chars/segment (67 multi-part).
+>
+> ### 3. Production Checklist
+> - [ ] Prune `410 Gone` / `Unregistered` push tokens immediately
+> - [ ] Coalesce viral likes and set `collapse_id` on mobile pushes
+> - [ ] Defer P2/non-urgent P1 during local IANA quiet hours (`next_08:00_local_utc`)
+> - [ ] Wire circuit breakers + multi-vendor failover for P0 SMS and DLQs for poison payloads
 
 ---
 
@@ -603,7 +680,7 @@ Check the **Presence / Active-Focus state** before dispatching mobile push: if t
 
 ## Free PDF Notes
 
-[SD-Q-003.pdf](https://backendroadmap.com/notes/system-design/SD-Q-003.pdf)
+[SD-Q-003.pdf](/notes/system-design/SD-Q-003.pdf)
 
 ---
 

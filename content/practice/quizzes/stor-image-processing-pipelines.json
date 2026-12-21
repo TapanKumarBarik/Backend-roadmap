@@ -1,0 +1,213 @@
+{
+  "title": "Image Processing Pipelines: Thumbnails, WebP, AVIF, On-Demand",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/15-storage/09-image-processing-pipelines/README.md",
+  "description": "Immutable masters vs derived variants, hybrid eager+lazy pipelines, WebP vs AVIF, libvips vs ImageMagick, edge Accept normalization, decompression bombs, and Origin Shield.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is eagerly pre-generating every width, DPR, crop mode, and codec combination on upload usually an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "Combinatorial explosion (e.g., 10 widths x 3 DPRs x 3 formats x 2 crops = 180 variants/image) wastes massive compute and storage on unrequested variants" },
+        { "id": "b", "text": "S3 only allows 3 variants per bucket" },
+        { "id": "c", "text": "WebP and AVIF cannot be stored in S3" },
+        { "id": "d", "text": "Browsers reject pre-generated thumbnails" }
+      ],
+      "answer": ["a"],
+      "explanation": "A hybrid pipeline eagerly pre-warms only the 2-3 guaranteed-viewed sizes and derives tail variants lazily on demand."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do WebP and AVIF compare to JPEG for web image delivery?",
+      "options": [
+        { "id": "a", "text": "WebP is ~25-35% smaller (2-3x CPU); AVIF is ~45-55% smaller (10-25x CPU, best suited for async/pre-warmed hot assets)" },
+        { "id": "b", "text": "AVIF encodes 10x faster than JPEG" },
+        { "id": "c", "text": "WebP is larger than JPEG but supports EXIF GPS" },
+        { "id": "d", "text": "Neither is supported by modern browsers" }
+      ],
+      "answer": ["a"],
+      "explanation": "AVIF achieves the highest compression at much higher encoding CPU cost, making async warming ideal."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is `libvips` strongly preferred over ImageMagick for on-demand image resizing proxies?",
+      "options": [
+        { "id": "a", "text": "`libvips` streams scanlines/tiles on demand using 5-10x less RAM and running 4-8x faster than ImageMagick" },
+        { "id": "b", "text": "`libvips` skips decoding the image and just edits CSS" },
+        { "id": "c", "text": "ImageMagick cannot output JPEG" },
+        { "id": "d", "text": "`libvips` runs exclusively inside browser WebWorkers" }
+      ],
+      "answer": ["a"],
+      "explanation": "ImageMagick typically decodes the entire uncompressed bitmap into RAM, whereas libvips streams tiles."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Your CDN cache hit ratio dropped from 97% to 60% after enabling `Vary: Accept` for WebP/AVIF negotiation. How do you fix it?",
+      "options": [
+        { "id": "a", "text": "Normalize `Accept` at the CDN edge into a canonical token (`avif`, `webp`, `jpeg`) and key the cache on that token instead of raw `Accept`" },
+        { "id": "b", "text": "Disable CDN caching completely" },
+        { "id": "c", "text": "Serve only uncompressed BMP files" },
+        { "id": "d", "text": "Put `User-Agent` into the cache key as well" }
+      ],
+      "answer": ["a"],
+      "explanation": "Raw `Accept` strings differ wildly across browsers and bots; edge normalization collapses them to 3 cacheable keys."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A 200 KB PNG upload OOM-crashes your transcoding worker. What is the attack and fix?",
+      "options": [
+        { "id": "a", "text": "A decompression bomb (pixel flood); probe header dimensions before allocating pixel RAM and reject > 50-100 MP" },
+        { "id": "b", "text": "A Zip Bomb in S3 Multipart; set `AbortIncompleteMultipartUpload`" },
+        { "id": "c", "text": "An expired STS token; refresh IAM credentials" },
+        { "id": "d", "text": "A BlurHash overflow; disable placeholders" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 40,000 x 40,000 solid-color PNG compresses to ~200 KB but expands to 6.4 GB of raw RGBA RAM if decoded blindly."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you prevent a cache-busting DoS attack where an attacker requests `?w=301`, `?w=302`, `?w=303` against your on-demand proxy?",
+      "options": [
+        { "id": "a", "text": "HMAC-SHA256 sign transformation URLs, snap widths to a discrete allowlist (e.g., 150, 320, 640, 1280), and rate-limit origin misses" },
+        { "id": "b", "text": "Allow any integer width from 1 to 10,000" },
+        { "id": "c", "text": "Set `Cache-Control: no-store` on all images" },
+        { "id": "d", "text": "Resize images in PostgreSQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Signed URLs + width snapping prevent attackers from inventing arbitrary uncached transformation parameters."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "50,000 users simultaneously request a newly posted celebrity image's uncached `640px AVIF` variant. How do you protect the `libvips` origin?",
+      "options": [
+        { "id": "a", "text": "Use an Origin Shield with singleflight request coalescing so all 50,000 misses collapse into 1 transcode" },
+        { "id": "b", "text": "Disable CDN caching for celebrity accounts" },
+        { "id": "c", "text": "Redirect all 50,000 users to the raw 5 MB master in S3" },
+        { "id": "d", "text": "Run `ImageMagick` synchronously inside the API monolith" }
+      ],
+      "answer": ["a"],
+      "explanation": "Singleflight coalescing at the Origin Shield ensures `(id, 640, avif)` is computed once and fanned out to all waiting PoPs."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "You should strip EXIF metadata *before* applying EXIF orientation auto-rotation so smartphone photos render upright.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Apply EXIF auto-rotation first, *then* strip EXIF/GPS metadata—otherwise portrait photos lose their orientation tag and render sideways."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you support smart face-centered cropping without running ML inference on every CDN cache miss?",
+      "options": [
+        { "id": "a", "text": "Run face/saliency detection once at ingest, store focal point `(x, y)` in DB metadata, and pass `&fp=x,y` in the signed variant URL" },
+        { "id": "b", "text": "Run a GPU neural network inside the CDN edge PoP on every miss" },
+        { "id": "c", "text": "Ask users to crop every thumbnail size manually" },
+        { "id": "d", "text": "Disable cropping for all mobile devices" }
+      ],
+      "answer": ["a"],
+      "explanation": "Computing the focal point once at ingest keeps the on-demand `libvips` proxy fast, deterministic, and stateless."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should variant URLs be content-addressed (`/img/sha256_abc?w=320`) rather than mutable (`/avatars/user_42.jpg`)?",
+      "options": [
+        { "id": "a", "text": "Content-addressed URLs allow `Cache-Control: public, max-age=31536000, immutable` with instant updates when the DB points to a new hash" },
+        { "id": "b", "text": "Mutable URLs cannot be served over HTTPS" },
+        { "id": "c", "text": "Browsers do not cache URLs containing `.jpg`" },
+        { "id": "d", "text": "Content-addressed URLs bypass EXIF stripping" }
+      ],
+      "answer": ["a"],
+      "explanation": "Immutable URLs eliminate CDN purge calls and stale browser caches when a user updates their image."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is resizing a 4.8 MB JPEG in the browser via CSS (`width: 200px`) problematic?",
+      "options": [
+        { "id": "a", "text": "The browser still downloads all 4.8 MB over the network and decodes the full 12 MP bitmap into device RAM" },
+        { "id": "b", "text": "CSS cannot scale JPEG images" },
+        { "id": "c", "text": "CSS strips the `Accept` header" },
+        { "id": "d", "text": "It triggers S3 `503 SlowDown`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Display scaling happens after full network transfer and full-resolution bitmap decoding."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if your API omits `width` and `height` attributes for images in JSON/HTML?",
+      "options": [
+        { "id": "a", "text": "Browsers suffer Cumulative Layout Shift (CLS) as the page jumps when images finish loading" },
+        { "id": "b", "text": "The CDN refuses to cache the image" },
+        { "id": "c", "text": "`libvips` fails to strip EXIF" },
+        { "id": "d", "text": "AVIF falls back to PNG" }
+      ],
+      "answer": ["a"],
+      "explanation": "Returning intrinsic `width` and `height` (and optionally a ~25-char `BlurHash`) lets the layout reserve exact space before bytes arrive."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In a hybrid pipeline, you should overwrite the master image in S3 with the 640 px WebP variant to save storage.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Never overwrite the full-resolution master; future redesigns (e.g., 300px -> 360px or new codecs like AVIF) require the immutable master."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why do we strip EXIF metadata from user-uploaded photos on ingest?",
+      "options": [
+        { "id": "a", "text": "To protect user privacy (GPS coordinates, camera serials) and remove 30-120 KB of overhead larger than small thumbnails" },
+        { "id": "b", "text": "Because WebP does not support RGB pixels with EXIF" },
+        { "id": "c", "text": "To prevent S3 `412 Precondition Failed`" },
+        { "id": "d", "text": "To enable `Vary: User-Agent`" }
+      ],
+      "answer": ["a"],
+      "explanation": "EXIF stripping prevents accidental PII leaks and shrinks small thumbnails dramatically."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If Marketing changes product card thumbnails from 300 px to 360 px across 20M items, how does an on-demand pipeline handle it?",
+      "options": [
+        { "id": "a", "text": "Update the frontend URL parameter (signed `w=360` or snapped bucket) with zero 20M-object backfill migration" },
+        { "id": "b", "text": "Re-upload all 20M original photos from users" },
+        { "id": "c", "text": "Run a 3-week batch job before deploying the UI change" },
+        { "id": "d", "text": "Disable CDN caching for 30 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "Immutable masters + on-demand derivation warm the new size organically on traffic."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is `BlurHash`?",
+      "options": [
+        { "id": "a", "text": "A compact ~20-30 character string representing a blurred placeholder rendered before the full image loads" },
+        { "id": "b", "text": "A rolling hash used for CDC chunking" },
+        { "id": "c", "text": "An HMAC signature for CDN Signed Cookies" },
+        { "id": "d", "text": "A lossless compression codec for medical images" }
+      ],
+      "answer": ["a"],
+      "explanation": "BlurHash is stored in DB metadata alongside width/height for instant smooth placeholders."
+    }
+  ]
+}

@@ -1,15 +1,38 @@
 # Stream Processing: Event Time, Windows & Watermarks
 
-> **Prerequisites:** [Lesson 06: Batch Processing: MapReduce, Spark, Airflow & Safe Reruns](../06-batch-processing/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and data engineers building real-time fraud detection, live analytics, billing meters, or CEP pipelines, and candidates asked "how do you handle out-of-order events in a 5-minute window?"  
-> **Free PDF Notes:** [Download SD-Q-007.pdf](https://backendroadmap.com/notes/system-design/SD-Q-007.pdf)
+<!-- hero: hld -->
+**Track 17: Real-Time & Data · Lesson 7 of 15** · Prerequisites: [Lesson 06: Batch Processing: MapReduce, Spark, Airflow & Safe Reruns](../06-batch-processing/README.md)
 
-> [!NOTE]
-> **In one line:** Stream processing computes over **unbounded** event logs continuously. Because networks delay packets and mobile phones go offline, events arrive out of order — so you must separate **event time** (when it happened) from **processing time** (when the server saw it), bound lateness with **watermarks**, and checkpoint state for **exactly-once** recovery.
+> [!sixty]
+> 1. **Window by event time, never processing time, when correctness matters.** Network delays and offline mobile buffers cause out-of-order arrivals; processing-time windows corrupt historical replays and misattribute late events.
+> 2. **Watermarks trade latency for completeness.** $W(t) = \max(\text{event\_time}) - \delta$ triggers windows when $W(t) \ge \text{window\_end}$, while `allowedLateness` emits updates and a **side output** captures ultra-late stragglers.
+> 3. **Idle partitions freeze global watermarks.** An operator's watermark is $\min(\text{upstream partition watermarks})$—always configure `withIdleness(...)` so one quiet Kafka partition doesn't stall every window.
+> 4. **Keep window state small in RocksDB with State TTL.** Store incremental accumulators (sum, count) instead of raw event lists, and bound memory with TTLs.
+> 5. **Checkpoint offsets + state atomically for exactly-once.** Chandy-Lamport barriers snapshot Kafka offsets and RocksDB state together (use unaligned checkpoints under backpressure), paired with 2PC or idempotent upserts at the sink.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-Q-007.pdf](/notes/system-design/SD-Q-007.pdf)
+
+## Roadmap
+
+Continuous stream processors compute stateful aggregations over unbounded logs where events arrive late, out of order, and under varying consumer lag.
+
+After this lecture you will be able to:
+- Separate event time from processing time and choose between Tumbling, Sliding, Session, and Global windows.
+- Configure watermarks, `allowedLateness`, side outputs, and idle-partition timeouts (`withIdleness`).
+- Bound RocksDB window state and achieve end-to-end exactly-once semantics via Chandy-Lamport checkpoints + idempotent sinks.
+- Compare micro-batch (Spark Structured Streaming) vs. continuous operator (Apache Flink) execution models.
+
+> [!key]
+> Stream processing computes over **unbounded** event logs continuously: you must separate **event time** from **processing time**, bound lateness with **watermarks** and **side outputs**, and checkpoint RocksDB state + Kafka offsets atomically for **exactly-once** recovery.
+
+<!-- play: kafka-partition-lag -->
+
+> [!model]
 > **The Golden Rule:** Always window by **event time**, not processing time, if correctness matters. Use a **watermark** to trade latency for completeness, and route events arriving after `allowedLateness` to a **side output** rather than silently dropping them.
+
+> [!pitfall]
+> **One Idle Partition Freezing All Windows:** Because an operator's watermark is $\min(\text{partition watermarks})$, a single idle Kafka partition freezes $W(t)$ and stops *every* window across all partitions from firing. Always enable `withIdleness(Duration.ofSeconds(30))`.
 
 ---
 
@@ -578,27 +601,83 @@ Spark Structured Streaming groups incoming events into small discrete batches (e
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you achieve end-to-end exactly-once processing from Kafka to Postgres in a stateful stream job?**  
+> Inside Flink, Chandy-Lamport barriers snapshot Kafka consumer offsets and RocksDB operator state atomically for internal exactly-once. At the Postgres sink, use either a **two-phase commit (2PC)** sink or **idempotent upserts** keyed by `(window_start, entity_id)` so replaying post-crash records overwrites cleanly without duplicates.
+
+> [!interview]
+> **Why did all 32 partitions of your Flink job suddenly stop emitting 1-minute windows even though 31 partitions are busy?**  
+> An operator's watermark advances as $\min(\text{watermark across all upstream partitions})$. If 1 of 32 Kafka partitions receives zero events for 10 minutes, its watermark stalls and freezes every window. Enable `withIdleness(Duration.ofSeconds(30))` to exclude idle partitions from the min calculation.
+
+> [!interview]
+> **When do you need unaligned checkpoints in Flink instead of aligned checkpoints?**  
+> In aligned checkpoints, fast input channels buffer records while waiting for a slow channel's barrier. Under heavy **backpressure**, barriers queue behind thousands of buffered records and checkpoints time out; **unaligned checkpoints** let barriers overtake in-flight buffers and snapshot those buffers directly, completing in seconds.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Stream Processing Quiz](/practice/quizzes/rt-stream-processing/).
+
+<details>
+<summary><strong>1. What is the difference between event time and processing time?</strong></summary>
+
+Event time is the timestamp embedded in the record when it occurred on the client/source; processing time is the worker's wall clock when it reads the record. Event time makes live and historical replay runs deterministic.
+</details>
+
+<details>
+<summary><strong>2. What does a watermark $W(t) = \max(\text{event\_time}) - 15\text{ s}$ assert?</strong></summary>
+
+It heuristically asserts that no more events with `event_time < W(t)` are expected, triggering windows whose `window_end <= W(t)` while trading 15s of latency for completeness.
+</details>
+
+<details>
+<summary><strong>3. What happens to an event that arrives after `window_end` + `allowedLateness`?</strong></summary>
+
+It is routed to a **side output** (e.g., a dead-letter/late-events sink or batch reconciliation table) rather than mutating the closed window or being silently dropped.
+</details>
+
+<details>
+<summary><strong>4. Why can't a stateless Kafka consumer reliably count "failed logins in the last 5 minutes"?</strong></summary>
+
+A stateless consumer loses in-memory counts on crash, and storing counters in Redis with `TTL=5m` creates processing-time windows that break under consumer lag or topic replays.
+</details>
+
+<details>
+<summary><strong>5. How do you perform a bounded stream-to-stream join (e.g., ad impression + click within 30 minutes)?</strong></summary>
+
+Use an **interval join** keyed by `impression_id`/`ad_id`, buffering both streams in RocksDB keyed state with event-time timers that evict state once the watermark passes `t + 30m`.
+</details>
+
+<details>
+<summary><strong>6. How does Spark Structured Streaming differ from Apache Flink's execution model?</strong></summary>
+
+Spark Structured Streaming processes small discrete micro-batches (typically ~1–5s latency), whereas Flink processes records continuously in pipelined operators (10–50 ms latency) with native Chandy-Lamport checkpointing.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    STREAM PROCESSING — MASTER CHEAT SHEET                                               |
-+---------------------------------------------------------------------------------------------------------+
-| 1. TIME: Event time (when it happened) vs Processing time (server clock). Always use event time for     |
-|    correctness and deterministic replays.                                                               |
-+---------------------------------------------------------------------------------------------------------+
-| 2. WATERMARK: W(t) = max(event_time) - delta. Fires windows when W(t) >= window_end.                    |
-|    Watch out: 1 idle partition freezes global min(W) -> enable `withIdleness(30s)`!                     |
-+---------------------------------------------------------------------------------------------------------+
-| 3. WINDOWS: Tumbling (fixed), Sliding (overlapping), Session (inactivity gap).                          |
-|    Late data: inside `allowedLateness` -> upsert update; past `allowedLateness` -> Side Output.         |
-+---------------------------------------------------------------------------------------------------------+
-| 4. STATE & CHECKPOINTS: Keep partial aggregates in RocksDB (never raw lists) + State TTL.               |
-|    Chandy-Lamport barriers snapshot Kafka offsets + RocksDB state together for exactly-once.            |
-+---------------------------------------------------------------------------------------------------------+
-| 5. SINKS: Use 2PC or idempotent upserts keyed by (window_start, entity_id).                             |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Stream Processing — Master Cheat Sheet
+> ### 1. Time, Windows & Watermarks
+> - **Event Time vs. Processing Time:** Always use event time for correctness and deterministic topic replays.
+> - **Watermark:** $W(t) = \max(\text{event\_time}) - \delta$; triggers windows when $W(t) \ge \text{window\_end}$.
+> - **Windows:** Tumbling (fixed), Sliding (overlapping), Session (inactivity gap), Global (custom trigger).
+> - **Late Data:** Inside `allowedLateness` $\to$ upsert update; past `allowedLateness` $\to$ **Side Output**.
+>
+> ### 2. State, Checkpoints & Sinks
+> - **State Backend:** Store partial aggregates (never raw lists) in RocksDB with State TTL.
+> - **Checkpoints:** Chandy-Lamport barriers snapshot Kafka offsets + RocksDB state together (use unaligned under backpressure).
+> - **Sinks:** Use 2PC or idempotent upserts keyed by `(window_start, entity_id)`.
+>
+> ### 3. Production Checklist
+> - [ ] Configure `withIdleness(30s)` so one quiet partition never freezes the global watermark
+> - [ ] Keep incremental aggregates in RocksDB with explicit State TTL to prevent unbounded growth
+> - [ ] Route post-`allowedLateness` stragglers to a Side Output for audit/reconciliation
+> - [ ] Pair Flink checkpoints with idempotent sink upserts for end-to-end exactly-once
 
 ---
 
@@ -613,7 +692,7 @@ Spark Structured Streaming groups incoming events into small discrete batches (e
 
 ## Free PDF Notes
 
-[SD-Q-007.pdf](https://backendroadmap.com/notes/system-design/SD-Q-007.pdf)
+[SD-Q-007.pdf](/notes/system-design/SD-Q-007.pdf)
 
 ---
 

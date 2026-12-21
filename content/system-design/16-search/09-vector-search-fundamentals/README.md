@@ -1,15 +1,30 @@
 # Vector Search Fundamentals: Embeddings, Cosine Similarity, HNSW, IVF
 
-> **Prerequisites:** [Lesson 08: Autocomplete at Scale](../08-autocomplete-at-scale/README.md).  
-> **Estimated Reading Time:** 25–28 minutes  
-> **Target Audience:** Backend and AI/search engineers designing semantic retrieval, RAG pipelines, and recommendation engines.  
-> **Free PDF Notes:** [Download SD-P-009.pdf](https://backendroadmap.com/notes/system-design/SD-P-009.pdf)
+<!-- hero: hld -->
+**Track 16: Search · Lesson 9 of 12** · Prerequisites: [Lesson 08: Autocomplete at Scale](../08-autocomplete-at-scale/README.md)
 
-> [!NOTE]
-> **In one line:** Vector search maps text, images, or items into high-dimensional **embeddings** ($\mathbb{R}^d$) where semantic closeness equals geometric distance. Because exact brute-force $k$-NN scans scale as $O(N \cdot d)$ and fail above ~100k vectors, production engines use **Approximate Nearest Neighbor (ANN)** indexes—principally **HNSW** (hierarchical navigable graphs for speed/recall) and **IVF** (clustered inverted lists for lower RAM).
+> [!sixty]
+> 1. **Embeddings turn semantic meaning into geometric distance.** Neural encoders map text or images into $\mathbb{R}^d$, solving vocabulary mismatch (`"car"` vs `"automobile"`) where BM25 fails.
+> 2. **L2-normalize vectors so Dot Product equals Cosine Similarity.** Normalized unit vectors eliminate two norm computations per comparison, use faster SIMD instructions, and give identical ranking for Cosine, Dot Product, and $L_2$.
+> 3. **Exact $k$-NN ($O(N \cdot d)$) hits a wall past ~50K–100K vectors.** Production engines use **ANN** indexes—chiefly **HNSW** (in-RAM hierarchical proximity graphs, $< 10\text{ ms}$, 95–99% recall) or **IVF-PQ** (clustered inverted lists for lower RAM at 100M+ scale).
+> 4. **HNSW hates random disk page faults.** If your HNSW graph + vectors exceed RAM (~1.4x raw vector size), random graph-edge hops spike $p_{99}$ from `5 ms` to `400+ ms`.
+> 5. **Filtered vector search requires single-stage bitset filtering.** Naive post-filtering causes empty-result starvation on selective filters; single-stage filtered HNSW bridges non-matching hops while only collecting matching nodes (falling back to exact scan below ~2% selectivity).
 
 > [!TIP]
-> **The Golden Rule:** Always L2-normalize unit vectors at index and query time when using Cosine Similarity so you can compute **Dot Product** (fewer CPU cycles, faster SIMD), and choose **HNSW** when RAM is available ($< 50\text{ ms}$ SLA, $> 95\%$ recall) or **IVF-PQ** when fitting hundreds of millions of vectors into bounded memory.
+> **Free PDF Notes:** [Download SD-P-009.pdf](/notes/system-design/SD-P-009.pdf)
+
+## Roadmap
+
+Every vector database design decision balances **Recall@10**, **p99 Latency**, and **RAM Footprint** across millions of high-dimensional embeddings.
+
+After this lecture you will be able to:
+- Choose between Cosine, Dot Product, and Euclidean ($L_2$) distance and explain why L2-normalization unifies them.
+- Size HNSW RAM ($4d + 8M \cdot 1.1$ bytes/vector) and IVF cluster parameters (`nlist`, `nprobe`).
+- Explain why naive post-filtering and strict pre-filtering fail on HNSW, and how single-stage bitset-filtered HNSW + exact-scan fallback solves both.
+- Separate ANN Recall@10 (index health vs exact $k$-NN) from end-to-end nDCG@10 (embedding quality) and mitigate query-inference latency.
+
+> [!key]
+> Vector search maps text, images, or items into high-dimensional **embeddings** ($\mathbb{R}^d$) where semantic closeness equals geometric distance. Because exact brute-force $k$-NN scans scale as $O(N \cdot d)$ and fail above ~100k vectors, production engines use **Approximate Nearest Neighbor (ANN)** indexes—principally **HNSW** (hierarchical navigable graphs for speed/recall) and **IVF** (clustered inverted lists for lower RAM).
 
 ---
 
@@ -53,8 +68,14 @@ flowchart TD
 | **IVF-Flat** | $O(\text{nlist} \cdot d + \frac{N \cdot \text{nprobe}}{\text{nlist}} \cdot d)$ | $1.05\times$ | $85\text{–}96\%$ | Fast ($k$-means) | Large corpora, lower RAM overhead |
 | **IVF-PQ** | Fast (ADC lookup tables) | $0.05\times\text{–}0.15\times$ | $70\text{–}88\%$ | Moderate | Billion-scale compressed in RAM |
 
+> [!model]
+> **Think of HNSW as a skip list in high-dimensional space.** Sparse upper layers take long highway jumps across the semantic map to land near the target neighborhood; dense Layer 0 walks local streets to find the exact nearest neighbors.
+
 > [!WARNING]
 > **HNSW graphs live in RAM (or mmap'd page cache) and hate random disk I/O.** If your HNSW graph + vectors exceed available RAM, page faults during random graph-edge hops will spike $p_{99}$ latency from `5 ms` to `400+ ms`.
+
+> [!pitfall]
+> **Never use naive post-filtering for selective metadata filters.** Fetching Top-20 ANN hits first and then filtering `tenant_id = 42` (0.5% of docs) often leaves 0–1 surviving results. Use single-stage bitset-filtered HNSW, or fall back to exact $k$-NN scan when filter selectivity drops below ~2%.
 
 ---
 
@@ -505,27 +526,84 @@ Models trained with Matryoshka Representation Learning pack the most important s
 
 ---
 
-## 16. One-Page Master Cheat Sheet
+## Interview questions
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    VECTOR SEARCH FUNDAMENTALS — MASTER CHEAT SHEET                                      |
-+---------------------------------------------------------------------------------------------------------+
-| 1. METRICS: L2-normalize vectors -> Dot Product == Cosine Similarity (faster SIMD, same ranking).       |
-+---------------------------------------------------------------------------------------------------------+
-| 2. INDEX CHOICE:                                                                                        |
-|    - < 50k vectors: Exact k-NN (100% recall, zero build cost).                                          |
-|    - 50k - 50M: HNSW in RAM (2-15 ms, 95-99% recall, ~1.4x raw RAM).                                    |
-|    - > 100M / tight RAM: IVF-PQ or DiskANN.                                                             |
-+---------------------------------------------------------------------------------------------------------+
-| 3. FILTERING: Avoid naive post-filtering (starvation). Use single-stage bitset-filtered HNSW +          |
-|    exact-scan fallback for < 2% selectivity.                                                            |
-+---------------------------------------------------------------------------------------------------------+
-| 4. LATENCY: Cache query embeddings in Redis; pin HNSW in RAM (page faults = 100x latency spike).        |
-+---------------------------------------------------------------------------------------------------------+
-| 5. HYGIENE: Monitor Recall@10 vs exact k-NN and compact tombstones when deletes exceed 15%.             |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!interview]
+> **Why do production vector engines L2-normalize embeddings and use Dot Product instead of Cosine Similarity?**  
+> When vectors are L2-normalized ($\|\mathbf{a}\|_2 = \|\mathbf{b}\|_2 = 1$), $\text{Cosine}(\mathbf{a}, \mathbf{b}) = \mathbf{a} \cdot \mathbf{b}$ and $\|\mathbf{a} - \mathbf{b}\|_2^2 = 2 - 2(\mathbf{a} \cdot \mathbf{b})$. Dot Product produces the exact same ranking while eliminating norm divisions and maximizing SIMD throughput.
+
+> [!interview]
+> **Why do both naive post-filtering and strict pre-filtering fail on HNSW, and how do modern engines solve filtered vector search?**  
+> Naive post-filtering causes empty-result starvation on selective filters (`0.1%` match). Strict pre-filtering (forbidding hops onto non-matching nodes) disconnects the HNSW graph. Single-stage filtered HNSW allows hops through non-matching nodes to bridge the graph while only adding matching nodes to the Top-$K$ heap—and falls back to exact $k$-NN scan below ~2% selectivity.
+
+> [!interview]
+> **How do you size RAM for 10M 768-dim `float32` vectors in HNSW ($M=16$), and what happens if it spills to SSD?**  
+> Raw vectors take $10^7 \times 768 \times 4 = 30.72\text{ GB}$ and graph edges take $\approx 1.41\text{ GB}$ ($\approx 36\text{ GB}$ with allocator overhead). If it spills out of RAM, random pointer-chasing hops trigger SSD page faults, spiking $p_{99}$ from ~5 ms to 400+ ms.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Vector Search Fundamentals Quiz](/practice/quizzes/srch-vector-search-fundamentals/).
+
+<details>
+<summary><strong>1. When is Exact $k$-NN (Flat index) preferable over HNSW or IVF?</strong></summary>
+
+When the corpus is small ($< 50\text{K}$ vectors) or when generating 100%-recall ground-truth benchmarks to evaluate ANN indexes.
+</details>
+
+<details>
+<summary><strong>2. What is the difference between `nlist` and `nprobe` in an IVF index?</strong></summary>
+
+`nlist` is the total number of $k$-means Voronoi cells (clusters) built at index time ($\approx \sqrt{N}$ to $4\sqrt{N}$); `nprobe` is how many nearest cells are scanned at query time.
+</details>
+
+<details>
+<summary><strong>3. Why do heavy updates and deletes degrade HNSW latency and recall over time?</strong></summary>
+
+Deleted vectors are marked as tombstones rather than re-linking the graph immediately; traversal wastes hops stepping through dead nodes until a segment merge rebuilds the HNSW graph.
+</details>
+
+<details>
+<summary><strong>4. In a RAG service, query p99 is 65 ms even though HNSW takes only 4 ms. What is the usual bottleneck?</strong></summary>
+
+Query embedding inference (40–80 ms on CPU or remote API). Fix it by caching normalized query embeddings in Redis, serving quantized ONNX/GPU models locally, or using smaller/Matryoshka dimensions.
+</details>
+
+<details>
+<summary><strong>5. How do you separate ANN index health from embedding model quality during evaluation?</strong></summary>
+
+Measure **ANN Recall@10** against exact $k$-NN on a 1,000-query sample ($> 95\%$ target) for index health, and measure **nDCG@10 / MRR** against human-judged relevance pairs for embedding quality.
+</details>
+
+<details>
+<summary><strong>6. How do Matryoshka Embeddings (MRL) reduce vector RAM and latency?</strong></summary>
+
+MRL packs the strongest semantic signal into the leading dimensions, allowing a 1536-dim vector to be truncated to 256–512 dims for in-RAM HNSW ($3\text{–}6\times$ less RAM), then rescored with full 1536-dim vectors from disk.
+</details>
+
+---
+
+## One-Page Master Cheat Sheet
+
+> [!cheatsheet] Vector Search Fundamentals — Master Cheat Sheet
+> ### 1. Similarity Metrics
+> - **L2-Normalize $\to$ Dot Product:** Equivalent to Cosine Similarity and $L_2$ ranking with fewer CPU cycles and faster SIMD.
+>
+> ### 2. Index Selection Ladder
+> - **$< 50\text{K}$ vectors:** Exact $k$-NN (Flat) — 100% recall, zero build cost.
+> - **50K–50M vectors:** **HNSW in RAM** — 2–15 ms, 95–99% recall, $\text{RAM} \approx N(4d + 8M \cdot 1.1)$.
+> - **$> 100\text{M}$ / tight RAM:** **IVF-PQ** or **DiskANN**.
+>
+> ### 3. Filtered Vector Search
+> - Avoid naive post-filtering (empty results) and strict pre-filtering (disconnected graph).
+> - Use **single-stage bitset-filtered HNSW** + **exact-scan fallback** when selectivity $< 2\%$.
+>
+> ### 4. Production Checklist
+> - [ ] Pin HNSW graphs in RAM (page faults = 100x latency spike)
+> - [ ] Cache normalized query embeddings in Redis to cut inference latency
+> - [ ] Separate ANN Recall@10 (vs exact $k$-NN) from end-to-end nDCG@10
+> - [ ] Compact tombstones when deleted vector ratio exceeds ~15%
 
 ---
 
@@ -540,7 +618,7 @@ Models trained with Matryoshka Representation Learning pack the most important s
 
 ## Free PDF Notes
 
-[SD-P-009.pdf](https://backendroadmap.com/notes/system-design/SD-P-009.pdf)
+[SD-P-009.pdf](/notes/system-design/SD-P-009.pdf)
 
 ---
 

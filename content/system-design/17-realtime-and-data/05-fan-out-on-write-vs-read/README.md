@@ -1,15 +1,36 @@
 # Fan-Out on Write vs Read: Push, Pull & the Celebrity Problem
 
-> **Prerequisites:** [Lesson 04: Feed Generation](../04-feed-generation/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers designing social timelines, activity feeds, or pub/sub distribution, and candidates asked "How do you solve the celebrity problem in Twitter/Instagram?"  
-> **Free PDF Notes:** [Download SD-Q-005.pdf](https://backendroadmap.com/notes/system-design/SD-Q-005.pdf)
+<!-- hero: hld -->
+**Track 17: Real-Time & Data · Lesson 5 of 15** · Prerequisites: [Lesson 04: Feed Generation](../04-feed-generation/README.md)
 
-> [!NOTE]
-> **In one line:** **Fan-out on write (Push)** pre-computes every follower's inbox at post time for $O(1)$ ultra-fast reads, while **Fan-out on read (Pull)** merges followed authors at query time; real systems use a **hybrid** that pushes normal users ($< 10\text{k}$ followers) and pulls celebrities ($> 10\text{k}$ followers) so one celebrity tweet doesn't trigger 50 million writes.
+> [!sixty]
+> 1. **Push (Fan-out on Write) gives $O(1)$ reads but $O(F)$ writes.** Pre-populating follower Redis `ZSET`s makes `GET /feed` sub-10 ms, but a 50M-follower celebrity tweet triggers 50M writes and stalls the queue.
+> 2. **Pull (Fan-out on Read) gives $O(1)$ writes but $O(F)$ reads.** Merging 300 followed outboxes at 250k read QPS generates 75M outbox reads/sec.
+> 3. **Hybrid Fan-out captures the best of both worlds.** Push posts from normal users ($< 10\text{k}$ followers) into active followers' Redis inboxes; pull celebrity posts ($> 10\text{k}$ followers) at read time and $K$-way merge.
+> 4. **Cap inbox memory and skip dormant followers.** Keep only the top ~800 `post_id`s per inbox (`ZREMRANGEBYRANK`) with a 30-day TTL, and skip pushing to users inactive for $> 7\text{–}14$ days.
+> 5. **Handle deletes lazily and protect celebrity hot keys.** Never fan-out deletes across millions of inboxes; filter deleted/unfollowed authors at hydration time, and cache celebrity outboxes in Feed Mixer pod RAM for 3–5 seconds.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-Q-005.pdf](/notes/system-design/SD-Q-005.pdf)
+
+## Roadmap
+
+Social timelines have extreme power-law degree distributions where 0.1% of celebrity accounts have millions of followers while 99.9% of users have a few hundred.
+
+After this lecture you will be able to:
+- Quantify the read/write amplification trade-off between Fan-out on Write (Push) and Fan-out on Read (Pull).
+- Design a Hybrid Fan-out architecture with a dynamic celebrity threshold $T_{\text{celeb}}$ and active-only push.
+- Manage Redis inbox memory budgets (800-item cap, 30d TTL, backfill on miss) and chunked fan-out workers.
+- Mitigate edge cases: lazy deletes/unfollows, Heavy Followers (following 5,000 celebrities), and celebrity hot-key reads.
+
+> [!key]
+> **Fan-out on write (Push)** pre-computes every follower's inbox at post time for $O(1)$ ultra-fast reads, while **Fan-out on read (Pull)** merges followed authors at query time; real systems use a **hybrid** that pushes normal users ($< 10\text{k}$ followers) and pulls celebrities ($> 10\text{k}$ followers) so one celebrity tweet doesn't trigger 50 million writes.
+
+> [!model]
 > **The Golden Rule:** Push for the **long tail** (99.9% of users have $< 1\text{k}$ followers); pull for the **heavy head** (celebrities with millions of followers). Never pay $O(\text{followers})$ write amplification for inactive or massive accounts.
+
+> [!pitfall]
+> **Sharding Fan-Out Workers by `author_id`:** If a 9,999-follower author lands on one worker, that single job blocks every other author queued on that worker. Always split large follower lists into chunks (e.g., 500 followers per task) so 20 workers complete the fan-out in parallel in $< 20\text{ ms}$.
 
 ---
 
@@ -571,25 +592,81 @@ Replicate hot celebrity outboxes across multiple Redis read replicas (or shard-r
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **A normal user with 9,000 followers goes viral and gains 200,000 followers in an hour. How does your Hybrid Fan-Out adapt?**  
+> Check `follower_count > T_celeb` dynamically at publish time rather than storing a stale static flag. Once the account crosses 10,000 followers, new posts automatically route to `PULL_OUTBOX`, and a background job migrates their followers' `celeb_following` sets.
+
+> [!interview]
+> **How do you prevent celebrity hot-key contention when 10 million readers simultaneously pull Cristiano Ronaldo's outbox?**  
+> Replicate hot celebrity outboxes across multiple Redis read replicas (or sharded keys `outbox:celeb_1:0..N`) and cache celebrity outboxes in each **Feed Mixer pod's in-process memory** for 3–5 seconds—so 10M reads hit local pod RAM instead of a single Redis shard.
+
+> [!interview]
+> **What happens if a user follows 5,000 celebrities in a Hybrid architecture?**  
+> That user hits the **Heavy Follower** edge case: pulling 5,000 celebrity outboxes per `GET /feed` degrades read latency. Cap the read-time celebrity pull (e.g., top 50–100 followed celebrities ranked by recent user affinity) or maintain a short-lived pre-merged cache for that account.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Fan-Out on Write vs Read Quiz](/practice/quizzes/rt-fan-out-on-write-vs-read/).
+
+<details>
+<summary><strong>1. Why does pure Fan-out on Write fail for celebrity accounts?</strong></summary>
+
+A single post from a 50M-follower celebrity triggers 50M Redis inbox writes, saturating queues and delaying normal users' posts for minutes while wasting RAM on millions of dormant followers.
+</details>
+
+<details>
+<summary><strong>2. Why does pure Fan-out on Read fail at high read QPS (e.g., 250k reads/sec)?</strong></summary>
+
+If each user follows 300 accounts, 250k `GET /feed` calls/sec explode into `250k × 300 = 75M` outbox reads/sec plus expensive $K$-way merges on every request.
+</details>
+
+<details>
+<summary><strong>3. How does Hybrid Fan-out solve both bottlenecks?</strong></summary>
+
+Posts from normal authors ($< 10\text{k}$ followers) are pushed to active followers' Redis inbox `ZSET`s, while posts from celebrities ($> 10\text{k}$ followers) stay in their outboxes and are pulled and merged at read time.
+</details>
+
+<details>
+<summary><strong>4. How should post deletions and unfollows be handled in a Push-based inbox?</strong></summary>
+
+Never fan-out deletes across millions of inboxes. Filter deleted posts or unfollowed authors lazily during Hydration / read-time merge.
+</details>
+
+<details>
+<summary><strong>5. How does Active-Only Push reduce Redis memory and write load?</strong></summary>
+
+By skipping followers who haven't opened the app in the last 7–14 days during push fan-out, and backfilling their inbox on demand if they return later.
+</details>
+
+<details>
+<summary><strong>6. How does Fan-out on Write interact with ML ranking?</strong></summary>
+
+Fan-out on Write only populates the In-Network Candidate Pool (e.g., 800 `post_id`s in Redis); the Feed Mixer still merges those IDs with celebrity outboxes and Out-of-Network candidates and passes them to the Heavy Ranker at read time.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    FAN-OUT ON WRITE VS READ (HYBRID) — MASTER CHEAT SHEET                               |
-+---------------------------------------------------------------------------------------------------------+
-| 1. PUSH (Write): O(1) reads, O(F) writes. Fails on celebrities (1 post = 50M writes = queue stall).     |
-+---------------------------------------------------------------------------------------------------------+
-| 2. PULL (Read): O(1) writes, O(F) reads. Fails at high read QPS (250k reads * 300 = 75M reads/sec).     |
-+---------------------------------------------------------------------------------------------------------+
-| 3. HYBRID: Push if followers <= 10k (to active-only followers); Pull if > 10k via celeb_following set.  |
-+---------------------------------------------------------------------------------------------------------+
-| 4. INBOX BUDGET: Cap Redis ZSET at 800 IDs (ZREMRANGEBYRANK 0 -801) + 30d TTL; backfill on miss.        |
-+---------------------------------------------------------------------------------------------------------+
-| 5. DELETES & UNFOLLOWS: Never fan-out deletes; filter lazily during Hydration / read-time merge.        |
-+---------------------------------------------------------------------------------------------------------+
-| 6. HOT KEYS: Cache celebrity outboxes in Feed Mixer local RAM (3-5s TTL) + cap heavy-follower fan-in.   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Fan-Out on Write vs Read — Master Cheat Sheet
+> ### 1. Push vs. Pull vs. Hybrid
+> - **Push (Write):** $O(1)$ reads, $O(F)$ writes. Breaks on celebrities (1 post = 50M writes).
+> - **Pull (Read):** $O(1)$ writes, $O(F)$ reads. Breaks at high read QPS (250k × 300 = 75M reads/sec).
+> - **Hybrid:** Push if `followers <= 10k` (active-only); Pull if `> 10k` via `celeb_following` set + $K$-way merge.
+>
+> ### 2. Inbox & Worker Sizing
+> - **Inbox Budget:** Cap Redis `ZSET` at 800 IDs (`ZREMRANGEBYRANK 0 -801`) + 30-day TTL; backfill on miss.
+> - **Chunked Workers:** Split large fan-outs into 500-follower chunks so 20 workers finish in parallel ($< 20\text{ ms}$).
+>
+> ### 3. Production Checklist
+> - [ ] Check `follower_count > T_celeb` dynamically at publish time
+> - [ ] Filter deletes and unfollows lazily during Hydration—never fan-out deletes
+> - [ ] Cache hot celebrity outboxes in Feed Mixer local RAM (3–5s TTL)
+> - [ ] Cap Heavy Follower celebrity pull (top 50–100 by affinity)
 
 ---
 
@@ -603,7 +680,7 @@ Replicate hot celebrity outboxes across multiple Redis read replicas (or shard-r
 
 ## Free PDF Notes
 
-[SD-Q-005.pdf](https://backendroadmap.com/notes/system-design/SD-Q-005.pdf)
+[SD-Q-005.pdf](/notes/system-design/SD-Q-005.pdf)
 
 ---
 

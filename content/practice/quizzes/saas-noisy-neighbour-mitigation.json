@@ -1,0 +1,213 @@
+{
+  "title": "Noisy Neighbour Mitigation: Per-Tenant Limits, Quotas & Fair Queues",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/18-multi-tenant-saas/04-noisy-neighbour-mitigation/README.md",
+  "description": "Stopping noisy neighbours with per-tenant token buckets, Little's Law concurrency semaphores, Deficit Round Robin (DRR) fair queueing, shuffle sharding, and DB statement timeouts.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does an RPS rate limit alone fail to stop a noisy neighbour running slow 45-second CSV imports at just 5 RPS?",
+      "options": [
+        { "id": "a", "text": "By Little's Law (L = lambda * W), 5 RPS * 45s = 225 concurrent threads, exhausting a 200-worker fleet" },
+        { "id": "b", "text": "Token buckets only work for GET requests" },
+        { "id": "c", "text": "CSV files bypass TCP congestion control" },
+        { "id": "d", "text": "5 RPS is below the minimum integer supported by Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "Concurrency depends on arrival rate times duration (L = lambda * W), so slow requests hog threads even at low RPS."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which three dimensions must be bounded per tenant to mitigate noisy neighbours completely?",
+      "options": [
+        { "id": "a", "text": "Request rate (token bucket), in-flight concurrency (semaphore), and queue fairness (DRR / tiered queues)" },
+        { "id": "b", "text": "DNS TTL, CSS bundle size, and TLS version" },
+        { "id": "c", "text": "Global RPS limit, shared FIFO queue, and infinite SQL timeout" },
+        { "id": "d", "text": "JWT length, password complexity, and cookie SameSite" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rate stops high-RPS floods, concurrency stops slow thread hogs, and fair queueing prevents batch head-of-line blocking."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens in a single shared FIFO queue when Tenant A enqueues 10,000 bulk jobs and Tenant B enqueues 1 password-reset email?",
+      "options": [
+        { "id": "a", "text": "Head-of-line blocking: Tenant B waits behind all 10,000 of Tenant A's jobs" },
+        { "id": "b", "text": "FIFO automatically prioritizes Tenant B because it has fewer jobs" },
+        { "id": "c", "text": "Tenant A's jobs are automatically dropped" },
+        { "id": "d", "text": "Both tenants see identical 10 ms latency" }
+      ],
+      "answer": ["a"],
+      "explanation": "FIFO drains in strict arrival order, turning one tenant's bulk batch into high latency for every other tenant."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does Deficit Round Robin (DRR) schedule multi-tenant background jobs fairly?",
+      "options": [
+        { "id": "a", "text": "Each active tenant queue receives a weighted quantum per round and dequeues jobs while its deficit counter covers the job cost" },
+        { "id": "b", "text": "It deletes jobs from any tenant with more than 10 queued items" },
+        { "id": "c", "text": "It runs all jobs for Tenant 1 before starting Tenant 2" },
+        { "id": "d", "text": "It spins up a separate Kafka cluster for every tenant" }
+      ],
+      "answer": ["a"],
+      "explanation": "DRR gives each active tenant a fair weighted share of worker capacity in O(1) per dequeue."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Shuffle Sharding with N = 32 workers and k = 4 workers per tenant, what is the probability that two tenants share the exact same 4-worker shard?",
+      "options": [
+        { "id": "a", "text": "1 / C(32, 4) = 1 / 35,960 (~0.0028%)" },
+        { "id": "b", "text": "4 / 32 = 12.5%" },
+        { "id": "c", "text": "50%" },
+        { "id": "d", "text": "1 / 32 = 3.125%" }
+      ],
+      "answer": ["a"],
+      "explanation": "There are C(32, 4) = 35,960 distinct 4-worker combinations, making complete overlap between two tenants statistically tiny."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Shuffle Sharding is effective even when total worker count N is very small, such as N = 3 workers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "With N = 3 and k = 2, C(3, 2) = 3 combinations, giving 33% full overlap and 100% partial overlap; use concurrency caps and DRR at small N."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you prevent a throttled tenant sending 50,000 RPS from saturating your Redis rate-limiter cluster?",
+      "options": [
+        { "id": "a", "text": "Add an L1 in-memory negative cache / local token bucket on each gateway pod to short-circuit 429s for 1–2 seconds" },
+        { "id": "b", "text": "Disable rate limiting when Redis CPU exceeds 80%" },
+        { "id": "c", "text": "Forward all 50,000 RPS directly to PostgreSQL" },
+        { "id": "d", "text": "Remove Lua scripts and use separate GET + SET calls" }
+      ],
+      "answer": ["a"],
+      "explanation": "L1 pod-local short-circuiting rejects already-throttled floods in < 0.01 ms without making Redis round-trips."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should Redis token-bucket checks be implemented as a Lua script (or EVALSHA)?",
+      "options": [
+        { "id": "a", "text": "It computes token refill and decrement atomically in a single round-trip with zero race conditions" },
+        { "id": "b", "text": "Lua scripts bypass Redis persistence" },
+        { "id": "c", "text": "Lua automatically encrypts tenant_id" },
+        { "id": "d", "text": "Redis cannot store numbers without Lua" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separate GET and DECR calls race under concurrency; Lua executes atomically on the Redis single-threaded event loop."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What PostgreSQL guard stops one tenant's unindexed regex or Cartesian JOIN from holding a connection indefinitely?",
+      "options": [
+        { "id": "a", "text": "SET LOCAL statement_timeout = '5000ms' inside each OLTP transaction" },
+        { "id": "b", "text": "Increasing max_connections to 50,000" },
+        { "id": "c", "text": "Disabling query planning" },
+        { "id": "d", "text": "Running VACUUM FULL on every request" }
+      ],
+      "answer": ["a"],
+      "explanation": "statement_timeout aborts runaway queries automatically so a single slow query cannot hold pool connections hostage."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which HTTP response prevents throttled SDK clients from causing a 3–5x retry storm?",
+      "options": [
+        { "id": "a", "text": "429 Too Many Requests with a Retry-After header (and X-RateLimit-Remaining)" },
+        { "id": "b", "text": "200 OK with an empty JSON object" },
+        { "id": "c", "text": "500 Internal Server Error without headers" },
+        { "id": "d", "text": "Silently dropping the TCP connection after 60 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Explicit 429 + Retry-After tells clients to back off with jitter instead of retrying immediately."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "A single global rate limit of 10,000 RPS across the whole API is sufficient to protect quiet tenants from a noisy neighbour.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A global limit lets one noisy tenant consume all 10,000 RPS and starve every quiet tenant; limits must be keyed per tenant_id."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How can a tenant bypass a per-API-key rate limit, and how do you stop it?",
+      "options": [
+        { "id": "a", "text": "By creating 50 API keys; stop it by keying the primary rate and concurrency limits by tenant_id" },
+        { "id": "b", "text": "By using HTTP/2; stop it by forcing HTTP/1.0" },
+        { "id": "c", "text": "By sending JSON instead of XML; stop it by banning JSON" },
+        { "id": "d", "text": "By using shorter JWTs; stop it by padding tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sub-limits per API key or user must roll up into the parent tenant_id budget."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you implement multi-tenant fair queueing on Kafka for 10,000 tenants without creating 10,000 topics?",
+      "options": [
+        { "id": "a", "text": "Use tier-separated topics (e.g., jobs.enterprise, jobs.pro, jobs.free) or overflow topics + DRR scheduling" },
+        { "id": "b", "text": "Create 10,000 Kafka clusters" },
+        { "id": "c", "text": "Put all tenants in 1 partition and sleep 1 second between messages" },
+        { "id": "d", "text": "Disable Kafka consumer groups" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tiered topics plus overflow/DRR virtual queues avoid KRaft/ZooKeeper partition bloat while isolating interactive traffic."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you detect a noisy neighbour who stays *below* your RPS and concurrency caps?",
+      "options": [
+        { "id": "a", "text": "Instrument per-tenant resource attribution (DB CPU time, buffer reads, egress bytes) segmented by tenant_id" },
+        { "id": "b", "text": "Only monitor aggregate cluster CPU" },
+        { "id": "c", "text": "Check total HTTP 200 count across all tenants" },
+        { "id": "d", "text": "Wait for another customer to file a support ticket" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-tenant resource attribution surfaces tenants sending 1 RPS of 50 MB payloads or expensive full-table scans."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Where should heavy multi-tenant analytics exports and reporting queries be routed?",
+      "options": [
+        { "id": "a", "text": "To dedicated read replicas or an analytical store, keeping the primary OLTP pool isolated" },
+        { "id": "b", "text": "To the primary OLTP database with no timeout" },
+        { "id": "c", "text": "Into Redis Lua scripts" },
+        { "id": "d", "text": "Into the API gateway's local RAM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Offloading heavy reads to read replicas prevents analytical I/O from degrading primary OLTP latency."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the key difference between a Rate Limit and a Quota?",
+      "options": [
+        { "id": "a", "text": "Rate limits protect infrastructure stability over short windows (RPS/concurrency), while quotas enforce business entitlements over billing cycles" },
+        { "id": "b", "text": "Rate limits always return 200 OK, while quotas return 500" },
+        { "id": "c", "text": "Quotas only apply to databases, while rate limits only apply to CSS" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rate limits protect real-time system stability; quotas meter and enforce contractual usage allowances."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Indexing Pipelines: CDC, Bulk Writes & Zero-Downtime Reindexing",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/16-search/06-indexing-pipelines/README.md",
+  "description": "WAL CDC (Debezium + Kafka) vs dual writes, _bulk batch sizing, partial failure handling, external versioning, and blue-green zero-downtime reindexing with index aliases.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is dual-writing directly from application code (`db.save()` then `es.index()`) an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "Partial failures, timeouts, and race conditions between two non-atomic calls cause silent drift between the DB and search" },
+        { "id": "b", "text": "Elasticsearch cannot accept writes from application servers" },
+        { "id": "c", "text": "Postgres blocks `INSERT`s whenever Elasticsearch is queried" },
+        { "id": "d", "text": "Dual writes double the primary shard count" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a shared transaction or WAL stream, crashes after DB commit leave search missing updates or holding ghost deleted docs."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which two patterns reliably decouple OLTP database commits from search indexing?",
+      "options": [
+        { "id": "a", "text": "WAL-based CDC (e.g., Debezium + Kafka) and the Transactional Outbox pattern" },
+        { "id": "b", "text": "App-level dual writes and `?refresh=true`" },
+        { "id": "c", "text": "Nightly `pg_dump` over SSH and single-doc `PUT`s" },
+        { "id": "d", "text": "Disabling primary keys and using `fielddata`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both WAL CDC and Transactional Outbox capture committed changes reliably without 2-phase commits."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the sweet-spot payload size for an Elasticsearch `_bulk` request?",
+      "options": [
+        { "id": "a", "text": "5–15 MB (roughly 1,000–5,000 typical docs)" },
+        { "id": "b", "text": "1 document per HTTP request" },
+        { "id": "c", "text": "500 MB per HTTP request" },
+        { "id": "d", "text": "10 KB per HTTP request" }
+      ],
+      "answer": ["a"],
+      "explanation": "5–15 MB amortizes per-request HTTP/parsing overhead (20–50x faster than single-doc writes) without blowing coordinator heap."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "If `POST /_bulk` returns `HTTP 200 OK`, every document in the batch was indexed successfully.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`_bulk` returns HTTP 200 for the batch envelope even when individual items fail; you must check `errors: true` and inspect `items[]`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In a `_bulk` `items[]` response, how should your indexer worker handle `429` vs `409` vs `400`?",
+      "options": [
+        { "id": "a", "text": "Retry `429` with exponential backoff; ignore `409` (stale version); route `400` poison messages to a DLQ" },
+        { "id": "b", "text": "Retry `400` forever and drop `429`s" },
+        { "id": "c", "text": "Crash the consumer on `409` conflicts" },
+        { "id": "d", "text": "Ignore all three status codes" }
+      ],
+      "answer": ["a"],
+      "explanation": "`429` is transient backpressure, `409` means a newer version already won, and `400` is a deterministic schema/mapping error."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does `version_type=external` prevent out-of-order overwrites during retries or parallel reindexing?",
+      "options": [
+        { "id": "a", "text": "It only accepts a write if the supplied monotonic version (e.g., DB LSN) is strictly greater than the currently indexed version" },
+        { "id": "b", "text": "It locks the entire Kafka topic globally" },
+        { "id": "c", "text": "It sorts documents alphabetically by title" },
+        { "id": "d", "text": "It disables replica shards" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stale writes with an older version are rejected with `409 Conflict` rather than overwriting newer state."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How should Kafka partitions be keyed for a search indexing pipeline?",
+      "options": [
+        { "id": "a", "text": "By `doc_id` so all mutations for the same document stay ordered in one partition" },
+        { "id": "b", "text": "Random round-robin per event" },
+        { "id": "c", "text": "By `user_agent` string" },
+        { "id": "d", "text": "Single partition for the entire company regardless of scale" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keying by `doc_id` preserves per-document event ordering across Kafka consumers."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why must application reads and writes target Index Aliases (`products_read`, `products_write`) instead of concrete index names?",
+      "options": [
+        { "id": "a", "text": "Aliases allow atomic zero-downtime swaps (`POST /_aliases`) from `v1` to `v2` when mappings or shard counts change" },
+        { "id": "b", "text": "Concrete index names do not support BM25" },
+        { "id": "c", "text": "Aliases automatically compress `_source` by 10x" },
+        { "id": "d", "text": "Aliases double the JVM heap limit" }
+      ],
+      "answer": ["a"],
+      "explanation": "Primary shard count and existing field types cannot be mutated in place, so blue-green alias swaps are mandatory."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "During a blue-green reindex into `products_v2`, why do we set `number_of_replicas: 0` and `refresh_interval: -1` temporarily?",
+      "options": [
+        { "id": "a", "text": "To eliminate replica duplication and tiny-segment merge storms, speeding up backfill 2–3x while `v1` still serves live traffic" },
+        { "id": "b", "text": "Because `POST /_aliases` fails if replicas exist" },
+        { "id": "c", "text": "To disable `version_type=external`" },
+        { "id": "d", "text": "To convert `v2` into a B-tree" }
+      ],
+      "answer": ["a"],
+      "explanation": "Once the backfill finishes, you restore `number_of_replicas: 1` and `refresh_interval: 1s` and wait for `green` before swapping."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does WAL CDC (Debezium) handle hard `DELETE`s better than periodic SQL polling (`WHERE updated_at > last_run`)?",
+      "options": [
+        { "id": "a", "text": "Hard-deleted rows vanish from the table, so SQL polling misses them, whereas WAL CDC captures the `DELETE` log record" },
+        { "id": "b", "text": "SQL polling cannot read timestamps" },
+        { "id": "c", "text": "Debezium prevents `DELETE` statements in Postgres" },
+        { "id": "d", "text": "WAL CDC runs inside the browser" }
+      ],
+      "answer": ["a"],
+      "explanation": "Periodic SQL polling only sees hard deletes if you replace them with soft-delete tombstones."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When is Elasticsearch's `_reindex` API from `v1` to `v2` NOT sufficient?",
+      "options": [
+        { "id": "a", "text": "When `_source` was disabled on `v1` or `v2` needs new fields that were never stored in `v1`" },
+        { "id": "b", "text": "When changing an analyzer on an existing `text` field" },
+        { "id": "c", "text": "When increasing primary shard count from 10 to 20" },
+        { "id": "d", "text": "When renaming a field in `v2`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`_reindex` reads `_source` from `v1`; missing fields or disabled `_source` require backfilling from the primary DB or data lake."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you build a search document that joins `products`, `brands`, and `inventory` tables?",
+      "options": [
+        { "id": "a", "text": "Stream CDC from all three tables into Kafka and join/enrich in Kafka Streams/Flink or issue partial `_update`s per changed key" },
+        { "id": "b", "text": "Run SQL `JOIN`s inside Elasticsearch at query time" },
+        { "id": "c", "text": "Use `bool.filter` across three separate clusters" },
+        { "id": "d", "text": "Disable normalization in Postgres" }
+      ],
+      "answer": ["a"],
+      "explanation": "Search engines store denormalized documents; enrich in the indexing pipeline before writing `_bulk` batches."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a zero-downtime reindex, what happens if you backfill `v2` first and ONLY enable live CDC dual-writes *after* the backfill finishes?",
+      "options": [
+        { "id": "a", "text": "Updates that occurred during the backfill window can be missed unless you replay Kafka from a pre-backfill checkpoint" },
+        { "id": "b", "text": "Elasticsearch automatically backfills missing CDC events" },
+        { "id": "c", "text": "Nothing; backfills are instantaneous" },
+        { "id": "d", "text": "The alias swap fails with 409" }
+      ],
+      "answer": ["a"],
+      "explanation": "Enable live CDC dual-writing (or checkpoint Kafka offset before backfill) and use `version_type=external` so newer CDC events aren't overwritten by older backfill rows."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the main advantage of the Transactional Outbox pattern over WAL CDC?",
+      "options": [
+        { "id": "a", "text": "It emits domain-shaped events atomically inside the same DB transaction without exposing internal table schemas" },
+        { "id": "b", "text": "It requires zero extra tables or inserts in the DB" },
+        { "id": "c", "text": "It eliminates Kafka and message brokers" },
+        { "id": "d", "text": "It supports 100x higher write QPS than reading the WAL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Outbox decouples internal DB schema from search contracts while preserving transactional atomicity."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Running `POST /_aliases` to remove `products_read` from `v1` and add it to `v2` in one request is an atomic operation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Both `remove` and `add` actions execute in a single atomic cluster-state update."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should you run periodic DB-vs-Search count and checksum audits even with a CDC pipeline?",
+      "options": [
+        { "id": "a", "text": "To detect and heal silent drift from DLQ drops, missed deletes, or transient pipeline bugs" },
+        { "id": "b", "text": "To trigger `forcemerge` every hour" },
+        { "id": "c", "text": "To reset `version_type=external` to 0" },
+        { "id": "d", "text": "To bypass Index Aliases" }
+      ],
+      "answer": ["a"],
+      "explanation": "Periodic reconciliation is the safety net that guarantees eventual convergence."
+    }
+  ]
+}

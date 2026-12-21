@@ -1,0 +1,213 @@
+{
+  "title": "Geospatial Indexing: Geohash, Quadtree, S2 & H3",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/17-realtime-and-data/11-geospatial-indexing/README.md",
+  "description": "Geohash, Quadtree, Google S2, Uber H3, two-phase spatial queries, Redis GEOADD internals, hot-city sharding, and antimeridian edge cases.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why can't two separate B-tree indexes on `lat` and `lon` efficiently answer 'find the 10 nearest drivers within 3 km'?",
+      "options": [
+        { "id": "a", "text": "A B-tree sorts along one dimension at a time, so filtering `lat` in a dense city still scans tens of thousands of rows across all longitudes" },
+        { "id": "b", "text": "B-trees cannot store negative floating-point numbers" },
+        { "id": "c", "text": "SQL `BETWEEN` does not work on `lat`" },
+        { "id": "d", "text": "B-trees only work on strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 1D B-tree has no 2D spatial locality; space-filling curves (Geohash, S2, H3) or spatial trees (Quadtree, R-tree) preserve 2D proximity."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which spatial index is best suited for **static, density-skewed POIs** (restaurants, landmarks) vs **500k/s moving drivers**?",
+      "options": [
+        { "id": "a", "text": "Quadtree or PostGIS R-tree for static POIs; Geohash / S2 / H3 in Redis or sharded RAM for high-write moving drivers" },
+        { "id": "b", "text": "Quadtree for 500k/s moving drivers; unindexed CSV for static POIs" },
+        { "id": "c", "text": "Two separate SQL B-trees for both" },
+        { "id": "d", "text": "HyperLogLog for both" }
+      ],
+      "answer": ["a"],
+      "explanation": "Quadtrees adapt cell depth to POI density (great for static reads, expensive on frequent rebalance/writes); grid cells (Geohash/S2/H3) give O(1) overwrites for moving entities."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why must a Geohash proximity search always query the center cell **plus its 8 surrounding neighbors**?",
+      "options": [
+        { "id": "a", "text": "Two points 10 meters apart across a cell or equator/prime-meridian boundary can have completely different Geohash prefixes" },
+        { "id": "b", "text": "Because Geohash only encodes latitude" },
+        { "id": "c", "text": "To multiply the search radius by 9x automatically" },
+        { "id": "d", "text": "Because Redis requires 9 keys per command" }
+      ],
+      "answer": ["a"],
+      "explanation": "Z-order curves have boundary discontinuities; querying center + 8 neighbors eliminates boundary false misses."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why did Uber choose H3 hexagons over Geohash rectangles and S2 squares for surge pricing and spatial smoothing?",
+      "options": [
+        { "id": "a", "text": "Hexagons have 6 equidistant neighbors and uniform cell area across latitudes via icosahedron projection" },
+        { "id": "b", "text": "Hexagons require zero math to convert from `(lat, lon)`" },
+        { "id": "c", "text": "Squares cannot tile a flat plane" },
+        { "id": "d", "text": "H3 is the only index supported by PostgreSQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Squares have 4 edge neighbors at distance $d$ and 4 corner neighbors at $\\sqrt{2}d$, which distorts spatial smoothing; hexagons have 6 equidistant neighbors."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does Redis `GEOADD` store geospatial coordinates internally?",
+      "options": [
+        { "id": "a", "text": "It encodes `(lat, lon)` into a 52-bit Geohash integer and stores it as the score in a standard `ZSET`" },
+        { "id": "b", "text": "It builds an in-memory Quadtree in C" },
+        { "id": "c", "text": "It writes shapefiles to disk" },
+        { "id": "d", "text": "It uses a HyperLogLog" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because Redis GEO uses a ZSET under the hood, individual members cannot have per-member TTLs."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the biggest operational gotcha of using Redis `GEOADD` for moving drivers?",
+      "options": [
+        { "id": "a", "text": "`ZSET` members have no per-member TTL, so offline drivers stay in the index forever unless swept with `ZREM` or a companion `last_seen` key" },
+        { "id": "b", "text": "Redis `GEOADD` deletes all keys every 60 seconds" },
+        { "id": "c", "text": "Redis `GEOADD` only supports the Northern Hemisphere" },
+        { "id": "d", "text": "Redis `ZSET`s cannot hold more than 1,000 drivers" }
+      ],
+      "answer": ["a"],
+      "explanation": "You must run a background sweeper (or check a TTLed `last_seen` key) to remove stale offline drivers."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What breaks if you shard your global spatial index solely by Geohash prefix?",
+      "options": [
+        { "id": "a", "text": "Severe hot-spotting: dense metros like NYC or Tokyo melt one shard while 90% of shards sit idle" },
+        { "id": "b", "text": "Geohash prefixes cannot be hashed" },
+        { "id": "c", "text": "Drivers cannot cross city borders" },
+        { "id": "d", "text": "Haversine distance stops working" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shard by coarse region/country for isolation, and within hot cities shard by `hash(entity_id) % K` with parallel scatter-gather reads."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you handle sparse rural areas where an initial 2 km / 3 km search returns 0 drivers?",
+      "options": [
+        { "id": "a", "text": "Adaptive radius expansion: start at 2 km (precision 6), then step up to 5 km (precision 5) or 15 km (precision 4) until $K$ drivers are found" },
+        { "id": "b", "text": "Return `500 Internal Server Error`" },
+        { "id": "c", "text": "Always scan the entire planet on every query" },
+        { "id": "d", "text": "Switch to a Quadtree per driver" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adaptive expansion keeps dense city queries tight and fast while still finding drivers in rural areas."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens near the $\\pm 180^\\circ$ antimeridian or the North/South poles with naive Geohash bounding boxes?",
+      "options": [
+        { "id": "a", "text": "Bounding boxes wrap backward (`lon_min > lon_max`) at $\\pm 180^\\circ$ and Geohash longitude width collapses near poles; S2/H3 project onto 3D polyhedra to avoid this" },
+        { "id": "b", "text": "Geohash becomes infinitely precise at the equator" },
+        { "id": "c", "text": "GPS coordinates become integers" },
+        { "id": "d", "text": "Nothing; flat lat/lon rectangles are distortion-free globally" }
+      ],
+      "answer": ["a"],
+      "explanation": "3D polyhedral projections (cube in S2, icosahedron in H3) eliminate polar singularities and handle antimeridian neighbors cleanly."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In a two-phase spatial query, coarse cell lookup replaces the need for exact Haversine distance calculation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Grid cells are squares/hexagons that include corners outside radius $r$; exact Haversine math filters and sorts the 200-1,000 coarse candidates."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which space-filling curve does Google S2 use on each face of its projected cube to preserve 2D locality better than Z-order?",
+      "options": [
+        { "id": "a", "text": "Hilbert curve" },
+        { "id": "b", "text": "Sine wave" },
+        { "id": "c", "text": "Random permutation" },
+        { "id": "d", "text": "B+ tree" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Hilbert curve avoids Z-order's big spatial jumps, keeping adjacent 1D uint64 cell IDs closer in 2D space."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is an H3 '$k$-ring' query?",
+      "options": [
+        { "id": "a", "text": "Fetching all hexagonal cells within $k$ topological steps of a center hexagon (e.g., $k=1$ returns center + 6 neighbors)" },
+        { "id": "b", "text": "Encrypting GPS coordinates with $k$ keys" },
+        { "id": "c", "text": "A consistent hashing ring with $k$ virtual nodes" },
+        { "id": "d", "text": "A circular buffer in Kafka" }
+      ],
+      "answer": ["a"],
+      "explanation": "H3 k-rings cleanly expand a search area outward in concentric hexagonal rings."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "A Geohash string's length determines its spatial precision: adding more Base-32 characters shrinks the bounding box.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Each Base-32 character adds 5 bits of interleaved lat/lon precision (e.g., length 6 is ~1.2 km x 0.6 km; length 7 is ~153 m x 153 m)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why do ride-hailing apps often treat 'ETA along road network' separately from the initial 3 km Haversine spatial filter?",
+      "options": [
+        { "id": "a", "text": "Spatial index + Haversine narrows 2M drivers to ~20 candidates in <5 ms, and only those 20 hit the expensive road-graph routing engine" },
+        { "id": "b", "text": "Road-graph routing takes 0.001 ms for 2 million drivers" },
+        { "id": "c", "text": "Cars always fly in straight lines" },
+        { "id": "d", "text": "Redis `GEOADD` computes live traffic lights" }
+      ],
+      "answer": ["a"],
+      "explanation": "Coarse spatial filtering protects the expensive OSRM/Valhalla road-network ETA service from evaluating millions of irrelevant drivers."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which PostgreSQL extension provides disk-based R-tree / GiST spatial indexing for polygons, geofences, and static POIs?",
+      "options": [
+        { "id": "a", "text": "PostGIS" },
+        { "id": "b", "text": "pg_cron" },
+        { "id": "c", "text": "PgBouncer" },
+        { "id": "d", "text": "Debezium" }
+      ],
+      "answer": ["a"],
+      "explanation": "PostGIS supports `GEOGRAPHY` / `GEOMETRY` types with GiST R-tree indexes for exact polygon containment and POI queries."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In a 2M-driver ride-hailing fleet updating every 4 seconds, what is the sustained location write rate?",
+      "options": [
+        { "id": "a", "text": "500,000 writes/sec" },
+        { "id": "b", "text": "8,000,000 writes/sec" },
+        { "id": "c", "text": "2,000 writes/sec" },
+        { "id": "d", "text": "50,000 writes/sec" }
+      ],
+      "answer": ["a"],
+      "explanation": "2,000,000 drivers / 4 seconds = 500,000 location updates per second."
+    }
+  ]
+}

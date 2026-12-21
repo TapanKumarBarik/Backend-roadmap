@@ -1,0 +1,211 @@
+{
+  "title": "Tenant Isolation Strategies: Silo vs Pool vs Bridge",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/18-multi-tenant-saas/01-tenant-isolation-strategies/README.md",
+  "description": "Comparing Silo, Pool, and Bridge isolation models, control plane vs data plane separation, statistical multiplexing, cell architecture, and non-SQL tenant boundaries.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which multi-tenant isolation model shares stateless compute across tenants while giving each tenant its own isolated database or schema?",
+      "options": [
+        { "id": "a", "text": "Bridge" },
+        { "id": "b", "text": "Silo" },
+        { "id": "c", "text": "Pool" },
+        { "id": "d", "text": "Cell" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Bridge model pairs a shared stateless compute tier with isolated per-tenant storage (schema-per-tenant or database-per-tenant)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does the Pool model dramatically reduce infrastructure cost per tenant compared to Silo for bursty SMB workloads?",
+      "options": [
+        { "id": "a", "text": "Statistical multiplexing smooths uncorrelated bursts so total capacity scales with sum of averages plus a sqrt(N) margin" },
+        { "id": "b", "text": "Pool databases never require backups or indexes" },
+        { "id": "c", "text": "Pool eliminates all network hops between the API and database" },
+        { "id": "d", "text": "Pool automatically compresses tenant data by 90%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Uncorrelated bursts across N tenants cancel out via the Central Limit Theorem, avoiding N times minimum-slice idle waste."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "In a hybrid SaaS platform where enterprise customers use Silo data planes, the Control Plane (auth, billing, tenant routing) should also be siloed per tenant.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The Control Plane is kept pooled so onboarding, authentication, billing, and tenant-to-DSN routing have a single unified source of truth."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does a tier-aware routing layer let a SaaS platform support both Pool and Silo tenants without duplicating application business logic?",
+      "options": [
+        { "id": "a", "text": "It resolves verified tenant_id to an isolation mode and target DSN from a cached control-plane routing table at request time" },
+        { "id": "b", "text": "It compiles separate binaries for every tenant tier" },
+        { "id": "c", "text": "It asks the client browser to pass the database connection string in a cookie" },
+        { "id": "d", "text": "It stores all Silo data inside the Pool database as JSON strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Resolving tenant_id -> {mode, dsn} at the gateway/router decouples business logic from where a tenant's data plane lives."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens in a Silo model with 1,000 dedicated tenant databases when weekly schema migrations have a 0.2% transient failure rate per database?",
+      "options": [
+        { "id": "a", "text": "You average ~2 failed database migrations every week and accumulate fleet drift without automated retry orchestration" },
+        { "id": "b", "text": "All 1,000 databases roll back atomically in a single SQL transaction" },
+        { "id": "c", "text": "Transient failures cannot occur on dedicated databases" },
+        { "id": "d", "text": "Only the Control Plane schema needs to be migrated" }
+      ],
+      "answer": ["a"],
+      "explanation": "Silo operational toil compounds linearly O(N): 0.002 * 1,000 = 2 failed migrations/week, requiring fleet automation and drift repair."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "PostgreSQL Row-Level Security (RLS) completely prevents noisy-neighbour performance degradation between co-located Pool tenants.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "RLS enforces data isolation (preventing row leaks), not resource isolation—tenants still share CPU, memory, disk IOPS, and connection pools."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the SEV-1 Redis cache poisoning post-mortem, why did Tenant B's session receive Tenant A's confidential billing settings?",
+      "options": [
+        { "id": "a", "text": "The Redis cache key used settings:{user_id} without tenant_id, so a multi-workspace consultant hit the same key after switching tenants" },
+        { "id": "b", "text": "PostgreSQL RLS failed to filter the SELECT query" },
+        { "id": "c", "text": "Redis replicated data across availability zones too slowly" },
+        { "id": "d", "text": "The JWT signature algorithm was downgraded to none" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tenant context was enforced in PostgreSQL RLS but dropped at the Redis layer; wrapping Redis to enforce t:{tenant_id}: prefixes prevents this."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the primary purpose of Cell-Based Architecture in a Pool deployment?",
+      "options": [
+        { "id": "a", "text": "Partitioning a large Pool into bounded groups of tenants (e.g., 500/cell) so a bad migration or outage affects only one cell" },
+        { "id": "b", "text": "Eliminating the need for a Control Plane" },
+        { "id": "c", "text": "Running each tenant's database inside a mobile client" },
+        { "id": "d", "text": "Replacing HTTPS with raw TCP sockets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cells cap blast radius while preserving statistical multiplexing unit economics inside each cell."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Where should the API gateway extract `tenant_id` from on incoming requests?",
+      "options": [
+        { "id": "a", "text": "A cryptographically verified JWT claim or mTLS client certificate" },
+        { "id": "b", "text": "An unverified X-Tenant-Id HTTP header sent by the browser" },
+        { "id": "c", "text": "A URL query parameter like ?tenant_id=42" },
+        { "id": "d", "text": "A mutable field in the JSON request body" }
+      ],
+      "answer": ["a"],
+      "explanation": "Client-supplied headers, query params, or JSON fields can be spoofed; tenant_id must come from verified authentication credentials."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How can you enforce tenant isolation at the cloud object storage layer (e.g., S3) in a Pool compute tier?",
+      "options": [
+        { "id": "a", "text": "Use dynamic STS IAM session policies scoped with ${aws:PrincipalTag/tenant_id} per request" },
+        { "id": "b", "text": "Store all tenants' files in one flat folder with random filenames" },
+        { "id": "c", "text": "Rely exclusively on frontend JavaScript to hide other tenants' URLs" },
+        { "id": "d", "text": "Disable IAM policies on the API pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dynamic IAM session policies bind the tenant_id tag at the cloud IAM boundary so even a compromised pod cannot read another tenant's prefix."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does a Bridge model using schema-per-tenant on a single PostgreSQL instance degrade past ~1,000–5,000 tenants?",
+      "options": [
+        { "id": "a", "text": "System catalog bloat (pg_class/pg_attribute) and connection pool fragmentation slow down planning and migrations" },
+        { "id": "b", "text": "PostgreSQL limits databases to 100 rows per schema" },
+        { "id": "c", "text": "Schemas cannot be backed up with pg_dump" },
+        { "id": "d", "text": "JWT tokens cannot encode schema names" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multiplying N tenants by T tables creates N*T catalog entries, bloating pg_class and turning single DDL changes into O(N) loops."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A freemium SaaS has 50,000 tenants paying $0–$15/month. Why should you NOT put every tenant in a dedicated Silo?",
+      "options": [
+        { "id": "a", "text": "Minimum Silo idle cost ($100–$300/month per tenant) would make gross margins deeply negative" },
+        { "id": "b", "text": "Silo databases do not support SQL joins" },
+        { "id": "c", "text": "Silo violates GDPR data residency rules" },
+        { "id": "d", "text": "Silo prevents using HTTPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dedicated compute and storage per free/SMB tenant destroys unit economics when ARPU is below the minimum viable stack cost."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you migrate an enterprise tenant from Pool to Silo with near-zero downtime?",
+      "options": [
+        { "id": "a", "text": "Provision Silo DB, backfill via tenant-filtered CDC/logical replication, briefly drain writes, flip the Control Plane route, and clean up Pool rows" },
+        { "id": "b", "text": "Delete the tenant's Pool rows first and ask them to re-upload their data" },
+        { "id": "c", "text": "Take the entire shared Pool offline for 48 hours during pg_dump" },
+        { "id": "d", "text": "Change the tenant's JWT secret without moving any data" }
+      ],
+      "answer": ["a"],
+      "explanation": "CDC/logical replication keeps the new Silo in sync while live, minimizing the cutover pause to a brief write-drain and routing flip."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the best way to make Silo provisioning fast enough when an enterprise customer upgrades via self-serve?",
+      "options": [
+        { "id": "a", "text": "Maintain a standby pool of pre-warmed empty Silo DBs/namespaces ready to claim" },
+        { "id": "b", "text": "Make the user wait synchronously on an HTTP request for 15 minutes while Terraform runs" },
+        { "id": "c", "text": "Manually SSH into a server to create databases on demand" },
+        { "id": "d", "text": "Skip encryption and backups on Silo DBs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pre-warmed standby Silo stacks turn a 3–15 minute Terraform+RDS creation into a sub-minute claim and route assignment."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Silo compute paired with Pool storage is occasionally used when tenants execute untrusted custom code or plugins that need CPU/memory sandboxing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Running untrusted tenant code (e.g., Firecracker microVMs or dedicated pods) against shared catalog storage isolates compute blast radius."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which automated CI check directly catches cross-tenant isolation regressions before production?",
+      "options": [
+        { "id": "a", "text": "Integration tests authenticating as Tenant A and asserting HTTP 403/404 on every Tenant B resource ID" },
+        { "id": "b", "text": "Checking that all SQL files are formatted with spaces instead of tabs" },
+        { "id": "c", "text": "Running a unit test that mocks out the database and cache completely" },
+        { "id": "d", "text": "Verifying that the Control Plane has only one CSS stylesheet" }
+      ],
+      "answer": ["a"],
+      "explanation": "End-to-end cross-tenant access tests verify that SQL RLS, cache key prefixes, and authorization checks actually block Tenant A from Tenant B resources."
+    }
+  ]
+}

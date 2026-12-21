@@ -1,15 +1,37 @@
 # Blob Storage Patterns: Hot, Cool & Archive Tiers, Versioning, WORM
 
-> **Prerequisites:** [Lesson 02: Block Storage vs File Storage](../02-block-storage-vs-file-storage/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and cloud architects designing cost-optimized data retention, ransomware-proof backups, and regulatory compliance (SEC, HIPAA, GDPR) on object/blob storage.  
-> **Free PDF Notes:** [Download SD-O-003.pdf](https://backendroadmap.com/notes/system-design/SD-O-003.pdf)
+<!-- hero: hld -->
+**Track 15: Storage · Lesson 3 of 13** · Prerequisites: [Lesson 02: Block Storage vs File Storage](../02-block-storage-vs-file-storage/README.md)
 
-> [!NOTE]
-> **In one line:** Production object storage is rarely left in a single "Standard/Hot" tier. By combining **lifecycle tiering** (Hot → Cool → Archive), **object versioning** (protecting against accidental overwrites/deletes), and **WORM Object Lock** (Write-Once-Read-Many immutability against ransomware), you cut storage bills by **70–95%** while making backups tamper-proof.
+> [!sixty]
+> 1. **Tiering cuts bills 70–95%, with two traps.** Cool/IA (`$0.0125/GB`) and Archive (`$0.00099–$0.004/GB`) slash storage cost, but enforce **128 KB minimum billable object size** and **30–180 day minimum storage durations**.
+> 2. **Compute the break-even read rate before moving data.** Cool storage beats Hot only when read $< \approx 1\times/\text{month}$, object age $\ge 30\text{ days}$, and object size $\ge 128\text{ KB}$.
+> 3. **Compact tiny files before tiering.** Transitioning 100M 5 KB logs to Standard-IA bills each file as 128 KB ($25.6\times$ inflation) plus transition fees—batch into 64 MB Parquet/tar first.
+> 4. **Versioning turns `DELETE` into a Delete Marker.** Deleting a versioned key hides it (`404`) without erasing prior bytes; always pair Versioning with `NoncurrentVersionExpiration` (7–30 days) to prevent unbounded growth.
+> 5. **Defend against ransomware with Compliance WORM + isolation.** Store backups in a separate isolated AWS account with Object Lock in **Compliance Mode** (even root cannot delete), and use per-user crypto-shredding if GDPR erasure applies.
 
 > [!TIP]
-> **The Golden Rule:** Never move small or short-lived objects to Cool/Archive tiers—**minimum storage duration** (30–180 days) and **per-object transition fees** can make archiving *more expensive* than leaving data in Standard.
+> **Free PDF Notes:** [Download SD-O-003.pdf](/notes/system-design/SD-O-003.pdf)
+
+## Roadmap
+
+Production object storage is rarely left in a single Standard/Hot tier—smart lifecycle, versioning, and immutability policies cut costs dramatically while protecting against accidental deletion and ransomware.
+
+After this lecture you will be able to:
+- Choose between **Hot**, **Cool/IA**, **Glacier Instant**, and **Deep Archive** using break-even math.
+- Avoid the **128 KB minimum billable size**, **minimum duration**, and **Intelligent-Tiering monitoring fee** traps.
+- Explain how **Object Versioning** and **Delete Markers** work and prune noncurrent versions safely.
+- Design ransomware-proof backups with **WORM Object Lock (Compliance vs. Governance Mode)**.
+- Satisfy **GDPR Right to Erasure** inside an immutable WORM bucket using **crypto-shredding**.
+
+> [!key]
+> Combining **lifecycle tiering** (Hot $\to$ Cool $\to$ Archive), **object versioning** (protecting against accidental overwrites/deletes), and **WORM Object Lock** (Write-Once-Read-Many immutability against ransomware) cuts storage bills by **70–95%** while making backups tamper-proof.
+
+> [!model]
+> Think of **Object Versioning** as an append-only git history for each key (`DELETE` just commits a tombstone "Delete Marker"), and **WORM Compliance Mode** as a bank time-lock safe that refuses to open even for the account owner until `RetainUntilDate` expires.
+
+> [!pitfall]
+> **Transitioning small or short-lived objects to Cool/Archive tiers.** Moving 2 KB–20 KB logs to Standard-IA or Intelligent-Tiering triggers 128 KB minimum billing, per-object transition fees, or monitoring fees—making cold tiers *more expensive* than Standard. Compact tiny files into 64 MB+ Parquet/tar archives first.
 
 ---
 
@@ -450,20 +472,83 @@ An attacker who compromises an admin IAM principal can grant themselves `s3:Bypa
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **A team moves 100M 5 KB log files to S3 Standard-IA and their monthly bill triples. Why?**  
+> S3 Standard-IA enforces a **128 KB minimum billable size** per object ($25.6\times$ inflation on 5 KB files) and charges `$0.01` per 1,000 transition requests (`$1,000` just to transition). Compact small files into 64 MB+ Parquet or Zstd tarballs *before* transitioning them to Cool or Archive tiers.
+
+> [!interview]
+> **How do you design a ransomware-proof backup architecture on S3?**  
+> Replicate backups to a **dedicated, isolated AWS account** (separate IAM boundary from production) with **Bucket Versioning** and **Object Lock in Compliance Mode** (e.g., 30-day retention). Even if an attacker compromises production admin/root credentials, they cannot delete or shorten the retention lock on existing backup versions.
+
+> [!interview]
+> **How do you satisfy GDPR "Right to Erasure" when audit logs are locked in a WORM Compliance bucket?**  
+> Use **crypto-shredding**: encrypt each user's PII with a unique per-user Data Encryption Key (DEK) stored in a mutable KMS/key store *outside* the WORM bucket. Upon a GDPR deletion request, destroy the user's DEK—the WORM-locked ciphertext stays immutable for compliance but is mathematically unrecoverable.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Blob Storage Patterns Quiz](/practice/quizzes/stor-blob-storage-patterns/).
+
+<details>
+<summary><strong>1. How does Object Versioning handle a standard `DELETE` request?</strong></summary>
+
+It does not erase existing bytes; it inserts a **Delete Marker** as the latest version so `GET` returns `404 Not Found`. You can restore the object by deleting the Delete Marker.
+</details>
+
+<details>
+<summary><strong>2. When does Cool/IA storage cost less than Hot/Standard storage?</strong></summary>
+
+When the dataset is read less than ~1×/month ($r^* \approx 1.05$), retained for at least 30 days, and has average object size $\ge 128\text{ KB}$.
+</details>
+
+<details>
+<summary><strong>3. What is the difference between Glacier Instant Retrieval and Glacier Deep Archive?</strong></summary>
+
+Glacier Instant Retrieval (~`$0.004/GB-mo`, 90-day min) serves reads in **milliseconds**; Glacier Deep Archive (~`$0.00099/GB-mo`, 180-day min) is ~4× cheaper but requires an async `RestoreObject` taking **12–48 hours**.
+</details>
+
+<details>
+<summary><strong>4. Why is Object Lock Governance Mode insufficient against a determined attacker with admin IAM access?</strong></summary>
+
+An admin can grant themselves `s3:BypassGovernanceRetention` and delete locked objects immediately. Only **Compliance Mode** blocks even the root account from deleting locked versions before `RetainUntilDate`.
+</details>
+
+<details>
+<summary><strong>5. Why did S3 Intelligent-Tiering fail to save money on 500M 20 KB IoT payloads?</strong></summary>
+
+Intelligent-Tiering skips objects smaller than **128 KB** (leaving them in Frequent Access) while still charging `$0.0025` per 1,000 objects/month in monitoring fees (`$1,250/month` for zero savings).
+</details>
+
+<details>
+<summary><strong>6. What lifecycle rule prevents Versioned buckets from growing 10x due to frequent overwrites?</strong></summary>
+
+`NoncurrentVersionExpiration` (e.g., 7–30 days) paired with `ExpiredObjectDeleteMarker: true` to automatically prune superseded versions and stale delete markers.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  BLOB STORAGE PATTERNS — MASTER CHEAT SHEET                                             |
-+---------------------------------------------------------------------------------------------------------+
-| 1. TIERS: Hot ($0.023) -> Cool/IA ($0.0125, 30d min) -> Glacier Inst ($0.004, ms) -> Deep ($0.00099,12h)|
-| 2. BREAK-EVEN: Cool beats Hot only if read < ~1x/month AND age >= 30d AND object size >= 128 KB.        |
-| 3. TINY FILES TRAP: IA/Glacier bill >= 128 KB/obj -> compact 4 KB logs into 64 MB Parquet/tar first!    |
-| 4. VERSIONING: DELETE adds a Delete Marker; always pair with NoncurrentVersionExpiration (7-30d).       |
-| 5. WORM (OBJECT LOCK): Use COMPLIANCE Mode (not Governance) in a separate account for ransomware defense|
-|    and use per-user crypto-shredding if GDPR Right-to-Erasure applies.                                  |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Blob Storage Patterns — Master Cheat Sheet
+> ### 1. Storage Tiers
+> - **Hot/Standard (`~$0.023/GB`):** Frequent reads, ms access, no min duration/size.
+> - **Cool/IA (`~$0.0125/GB`):** 30-day min, 128 KB min billable, ms access (beats Hot when read $< \approx 1\times/\text{mo}$).
+> - **Glacier Instant (`~$0.004/GB`):** 90-day min, ms access.
+> - **Deep Archive (`~$0.00099/GB`):** 180-day min, 12–48h async `RestoreObject`.
+>
+> ### 2. Versioning & WORM
+> - **Versioning:** `DELETE` inserts a Delete Marker; pair with `NoncurrentVersionExpiration` (7–30d).
+> - **Object Lock:** Use **Compliance Mode** (never Governance) in an isolated backup account against ransomware.
+> - **GDPR + WORM:** Encrypt PII with per-user DEKs outside WORM and **crypto-shred** the DEK on erasure.
+>
+> ### 3. Cost & Operations Checklist
+> - [ ] Compact tiny files ($< 128\text{ KB}$) into 64 MB+ Parquet/tar archives before tiering
+> - [ ] Never enable Intelligent-Tiering on buckets dominated by $< 128\text{ KB}$ objects
+> - [ ] Account for `RestoreObject` temporary copy expiry (`Days=N`) before reading restored Glacier data
+> - [ ] Add `ExpiredObjectDeleteMarker: true` to clean up empty delete markers
 
 ---
 
@@ -478,7 +563,7 @@ An attacker who compromises an admin IAM principal can grant themselves `s3:Bypa
 
 ## Free PDF Notes
 
-[SD-O-003.pdf](https://backendroadmap.com/notes/system-design/SD-O-003.pdf)
+[SD-O-003.pdf](/notes/system-design/SD-O-003.pdf)
 
 ---
 

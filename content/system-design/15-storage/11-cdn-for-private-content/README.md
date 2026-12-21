@@ -1,15 +1,37 @@
 # CDN for Private Content: Signed Cookies, Cache Keys, Shielding
 
-> **Prerequisites:** [Lesson 10: Video Streaming: Transcoding, HLS, DASH & Adaptive Bitrate](../10-video-streaming/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and security architects serving paid, user-owned, or multi-tenant assets (courses, SaaS attachments, private HLS video) at global scale, and candidates asked "how do you cache private files on a CDN without leaking them?"  
-> **Free PDF Notes:** [Download SD-O-011.pdf](https://backendroadmap.com/notes/system-design/SD-O-011.pdf)
+<!-- hero: hld -->
+**Track 15: Storage · Lesson 11 of 13** · Prerequisites: [Lesson 10: Video Streaming](../10-video-streaming/README.md)
 
-> [!NOTE]
-> **In one line:** Serving private content through a CDN requires decoupling **authentication** (verified at the edge via cryptographic **Signed URLs** or **Signed Cookies**) from the **cache key** (which must *exclude* per-user tokens so all authorized users share the same cached object), while locking the origin bucket via **Origin Access Control (OAC)** and collapsing misses with an **Origin Shield**.
+> [!sixty]
+> 1. **Verify auth first at the edge, then strip it from the cache key.** Edge PoPs validate Signed URLs, Signed Cookies, or Edge JWTs (`403` on fail) *before* looking up `(host, path)` in the cache—giving 95%+ CHR without leaking data.
+> 2. **Use Signed Cookies for HLS/DASH and multi-asset portals.** A single path-scoped cookie (`/courses/42/*`) authorizes hundreds of `.m4s` segments without rewriting manifests or busting cache keys.
+> 3. **Lock the origin with OAC and collapse misses with Origin Shield.** Restrict S3 via Origin Access Control (`aws:SourceArn`) so nobody can bypass the CDN paywall, and use Origin Shield to collapse 100 PoP misses into 1 origin fetch.
+> 4. **Use `s-maxage=86400, max-age=0, must-revalidate`.** The shared CDN caches for 24 hours, while the user's browser must revalidate at the edge—preventing logged-out users on shared machines from reading local browser cache.
+> 5. **Watch out for Safari ITP and IP-binding.** Serve Signed Cookies on a same-site subdomain (`media.mysite.com`), never bind mobile streams to client IP, and rotate keys via a multi-key **Key Group**.
 
 > [!TIP]
-> **The Golden Rule:** Never include the user's signature, session cookie, or `Authorization` header in the CDN cache key for shared private assets—verify the signature *first* at the edge, strip it from the cache key, and lock the S3/GCS origin so zero traffic can bypass the CDN.
+> **Free PDF Notes:** [Download SD-O-011.pdf](/notes/system-design/SD-O-011.pdf)
+
+## Roadmap
+
+Private, paid, and multi-tenant assets can still achieve 95%+ CDN cache hit ratios—provided authentication is decoupled from the CDN cache key and the origin bucket is locked down.
+
+After this lecture you will be able to:
+- Choose between **CDN Signed URLs**, **Signed Cookies**, and **Edge Worker JWTs** for private media delivery.
+- Design **cache keys** that exclude per-user signatures/cookies while preventing cross-user data leaks.
+- Lock down S3/GCS origins with **Origin Access Control (OAC)** and reduce origin load with **Origin Shield**.
+- Configure `s-maxage` vs. `max-age=0`, same-site cookie domains (Safari ITP), and zero-downtime **Key Group** rotation.
+- Support rapid revocation using short TTLs or **Edge KV** revocation lists.
+
+> [!key]
+> Serving private content through a CDN requires decoupling **authentication** (verified at the edge via cryptographic **Signed URLs** or **Signed Cookies**) from the **cache key** (which must *exclude* per-user tokens so all authorized users share the same cached object), while locking the origin bucket via **Origin Access Control (OAC)** and collapsing misses with an **Origin Shield**.
+
+> [!model]
+> Think of the CDN PoP as a **museum security desk outside a shared gallery**: the guard checks each visitor's personal ticket (Signed Cookie / JWT) at the door, but everyone who passes the check views the exact same shared painting (stripped cache key) rather than printing a private copy per visitor.
+
+> [!pitfall]
+> **Including `Signature`, `Expires`, or `Cookie` in the CDN cache key, or setting Signed Cookies on a third-party domain.** Putting auth tokens in the cache key drops CHR to ~0% (huge S3 egress bill), while cross-domain cookies trigger `403`s in Safari ITP—always strip auth params from the cache key and use a same-site subdomain (`media.app.com`).
 
 ---
 
@@ -586,25 +608,81 @@ Standard Signed Cookies only support simple conditions (path wildcard, expiry, I
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **You added CloudFront Signed URLs to a private bucket, yet your S3 egress bill stayed huge. Why?**  
+> Your CloudFront Cache Policy is likely forwarding all query strings (`Expires`, `Signature`, `Key-Pair-Id`) into the **cache key**. Because every user gets a unique signature, every request is a cache miss. Exclude auth query parameters from the cache key—CloudFront still validates them before cache lookup.
+
+> [!interview]
+> **Safari users on iOS get `403` on your Signed Cookie video stream while Chrome works. What is happening?**  
+> Your API (`api.mysite.com`) is setting Signed Cookies for a *different* root domain (`cdn-videos.net`), so Safari's Intelligent Tracking Prevention (ITP) blocks them as third-party cookies. Serve the CDN on a same-site subdomain (`media.mysite.com`) and set `Domain=.mysite.com; Secure; SameSite=Lax`.
+
+> [!interview]
+> **How do you support instant revocation (banning a user mid-stream) when using stateless Signed Cookies?**  
+> Pure RSA Signed Cookies cannot be revoked before `Expires`. Either keep cookie TTLs very short (2–5 min) with a `/api/refresh` endpoint that checks the DB ban list, or verify a JWT (`jti`/`user_id`) in an **Edge Worker** against a globally replicated **Edge KV / Bloom filter** revocation list in `< 1 ms`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question CDN for Private Content Quiz](/practice/quizzes/stor-cdn-for-private-content/).
+
+<details>
+<summary><strong>1. When should you choose Signed Cookies over Signed URLs?</strong></summary>
+
+Use **Signed Cookies** when a client needs access to many files under a shared path prefix—such as HLS/DASH streaming (hundreds of `.m4s` segments)—without rewriting every URL. Use **Signed URLs** for single-file downloads or native apps without cookie jars.
+</details>
+
+<details>
+<summary><strong>2. What does `Cache-Control: public, s-maxage=86400, max-age=0, must-revalidate` achieve for private CDN assets?</strong></summary>
+
+`s-maxage=86400` keeps the asset cached at the **shared CDN edge** for 24 hours (high CHR), while `max-age=0, must-revalidate` forces the **local browser** to revalidate with the edge so logged-out users on shared computers cannot read stale cached files.
+</details>
+
+<details>
+<summary><strong>3. Why is Origin Access Control (OAC) mandatory on private S3 origins behind a CDN?</strong></summary>
+
+OAC restricts S3 to accept only SigV4-signed requests from your specific CloudFront distribution ARN—preventing attackers who discover the bucket name from bypassing your CDN paywall directly.
+</details>
+
+<details>
+<summary><strong>4. How do you rotate a CDN signing key without dropping active video streams?</strong></summary>
+
+Use a **Key Group** with multiple active public keys: add `K_NEW` alongside `K_OLD`, switch your API to sign with `K_NEW` after propagation, wait at least `max_token_ttl` until old tokens expire, then remove `K_OLD`.
+</details>
+
+<details>
+<summary><strong>5. Why shouldn't you bind Signed Cookies to the client's IP address for mobile video streaming?</strong></summary>
+
+Mobile users frequently roam between Wi-Fi and 5G/LTE or across carrier NATs, changing their source IP mid-playback and causing sudden `403 Forbidden` stream drops.
+</details>
+
+<details>
+<summary><strong>6. What problem does Origin Shield solve in a global CDN?</strong></summary>
+
+It adds a centralized mid-tier cache between 100+ Edge PoPs and your S3 origin, collapsing 100 regional cold misses into a single origin fetch.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    CDN FOR PRIVATE CONTENT — MASTER CHEAT SHEET                                         |
-+---------------------------------------------------------------------------------------------------------+
-| 1. TWO STAGES: Verify Auth FIRST at Edge (403 if invalid) -> Strip Auth from Cache Key -> Lookup Cache. |
-+---------------------------------------------------------------------------------------------------------+
-| 2. URL vs COOKIE: Signed URL (1 file) | Signed Cookie (path wildcard /courses/42/* for HLS/DASH).       |
-+---------------------------------------------------------------------------------------------------------+
-| 3. CACHE KEY TRAP: Never put Signature/Expires/Cookie in Cache Key (or CHR drops to ~0%).               |
-+---------------------------------------------------------------------------------------------------------+
-| 4. ORIGIN LOCKDOWN: Block public S3; allow ONLY CDN via OAC (aws:SourceArn) + enable Origin Shield.     |
-+---------------------------------------------------------------------------------------------------------+
-| 5. BROWSER SAFETY: s-maxage=86400, max-age=0, must-revalidate · Same-site subdomain (media.app.com).    |
-+---------------------------------------------------------------------------------------------------------+
-| 6. ROTATION & REVOCATION: 2+ keys in Key Group during rotation · Short TTL (5-15m) or Edge KV revocations|
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] CDN for Private Content — Master Cheat Sheet
+> ### 1. Two-Stage Edge Pipeline
+> - **Stage 1 (Auth):** Verify Signed URL, Signed Cookie, or Edge Worker JWT at the PoP (`403` if invalid).
+> - **Stage 2 (Cache):** Strip auth tokens from the **Cache Key** (`(host, path)` only) so all authorized users share one cached copy.
+>
+> ### 2. URLs vs. Cookies & Headers
+> - **Signed URL:** Single file / native app. **Signed Cookie:** Wildcard path (`/courses/42/*`) for HLS/DASH.
+> - **Browser Safety:** `Cache-Control: public, s-maxage=86400, max-age=0, must-revalidate`.
+>
+> ### 3. Lockdown & Operations Checklist
+> - [ ] Lock S3 with **OAC** (`aws:SourceArn`) and enable **Origin Shield** request collapsing
+> - [ ] Serve Signed Cookies on a same-site subdomain (`media.app.com`) to avoid Safari ITP blocks
+> - [ ] Never bind mobile streaming tokens to client IP addresses
+> - [ ] Keep 2+ public keys in the CDN **Key Group** during zero-downtime key rotation
+> - [ ] Use short TTLs (2–5 min) or **Edge KV** revocation checks for instant user bans
 
 ---
 
@@ -619,7 +697,7 @@ Standard Signed Cookies only support simple conditions (path wildcard, expiry, I
 
 ## Free PDF Notes
 
-[SD-O-011.pdf](https://backendroadmap.com/notes/system-design/SD-O-011.pdf)
+[SD-O-011.pdf](/notes/system-design/SD-O-011.pdf)
 
 ---
 

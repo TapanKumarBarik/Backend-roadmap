@@ -1,0 +1,211 @@
+{
+  "title": "Notification Systems: Preferences, Templates & No Duplicates",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/17-realtime-and-data/03-notification-systems/README.md",
+  "description": "Decoupled priority queues, preference and quiet-hour resolution, two-phase idempotency, FCM batching, SMS encoding, and provider failover.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why must P0 (OTP), P1 (Transactional), and P2 (Marketing) notifications be routed through separate queues?",
+      "options": [
+        { "id": "a", "text": "To prevent a large marketing blast or slow email provider from head-of-line blocking time-critical 2FA codes" },
+        { "id": "b", "text": "Because Kafka only allows one message type per broker" },
+        { "id": "c", "text": "To ensure OTPs are delayed by 15 minutes for security" },
+        { "id": "d", "text": "Because P0 messages cannot be JSON-serialized" }
+      ],
+      "answer": ["a"],
+      "explanation": "Priority isolation guarantees that a 10M-user promo campaign in P2 never delays a P0 OTP SMS by even 100 ms."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "Calling SendGrid or Twilio synchronously inside the checkout HTTP request handler is recommended because it simplifies error handling.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Third-party providers have 200-2,000 ms latency and occasional outages; synchronous calls would slow or fail checkout."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is setting a permanent `SETNX` dedup key *before* calling the external push/SMS provider dangerous?",
+      "options": [
+        { "id": "a", "text": "If the worker crashes mid-call, the redelivered message sees the permanent key and silently drops the notification" },
+        { "id": "b", "text": "Redis `SETNX` deletes the message payload" },
+        { "id": "c", "text": "It causes the provider to send the message twice" },
+        { "id": "d", "text": "It disables TLS on APNs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use two-phase dedup: acquire a short 60s PROCESSING lease before the provider call, and upgrade to a 24h SENT key only after receiving 200 OK."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does FCM 500-token multicast batching affect push worker concurrency when sending 10M pushes in 300s (33.3k pushes/sec)?",
+      "options": [
+        { "id": "a", "text": "It cuts HTTP requests by 500x, dropping required worker concurrency from ~3,334 to ~10" },
+        { "id": "b", "text": "It increases worker concurrency by 500x" },
+        { "id": "c", "text": "It forces every notification to be sent via SMS instead" },
+        { "id": "d", "text": "It has no effect on HTTP call volume" }
+      ],
+      "answer": ["a"],
+      "explanation": "33,333 / 500 = ~67 batch HTTP calls/sec; at 100 ms latency, Little's Law gives ~7-10 concurrent workers instead of 3,334."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What should a push worker do when APNs or FCM returns `410 Gone` / `Unregistered` for a device token?",
+      "options": [
+        { "id": "a", "text": "Prune or mark the token inactive in the device token store immediately" },
+        { "id": "b", "text": "Retry the same token every second for 24 hours" },
+        { "id": "c", "text": "Delete the user's account" },
+        { "id": "d", "text": "Switch the user to P0 priority" }
+      ],
+      "answer": ["a"],
+      "explanation": "410/Unregistered means the app was uninstalled or the token rotated; pruning it stops wasted quota and latency."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How should a notification system enforce global 'Quiet Hours' (22:00-08:00) for P2 notifications?",
+      "options": [
+        { "id": "a", "text": "Use the user's IANA timezone to compute `next_08:00_local_utc` and enqueue into a delayed scheduling queue" },
+        { "id": "b", "text": "Apply 22:00-08:00 UTC to every user worldwide" },
+        { "id": "c", "text": "Send the notification immediately with silent mode disabled" },
+        { "id": "d", "text": "Hold the worker thread with `sleep(36000)`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Storing IANA timezones (e.g., Asia/Tokyo) and deferring non-urgent notifications to a delayed queue respects local sleep hours without blocking workers."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why can adding a single emoji to a 140-character SMS message triple your Twilio bill?",
+      "options": [
+        { "id": "a", "text": "It forces UCS-2/UTF-16 encoding (70 chars/segment, 67 multi-part) instead of GSM-7 (160 chars/segment)" },
+        { "id": "b", "text": "Twilio charges a fixed 300% emoji tax" },
+        { "id": "c", "text": "Emojis require sending an MMS video" },
+        { "id": "d", "text": "GSM-7 only allows digits 0-9" }
+      ],
+      "answer": ["a"],
+      "explanation": "One non-GSM character switches the entire SMS from GSM-7 (160 chars/segment) to UCS-2 (70 chars/segment, 67 for multi-part), splitting 140 chars into 3 segments."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you prevent a user from receiving a 'New Message' mobile push when they are already reading that chat on their laptop?",
+      "options": [
+        { "id": "a", "text": "Check active-focus / presence state (or a 3s WS ack grace window) before dispatching the push" },
+        { "id": "b", "text": "Disable mobile pushes permanently for all users" },
+        { "id": "c", "text": "Send the push first and recall it 10 seconds later" },
+        { "id": "d", "text": "Require the user to log out of their laptop" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking active WebSocket focus on that conversation_id (or waiting a short ack grace window) suppresses redundant mobile notifications."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What mechanism helps prevent a viral post from flooding a user's lock screen with 500 individual 'liked your post' notifications?",
+      "options": [
+        { "id": "a", "text": "Event coalescing ('Alice and 49 others...') plus `collapse_id` / `apns-collapse-id` on the push payload" },
+        { "id": "b", "text": "Upgrading every like notification to P0 priority" },
+        { "id": "c", "text": "Removing all idempotency keys" },
+        { "id": "d", "text": "Sending each like as an SMS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Coalescing batches bursts into one summary notification, and collapse_id tells the OS to replace stale lock-screen banners in place."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Marketing emails and password-reset transactional emails should share the same sending IP pool to simplify DNS setup.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Spam complaints on marketing emails can ruin IP reputation and land password-reset emails in spam folders; isolate transactional and marketing IP pools."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Your primary SMS provider starts returning 503s for 20% of OTPs. What pattern automatically routes P0 traffic to a backup vendor?",
+      "options": [
+        { "id": "a", "text": "A per-(provider, region) circuit breaker failing over to a pre-warmed secondary provider with canary probes" },
+        { "id": "b", "text": "Infinite tight-loop retries against the failing provider" },
+        { "id": "c", "text": "Dropping all OTPs until the primary recovers" },
+        { "id": "d", "text": "Manually editing DNS records for every user" }
+      ],
+      "answer": ["a"],
+      "explanation": "A circuit breaker trips when 5xx/timeouts exceed a threshold (e.g., 5% over 30s) and fails over P0 OTPs to a secondary vendor like Vonage or SNS."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the role of the Preference & Policy Engine in a notification pipeline?",
+      "options": [
+        { "id": "a", "text": "Evaluate user opt-ins, quiet hours, and frequency caps before rendering templates and enqueueing to workers" },
+        { "id": "b", "text": "Maintain raw TCP sockets to mobile devices" },
+        { "id": "c", "text": "Render HTML/CSS in the user's browser" },
+        { "id": "d", "text": "Replace APNs and FCM completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking preferences, quiet hours, and frequency caps early avoids wasted template rendering and downstream queue work."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens to a poison notification payload that fails schema validation or permanent provider checks after max retries?",
+      "options": [
+        { "id": "a", "text": "It is routed to a Dead-Letter Queue (DLQ) for inspection and alerting" },
+        { "id": "b", "text": "It stays at the head of the P0 queue forever" },
+        { "id": "c", "text": "It is broadcast to all users as a fallback" },
+        { "id": "d", "text": "It crashes the upstream checkout service" }
+      ],
+      "answer": ["a"],
+      "explanation": "A DLQ isolates poison pills so healthy notifications keep flowing while engineers inspect and replay fixed payloads."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "P0 critical security alerts like 2FA OTPs should normally bypass marketing quiet-hour suppression.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "If a user requests a login OTP at 2:00 AM, deferring it until 08:00 AM would lock them out; quiet hours apply to P2 and non-urgent P1 alerts."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which tuple makes the cleanest idempotency key for a transactional order-shipped email?",
+      "options": [
+        { "id": "a", "text": "`notif:order_shipped:<order_id>:email`" },
+        { "id": "b", "text": "`notif:<current_timestamp_ms>`" },
+        { "id": "c", "text": "`notif:<random_uuid_per_retry>`" },
+        { "id": "d", "text": "`notif:email`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keying on (event_type, domain_entity_id, channel) stays identical across retries for the same event while allowing separate channels (e.g., push vs email)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should template rendering (`template_id + locale + variables`) happen inside the notification service rather than in every upstream microservice?",
+      "options": [
+        { "id": "a", "text": "Centralizes localization, A/B copy updates, and SMS segment-length guards without redeploying upstream services" },
+        { "id": "b", "text": "Upstream microservices cannot format strings" },
+        { "id": "c", "text": "It eliminates the need for a database" },
+        { "id": "d", "text": "It guarantees 0 ms network latency to Twilio" }
+      ],
+      "answer": ["a"],
+      "explanation": "Upstream services emit clean domain events; the notification platform owns localized templates, formatting, and copy changes."
+    }
+  ]
+}

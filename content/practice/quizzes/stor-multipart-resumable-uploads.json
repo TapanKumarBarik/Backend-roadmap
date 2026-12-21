@@ -1,0 +1,213 @@
+{
+  "title": "Multipart & Resumable Uploads: Parts, Retries and tus",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/15-storage/06-multipart-resumable-uploads/README.md",
+  "description": "S3 Multipart Upload phases, 5 MiB minimum part size, 10,000-part limit, CORS ExposeHeaders ETag, AbortIncompleteMultipartUpload, and the tus protocol.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the three sequential API phases of an S3 Multipart Upload?",
+      "options": [
+        { "id": "a", "text": "`CreateMultipartUpload` -> `UploadPart` (x N) -> `CompleteMultipartUpload`" },
+        { "id": "b", "text": "`HeadObject` -> `PutObject` -> `CopyObject`" },
+        { "id": "c", "text": "`POST` -> `HEAD` -> `DELETE`" },
+        { "id": "d", "text": "`ListObjectsV2` -> `RestoreObject` -> `GetObject`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Create returns an UploadId, UploadPart stores numbered slices and returns ETags, and Complete stitches them atomically."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In S3 Multipart Upload, what are the minimum part size (except the final part) and the maximum number of parts per object?",
+      "options": [
+        { "id": "a", "text": "5 MiB minimum part size; 10,000 parts maximum" },
+        { "id": "b", "text": "128 KB minimum part size; 1,000 parts maximum" },
+        { "id": "c", "text": "64 MiB minimum part size; 500 parts maximum" },
+        { "id": "d", "text": "1 MiB minimum part size; unlimited parts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Parts 1..N-1 must be >= 5 MiB (up to 5 GiB), and an object can have at most 10,000 parts."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A browser client uploads all parts with `200 OK`, but `CompleteMultipartUpload` fails because part `ETag` values are `undefined` in JS. Why?",
+      "options": [
+        { "id": "a", "text": "The S3 bucket CORS configuration is missing `\"ExposeHeaders\": [\"ETag\"]`" },
+        { "id": "b", "text": "S3 does not return ETag headers on UploadPart" },
+        { "id": "c", "text": "The file was smaller than 100 MB" },
+        { "id": "d", "text": "The browser stripped ETag because of HTTP/2" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-origin JavaScript cannot read non-safelisted response headers unless explicitly listed in CORS `ExposeHeaders`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why are incomplete multipart uploads a silent billing trap?",
+      "options": [
+        { "id": "a", "text": "They are hidden from `ListObjectsV2` yet S3 bills monthly storage for all uploaded parts until completed or aborted" },
+        { "id": "b", "text": "S3 charges a $100 penalty per abandoned UploadId" },
+        { "id": "c", "text": "They automatically replicate to Glacier Deep Archive" },
+        { "id": "d", "text": "They lock the entire bucket from new writes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always configure an `AbortIncompleteMultipartUpload` lifecycle rule (e.g., 3-7 days) to purge abandoned parts."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does a client resume an interrupted S3 Multipart Upload without re-uploading already-stored parts?",
+      "options": [
+        { "id": "a", "text": "Query the backend, which calls S3 `ListParts(UploadId)` to find completed part numbers and issues URLs only for missing parts" },
+        { "id": "b", "text": "Call `ListObjectsV2` on the bucket root" },
+        { "id": "c", "text": "Use `Range` headers on a single `PutObject` request" },
+        { "id": "d", "text": "Restart from Part 1 because S3 discards parts on disconnect" }
+      ],
+      "answer": ["a"],
+      "explanation": "`ListParts` returns the durably stored `(PartNumber, ETag, Size)` list for an active `UploadId`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the `tus` resumable upload protocol, which HTTP method and header does a client use after a disconnect to check where to resume?",
+      "options": [
+        { "id": "a", "text": "`HEAD` request, reading the server's `Upload-Offset` response header" },
+        { "id": "b", "text": "`GET` request, reading the `ETag` header" },
+        { "id": "c", "text": "`PUT` request with `If-None-Match: *`" },
+        { "id": "d", "text": "`OPTIONS` request with `Content-Range`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`tus` uses `POST` to create, `HEAD` to query `Upload-Offset`, and `PATCH` with `Upload-Offset` to append bytes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "You need to upload a 200 GiB file to S3. What is the smallest valid uniform part size you can choose?",
+      "options": [
+        { "id": "a", "text": "At least 21 MiB (`ceil(200 GiB / 10,000)` ~ 20.48 MiB), since 5 MiB x 10,000 = 50 GiB is too small" },
+        { "id": "b", "text": "5 MiB" },
+        { "id": "c", "text": "1 MiB" },
+        { "id": "d", "text": "128 KB" }
+      ],
+      "answer": ["a"],
+      "explanation": "With a 10,000-part limit, `partSize >= ceil(200 GiB / 10,000) = 20.48 MiB`."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Uploading 3 to 6 parts concurrently over separate HTTP streams improves total upload throughput compared to a single TCP stream.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Parallel part uploads overcome single-TCP-stream congestion window and Bandwidth-Delay Product limits."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When is `tus` preferred over direct-to-S3 pre-signed multipart uploads?",
+      "options": [
+        { "id": "a", "text": "When you need sub-5-MB byte-offset resumability on flaky mobile links or multi-backend storage abstraction" },
+        { "id": "b", "text": "When you want zero ingestion servers in the data path" },
+        { "id": "c", "text": "When files are always under 100 KB" },
+        { "id": "d", "text": "When you want S3 to manage ETag CORS automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "`tus` provides byte-level resumability and backend portability, whereas direct S3 multipart eliminates proxy servers."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you fix `CompleteMultipartUpload` timeouts and duplicate uploads for a 9,000-part file?",
+      "options": [
+        { "id": "a", "text": "Increase part size (e.g., 64 MB) to reduce part count and make `/complete` idempotent on `uploadId`" },
+        { "id": "b", "text": "Decrease part size to 1 MB" },
+        { "id": "c", "text": "Disable CORS `ExposeHeaders`" },
+        { "id": "d", "text": "Call `CreateMultipartUpload` on every retry" }
+      ],
+      "answer": ["a"],
+      "explanation": "Larger parts cut stitching overhead, and idempotency on `uploadId` prevents duplicate objects on client retry."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you verify end-to-end byte integrity of a multipart upload given that S3's final `ETag` is not the whole-file MD5?",
+      "options": [
+        { "id": "a", "text": "Send `Content-MD5` or `x-amz-checksum-sha256` per `UploadPart` (or use S3 composite/full-object SHA-256/CRC32C)" },
+        { "id": "b", "text": "Compare the multipart `ETag` directly to `md5sum file`" },
+        { "id": "c", "text": "Skip integrity checks and rely on `Content-Length` only" },
+        { "id": "d", "text": "Read `Upload-Offset` from `tus`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multipart ETag is `<md5-of-concatenated-part-md5s>-<N>`; per-part or S3 full-object checksums verify integrity cleanly."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if two writers concurrently upload different bytes to the same `PartNumber` of the same `UploadId`?",
+      "options": [
+        { "id": "a", "text": "Last write wins for that part; if the winning ETag is sent in Complete, the object silently mixes bytes from both writers" },
+        { "id": "b", "text": "S3 automatically merges both buffers" },
+        { "id": "c", "text": "S3 aborts the entire UploadId immediately" },
+        { "id": "d", "text": "S3 creates two separate objects" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prevent concurrent part corruption with a single-writer upload lease or client lock per `uploadId`."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "The final part in an S3 Multipart Upload is allowed to be smaller than 5 MiB (even 1 byte).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Only parts 1 through N-1 must be >= 5 MiB; the final part can be any size down to 0/1 byte."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "At roughly what file size should you switch from a single `PUT` to Multipart Upload?",
+      "options": [
+        { "id": "a", "text": "5–10 MB (and mandatory above 5 GB)" },
+        { "id": "b", "text": "1 KB" },
+        { "id": "c", "text": "100 GB" },
+        { "id": "d", "text": "5 TB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Switching at 5-10 MB gives parallel speedup and retry isolation; single PUTs hard-cap at 5 GB."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In `tus`, which HTTP method appends bytes at a specific `Upload-Offset`?",
+      "options": [
+        { "id": "a", "text": "`PATCH` with `Content-Type: application/offset+octet-stream`" },
+        { "id": "b", "text": "`POST` with `multipart/form-data`" },
+        { "id": "c", "text": "`GET` with `Range`" },
+        { "id": "d", "text": "`DELETE` with `VersionId`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`tus` uses `PATCH` with `Upload-Offset` and `application/offset+octet-stream` to append chunks."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is it best practice to cap resumable upload windows at 24–72 hours via `AbortIncompleteMultipartUpload` rather than 30 days?",
+      "options": [
+        { "id": "a", "text": "To limit storage billing for abandoned partial files and avoid stale local client files diverging over weeks" },
+        { "id": "b", "text": "Because S3 deletes all completed objects after 72 hours" },
+        { "id": "c", "text": "Because `UploadId` hashes collide after 3 days" },
+        { "id": "d", "text": "Because `ListParts` stops working after 72 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 1-3 day lifecycle abort window balances user resume convenience against runaway orphan storage costs."
+    }
+  ]
+}

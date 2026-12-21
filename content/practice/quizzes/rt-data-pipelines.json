@@ -1,0 +1,211 @@
+{
+  "title": "Data Pipelines: ETL vs ELT, Lakehouse & Medallion Layers",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/17-realtime-and-data/09-data-pipelines/README.md",
+  "description": "ETL vs ELT, WAL-based CDC with Debezium, Medallion Bronze/Silver/Gold layers, Iceberg ACID CAS, and Copy-on-Write vs Merge-on-Read.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the fundamental difference between ETL and ELT?",
+      "options": [
+        { "id": "a", "text": "ETL transforms data before loading into the target; ELT loads raw data cheaply first and transforms in-place using SQL (e.g., dbt)" },
+        { "id": "b", "text": "ETL only works with JSON; ELT only works with XML" },
+        { "id": "c", "text": "ELT deletes raw data immediately upon ingestion" },
+        { "id": "d", "text": "ETL is strictly real-time while ELT is strictly manual" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cloud warehouses and lakehouses make cheap raw storage + scalable SQL transforms (ELT) far more agile than pre-load ETL."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does log-based CDC (Debezium reading Postgres WAL) outperform `SELECT * FROM orders WHERE updated_at > last_run` polling?",
+      "options": [
+        { "id": "a", "text": "WAL CDC captures hard `DELETE`s, preserves exact ordering, and avoids hammering OLTP indexes with polling queries" },
+        { "id": "b", "text": "WAL CDC requires adding a `last_polled` column to every table" },
+        { "id": "c", "text": "SQL polling is faster and captures hard deletes automatically" },
+        { "id": "d", "text": "Debezium skips `UPDATE` statements" }
+      ],
+      "answer": ["a"],
+      "explanation": "Polling misses hard DELETEs and puts read pressure on OLTP tables; Debezium tails the sequential WAL/binlog with minimal impact."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens to an OLTP PostgreSQL primary if its Debezium CDC consumer is down for 48 hours without WAL limits?",
+      "options": [
+        { "id": "a", "text": "Postgres retains all unconsumed WAL segments for the replication slot, risking filling the primary disk and crashing the DB" },
+        { "id": "b", "text": "Postgres automatically moves the WAL to S3" },
+        { "id": "c", "text": "Debezium continues reading from a crashed disk" },
+        { "id": "d", "text": "Nothing; Postgres drops unconsumed WAL every 60 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always set `max_slot_wal_keep_size` in Postgres, alert on WAL lag, and keep a re-snapshot runbook."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the Medallion architecture, what belongs in the **Bronze** layer?",
+      "options": [
+        { "id": "a", "text": "Immutable, append-only raw events and CDC records preserving `lsn`, `op`, and `ingest_ts`" },
+        { "id": "b", "text": "Executive BI star schemas and pre-aggregated daily GMV tables" },
+        { "id": "c", "text": "Deduplicated, PII-masked, strongly typed dimension tables" },
+        { "id": "d", "text": "Only deleted rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bronze is the immutable raw landing zone so downstream transformation bugs can be fixed without re-extracting from OLTP."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why must Bronze CDC tables preserve `lsn` (Log Sequence Number) and `op` (`c/u/d`) instead of just the latest row state?",
+      "options": [
+        { "id": "a", "text": "So Silver deduplication can order out-of-order/at-least-once events and avoid resurrecting deleted rows as 'zombies'" },
+        { "id": "b", "text": "Because Parquet cannot store primary keys" },
+        { "id": "c", "text": "To double the storage footprint" },
+        { "id": "d", "text": "Because SQL `GROUP BY` requires `lsn`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without monotonic `lsn` and `op`, an out-of-order `UPDATE` replayed after a `DELETE` would wrongly resurrect the row."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "BI dashboards like Looker or Metabase should query the Bronze layer directly to get the freshest numbers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Bronze has raw duplicates, unmasked PII, and brittle upstream schemas; BI tools should query curated Gold/Silver tables."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does Apache Iceberg achieve ACID transactions on S3 when S3 has no multi-object transactions?",
+      "options": [
+        { "id": "a", "text": "Write new Parquet + metadata JSON files immutably to S3 first, then perform an atomic Compare-And-Swap (CAS) on the central Catalog pointer" },
+        { "id": "b", "text": "Lock the entire S3 bucket with a global mutex file" },
+        { "id": "c", "text": "Run PostgreSQL inside every Parquet file" },
+        { "id": "d", "text": "Overwrite existing Parquet files in-place byte by byte" }
+      ],
+      "answer": ["a"],
+      "explanation": "Readers always read a consistent immutable snapshot pointer from the Catalog (Glue/Hive/REST) until CAS flips it to the new metadata file."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Compare Copy-on-Write (CoW) vs Merge-on-Read (MoR) in Iceberg/Delta.",
+      "options": [
+        { "id": "a", "text": "CoW rewrites affected Parquet files on update/delete (fast reads, high write amp); MoR appends small delete files (fast CDC writes, needs compaction)" },
+        { "id": "b", "text": "CoW is only for streaming; MoR is only for batch" },
+        { "id": "c", "text": "MoR rewrites the entire table on every single row delete" },
+        { "id": "d", "text": "CoW does not support deletes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use CoW for hourly/daily batch tables and MoR + background compaction for minute-level streaming CDC."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you complete a GDPR user deletion in a Medallion Lakehouse so physical PII bytes are actually removed from S3?",
+      "options": [
+        { "id": "a", "text": "Run `DELETE FROM ... WHERE user_id = ?`, then run `rewrite_data_files` (compaction) and `expire_snapshots`" },
+        { "id": "b", "text": "Run `DELETE` only—Iceberg deletes physical S3 files immediately" },
+        { "id": "c", "text": "Drop the entire Gold schema" },
+        { "id": "d", "text": "Rename the S3 bucket" }
+      ],
+      "answer": ["a"],
+      "explanation": "Iceberg deletes are logical until compaction rewrites files without the deleted rows and snapshot expiration unlinks old Parquet files."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What belongs in the **Silver** layer of a Medallion Lakehouse?",
+      "options": [
+        { "id": "a", "text": "Deduplicated (by `lsn`), strongly typed, PII-masked, and conformed entity tables" },
+        { "id": "b", "text": "Unparsed raw webhook JSON" },
+        { "id": "c", "text": "Kafka broker offset logs" },
+        { "id": "d", "text": "Raw Postgres WAL binary files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Silver cleans, deduplicates, masks PII, and conforms Bronze data into reliable building blocks for Gold marts."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What belongs in the **Gold** layer of a Medallion Lakehouse?",
+      "options": [
+        { "id": "a", "text": "Business-level star schemas, daily GMV rollups, and pre-aggregated BI/ML feature marts" },
+        { "id": "b", "text": "Raw unparsed CDC payloads" },
+        { "id": "c", "text": "OLTP checkout lock tables" },
+        { "id": "d", "text": "Temporary Spark shuffle spill files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Gold tables answer business questions directly with consistent KPIs and fast BI query performance."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "A Lakehouse (S3 Parquet + Apache Iceberg) is designed to replace OLTP PostgreSQL for sub-10 ms user-facing checkout transactions.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Lakehouses optimize for analytical scans and batch/streaming OLAP, not sub-10 ms single-row OLTP point transactions."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does an OLTP Postgres read replica eventually fail as the company's sole analytics engine around 500 GB+?",
+      "options": [
+        { "id": "a", "text": "Heavy analytical `GROUP BY` scans thrash the buffer pool, stall customer-facing reads, and break on upstream schema renames" },
+        { "id": "b", "text": "Postgres cannot execute `GROUP BY` queries" },
+        { "id": "c", "text": "Read replicas cannot exceed 100 MB" },
+        { "id": "d", "text": "SQL does not support joins" }
+      ],
+      "answer": ["a"],
+      "explanation": "Row-oriented OLTP storage is poorly suited for wide analytical scans; offloading to a columnar Lakehouse/Warehouse isolates OLTP."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What role does **dbt** typically play in a modern ELT pipeline?",
+      "options": [
+        { "id": "a", "text": "Version-controlled SQL transformations, dependency DAGs, and data quality tests running inside the warehouse/lakehouse" },
+        { "id": "b", "text": "Tailing Postgres WAL logs directly" },
+        { "id": "c", "text": "Terminating client WebSockets" },
+        { "id": "d", "text": "Replacing S3 object storage" }
+      ],
+      "answer": ["a"],
+      "explanation": "dbt orchestrates the T (Transform) in ELT using modular SQL models, tests, and lineage inside Snowflake/BigQuery/Iceberg."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What benefit does **Time Travel** in Apache Iceberg / Delta Lake provide?",
+      "options": [
+        { "id": "a", "text": "Querying or rolling back to an exact historical table snapshot (`AS OF TIMESTAMP` / `snapshot_id`) after a bad pipeline deploy" },
+        { "id": "b", "text": "Predicting future stock prices" },
+        { "id": "c", "text": "Skipping network latency across regions" },
+        { "id": "d", "text": "Running Spark jobs without memory" }
+      ],
+      "answer": ["a"],
+      "explanation": "Immutable metadata snapshots allow instant rollback and reproducible ML training queries as of any past snapshot."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Using Merge-on-Read (MoR) in Iceberg without scheduled `rewrite_data_files` compaction will gradually degrade read query performance as delete files accumulate.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "MoR trades write speed for read-time merging of delete files, so periodic background compaction is required to keep reads fast."
+    }
+  ]
+}

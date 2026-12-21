@@ -1,12 +1,30 @@
 # Tenant Configuration: Plans, Overrides & Entitlements
 
-> **Prerequisites:** [Lesson 08: Enterprise Audit Trails](../08-enterprise-audit-trails/README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Backend engineers designing SaaS monetization, feature gating, and plan management, and candidates asked "how do you model plans, custom enterprise overrides, and fast entitlement checks?"  
-> **Free PDF Notes:** [Download SD-R-009.pdf](https://backendroadmap.com/notes/system-design/SD-R-009.pdf)
+<!-- hero: hld -->
+**Track 18: Multi-Tenant SaaS · Lesson 9 of 10** · Prerequisites: [Lesson 08: Enterprise Audit Trails](../08-enterprise-audit-trails/README.md) · [Track: Multi-Tenant SaaS](../README.md)
 
-> [!NOTE]
-> **In one line:** **Tenant configuration** separates **Plans** (reusable commercial bundles like `Pro` or `Enterprise`), **Add-ons & Overrides** (per-tenant custom limits or negotiated exceptions), and **Entitlements** (the fast, runtime-resolved truth of *what tenant T can do right now*, evaluated in $< 1\text{ ms}$ via layered merging and versioned caching).
+> [!sixty]
+> 1. **Check capabilities, never plan names.** Gate features via `entitlements.has("sso.saml")` or `entitlements.limit("max_seats")`, never `if tenant.plan == "enterprise"`.
+> 2. **Merge four layers deterministically.** Compile `Global Defaults < Immutable Plan Version < Add-ons < Tenant Overrides` into a compact ~1.2 KB snapshot.
+> 3. **Serve entitlements in $< 1\text{ ms}$ from L1 + Redis.** Never query Stripe or your billing DB synchronously on user requests; compile snapshots asynchronously via webhooks + Pub/Sub invalidation.
+> 4. **Version plans immutably for grandfathering.** Publish `pro_v2` instead of mutating `pro_v1` in place so existing customers keep their contracted terms.
+> 5. **Avoid `-1` sentinels and stale overrides.** Use typed `Limit{Value, Unlimited}`, enforce `expires_at` at read time, and handle out-of-order billing webhooks idempotently.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-R-009.pdf](/notes/system-design/SD-R-009.pdf)
+
+## Roadmap
+
+B2B SaaS pricing evolves constantly with custom enterprise deals, time-boxed trials, and grandfathered tiers that shouldn't require code deploys.
+
+After this lecture you will be able to:
+- Decouple business logic from pricing packages using capability-based **Entitlements** (`has()` / `limit()`).
+- Compile layered **Entitlement Snapshots** (`Defaults < Plan < Add-ons < Overrides`) into Redis + pod L1 RAM with Pub/Sub invalidation.
+- Support clean **grandfathering** with immutable plan versions (`pro_v1`, `pro_v2`) and read-time `expires_at` evaluation.
+- Eliminate classic billing bugs: `-1` unlimited sentinels, out-of-order Stripe webhooks, and override downgrades on plan upgrades.
+
+> [!key]
+> **Tenant configuration** separates **Plans** (immutable commercial bundles), **Add-ons & Overrides** (per-tenant custom limits or time-bounded exceptions), and **Entitlements** (runtime capability truth compiled into a versioned snapshot and served from L1/Redis in $< 1\text{ ms}$).
 
 > [!TIP]
 > **The Golden Rule:** Never scatter `if tenant.plan == "enterprise"` checks across your codebase. Check **capabilities/entitlements** (`entitlements.has("sso.saml")` or `entitlements.limit("max_seats")`), resolved by merging `Global Defaults -> Plan -> Add-ons -> Tenant Overrides`.
@@ -56,6 +74,9 @@ It writes a single, pre-compiled **Entitlement Snapshot** (`version: 42`, `featu
 | **Plan Version** | Immutable once published | Product / Billing | `Pro_v2: { max_seats: 100 }` |
 | **Add-ons** | Attached per subscription | Billing (Stripe) | `SIEM_Pack: { siem_export: true }` |
 | **Tenant Overrides** | Time-bounded or permanent | Sales Ops / Support | `acme: { max_seats: 500, expires_at: ... }` |
+
+> [!model]
+> **Think of entitlements like CSS specificity:** Global defaults are the browser stylesheet, Plans are the base theme, Add-ons are utility classes, and Tenant Overrides are inline styles—compiled once into a computed style sheet (`Snapshot`) so the browser doesn't re-parse rules on every frame.
 
 > [!WARNING]
 > **Never query Stripe or your billing database synchronously on API requests.** If Stripe has a 500 ms latency spike or outage, your entire SaaS goes down. Always materialize entitlements into a local snapshot store + L1 cache, updated asynchronously via webhooks.
@@ -143,6 +164,9 @@ sequenceDiagram
 | **How do you handle out-of-order billing webhooks?** | Store `last_event_ts` (or Stripe `event.created` / monotonic version) on the subscription; ignore older events, or fetch the current subscription state from the billing API on receipt. |
 | **Should entitlements fail open or fail closed if Redis is down?** | Serve **stale L1 cache** first; if completely cold, fail closed on paid-only features (`sso`) or fall back to safe `Free` defaults—never crash the entire API. |
 | **How do feature flags differ from entitlements?** | **Entitlements** are *commercial* (who paid for what, per tenant, long-lived). **Feature flags** are *operational* (gradual 5% rollout, bug kill-switch, short-lived). Keep them separate, though an operational kill-switch can override an entitlement in an emergency. |
+
+> [!pitfall]
+> **Using `-1` for "unlimited":** Storing `-1` as an integer limit inevitably leads to `if currentSeats >= limit` evaluating `5 >= -1` as `true` and locking out Enterprise customers. Always use an explicit typed limit (`{ unlimited: bool, value: int64 }`).
 
 **When not to build a custom entitlement engine.** Early-stage startups with 2 plans and 0 custom overrides can start with a simple JSON config file mapping `plan_id -> limits`. Build the full layered compiler + override store once sales starts negotiating custom enterprise deals.
 
@@ -573,24 +597,81 @@ Every override mutation in the internal admin/Sales Ops portal must require a `r
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why should application code check `entitlements.has("sso.saml")` instead of `tenant.plan == "enterprise"`?**  
+> Commercial packaging changes constantly (add-ons, trials, custom enterprise deals). Checking `plan == "enterprise"` couples engineering to marketing tiers; checking capability keys lets sales sell SAML as a `Pro` add-on or grant a 14-day trial with zero code changes.
+
+> [!interview]
+> **How do you serve entitlement checks in $< 1\text{ ms}$ without calling Stripe on every request, while still unlocking upgrades immediately after checkout?**  
+> Compile `Defaults < Plan < Add-ons < Overrides` into a ~1.2 KB snapshot in Redis + pod L1 RAM, updated asynchronously by webhooks with Pub/Sub invalidation. On the Stripe Checkout success redirect, trigger a synchronous `ReconcileSubscription(tenantId)` so the new snapshot is compiled before the user lands back in the app.
+
+> [!interview]
+> **A customer on `Pro` (100 seats) has a sales override for `max_seats = 200`. Later they upgrade to `Enterprise` (500 seats). What can go wrong?**  
+> If the override is an absolute pin (`= 200`), upgrading to `Enterprise` silently **downgrades** them from 500 seats to 200! Model numeric overrides as additive deltas (`+100`), `max(plan, override)`, or auto-clear lower overrides during plan upgrades.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Tenant Configuration Quiz](/practice/quizzes/saas-tenant-configuration/).
+
+<details>
+<summary><strong>1. What is the strict precedence order when compiling an Entitlement Snapshot?</strong></summary>
+
+`Global Defaults < Immutable Plan Version < Add-ons < Tenant Overrides < Operational Kill-Switch`.
+</details>
+
+<details>
+<summary><strong>2. How do you support grandfathering when raising prices or changing plan limits?</strong></summary>
+
+Make published plan versions **immutable** (`pro_v1`, `pro_v2`). New customers get `pro_v2`, while existing customers remain on `pro_v1` until they explicitly migrate.
+</details>
+
+<details>
+<summary><strong>3. How do Feature Flags differ from Commercial Entitlements?</strong></summary>
+
+**Entitlements** represent long-lived commercial contracts (who paid for what). **Feature flags** represent short-lived engineering rollouts or emergency kill-switches.
+</details>
+
+<details>
+<summary><strong>4. Why did the `-1` unlimited seats bug lock out Enterprise customers?</strong></summary>
+
+A seat check wrote `if currentSeats >= limit` (`5 >= -1` $\rightarrow$ `true`). Using a typed `Limit{Unlimited: true, Value: 0}` struct eliminates sentinel bugs.
+</details>
+
+<details>
+<summary><strong>5. How do you prevent out-of-order Stripe webhooks from corrupting a tenant's entitlements?</strong></summary>
+
+Track `last_event_ts` / monotonic version to ignore stale webhooks, or treat webhooks as a wake-up signal and fetch canonical subscription state directly from Stripe's API.
+</details>
+
+<details>
+<summary><strong>6. How do you ensure a 14-day trial override expires at the exact second without relying on cron timing?</strong></summary>
+
+Attach `expires_at` to the override and evaluate `now < override.expires_at` **at read time**, while a background sweeper cleans up and recompiles expired snapshots.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    TENANT CONFIGURATION & ENTITLEMENTS — MASTER CHEAT SHEET                             |
-+---------------------------------------------------------------------------------------------------------+
-| 1. GOLDEN RULE: Check capabilities (has("sso.saml")), NEVER plan names (plan == "enterprise").          |
-+---------------------------------------------------------------------------------------------------------+
-| 2. PRECEDENCE: Global Defaults < Immutable Plan Version < Add-ons < Tenant Overrides < Kill-Switch.     |
-+---------------------------------------------------------------------------------------------------------+
-| 3. HOT PATH: Compile snapshot (~1.2 KB) async via webhooks -> Redis (L2) + Pod RAM (L1) + Pub/Sub       |
-|    invalidation. Zero synchronous Stripe calls on user requests (< 1 ms p99).                           |
-+---------------------------------------------------------------------------------------------------------+
-| 4. GRANDFATHERING: Version plans immutably (pro_v1, pro_v2). Never mutate published plans in place.     |
-+---------------------------------------------------------------------------------------------------------+
-| 5. EDGE CASES: Typed Limit{Value, Unlimited} (never -1) · Read-time expires_at · Idempotent webhooks.   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Tenant Configuration & Entitlements — Master Cheat Sheet
+> ### 1. Core Principles
+> - **Capability Gating:** Always check `has("sso.saml")` or `limit("max_seats")`, never `plan == "enterprise"`.
+> - **Precedence:** `Global Defaults < Immutable Plan Version < Add-ons < Tenant Overrides < Kill-Switch`.
+> - **Grandfathering:** Never mutate published plans in place; version them (`pro_v1`, `pro_v2`).
+>
+> ### 2. Hot-Path Caching
+> - Compile ~1.2 KB snapshots async via webhooks $\rightarrow$ Redis (L2) + Pod RAM (L1) + Pub/Sub invalidation.
+> - Zero synchronous Stripe calls on user requests ($< 1\text{ ms}$ p99).
+>
+> ### 3. Edge Cases & Safety Checklist
+> - [ ] Use typed `Limit{Value, Unlimited}` structs—never magic `-1` sentinels
+> - [ ] Check `expires_at` at read time for trials and time-bounded sales overrides
+> - [ ] Handle out-of-order billing webhooks idempotently (`last_event_ts` or canonical re-fetch)
+> - [ ] Audit every manual sales override with `ticket_id`, `reason`, and `expires_at`
 
 ---
 
@@ -605,7 +686,7 @@ Every override mutation in the internal admin/Sales Ops portal must require a `r
 
 ## Free PDF Notes
 
-[SD-R-009.pdf](https://backendroadmap.com/notes/system-design/SD-R-009.pdf)
+[SD-R-009.pdf](/notes/system-design/SD-R-009.pdf)
 
 ---
 

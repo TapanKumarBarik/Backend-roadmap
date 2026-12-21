@@ -1,0 +1,213 @@
+{
+  "title": "File Metadata Storage: DB vs Object Store, Checksums, Hashes",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/15-storage/07-file-metadata-storage/README.md",
+  "description": "Separating mutable metadata DB from immutable blob storage, O(1) folder renames, CRC32C vs SHA-256, soft deletes, CAS ref_count GC race conditions, and sharding.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should you store file names, folders, and ACLs in a transactional database rather than S3 `x-amz-meta-*` headers and prefixes?",
+      "options": [
+        { "id": "a", "text": "S3 metadata is capped at 2 KB, cannot run indexed SQL queries/JOINs, and folder renames take O(N) Copy+Delete calls instead of a 2 ms UPDATE" },
+        { "id": "b", "text": "S3 keys cannot contain slashes" },
+        { "id": "c", "text": "S3 deletes custom metadata headers after 24 hours" },
+        { "id": "d", "text": "Transactional databases are 10x cheaper per GB than S3 for storing video bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decoupling logical metadata (DB) from physical blobs (S3) gives O(1) renames, rich indexing, and ACID permissions."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is storing multi-megabyte files as `BLOB`/`BYTEA` columns inside PostgreSQL an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "It costs 10-30x more per GB, evicts hot B-tree indexes from the buffer pool, bloats WAL/replication, and ties up DB connections" },
+        { "id": "b", "text": "PostgreSQL cannot store binary bytes" },
+        { "id": "c", "text": "S3 does not support downloading files if a DB exists" },
+        { "id": "d", "text": "BYTEA columns disable SHA-256 hashing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keep OLTP DB rows compact (~400 B) and offload immutable gigabytes to object storage."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do `CRC32C` and `SHA-256` complement each other in a storage pipeline?",
+      "options": [
+        { "id": "a", "text": "`CRC32C` (10-20 GB/s hardware) detects accidental transport/disk bit-rot; `SHA-256` (1.5-3 GB/s) provides cryptographic CAS and tamper-proofing" },
+        { "id": "b", "text": "`CRC32C` is cryptographic and unforgeable; `SHA-256` is only for 32-bit bit-rot" },
+        { "id": "c", "text": "Both are computed inside S3 `ETag` automatically for multipart uploads" },
+        { "id": "d", "text": "`SHA-256` is faster than `CRC32C` on x86 CPUs" }
+      ],
+      "answer": ["a"],
+      "explanation": "CRC32C is non-cryptographic and ultra-fast for bit-rot; SHA-256 is collision-resistant for content-addressing and security."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In a Google Drive-style SQL schema, how do you make renaming a folder with 1 million descendants an instant O(1) operation?",
+      "options": [
+        { "id": "a", "text": "Store `parent_id` + `name` on each `nodes` row and address S3 blobs by immutable `blob_id`; rename via a single `UPDATE nodes SET name=... WHERE id=?`" },
+        { "id": "b", "text": "Store the full path string on every descendant row and update 1 million rows on rename" },
+        { "id": "c", "text": "Issue 1 million `CopyObject` calls in S3" },
+        { "id": "d", "text": "Store the entire folder tree in `x-amz-meta-tree`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Updating only the renamed folder's row takes ~2 ms with zero descendant updates and zero S3 calls."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What race condition occurs if Garbage Collection immediately deletes an S3 blob as soon as `ref_count == 0` in a content-addressed store?",
+      "options": [
+        { "id": "a", "text": "A concurrent upload deduplicating against the same `sha256` increments `ref_count` to 1 just as GC deletes the S3 blob, causing data loss" },
+        { "id": "b", "text": "S3 returns `412 Precondition Failed` on `DeleteObject`" },
+        { "id": "c", "text": "PostgreSQL automatically restores the S3 blob from WAL" },
+        { "id": "d", "text": "The folder name reverts to its previous value" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fix by setting `unreferenced_at = NOW()`, enforcing a 24h+ grace period, and coordinating reactivation under `SELECT ... FOR UPDATE`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why can't you share a single global `SHA-256` content-addressed S3 object across two tenants who require separate KMS Customer-Managed Keys (CMKs)?",
+      "options": [
+        { "id": "a", "text": "Sharing one ciphertext encrypted with Tenant A's CMK violates Tenant B's compliance isolation and key-revocation guarantees" },
+        { "id": "b", "text": "SHA-256 hashes differ when calculated by different tenants" },
+        { "id": "c", "text": "S3 forbids `SSE-KMS` on content-addressed keys" },
+        { "id": "d", "text": "CMKs only work on EBS volumes" }
+      ],
+      "answer": ["a"],
+      "explanation": "When per-tenant CMK isolation is required (HIPAA/PCI), scope CAS keys per tenant (`tenant_id/sha256`)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you design a 30-day 'Trash / Recycle Bin' without duplicating S3 storage?",
+      "options": [
+        { "id": "a", "text": "Set `deleted_at = NOW()` in the metadata DB while leaving the S3 blob untouched; purge after 30 days via async GC" },
+        { "id": "b", "text": "Copy every trashed file to a second `trash-bucket/` in S3" },
+        { "id": "c", "text": "Move the file bytes into a PostgreSQL `trash_blobs` table" },
+        { "id": "d", "text": "Rename the S3 key with `CopyObject` + `DeleteObject`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Soft deletes in the metadata DB make trashing and restoring instant and free of S3 copy charges."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Your API crashes right after S3 accepts a 2 GB upload and before the DB transaction commits. How do you ensure the upload isn't permanently orphaned?",
+      "options": [
+        { "id": "a", "text": "Insert a `PENDING` row before minting the URL, drive `PENDING -> READY` from S3 `ObjectCreated` events, and run a daily Reconciliation GC" },
+        { "id": "b", "text": "Ask the user to re-upload the 2 GB file" },
+        { "id": "c", "text": "Create the DB row only after the client calls `/complete`" },
+        { "id": "d", "text": "Store the metadata inside the S3 object's `ETag`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pre-creating `PENDING` + event-driven state transitions + reconciliation GC guarantees eventual consistency without orphaned blobs."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When sharding a metadata database at 5 billion files, what is the best shard key for a B2B/workspace drive?",
+      "options": [
+        { "id": "a", "text": "`tenant_id` / `root_org_id` so an entire workspace's folder JOINs and uniqueness constraints stay on a single shard" },
+        { "id": "b", "text": "`file_size_bytes`" },
+        { "id": "c", "text": "Random UUID per file row, scattering one folder across 64 shards" },
+        { "id": "d", "text": "`mime_type`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Colocating a tenant's nodes on one shard avoids distributed cross-shard JOINs for folder listings and permission checks."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "At ~400 bytes per metadata row, 1 billion files (~2 PB in S3) require only ~400 GB of metadata DB storage—a 5,000:1 leverage ratio.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Metadata is orders of magnitude smaller than blob bytes, making a fast transactional DB economical."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you prevent a malicious user from filling your DB with millions of `PENDING` rows by calling `POST /files/init` in a loop?",
+      "options": [
+        { "id": "a", "text": "Rate-limit `/files/init`, cap concurrent `PENDING` rows per user (e.g., 20), and sweep expired `PENDING` rows via TTL" },
+        { "id": "b", "text": "Disable authentication on `/files/init`" },
+        { "id": "c", "text": "Store `PENDING` rows in S3 Glacier" },
+        { "id": "d", "text": "Skip creating DB rows until after upload" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-user concurrency caps and TTL cleanup prevent control-plane table bloat."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A user reports a downloaded file is corrupted even though S3 returned `200 OK`. How do you isolate whether corruption happened before S3 or during download?",
+      "options": [
+        { "id": "a", "text": "Store client-computed `SHA-256` at upload, verify it server-side/in S3, and return `X-Content-Sha256` on download to compare" },
+        { "id": "b", "text": "Compare the S3 multipart `ETag` to the user's filename" },
+        { "id": "c", "text": "Check `deleted_at IS NULL`" },
+        { "id": "d", "text": "Disable TLS on downloads" }
+      ],
+      "answer": ["a"],
+      "explanation": "Verified upload checksums prove S3 holds intact bytes, isolating client-side upload vs download corruption."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Downloads should never be served to users while the metadata row is still in `PENDING` or `VERIFYING` state.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Only `READY` objects have completed upload, checksum verification, and malware scanning."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which SQL pattern helps compute inherited folder permissions cleanly across arbitrary nesting depths without recursive queries on every read?",
+      "options": [
+        { "id": "a", "text": "A Closure Table (storing `(ancestor_id, descendant_id, depth)` pairs)" },
+        { "id": "b", "text": "Storing permissions in S3 `x-amz-meta-acl`" },
+        { "id": "c", "text": "Using `ListObjectsV2` with `Delimiter=/`" },
+        { "id": "d", "text": "Storing blobs in `BYTEA`" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Closure Table enables fast indexed ancestor lookups and cleaner folder moves than materialized path strings."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is S3's `ETag` unsafe as a universal integrity hash in your metadata DB?",
+      "options": [
+        { "id": "a", "text": "Multipart uploads and SSE-KMS encrypted objects produce ETags that are NOT the raw MD5 of the file" },
+        { "id": "b", "text": "ETags change every time a user reads the object" },
+        { "id": "c", "text": "ETags are always 4 bytes long" },
+        { "id": "d", "text": "S3 omits ETags on single-part PUTs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always store and verify explicit `SHA-256` or `CRC32C` checksums rather than overloading `ETag`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the recommended deletion order when permanently purging a file?",
+      "options": [
+        { "id": "a", "text": "Delete/tombstone in the metadata DB first, wait a 24h+ grace period, then delete from S3" },
+        { "id": "b", "text": "Delete from S3 first, then delete the DB row a week later" },
+        { "id": "c", "text": "Delete both simultaneously without transactions" },
+        { "id": "d", "text": "Never delete from either store" }
+      ],
+      "answer": ["a"],
+      "explanation": "DB-first deletion ensures users never see dangling metadata pointing to a missing S3 object."
+    }
+  ]
+}

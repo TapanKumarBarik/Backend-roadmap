@@ -1,0 +1,213 @@
+{
+  "title": "Search Scaling: Replicas, Routing & Caching to 10,000 QPS",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/16-search/12-search-scaling/README.md",
+  "description": "Decoupling shards vs replicas, custom routing and salted mega-tenants, tail-latency fan-out (0.99^S), multi-tier caching, and OS page cache sizing for 10,000+ QPS.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When search traffic surges from 500 QPS to 10,000 QPS, why does adding more *primary shards* make performance worse?",
+      "options": [
+        { "id": "a", "text": "Every query scatters to more shards, multiplying coordinator CPU, shard-QPS load, and $0.99^S$ tail-latency amplification" },
+        { "id": "b", "text": "Primary shards cannot serve read queries" },
+        { "id": "c", "text": "Adding primary shards deletes the OS page cache" },
+        { "id": "d", "text": "Primary shards disable BM25" }
+      ],
+      "answer": ["a"],
+      "explanation": "Primary shards scale corpus size and write throughput; **replicas**, **routing**, and **caching** scale read QPS."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "With $Q_{\\text{ext}} = 10{,}000\\text{ QPS}$, $50\\%$ cache hit rate ($h=0.5$), and custom routing ($F=1$ instead of $S=10$), what is $Q_{\\text{shard-total}}$?",
+      "options": [
+        { "id": "a", "text": "5,000 shard-QPS (vs 50,000 without routing)" },
+        { "id": "b", "text": "100,000 shard-QPS" },
+        { "id": "c", "text": "1,000 shard-QPS" },
+        { "id": "d", "text": "500 shard-QPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "$Q_{\\text{shard-total}} = Q_{\\text{ext}} \\cdot (1 - h) \\cdot F = 10{,}000 \\times 0.5 \\times 1 = 5{,}000$."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "If each shard has a 99% chance of finishing within $T$ ms, what is the probability a 20-shard scatter-gather query finishes within $T$ ms?",
+      "options": [
+        { "id": "a", "text": "$0.99^{20} \\approx 81.8\\%$ (18.2% hit the tail!)" },
+        { "id": "b", "text": "$99.0\\%$" },
+        { "id": "c", "text": "$99.9\\%$" },
+        { "id": "d", "text": "$50.0\\%$" }
+      ],
+      "answer": ["a"],
+      "explanation": "Order statistics mean the slowest of $S$ concurrent shards dictates user tail latency."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does custom routing (`?routing=tenant_id`) eliminate scatter-gather fan-out?",
+      "options": [
+        { "id": "a", "text": "It hashes `tenant_id` so all of that tenant's documents live on 1 shard, turning an $S$-shard scatter into a 1-shard lookup" },
+        { "id": "b", "text": "It caches every query in the browser" },
+        { "id": "c", "text": "It merges all shards into 1 giant cluster" },
+        { "id": "d", "text": "It disables replica shards" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both writes and reads pass `?routing=tenant_id` to target the single owning shard."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A whale tenant generates 50% of traffic under `?routing=tenant_id`, pegging 1 shard at 100% CPU. How do you fix it?",
+      "options": [
+        { "id": "a", "text": "Use salted routing (`tenant_id + \"_\" + (hash(doc_id) % 4)`) or isolate the whale tenant into its own dedicated index" },
+        { "id": "b", "text": "Remove all replicas" },
+        { "id": "c", "text": "Increase JVM heap to 64 GB" },
+        { "id": "d", "text": "Use `from=10000`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Salted routing spreads the whale tenant across $N$ shards and queries those $N$ routing keys in parallel."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Adding replica shards increases read QPS capacity without adding any extra write/indexing CPU cost.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Every replica must index every write independently, multiplying indexing CPU and segment merge overhead."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A 64 GB RAM node (32 GB JVM heap) with 100 GB of index data runs fine at 500 QPS, then collapses at 2,000 QPS. Why?",
+      "options": [
+        { "id": "a", "text": "The 32 GB OS page cache cannot hold the hot working set, triggering random SSD reads and `iowait` spikes under higher QPS" },
+        { "id": "b", "text": "32 GB heap is too small for JSON parsing" },
+        { "id": "c", "text": "Elasticsearch caps QPS at 1,500 per node" },
+        { "id": "d", "text": "Network cards drop packets above 1,000 QPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scale out nodes so the hot index working set fits in the aggregate OS page cache."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the maximum recommended JVM heap size on any Elasticsearch/OpenSearch data node?",
+      "options": [
+        { "id": "a", "text": "31 GB (and $\\le 50\\%$ of host RAM)" },
+        { "id": "b", "text": "64 GB" },
+        { "id": "c", "text": "90% of host RAM" },
+        { "id": "d", "text": "4 GB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Staying below 32 GB preserves 32-bit Compressed OOPs while leaving $\\ge 50\\%$ RAM for the OS page cache."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why do head search queries respond so well to Redis/CDN caching?",
+      "options": [
+        { "id": "a", "text": "Zipf's law: the top 10–20% of queries often drive 50–70% of search traffic" },
+        { "id": "b", "text": "Redis runs BM25 natively" },
+        { "id": "c", "text": "CDNs invalidate automatically on every Lucene segment merge" },
+        { "id": "d", "text": "Head queries never return more than 1 hit" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pair Redis/CDN caching (30–60 s TTL) with `singleflight` to prevent stampedes."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does the **Shard Request Cache** cache, and when is it invalidated?",
+      "options": [
+        { "id": "a", "text": "Aggregated/count responses per shard (ideal for `size=0` facets), invalidated automatically on shard `refresh`" },
+        { "id": "b", "text": "Raw `_source` JSON for `from=10000` queries" },
+        { "id": "c", "text": "TLS certificates" },
+        { "id": "d", "text": "Kafka consumer offsets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dashboard and facet queries with `size=0` hit the shard request cache in sub-milliseconds between refreshes."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does **Adaptive Replica Selection (ARS)** protect $p_{99}$ latency?",
+      "options": [
+        { "id": "a", "text": "Coordinators track each shard copy's response time and queue depth, routing around slow or GC-paused nodes" },
+        { "id": "b", "text": "It automatically deletes slow replica shards" },
+        { "id": "c", "text": "It sends every query to all replicas simultaneously" },
+        { "id": "d", "text": "It pauses indexing during peak hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "ARS avoids sending scatter-gather sub-queries to degraded nodes."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why deploy **dedicated coordinating nodes** on large, high-QPS clusters?",
+      "options": [
+        { "id": "a", "text": "To isolate scatter-gather HTTP parsing, result merging, and aggregation reduction from data-node CPU/heap" },
+        { "id": "b", "text": "Because data nodes cannot accept HTTP traffic" },
+        { "id": "c", "text": "To replace the 3 dedicated master nodes" },
+        { "id": "d", "text": "To store primary shards" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stateless coordinators absorb heavy merge/reduce work and TLS termination cleanly."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you stop page-500 scrapers (`from=10000, size=20`) from OOMing coordinators at 10,000 QPS?",
+      "options": [
+        { "id": "a", "text": "Cap `from + size <= 2000` at the API gateway and use `search_after` + `_pit` for deep pagination" },
+        { "id": "b", "text": "Increase `index.max_result_window` to 1,000,000" },
+        { "id": "c", "text": "Add more primary shards" },
+        { "id": "d", "text": "Disable `query_then_fetch`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deep `from + size` multiplies coordinator sort-heap by $P \\times (\\text{from} + \\text{size})$."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does `query_then_fetch` save network bandwidth during scatter-gather?",
+      "options": [
+        { "id": "a", "text": "Phase 1 returns only top-$K$ `(doc_id, score)` pairs; Phase 2 fetches full `_source` only for the $K$ global winners" },
+        { "id": "b", "text": "It strips all fields from `_source` permanently" },
+        { "id": "c", "text": "It queries only 1 shard per request" },
+        { "id": "d", "text": "It compresses HTTP responses with BKD-trees" }
+      ],
+      "answer": ["a"],
+      "explanation": "Avoiding shipping $S \\times K$ full JSON documents keeps coordinator network and memory usage low."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Changing the number of primary shards on an existing Elasticsearch index can be done live with a single cluster setting without reindexing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Because routing uses `hash(_routing) % P`, changing $P$ requires `_reindex` (or `_split`/`_shrink` into a new index) and an alias swap."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which cache stores compiled Roaring Bitsets for `bool.filter` clauses across queries?",
+      "options": [
+        { "id": "a", "text": "Node Query Cache (filter cache)" },
+        { "id": "b", "text": "Shard Request Cache" },
+        { "id": "c", "text": "Client `AbortController`" },
+        { "id": "d", "text": "Translog buffer" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Node Query Cache reuses per-segment Roaring Bitsets for frequent `filter` predicates."
+    }
+  ]
+}

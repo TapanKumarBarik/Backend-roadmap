@@ -1,12 +1,30 @@
 # Shared vs Dedicated Databases: Choosing a Multi-Tenant Data Model
 
-> **Prerequisites:** [Lesson 01: Tenant Isolation Strategies](../01-tenant-isolation-strategies/README.md) · [Track: Multi-Tenant SaaS](../README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers designing multi-tenant relational/NoSQL schemas, and candidates asked "should we use one shared table, schema-per-tenant, or database-per-tenant?"  
-> **Free PDF Notes:** [Download SD-R-002.pdf](https://backendroadmap.com/notes/system-design/SD-R-002.pdf)
+<!-- hero: hld -->
+**Track 18: Multi-Tenant SaaS · Lesson 2 of 10** · Prerequisites: [Lesson 01: Tenant Isolation Strategies](../01-tenant-isolation-strategies/README.md) · [Track: Multi-Tenant SaaS](../README.md)
 
-> [!NOTE]
-> **In one line:** Multi-tenant data storage spans three concrete patterns: **Shared Database, Shared Schema** (`tenant_id` discriminator + RLS), **Shared Database, Separate Schemas** (namespace per tenant), and **Dedicated Database per Tenant** (physical isolation). You trade **query/cache efficiency and zero-friction migrations** against **per-tenant backup/restore, noisy-neighbour isolation, and catalog scalability**.
+> [!sixty]
+> 1. **Default to Shared DB, Shared Schema.** One set of tables with a `tenant_id` discriminator and Row-Level Security keeps `pg_class` metadata $O(1)$, maximizes buffer-pool hit rates, and makes migrations a single DDL operation.
+> 2. **Lead every primary key, index, and FK with `tenant_id`.** Composite keys `(tenant_id, id)` co-locate a tenant's rows on disk/B-tree leaf pages and prevent cross-tenant foreign-key bugs.
+> 3. **Avoid Separate Schemas at scale.** Schema-per-tenant (`search_path`) looks clean in ORMs but causes `pg_class` catalog bloat, slow query planning, and $O(N)$ migration loops past ~1,000–5,000 tenants.
+> 4. **Use `SET LOCAL` inside explicit transactions.** With PgBouncer or RDS Proxy in `transaction` pooling mode, session-level `SET` leaks tenant context across requests; `SET LOCAL` (`set_config(..., true)`) scopes strictly to the transaction.
+> 5. **Evict "whales" to Dedicated DBs.** When one tenant causes extreme data skew or regulatory mandates require physical isolation, route only that tenant to a Dedicated DB via your `TenantRouter`.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-R-002.pdf](/notes/system-design/SD-R-002.pdf)
+
+## Roadmap
+
+Choosing a multi-tenant database layout shapes your buffer-pool efficiency, migration velocity, backup recovery, and connection limits for years.
+
+After this lecture you will be able to:
+- Evaluate **Shared Schema**, **Separate Schemas**, and **Dedicated DB per Tenant** across buffer-pool hit rate, $O(1)$ vs $O(N)$ metadata, and single-tenant PITR.
+- Calculate connection pool multiplication ($P \cdot c \cdot D$) and schema migration time ($N \cdot t_{\text{ddl}} / k$).
+- Prevent PgBouncer transaction-pooling context leaks using `SET LOCAL` and fail-closed RLS policies.
+- Design composite `(tenant_id, id)` primary/foreign keys and safely evict noisy "whale" tenants to Dedicated DBs.
+
+> [!key]
+> Multi-tenant data storage spans **Shared Database, Shared Schema** (`tenant_id` discriminator + RLS), **Shared Database, Separate Schemas** (namespace per tenant), and **Dedicated Database per Tenant**—trading **query/cache efficiency and zero-friction migrations** against **per-tenant PITR, noisy-neighbour isolation, and catalog scalability**.
 
 > [!TIP]
 > **The Golden Rule:** Start with **Shared Database, Shared Schema** with composite `(tenant_id, id)` primary keys and Row-Level Security. Only introduce **Dedicated Databases** for enterprise/regulated tenants or extreme data-skew whales—never use schema-per-tenant as a default for thousands of tenants.
@@ -60,6 +78,9 @@ flowchart TB
 | **Tenant deletion (GDPR)** | Batched `DELETE` + `VACUUM` | `DROP SCHEMA CASCADE` (fast) | `DROP DATABASE` / destroy instance |
 | **Query isolation** | Logical (RLS + `tenant_id`) | Namespace (`search_path`) + grants | Physical / credential boundary |
 | **Scale ceiling** | Millions of tenants (with sharding) | ~1,000–5,000 tenants per cluster | Limited by ops & cost |
+
+> [!model]
+> **Think of the three models as filing systems:** **Shared Schema** is one well-indexed ledger partitioned by customer ID; **Separate Schemas** is putting 5,000 identical miniature filing cabinets in one room until the room's directory (`pg_class`) takes longer to search than the files; **Dedicated DB** is a private vault for VIPs.
 
 > [!WARNING]
 > **Schema-per-tenant (`search_path`) is a silent trap at scale.** Setting `SET search_path = tenant_42` looks clean in an ORM, but at 2,000 tenants with 30 tables each, PostgreSQL manages 60,000 table entries in `pg_class`. Query planning slows down, autovacuum workers thrash across 60,000 files, and prepared statement caches bloat per connection.
@@ -153,6 +174,9 @@ sequenceDiagram
 | **How do you restore 1 tenant in a Shared Schema?** | Restore the latest snapshot + WAL to a temporary DB instance, `SELECT * FROM ... WHERE tenant_id = 't_42'`, and upsert those rows back into production |
 | **What if a tenant wants custom columns?** | Use a `JSONB` `custom_fields` column (with GIN index if needed) in Shared Schema—never alter physical schemas per tenant |
 | **How do you shard a Shared Schema past 10 TB?** | Shard by `tenant_id` (Citus, Vitess, or application-level cell routing) so every tenant's data lives on one shard and joins stay local |
+
+> [!pitfall]
+> **Indexing `(id, tenant_id)` backwards:** Putting `id` first scatters a single tenant's rows across the entire B-tree, destroying buffer-pool locality and forcing cross-tenant page reads on every list query. Always lead composite indexes with `tenant_id`.
 
 **When NOT to use Shared Schema:** When regulatory mandates (FedRAMP, strict HIPAA, certain EU banking laws) forbid co-mingled storage at rest, or when tenants require independent maintenance windows and customer-managed backup/restore schedules.
 
@@ -501,23 +525,82 @@ If each pod opens a 10-connection pool per DB, you attempt $30 \times 500 \times
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does schema-per-tenant (`search_path`) break down as you scale to thousands of tenants?**  
+> Each tenant duplicates every table and index in PostgreSQL's system catalog (`pg_class`, `pg_attribute`). At 5,000 tenants $\times$ 25 tables = 125,000+ tables, query planning slows down, `pg_dump` metadata export times out, autovacuum thrashes, and a single DDL migration becomes an $O(N)$ loop across 5,000 schemas.
+
+> [!interview]
+> **Why is `SET app.current_tenant = '...'` a critical security bug behind PgBouncer in transaction pooling mode?**  
+> In transaction pooling mode, PgBouncer returns the backend PostgreSQL connection to the pool after `COMMIT` without clearing session-level `SET` variables. The next tenant's transaction can inherit the previous tenant's `app.current_tenant`! Always use `SET LOCAL` (or `set_config(..., true)`) inside an explicit `BEGIN ... COMMIT` block and fail closed if the setting is empty.
+
+> [!interview]
+> **How do you handle a "whale" tenant whose data is $1{,}000\times$ larger than the median tenant in a Shared Schema?**  
+> Evict only the whale to a **Dedicated DB** via tenant-filtered CDC/logical replication and flip their route in the Control Plane `TenantRouter`. Then batch-delete their old rows from the shared table in small chunks (e.g., 5,000 rows) to avoid WAL bloat and vacuum stalls.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Shared vs Dedicated Databases Quiz](/practice/quizzes/saas-shared-vs-dedicated-databases/).
+
+<details>
+<summary><strong>1. Why should composite primary keys in a Shared Schema lead with `tenant_id` (`(tenant_id, id)`)?</strong></summary>
+
+Leading with `tenant_id` co-locates all of a tenant's rows contiguously in B-tree leaf pages, keeping buffer-pool hit rates high ($\ge 99\%$) and bounding range scans to one tenant's slice.
+</details>
+
+<details>
+<summary><strong>2. What happens to total database connections ($P \cdot c \cdot D$) when 20 API pods each keep a 10-connection pool to 500 Dedicated DBs?</strong></summary>
+
+$20 \times 10 \times 500 = 100{,}000$ connections—requiring a centralized connection multiplexer/proxy or serverless DBs rather than static per-pod pools.
+</details>
+
+<details>
+<summary><strong>3. How do you perform Point-in-Time Recovery (PITR) for a single tenant in a Shared Schema?</strong></summary>
+
+Restore the snapshot + WAL to a **temporary** DB instance at `T - delta`, extract only `WHERE tenant_id = '<target>'`, and upsert those rows back into production—never roll back the entire shared DB.
+</details>
+
+<details>
+<summary><strong>4. How should you support tenant-specific custom fields without per-tenant DDL?</strong></summary>
+
+Store custom attributes in a `JSONB` column (optionally indexed with GIN) and validate them against per-tenant metadata in the Control Plane.
+</details>
+
+<details>
+<summary><strong>5. Why should foreign keys in a Shared Schema include `tenant_id` (`FOREIGN KEY (tenant_id, user_id)`)?</strong></summary>
+
+It enforces relational tenant boundaries at the database level, preventing an application bug from linking Tenant A's order to Tenant B's user.
+</details>
+
+<details>
+<summary><strong>6. How do Citus and Vitess scale a Shared Schema database horizontally past a single primary's write limit?</strong></summary>
+
+They shard horizontally by `tenant_id`, so every single-tenant query, join, and transaction executes locally on one shard without distributed 2PC.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  SHARED VS DEDICATED DATABASES — MASTER CHEAT SHEET                                     |
-+---------------------------------------------------------------------------------------------------------+
-| 1. SHARED SCHEMA: Best COGS, O(1) metadata, easy migrations. Requires (tenant_id, id) PKs + RLS.        |
-| 2. SEPARATE SCHEMAS: Traps you at ~1,000-5,000 tenants via pg_class bloat and slow query planning.      |
-| 3. DEDICATED DB: Best for Enterprise compliance, PITR, and evicting noisy "whale" tenants.              |
-+---------------------------------------------------------------------------------------------------------+
-| 4. PGBOUNCER RULE: Always use `SET LOCAL` / `set_config(..., true)` inside BEGIN..COMMIT. Never `SET`.  |
-+---------------------------------------------------------------------------------------------------------+
-| 5. COMPOSITE FKs: `FOREIGN KEY (tenant_id, user_id)` prevents cross-tenant relational links.            |
-+---------------------------------------------------------------------------------------------------------+
-| 6. SCALE OUT: Shard Shared Schema by `tenant_id` (Citus/Vitess/Cells) so all joins stay single-shard.   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Shared vs Dedicated Databases — Master Cheat Sheet
+> ### 1. The Three Data Models
+> - **Shared Schema:** Best COGS, $O(1)$ metadata, single-DDL migrations. Requires `(tenant_id, id)` PKs + RLS.
+> - **Separate Schemas:** Traps you at ~1,000–5,000 tenants via `pg_class` bloat and slow query planning.
+> - **Dedicated DB:** Best for Enterprise compliance, native PITR, and evicting noisy "whale" tenants.
+>
+> ### 2. Critical Scaling & Isolation Rules
+> - **PgBouncer Rule:** Always use `SET LOCAL` / `set_config(..., true)` inside `BEGIN..COMMIT`; never session `SET`.
+> - **Composite Keys & FKs:** Lead PKs/indexes with `tenant_id` and use `FOREIGN KEY (tenant_id, user_id)`.
+> - **Scale Out:** Shard Shared Schema by `tenant_id` (Citus/Vitess/Cells) so joins stay single-shard.
+>
+> ### 3. Operations Checklist
+> - [ ] Monitor `pg_stat_database` buffer hit ratio (alert $< 99\%$) and top-10 whale tenants
+> - [ ] Automate single-tenant PITR via temp-instance extraction
+> - [ ] Store tenant custom fields in `JSONB` instead of per-tenant `ALTER TABLE`
+> - [ ] Batch GDPR deletions in small chunks (e.g., 1,000–5,000 rows) to avoid WAL/lock spikes
 
 ---
 
@@ -532,7 +615,7 @@ If each pod opens a 10-connection pool per DB, you attempt $30 \times 500 \times
 
 ## Free PDF Notes
 
-[SD-R-002.pdf](https://backendroadmap.com/notes/system-design/SD-R-002.pdf)
+[SD-R-002.pdf](/notes/system-design/SD-R-002.pdf)
 
 ---
 

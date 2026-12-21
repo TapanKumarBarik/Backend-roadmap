@@ -1,12 +1,30 @@
 # Enterprise Audit Trails: Tamper-Evident, Exportable Logs
 
-> **Prerequisites:** [Lesson 07: Enterprise Identity](../07-enterprise-identity/README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Backend engineers building compliance-grade SaaS platforms, and candidates asked "how do you design a tamper-evident, multi-tenant audit log that streams to customer SIEMs?"  
-> **Free PDF Notes:** [Download SD-R-008.pdf](https://backendroadmap.com/notes/system-design/SD-R-008.pdf)
+<!-- hero: hld -->
+**Track 18: Multi-Tenant SaaS · Lesson 8 of 10** · Prerequisites: [Lesson 07: Enterprise Identity](../07-enterprise-identity/README.md) · [Track: Multi-Tenant SaaS](../README.md)
 
-> [!NOTE]
-> **In one line:** An **enterprise audit trail** is an immutable, structured record of *who* did *what* to *which resource*, *when*, and *from where*—protected against tampering via **append-only WORM storage and cryptographic hash chaining**, queryable by tenant admins, and continuously exportable to customer SIEMs (Splunk, Datadog, Sentinel, S3).
+> [!sixty]
+> 1. **Audit logs != application debug logs.** Compliance audit trails record *who* did *what* to *which resource*, *when*, and *from where* with guaranteed capture and multi-year immutability.
+> 2. **Capture via Transactional Outbox.** Writing the audit event inside the same ACID DB transaction as the business mutation prevents silent audit gaps during crashes or spikes.
+> 3. **Three retention tiers.** Serve 30–90 day interactive queries from **ClickHouse/OpenSearch**, seal 1–7 year archives to **S3 Object Lock (Compliance Mode)**, and stream real-time events to customer **SIEMs**.
+> 4. **Hash-chain per tenant without DB locks.** Partition Kafka by `tenant_id` so a single Sealer worker computes $H_i = \text{SHA256}(H_{i-1} \parallel \text{canonical}(e_i))$ sequentially and anchors root hashes externally.
+> 5. **Isolate SIEM exports and support GDPR.** Use per-tenant circuit breakers, timeouts, and DLQs so one broken Splunk never stalls others, and **crypto-shred** PII keys to honor GDPR erasure without breaking hash chains.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-R-008.pdf](/notes/system-design/SD-R-008.pdf)
+
+## Roadmap
+
+Regulated B2B enterprises (SOC2, HIPAA, PCI-DSS) require proof that nobody—not even a rogue DBA or SRE—can silently alter historical audit logs.
+
+After this lecture you will be able to:
+- Guarantee zero-loss audit capture using the **Transactional Outbox** pattern instead of fire-and-forget HTTP calls.
+- Design a three-tier audit pipeline (**ClickHouse/OpenSearch** hot search, **S3 Object Lock Compliance Mode** WORM archive, and **SIEM** streaming).
+- Compute lock-free per-tenant **SHA-256 hash chains** over **canonical JSON** and handle GDPR erasure via **crypto-shredding**.
+- Isolate broken customer SIEM endpoints with per-tenant circuit breakers, bounded retries, and self-serve DLQs.
+
+> [!key]
+> An **enterprise audit trail** is an immutable, structured record of *who* did *what* to *which resource*, *when*, and *from where*—captured atomically via a transactional outbox, sealed with **per-tenant SHA-256 hash chains + WORM storage**, and streamed to customer **SIEMs** through isolated per-tenant workers.
 
 > [!TIP]
 > **The Golden Rule:** Audit logs are **not** application debug logs. Never let `logger.info()` and compliance audit events share the same unguaranteed, mutable pipeline. Emit structured audit events durably (transactional outbox or synchronous append), seal them with per-tenant hash chains + WORM storage, and decouple SIEM delivery with per-tenant DLQs.
@@ -55,6 +73,9 @@ The architecture separates **three distinct retention and delivery tiers**:
 | **Hot** | ClickHouse / OpenSearch | 30–90 days | Interactive UI search, CSV export, anomaly alerts |
 | **Cold / WORM** | S3 Object Lock (Compliance) | 1–7 years | Tamper-proof legal archive, forensic verification |
 | **Streaming** | Kafka $\to$ SIEM Workers | Real-time ($< 5\text{ s}$) | Customer SOC correlation (Splunk, Sentinel, Datadog) |
+
+> [!model]
+> **Think of an audit trail like a bank's sealed ledger:** Every transaction writes a carbon copy into the locked teller box (Transactional Outbox), each page is numbered and stamped with the previous page's checksum (SHA-256 hash chain), and the vault locks the book for 7 years (S3 Object Lock Compliance Mode).
 
 > [!WARNING]
 > **Never make synchronous HTTP calls to a customer's Splunk/SIEM inside your API request path.** If a customer's Splunk server hangs for 30 seconds, your SaaS login or checkout API hangs too. Always decouple ingestion (outbox/broker) from SIEM delivery.
@@ -144,6 +165,9 @@ sequenceDiagram
 | **What if a tenant requests GDPR "Right to be Forgotten" on an immutable WORM log?** | Store only pseudonymous IDs (`usr_42`) in the audit log, or encrypt PII fields with a per-user DEK and **cryptographically shred** the DEK on deletion—preserving the hash chain intact. |
 | **Why canonical JSON before hashing?** | Standard `json.dumps` key order can vary across languages; sort keys and use UTF-8 without whitespace (RFC 8785) so verification is deterministic. |
 | **Push vs. Pull for SIEM export?** | Support both: **Push** (Splunk HEC, Datadog, Webhook) for real-time $< 5\text{ s}$ alerts, and **Pull** (`GET /v1/audit-logs?cursor=...` or S3 cross-account bucket) for batch ingestion. |
+
+> [!pitfall]
+> **Swallowing audit errors in `try/catch`:** Fire-and-forget `await auditClient.post(...)` calls inside a `try/catch` silently drop compliance events during traffic spikes. Always insert into `audit_outbox` inside the same ACID database transaction as the business mutation.
 
 **When not to build a custom hash-chained ledger.** If you only need basic activity history for a consumer app, a simple append-only Postgres table with 90-day retention is plenty. Add WORM Object Lock, cryptographic hash chaining, and SIEM exporters when selling to regulated B2B enterprises.
 
@@ -542,26 +566,82 @@ Not all `GET`s (UI polling would explode storage 100x). Audit **sensitive reads*
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you guarantee an audit event is never lost if your API crashes right after updating a user's role?**  
+> Use the **Transactional Outbox** pattern: insert the structured audit event into an `audit_outbox` table inside the exact same ACID database transaction as `UPDATE roles`. An outbox relay (or CDC via Debezium) reliably publishes it to Kafka, eliminating dual-write gaps.
+
+> [!interview]
+> **How do you make a multi-tenant audit log tamper-evident at 5,000 events/sec without a global database lock?**  
+> Partition the Kafka audit topic by `tenant_id` so a single Sealer worker per partition computes $H_i = \text{SHA256}(H_{i-1} \parallel \text{canonical}(e_i))$ sequentially in memory. Write sealed Parquet/JSONL segments to **S3 Object Lock (Compliance Mode)** and anchor the segment root hash externally.
+
+> [!interview]
+> **How do you handle GDPR "Right to be Forgotten" when audit logs are locked in immutable WORM storage for 7 years?**  
+> Use **crypto-shredding** (or opaque pseudonymous IDs): encrypt PII fields (`email`, `ip`) with a per-user encryption key stored outside WORM. On a GDPR erasure request, delete that user's key—the WORM segment and its SHA-256 hash chain remain 100% verifiable while the PII becomes unreadable.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Enterprise Audit Trails Quiz](/practice/quizzes/saas-enterprise-audit-trails/).
+
+<details>
+<summary><strong>1. What is the difference between S3 Object Lock Governance Mode and Compliance Mode?</strong></summary>
+
+In Governance Mode, privileged IAM roles can still override retention or delete objects. In **Compliance Mode**, *no one*—not even the AWS root user—can delete or overwrite the object before `RetainUntilDate`.
+</details>
+
+<details>
+<summary><strong>2. Why must you canonicalize JSON before computing SHA-256 hashes in a hash chain?</strong></summary>
+
+Different languages and serializers order JSON keys and whitespace differently; sorting keys and using compact UTF-8 (RFC 8785) guarantees every verifier computes the exact same hash.
+</details>
+
+<details>
+<summary><strong>3. How do you stop one tenant's broken Splunk HEC endpoint from stalling SIEM delivery for all other tenants?</strong></summary>
+
+Decouple SIEM delivery via Kafka and give each tenant an isolated retry budget, short HTTP timeout (3–5s), circuit breaker, and per-tenant Dead-Letter Queue (DLQ).
+</details>
+
+<details>
+<summary><strong>4. Why should you never call `logger.info()` as your compliance audit trail?</strong></summary>
+
+Application logs are unstructured, often sampled or rotated after 14 days, lack transactional capture guarantees, and are mutable by ops teams.
+</details>
+
+<details>
+<summary><strong>5. How do you audit internal SaaS SRE impersonation transparently?</strong></summary>
+
+Require Just-in-Time (JIT) approval and record both identities (`actor: "sre@saas.com"`, `actor_type: "saas_support"`, `on_behalf_of: "tenant_acme"`, `ticket_id`) in the customer's own audit trail and SIEM stream.
+</details>
+
+<details>
+<summary><strong>6. What prevents an attacker who compromises the Sealer from rewriting the hash chain from `seq = 1`?</strong></summary>
+
+Anchoring each sealed batch's root hash (`H_end`) externally in a separate cross-account WORM ledger or signing it with an HSM key the Sealer cannot forge retroactively.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    ENTERPRISE AUDIT TRAILS — MASTER CHEAT SHEET                                         |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CAPTURE: Transactional Outbox in the same ACID DB tx as the mutation. Never fire-and-forget.         |
-+---------------------------------------------------------------------------------------------------------+
-| 2. THREE TIERS: Hot (ClickHouse/OpenSearch 90d) · WORM (S3 Object Lock Compliance 7yr) · SIEM Stream.   |
-+---------------------------------------------------------------------------------------------------------+
-| 3. TAMPER-EVIDENCE: Partition Kafka by tenant_id -> single Sealer computes H_i = SHA256(H_{i-1}||e_i)   |
-|    over canonical JSON -> seal Parquet to S3 WORM + anchor root hash externally.                        |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SIEM ISOLATION: Per-tenant circuit breaker, rate limit, and DLQ so one broken Splunk never stalls    |
-|    other tenants or backpressures the API.                                                              |
-+---------------------------------------------------------------------------------------------------------+
-| 5. PRIVACY & SECURITY: Scrub secrets/tokens; crypto-shred PII for GDPR without breaking hash chains;    |
-|    attribute SaaS SRE impersonation explicitly.                                                         |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Enterprise Audit Trails — Master Cheat Sheet
+> ### 1. Capture & Storage Tiers
+> - **Capture:** Transactional Outbox in the same ACID DB tx as the mutation (never fire-and-forget).
+> - **Hot Tier (30–90d):** ClickHouse / OpenSearch partitioned by `(month, tenant_id)` for $< 500\text{ ms}$ search.
+> - **Cold WORM Tier (1–7yr):** S3 Object Lock **Compliance Mode** (Parquet/Zstd).
+> - **SIEM Stream ($< 5\text{ s}$):** Kafka $\rightarrow$ isolated per-tenant SIEM workers (Splunk, Datadog, Sentinel).
+>
+> ### 2. Tamper-Evidence & Privacy
+> - **Hash Chain:** Partition Kafka by `tenant_id` $\rightarrow$ single Sealer computes $H_i = \text{SHA256}(H_{i-1} \parallel \text{canonical}(e_i))$ + anchors root hash externally.
+> - **GDPR Erasure:** Store pseudonymous IDs or **crypto-shred** per-user PII keys without mutating WORM logs.
+>
+> ### 3. Operations & Security Checklist
+> - [ ] Scrub secrets, tokens, and raw passwords from `changes.before` / `changes.after`
+> - [ ] Isolate SIEM exporters with 3–5s timeouts, per-tenant circuit breakers, and 7-day DLQs
+> - [ ] Record SaaS SRE impersonation (`on_behalf_of` + `ticket_id`) in the customer's audit log
+> - [ ] Run daily integrity verification checking sequence continuity and SHA-256 chain hashes
 
 ---
 
@@ -576,7 +656,7 @@ Not all `GET`s (UI polling would explode storage 100x). Audit **sensitive reads*
 
 ## Free PDF Notes
 
-[SD-R-008.pdf](https://backendroadmap.com/notes/system-design/SD-R-008.pdf)
+[SD-R-008.pdf](/notes/system-design/SD-R-008.pdf)
 
 ---
 

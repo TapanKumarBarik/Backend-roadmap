@@ -1,15 +1,37 @@
 # Counting at Scale: Sharded Counters, Write-Behind & HyperLogLog
 
-> **Prerequisites:** [Lesson 12: Leaderboards & Ranking](../12-leaderboards-ranking/README.md) · [Track Overview](../README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers building YouTube view counts, viral tweet likes, or unique-visitor analytics, and candidates asked "how do you count 1 million likes/views per second without melting the database?"  
-> **Free PDF Notes:** [Download SD-Q-013.pdf](https://backendroadmap.com/notes/system-design/SD-Q-013.pdf)
+<!-- hero: hld -->
+**Track 17: Real-Time & Data · Lesson 13 of 15** · Prerequisites: [Lesson 12: Leaderboards & Ranking](../12-leaderboards-ranking/README.md) · [Track Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** A single `UPDATE posts SET likes = likes + 1` serializes every concurrent writer behind **one row lock**, collapsing at ~1,000–3,000 writes/s; scaling to 1M+ increments/s requires **sharded counters** (splitting 1 row into $K$ independent sub-rows), **write-behind batching** (aggregating in memory/Redis/Kafka before flushing), or **HyperLogLog** when you need *unique* counts (`COUNT(DISTINCT user_id)`) in 12 KB of RAM.
+> [!sixty]
+> 1. **One database row caps at ~1k–3k `UPDATE`s/s.** An exclusive row lock serializes concurrent increments (`likes = likes + 1`), collapsing viral posts and exhausting connection pools.
+> 2. **Sharded counters multiply write capacity by $K\times$.** Split one hot counter into $K$ independent sub-rows (`rand(0, K-1)` on write), then cache `SUM(shards)` for 1–5 seconds on read; start cold items at $K=1$ and expand adaptively.
+> 3. **Write-behind trades 1–10 s of staleness for $1{,}000\times$ fewer DB writes.** Aggregate deltas in memory or a durable Kafka + Flink tumbling window, and attach `(item_id, partition_id, window_end_ts)` idempotency keys to prevent replay double-counting.
+> 4. **Use HyperLogLog for `COUNT(DISTINCT)` in 12 KB of RAM.** Redis HLL tracks billions of unique viewers at $\pm 0.81\%$ standard error, promotes from sparse (~100 B) to dense (12 KB) only above ~3,000 uniques, and merges rollups via `PFMERGE`.
+> 5. **Separate total counts from unique enforcement.** Never use HLL for membership or billing; for *"one like per user"*, shard `likes(user_id, item_id)` by `hash(user_id, item_id)` first, then emit `+1` to the sharded/write-behind counter.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-Q-013.pdf](/notes/system-design/SD-Q-013.pdf)
+
+## Roadmap
+
+Viral events can drive 500k–1M+ increments per second onto a single video or post, turning a naive `UPDATE ... SET count = count + 1` into a cascading outage.
+
+After this lecture you will be able to:
+- Calculate the single-row lock ceiling using Little's Law and size a sharding factor $K$ for viral items.
+- Design adaptive counter sharding ($K=1 \to 16 \to 128$) so cold items do not waste $100\times$ storage.
+- Build durable write-behind pipelines (Kafka + Flink + idempotent DB flush) without crash-loss or replay double-counting.
+- Use HyperLogLog (`PFADD`, `PFCOUNT`, `PFMERGE`) for $O(1)$-memory unique counts across daily, weekly, and monthly windows.
+- Enforce *"one like per user"* at 500k/s without introducing a hot-row lock.
+
+> [!key]
+> A single `UPDATE posts SET likes = likes + 1` serializes every concurrent writer behind **one row lock**, collapsing at ~1,000–3,000 writes/s; scaling to 1M+ increments/s requires **sharded counters** (splitting 1 row into $K$ independent sub-rows), **write-behind batching** (aggregating in memory/Redis/Kafka before flushing), or **HyperLogLog** when you need *unique* counts (`COUNT(DISTINCT user_id)`) in 12 KB of RAM.
+
+> [!model]
 > **The Golden Rule:** Separate **total event counting** (likes, views $\to$ sharded counters + write-behind batching) from **unique entity counting** (DAU, unique viewers $\to$ HyperLogLog). Never hold a relational row lock on a viral item's counter.
+
+> [!pitfall]
+> **Using One Redis `INCR` Key or Unbounded RAM Buffers:** A single Redis `INCR` key still hits one CPU core (~80k–100k ops/s max), and buffering deltas only in app process RAM loses up to 5 seconds of counts on crash—use durable Kafka streams + idempotent window keys when durability matters.
 
 ---
 
@@ -550,24 +572,84 @@ Shard the **user-item relation** (`likes(user_id, item_id)`) by `hash(user_id, i
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you design a YouTube view counter handling 1M views/s on a viral video without melting the database?**  
+> Ingest view events into Kafka (partitioned by `(video_id, rand() % N)` to prevent hot partitions). A Flink/stream processor aggregates deltas in 5-second tumbling windows and flushes batched updates with a deterministic window idempotency key `(video_id, partition_id, window_end_ts)` to Postgres/Cassandra, cutting 1M writes/s down to ~20 writes/s. Reads hit a 1–5s Redis/CDN cache, while unique viewers run in parallel via HyperLogLog (12 KB).
+
+> [!interview]
+> **Why can't you delete or decrement an item from a HyperLogLog, and how do you compute 7-day or 30-day unique visitors?**  
+> Each HLL register stores only the maximum leading-zero count $\rho$ seen (`reg[i] = max(reg[i], rho)`). Because `max` is not invertible, removing one element cannot recover the previous second-largest $\rho$. To compute rolling 7-day or 30-day uniques without storing raw user IDs, keep one HLL per day (`hll:YYYY-MM-DD`, 12 KB each) and run `PFMERGE` across the active days' keys.
+
+> [!interview]
+> **How do you enforce "one like per user" at 500k likes/s without a single-row lock on the post?**  
+> Decouple uniqueness from aggregation: shard the `likes(user_id, item_id)` relation by `hash(user_id, item_id)` in a distributed KV store (DynamoDB/Cassandra/sharded Postgres). Because each `(user_id, item_id)` pair is unique, there is zero hot-row contention. Only when that insert succeeds (`inserted = true`) do you emit `+1` to the sharded or write-behind counter.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Counting at Scale Quiz](/practice/quizzes/rt-counting-at-scale/).
+
+<details>
+<summary><strong>1. Why does `UPDATE videos SET view_count = view_count + 1 WHERE id = 'vid_99'` collapse at ~1k–3k writes/s?</strong></summary>
+
+Each `UPDATE` acquires an exclusive row lock on `vid_99`. With a ~0.5 ms lock hold time (including WAL/commit), Little's Law caps throughput at `1 / 0.0005 = 2,000` updates/s, causing concurrent writers to queue and exhaust connection pools.
+</details>
+
+<details>
+<summary><strong>2. How do you avoid wasting 100x storage when 100M videos exist but only 100 are viral?</strong></summary>
+
+Use **adaptive sharding**: every video starts with `K = 1` shard. When a video's write rate crosses a threshold (e.g., 200 writes/s), dynamically increase its shard count (`1 -> 16 -> 128`) in metadata and let readers `SUM` all existing shards for that `video_id`.
+</details>
+
+<details>
+<summary><strong>3. What happens if a write-behind consumer crashes right after applying `UPDATE views = views + delta` but before committing its Kafka offset?</strong></summary>
+
+Without idempotency, Kafka replays the batch and **double-counts** the delta. Fix it by storing a deterministic window key `(video_id, partition_id, window_end_ts)` in a `view_batches` table (`ON CONFLICT DO NOTHING`) inside the same transaction as the counter update.
+</details>
+
+<details>
+<summary><strong>4. Why don't 10 million cold videos with 5 views each consume 120 GB of Redis HyperLogLog RAM?</strong></summary>
+
+Redis uses a **sparse representation** for low-cardinality HLLs (typically 50–300 bytes) and only promotes to the fixed 12 KB **dense** 16,384-register array once cardinality exceeds ~3,000.
+</details>
+
+<details>
+<summary><strong>5. Can you use a HyperLogLog to check whether `user_42` has already viewed a video?</strong></summary>
+
+No. HLL only estimates set cardinality (`COUNT(DISTINCT)`) with $\pm 0.81\%$ error; it cannot test set membership. Use a Bloom filter or sharded `(user_id, item_id)` table for membership checks.
+</details>
+
+<details>
+<summary><strong>6. When is write-behind caching in local app RAM unsafe?</strong></summary>
+
+When losing 1–10 seconds of increments on a process crash violates business correctness (e.g., financial ledgers, inventory stock, or ad-impression billing). Use strongly consistent transactions or durable Kafka + idempotent stream aggregation instead.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    COUNTING AT SCALE — MASTER CHEAT SHEET                                               |
-+---------------------------------------------------------------------------------------------------------+
-| 1. HOT-ROW CEILING: 1 SQL row caps at ~1k-3k UPDATEs/s (lock-bound). 1 Redis INCR caps at ~100k/s.      |
-+---------------------------------------------------------------------------------------------------------+
-| 2. SHARDED COUNTERS: Split 1 row into K shards; write to rand(0..K-1), read SUM(shards) + 2s cache.     |
-|    Start cold items at K=1; adaptively expand K only for viral items.                                   |
-+---------------------------------------------------------------------------------------------------------+
-| 3. WRITE-BEHIND: Buffer in RAM (best-effort) or Kafka+Flink (durable), flush +delta every 5s.           |
-|    Use window idempotency keys (item_id, partition, window_ts) to prevent replay double-counting.       |
-+---------------------------------------------------------------------------------------------------------+
-| 4. UNIQUE COUNTS (HLL): HyperLogLog = 12 KB fixed RAM, 0.81% std error, mergeable via PFMERGE.          |
-|    Cannot delete or test membership! Always pair with Bloom/Set if membership is needed.                |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Counting at Scale — Master Cheat Sheet
+> ### 1. Bottleneck Ceilings
+> - **Single SQL Row:** ~1k–3k `UPDATE`s/s (exclusive row lock + WAL/MVCC serialization).
+> - **Single Redis Key:** ~80k–100k `INCR`/s (single-threaded CPU core limit).
+>
+> ### 2. Total Count Patterns
+> - **Sharded Counters:** Split 1 logical counter into $K$ sub-rows; write to `rand(0, K-1)`, read cached `SUM(shards)` (1–5s TTL). Start cold items at $K=1$ and expand adaptively.
+> - **Write-Behind Batching:** Aggregate deltas in local RAM (best-effort views) or Kafka + Flink 5s tumbling windows (durable), flushing `+delta` with a window idempotency key.
+>
+> ### 3. Unique Counts (HyperLogLog)
+> - **Fixed RAM & Error:** 12 KB dense (16,384 $\times$ 6-bit registers) for $2^{64}$ uniques at $\pm 0.81\%$ standard error; sparse encoding (< 300 B) below ~3,000 uniques.
+> - **Mergeable, Not Deletable:** Roll up daily HLLs via `PFMERGE` with zero extra error; never use HLL for membership or deletion.
+>
+> ### 4. Production Checklist
+> - [ ] Size shard count $K = \lceil \text{peak\_wps} / 500 \rceil$ for viral items
+> - [ ] Cache `SUM(shards)` for 1–5 s so reads never fan out across $K$ rows per page view
+> - [ ] Attach `(item_id, partition_id, window_end_ts)` idempotency keys to write-behind flushes
+> - [ ] Shard `(user_id, item_id)` by `hash(user_id, item_id)` before emitting `+1` for one-like-per-user rules
 
 ---
 
@@ -582,7 +664,7 @@ Shard the **user-item relation** (`likes(user_id, item_id)`) by `hash(user_id, i
 
 ## Free PDF Notes
 
-[SD-Q-013.pdf](https://backendroadmap.com/notes/system-design/SD-Q-013.pdf)
+[SD-Q-013.pdf](/notes/system-design/SD-Q-013.pdf)
 
 ---
 

@@ -1,12 +1,30 @@
 # Enterprise Identity: SAML/OIDC SSO, SCIM & Group-to-Role Mapping
 
-> **Prerequisites:** [Lesson 06: Data Residency & Sovereignty](../06-data-residency-sovereignty/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers building B2B SaaS authentication/authorization, and candidates asked "how do you integrate Okta/Entra ID with SSO, automatic provisioning, and RBAC?"  
-> **Free PDF Notes:** [Download SD-R-007.pdf](https://backendroadmap.com/notes/system-design/SD-R-007.pdf)
+<!-- hero: hld -->
+**Track 18: Multi-Tenant SaaS · Lesson 7 of 10** · Prerequisites: [Lesson 06: Data Residency & Sovereignty](../06-data-residency-sovereignty/README.md) · [Track: Multi-Tenant SaaS](../README.md)
 
-> [!NOTE]
-> **In one line:** Enterprise identity separates **authentication** (**SAML 2.0 / OIDC SSO**: proving who the user is via their corporate IdP), **lifecycle provisioning** (**SCIM 2.0**: creating, updating, and deprovisioning users/groups automatically), and **authorization** (**Group-to-Role Mapping**: translating IdP groups like `eng-admins` into SaaS RBAC roles without manual admin work).
+> [!sixty]
+> 1. **Separate login from lifecycle.** **SAML 2.0 / OIDC** authenticates users at login time; **SCIM 2.0** provisions, updates, and deprovisions users and groups out-of-band.
+> 2. **JIT provisioning fails for offboarding.** Creating users on first login works for onboarding, but fired employees never log in again—only SCIM `active: false` + immediate session/refresh revocation + short JWT TTLs ($\le 15\text{ min}$) close the exposure window.
+> 3. **Key users by immutable `sub`/`externalId`, not `email`.** Emails change on marriage or domain rebrands; immutable IdP identifiers prevent duplicate or orphaned accounts.
+> 4. **Verify domains via DNS TXT and stop XML Signature Wrapping.** Never let a tenant claim `acme.com` without DNS TXT proof, and extract SAML claims only from the exact signed DOM element.
+> 5. **Keep 200+ AD groups out of JWTs and cookies.** Resolve Group-to-Role mappings server-side via SCIM to avoid `431 Request Header Too Large`, and normalize SCIM `PATCH` dialects across Okta and Entra ID.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-R-007.pdf](/notes/system-design/SD-R-007.pdf)
+
+## Roadmap
+
+Enterprise B2B buyers treat SAML/OIDC SSO, automated SCIM offboarding, and IdP group-to-role mapping as hard security prerequisites.
+
+After this lecture you will be able to:
+- Separate interactive **SAML 2.0 / OIDC** authentication from out-of-band **SCIM 2.0** lifecycle provisioning.
+- Calculate and minimize the **Offboarding Exposure Window** ($W_{\text{expose}}$) via SCIM revocation and short-lived access JWTs.
+- Prevent **XML Signature Wrapping (XSW)**, unverified domain hijacking, and `431` header bloat from 200+ IdP groups.
+- Normalize Okta vs. Microsoft Entra ID **SCIM `PATCH`** payloads and support zero-downtime dual SAML certificate rotation.
+
+> [!key]
+> Enterprise identity separates **authentication** (**SAML 2.0 / OIDC SSO** via corporate IdPs), **lifecycle provisioning** (**SCIM 2.0** automated create/update/deprovision), and **authorization** (**Group-to-Role Mapping** from IdP groups to SaaS RBAC roles).
 
 > [!TIP]
 > **The Golden Rule:** Never rely on login-time Just-In-Time (JIT) provisioning alone for offboarding. When an employee is fired in Okta, they must lose access and active sessions **within minutes via SCIM `DELETE`/`active: false` + short-lived tokens**, not wait until they try to log in again.
@@ -59,6 +77,9 @@ Notice the two completely separate planes:
 | **SAML 2.0** | Signed XML | Universal enterprise adoption; IdP-initiated & SP-initiated SSO | XML canonicalization bugs (XXE, signature wrapping), 200+ group bloat |
 | **OIDC** | Signed JWT (JSON) | Clean REST/JSON, PKCE for SPAs/mobile, easy debugging | Slightly less uniform enterprise IdP config for multi-tenant apps |
 | **SCIM 2.0** | JSON REST API | Standardized `Users` & `Groups` CRUD + `PATCH` operations | IdPs send inconsistent `PATCH` payloads; eventual consistency & rate limits |
+
+> [!model]
+> **Think of SSO vs. SCIM like a building badge system:** **SAML/OIDC** is the turnstile at the front lobby checking your corporate badge when you walk in; **SCIM** is the HR feed that deactivates your badge the moment you leave the company—even if you never walk up to the turnstile again.
 
 > [!WARNING]
 > **Never trust `email` as a primary key or allow unverified email domain claiming.** If Tenant A claims `gmail.com` or `acme.com` without DNS TXT verification, an attacker can intercept logins or hijack accounts. Always key SSO users by `(tenant_id, idp_issuer, idp_subject_id)` and require DNS verification before enabling domain-based Home Realm Discovery.
@@ -150,6 +171,9 @@ sequenceDiagram
 | **How do we resolve group-to-role conflicts?** | Use **most-permissive union** (additive roles) or an explicit **priority-ordered rule table**—never arbitrary hash-map iteration order. |
 | **What happens if a user's email changes in HR?** | Key the user by immutable `externalId` (SCIM) / `sub` (OIDC) / `NameID` (SAML), not `email`, so name changes don't create duplicate accounts. |
 | **How do we authenticate SCIM requests?** | Per-tenant long-lived Bearer token (hashed in DB, rotatable) or OAuth 2.0 client credentials scoped strictly to `tenant_id`. |
+
+> [!pitfall]
+> **Case-sensitive SCIM `PATCH` parsing:** Okta sends `{"op": "replace", "value": {"active": false}}`, whereas Microsoft Entra ID sends `{"op": "Replace", "path": "active", "value": "False"}`. A strict equality check silently ignores Entra ID deprovisioning and returns `200 OK` while fired employees stay active!
 
 **When not to build your own SAML/SCIM engine.** SAML XML canonicalization and IdP-specific SCIM quirks are notoriously brittle. If your team is small, use a dedicated identity broker (WorkOS, Auth0 Enterprise, Dex, or Keycloak) and focus your engineering on **tenant-scoped RBAC and session revocation**.
 
@@ -592,25 +616,81 @@ Return fast `200/201` responses for individual user creates, use `Retry-After` h
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is Just-In-Time (JIT) SSO provisioning insufficient for enterprise security?**  
+> JIT only runs when a user logs in. When an employee is terminated in Okta or Entra ID, they don't log in again—they keep using existing refresh tokens or API sessions. Only **SCIM 2.0** push deprovisioning (`active: false` / `DELETE`) coupled with immediate session/refresh-token revocation and short-lived access JWTs ($\le 15\text{ min}$) closes the offboarding exposure window.
+
+> [!interview]
+> **An enterprise customer's users belong to 300 AD/Okta groups and logins fail with `431 Request Header Too Large`. How do you fix it?**  
+> Stop stuffing raw IdP group arrays into HTTP cookies or JWTs. Sync group memberships server-side via SCIM (or at login into a session store), evaluate Group-to-Role mapping on the server, and keep only a compact `session_id` or tiny `roles` list inside the JWT.
+
+> [!interview]
+> **How do you prevent XML Signature Wrapping (XSW) and email-domain hijacking in multi-tenant SAML SSO?**  
+> For XSW, disable DTDs/XXE, validate against the SAML XSD schema, and extract `NameID`/attributes *only* from the exact DOM element whose `ID` was cryptographically verified. For domain hijacking, require **DNS `TXT` verification** before enabling domain-based Home Realm Discovery and key users by immutable `(tenant_id, idp_issuer, sub)` rather than `email`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Enterprise Identity Quiz](/practice/quizzes/saas-enterprise-identity/).
+
+<details>
+<summary><strong>1. What is the difference between SAML/OIDC and SCIM?</strong></summary>
+
+**SAML/OIDC** handles interactive authentication at login time, while **SCIM 2.0** handles out-of-band user and group lifecycle provisioning (create, update, deprovision).
+</details>
+
+<details>
+<summary><strong>2. What makes up the Offboarding Exposure Window ($W_{\text{expose}}$)?</strong></summary>
+
+$W_{\text{expose}} = T_{\text{HR}\to\text{IdP}} + T_{\text{SCIM\_push}} + \max(T_{\text{access\_JWT}}, T_{\text{session\_cache}})$—which is why access JWT TTLs should stay $\le 5\text{–}15\text{ minutes}$ and SCIM must revoke refresh tokens immediately.
+</details>
+
+<details>
+<summary><strong>3. Why should SSO users be keyed by `externalId` / `sub` / `NameID` rather than `email`?</strong></summary>
+
+Email addresses change (name changes, corporate domain rebrands). Keying by immutable IdP identifiers prevents duplicate or orphaned accounts.
+</details>
+
+<details>
+<summary><strong>4. How do you support zero-downtime SAML X.509 certificate rotation?</strong></summary>
+
+Store at least two active signing certificates (`current` and `next`) per tenant, validate assertions against either valid certificate, and alert admins at 30, 14, and 7 days before expiry.
+</details>
+
+<details>
+<summary><strong>5. Why did Entra ID deprovisioning silently fail in the SCIM `PATCH` case study?</strong></summary>
+
+Entra ID sent capitalized `"op": "Replace"` and string `"value": "False"`, which failed a strict lowercase/boolean check and returned `200 OK` without disabling the user.
+</details>
+
+<details>
+<summary><strong>6. What happens if a customer's Okta/Entra IdP has a global outage?</strong></summary>
+
+Enterprise admins are locked out unless you provide an audited, MFA-protected **break-glass local owner account** that can be activated during IdP downtime.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    ENTERPRISE IDENTITY (SSO, SCIM, RBAC) — MASTER CHEAT SHEET                           |
-+---------------------------------------------------------------------------------------------------------+
-| 1. THREE PILLARS: Authentication (SAML 2.0 / OIDC) · Provisioning (SCIM 2.0) · Authorization (RBAC).    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. OFFBOARDING SLA: Exposure = HR_sync + SCIM_push + max(Access_JWT_TTL, Session_Cache_TTL).            |
-|    JIT creates users on login; SCIM disables them on termination + revokes refresh tokens immediately.  |
-+---------------------------------------------------------------------------------------------------------+
-| 3. SECURITY RULES: Verify DNS TXT for domains · Key users by immutable sub/externalId (not email) ·     |
-|    Prevent SAML XSW (read claims only from signed node) · Support >= 2 active SAML certs.               |
-+---------------------------------------------------------------------------------------------------------+
-| 4. GROUP BLOAT: 200+ AD groups > 8 KB header limit. Resolve Group-to-Role server-side; keep JWT small.  |
-+---------------------------------------------------------------------------------------------------------+
-| 5. SCIM REALITY: Normalize PATCH (Okta vs Entra "Replace"/"False"), handle pathless ops, test both.     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Enterprise Identity (SSO, SCIM, RBAC) — Master Cheat Sheet
+> ### 1. Three Pillars
+> - **Authentication (SAML 2.0 / OIDC):** Interactive login + Home Realm Discovery (subdomain or DNS-verified domain).
+> - **Provisioning (SCIM 2.0):** Out-of-band lifecycle sync (`Users` & `Groups`); disables fired users immediately.
+> - **Authorization (Group-to-Role):** Deterministic mapping from IdP groups to SaaS RBAC roles.
+>
+> ### 2. Offboarding & Token Budgets
+> - **Exposure:** $W_{\text{expose}} = T_{\text{HR}\to\text{IdP}} + T_{\text{SCIM}} + \max(T_{\text{JWT}}, T_{\text{cache}})$.
+> - **Group Bloat:** 200+ AD groups exceed 4 KB cookie / 8 KB header limits; resolve Group-to-Role server-side.
+>
+> ### 3. Security & Reliability Checklist
+> - [ ] Require DNS TXT proof before domain-based SSO; key users by immutable `sub`/`externalId`
+> - [ ] Disable XXE/DTDs and read SAML claims only from the signed DOM node (prevent XSW)
+> - [ ] Normalize SCIM `PATCH` (`Replace`, `"False"`, pathless `value`) and test Okta + Entra ID payloads
+> - [ ] Support $\ge 2$ active SAML certs per tenant + 1 MFA-protected break-glass local owner
 
 ---
 
@@ -625,7 +705,7 @@ Return fast `200/201` responses for individual user creates, use `Retry-After` h
 
 ## Free PDF Notes
 
-[SD-R-007.pdf](https://backendroadmap.com/notes/system-design/SD-R-007.pdf)
+[SD-R-007.pdf](/notes/system-design/SD-R-007.pdf)
 
 ---
 

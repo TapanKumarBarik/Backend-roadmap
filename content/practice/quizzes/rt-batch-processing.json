@@ -1,0 +1,211 @@
+{
+  "title": "Batch Processing: MapReduce, Spark, Airflow & Safe Reruns",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/17-realtime-and-data/06-batch-processing/README.md",
+  "description": "Bounded throughput-first pipelines, Airflow vs Spark separation, Write-Audit-Publish idempotency, skew/small-file/shuffle fixes, and DuckDB.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What primary metric does batch processing optimize for compared to online OLTP or stream processing?",
+      "options": [
+        { "id": "a", "text": "High throughput (bytes/sec and cost/TB) and completeness over bounded partitions" },
+        { "id": "b", "text": "Sub-10 ms p99 point-lookup latency" },
+        { "id": "c", "text": "Row-level pessimistic locking" },
+        { "id": "d", "text": "Zero disk usage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Batch jobs scan bounded partitions (e.g., dt=2026-11-24) to produce complete, reconciled outputs at minimal cost per TB."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the key architectural difference between Spark and Hadoop MapReduce?",
+      "options": [
+        { "id": "a", "text": "Spark executes multi-stage DAGs in memory, avoiding MapReduce's mandatory HDFS disk write between every map-reduce step" },
+        { "id": "b", "text": "Spark can only run on a single CPU core" },
+        { "id": "c", "text": "MapReduce runs exclusively in the browser" },
+        { "id": "d", "text": "Spark replaces Airflow as a cron scheduler" }
+      ],
+      "answer": ["a"],
+      "explanation": "MapReduce spills intermediate results to HDFS between two-phase steps, while Spark pipelines multi-stage DAGs in RAM."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In a modern data platform, how should responsibilities be split between Airflow and Spark?",
+      "options": [
+        { "id": "a", "text": "Airflow is the control plane (scheduling, DAG dependencies, retries, backfills); Spark is the compute plane (distributed data processing)" },
+        { "id": "b", "text": "Airflow processes 12 TB of Parquet in Python loops while Spark schedules cron jobs" },
+        { "id": "c", "text": "Both are identical message brokers" },
+        { "id": "d", "text": "Airflow stores raw Parquet files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mixing orchestration and heavy data compute in Airflow workers causes OOMs; Airflow should trigger external Spark/Trino jobs."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does `DELETE FROM table WHERE dt = '2026-11-24'` followed by `INSERT` fail on an S3-backed data lake?",
+      "options": [
+        { "id": "a", "text": "S3 lacks multi-step transactions, so concurrent readers see partial/missing data and a mid-INSERT crash corrupts the partition" },
+        { "id": "b", "text": "S3 does not allow deleting files" },
+        { "id": "c", "text": "Spark cannot read dates formatted as YYYY-MM-DD" },
+        { "id": "d", "text": "S3 automatically duplicates every `INSERT` row" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use Apache Iceberg or Delta Lake for atomic metadata-pointer swaps, or Write-Audit-Publish (WAP) via staging prefixes."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What are the three steps of the Write-Audit-Publish (WAP) pattern?",
+      "options": [
+        { "id": "a", "text": "Write to an isolated `_staging` prefix/branch -> Audit with Data Quality checks -> Atomically Publish/swap into production" },
+        { "id": "b", "text": "Write directly to prod -> Delete if users complain -> Publish" },
+        { "id": "c", "text": "Audit raw logs -> Compress to ZIP -> Email finance" },
+        { "id": "d", "text": "Append with `INSERT INTO` -> Truncate table -> Retry" }
+      ],
+      "answer": ["a"],
+      "explanation": "WAP ensures bad or partial data never becomes visible in production tables if a DQ assertion or job fails."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Using `CURRENT_DATE()` inside a daily batch SQL query is safe because Airflow always runs jobs on the exact calendar day.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "If a job fails and is backfilled days later, `CURRENT_DATE()` evaluates to today instead of the failed partition's date. Always parameterize by `logical_date`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does `reduceByKey` avoid the Out-Of-Memory (OOM) errors frequently seen with `groupByKey` in Spark?",
+      "options": [
+        { "id": "a", "text": "`reduceByKey` performs map-side local pre-aggregation before shuffling, whereas `groupByKey` shuffles every raw record" },
+        { "id": "b", "text": "`reduceByKey` skips the network entirely and drops 90% of keys" },
+        { "id": "c", "text": "`groupByKey` writes directly to PostgreSQL" },
+        { "id": "d", "text": "`reduceByKey` disables garbage collection" }
+      ],
+      "answer": ["a"],
+      "explanation": "Map-side combiners shrink network shuffle volume and reducer memory by orders of magnitude."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In a Spark job, 999 tasks finish in 30 seconds while 1 task runs for 45 minutes and OOMs. What is the most likely cause and fix?",
+      "options": [
+        { "id": "a", "text": "Data skew on a hot key (e.g., `null` or a mega-merchant); fix by salting the key or enabling Spark AQE `skewJoin`" },
+        { "id": "b", "text": "Too few partitions in S3; fix by creating 1 million tiny files" },
+        { "id": "c", "text": "Airflow is using UTC instead of local time" },
+        { "id": "d", "text": "Parquet compression is too fast" }
+      ],
+      "answer": ["a"],
+      "explanation": "One skewed key routes millions of rows to a single executor. Two-stage salting or AQE skewJoin splits the hot key across executors."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why do 500,000 tiny 20 KB Parquet files degrade Spark and Trino query performance?",
+      "options": [
+        { "id": "a", "text": "Per-file S3 `LIST`/`HEAD`/`GET` API calls and Parquet footer reads dominate actual data scan time" },
+        { "id": "b", "text": "Parquet files under 1 MB cannot store integers" },
+        { "id": "c", "text": "S3 charges zero for small files but throttles large ones" },
+        { "id": "d", "text": "Spark cannot read more than 10 files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compact small files into 128-256 MB Parquet files so metadata overhead is amortized."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When joining a 4 TB fact table with a 20 MB dimension table in Spark, how do you eliminate the expensive 4 TB network shuffle?",
+      "options": [
+        { "id": "a", "text": "Use a Broadcast Hash Join so the 20 MB table is sent to every executor" },
+        { "id": "b", "text": "Use `groupByKey` on both tables" },
+        { "id": "c", "text": "Convert both tables to CSV" },
+        { "id": "d", "text": "Disable Spark AQE" }
+      ],
+      "answer": ["a"],
+      "explanation": "Broadcasting small tables (< 50 MB) lets each executor join locally without shuffling the 4 TB fact table."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How can a daily batch pipeline absorb late-arriving mobile events without duplicating previously processed rows?",
+      "options": [
+        { "id": "a", "text": "Use a rolling lookback window (recompute `dt - 3` to `dt` via partition overwrite) or an Iceberg/Delta `MERGE INTO` upsert" },
+        { "id": "b", "text": "Run `INSERT INTO` blind appends" },
+        { "id": "c", "text": "Drop all events older than 1 hour" },
+        { "id": "d", "text": "Switch to `CURRENT_DATE()`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Recomputing a short lookback window via idempotent partition overwrite or using MERGE INTO handles late arrivals cleanly."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When is single-node DuckDB or Postgres often faster and 10x cheaper than a distributed Spark cluster?",
+      "options": [
+        { "id": "a", "text": "When the daily working set is under ~100-500 GB, avoiding Spark's JVM startup and network shuffle overhead" },
+        { "id": "b", "text": "When processing 500 TB per hour" },
+        { "id": "c", "text": "Only when data is stored in XML" },
+        { "id": "d", "text": "Never; Spark is always faster even for 10 MB files" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single beefy machine running DuckDB scans Parquet at tens of GB/sec with zero distributed shuffle overhead."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Running a 90-day Airflow backfill with unlimited task concurrency can starve today's production SLAs on a shared Spark cluster.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Always cap `max_active_runs` / pool concurrency for backfills so historical reruns don't exhaust cluster resources needed by daily prod jobs."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does 'idempotent rerun' mean for a batch job?",
+      "options": [
+        { "id": "a", "text": "Re-executing the job any number of times for the same `logical_date` partition produces the exact same output with no duplicates" },
+        { "id": "b", "text": "The job can only be run once per year" },
+        { "id": "c", "text": "The job skips all Data Quality checks on retry" },
+        { "id": "d", "text": "The job appends duplicate rows and deduplicates at query time" }
+      ],
+      "answer": ["a"],
+      "explanation": "Idempotency lets operators safely retry or backfill failed partitions without corrupting revenue or metrics."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the role of Apache Iceberg or Delta Lake in batch pipelines?",
+      "options": [
+        { "id": "a", "text": "Provide ACID table snapshots, atomic partition swaps, and time travel over object storage like S3" },
+        { "id": "b", "text": "Replace Kafka for sub-10 ms WebSocket chat" },
+        { "id": "c", "text": "Act as a DNS load balancer" },
+        { "id": "d", "text": "Replace Python in Airflow DAGs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Open table formats add transactional metadata pointers on top of immutable Parquet files in S3/GCS."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Running a 12 TB daily clickstream aggregation directly on an OLTP PostgreSQL primary database is recommended because it avoids moving data to a lake.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Scanning 12 TB on an OLTP primary saturates IOPS, evicts the buffer pool, and degrades live checkout/user queries."
+    }
+  ]
+}

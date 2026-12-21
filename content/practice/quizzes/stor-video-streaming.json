@@ -1,0 +1,213 @@
+{
+  "title": "Video Streaming: Transcoding, HLS, DASH & Adaptive Bitrate",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/15-storage/10-video-streaming/README.md",
+  "description": "Segmented HTTP streaming (HLS/DASH), CMAF fMP4, GOP keyframe alignment, split-and-stitch DAG transcoding, Per-Title VMAF, LL-HLS vs WebRTC, and CENC DRM caching.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the difference between a video container and a video codec?",
+      "options": [
+        { "id": "a", "text": "A codec (H.264, VP9, AV1) compresses frames; a container (MP4, fMP4, TS) wraps video, audio, subtitles, and timing metadata" },
+        { "id": "b", "text": "A container compresses pixels; a codec handles HTTP caching" },
+        { "id": "c", "text": "HLS is a codec; AV1 is a container" },
+        { "id": "d", "text": "They are identical terms for `.m3u8` files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Codecs compress media streams; containers multiplex those streams for storage/delivery."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why do HLS and MPEG-DASH split videos into 2–6 second segments instead of streaming one monolithic `.mp4`?",
+      "options": [
+        { "id": "a", "text": "Small immutable segments enable mid-stream ABR quality switching, instant manifest-based seeking, and 98%+ CDN edge caching" },
+        { "id": "b", "text": "Browsers cannot play `.mp4` files over HTTPS" },
+        { "id": "c", "text": "S3 cannot store files larger than 6 seconds" },
+        { "id": "d", "text": "Monolithic MP4 files do not support audio" }
+      ],
+      "answer": ["a"],
+      "explanation": "Segmented HTTP streaming turns video delivery into cacheable static-file HTTP GETs with seamless bitrate adaptation."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is CMAF and what two major benefits does it provide?",
+      "options": [
+        { "id": "a", "text": "Shared fragmented MP4 (`.m4s`) segments used by both HLS and DASH, cutting origin storage by 50% and doubling CDN cache hit ratio" },
+        { "id": "b", "text": "A replacement for WebRTC with < 50 ms latency" },
+        { "id": "c", "text": "A lossy audio codec used only on Android" },
+        { "id": "d", "text": "An S3 lifecycle rule for Glacier" }
+      ],
+      "answer": ["a"],
+      "explanation": "CMAF eliminates maintaining separate MPEG-TS segments for HLS and fMP4 segments for DASH."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why must GOP (Group of Pictures) keyframes be aligned at identical timestamps across all ABR ladder rungs?",
+      "options": [
+        { "id": "a", "text": "So the player can switch from rung A's segment N to rung B's segment N+1 cleanly at an independent IDR frame without visual tearing or stalls" },
+        { "id": "b", "text": "So `ListObjectsV2` lists segments alphabetically" },
+        { "id": "c", "text": "So all rungs have the exact same file size in bytes" },
+        { "id": "d", "text": "Because CENC DRM forbids P-frames" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fixed GOP alignment (`-sc_threshold 0`) guarantees every segment starts on a self-contained IDR keyframe."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A user uploads a 2-hour 4K lecture and expects it to be playable in 2 minutes. How do you achieve this?",
+      "options": [
+        { "id": "a", "text": "Split the master at IDR keyframes into ~1,200 6 s chunks, fan out to 100+ parallel workers, and prioritize 360p/720p H.264 first" },
+        { "id": "b", "text": "Transcode the entire 2-hour file sequentially on a single GPU encoding 4K AV1 first" },
+        { "id": "c", "text": "Serve the raw 4K `.mov` without transcoding" },
+        { "id": "d", "text": "Use `tus` on the playback client" }
+      ],
+      "answer": ["a"],
+      "explanation": "Split-and-stitch DAG transcoding + priority queues make low/mid rungs playable in ~60-90 seconds."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you protect paid/DRM video content without destroying CDN cache hit ratios?",
+      "options": [
+        { "id": "a", "text": "Encrypt `.m4s` segments once with Common Encryption (CENC) so all users share cached bytes, and authorize per-user via a separate License Server" },
+        { "id": "b", "text": "Re-encrypt every `.m4s` segment with each user's unique password on the fly" },
+        { "id": "c", "text": "Disable CDN caching and stream from API pods" },
+        { "id": "d", "text": "Include each user's JWT in the `.m4s` cache key" }
+      ],
+      "answer": ["a"],
+      "explanation": "CENC decouples identical encrypted media bytes (99% CDN CHR) from tiny per-user key exchanges at the License Server."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Your live stream has 300,000 concurrent viewers and the origin server is melting. What is the most likely culprit?",
+      "options": [
+        { "id": "a", "text": "Live `.m3u8`/`.mpd` manifests are `no-cache` or missing Origin Shield collapsing, causing 300k origin hits every 1-2 seconds" },
+        { "id": "b", "text": "`.m4s` segments have `Cache-Control: immutable`" },
+        { "id": "c", "text": "The player is using CMAF instead of MPEG-TS" },
+        { "id": "d", "text": "VMAF target was set to 92" }
+      ],
+      "answer": ["a"],
+      "explanation": "Set `Cache-Control: max-age=1` on live manifests and enable Origin Shield request collapsing."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is HLS/DASH (even LL-HLS) unsuitable for a Zoom-style 1:1 interactive video call?",
+      "options": [
+        { "id": "a", "text": "Even LL-HLS has a 1-2+ second segment/jitter-buffer floor; interactive calls need WebRTC (SRTP/UDP) for < 150-200 ms latency" },
+        { "id": "b", "text": "HLS does not support H.264 video" },
+        { "id": "c", "text": "WebRTC cannot traverse NATs" },
+        { "id": "d", "text": "LL-HLS only works for audio-only podcasts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Conversational turn-taking breaks above ~200 ms; WebRTC sends individual frames over UDP without segmenting delays."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does Low-Latency HLS (LL-HLS) achieve `< 2 s` live latency over standard HTTP/CDNs?",
+      "options": [
+        { "id": "a", "text": "It splits segments into 200-500 ms CMAF parts (`EXT-X-PART`) and uses blocking playlist reloads (`_HLS_msn`, `_HLS_part`)" },
+        { "id": "b", "text": "It switches the browser to raw UDP sockets" },
+        { "id": "c", "text": "It uses 30-second `.m4s` segments" },
+        { "id": "d", "text": "It disables ABR switching" }
+      ],
+      "answer": ["a"],
+      "explanation": "Blocking playlist reloads let the CDN/origin push sub-second CMAF parts as soon as they are encoded."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is Per-Title Encoding?",
+      "options": [
+        { "id": "a", "text": "Customizing the ABR bitrate ladder per video based on its visual complexity (e.g., targeting VMAF ~92) rather than fixed bitrates" },
+        { "id": "b", "text": "Encoding only the title card of a video in 4K" },
+        { "id": "c", "text": "Encrypting each video title with a different CDN key" },
+        { "id": "d", "text": "Using a different container format for every video" }
+      ],
+      "answer": ["a"],
+      "explanation": "Simple content (slides, animation) hits VMAF 92 at much lower bitrates than action sports, saving ~30%+ egress."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When a viewer seeks to `42:15` in a 1-hour HLS video, what does the player do?",
+      "options": [
+        { "id": "a", "text": "Sums `#EXTINF` durations in `media.m3u8` to locate `seg_0633.m4s`, cancels in-flight downloads, and fetches `seg_0633.m4s`" },
+        { "id": "b", "text": "Downloads the first 42 minutes of the file to find the MP4 `moov` atom" },
+        { "id": "c", "text": "Asks the transcoding fleet to re-encode from 42:15" },
+        { "id": "d", "text": "Opens an RTMP socket to S3" }
+      ],
+      "answer": ["a"],
+      "explanation": "Manifest durations map timestamps directly to segment URLs for instant HTTP GET seeking."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "You should encode every uploaded video in AV1 immediately at ingest regardless of view count, because AV1 is always cheaper overall.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "AV1 encoding is very CPU-expensive; gate AV1 behind a view-count threshold (e.g., top 10% videos driving 80%+ egress)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which `Cache-Control` setting is appropriate for immutable VOD `.m4s` media segments?",
+      "options": [
+        { "id": "a", "text": "`Cache-Control: public, max-age=31536000, immutable`" },
+        { "id": "b", "text": "`Cache-Control: no-store`" },
+        { "id": "c", "text": "`Cache-Control: max-age=1`" },
+        { "id": "d", "text": "`Cache-Control: private`" }
+      ],
+      "answer": ["a"],
+      "explanation": "VOD segments never change once packaged, so 1-year immutable caching maximizes CDN CHR."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does 'Rebuffering Ratio' measure in video streaming observability?",
+      "options": [
+        { "id": "a", "text": "The percentage of total playback time spent stalled waiting for the client buffer to refill" },
+        { "id": "b", "text": "The ratio of AV1 to H.264 CPU cores" },
+        { "id": "c", "text": "The number of S3 `PUT` retries during upload" },
+        { "id": "d", "text": "The compression ratio of a GOP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rebuffering Ratio is the #1 QoE metric correlating directly with viewer abandonment."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How can capping pre-buffer depth (e.g., 20–30 s ahead) reduce video CDN egress costs?",
+      "options": [
+        { "id": "a", "text": "When viewers abandon a video after 15 seconds, the player hasn't wasted bandwidth downloading minutes of unwatched segments" },
+        { "id": "b", "text": "It doubles the GOP size" },
+        { "id": "c", "text": "It removes the need for a manifest" },
+        { "id": "d", "text": "It forces all viewers to 360p permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounded pre-buffering avoids paying CDN egress for segments the user never watches."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In a distributed transcoding DAG, `ffmpeg` workers can transcode independent 6-second GOP-aligned chunks in parallel and stitch the `.m3u8` manifest at the end.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Splitting at IDR keyframes makes chunks independent, enabling 100x parallel speedup."
+    }
+  ]
+}

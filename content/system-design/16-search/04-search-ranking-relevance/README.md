@@ -1,15 +1,31 @@
 # Search Ranking & Relevance: TF-IDF, BM25, Boosting, Learning to Rank
 
-> **Prerequisites:** [Lesson 03: Elasticsearch / OpenSearch Architecture](../03-elasticsearch-opensearch-architecture/README.md).  
-> **Estimated Reading Time:** 25–28 minutes  
-> **Target Audience:** Backend and search engineers tuning relevance, and candidates asked "how does BM25 work and how do you rank search results?"  
-> **Free PDF Notes:** [Download SD-P-004.pdf](https://backendroadmap.com/notes/system-design/SD-P-004.pdf)
+<!-- hero: hld -->
+**Track 16: Search · Lesson 4 of 12** · Prerequisites: [Lesson 03: Elasticsearch / OpenSearch Architecture](../03-elasticsearch-opensearch-architecture/README.md)
 
-> [!NOTE]
-> **In one line:** **BM25** is the default lexical scoring formula: it rewards documents where query terms appear frequently (with **diminishing returns** via $k_1$), penalizes overly long documents (via $b$), and weights rare terms higher via **IDF**. Production search layers **field boosting / recency decay** on top of BM25, and optionally **Learning to Rank (LTR)** to re-rank the top-K candidates using behavioral and business signals.
+> [!sixty]
+> 1. **Retrieval finds matches; ranking orders them.** BM25 fixes naive TF-IDF's keyword-stuffing flaw using term-frequency saturation ($k_1 = 1.2$) and document-length normalization ($b = 0.75$).
+> 2. **Block-Max WAND prunes non-competitive postings.** By tracking the maximum impact of each 128-doc block, Lucene skips blocks that cannot beat the current top-$K$ heap threshold—cutting latency 3–10x.
+> 3. **Use multi-stage ranking for ML-grade relevance.** Run fast BM25 retrieval (top 500/shard), apply phrase/business `rescore` (top 200), and run Learning to Rank (LambdaMART) only on the top 50–200 candidates.
+> 4. **Bound all business boosts.** Multiplying `bm25_score * sales_count` lets popular cables outrank exact niche matches; wrap popularity/recency in `log1p()` or `saturation()` with `boost_mode: sum`.
+> 5. **Never tune relevance blind.** Evaluate every change offline with **NDCG@10** on a 200+ query golden set before running online A/B tests on CTR and zero-click abandonment.
 
 > [!TIP]
-> **The Golden Rule:** Never tune relevance blind. Build a **200-query golden evaluation set** with human/click-derived relevance grades and measure **NDCG@10** before and after every BM25, boost, or LTR change.
+> **Free PDF Notes:** [Download SD-P-004.pdf](/notes/system-design/SD-P-004.pdf)
+
+## Roadmap
+
+Moving a relevant result from position 4 to position 1 can triple click-through rate, but naive boosts or unpruned ML models either wreck lexical precision or blow up tail latency.
+
+After this lecture you will be able to:
+- Compute BM25 scores and explain how $k_1$ saturation and $b$ length normalization prevent keyword stuffing.
+- Explain how Block-Max WAND skips postings blocks safely and why `track_total_hits: true` disables that optimization.
+- Design a 3-stage ranking funnel (BM25 $\to$ `rescore` $\to$ LTR) that hits sub-50 ms p99 latency.
+- Combine field boosting, bounded business signals, and `cross_fields` multi-match without breaking relevance.
+- Measure ranking quality using NDCG@10 and mitigate position bias in click-trained LTR models.
+
+> [!key]
+> **BM25** is the default lexical scoring formula: it rewards documents where query terms appear frequently (with **diminishing returns** via $k_1$), penalizes overly long documents (via $b$), and weights rare terms higher via **IDF**. Production search layers **field boosting / recency decay** on top of BM25, and optionally **Learning to Rank (LTR)** to re-rank the top-$K$ candidates using behavioral and business signals.
 
 ---
 
@@ -52,8 +68,14 @@ Why not run the heavy ML model (Stage 3) over all 50,000 matching documents? Bec
 | **2. Rescore / Boost** | Top 200–500 | Microseconds | 2–5 ms | Phrase boosts, business signals, decay |
 | **3. LTR (LambdaMART)** | Top 50–200 | ~50–100 $\mu$s | 5–15 ms | Behavioral & multi-feature optimization |
 
+> [!model]
+> **Think of multi-stage ranking as a funnel of increasing cost per document.** Stage 1 (BM25 + Block-Max WAND) costs nanoseconds per doc across millions of docs; Stage 2 (`rescore`) costs microseconds across 200 docs; Stage 3 (LTR) costs ~50–100 $\mu$s across 50 docs—giving ML accuracy inside a 30 ms budget.
+
 > [!WARNING]
 > **Unbounded multiplicative boosts destroy lexical relevance.** If you multiply `bm25_score * popularity_count`, a wildly popular `"USB-C Cable"` with 100,000 sales will outrank a niche `"Thunderbolt 4 Dock"` even when the user explicitly searched `"Thunderbolt 4 Dock"`. Always bound business boosts with `log1p()` or `saturation()` and use `boost_mode: sum` or capped weights.
+
+> [!pitfall]
+> **Setting `track_total_hits: true` disables Block-Max WAND pruning.** Forcing an exact count of all matching documents prevents Lucene from skipping low-scoring blocks, slowing hot-path queries by 3–10x. Keep `track_total_hits` at its default cap (10,000).
 
 ---
 
@@ -475,26 +497,86 @@ Disabling `norms` removes the 1-byte-per-doc length normalization factor (`|D|/a
 
 ---
 
-## 16. One-Page Master Cheat Sheet
+## Interview questions
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    SEARCH RANKING & RELEVANCE — MASTER CHEAT SHEET                                      |
-+---------------------------------------------------------------------------------------------------------+
-| 1. BM25: IDF (rarity) * TF_norm (k1=1.2 saturation, b=0.75 length norm). Stops keyword stuffing.        |
-+---------------------------------------------------------------------------------------------------------+
-| 2. BLOCK-MAX WAND: Skips postings blocks below top-K threshold (3–10x faster). Keep track_total_hits    |
-|    capped (10,000); never set track_total_hits: true on hot paths.                                      |
-+---------------------------------------------------------------------------------------------------------+
-| 3. BOOSTING: Weight fields (title^3). Bound business signals with log1p() / saturation() / rank_feature.|
-+---------------------------------------------------------------------------------------------------------+
-| 4. MULTI-STAGE: Stage 1 BM25 (top 500) -> Stage 2 Rescore/Phrase (top 200) -> Stage 3 LTR (top 50).     |
-+---------------------------------------------------------------------------------------------------------+
-| 5. EVALUATION: Build a 200+ query golden set. Measure NDCG@10 offline + CTR/abandonment A/B online.     |
-+---------------------------------------------------------------------------------------------------------+
-| 6. DEBUG: Use ?explain=true in staging only; use cross_fields for multi-field entities (first+last).    |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!interview]
+> **Why does BM25 outperform raw TF-IDF on real-world documents?**  
+> Raw TF-IDF grows linearly with term frequency, so a spammy 5,000-word page repeating a keyword 80 times outranks a concise 12-word product title. BM25 caps term frequency via saturation ($k_1 = 1.2$, max multiplier $k_1 + 1 = 2.2$) and normalizes against average document length ($b = 0.75$).
+
+> [!interview]
+> **How do you integrate Learning to Rank (LTR) into search without blowing up p99 latency?**  
+> Use a multi-stage funnel: let BM25 with Block-Max WAND retrieve the top 200–500 candidates in ~10 ms, then run the LTR model (e.g., LambdaMART/XGBoost) via `rescore` only on those top 50–200 candidates (~5–15 ms) rather than scoring all matching documents.
+
+> [!interview]
+> **Why shouldn't you train an LTR model directly on raw user click logs?**  
+> Raw click logs suffer from **position bias**—users click position 1 far more than position 5 regardless of true relevance. Training on raw clicks reinforces the old ranking; mitigate this with Inverse Propensity Scoring (IPS), randomized exploration, or human-judged golden sets.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Search Ranking & Relevance Quiz](/practice/quizzes/srch-search-ranking-relevance/).
+
+<details>
+<summary><strong>1. In BM25 with $k_1 = 1.2$, what is the maximum possible normalized TF multiplier as term frequency $f \to \infty$?</strong></summary>
+
+$k_1 + 1 = 2.2$, regardless of whether a term appears 50 or 5,000 times.
+</details>
+
+<details>
+<summary><strong>2. How does Block-Max WAND skip documents without sacrificing exact top-K results?</strong></summary>
+
+Each 128-doc postings block stores its upper-bound impact score; if the sum of block-max bounds across query terms is less than the current $K$-th best heap score, the entire block is skipped safely.
+</details>
+
+<details>
+<summary><strong>3. Why should <code>match_phrase</code> boosts go inside <code>rescore</code> rather than <code>bool.should</code>?</strong></summary>
+
+`match_phrase` reads expensive positional postings (`.pos`). In `bool.should` it checks positions for every matching doc; in `rescore` (`window_size: 200`) it only checks the top 200 BM25 candidates.
+</details>
+
+<details>
+<summary><strong>4. Which <code>multi_match</code> type should you use when users search <code>"Alice Smith"</code> across separate <code>first_name</code> and <code>last_name</code> fields?</strong></summary>
+
+`cross_fields` (with `operator: "and"`), which blends term frequencies across fields so `"Alice"` in `first_name` and `"Smith"` in `last_name` satisfy the query.
+</details>
+
+<details>
+<summary><strong>5. What happens to BM25 scoring if you set <code>norms: false</code> on a full-text field?</strong></summary>
+
+Length normalization is disabled ($b = 0$), so a 5-word title and a 5,000-word article are treated as having identical length. Keep `norms: true` on scored text fields.
+</details>
+
+<details>
+<summary><strong>6. Why is multiplying <code>bm25_score * popularity_count</code> dangerous in e-commerce search?</strong></summary>
+
+An unbounded multiplicative popularity signal lets high-volume generic items (like a USB cable) outrank exact lexical matches for niche queries. Use `log1p()` or `saturation()` with `boost_mode: sum`.
+</details>
+
+---
+
+## One-Page Master Cheat Sheet
+
+> [!cheatsheet] Search Ranking & Relevance — Master Cheat Sheet
+> ### 1. BM25 Formula & Levers
+> - **IDF:** Weights rare terms higher than common terms.
+> - **TF Saturation ($k_1 = 1.2$):** Diminishing returns on repeated terms (asymptote $k_1 + 1 = 2.2$).
+> - **Length Norm ($b = 0.75$):** Penalizes verbose docs relative to $\text{avgdl}$ (never set `norms: false` on scored text).
+>
+> ### 2. Multi-Stage Ranking Funnel
+> - **Stage 1 (5–15 ms):** BM25 + **Block-Max WAND** retrieves top 200–500/shard.
+> - **Stage 2 (2–5 ms):** `rescore` applies `match_phrase` (`.pos`) + bounded business signals (`log1p`, `saturation`, `rank_feature`).
+> - **Stage 3 (5–15 ms):** **LTR (LambdaMART)** re-ranks top 50–200 using behavioral/business features.
+>
+> ### 3. Evaluation & Debugging
+> - **Offline Metric:** **NDCG@10** on a 200+ query golden evaluation set.
+> - **Online Metric:** CTR, conversion rate, and zero-click abandonment via A/B tests.
+>
+> ### 4. Production Checklist
+> - [ ] Keep `track_total_hits` capped (default 10,000) so Block-Max WAND stays active
+> - [ ] Bound popularity/recency boosts (`log1p()` / `saturation()`, never raw `score * sales`)
+> - [ ] Use `cross_fields` for multi-field entities (`first_name` + `last_name`)
+> - [ ] Debias click logs (IPS / exploration / human labels) before training LTR
 
 ---
 
@@ -509,7 +591,7 @@ Disabling `norms` removes the 1-byte-per-doc length normalization factor (`|D|/a
 
 ## Free PDF Notes
 
-[SD-P-004.pdf](https://backendroadmap.com/notes/system-design/SD-P-004.pdf)
+[SD-P-004.pdf](/notes/system-design/SD-P-004.pdf)
 
 ---
 
